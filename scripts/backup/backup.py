@@ -196,9 +196,7 @@ def export(path, database, started):
     return len(buckets), len(objects)
 
 
-def backup(export_root=None):
-    database = database_connection()
-    recipient = setting("BACKUP_AGE_RECIPIENT", r"age1[023456789acdefghjklmnpqrstuvwxyz]{58}")
+def backblaze_destination():
     region = setting("B2_REGION", r"[a-z]{2}-[a-z]+-[0-9]{3}")
     bucket = setting("B2_BUCKET", r"[A-Za-z0-9][A-Za-z0-9-]{5,62}")
     target = s3_client(f"https://s3.{region}.backblazeb2.com", region, "B2")
@@ -206,6 +204,13 @@ def backup(export_root=None):
     owner_id = acl["Owner"]["ID"]
     if any(grant["Grantee"].get("ID") != owner_id for grant in acl["Grants"]):
         raise BackupError("The Backblaze B2 destination must be private.")
+    return target, bucket
+
+
+def backup(export_root=None):
+    database = database_connection()
+    recipient = setting("BACKUP_AGE_RECIPIENT", r"age1[023456789acdefghjklmnpqrstuvwxyz]{58}")
+    target, bucket = backblaze_destination()
 
     started = datetime.now(timezone.utc)
     key = f"naturecare-production/{started:%Y/%m/%d/%Y%m%dT%H%M%SZ}-{uuid4().hex}.tar.gz.age"
@@ -242,9 +247,15 @@ def backup(export_root=None):
 
 if __name__ == "__main__":
     try:
-        backup()
+        if sys.argv[1:] == ["--check-backblaze"]:
+            target, bucket = backblaze_destination()
+            target.list_objects_v2(Bucket=bucket, Prefix="naturecare-production/", MaxKeys=1)
+            print("Verified the private Backblaze bucket and access to the backup prefix.")
+        else:
+            backup()
     except BackupError as error:
         sys.exit(str(error))
     except Exception as error:
         # SDK and database errors can include private filenames or connection details.
-        sys.exit(f"Backup failed: {type(error).__name__}")
+        sys.exit(f"Backblaze check failed: {type(error).__name__}" if sys.argv[1:] else
+                 f"Backup failed: {type(error).__name__}")

@@ -5,6 +5,11 @@ on:
     - cron: "0 5 * * *"
       timezone: Asia/Damascus
   workflow_dispatch:
+    inputs:
+      check_backblaze:
+        description: Verify the Backblaze connection without accessing Supabase
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,18 +29,34 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install PostgreSQL, S3 and encryption clients
+      - name: Install backup clients
+        env:
+          CHECK_BACKBLAZE: ${{ inputs.check_backblaze }}
         run: |
-          sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
-          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc |
-            sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
-          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' |
-            sudo tee /etc/apt/sources.list.d/backup-pgdg.list >/dev/null
+          packages=(python3-psycopg2 python3-boto3)
+          if [[ "$CHECK_BACKBLAZE" != true ]]; then
+            sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
+            curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc |
+              sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+            echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' |
+              sudo tee /etc/apt/sources.list.d/backup-pgdg.list >/dev/null
+            packages+=(postgresql-client-18 age)
+            echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+          fi
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-18 python3-psycopg2 python3-boto3 age
-          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq "${packages[@]}"
+
+      - name: Verify the Backblaze connection
+        if: ${{ inputs.check_backblaze }}
+        env:
+          B2_KEY_ID: ${{ secrets.BACKUP_B2_KEY_ID }}
+          B2_KEY: ${{ secrets.BACKUP_B2_KEY }}
+          B2_REGION: ${{ vars.BACKUP_B2_REGION }}
+          B2_BUCKET: ${{ vars.BACKUP_B2_BUCKET }}
+        run: /usr/bin/python3 scripts/backup/backup.py --check-backblaze
 
       - name: Export, encrypt and verify the backup
+        if: ${{ !inputs.check_backblaze }}
         env:
           SUPABASE_DB_URL: ${{ secrets.BACKUP_SUPABASE_DB_URL }}
           SUPABASE_STORAGE_KEY_ID: ${{ secrets.BACKUP_SUPABASE_STORAGE_KEY_ID }}
