@@ -84,3 +84,16 @@ begin
   end if;
   update price_requests set status = case when p_approve then 'approved' else 'rejected' end, admin_note = n, decided_at = now() where id = p_id;
 end $function$;
+
+-- The marketer sees each approved discount taken from her profit on an order, with the captain's stated reason.
+-- Only the amount, the reason and the date are shown; the administrator's own note stays internal.
+create or replace function public.commerce_my_orders() returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare member uuid:=naturecare_private.member_id(); begin
+ if member is null then raise exception 'يتطلب عضوية فعالة'; end if;
+ return coalesce((select jsonb_agg(v order by v.created_at desc) from (select o.id,o.order_no,o.status,o.customer_name,o.customer_phone,o.customer_address,o.items_total,o.delivery_fee,o.total,o.assignment_reason,o.created_at,
+ coalesce((select jsonb_agg(jsonb_build_object('product_id',i.product_id,'name',s.product_name,'qty',i.qty,'unit_price',i.unit_price,'profit',s.marketer_profit))
+ from public.order_items i join public.order_price_snapshots s on s.item_id=i.id where i.order_id=o.id),'[]'::jsonb) items,
+ coalesce((select jsonb_agg(jsonb_build_object('amount',p.old_total-p.new_total,'reason',p.reason,'decided_at',p.decided_at) order by p.decided_at,p.id)
+ from public.price_requests p where p.order_id=o.id and p.status='approved'),'[]'::jsonb) adjustments
+ from public.orders o where o.membership_id=member order by o.created_at desc limit 200) v),'[]'::jsonb);
+end $$;

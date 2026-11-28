@@ -167,6 +167,9 @@ test('a marketer order reaches the right captain, reserves and leaves stock once
    assert.deepEqual([after.lines[0].profit,after.lines[0].unit,after.lines[0].list],[6,116,116],'the whole discount comes from her profit');
    await as('marketer');const mine=(await one('select commerce_my_orders()')).find(o=>o.id===one1);
    assert.deepEqual([mine.total,mine.items[0].unit_price,mine.items[0].profit],[Number(before.total)-4,116,6],'the marketer sees the lower total and her lower profit');
+   assert.equal(mine.adjustments.length,1);assert.deepEqual([mine.adjustments[0].amount,mine.adjustments[0].reason],[4,'customer agreed a lower price'],'she sees how much was taken from her profit and why');
+   assert.deepEqual(Object.keys(mine.adjustments[0]).sort(),['amount','decided_at','reason'],'the administrator note and request ids are not exposed');
+   const untouched=await place(id(96),1);await as('marketer');assert.deepEqual((await one('select commerce_my_orders()')).find(o=>o.id===untouched).adjustments,[],'an order without a discount has none');
    await as('admin');
    assert.match(await one("select string_agg(note,' | ') from order_events where order_id=$1 and note like '%ربح المسوّقة%'",[one1]),/خُصم 4/);
 
