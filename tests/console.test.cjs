@@ -24,12 +24,20 @@ test('server supplied names and descriptions remain text, not markup',async()=>{
  const html=catalogue({data:d,query:'',filters:{}});
  assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<img src=x'));
 });
-test('new product retry preserves a known UUID and never updates an existing row on conflict',async()=>{
- const {ConsoleBackend}=await import('../console-data.js');const writes=[];
- const client={rpc:async()=>({data:[{id:'same-id'}]}),from:table=>{const q={upsert:async(values,options)=>{writes.push({table,values,options});return {error:null};}};return q;}};
- const b=new ConsoleBackend(client),p={name:'مسودة اختبار',price:'7.50',cost:'3'};
- await b.createProduct('same-id',p);await b.createProduct('same-id',p);
- assert.deepEqual(writes[0],writes[1]);assert.equal(writes[0].options.ignoreDuplicates,true);assert.equal(writes[0].values.app_published,false);
+test('product editor submits one complete catalogue record with a stable creation id',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');
+ const {editForm}=await import('../console-forms.js');
+ const {blankData}=await import('../console-model.js');
+ const form=editForm('new-product',null,blankData());
+ for(const field of ['name','description','category_id','price','price_usd','max_order_qty','marketer_points','supervisor_points','cost','cost_usd'])
+  assert.ok(form.includes('name="'+field+'"'),field);
+ assert.ok(form.includes('media-add'));
+ const calls=[],backend=new ConsoleBackend({rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_id};}});
+ const data={name:'Rose',media:[],price:'10',price_usd:'2',cost:'4',cost_usd:'1',marketer_points:'3',supervisor_points:'2',max_order_qty:'1'};
+ await backend.saveProduct('same-id',true,data);
+ await backend.saveProduct('same-id',true,data);
+ assert.deepEqual(calls[0],calls[1]);
+ assert.equal(calls[0].args.p_data,data);assert.equal(calls[0].name,'commerce_save_product');
 });
 test('standalone menu has one internal destination per section', async () => {
   const {ROUTES, blankData} = await import('../console-model.js');

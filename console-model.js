@@ -3,7 +3,7 @@ export const ROUTES = [
   ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
-  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['rewards','المكافآت والخصومات','star-four','المتابعة'], ['goals','الأهداف','target','النمو'],
+  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['rewards','المكافآت والخصومات','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
   ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','حسابات المستخدمين','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
@@ -20,7 +20,7 @@ export const number = v => new Intl.NumberFormat('en-US',{maximumFractionDigits:
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
 export const date = v => v && Number.isFinite(Date.parse(v)) ? new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(v)) : '—';
-export const blankData = () => ({staff:[],products:[],captains:[],warehouses:[],stock:[],orders:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null});
+export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}
 export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بانتظار الإسناد','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}

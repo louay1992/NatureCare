@@ -10,12 +10,14 @@ const ledger=()=>({captain_id:captain.id,name:captain.name,delivered_total:100,p
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{const q={then:(ok,err)=>Promise.resolve({data:({captain_balances:[ledger()],captain_payments:payments,captains:[captain]})[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
+ storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
  rpc:(name,args)=>{
   if(name==='receive_captain_payment'){
    if(args.p_captain!==captain.id||args.p_amount!=='40'||!args.p_id)throw Error('Unexpected receipt');
    payments.push({id:args.p_id,captain_id:captain.id,amount:40,note:args.p_note,created_at:new Date().toISOString()});
    return Promise.resolve({data:args.p_id,error:null});
   }
+  if(name==='commerce_save_product'||name==='commerce_save'){window.lastWrite={name,args};return Promise.resolve({data:args.p_id});}
   return Promise.resolve({data:name==='team_directory'?{accounts:[],teams:[]}:name==='my_access'?{role:'${role}',perms:['view_orders']}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null});},
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
@@ -46,6 +48,28 @@ window.supabase={createClient:()=>({
        }
        await route.fulfill({json:body.action==='team-directory'?{accounts,teams}:{id:body.id}});
      });
+     await page.locator('.sidebar a[href="/console#catalogue"]').click();
+     await page.getByRole('button',{name:'صنف جديد',exact:true}).click();
+     const form=page.locator('#editor');
+     await form.locator('[name=name]').fill('العناية بالبشرة');
+     await form.locator('[name=position]').fill('4');
+     await form.locator('[name=active]').uncheck();
+     const picture={name:'rose.png',mimeType:'image/png',buffer:Buffer.from([1,2,3])};
+     await form.locator('[name=category_file]').setInputFiles(picture);
+     await form.locator('[type=submit]').click();
+     await form.waitFor({state:'hidden'});
+     const category=await page.evaluate(()=>window.lastWrite.args.p_data);
+     assert.equal(category.active,false);assert.equal(category.position,'4');assert.match(category.image_url,/assets\.example/);
+     await page.getByRole('button',{name:'منتج جديد',exact:true}).click();
+     for(const [key,value] of Object.entries({name:'ورد',description:'ماء ورد',price:'100',price_usd:'3.5',cost:'40',cost_usd:'2',max_order_qty:'3',marketer_points:'5',supervisor_points:'2'}))
+       await form.locator('[name='+key+']').fill(value);
+     await form.getByRole('button',{name:'إضافة وسيط'}).click();
+     await form.locator('[name=media_file]').setInputFiles(picture);
+     await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
+     const write=await page.evaluate(()=>window.lastWrite);
+     assert.equal(write.name,'commerce_save_product');assert.equal(write.args.p_create,true);
+     assert.equal(write.args.p_data.description,'ماء ورد');assert.equal(write.args.p_data.max_order_qty,'3');
+     assert.match(write.args.p_data.media[0].url,/assets\.example/);
      await page.locator('.sidebar a[href="/console#teams"]').click();
      await page.getByRole('button',{name:'فريق جديد',exact:true}).click();
      const teamForm=page.locator('#editor');
