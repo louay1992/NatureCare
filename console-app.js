@@ -11,11 +11,12 @@ const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.s
 const authGate=new DeliverySession('naturecare-console-auth');
 const backend=new ConsoleBackend(client);
 const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false};
+let staffSnapshot=null;
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){++generation;state.inventory=null;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){++generation;staffSnapshot=null;state.inventory=null;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -45,9 +46,10 @@ async function boot(){
 function render(){if(!state.user)return;const page=$('page');if(page)page.innerHTML=renderPage(state);document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;const homeLink=document.querySelector('.nav-item[href="#home"]');if(homeLink){homeLink.querySelector('b')?.remove();const count=attention(state.data).length;if(state.loaded&&count)homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');}const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
 async function refresh(){
  if(state.loading||!state.user)return;const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
- try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;if(state.route==='staff')Object.assign(data,await backend.staffDirectory());if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(state.route==='stock')await loadInventory(state.filters.warehouse);}
+ const directory=state.route==='staff'?refreshStaff():null;
+ try{const data=await backend.load();if(snapshot!==generation)return;state.data=Object.assign(data,staffSnapshot);if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(state.route==='stock')await loadInventory(state.filters.warehouse);}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
- finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
+ finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
 }
 async function loadTeamDirectories(data){
  if(data.teamDirectoryRequest)return data.teamDirectoryRequest;
@@ -67,8 +69,8 @@ function navigate(route,filters={}){if(!state.user)return;if(!ROUTES.some(r=>r[0
 let staffRead=0;
 async function refreshStaff(){
  const snapshot=generation,read=++staffRead;
- try{const result=await backend.staffDirectory();if(snapshot===generation&&read===staffRead&&state.route==='staff'){Object.assign(state.data,result);render();}}
- catch(error){if(snapshot===generation&&read===staffRead&&state.route==='staff'){state.error=error.message;render();}}
+ const result=await backend.staffDirectory(()=>practiceAdmin({action:'users'}));
+ if(snapshot===generation&&read===staffRead){staffSnapshot=result;Object.assign(state.data,result);if(state.route==='staff')render();}
 }
 function openSheet(content){++modalGeneration;returnFocus=document.activeElement;sheet.innerHTML=content;if(!sheet.open)sheet.showModal();sheet.scrollTop=0;sheet.querySelector('input,select,textarea,button')?.focus({preventScroll:true});}
 function confirmAction(title,description,label='متابعة'){return new Promise(resolve=>{const d=$('confirm');d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','','primary')}</div></div>`;const done=v=>{d.close();d.removeEventListener('click',click);d.removeEventListener('cancel',cancel);resolve(v);},click=e=>{if(e.target.closest('[data-action="confirm-yes"]'))done(true);if(e.target.closest('[data-action="confirm-no"]'))done(false);},cancel=e=>{e.preventDefault();done(false);};d.addEventListener('click',click);d.addEventListener('cancel',cancel);d.showModal();});}
@@ -93,12 +95,12 @@ async function practiceAdmin(input){
 async function changePractice(input){
  if(busy)return;const modal=modalGeneration;busy=true;sheet.inert=true;
  try{
-  await practiceAdmin(input);if(modal===modalGeneration&&sheet.open){dirty=false;await managePractice();notify('حُفظ التغيير في بيئة التدريب.');}
+  await practiceAdmin(input);if(state.route==='staff')await refreshStaff();if(modal===modalGeneration&&sheet.open){dirty=false;await managePractice();notify('حُفظ التغيير في بيئة التدريب.');}
  }catch(e){if(modal===modalGeneration&&$('practice-message'))$('practice-message').textContent=e.message;}
  finally{busy=false;sheet.inert=false;}
 }
 async function edit(value){
- if(!state.user||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');
+ if(!state.user||!state.loaded||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');
  const [kind,id]=value.split(':');dirty=false;
  if(kind==='payment'&&(state.loading||!state.data.balances.some(b=>b.captain_id===id&&Number(b.balance)>0)))return notify('حدّث كشف أرصدة الكباتن.');
  if(kind==='team'||kind==='staff'){
@@ -209,7 +211,8 @@ async function saveEditor(form){
    });
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
-   saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':trainingTeam?'حُفظ الحساب وربطه بفريق التدريب. يمكنك الدخول من صفحة التدريب.':'حُفظت التغييرات على الخادم.');await refresh();
+   saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.kind==='staff'?'حُفظ حساب المستخدم.':'حُفظت التغييرات على الخادم.');
+   if(state.loading&&state.route==='staff')await refreshStaff();else await refresh();
  }catch(e){if(snapshot===generation&&form.isConnected)$('form-error').textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
