@@ -18,6 +18,25 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    insert into captains(id,name,email,warehouse_id,auth_user_id,delivery_fee) values('${id(2)}','Captain','${emails.captain}','${id(3)}','${userId(emails.captain)}',99);
    insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(1)}',10),('${id(4)}','${id(1)}',20);`);
   await as('admin');
+  await t.test('team leadership uses verified role accounts and preserves historical margins',async()=>{
+   await db.exec('reset role');
+   for(const role of ['supervisor','manager','deputy']){
+    const email=role+'-lead@test';await seedAccount(db,email);
+    await db.query("update auth.users set raw_app_meta_data=jsonb_build_object('sales_role',$1::text) where email=$2",[role,email]);
+   }
+   await as('admin');
+   const args={name:'فريق الاختبار',join_code:'aaa123',supervisor_id:userId('supervisor-lead@test'),manager_id:userId('manager-lead@test')};
+   const write=(changes={},key=id(900))=>one('select save_sales_team($1,$2::jsonb)',[key,JSON.stringify({...args,...changes})]);
+   await write();
+   let directory=await one('select team_directory()');assert.equal(directory.accounts.length,3);
+   assert.equal(directory.teams[0].join_code,'AAA123');assert.equal(directory.teams[0].deputy_id,null);
+   await write({deputy_id:userId('deputy-lead@test')});
+   await assert.rejects(write({},id(901)),/مستخدم/);
+   await assert.rejects(write({manager_id:args.supervisor_id}),/مديرة/);
+   await assert.rejects(write({deputy_id:args.manager_id}),/نائبة/);
+   await as('other');await assert.rejects(one('select team_directory()'),/غير مسموح/);
+   await assert.rejects(write(),/غير مسموح/);await as('admin');
+  });
   await t.test('configuration is explicit, atomic, scoped and not seeded from legacy text',async()=>{
    assert.equal((await one('select commerce_admin_data()')).provinces.length,0);
    province=await save('province',null,{name:'Damascus'});

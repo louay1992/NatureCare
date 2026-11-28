@@ -20,7 +20,7 @@ async function handle(req){
  try{
   const raw=await req.text();if(raw.length>4096)return reply({error:'طلب كبير.'},413);
   const input=JSON.parse(raw);if(!input||typeof input.action!=='string')return reply({error:'طلب غير صالح.'},400);
-  const managed=['create','users','toggle'].includes(input.action),admin=managed&&await fullAdmin(req);
+  const managed=['create','users','toggle','team-directory','save-team'].includes(input.action),admin=managed&&await fullAdmin(req);
   if(managed&&!admin)return reply({error:'يلزم حساب الإدارة الكامل.'},403);
   db=await getDatabase().pool.connect();await db.query('begin');
   const result=await handlePractice(db,input,{admin});await db.query('commit');
