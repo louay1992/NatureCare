@@ -50,8 +50,8 @@ test('owner invitation endpoint validates identity and owner role, pins redirect
  r=await run({sendError:true});assert.equal(r.status,502);assert.equal(r.calls.find(c=>c.method==='finish_subscription_admin_invite').args.p_success,false);
  r=await run({recordError:true});assert.equal(r.status,503);assert.doesNotMatch(JSON.stringify(r.body),/fixture-session/);
  r=await run({limited:true});assert.equal(r.status,429);assert.equal(r.calls.some(c=>c.method==='invite'),false);
- for(const origin of ['https://naturecare-operations.netlify.app','https://naturecare-operations.netlify.app']){
-  r=await run({allowedOrigin:'https://naturecare-operations.netlify.app',origin});assert.equal(r.status,200);assert.equal(r.allowOrigin,origin);assert.equal(r.calls.find(c=>c.method==='invite').opt.redirectTo,'https://naturecare-operations.netlify.app/account-setup.html','email callback remains pinned to configured Auth redirect');
+ for(const origin of ['https://naturecare-operations.netlify.app','https://control.nature-care.net']){
+  r=await run({allowedOrigin:'https://naturecare-operations.netlify.app',origin});assert.equal(r.status,200);assert.equal(r.allowOrigin,origin);assert.equal(r.calls.find(c=>c.method==='invite').opt.redirectTo,'https://dashboard.nature-care.net/account-setup.html','email callback remains pinned to the administrative domain');
  }
  r=await run({allowedOrigin:'https://naturecare-operations.netlify.app',origin:'https://naturecare-operations.netlify.app.attacker.test'});assert.equal(r.status,403);assert.equal(r.calls.length,0);
  r=await run({origin:'https://naturecare-operations.netlify.app'});assert.equal(r.status,403,'other environments do not inherit production origins');

@@ -1,14 +1,13 @@
 import { corsHeaders } from "./admin-set-password.ts";
+import { adminSetupOrigin, businessRequestOrigin } from "./app-origins.ts";
 
 /** Hosted Auth owns email delivery and passwords. This endpoint never returns a verification link or a token. */
 export function createOwnerInviteHandler({ allowedOrigin, service, publicAuth, userClient }: { allowedOrigin: string; service: any; publicAuth: any; userClient: (jwt: string) => any }) {
-  const productionOrigins = ["https://naturecare-operations.netlify.app", "https://naturecare-operations.netlify.app", "https://naturecare-operations.netlify.app"];
-  const origins = new Set(productionOrigins.includes(allowedOrigin) ? productionOrigins : [allowedOrigin]);
   return async (req: Request): Promise<Response> => {
-    const origin = req.headers.get("origin");
-    const headers = { ...corsHeaders(origin && origins.has(origin) ? origin : allowedOrigin), "Content-Type": "application/json" };
+    const origin = businessRequestOrigin(req.headers.get("origin"), allowedOrigin);
+    const headers = { ...corsHeaders(origin || allowedOrigin), "Content-Type": "application/json" };
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
-    if (origin && !origins.has(origin)) return json({ error: "forbidden origin" }, 403);
+    if (!origin) return json({ error: "forbidden origin" }, 403);
     if (req.method === "OPTIONS") return new Response(null, { headers });
     if (req.method !== "POST") return json({ error: "method" }, 405);
     try {
@@ -35,7 +34,7 @@ export function createOwnerInviteHandler({ allowedOrigin, service, publicAuth, u
         if (/حساب المالك|حساب كابتن|بريدًا إلكترونيًا|الاسم طويل/.test(reservationError.message || "")) return json({ error: reservationError.message }, 400);
         return json({ error: "تعذّر تجهيز الدعوة. حدّث الصفحة وحاول مجددًا" }, 503);
       }
-      const options = { redirectTo: allowedOrigin + "/account-setup.html" };
+      const options = { redirectTo: adminSetupOrigin(allowedOrigin) + "/account-setup.html" };
       let sent: any;
       try {
         sent = reservation.existing_user
