@@ -94,6 +94,15 @@ export class ConsoleBackend {
     return bucket.getPublicUrl(path).data.publicUrl;
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
+  // Administrator-created area orders. The server prices, assigns and checks the quote revision again on submit.
+  async quoteAdminOrder(o){
+    if(o.mode==='member')return this.rpc('commerce_admin_quote_order',{p_member:o.member,p_province:o.province,p_area:o.area,p_items:o.items});
+    return this.rpc('commerce_admin_quote_direct_order',{p_province:o.province,p_area:o.area,p_items:o.items});
+  }
+  async submitAdminOrder(request,revision,o){
+    if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+    return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+  }
   // One entry point for administrator order actions; the server validates every transition.
   async orderAction(order,kind,param,note,restock=true){
     const n=note?.trim()||null;

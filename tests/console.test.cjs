@@ -112,3 +112,50 @@ test('the order sheet renders actions as text-safe buttons with the order identi
  const closed=orderSheet({id:'i',order_no:8,status:'delivered',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
  assert.ok(!closed.includes(':return:')&&closed.includes('غير متاح'));
 });
+test('order drafts validate early, send exactly what was quoted and never trust the browser for prices',async()=>{
+ const {newOrderDraft,draftPayload,orderCreateSheet,quoteView}=await import('../console-order-create.js'),{blankData}=await import('../console-model.js');
+ const d=blankData();
+ Object.assign(d,{provinces:[{id:'p1',name:'دمشق',active:true}],areas:[{id:'a1',province_id:'p1',name:'المزة',delivery_fee:7,active:true,captain_id:null}],
+  products:[{id:'x1',name:'<b>وردة</b>',price:100,active:true,app_published:true,marketer_profit_cap:20,max_order_qty:3},{id:'x2',name:'مخفي',price:5,active:true,app_published:false,marketer_profit_cap:null},{id:'x3',name:'موقوف',price:5,active:false}],
+  memberships:[{id:'m1',name:'مسوّقة',status:'approved',team_id:'t1'},{id:'m2',name:'منتظرة',status:'pending',team_id:'t1'}],teams:[{id:'t1',name:'فريق'}]});
+ const base=()=>({...newOrderDraft('req'),province:'p1',area:'a1',name:' زبون ',phone:'0911111111',address:'عنوان',lines:[{product:'x1',qty:'2',profit:'5'}]});
+ // Direct orders send quantities only: the price comes from the server.
+ let payload=draftPayload(base(),d);
+ assert.deepEqual(payload,{mode:'direct',member:null,province:'p1',area:'a1',customer:{name:'زبون',phone:'0911111111',address:'عنوان',note:''},items:[{product_id:'x1',qty:2}]});
+ // On behalf of a marketer the profit travels with each line.
+ payload=draftPayload({...base(),mode:'member',member:'m1'},d);
+ assert.deepEqual(payload.items,[{product_id:'x1',qty:2,profit:5}]);assert.equal(payload.member,'m1');
+ const reject=(change,pattern)=>assert.match(draftPayload({...base(),...change},d).error,pattern);
+ reject({mode:'member'},/المسوّقة/);reject({province:''},/المحافظة/);reject({area:''},/المنطقة/);reject({name:' '},/اسم الزبون/);
+ reject({phone:'123'},/هاتف/);reject({address:'ab'},/عنوان/);
+ reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختر المنتج/);
+ reject({lines:[{product:'x1',qty:'1.5',profit:'0'}]},/عدد صحيح/);reject({lines:[{product:'x1',qty:'0',profit:'0'}]},/عدد صحيح/);
+ reject({lines:[{product:'x1',qty:'1',profit:'0'},{product:'x1',qty:'2',profit:'0'}]},/مكرر/);
+ reject({mode:'member',member:'m1',lines:[{product:'x1',qty:'4',profit:'0'}]},/الحد الأعلى/);
+ reject({mode:'member',member:'m1',lines:[{product:'x1',qty:'1',profit:''}]},/ربح/);reject({mode:'member',member:'m1',lines:[{product:'x1',qty:'1',profit:'-1'}]},/ربح/);
+ // The sheet offers only approved marketers, active provinces, and (for marketers) published capped products; names stay text.
+ const direct=orderCreateSheet(d,base()),member=orderCreateSheet(d,{...base(),mode:'member',member:'m1'});
+ assert.ok(direct.includes('&lt;b&gt;وردة&lt;/b&gt;')&&!direct.includes('<b>وردة</b>'));
+ assert.ok(direct.includes('مخفي')&&!direct.includes('موقوف'),'direct orders list active products');
+ assert.ok(!member.includes('مخفي')&&member.includes('name="profit"'),'marketer orders list only eligible products and ask for profit');
+ assert.ok(member.includes('مسوّقة · فريق')&&!member.includes('منتظرة'));
+ assert.ok(!direct.includes('name="profit"')&&direct.includes('type="submit"')&&/type="submit"[^>]*disabled/.test(direct),'no create button before a quote');
+ // The quote view says whether a captain is ready.
+ const quote={items:[{name:'وردة',qty:2,unit_price:100}],delivery_fee:7,total:207,revision:'r'};
+ assert.match(quoteView(quote,d,'a1'),/بانتظار الإسناد/);
+ d.captains=[{id:'c1',active:true,warehouse_id:'w1'}];d.warehouses=[{id:'w1'}];d.areas[0].captain_id='c1';
+ assert.match(quoteView(quote,d,'a1'),/كابتن المنطقة/);
+});
+test('administrator order creation calls the matching server function with the stored request id',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');
+ const calls=[];const backend=new ConsoleBackend({rpc:async(name,args)=>{calls.push([name,args]);return {data:name.includes('submit')?'order-id':{revision:'r'},error:null};}});
+ const direct={mode:'direct',member:null,province:'p',area:'a',customer:{name:'n'},items:[{product_id:'x',qty:1}]};
+ const member={...direct,mode:'member',member:'m',items:[{product_id:'x',qty:1,profit:3}]};
+ await backend.quoteAdminOrder(direct);await backend.quoteAdminOrder(member);
+ assert.equal(await backend.submitAdminOrder('req1','rev',direct),'order-id');await backend.submitAdminOrder('req2','rev',member);
+ assert.deepEqual(calls,[
+  ['commerce_admin_quote_direct_order',{p_province:'p',p_area:'a',p_items:direct.items}],
+  ['commerce_admin_quote_order',{p_member:'m',p_province:'p',p_area:'a',p_items:member.items}],
+  ['commerce_admin_submit_direct_order',{p_request:'req1',p_revision:'rev',p_province:'p',p_area:'a',p_customer:direct.customer,p_items:direct.items}],
+  ['commerce_admin_submit_order',{p_request:'req2',p_revision:'rev',p_member:'m',p_province:'p',p_area:'a',p_customer:member.customer,p_items:member.items}]]);
+});

@@ -4,6 +4,7 @@ import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searc
 import {ConsoleBackend} from './console-data.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet} from './console-forms.js';
+import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
 
 import {localPhone,staffRoleFields,areaFields,syncStaffTeam} from './staff-fields.js';
 const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), command=$('command');
@@ -116,6 +117,61 @@ async function orderAction(value){
   if(snapshot===generation&&state.data.orders.some(x=>x.id===id))await showOrder(id);
  }catch(e){if(snapshot===generation)fail(e.message||'تعذر تنفيذ العملية.');}
  finally{busy=false;}
+}
+// ---- Administrator order creation (see console-order-create.js) ----
+let orderDraft=null;
+const orderForm=()=>sheet.querySelector('#order-create');
+const orderError=message=>{const box=$('order-form-error');if(box)box.textContent=message||'';};
+function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readOrderDraft(form,orderDraft);}
+// Any change after a quote makes it stale. A new request id keeps a changed order from reusing an old one.
+function orderInvalidate(){
+  if(!orderDraft?.quote)return;
+  orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};
+  const box=$('order-quote');if(box)box.innerHTML='';
+  const submit=orderForm()?.querySelector('[type="submit"]');if(submit)submit.disabled=true;
+}
+function orderPaint(){const form=orderForm();if(!form||!orderDraft)return;const scroll=sheet.scrollTop;sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;}
+function startOrder(){
+  if(busy||state.error||!state.loaded)return;
+  editor=null;dirty=false;orderDraft=newOrderDraft();openSheet(orderCreateSheet(state.data,orderDraft));
+}
+async function quoteOrder(){
+  if(busy||state.error||!orderDraft)return;
+  orderSync();const payload=draftPayload(orderDraft,state.data);
+  if(payload.error){orderError(payload.error);return;}
+  const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
+  try{
+    if(!await verifyAccess()||snapshot!==generation)return;
+    const quote=await backend.quoteAdminOrder(payload);
+    if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
+    orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
+    $('order-quote').innerHTML=quoteView(quote,state.data,orderDraft.area);
+    orderForm().querySelector('[type="submit"]').disabled=false;
+  }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(e.message||'تعذر احتساب الملخص.');}
+  finally{busy=false;}
+}
+async function submitOrder(){
+  if(busy||state.error||!orderDraft)return;
+  orderSync();const payload=draftPayload(orderDraft,state.data);
+  if(payload.error){orderError(payload.error);return;}
+  if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('احسب الملخص أولاً، ثم أنشئ الطلب.');return;}
+  const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
+  const submit=orderForm().querySelector('[type="submit"]');submit.disabled=true;
+  try{
+    if(!await verifyAccess()||snapshot!==generation)return;
+    const id=await backend.submitAdminOrder(draft.request,draft.quote.revision,payload);
+    if(snapshot!==generation)return;
+    orderDraft=null;dirty=false;notify('أُنشئ الطلب.');
+    await refresh();
+    if(snapshot===generation){if(state.data.orders.some(o=>o.id===id))await showOrder(id);else sheet.close();}
+  }catch(e){
+    if(snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft===draft){
+      const stale=/تغيّر السعر/.test(e.message||'');
+      if(stale){orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};const box=$('order-quote');if(box)box.innerHTML='';}
+      else submit.disabled=false;
+      orderError(e.message||'تعذر إنشاء الطلب.');
+    }
+  }finally{busy=false;}
 }
 async function closeSheet(){if(busy)return;if(dirty&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;dirty=false;editor=null;sheet.close();if(returnFocus?.isConnected)returnFocus.focus();}
 async function managePractice(){
@@ -361,7 +417,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded',String(w?.classList.contains('menu-open')));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});
@@ -407,11 +463,24 @@ document.addEventListener('change',e=>{
  if(e.target.matches('#practice-account [name=role]'))sheet.querySelectorAll('[data-team-field]').forEach(el=>{el.hidden=e.target.value!=='marketer';el.querySelector('select').required=!el.hidden;});if(e.target.closest('#editor,#practice-account'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();if(e.target.dataset.filter==='warehouse')void loadInventory(e.target.value);}});
 document.addEventListener('submit',async e=>{
  if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
+ if(e.target.id==='order-create'){e.preventDefault();await submitOrder();return;}
  if(e.target.id==='appearance-form'){e.preventDefault();const p=Object.fromEntries(new FormData(e.target));try{localStorage.setItem(preferenceKey,JSON.stringify(p));applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');}catch{notify('تعذر حفظ التفضيل في هذا المتصفح.');}}
  if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))});return;}
  if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),b=f.querySelector('button');b.disabled=true;$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw Error('تعذر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=error.message;}finally{if(b.isConnected)b.disabled=false;}}
 });
 sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
+sheet.addEventListener('input',e=>{if(e.target.form?.id!=='order-create')return;dirty=true;orderSync();orderInvalidate();});
+sheet.addEventListener('change',e=>{
+  if(e.target.form?.id!=='order-create')return;
+  const before=orderDraft;orderSync();
+  // Mode and province change which fields and choices exist, so the form is drawn again.
+  if(e.target.name==='mode'||e.target.name==='province'){
+    if(e.target.name==='province')orderDraft.area='';
+    if(e.target.name==='mode'){orderDraft.member='';orderDraft.lines=orderDraft.lines.map(l=>({...l,product:'',profit:'0'}));}
+    orderDraft.quote=null;orderDraft.quoted='';orderDraft.request=crypto.randomUUID();dirty=true;orderPaint();return;
+  }
+  if(before)orderInvalidate();
+});
 document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!sheet.open&&!command.open)openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded','false');document.querySelector('.breadcrumbs [data-action="menu"]')?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
 window.addEventListener('hashchange',()=>{if(state.user)navigate(routeFromHash());});
 window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}});

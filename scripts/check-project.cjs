@@ -37,6 +37,15 @@ for (const page of pages) {
   }
 }
 
+// 2b. A module imported by a console page must be copied by the web build, or the page fails to start in production.
+const buildList=read('scripts/build-web.cjs');
+for (const name of fs.readdirSync(root)) {
+  if (!/^(console|staff)[\w-]*\.js$/.test(name)) continue;
+  for (const match of read(name).matchAll(/from\s+'\.\/([\w-]+\.js)'/g)) {
+    if (!buildList.includes("'" + match[1] + "'")) fail('not built: ' + name + ' imports ' + match[1] + ' but scripts/build-web.cjs does not publish it');
+  }
+}
+
 // 3. Deployment endpoints only live in app-config.js.
 const projectRef = 'kppfaheorfkpifihjcpw';
 for (const file of ['captain.html', 'captain-app.js']) {
