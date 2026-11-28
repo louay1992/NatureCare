@@ -639,9 +639,9 @@ function AppContent() {
           refreshControl={refreshControl}
           contentContainerStyle={[
             s.content,
-            { paddingBottom: filter === "in_delivery" ? 112 : 32 },
+            { gap: 0, paddingBottom: filter === "in_delivery" ? 112 : 32 },
           ]}
-          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 7 }} />}
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
               <View style={[s.row, { justifyContent: "space-between" }]}>
