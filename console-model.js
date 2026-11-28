@@ -4,7 +4,7 @@ export const ROUTES = [
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['finance','التحصيل والحسابات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
-  ['points','النقاط والمكافآت','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
+  ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
   ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','الإعدادات','sliders-horizontal','النظام']
 ];
 export const ORDER_STATES = {
