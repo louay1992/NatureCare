@@ -18,6 +18,7 @@ import psycopg2
 from botocore.config import Config
 
 PROJECT = "kppfaheorfkpifihjcpw"
+SESSION_POOLER_HOST = "aws-1-eu-central-1.pooler.supabase.com"
 CHUNK_SIZE = 1024 * 1024
 SUPABASE_CA = Path(__file__).with_name("supabase-prod-ca.crt").resolve()
 
@@ -35,26 +36,42 @@ def setting(name, pattern=None):
 
 def database_connection():
     value = setting("SUPABASE_DB_URL").strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        value = value[1:-1]
+    if not value or any(character in value for character in "\r\n\0"):
+        raise BackupError("Provide a single PostgreSQL connection URI or database password.")
+
+    if "://" not in value:
+        # A password alone always targets this project's known session pooler.
+        validate_database_password(value)
+        return SESSION_POOLER_HOST, f"postgres.{PROJECT}", value, False
+
     # Parse the part containing the password separately. URL parsers otherwise
     # treat characters such as brackets and unescaped @ signs as URI syntax.
+    # The actual connection parameters below enforce TLS and the session port.
     uri = re.fullmatch(
         r"(?:postgresql|postgres)://([^:]+):(.+)@([a-z0-9.-]+)(?::5432)?/postgres"
-        r"(?:[?]sslmode=(?:require|verify-ca|verify-full))?",
+        r"(?:\?[^#\s]*)?",
         value,
     )
     if not uri:
         raise BackupError("The database secret must be the production PostgreSQL connection URI.")
 
     username, encoded_password, host = uri.groups()
-    if encoded_password == "[YOUR-DATABASE-PASSWORD]":
-        raise BackupError("The production database secret still contains the Supabase password placeholder.")
+    password = unquote(encoded_password)
+    validate_database_password(password)
     username = unquote(username)
     direct = host == f"db.{PROJECT}.supabase.co" and username == "postgres"
     pooler = host.endswith(".pooler.supabase.com") and username == f"postgres.{PROJECT}"
     if not (direct or pooler):
         raise BackupError("Use the production direct or session pooler database URL.")
     bracketed = encoded_password.startswith("[") and encoded_password.endswith("]")
-    return host, username, unquote(encoded_password), bracketed
+    return host, username, password, bracketed
+
+
+def validate_database_password(password):
+    if password.strip("[]").upper() in {"YOUR_PASSWORD", "YOUR-PASSWORD", "YOUR-DATABASE-PASSWORD"}:
+        raise BackupError("The production database secret still contains the Supabase password placeholder.")
 
 
 def run_client(command, env=None):
