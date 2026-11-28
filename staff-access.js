@@ -6,11 +6,23 @@ const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.s
 function login(){
   screen.innerHTML='<h1>دخول حساب المبيعات</h1><form id="login"><label class="field">رقم الموبايل<input required name="phone" type="tel" autocomplete="username" dir="ltr"></label><label class="field">كلمة المرور<input required name="password" type="password" autocomplete="current-password" dir="ltr"></label><button class="button primary">دخول</button></form>';
 }
+async function teamPanel(team){
+  const {data,error}=await client.rpc('commerce_team_console',{p_team:team.id});
+  const requests=error?'<p>تعذّر تحميل طلبات العضوية. حدّثي الصفحة لإعادة المحاولة.</p>':
+    (data?.members||[]).filter(member=>member.status==='pending').map(member=>
+      `<form data-member="${E(member.id)}"><strong>${E(member.name)}</strong> <bdi>${E(member.phone)}</bdi>
+      <button class="button primary" name="decision" value="approve">قبول العضوية</button>
+      <button class="button secondary" name="decision" value="reject">رفض العضوية</button></form>`
+    ).join('')||'<p>لا توجد طلبات عضوية بانتظار الموافقة.</p>';
+  return `<section><h2>${E(team.name)}</h2><h3>طلبات انضمام المسوّقات</h3>${requests}
+    <form data-team="${E(team.id)}"><label class="field">نسبة ربح المشرفة (%)<input name="margin" type="number" step="0.01" required value="${E(team.margin)}"></label>
+    <button class="button primary">حفظ النسبة</button></form></section>`;
+}
 async function profile(){
   const {data:p,error}=await client.rpc('staff_my_profile');
   if(error||!p)throw Error('تعذر فتح حساب المبيعات. تحقق من الحساب والاشتراك.');
   const team=p.role==='marketer'?'<p>'+E(p.team?p.team+' · '+(MEMBER_STATES[p.membership]||''):'بانتظار تحديد الفريق')+'</p>':'';
-  const forms=p.role==='supervisor'?p.teams.map(t=>`<form data-team="${E(t.id)}"><h2>${E(t.name)}</h2><label class="field">نسبة ربح المشرفة (%)<input name="margin" type="number" step="0.01" required value="${E(t.margin)}"></label><button class="button primary">حفظ النسبة</button></form>`).join(''):'';
+  const forms=p.role==='supervisor'?(await Promise.all(p.teams.map(teamPanel))).join(''):'';
   screen.innerHTML=`<span class="badge green">${E(staffRoles[p.role])}</span><h1>${E(p.name)}</h1>${p.province?'<p>'+E(p.province)+'</p>':''}${team}${forms}<button id="logout" class="button secondary">خروج</button>`;
 }
 screen.addEventListener('submit',async event=>{
@@ -23,6 +35,13 @@ screen.addEventListener('submit',async event=>{
       const {error}=await client.auth.signInWithPassword({email:phone+'@sales.naturecare.local',password:f.elements.password.value});
       if(error)throw Error('تحقق من رقم الموبايل وكلمة المرور.');
       f.elements.password.value='';
+    }else if(f.dataset.member){
+      const decision=event.submitter?.value;
+      if(!['approve','reject'].includes(decision))return;
+      if(decision==='reject'&&!window.confirm('تأكيد رفض طلب عضوية هذه المسوّقة؟'))return;
+      const {error}=await client.rpc('commerce_decide_member',{p_member:f.dataset.member,p_approve:decision==='approve'});
+      if(error)throw Error(error.message);
+      message.textContent=decision==='approve'?'تم تفعيل عضوية المسوّقة.':'تم رفض طلب العضوية.';
     }else{
       const {error}=await client.rpc('staff_set_default_margin',{p_team:f.dataset.team,p_margin:Number(f.elements.margin.value)});
       if(error)throw Error(error.message);
