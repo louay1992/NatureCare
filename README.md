@@ -49,6 +49,7 @@ node tests/standalone-console-browser.cjs
 node tests/console-order-actions-browser.cjs
 node tests/console-order-create-browser.cjs
 node tests/console-price-requests-browser.cjs
+node tests/staff-flow-e2e-browser.cjs
 ```
 
 ## بنية المستودع
