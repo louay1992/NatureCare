@@ -20,7 +20,7 @@ export const number = v => new Intl.NumberFormat('en-US',{maximumFractionDigits:
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
 export const date = v => v && Number.isFinite(Date.parse(v)) ? new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(v)) : '—';
-export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null});
+export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}
 // Which administrator actions the server accepts for an order. The server stays the authority;
@@ -45,10 +45,19 @@ export function orderActions(o){
   run.push({kind:'note',param:'',label:'ملاحظة الإدارة',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
 }
+// A captain's price-change request. Approval rewrites the invoice lines, which the database refuses for a
+// marketer-app order (its unit prices and the marketer profit are saved when it is placed); rejection is always allowed.
+export function priceDecision(o,request){
+  if(!request||request.status!=='pending')return null;
+  const app=o.order_source==='marketer_app';
+  return {approve:!app,reject:true,reason:app?'طلب المسوّقة يحفظ أسعاره وربحها عند الإنشاء؛ لا تُعدَّل بموافقة. يمكن الرفض فقط حتى تُعتمد قاعدة تعديل أسعار هذه الطلبات.':''};
+}
 export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بانتظار الإسناد','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}
 export function attention(d){
   const items=[],waiting=numeric(d.operations.waiting_count),gaps=d.areas.filter(a=>a.active&&!areaReady(a,d)),pending=d.memberships.filter(m=>m.status==='pending');
   if(waiting)items.push({id:'waiting',icon:'package',tone:'amber',title:`${number(waiting)} طلب بانتظار الإسناد`,description:'طلبات مقبولة تحتاج كابتن المنطقة ومستودعه.',route:'orders',filter:'waiting',label:'معالجة الطلبات'});
+  const pricing=(d.priceRequests||[]).length;
+  if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${number(pricing)} طلب تعديل سعر بانتظار قرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
   if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${number(gaps.length)} مناطق تحتاج ربطاً`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
   if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:`${number(pending.length)} طلب انضمام`,description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
   if(!d.settings)items.push({id:'limits',icon:'sliders-horizontal',tone:'amber',title:'حدود ربح المشرفة غير محددة',description:'تحديد الحدين مطلوب قبل نشر كتالوج التطبيق.',route:'settings',label:'تحديد الحدود'});

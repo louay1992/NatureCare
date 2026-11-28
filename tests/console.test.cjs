@@ -15,7 +15,7 @@ test('new console explains incomplete coverage and does not infer cash or member
 });
 test('read errors fail the complete load; a missing finance response never becomes a zero ledger',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
- const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
+ const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
  await assert.rejects(new ConsoleBackend(client).load(),/finance unavailable/);
 });
 test('server supplied names and descriptions remain text, not markup',async()=>{
@@ -158,4 +158,30 @@ test('administrator order creation calls the matching server function with the s
   ['commerce_admin_quote_order',{p_member:'m',p_province:'p',p_area:'a',p_items:member.items}],
   ['commerce_admin_submit_direct_order',{p_request:'req1',p_revision:'rev',p_province:'p',p_area:'a',p_customer:direct.customer,p_items:direct.items}],
   ['commerce_admin_submit_order',{p_request:'req2',p_revision:'rev',p_member:'m',p_province:'p',p_area:'a',p_customer:member.customer,p_items:member.items}]]);
+});
+test('pending price requests load with everything else, or the load fails; decisions follow the order source',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js'),{priceDecision,attention,blankData}=await import('../console-model.js');
+ const make=failure=>({rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{
+  const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({data:[],error:null}),limit:async()=>({data:[],error:null}),
+   then:(ok,err)=>Promise.resolve(table==='price_requests'?(failure?{data:null,error:{message:'requests unavailable'}}:{data:[{id:'r1',order_id:'o1',status:'pending'}],error:null}):{data:[],error:null}).then(ok,err)};
+  return q;}});
+ assert.deepEqual((await new ConsoleBackend(make(false)).load()).priceRequests,[{id:'r1',order_id:'o1',status:'pending'}]);
+ await assert.rejects(new ConsoleBackend(make(true)).load(),/requests unavailable/,'a failed read never looks like no requests');
+ const pending={status:'pending'};
+ assert.deepEqual(priceDecision({order_source:'operations'},pending),{approve:true,reject:true,reason:''});
+ const app=priceDecision({order_source:'marketer_app'},pending);
+ assert.equal(app.approve,false);assert.equal(app.reject,true);assert.match(app.reason,/يحفظ أسعاره/);
+ assert.equal(priceDecision({order_source:'operations'},{status:'approved'}),null);assert.equal(priceDecision({order_source:'operations'},undefined),null);
+ const d=blankData();d.settings={};d.provinces=[{}];d.priceRequests=[{order_id:'o1'},{order_id:'o2'}];
+ const item=attention(d).find(x=>x.id==='pricing');assert.match(item.title,/2/);assert.equal(item.filter,'pricing');
+});
+test('the order sheet shows a captain price request with decisions that match the order source',async()=>{
+ const {orderSheet}=await import('../console-forms.js'),{blankData}=await import('../console-model.js');
+ const d=blankData();d.priceRequests=[{id:'r1',order_id:'o1',status:'pending',old_total:100,new_total:80,reason:'<b>اتفقنا</b>'}];
+ const order=source=>({id:'o1',order_no:5,status:'in_delivery',order_source:source,customer_name:'a',customer_phone:'1',total:100,delivery_fee:0});
+ const direct=orderSheet(order('operations'),d),app=orderSheet(order('marketer_app'),d);
+ assert.ok(direct.includes('data-value="r1:approve"')&&direct.includes('data-value="r1:reject"'));
+ assert.ok(!app.includes('data-value="r1:approve"')&&app.includes('data-value="r1:reject"')&&app.includes('يحفظ أسعاره'));
+ assert.ok(direct.includes('&lt;b&gt;اتفقنا&lt;/b&gt;')&&!direct.includes('<b>اتفقنا</b>'));
+ d.priceRequests=[];assert.ok(!orderSheet(order('operations'),d).includes('price-decide'));
 });

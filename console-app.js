@@ -1,6 +1,6 @@
 import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-inventory.js';
 import {practice,accountForm} from './console-practice.js';
-import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions} from './console-model.js';
+import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet} from './console-forms.js';
@@ -99,6 +99,26 @@ function orderActionText(o,act){
  return ['ملاحظة الإدارة للطلب #'+o.order_no,'تُحفظ على الطلب وتُسجَّل في سجله. اترك الحقل فارغاً لحذف الملاحظة.','حفظ الملاحظة'];
 }
 const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
+async function priceDecide(value){
+ const [requestId,verdict]=value.split(':'),r=state.data.priceRequests.find(x=>x.id===requestId),o=r&&state.data.orders.find(x=>x.id===r.order_id),decision=o&&priceDecision(o,r);
+ const approve=verdict==='approve';
+ if(!decision||busy||state.error||(approve?!decision.approve:!decision.reject))return;
+ const answer=await promptAction({title:(approve?'الموافقة على تعديل سعر الطلب #':'رفض تعديل سعر الطلب #')+o.order_no,
+  description:approve?'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، وتُوزَّع الفروق على بنودها، ويُسجَّل القرار في سجل الطلب.':'يبقى الإجمالي '+money(r.old_total)+' ويُسجَّل الرفض في سجل الطلب.',
+  label:approve?'موافقة':'رفض',note:'optional'});
+ if(!answer)return;
+ const snapshot=generation,modalSnapshot=modalGeneration;busy=true;
+ const fail=message=>{const box=sheet.open&&modalSnapshot===modalGeneration?sheet.querySelector('.price-request'):null;if(!box){notify(message);return;}let e=box.querySelector('#price-decision-error');if(!e){box.insertAdjacentHTML('beforeend','<div id="price-decision-error" class="form-error" role="alert"></div>');e=box.querySelector('#price-decision-error');}e.textContent=message;};
+ try{
+  if(!await verifyAccess()||snapshot!==generation)return;
+  await backend.decidePrice(r.id,approve,answer.note);
+  if(snapshot!==generation)return;
+  notify(approve?'اعتُمد تعديل السعر.':'رُفض طلب تعديل السعر.');
+  await refresh();
+  if(snapshot===generation&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id);
+ }catch(e){if(snapshot===generation)fail(e.message||'تعذر تنفيذ القرار.');}
+ finally{busy=false;}
+}
 async function orderAction(value){
  const [id,kind,param='']=value.split(':'),o=state.data.orders.find(x=>x.id===id);
  const act=o&&orderActions(o).run.find(a=>a.kind===kind&&a.param===param);
@@ -417,9 +437,9 @@ document.addEventListener('click',async e=>{
  }
  if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded',String(w?.classList.contains('menu-open')));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
- if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
+ if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});
  if(['order-filter','category-filter','province-filter','warehouse-filter'].includes(a)){state.filters[{ 'order-filter':'status','category-filter':'category','province-filter':'province','warehouse-filter':'warehouse'}[a]]=v;render();if(a==='warehouse-filter')void loadInventory(v);}
  if(a==='pending-toggle'){state.filters.pending=!state.filters.pending;render();}if(a==='gaps-toggle'){state.filters.gaps=!state.filters.gaps;render();}

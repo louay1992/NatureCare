@@ -57,6 +57,7 @@ jobs:
       - run: npm run build && node tests/standalone-console-browser.cjs
       - run: node tests/console-order-actions-browser.cjs
       - run: node tests/console-order-create-browser.cjs
+      - run: node tests/console-price-requests-browser.cjs
       - run: node tests/notifications-browser.cjs
       - run: node tests/mobile-browser.cjs
       - run: node tests/subscription-browser.cjs

@@ -149,6 +149,34 @@ test('a marketer order reaches the right captain, reserves and leaves stock once
    await as('captain');assert.ok((await one('select working_orders(300,$1)',[id(2)])).some(o=>o.id===waiting));
   });
 
+  await t.test('a captain price-change request: approval rewrites an older order, but a marketer order keeps its saved prices',async()=>{
+   // A direct (operations) order may be repriced by approving the captain request; a marketer-app order may only be rejected,
+   // because its unit prices and the marketer profit are saved when it is placed.
+   await as('admin');
+   const q=await one('select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[province,area,JSON.stringify([{product_id:id(1),qty:1}])]);
+   const direct=await one('select commerce_admin_submit_direct_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(90),q.revision,province,area,JSON.stringify(customer),JSON.stringify([{product_id:id(1),qty:1}])]);
+   await as('marketer');
+   const mq=await one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(lines(1))]);
+   const app=await one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(91),mq.revision,province,area,JSON.stringify(customer),JSON.stringify(lines(1))]);
+   const request=async(orderId,total)=>{await as('captain');return one("select request_price_change($1,$2,'customer agreed a lower price')",[orderId,total]);};
+   const decide=async(requestId,approve)=>{await as('admin');return one('select decide_price_request($1,$2,null)',[requestId,approve]);};
+   const pending=async orderId=>{await as('admin');return Number(await one("select count(*) from price_requests where order_id=$1 and status='pending'",[orderId]));};
+   // Direct order: approval changes the total and closes the request.
+   await as('admin');
+   const directTotal=Number(await one('select total from orders where id=$1',[direct]));
+   const r1=await request(direct,directTotal-20);assert.equal(await pending(direct),1);
+   await decide(r1,true);
+   assert.equal(Number(await one('select total from orders where id=$1',[direct])),directTotal-20);assert.equal(await pending(direct),0);
+   // Marketer order: approval is refused by the database and the request stays pending; a rejection is accepted.
+   const appTotal=Number(await one('select total from orders where id=$1',[app]));
+   const r2=await request(app,appTotal-20);
+   await assert.rejects(decide(r2,true),/محفوظ/);
+   assert.equal(await pending(app),1,'a refused approval leaves the request pending');assert.equal(Number(await one('select total from orders where id=$1',[app])),appTotal);
+   await decide(r2,false);assert.equal(await pending(app),0);
+   assert.equal(await one('select status from price_requests where id=$1',[r2]),'rejected');
+   note('price-request',{direct:'approved',marketerOrder:'approval refused, rejected'});
+  });
+
   await t.test('a later price or fee change never rewrites an order that already exists',async()=>{
    await as('marketer');const placed=(await one('select commerce_my_orders()')).find(o=>o.id===order);const total=placed.total;
    await as('admin');await db.exec(`reset role;update products set price=300 where id='${id(1)}';update delivery_areas set delivery_fee=50 where id='${area}'`);
