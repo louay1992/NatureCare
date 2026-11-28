@@ -1,0 +1,33 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+test('new console explains incomplete coverage and does not infer cash or membership approval',async()=>{
+ const {blankData,attention,areaReady,orderState,stockRows,searchResults}=await import('../console-model.js');
+ const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[{warehouse_id:'w',product_id:'x',reserved:3,on_hand:8}]},stock:[{warehouse_id:'w',product_id:'x',qty:8}]});
+ assert.equal(areaReady(d.areas[0],d),true);
+ assert.equal(attention(d).find(x=>x.id==='waiting').title,'201 طلب بانتظار الإسناد','full waiting count, not truncated waiting rows');
+ assert.equal(attention(d).find(x=>x.id==='pending').route,'teams');
+ assert.equal(stockRows(d)[0].available,5);
+ d.captains[0].active=false;
+ assert.equal(areaReady(d.areas[0],d),false);assert.ok(attention(d).some(x=>x.id==='gaps'));
+ assert.deepEqual(orderState({status:'new',order_source:'marketer_app'}),['بانتظار الإسناد','amber']);
+ assert.deepEqual(orderState({status:'delivered'}),['تم التسليم','green']);
+ assert.equal(searchResults(d,'منتج غير موجود').length,0);
+});
+test('read errors fail the complete load; a missing finance response never becomes a zero ledger',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');
+ const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
+ await assert.rejects(new ConsoleBackend(client).load(),/finance unavailable/);
+});
+test('server supplied names and descriptions remain text, not markup',async()=>{
+ const {blankData}=await import('../console-model.js'),{catalogue}=await import('../console-views.js');
+ const d=blankData();d.products=[{id:'test',name:'<img src=x onerror=alert(1)>',price:11,app_published:false}];
+ const html=catalogue({data:d,query:'',filters:{}});
+ assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<img src=x'));
+});
+test('new product retry preserves a known UUID and never updates an existing row on conflict',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');const writes=[];
+ const client={rpc:async()=>({data:[{id:'same-id'}]}),from:table=>{const q={upsert:async(values,options)=>{writes.push({table,values,options});return {error:null};}};return q;}};
+ const b=new ConsoleBackend(client),p={name:'مسودة اختبار',price:'7.50',cost:'3'};
+ await b.createProduct('same-id',p);await b.createProduct('same-id',p);
+ assert.deepEqual(writes[0],writes[1]);assert.equal(writes[0].options.ignoreDuplicates,true);assert.equal(writes[0].values.app_published,false);
+});

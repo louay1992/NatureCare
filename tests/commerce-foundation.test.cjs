@@ -36,6 +36,14 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    assert.equal(Number(await one('select count(*) from commerce_audit_log')),0,'captain cannot read configuration audit');
    assert.equal(Number(await one('select count(*) from sales_teams')),0,'captain cannot enumerate codes or supervisors');
   });
+  await t.test('console draft creation can retry its UUID without publishing or overwriting and requires an administrator',async()=>{
+   await as('admin');
+   const insert=(name)=>db.query('insert into public.products(id,name,price,cost,active,app_published) values($1,$2,25,10,true,false) on conflict(id) do nothing',[id(81),name]);
+   await insert('Console draft');await insert('A retry cannot overwrite');
+   assert.equal(await one('select name from products where id=$1',[id(81)]),'Console draft');
+   assert.equal((await db.query('select * from admin_products()')).rows.find(p=>p.id===id(81)).app_published,false);
+   await as('captain');await assert.rejects(db.query('insert into public.products(id,name,price,cost) values($1,$2,25,10)',[id(82),'Forbidden draft']));
+  });
   await t.test('code alone never activates a marketer; only her supervisor can approve once',async()=>{
    await as('marketer');member=await one('select commerce_join_team($1,$2,$3,$4)',['GREEN123','Marketer','0900000000',province]);
    assert.equal((await one('select commerce_my_access()')).status,'pending');
@@ -124,6 +132,7 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await as('marketer');await assert.rejects(one('select commerce_catalog()'),/موافقة/);
    await db.exec('reset role');await db.exec("insert into project_subscription(id,starts_on,valid_until,renewal_amount,currency) values(true,current_date-10,current_date-1,0,'USD')");
    await as('admin');await assert.rejects(save('province',null,{name:'Expired'}),/غير مسموح/);
+   await assert.rejects(db.query('insert into public.products(id,name,price,cost) values($1,$2,25,10)',[id(83),'Expired console draft']));
   });
  }finally{await db.close();}
 });
