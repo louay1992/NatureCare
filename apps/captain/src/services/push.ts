@@ -113,6 +113,7 @@ export const push = {
       permission = await Notifications.requestPermissionsAsync();
     if (!permission.granted) throw Error("فعّل الإشعارات من إعدادات الجهاز");
     let d = await device();
+    if (!await native.flushPush()) throw Error("تعذّر مزامنة إشعارات الجهاز؛ أعد المحاولة عند الاتصال");
     if (d.pendingUnbind) {
       await action("unbind", d);
       d = { ...d, pendingUnbind: false };

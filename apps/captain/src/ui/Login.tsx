@@ -1,5 +1,5 @@
 import { useAnimatedValue } from "./animation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -7,11 +7,13 @@ import {
   View,
   TextInput,
   Pressable,
+  Keyboard,
+  KeyboardAvoidingView,
+  Image,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { SvgXml } from "react-native-svg";
 import { Text, Icon, Button, s, colors, useMotion } from "./primitives";
-import truck from "./login-truck.json";
 export function Login({
   busy,
   error,
@@ -23,9 +25,31 @@ export function Login({
 }) {
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
-    [visible, setVisible] = useState(false);
+    [visible, setVisible] = useState(false),
+    [keyboardOpen, setKeyboardOpen] = useState(false);
+  const scroll = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const passwordInput = useRef<React.ElementRef<typeof TextInput>>(null);
+  const insets = useSafeAreaInsets();
   const drive = useAnimatedValue(0);
   const motion = useMotion();
+  const revealForm = () => requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: motion }));
+  const submit = () => {
+    if (busy || !phone.trim() || !password) return;
+    Keyboard.dismiss();
+    onLogin(phone, password);
+  };
+  useEffect(() => {
+    const shown = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (event) => {
+      Keyboard.scheduleLayoutAnimation(event);
+      setKeyboardOpen(true);
+      requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: motion }));
+    });
+    const hidden = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", (event) => {
+      Keyboard.scheduleLayoutAnimation(event);
+      setKeyboardOpen(false);
+    });
+    return () => { shown.remove(); hidden.remove(); };
+  }, [motion]);
   useEffect(() => {
     if (!motion) {
       drive.setValue(0);
@@ -53,17 +77,27 @@ export function Login({
       colors={["#1e3a8a", "#2563eb", "#60a5fa"]}
       style={{ flex: 1 }}
     >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        enabled={Platform.OS !== "web"}
+        keyboardVerticalOffset={insets.top}
+      >
       <ScrollView
+        ref={scroll}
+        style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onLayout={() => { if (keyboardOpen) revealForm(); }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
       >
         <View
           style={{
             flex: 1,
-            minHeight: 300,
+            minHeight: keyboardOpen ? 148 : 300,
             alignItems: "center",
             justifyContent: "center",
-            padding: 24,
+            padding: keyboardOpen ? 10 : 24,
           }}
         >
           <Animated.View
@@ -78,22 +112,31 @@ export function Login({
               ],
             }}
           >
-            <SvgXml xml={truck.svg} width={250} height={150} />
+            <Image
+              source={require("../../assets/captain-512.png")}
+              accessibilityLabel="دراجة توصيل NatureCare"
+              resizeMode="contain"
+              style={{
+                width: keyboardOpen ? 96 : 220,
+                height: keyboardOpen ? 96 : 220,
+                borderRadius: keyboardOpen ? 22 : 44,
+              }}
+            />
           </Animated.View>
           <Text
             style={{
-              fontSize: 28,
-              lineHeight: 42,
+              fontSize: keyboardOpen ? 20 : 28,
+              lineHeight: keyboardOpen ? 28 : 42,
               fontWeight: "800",
               color: "#fff",
-              marginTop: 14,
+              marginTop: keyboardOpen ? 0 : 14,
             }}
           >
             كابتن التوصيل
           </Text>
-          <Text style={{ color: "#dbeafe" }}>
+          {!keyboardOpen && <Text style={{ color: "#dbeafe" }}>
             سجّل دخولك لتبدأ استلام طلباتك
-          </Text>
+          </Text>}
         </View>
         <View
           style={{
@@ -124,12 +167,17 @@ export function Login({
                 autoComplete="username"
                 keyboardType="phone-pad"
                 onChangeText={setPhone}
+                onFocus={revealForm}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordInput.current?.focus()}
                 style={[s.input, { flex: 1, textAlign: "left" }]}
               />
             </View>
             <View style={s.row}>
               <Icon name="lock" color={colors.muted} />
               <TextInput
+                ref={passwordInput}
                 testID="login-password"
                 accessibilityLabel="كلمة المرور"
                 placeholder="كلمة المرور"
@@ -137,7 +185,9 @@ export function Login({
                 autoComplete="current-password"
                 secureTextEntry={!visible}
                 onChangeText={setPassword}
-                onSubmitEditing={() => onLogin(phone, password)}
+                onFocus={revealForm}
+                returnKeyType="go"
+                onSubmitEditing={submit}
                 style={[s.input, { flex: 1, textAlign: "left" }]}
               />
               <Pressable
@@ -153,11 +203,12 @@ export function Login({
               testID="login-submit"
               label={busy ? "جارٍ الدخول…" : "دخول"}
               disabled={busy || !phone.trim() || !password}
-              onPress={() => onLogin(phone, password)}
+              onPress={submit}
             />
           </View>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </LinearGradient>
   );
 }

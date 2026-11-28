@@ -20,7 +20,7 @@ class CaptainPushStoreTest {
       .putString("installation_id", "existing-installation").putString("secret", "a".repeat(64))
       .putString("account_id", "existing-owner").putString("binding_id", "existing-binding")
       .putString("token", "existing-token").commit()
-    store = CaptainPushStore(context)
+    store = CaptainPushStore(context) { }
   }
   @Test fun keepsTheOriginalInstallationAndBinding() {
     assertEquals("existing-installation", store.state()["id"])

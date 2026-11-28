@@ -21,6 +21,7 @@ class CaptainInstallerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CaptainInstaller")
     AsyncFunction("pushState") { CaptainPushStore(requireNotNull(appContext.reactContext)).state() }
+    AsyncFunction("flushPush") { CaptainPushStore(requireNotNull(appContext.reactContext)).sync() }
     AsyncFunction("savePushBinding") { id: String, secret: String, token: String, owner: String, binding: String, generation: Double ->
       CaptainPushStore(requireNotNull(appContext.reactContext)).bind(id, secret, token, owner, binding, generation.toLong())
       true

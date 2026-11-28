@@ -9,9 +9,13 @@ import { releaseFromManifest, type Release } from "../domain/updates";
 export async function checkApk() {
   if (Platform.OS !== "android" || config.preview) return null;
   const origins = [config.downloadOrigin, config.appOrigin];
-  for (const origin of origins) {
+  const feeds = [
+    "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",
+    ...new Set(origins.map((origin) => origin + "/downloads/latest.json")),
+  ];
+  for (const feed of feeds) {
     try {
-      const response = await fetch(origin + "/downloads/latest.json", {
+      const response = await fetch(feed, {
         cache: "no-store",
         signal: AbortSignal.timeout(10000),
       });

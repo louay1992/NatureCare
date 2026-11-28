@@ -86,7 +86,7 @@ module.exports = {
       "expo-sharing",
       [
         "expo-notifications",
-        { icon: "./assets/notification-icon.png", color: "#2563eb" },
+        { icon: "./assets/notification-icon.png", color: "#2563eb", defaultChannel: "delivery_updates" },
       ],
     ],
     runtimeVersion: { policy: "fingerprint" },

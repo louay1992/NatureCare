@@ -9,7 +9,7 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /** Same private preference file as the signed 1.0 host; never discard it on upgrade. */
-class CaptainPushStore(private val context: Context) {
+class CaptainPushStore(private val context: Context, private val schedule: (() -> Unit)? = null) {
   private val prefs = context.getSharedPreferences("native-push-v1", Context.MODE_PRIVATE)
   fun state(): Map<String, Any> = synchronized(lock) { mapOf(
     "id" to prefs.getString("installation_id", "").orEmpty(),
@@ -22,7 +22,11 @@ class CaptainPushStore(private val context: Context) {
     "lastReceivedAt" to prefs.getLong("last_received_at", 0)
   ) }
   fun bind(id: String, secret: String, token: String, owner: String, binding: String, generation: Long) = synchronized(lock) {
-    require(prefs.getLong("generation", 0) == generation) { "تغير الحساب أثناء ربط الجهاز" }
+    if (prefs.getLong("generation", 0) != generation) {
+      prefs.edit().putBoolean("pending_unbind", true).commit()
+      enqueue()
+      throw IllegalArgumentException("تغير الحساب أثناء ربط الجهاز")
+    }
     require(id.isNotEmpty() && secret.length == 64 && owner.isNotEmpty() && binding.isNotEmpty())
     check(prefs.edit().putString("installation_id", id).putString("secret", secret)
       .putString("token", token).putString("account_id", owner).putString("binding_id", binding)
@@ -44,6 +48,7 @@ class CaptainPushStore(private val context: Context) {
   fun received() { prefs.edit().putLong("last_received_at", System.currentTimeMillis()).apply() }
   fun tokenChanged(token: String) { prefs.edit().putString("token", token).commit(); enqueue() }
   private fun enqueue() {
+    if (schedule != null) { schedule.invoke(); return }
     WorkManager.getInstance(context).enqueueUniqueWork("native-push-sync", ExistingWorkPolicy.APPEND_OR_REPLACE,
       OneTimeWorkRequestBuilder<CaptainPushSyncWorker>()
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

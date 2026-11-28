@@ -13,6 +13,7 @@ export interface NativePushState {
 }
 interface CaptainNative {
   pushState(): Promise<NativePushState>;
+  flushPush(): Promise<boolean>;
   savePushBinding(id: string, secret: string, token: string, owner: string, binding: string, generation: number): Promise<boolean>;
   clearPushBinding(): Promise<boolean>;
   legacyState(): Promise<{ session?: string | null; signedOut?: boolean; read: boolean }>;
