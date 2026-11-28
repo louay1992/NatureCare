@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "32706da342a29b672721bf8afd34e24f6c9f285b",
-  "generatedAt": "2026-11-28T17:48:29.444624+00:00",
+  "sourceCommit": "112c3c946665ddfcfac13fb568f3d17c5f63b4ac",
+  "generatedAt": "2026-11-28T18:46:47.330398+00:00",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "2.1.1",
-      "versionCode": 20101,
+      "versionName": "2.1.2",
+      "versionCode": 20102,
       "minSdk": 24,
-      "size": 51859711,
-      "sha256": "a53378c77cb8b36359820459509d6b7e4e71902d040cb651dfe4209ec1514a47",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.1/Delivery-Captain-2.1.1.apk",
+      "size": 51876095,
+      "sha256": "b8c4aff38c20adb8ffbf4b88d29707cccef72bdf3d72033e79a6212cfa586f99",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.2/Delivery-Captain-2.1.2.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "يظهر تنبيه التحديث عند فتح التطبيق، حتى قبل تسجيل الدخول. تحسين اكتشاف الإصدارات وتنزيلها من داخل التطبيق، مع عرض تقدّم التنزيل والتحقّق قبل التثبيت."
+      "notes": "بطاقة مختصرة تعرض العنوان وملاحظة الطلب والمبلغ وعدد القطع. الاتصال وواتساب والخريطة متاحة مباشرة، وزر الحالة بجانب إجراء التوصيل."
     }
   }
 }
