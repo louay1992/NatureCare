@@ -19,7 +19,8 @@
       "namespace": "android_app",
       "package_name": "net.naturecare.delivery.captain",
       "sha256_cert_fingerprints": [
-        "3D:D7:35:40:C4:0E:81:34:C7:07:16:30:FD:93:1C:6E:1F:7D:25:E3:EA:07:FF:FA:3E:5E:41:1E:E3:04:03:A1"
+        "3D:D7:35:40:C4:0E:81:34:C7:07:16:30:FD:93:1C:6E:1F:7D:25:E3:EA:07:FF:FA:3E:5E:41:1E:E3:04:03:A1",
+        "A4:E1:89:05:A5:3D:E6:C7:7F:A2:38:CF:BB:C2:38:58:96:55:92:86:94:E5:16:14:10:2B:81:AD:67:AD:6B:62"
       ]
     }
   }
