@@ -51,6 +51,12 @@ class OperationsTest(unittest.TestCase):
                 cur.execute("select to_regclass('public.order_submissions') is not null")
                 ledger = cur.fetchone()[0]
                 cur.execute("""update products set name='Newer product',price=200;
+                    update product_categories set name='Newer category';
+                    update delivery_provinces set name='Newer province';
+                    update product_media set url='https://images.example/current.png';
+                    update sales_teams set active=false;
+                    update marketer_memberships set status='suspended';
+                    update marketers set active=false;
                     update auth.users set encrypted_password='current-password' where email='company@example.test';
                     delete from admins where email='removed@example.test';
                     delete from auth.users where email='removed@example.test';
@@ -195,6 +201,13 @@ class OperationsTest(unittest.TestCase):
                 self.assertEqual(cloud.objects,snapshot)
                 with db.cursor() as cur:
                     cur.execute('select name from products');self.assertEqual(cur.fetchone()[0],'Snapshot product')
+                    cur.execute('select name from product_categories');self.assertEqual(cur.fetchone()[0],'Snapshot skincare')
+                    cur.execute('select name from delivery_provinces');self.assertEqual(cur.fetchone()[0],'Snapshot province')
+                    cur.execute('select url from product_media');self.assertEqual(cur.fetchone()[0],'https://images.example/snapshot.png')
+                    cur.execute('select active from sales_teams');self.assertFalse(cur.fetchone()[0],'restore must preserve a team suspension')
+                    cur.execute('select status,auth_user_id::text from marketer_memberships');self.assertEqual(cur.fetchone(),('suspended','00000000-0000-4000-8000-000000000905'))
+                    cur.execute('select active from marketers');self.assertFalse(cur.fetchone()[0],'restore must not reactivate a marketer')
+                    cur.execute('select count(*) from commerce_audit_log');self.assertGreater(cur.fetchone()[0],0)
                     cur.execute('select maintenance,session_cutoff is not null from owner_private.runtime_state');self.assertEqual(cur.fetchone(),(False,True))
                     cur.execute("select encrypted_password from auth.users where email='company@example.test'");self.assertEqual(cur.fetchone()[0],'current-password')
                     cur.execute("select count(*) from auth.users where email='removed@example.test'");self.assertEqual(cur.fetchone()[0],0)

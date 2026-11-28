@@ -41,7 +41,7 @@ create table public.commerce_settings (
 -- No invented margins, geography, product media or migration of legacy free text.
 create table public.sales_teams (
  id uuid primary key default gen_random_uuid(), name text not null check(length(btrim(name)) between 1 and 120),
- join_code text not null unique check(join_code ~ '^[A-Z0-9]{6,24}$'), supervisor_auth_id uuid not null references auth.users(id),
+ join_code text not null unique check(join_code ~ '^[A-Z0-9]{6,24}$'), supervisor_auth_id uuid references auth.users(id) on delete set null,
  default_margin numeric(7,2) not null check(default_margin between 0 and 1000), active boolean not null default true
 );
 create index sales_teams_supervisor on public.sales_teams(supervisor_auth_id);
@@ -51,12 +51,12 @@ create table public.team_product_margins (
 );
 create index team_product_margins_product on public.team_product_margins(product_id);
 create table public.marketer_memberships (
- id uuid primary key default gen_random_uuid(), auth_user_id uuid not null unique references auth.users(id),
+ id uuid primary key default gen_random_uuid(), auth_user_id uuid unique references auth.users(id) on delete set null,
  team_id uuid not null references public.sales_teams(id), name text not null check(length(btrim(name)) between 1 and 120),
  phone text not null check(length(btrim(phone)) between 7 and 24), province_id uuid not null references public.delivery_provinces(id),
  status text not null default 'pending' check(status in ('pending','approved','rejected','suspended')),
  marketer_id uuid unique references public.marketers(id), requested_at timestamptz not null default now(),
- decided_by uuid references auth.users(id), decided_at timestamptz
+ decided_by uuid references auth.users(id) on delete set null, decided_at timestamptz
 );
 create index marketer_memberships_team on public.marketer_memberships(team_id,status);
 create index marketer_memberships_province on public.marketer_memberships(province_id);

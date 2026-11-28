@@ -21,10 +21,6 @@ create table public.stock_reservations (
 );
 create index stock_reservations_source on public.stock_reservations(warehouse_id,product_id);
 create index stock_reservations_product on public.stock_reservations(product_id);
-create table naturecare_private.marketer_submissions (
- actor uuid not null, request_id uuid not null, payload_hash text not null,
- order_id uuid not null references public.orders(id), primary key(actor,request_id)
-);
 do $$declare t text; begin
  foreach t in array array['order_price_snapshots','stock_reservations'] loop
   execute format('alter table public.%I enable row level security',t);
@@ -86,18 +82,20 @@ language plpgsql security definer set search_path='' as $$begin
 end $$;
 create function public.commerce_submit_order(p_request uuid,p_revision text,p_province uuid,p_area uuid,p_customer jsonb,p_items jsonb) returns uuid
 language plpgsql security definer set search_path='' as $$
-declare member uuid:=naturecare_private.member_id(); v_actor uuid:=public.current_business_auth_id(); q jsonb; previous naturecare_private.marketer_submissions;
- oid uuid; cap uuid; reason text; it jsonb; line uuid; payload text;
+declare member uuid:=naturecare_private.member_id(); v_actor uuid:=public.current_business_auth_id(); q jsonb; previous public.order_submissions;
+ oid uuid; cap uuid; reason text; it jsonb; line uuid; payload bytea;
 begin
  if member is null then raise exception 'يتطلب عضوية فعالة'; end if;
  if p_request is null then raise exception 'معرف الطلب مطلوب'; end if;
- payload:=md5(jsonb_build_object('province',p_province,'area',p_area,'customer',p_customer,'items',p_items,'revision',p_revision)::text);
+ payload:=sha256(convert_to(jsonb_build_object('kind','marketer_app','province',p_province,'area',p_area,'customer',p_customer,'items',p_items,'revision',p_revision)::text,'UTF8'));
  perform pg_advisory_xact_lock(hashtextextended('marketer-submit:'||v_actor::text||':'||p_request::text,0));
- select s.* into previous from naturecare_private.marketer_submissions s where s.actor=v_actor and s.request_id=p_request;
- if previous.order_id is not null then
-  if previous.payload_hash<>payload then raise exception 'معرف الإرسال استُخدم لبيانات مختلفة'; end if;
+ select s.* into previous from public.order_submissions s where s.actor_id=v_actor and s.request_id=p_request;
+ if previous.request_id is not null then
+  if previous.fingerprint<>payload then raise exception 'معرف الإرسال استُخدم لبيانات مختلفة'; end if;
+  if previous.order_id is null then raise exception 'لم يعد الطلب السابق متاحًا بعد الاستعادة؛ راجع الإدارة'; end if;
   return previous.order_id;
  end if;
+ insert into public.order_submissions(actor_id,request_id,fingerprint) values(v_actor,p_request,payload);
  if coalesce(length(btrim(p_customer->>'name')),0) not between 1 and 120
  or coalesce(length(btrim(p_customer->>'phone')),0) not between 7 and 24
  or coalesce(length(btrim(p_customer->>'address')),0) not between 3 and 1000 then raise exception 'أكمل اسم الزبون ورقمه وعنوانه'; end if;
@@ -118,7 +116,7 @@ begin
  end loop;
  update public.orders set items_total=(q->>'items_total')::numeric,list_total=(q->>'items_total')::numeric,total=(q->>'total')::numeric where id=oid;
  insert into public.order_events(order_id,status,note) values(oid,case when cap is null then 'new' else 'assigned' end,coalesce(reason,'اعتماد تلقائي وإسناد حسب المنطقة'));
- insert into naturecare_private.marketer_submissions values(v_actor,p_request,payload,oid);
+ update public.order_submissions set order_id=oid where actor_id=v_actor and request_id=p_request;
  return oid;
 end $$;
 
@@ -349,4 +347,3 @@ language sql stable security definer set search_path='' as $$
 $$;
 notify pgrst,'reload schema';
 
-revoke all on naturecare_private.marketer_submissions from public,anon,authenticated;
