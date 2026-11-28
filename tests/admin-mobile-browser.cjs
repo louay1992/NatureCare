@@ -159,7 +159,7 @@ if(typeof TABS!=='undefined'&&!TABS.some(t=>t[0]==='subscription'))TABS.splice(T
    }
    await page.close();console.log(width+'px: home, status priority, extra states, search, filters, assignment RPC, shipping aliases/details, empty state and logout verified');
   }
-  // Desktop content still matches the reference after moving logout out of the header.
+  // Desktop content remains identical. Navigation is checked separately because NatureCare adds one destination.
   for(const screen of ['home','ship']){
    const before=await context.newPage(),after=await context.newPage();
    for(const page of [before,after])await page.setViewportSize({width:1440,height:1100});
@@ -168,9 +168,13 @@ if(typeof TABS!=='undefined'&&!TABS.some(t=>t[0]==='subscription'))TABS.splice(T
    const height=Math.max(1100,...await Promise.all([before,after].map(p=>p.evaluate(()=>document.documentElement.scrollHeight))));
    for(const p of [before,after]){
     await p.setViewportSize({width:1440,height});
-    await p.locator('#app > header').evaluate(header=>{header.style.visibility='hidden';});
+    await p.locator('#app > header,#side').evaluateAll(elements=>elements.forEach(element=>{element.style.visibility='hidden';}));
    }
    assert.equal(await after.locator('#app > header #lo').count(),0);
+   const beforeNavigation=await before.locator('#side button span').allTextContents();
+   const afterNavigation=await after.locator('#side button span').allTextContents();
+   assert.equal(afterNavigation.filter(label=>label==='إدارة NatureCare').length,1);
+   assert.deepEqual(afterNavigation.filter(label=>label!=='إدارة NatureCare'),beforeNavigation);
    const a=await before.screenshot({path:`test-results/admin-redesign-desktop-${screen}-before.png`,fullPage:true}),b=await after.screenshot({path:`test-results/admin-redesign-desktop-${screen}.png`,fullPage:true});
    assert.equal(Buffer.compare(a,b),0,screen+' desktop changed');await before.close();await after.close();
   }
