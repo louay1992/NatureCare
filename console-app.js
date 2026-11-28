@@ -118,27 +118,52 @@ async function saveEditor(form){
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
  if(editor.kind==='limits'&&Number(data.min)>Number(data.max)){$('form-error').textContent='الحد الأدنى يجب ألا يتجاوز الحد الأعلى.';return;}
  if(editor.kind==='area'&&!data.province_id){$('form-error').textContent='اختر المحافظة التي تتبع لها المنطقة.';return;}
- if(editor.kind==='product'){
+ const product=['new-product','product','price'].includes(editor.kind);
+ if(product){
    data.published=form.elements.published.checked;
-   data.media=[...form.querySelectorAll('.media-editor-row')].map(row=>{const kind=row.querySelector('[name=media_kind]').value,source=row.querySelector('[name=media_source]').value.trim(),alt=row.querySelector('[name=media_alt]').value.trim();return kind==='spin360'?{kind,frames:source.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt}:{kind,url:source,alt};});
+   data.fx=form.elements.fx?.checked??false;
  }
+ for(const name of ['media_file','category_file','media_kind','media_source','media_alt'])delete data[name];
  const snapshot=generation,activeEditor={...editor},controls=[...form.querySelectorAll('input,textarea,select,button')],submit=form.querySelector('[type=submit]'),original=submit.innerHTML;
  busy=true;$('form-error').textContent='';form.setAttribute('aria-busy','true');controls.forEach(c=>c.disabled=true);submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';
  let saved=false;
  try{
    if(!await verifyAccess()||snapshot!==generation)return;
-   if(activeEditor.kind==='new-product')await backend.createProduct(activeEditor.createId,data);
-   else if(activeEditor.kind==='team'){
+   const categoryFile=form.elements.category_file;
+   if(categoryFile?.files.length){
+     const file=categoryFile.files[0];
+     if(!file.type.startsWith('image/'))throw Error('اختر صورة للصنف.');
+     data.image_url=await backend.uploadMedia(file);
+     form.elements.image_url.value=data.image_url;
+     categoryFile.value='';
+   }
+   if(product){
+     data.media=[];
+     for(const row of form.querySelectorAll('.media-editor-row')){
+       const kind=row.querySelector('[name=media_kind]').value;
+       const source=row.querySelector('[name=media_source]');
+       const alt=row.querySelector('[name=media_alt]').value.trim();
+       const picker=row.querySelector('[name=media_file]');
+       const file=picker.files[0];
+       if(file){
+         if(kind==='spin360')throw Error('أدخل روابط إطارات 360° بالترتيب.');
+         if(!file.type.startsWith(kind==='video'?'video/':'image/'))throw Error('نوع الملف لا يطابق نوع الوسيط.');
+         source.value=await backend.uploadMedia(file);
+         picker.value='';
+       }
+       const url=source.value.trim();
+       data.media.push(kind==='spin360'?{kind,frames:url.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt}:{kind,url,alt});
+     }
+     await backend.saveProduct(activeEditor.id||activeEditor.createId,activeEditor.kind==='new-product',data);
+   }else if(activeEditor.kind==='team'){
     const [source,supervisor]=data.supervisor_id.split(':');
     const team={...data,supervisor_id:supervisor,manager_id:data.manager_id?.split(':')[1]||null,deputy_id:data.deputy_id?.split(':')[1]||null};
     const id=activeEditor.id||activeEditor.createId;
     if(source==='practice')await practiceAdmin({action:'save-team',id,...team});
     else await backend.rpc('save_sales_team',{p_id:id,p_data:team});
-   }
-   else if(activeEditor.kind==='price')await backend.savePrice(activeEditor.id,data);
-   else await backend.save(activeEditor.kind,activeEditor.id,data);
-   if(snapshot!==generation)return;saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='new-product'?'حُفظت مسودة المنتج. أكمل الملف قبل نشره.':'حُفظت التغييرات على الخادم.');await refresh();
-   if(activeEditor.kind==='new-product'&&!state.error&&snapshot===generation)edit('product:'+activeEditor.createId);
+   } else await backend.save(activeEditor.kind,activeEditor.id,data);
+   if(snapshot!==generation)return;
+   saved=true;dirty=false;editor=null;sheet.close();notify('حُفظت التغييرات على الخادم.');await refresh();
  }catch(e){if(snapshot===generation&&form.isConnected)$('form-error').textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');controls.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }

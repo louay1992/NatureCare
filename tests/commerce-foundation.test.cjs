@@ -63,6 +63,22 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    assert.equal((await db.query('select * from admin_products()')).rows.find(p=>p.id===id(81)).app_published,false);
    await as('captain');await assert.rejects(db.query('insert into public.products(id,name,price,cost) values($1,$2,25,10)',[id(82),'Forbidden draft']));
   });
+  await t.test('complete product writes are atomic and manual currency amounts stay independent',async()=>{
+   await as('admin');
+   const data={name:'New',description:'Details',price:90,price_usd:4,cost:40,cost_usd:1.5,
+     max_order_qty:3,marketer_points:5,supervisor_points:2,category_id:category,profit_cap:20,published:false,media:[]};
+   const store=(product,create,args)=>one('select commerce_save_product($1,$2,$3::jsonb)',[product,create,JSON.stringify(args)]);
+   await assert.rejects(store(id(83),true,{...data,media:[{kind:'video',url:'bad'}]}));
+   assert.equal(Number(await one('select count(*) from products where id=$1',[id(83)])),0);
+   await store(id(83),true,data);await store(id(83),true,{...data,name:'Retry'});
+   assert.equal(await one('select name from products where id=$1',[id(83)]),'New');
+   const media=(await one('select commerce_admin_data()')).media.map(m=>({kind:m.kind,url:m.url,frames:m.frames,alt:m.alt}));
+   await store(id(1),false,{...data,name:'Rose',price:100,published:true,media});
+   await one('select set_usd_exchange_rate(2000)');
+   assert.equal(Number((await db.query('select * from admin_products()')).rows.find(r=>r.id===id(1)).price),100);
+   await as('captain');await assert.rejects(store(id(84),true,data),/غير مسموح/);
+   await assert.rejects(one('select commerce_sales_results()'),/غير مسموح/);
+  });
   await t.test('code alone never activates a marketer; only her supervisor can approve once',async()=>{
    await as('marketer');member=await one('select commerce_join_team($1,$2,$3,$4)',['GREEN123','Marketer','0900000000',province]);
    assert.equal((await one('select commerce_my_access()')).status,'pending');
@@ -72,6 +88,8 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await assert.rejects(one('select commerce_decide_member($1,true)',[member]),/سابقًا/);
    await as('marketer');const catalog=await one('select commerce_catalog()');
    assert.equal(catalog.products.length,1);assert.equal(catalog.products[0].price,110);assert.equal(catalog.products[0].max_profit,22);
+   assert.equal(catalog.products[0].max_order_qty,3);assert.equal(catalog.products[0].marketer_points,5);assert.equal(catalog.products[0].cost_usd,undefined);
+   await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(items(4))]),/الحد الأعلى/);
    assert.equal(catalog.products[0].cost,undefined);assert.equal(catalog.products[0].admin_price,undefined);
   });
   await t.test('quote rejects tampering, changed prices and wrong province, accepts exact retries once',async()=>{
@@ -87,7 +105,7 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    assert.equal(await one('select captain_id from orders where id=$1',[order]),id(2));
    assert.equal(Number(await one('select delivery_fee from orders where id=$1',[order])),7,'area fee wins, not captain current fee');
    assert.equal(Number(await one('select count(*) from order_price_snapshots')),1);
-   await db.query('update products set price=200 where id=$1',[id(1)]);
+   await db.query('update products set price=200,cost_usd=3,marketer_points=12,supervisor_points=10 where id=$1',[id(1)]);
    await as('marketer');await assert.rejects(submit(id(32)),/تغيّر السعر/);
    assert.equal((await one('select commerce_my_orders()'))[0].total,247);
    await as('other');assert.deepEqual(await one('select commerce_my_access()'),{});await assert.rejects(one('select commerce_my_orders()'),/عضوية/);
@@ -96,6 +114,8 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await as('admin');await one('select assign_order($1,$2)',[order,id(2)]);
    assert.equal(Number(await one('select delivery_fee from orders where id=$1',[order])),7);
    await one('select edit_order($1,null,$2::jsonb)',[order,JSON.stringify([{product_id:id(1),qty:3,unit_price:120}])]);
+   await assert.rejects(one('select edit_order($1,null,$2::jsonb)',[order,JSON.stringify([{product_id:id(1),qty:4,unit_price:120}])]),/الحد الأعلى/);
+   assert.deepEqual((await one('select commerce_sales_results()')).rewards,[]);
    assert.equal(Number(await one('select total from orders where id=$1',[order])),367);
    assert.equal(Number(await one('select marketer_price from order_price_snapshots')),110);
    await assert.rejects(one('select edit_order($1,null,$2::jsonb)',[order,JSON.stringify([{product_id:id(1),qty:3,unit_price:230}])]),/التاريخي/);
@@ -114,6 +134,9 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    assert.equal(Number(await one('select qty from stock where warehouse_id=$1 and product_id=$2',[id(4),id(1)])),20);
    assert.equal(Number(await one('select count(*) from stock_reservations')),0);
    assert.equal(Number(await one('select count(*) from stock_movements where order_id=$1',[order])),1);
+   const results=await one('select commerce_sales_results()');
+   assert.equal(results.margins[0].margin,180);assert.equal(results.margins[0].margin_usd,7.5);
+   assert.deepEqual(results.rewards.map(r=>[r.role,r.points]),[['marketer',15],['supervisor',6]]);
   });
   await t.test('inactive captain accepts awaiting assignment; cancellation releases without a stock deduction',async()=>{
    await as('admin');await db.query('update captains set active=false where id=$1',[id(2)]);
