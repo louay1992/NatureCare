@@ -100,6 +100,7 @@ async function changePractice(input){
 async function edit(value){
  if(!state.user||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');
  const [kind,id]=value.split(':');dirty=false;
+ if(kind==='payment'&&(state.loading||!state.data.balances.some(b=>b.captain_id===id&&Number(b.balance)>0)))return notify('حدّث كشف أرصدة الكباتن.');
  if(kind==='team'){
   editor=null;openSheet(sheetHead('حسابات الفريق')+'<p class="padded">جارٍ تحميل الحسابات…</p>');
   const modal=modalGeneration,data=state.data;
@@ -109,7 +110,7 @@ async function edit(value){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
   }
  }
- editor={kind,id:id||null,createId:!id&&['staff','new-product','team','area','warehouse'].includes(kind)?crypto.randomUUID():null};
+ editor={kind,id:id||null,createId:kind==='payment'||(!id&&['staff','new-product','team','area','warehouse'].includes(kind))?crypto.randomUUID():null};
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id).map(a=>a.id);
  const html=editForm(kind,id,state.data);
  if(kind==='team'){
@@ -134,9 +135,10 @@ async function saveEditor(form){
  }
  if(editor.kind==='limits'&&Number(data.min)>Number(data.max)){$('form-error').textContent='الحد الأدنى يجب ألا يتجاوز الحد الأعلى.';return;}
  if(editor.kind==='area'&&!data.province_id){$('form-error').textContent='اختر المحافظة التي تتبع لها المنطقة.';return;}
- if(editor.kind==='product'){
+ const product=['new-product','product','price'].includes(editor.kind);
+ if(product){
    data.published=form.elements.published.checked;
-   data.media=[...form.querySelectorAll('.media-editor-row')].map(row=>{const kind=row.querySelector('[name=media_kind]').value,source=row.querySelector('[name=media_source]').value.trim(),alt=row.querySelector('[name=media_alt]').value.trim();return kind==='spin360'?{kind,frames:source.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt}:{kind,url:source,alt};});
+   data.fx=form.elements.fx?.checked??false;
  }
  if(editor.kind==='captain-areas'){
   const selected=new Set(new FormData(form).getAll('area_ids'));
@@ -144,14 +146,40 @@ async function saveEditor(form){
   data.add=[...selected].filter(id=>!previous.has(id));
   data.remove=[...previous].filter(id=>!selected.has(id));
  }
+ for(const name of ['media_file','category_file','media_kind','media_source','media_alt'])delete data[name];
  const snapshot=generation,activeEditor={...editor},controls=[...form.querySelectorAll('input,textarea,select,button')],submit=form.querySelector('[type=submit]'),original=submit.innerHTML;
  busy=true;$('form-error').textContent='';form.setAttribute('aria-busy','true');const enabled=controls.filter(c=>!c.disabled);enabled.forEach(c=>c.disabled=true);submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';
  let saved=false;
  try{
    if(!await verifyAccess()||snapshot!==generation)return;
-   if(activeEditor.kind==='staff')await backend.createStaff(activeEditor.createId,data);
+   const categoryFile=form.elements.category_file;
+   if(categoryFile?.files.length){
+     const file=categoryFile.files[0];
+     if(!file.type.startsWith('image/'))throw Error('اختر صورة للصنف.');
+     data.image_url=await backend.uploadMedia(file);
+     form.elements.image_url.value=data.image_url;
+     categoryFile.value='';
+   }
+   if(product){
+     data.media=[];
+     for(const row of form.querySelectorAll('.media-editor-row')){
+       const kind=row.querySelector('[name=media_kind]').value;
+       const source=row.querySelector('[name=media_source]');
+       const alt=row.querySelector('[name=media_alt]').value.trim();
+       const picker=row.querySelector('[name=media_file]');
+       const file=picker.files[0];
+       if(file){
+         if(kind==='spin360')throw Error('أدخل روابط إطارات 360° بالترتيب.');
+         if(!file.type.startsWith(kind==='video'?'video/':'image/'))throw Error('نوع الملف لا يطابق نوع الوسيط.');
+         source.value=await backend.uploadMedia(file);
+         picker.value='';
+       }
+       const url=source.value.trim();
+       data.media.push(kind==='spin360'?{kind,frames:url.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt}:{kind,url,alt});
+     }
+     await backend.saveProduct(activeEditor.id||activeEditor.createId,activeEditor.kind==='new-product',data);
+   }else if(activeEditor.kind==='staff')await backend.createStaff(activeEditor.createId,data);
    else if(activeEditor.kind==='staff-team')await backend.rpc('staff_assign_marketer',{p_user:activeEditor.id,p_team:data.team_id});
-   else if(activeEditor.kind==='new-product')await backend.createProduct(activeEditor.createId,data);
    else if(activeEditor.kind==='warehouse'){
     const captain=state.data.captains.find(c=>c.id===data.captain_id);
     if(!captain)throw Error('اختر كابتناً من القائمة.');
@@ -169,10 +197,12 @@ async function saveEditor(form){
    }
    else if(activeEditor.kind==='captain-areas')await backend.rpc('save_captain_areas',{p_captain:activeEditor.id,p_add:data.add,p_remove:data.remove});
    else if(activeEditor.kind==='area')await backend.rpc('save_delivery_area',{p_id:activeEditor.id||activeEditor.createId,p_data:data});
-   else if(activeEditor.kind==='price')await backend.savePrice(activeEditor.id,data);
+   else if(activeEditor.kind==='payment')await backend.rpc('receive_captain_payment',{
+    p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()
+   });
    else await backend.save(activeEditor.kind,activeEditor.id,data);
-   if(snapshot!==generation)return;saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='new-product'?'حُفظت مسودة المنتج. أكمل الملف قبل نشره.':'حُفظت التغييرات على الخادم.');await refresh();
-   if(activeEditor.kind==='new-product'&&!state.error&&snapshot===generation)edit('product:'+activeEditor.createId);
+   if(snapshot!==generation)return;
+   saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':'حُفظت التغييرات على الخادم.');await refresh();
  }catch(e){if(snapshot===generation&&form.isConnected)$('form-error').textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
