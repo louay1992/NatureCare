@@ -1,0 +1,552 @@
+import React, { useEffect, useState } from "react";
+import { ScrollView, View, Pressable, TextInput, Switch } from "react-native";
+import { Text, Button, Card, Hero, Icon, Empty, s, colors } from "./primitives";
+import { date, money } from "../domain/model";
+import type { Snapshot, Statement } from "../domain/types";
+import type { Preferences } from "../domain/preferences";
+import { api } from "../services/api";
+import { vault } from "../services/vault";
+export function AccountScreen({
+  data,
+  hideBalance = false,
+  onLedger,
+  onStock,
+}: {
+  data: Snapshot;
+  hideBalance?: boolean;
+  onLedger: (key: "orders" | "pay" | "fees") => void;
+  onStock: () => void;
+}) {
+  const b = data.balance,
+    currency = data.settings.currency || "",
+    units = data.stock.reduce((n, i) => n + Math.max(0, Number(i.qty)), 0);
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      <Hero
+        label="المتبقي عليّ تسليمه للإدارة"
+        value={hideBalance ? "••••" : money(b?.balance, currency)}
+      />
+      <Text style={s.muted}>{b?.delivered_count || 0} طلب مُسلَّم</Text>
+      <Card style={{ padding: 0 }}>
+        {(
+          [
+            {
+              key: "orders",
+              label: "مجموع الطلبات المسلّمة",
+              value: b?.delivered_total,
+              icon: "box",
+              color: colors.primary,
+            },
+            {
+              key: "pay",
+              label: "مجموع الدفعات المسددة",
+              value: b?.paid_total,
+              icon: "cash",
+              color: colors.green,
+            },
+            {
+              key: "fees",
+              label: "مجموع أجور التوصيل",
+              value: b?.fees_total,
+              icon: "truck",
+              color: "#f59e0b",
+            },
+          ] as const
+        ).map((r) => (
+          <Pressable
+            key={r.key}
+            accessibilityRole="button"
+            accessibilityLabel={r.label}
+            onPress={() => onLedger(r.key)}
+            style={[
+              s.row,
+              { padding: 15, borderBottomWidth: 1, borderColor: colors.border },
+            ]}
+          >
+            <View
+              style={{
+                backgroundColor: r.color,
+                padding: 10,
+                borderRadius: 13,
+              }}
+            >
+              <Icon name={r.icon} color="#fff" />
+            </View>
+            <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
+              {r.label}
+            </Text>
+            <Text style={{ fontWeight: "800", fontSize: 15 }}>
+              {money(r.value, currency)}
+            </Text>
+            <Text style={{ color: "#94a3b8" }}>‹</Text>
+          </Pressable>
+        ))}
+      </Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="جرد المستودع"
+        onPress={onStock}
+        style={[s.card, s.row]}
+      >
+        <Icon name="store" size={32} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: "800" }}>جرد المستودع</Text>
+          <Text style={s.muted}>
+            {data.stock.length} صنف · {units} قطعة
+          </Text>
+        </View>
+        <Text>‹</Text>
+      </Pressable>
+      <Card>
+        <Text style={{ fontWeight: "800", marginBottom: 10 }}>
+          الدفعات المسددة
+        </Text>
+        {data.payments.length ? (
+          data.payments.map((p) => (
+            <View
+              key={p.id}
+              style={[
+                s.row,
+                {
+                  paddingVertical: 10,
+                  borderBottomWidth: 1,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Icon name="checkc" color={colors.green} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: "700", fontSize: 14 }}>
+                  {date(p.created_at)}
+                </Text>
+                {p.note && <Text style={s.muted}>{p.note}</Text>}
+              </View>
+              <Text style={{ fontWeight: "800" }}>
+                {money(p.amount, currency)}
+              </Text>
+            </View>
+          ))
+        ) : (
+          <Empty title="لا توجد دفعات بعد" />
+        )}
+      </Card>
+    </ScrollView>
+  );
+}
+export function StockScreen({
+  data,
+  onBack,
+}: {
+  data: Snapshot;
+  onBack: () => void;
+}) {
+  const [q, setQ] = useState(""),
+    [filter, setFilter] = useState("all"),
+    low = Number(data.settings.low_stock || 3),
+    state = (qty: number) => (qty <= 0 ? "out" : qty <= low ? "low" : "ok");
+  const list = data.stock
+    .filter(
+      (i) =>
+        (filter === "all" || state(Number(i.qty)) === filter) &&
+        i.products.name.includes(q.trim()),
+    )
+    .slice()
+    .sort(
+      (a, b) =>
+        ({ out: 0, low: 1, ok: 2 })[state(a.qty)] -
+          { out: 0, low: 1, ok: 2 }[state(b.qty)] ||
+        a.products.name.localeCompare(b.products.name, "ar"),
+    );
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      <Button outline label="رجوع إلى حسابي" onPress={onBack} />
+      <Hero
+        label="إجمالي القطع معي"
+        value={String(
+          data.stock.reduce((n, i) => n + Math.max(0, Number(i.qty)), 0),
+        )}
+        icon="store"
+      />
+      <View style={s.row}>
+        {[
+          ["all", "الكل"],
+          ["low", "منخفض"],
+          ["out", "نفد"],
+        ].map(([k, label]) => (
+          <Pressable
+            key={k}
+            style={[
+              s.chip,
+              {
+                backgroundColor: filter === k ? colors.primary : "#fff",
+                flex: 1,
+                justifyContent: "center",
+              },
+            ]}
+            onPress={() => setFilter(k)}
+          >
+            <Text
+              style={{
+                color: filter === k ? "#fff" : colors.text,
+                fontSize: 14,
+              }}
+            >
+              {label}{" "}
+              {
+                data.stock.filter((i) => k === "all" || state(i.qty) === k)
+                  .length
+              }
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput
+        accessibilityLabel="بحث في الجرد"
+        value={q}
+        onChangeText={setQ}
+        placeholder="ابحث عن منتج…"
+        style={s.input}
+      />
+      {list.length ? (
+        list.map((i, n) => {
+          const k = state(i.qty),
+            c =
+              k === "out" ? colors.red : k === "low" ? "#f59e0b" : colors.green;
+          return (
+            <Card key={i.product_id || n} style={s.row}>
+              <View
+                style={{
+                  backgroundColor: c + "18",
+                  borderRadius: 14,
+                  padding: 15,
+                }}
+              >
+                <Text style={{ color: c, fontWeight: "800", fontSize: 22 }}>
+                  {i.products.name.charAt(0)}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: "800" }}>{i.products.name}</Text>
+                <View
+                  style={{
+                    height: 5,
+                    backgroundColor: "#eef2f7",
+                    marginTop: 10,
+                    borderRadius: 4,
+                  }}
+                >
+                  <View
+                    style={{
+                      height: 5,
+                      width:
+                        Math.min(
+                          100,
+                          (Math.max(0, i.qty) / Math.max(10, low * 3)) * 100,
+                        ) + "%",
+                      backgroundColor: c,
+                      borderRadius: 4,
+                    }}
+                  />
+                </View>
+              </View>
+              <View>
+                <Text style={{ color: c, fontSize: 25, fontWeight: "800" }}>
+                  {i.qty}
+                </Text>
+                <Text style={{ color: c, fontSize: 12 }}>
+                  {k === "out" ? "نفد" : k === "low" ? "منخفض" : "متوفر"}
+                </Text>
+              </View>
+            </Card>
+          );
+        })
+      ) : (
+        <Empty
+          title={data.stock.length ? "لا نتائج مطابقة" : "لا يوجد جرد مسجّل"}
+        />
+      )}
+    </ScrollView>
+  );
+}
+export function LedgerScreen({
+  data,
+  section,
+  readonly,
+  onBack,
+  onOrder,
+}: {
+  data: Snapshot;
+  section: "orders" | "pay" | "fees";
+  readonly: boolean;
+  onBack: () => void;
+  onOrder: (id: string) => void;
+}) {
+  const [statement, setStatement] = useState<Statement | null>(null),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [limit, setLimit] = useState(50),
+    [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    queueMicrotask(() => {
+      if (alive) {
+        setLoading(true);
+        setError("");
+      }
+    });
+    const key = "private:" + data.owner + ":statement";
+    void (async () => {
+      try {
+        if (readonly) {
+          const cached = await vault.get<Statement>(key);
+          if (alive) {
+            setStatement(cached);
+            setError("آخر بيانات محفوظة على الجهاز");
+          }
+          return;
+        }
+        const result = await api.statement(data.captain.id);
+        if (alive) {
+          setStatement(result);
+          await vault.set(key, result);
+        }
+      } catch (e) {
+        if (alive)
+          setError(e instanceof Error ? e.message : "تعذّر تحميل الكشف الكامل");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [data.owner, data.captain.id, section, readonly, retry]);
+  const pay = section === "pay",
+    fees = section === "fees",
+    title = pay ? "الدفعات المسددة" : fees ? "أجور التوصيل" : "الطلبات المسلّمة",
+    records: any[] = pay
+      ? statement?.payments || data.payments
+      : statement?.orders ||
+        data.orders.filter((o) => o.status === "delivered");
+  const timestamp = (r: any) =>
+      pay ? r.created_at : r.delivered_at || r.status_at || r.created_at,
+    amount = (r: any) =>
+      Number(
+        pay
+          ? r.amount
+          : fees
+            ? r.delivery_fee
+            : (r.owed_amount ?? r.items_total),
+      ) || 0;
+  const ordered = records
+      .slice()
+      .sort((a, b) => Date.parse(timestamp(b)) - Date.parse(timestamp(a))),
+    groups = new Map<string, { title: string; rows: any[]; sum: number }>();
+  for (const r of ordered.slice(0, limit)) {
+    const d = new Date(timestamp(r)),
+      key = d.toLocaleDateString("ar-SY"),
+      g = groups.get(key) || {
+        title: d.toLocaleDateString("ar-SY", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }),
+        rows: [],
+        sum: 0,
+      };
+    g.rows.push(r);
+    g.sum += amount(r);
+    groups.set(key, g);
+  }
+  const b = statement?.balance || data.balance,
+    total = b?.[pay ? "paid_total" : fees ? "fees_total" : "delivered_total"],
+    currency = data.settings.currency || "";
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      <Button label="رجوع إلى حسابي" outline onPress={onBack} />
+      <Hero
+        label={"مجموع " + title}
+        value={money(total, currency)}
+        icon={pay ? "cash" : fees ? "truck" : "box"}
+      />
+      {loading && <Text style={s.muted}>جارٍ تحميل كشف الحساب الكامل…</Text>}
+      {error && (
+        <View style={s.notice}>
+          <Text>{error}</Text>
+          {!readonly && (
+            <Button
+              label="إعادة المحاولة"
+              outline
+              onPress={() => setRetry(retry + 1)}
+            />
+          )}
+        </View>
+      )}
+      {!statement && (
+        <Text style={s.muted}>
+          تظهر أحدث التفاصيل المتاحة إلى حين تحميل الكشف الكامل.
+        </Text>
+      )}
+      {[...groups].map(([key, g]) => (
+        <View key={key} style={{ gap: 7 }}>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={{ fontWeight: "700", fontSize: 14 }}>{g.title}</Text>
+            <Text style={s.muted}>{money(g.sum, currency)}</Text>
+          </View>
+          <Card>
+            {g.rows.map((r) => (
+              <Pressable
+                key={r.id}
+                accessibilityRole={pay ? "text" : "button"}
+                onPress={() => {
+                  if (!pay) onOrder(r.id);
+                }}
+                style={[
+                  s.row,
+                  {
+                    paddingVertical: 12,
+                    borderBottomWidth: 1,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Icon
+                  name={pay ? "checkc" : fees ? "truck" : "box"}
+                  color={pay ? colors.green : colors.primary}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700" }}>
+                    {pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
+                  </Text>
+                  <Text style={s.muted}>
+                    {date(timestamp(r))}
+                    {r.note ? " · " + r.note : ""}
+                  </Text>
+                </View>
+                <Text style={{ fontWeight: "800", fontSize: 14 }}>
+                  {money(amount(r), currency)}
+                </Text>
+              </Pressable>
+            ))}
+          </Card>
+        </View>
+      ))}
+      {ordered.length > limit && (
+        <Button
+          label="عرض المزيد"
+          outline
+          onPress={() => setLimit(limit + 50)}
+        />
+      )}{" "}
+      {!loading && !records.length && <Empty />}
+    </ScrollView>
+  );
+}
+export function PreferencesScreen({
+  value,
+  onChange,
+  onBack,
+  onReset,
+}: {
+  value: Preferences;
+  onChange: (p: Preferences) => void;
+  onBack: () => void;
+  onReset: () => void;
+}) {
+  const choice = (
+    key: keyof Preferences,
+    title: string,
+    options: [string, string][],
+  ) => (
+    <Card key={key}>
+      <Text style={{ fontWeight: "800", marginBottom: 10 }}>{title}</Text>
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        {options.map(([k, label]) => (
+          <Pressable
+            key={k}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: value[key] === k }}
+            onPress={() => onChange({ ...value, [key]: k })}
+            style={[
+              s.chip,
+              {
+                borderWidth: 1,
+                borderColor: value[key] === k ? colors.primary : colors.border,
+                backgroundColor: value[key] === k ? "#eef3ff" : "#fff",
+              },
+            ]}
+          >
+            <Icon name={value[key] === k ? "checkc" : "box"} size={17} />
+            <Text style={{ fontSize: 14 }}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </Card>
+  );
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      <Button outline label="رجوع إلى المزيد" onPress={onBack} />
+      <Text style={s.heading}>تفضيلات الكابتن</Text>
+      <Text style={s.muted}>اختياراتك محفوظة لهذا الحساب على هذا الجهاز.</Text>
+      {choice("basketCount", "طريقة عرض عدّاد سلة المنتجات", [
+        ["kinds", "عدد الأصناف المتبقية"],
+        ["units", "إجمالي القطع المتبقية"],
+      ])}
+      {choice("cards", "عرض بطاقات الطلبات", [
+        ["compact", "مختصرة — الشكل السابق"],
+        ["detailed", "مفصلة"],
+      ])}
+      {choice("sort", "ترتيب الطلبات", [
+        ["newest", "الأحدث أولًا"],
+        ["oldest", "الأقدم أولًا"],
+        ["area", "حسب العنوان"],
+      ])}
+      {choice("motion", "الأنيميشن", [
+        ["full", "كامل"],
+        ["reduced", "حركة مخففة"],
+      ])}
+      {choice("font", "حجم النص", [
+        ["normal", "عادي"],
+        ["large", "كبير"],
+      ])}
+      {choice("home", "الشاشة الأولى", [
+        ["orders", "طلباتي"],
+        ["account", "حسابي"],
+      ])}
+      {choice("basketSide", "مكان زر سلة المنتجات", [
+        ["left", "يسار"],
+        ["right", "يمين"],
+      ])}
+      <Card>
+        {(["haptics", "hideBalance"] as const).map((key) => (
+          <View
+            key={key}
+            style={[
+              s.row,
+              { justifyContent: "space-between", paddingVertical: 9 },
+            ]}
+          >
+            <Text>
+              {key === "haptics"
+                ? "الاهتزاز عند التفاعل"
+                : "إخفاء الرصيد على الشاشة"}
+            </Text>
+            <Switch
+              value={value[key]}
+              onValueChange={(v) => onChange({ ...value, [key]: v })}
+              trackColor={{ true: "#93b4f8", false: "#cbd5e1" }}
+              thumbColor={value[key] ? colors.primary : "#fff"}
+            />
+          </View>
+        ))}
+      </Card>
+      <Button
+        label="إعادة التفضيلات للقيم الافتراضية"
+        outline
+        icon="undo"
+        onPress={onReset}
+      />
+    </ScrollView>
+  );
+}
