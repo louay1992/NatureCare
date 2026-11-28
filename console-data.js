@@ -18,6 +18,15 @@ export class ConsoleBackend {
     return {...blankData(),...commerce,operations,products,orders,captains,warehouses,stock,balances,reservations,salesResults,payments:payments.data||[],notifications:notifications.data||[]};
   }
   async readStock(){const all=[];for(let start=0;;start+=1000){const r=await this.client.from('stock').select('*').order('warehouse_id').order('product_id').range(start,start+999);if(r.error)throw Error(r.error.message);all.push(...r.data);if(r.data.length<1000)return all;}}
+  async inventory(warehouse){
+    const rows=[];
+    for(let start=0;;start+=1000){
+      const {data,error}=await this.client.rpc('warehouse_inventory',{p_warehouse:warehouse}).order('product_id').range(start,start+999);
+      if(error)throw Error(error.message);
+      rows.push(...data);
+      if(data.length<1000)return rows;
+    }
+  }
   async staffDirectory(){
     const [staff,directory]=await Promise.all([this.rpc('staff_directory'),this.rpc('team_directory')]);
     return {staff,leaders:directory.accounts};

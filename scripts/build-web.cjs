@@ -15,7 +15,7 @@ const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
-files.push('console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
+files.push('console-inventory.js','console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
   'staff-fields.js', 'staff-access.html','staff-access.js','console-forms.js', 'console-views.js', 'console-practice.js', 'console-training.html',
   'console-training.js', 'console-training.css');
 for (const name of fs.readdirSync(path.join(root, 'console-assets'))) files.push('console-assets/' + name);
@@ -30,6 +30,9 @@ for (const file of files) {
   if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n'));
   else fs.copyFileSync(path.join(root, file), destination);
 }
+fs.copyFileSync(require.resolve('exceljs/dist/exceljs.min.js'),path.join(output,'vendor/exceljs.min.js'));
+fs.copyFileSync(require.resolve('exceljs/LICENSE'),path.join(output,'vendor/EXCELJS-LICENSE.txt'));
+files.push('vendor/exceljs.min.js','vendor/EXCELJS-LICENSE.txt');
 const shellFiles = [...captainFiles, ...files.filter(name => name.startsWith('icons/captain-')).sort()];
 const hash = createHash('sha256');
 for (const name of shellFiles) hash.update(name + '\n').update(fs.readFileSync(path.join(output, name)));

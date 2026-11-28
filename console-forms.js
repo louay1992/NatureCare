@@ -22,6 +22,14 @@ export function leaderOptions(d,role,scope,selected=''){
 import {newStaffForm,marketerTeamSelect} from './staff-fields.js';
 export function editForm(kind,id,d){
  let r={},title='',body='',note='يحفظ التغيير على الخادم ويظهر في سجل العمليات.';
+ if(kind==='warehouse'){
+  title='مستودع جديد';
+  const captains=d.captains.filter(c=>c.active).map(c=>({...c,name:c.warehouse_id?c.name+' · مرتبط بـ '+lookup(d.warehouses,c.warehouse_id):c.name}));
+  body=field('name','اسم المستودع','','text','required maxlength="120"')+
+   choice('province_id','المحافظة',d.provinces.filter(p=>p.active)).replace('<select ','<select required ')+
+   choice('captain_id','كابتن المستودع',captains).replace('<select ','<select required ');
+  note='إذا اخترت كابتناً مرتبطاً بمستودع، سيطلب منك تأكيد نقله.';
+ }
  if(kind==='staff'){title='إنشاء حساب مستخدم';body=newStaffForm(d);note='يدخل المستخدم برقم الموبايل وكلمة المرور التي تحددها هنا.';}
  if(kind==='staff-team'){title='تحديد فريق المسوّقة';body=marketerTeamSelect(d);note='تظهر العضوية لمشرفة الفريق للموافقة.';}
  if(kind==='payment'){

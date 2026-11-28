@@ -30,6 +30,7 @@
     "supabase": "3.4.0"
   },
   "dependencies": {
-    "@netlify/database": "^2.0.4"
+    "@netlify/database": "^2.0.4",
+    "exceljs": "4.4.0"
   }
 }
