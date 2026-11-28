@@ -157,7 +157,7 @@ export function OrderCard({
           accessibilityRole="button"
           accessibilityHint="يفتح تفاصيل الطلب كاملة"
           onPress={() => onDetail(o)}
-          style={styles.location}
+          style={[styles.location, wideText && styles.largeTextLocation]}
         >
           <View style={[s.row, styles.line]}>
             <Icon name="pin" size={15} color={colors.primary} />
@@ -381,10 +381,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  location: { gap: 2, paddingVertical: 2 },
+  location: { gap: 2, paddingHorizontal: 3, paddingVertical: 4 },
+  largeTextLocation: { paddingHorizontal: 6, paddingVertical: 8 },
   line: { gap: 6 },
-  address: { flex: 1, fontSize: 14, lineHeight: 20 },
-  note: { flex: 1, fontSize: 13, lineHeight: 19 },
+  address: { flex: 1, fontSize: 14, lineHeight: 23 },
+  note: { flex: 1, fontSize: 13, lineHeight: 22 },
   wideFooter: { alignItems: "stretch" },
   footer: { gap: 5, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 5 },
   summary: { flex: 1, minWidth: 0 },
