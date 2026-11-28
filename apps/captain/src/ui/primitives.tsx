@@ -26,21 +26,9 @@ import { SvgXml } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Preferences } from "../domain/preferences";
+import { defaults, type Preferences } from "../domain/preferences";
+import { palettes, type Palette } from "./palettes";
 import paths from "./icon-paths.json";
-export const colors = {
-  primary: "#176b52",
-  navy: "#143e34",
-  bg: "#f3f5f1",
-  card: "#ffffff",
-  border: "#dfe7df",
-  text: "#182d27",
-  muted: "#5d7068",
-  soft: "#eaf3ed",
-  accent: "#b48836",
-  green: "#16a34a",
-  red: "#ef4444",
-};
 export function RtlStrip(props: ScrollViewProps) {
   const ref = useRef<React.ElementRef<typeof ScrollView>>(null),
     placed = useRef(false),
@@ -70,36 +58,34 @@ export function RtlStrip(props: ScrollViewProps) {
 }
 export const UiContext = createContext<{
   prefs: Preferences;
+  motion: boolean;
   blurTarget: React.RefObject<React.ElementRef<typeof View> | null>;
 }>({
-  prefs: {
-    basketCount: "kinds",
-    cards: "compact",
-    sort: "newest",
-    motion: "full",
-    font: "normal",
-    haptics: true,
-    home: "orders",
-    hideBalance: false,
-    basketSide: "left",
-  },
+  prefs: defaults,
+  motion: true,
   blurTarget: { current: null },
 });
-export function useMotion(preference?: Preferences["motion"]) {
-  const { prefs } = useContext(UiContext);
+export function useTheme() {
+  return themes[useContext(UiContext).prefs.theme];
+}
+export function useMotion() {
+  return useContext(UiContext).motion;
+}
+export function useSystemReducedMotion() {
   const [system, setSystem] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setSystem);
-    const s = AccessibilityInfo.addEventListener(
+    const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       setSystem,
     );
-    return () => s.remove();
+    return () => subscription.remove();
   }, []);
-  return (preference || prefs.motion) === "full" && !system;
+  return system;
 }
 export function Text({ style, ...props }: TextProps) {
   const { prefs } = useContext(UiContext);
+  const { s } = useTheme();
   const flat = StyleSheet.flatten(style),
     scale = prefs.font === "large" ? 1.15 : 1;
   const fontSize = (flat?.fontSize || 16) * scale;
@@ -122,16 +108,17 @@ export function Text({ style, ...props }: TextProps) {
 export function Icon({
   name,
   size = 22,
-  color = colors.primary,
+  color,
 }: {
   name: string;
   size?: number;
   color?: string;
 }) {
+  const { colors } = useTheme();
   const p = (paths as Record<string, string>)[name] || paths.box;
   return (
     <SvgXml
-      xml={`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`}
+      xml={`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color || colors.primary}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`}
       width={size}
       height={size}
     />
@@ -141,8 +128,9 @@ export function Button({
   label,
   onPress,
   icon,
-  color = colors.primary,
+  color,
   outline = false,
+  accent = false,
   disabled = false,
   style,
   testID,
@@ -152,10 +140,16 @@ export function Button({
   icon?: string;
   color?: string;
   outline?: boolean;
+  accent?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  const { colors, s } = useTheme();
+  const fill =
+    color ||
+    (outline ? colors.primary : accent ? colors.accent : colors.action);
+  const ink = outline ? fill : accent ? colors.onAccent : "#fff";
   const v = useAnimatedValue(1);
   const motion = useMotion();
   return (
@@ -185,8 +179,8 @@ export function Button({
         style={[
           s.button,
           {
-            backgroundColor: outline ? colors.soft : color,
-            borderColor: outline ? colors.border : color,
+            backgroundColor: outline ? colors.soft : fill,
+            borderColor: outline ? colors.border : fill,
             borderWidth: outline ? 1 : 0,
           },
           disabled && { opacity: 0.45 },
@@ -194,12 +188,10 @@ export function Button({
       >
         {icon && (
           <View style={{ flexShrink: 0 }}>
-            <Icon name={icon} color={outline ? color : "#fff"} size={20} />
+            <Icon name={icon} color={ink} size={20} />
           </View>
         )}
-        <Text style={[s.buttonText, { color: outline ? color : "#fff" }]}>
-          {label}
-        </Text>
+        <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
       </Pressable>
     </Animated.View>
   );
@@ -213,6 +205,7 @@ export function StatusBadge({
   color: string;
   icon?: string;
 }) {
+  const { colors, s } = useTheme();
   return (
     <View
       style={[
@@ -249,17 +242,21 @@ export function Card({
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { s } = useTheme();
   return <View style={[s.card, style]}>{children}</View>;
 }
 export function Hero({
   label,
   value,
   icon = "wallet",
+  detail,
 }: {
   label: string;
   value: string;
   icon?: string;
+  detail?: string;
 }) {
+  const { colors, s } = useTheme();
   return (
     <LinearGradient
       colors={[colors.navy, colors.navy]}
@@ -269,10 +266,10 @@ export function Hero({
     >
       <View style={{ flex: 1, minWidth: 0, gap: 12 }}>
         <View style={s.row}>
-          <Text style={{ color: "#dbeadf", fontSize: 14, flex: 1 }}>
+          <Text style={{ color: colors.headerText, fontSize: 14, flex: 1 }}>
             {label}
           </Text>
-          <Icon name={icon} color="#cedfd4" size={28} />
+          <Icon name={icon} color={colors.headerText} size={28} />
         </View>
         <Text
           testID="hero-value"
@@ -287,6 +284,11 @@ export function Hero({
         >
           {value}
         </Text>
+        {!!detail && (
+          <Text style={{ color: colors.headerText, fontSize: 13 }}>
+            {detail}
+          </Text>
+        )}
       </View>
     </LinearGradient>
   );
@@ -298,12 +300,13 @@ export function Empty({
   title?: string;
   detail?: string;
 }) {
+  const { colors } = useTheme();
   return (
     <Card style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
       <View
         style={{ backgroundColor: colors.soft, padding: 20, borderRadius: 48 }}
       >
-        <Icon name="box" size={40} color="#91b4a4" />
+        <Icon name="box" size={40} color={colors.muted} />
       </View>
       <Text style={{ fontWeight: "700" }}>{title}</Text>
       {detail && (
@@ -362,13 +365,16 @@ export function Sheet({
   title,
   children,
   onClose,
+  closeDisabled = false,
   anchor,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
+  closeDisabled?: boolean;
   anchor?: Anchor;
 }) {
+  const { s } = useTheme();
   const { height, width } = useWindowDimensions(),
     insets = useSafeAreaInsets(),
     { blurTarget } = useContext(UiContext),
@@ -402,16 +408,24 @@ export function Sheet({
     }).start();
   }, [a]);
   const close = () => {
+    if (closeDisabled) return;
     Animated.timing(a, {
       toValue: 0,
       duration: motion ? 160 : 0,
       useNativeDriver: Platform.OS !== "web",
     }).start(onClose);
   };
-  const dx = anchor ? anchor.x + anchor.width / 2 - width / 2 : 0,
-    dy = anchor
-      ? anchor.y + anchor.height / 2 - (top || 0) - panelHeight / 2
-      : 80;
+  const left = anchor
+    ? Math.min(
+        width - insets.right - 12 - panelWidth,
+        Math.max(
+          insets.left + 12,
+          anchor.x + anchor.width / 2 - panelWidth / 2,
+        ),
+      )
+    : (width - panelWidth) / 2;
+  const dx = anchor ? anchor.x + anchor.width / 2 - (left + panelWidth / 2) : 0;
+  const dy = anchor ? anchor.y + anchor.height / 2 - top - panelHeight / 2 : 80;
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -431,6 +445,7 @@ export function Sheet({
         />
         <Pressable
           onPress={close}
+          disabled={closeDisabled}
           accessibilityLabel="إغلاق النافذة"
           style={[
             StyleSheet.absoluteFill,
@@ -447,7 +462,7 @@ export function Sheet({
           StyleSheet.absoluteFill,
           {
             justifyContent: anchor ? "flex-start" : "flex-end",
-            alignItems: "center",
+            alignItems: anchor ? "flex-start" : "center",
             paddingTop: top,
             paddingHorizontal: 12,
             paddingBottom: insets.bottom + 12,
@@ -463,7 +478,7 @@ export function Sheet({
               flexShrink: 1,
               width: panelWidth,
               maxHeight: panelHeight,
-              ...(anchor ? { height: panelHeight } : {}),
+              ...(anchor ? { height: panelHeight, marginLeft: left - 12 } : {}),
               opacity: motion ? a : 1,
               transform: [
                 {
@@ -501,6 +516,8 @@ export function Sheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="إغلاق"
+              accessibilityState={{ disabled: closeDisabled }}
+              disabled={closeDisabled}
               onPress={close}
               style={s.iconButton}
             >
@@ -520,109 +537,117 @@ export function Sheet({
     </View>
   );
 }
-export const s = StyleSheet.create({
-  text: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: colors.text,
-    textAlign: "right",
-    writingDirection: "rtl",
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: "#143e34",
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 12,
-    elevation: 1,
-  },
-  button: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderRadius: 12,
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-  },
-  buttonText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "700",
-    textAlign: "center",
-    flexShrink: 1,
-  },
-  hero: {
-    padding: 24,
-    borderRadius: 24,
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    gap: 12,
-  },
-  input: {
-    backgroundColor: "#f8faf7",
-    borderColor: colors.border,
-    borderWidth: 1.5,
-    borderRadius: 14,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    textAlign: "right",
-    color: colors.text,
-  },
-  muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  heading: { fontSize: 20, lineHeight: 28, fontWeight: "700" },
-  sheet: {
-    backgroundColor: "#fff",
-    borderRadius: 24,
-    overflow: "hidden",
-    shadowColor: "#0f172a",
-    shadowRadius: 25,
-    shadowOpacity: 0.2,
-    elevation: 20,
-  },
-  sheetHeading: {
-    padding: 14,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    gap: 10,
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 13,
-    backgroundColor: colors.soft,
-  },
-  chip: {
-    minHeight: 44,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: "#fff",
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    gap: 8,
-  },
-  content: { padding: 16, gap: 16, paddingBottom: 32 },
-  notice: {
-    borderRadius: 13,
-    padding: 12,
-    backgroundColor: "#fff7e0",
-    borderWidth: 1,
-    borderColor: "#fde4b3",
-  },
-  hr: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
-});
+const createStyles = (colors: Palette) =>
+  StyleSheet.create({
+    text: {
+      fontSize: 16,
+      lineHeight: 24,
+      color: colors.text,
+      textAlign: "right",
+      writingDirection: "rtl",
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 16,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      shadowColor: colors.navy,
+      shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 4 },
+      shadowRadius: 12,
+      elevation: 1,
+    },
+    button: {
+      minHeight: 48,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      borderRadius: 12,
+      flexDirection: "row-reverse",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+    },
+    buttonText: {
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: "700",
+      textAlign: "center",
+      flexShrink: 1,
+    },
+    hero: {
+      padding: 24,
+      borderRadius: 24,
+      flexDirection: "row-reverse",
+      alignItems: "center",
+      gap: 12,
+    },
+    input: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1.5,
+      borderRadius: 14,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 16,
+      textAlign: "right",
+      color: colors.text,
+    },
+    muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+    heading: { fontSize: 20, lineHeight: 28, fontWeight: "700" },
+    pageTitle: { fontSize: 26, lineHeight: 36, fontWeight: "700" },
+    sheet: {
+      backgroundColor: colors.card,
+      borderRadius: 24,
+      overflow: "hidden",
+      shadowColor: "#0f172a",
+      shadowRadius: 25,
+      shadowOpacity: 0.2,
+      elevation: 20,
+    },
+    sheetHeading: {
+      padding: 14,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+      flexDirection: "row-reverse",
+      alignItems: "center",
+      gap: 10,
+    },
+    iconButton: {
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 13,
+      backgroundColor: colors.soft,
+    },
+    chip: {
+      minHeight: 44,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      flexDirection: "row-reverse",
+      alignItems: "center",
+      gap: 8,
+    },
+    content: { padding: 16, gap: 16, paddingBottom: 32 },
+    notice: {
+      borderRadius: 13,
+      padding: 12,
+      backgroundColor: colors.warningFill,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    hr: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
+  });
+
+export const themes = {
+  cedar: { colors: palettes.cedar, s: createStyles(palettes.cedar) },
+  coast: { colors: palettes.coast, s: createStyles(palettes.coast) },
+  night: { colors: palettes.night, s: createStyles(palettes.night) },
+};

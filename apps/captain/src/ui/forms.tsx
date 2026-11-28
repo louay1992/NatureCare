@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, TextInput, Pressable, Linking, Share } from "react-native";
-import { Text, Button, Icon, Card, s, colors } from "./primitives";
+import { Text, Button, Icon, Card, useTheme } from "./primitives";
 import {
   date,
   money,
@@ -20,13 +20,18 @@ export function Confirm({
   cancel,
   label = "تأكيد",
   danger = false,
+  pending = false,
+  error = "",
 }: {
   message: string;
   confirm: () => void;
   cancel: () => void;
   label?: string;
   danger?: boolean;
+  pending?: boolean;
+  error?: string;
 }) {
+  const { colors, s } = useTheme();
   return (
     <View style={{ gap: 18 }}>
       <View
@@ -34,7 +39,7 @@ export function Confirm({
           alignSelf: "center",
           padding: 20,
           borderRadius: 40,
-          backgroundColor: danger ? "#fef2f2" : colors.soft,
+          backgroundColor: danger ? colors.dangerFill : colors.soft,
         }}
       >
         <Icon
@@ -46,14 +51,26 @@ export function Confirm({
       <Text style={{ fontSize: 18, textAlign: "center", lineHeight: 30 }}>
         {message}
       </Text>
+      {!!error && (
+        <Text accessibilityRole="alert" style={{ color: colors.red }}>
+          {error}
+        </Text>
+      )}
       <View style={s.row}>
         <Button
           label={label}
-          color={danger ? colors.red : colors.green}
+          color={danger ? colors.dangerAction : colors.action}
           onPress={confirm}
+          disabled={pending}
           style={{ flex: 1 }}
         />
-        <Button label="إلغاء" outline onPress={cancel} style={{ flex: 1 }} />
+        <Button
+          label="إلغاء"
+          outline
+          disabled={pending}
+          onPress={cancel}
+          style={{ flex: 1 }}
+        />
       </View>
     </View>
   );
@@ -67,6 +84,7 @@ export function StatusForm({
   onSave: (status: Status, note: string) => void;
   busy: boolean;
 }) {
+  const { colors, s } = useTheme();
   const [chosen, setChosen] = useState<Status | null>(
       statusActions.includes(order.status) ? order.status : null,
     ),
@@ -106,6 +124,7 @@ export function StatusForm({
         value={note}
         onChangeText={setNote}
         multiline
+        placeholderTextColor={colors.muted}
         placeholder={
           chosen === "other" ? "اكتب الملاحظة (مطلوبة)" : "ملاحظة (اختياري)"
         }
@@ -143,6 +162,7 @@ export function PriceForm({
   busy: boolean;
   currency: string;
 }) {
+  const { colors, s } = useTheme();
   const [total, setTotal] = useState(String(order.total)),
     [reason, setReason] = useState(""),
     [prices, setPrices] = useState(
@@ -158,7 +178,7 @@ export function PriceForm({
     );
   return (
     <View style={{ gap: 12 }}>
-      <Card style={{ backgroundColor: "#f5f7f3" }}>
+      <Card style={{ backgroundColor: colors.bg }}>
         <Text style={s.muted}>إجمالي الفاتورة الحالي (شامل التوصيل)</Text>
         <Text style={{ fontSize: 25, fontWeight: "700" }}>
           {money(order.total, currency)}
@@ -204,6 +224,7 @@ export function PriceForm({
         testID="price-reason"
         accessibilityLabel="سبب تعديل السعر"
         multiline
+        placeholderTextColor={colors.muted}
         placeholder="سبب التعديل (مطلوب)"
         value={reason}
         onChangeText={setReason}
@@ -251,6 +272,7 @@ export function OrderDetails({
   readonly: boolean;
   onError: (s: string) => void;
 }) {
+  const { colors, s } = useTheme();
   const [events, setEvents] = useState<OrderEvent[] | null>(null),
     [historyLimit, setHistoryLimit] = useState(50),
     [show, setShow] = useState(false),
@@ -289,13 +311,15 @@ export function OrderDetails({
       <Text style={s.muted}>
         أُنشئ {date(o.created_at)} · الحالة {date(o.status_at)}
       </Text>
-      <Card style={{ backgroundColor: "#f5f7f3" }}>
+      <Card style={{ backgroundColor: colors.bg }}>
         <Text style={{ fontWeight: "700", color: colors.primary }}>الزبون</Text>
         <Pressable
           onPress={() => link("tel:" + o.customer_phone)}
           style={{ paddingVertical: 12 }}
         >
-          <Text style={{ fontSize: 20, fontWeight: "700", color: "#15803d" }}>
+          <Text
+            style={{ fontSize: 20, fontWeight: "700", color: colors.green }}
+          >
             {o.customer_phone}
           </Text>
         </Pressable>
@@ -304,7 +328,7 @@ export function OrderDetails({
           <Button
             style={{ flex: 1 }}
             label="واتساب"
-            color="#25b95b"
+            color={colors.action}
             icon="wa"
             onPress={() =>
               link(

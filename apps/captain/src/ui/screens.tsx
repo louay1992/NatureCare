@@ -1,32 +1,65 @@
 import React, { useEffect, useState } from "react";
-import { ScrollView, View, Pressable, TextInput, Switch } from "react-native";
-import { Text, Button, Card, Hero, Icon, Empty, s, colors } from "./primitives";
+import {
+  ScrollView,
+  View,
+  Pressable,
+  TextInput,
+  Switch,
+  type ScrollViewProps,
+} from "react-native";
+import { Text, Button, Card, Hero, Icon, Empty, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
 import type { Snapshot, Statement } from "../domain/types";
-import type { Preferences } from "../domain/preferences";
+import { themeIds, type Preferences } from "../domain/preferences";
+import { palettes } from "./palettes";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
 export function AccountScreen({
   data,
   hideBalance = false,
+  onToggleBalance,
+  refreshControl,
   onLedger,
   onStock,
 }: {
   data: Snapshot;
   hideBalance?: boolean;
+  onToggleBalance: () => void;
+  refreshControl?: ScrollViewProps["refreshControl"];
   onLedger: (key: "orders" | "pay" | "fees") => void;
   onStock: () => void;
 }) {
+  const { colors, s } = useTheme();
   const b = data.balance,
     currency = data.settings.currency || "",
     units = data.stock.reduce((n, i) => n + Math.max(0, Number(i.qty)), 0);
   return (
-    <ScrollView contentContainerStyle={s.content}>
+    <ScrollView
+      refreshControl={refreshControl}
+      contentContainerStyle={s.content}
+      testID="account-screen"
+    >
+      <View style={s.row}>
+        <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>
+          حسابي
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hideBalance ? "إظهار الرصيد" : "إخفاء الرصيد"}
+          onPress={onToggleBalance}
+          style={s.iconButton}
+        >
+          <Icon name={hideBalance ? "eye" : "lock"} size={20} />
+        </Pressable>
+      </View>
       <Hero
         label="المتبقي عليّ تسليمه للإدارة"
         value={hideBalance ? "••••" : money(b?.balance, currency)}
+        detail={(b?.delivered_count || 0) + " طلب مُسلَّم"}
       />
-      <Text style={s.muted}>{b?.delivered_count || 0} طلب مُسلَّم</Text>
+      <Text accessibilityRole="header" style={s.heading}>
+        الكشوف المالية
+      </Text>
       <Card style={{ padding: 0 }}>
         {(
           [
@@ -49,7 +82,7 @@ export function AccountScreen({
               label: "مجموع أجور التوصيل",
               value: b?.fees_total,
               icon: "truck",
-              color: "#f59e0b",
+              color: colors.warning,
             },
           ] as const
         ).map((r) => (
@@ -65,12 +98,12 @@ export function AccountScreen({
           >
             <View
               style={{
-                backgroundColor: r.color,
+                backgroundColor: colors.soft,
                 padding: 10,
                 borderRadius: 13,
               }}
             >
-              <Icon name={r.icon} color="#fff" />
+              <Icon name={r.icon} color={r.color} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <Text
@@ -82,7 +115,7 @@ export function AccountScreen({
                 {money(r.value, currency)}
               </Text>
             </View>
-            <Text style={{ color: "#94a3b8" }}>‹</Text>
+            <Icon name="chev" size={16} color={colors.muted} />
           </Pressable>
         ))}
       </Card>
@@ -144,6 +177,7 @@ export function StockScreen({
   data: Snapshot;
   onBack: () => void;
 }) {
+  const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState("all"),
     low = Number(data.settings.low_stock || 3),
@@ -182,7 +216,7 @@ export function StockScreen({
             style={[
               s.chip,
               {
-                backgroundColor: filter === k ? colors.primary : "#fff",
+                backgroundColor: filter === k ? colors.action : colors.card,
                 flex: 1,
                 justifyContent: "center",
               },
@@ -208,6 +242,7 @@ export function StockScreen({
         accessibilityLabel="بحث في الجرد"
         value={q}
         onChangeText={setQ}
+        placeholderTextColor={colors.muted}
         placeholder="ابحث عن منتج…"
         style={s.input}
       />
@@ -215,7 +250,11 @@ export function StockScreen({
         list.map((i, n) => {
           const k = state(i.qty),
             c =
-              k === "out" ? colors.red : k === "low" ? "#f59e0b" : colors.green;
+              k === "out"
+                ? colors.red
+                : k === "low"
+                  ? colors.warning
+                  : colors.green;
           return (
             <Card key={i.product_id || n} style={s.row}>
               <View
@@ -234,7 +273,7 @@ export function StockScreen({
                 <View
                   style={{
                     height: 5,
-                    backgroundColor: "#eef2ed",
+                    backgroundColor: colors.soft,
                     marginTop: 10,
                     borderRadius: 4,
                   }}
@@ -285,6 +324,7 @@ export function LedgerScreen({
   onBack: () => void;
   onOrder: (id: string) => void;
 }) {
+  const { colors, s } = useTheme();
   const [statement, setStatement] = useState<Statement | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -459,11 +499,12 @@ export function PreferencesScreen({
   backLabel = "رجوع إلى المزيد",
 }: {
   value: Preferences;
-  onChange: (p: Preferences) => void;
+  onChange: (p: Partial<Preferences>) => void;
   onBack: () => void;
   onReset: () => void;
   backLabel?: string;
 }) {
+  const { colors, s } = useTheme();
   const choice = (
     key: keyof Preferences,
     title: string,
@@ -477,13 +518,13 @@ export function PreferencesScreen({
             key={k}
             accessibilityRole="radio"
             accessibilityState={{ checked: value[key] === k }}
-            onPress={() => onChange({ ...value, [key]: k })}
+            onPress={() => onChange({ [key]: k })}
             style={[
               s.chip,
               {
                 borderWidth: 1,
                 borderColor: value[key] === k ? colors.primary : colors.border,
-                backgroundColor: value[key] === k ? colors.soft : "#fff",
+                backgroundColor: value[key] === k ? colors.soft : colors.card,
               },
             ]}
           >
@@ -498,7 +539,68 @@ export function PreferencesScreen({
     <ScrollView contentContainerStyle={s.content}>
       <Button outline label={backLabel} onPress={onBack} />
       <Text style={s.heading}>تفضيلات الكابتن</Text>
-      <Text style={s.muted}>اختياراتك محفوظة لهذا الحساب على هذا الجهاز.</Text>
+      <Card style={{ gap: 10 }}>
+        <Text accessibilityRole="header" style={s.heading}>
+          مظهر التطبيق
+        </Text>
+        {themeIds.map((id) => {
+          const palette = palettes[id];
+          const selected = value.theme === id;
+          return (
+            <Pressable
+              key={id}
+              testID={"theme-" + id}
+              accessibilityRole="radio"
+              accessibilityLabel={palette.name}
+              accessibilityState={{ checked: selected }}
+              onPress={() => onChange({ theme: id })}
+              style={[
+                s.row,
+                {
+                  minHeight: 52,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  backgroundColor: selected ? colors.soft : colors.card,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  borderRadius: 12,
+                },
+              ]}
+            >
+              <Icon name={selected ? "checkc" : "eye"} size={18} />
+              <Text style={{ flex: 1, fontWeight: "700" }}>{palette.name}</Text>
+              <View
+                style={{
+                  width: 72,
+                  height: 20,
+                  borderRadius: 6,
+                  overflow: "hidden",
+                  flexDirection: "row",
+                  flexShrink: 0,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <View style={{ flex: 6, backgroundColor: palette.bg }} />
+                <View style={{ flex: 3, backgroundColor: palette.navy }} />
+                <View style={{ flex: 1, backgroundColor: palette.accent }} />
+              </View>
+            </Pressable>
+          );
+        })}
+        <Text style={s.muted}>٦٠٪ للخلفيات، ٣٠٪ للون الداعم، ١٠٪ للإبراز.</Text>
+      </Card>
+      {choice("deliveryHold", "تأكيد التسليم", [
+        ["2", "ثانيتان"],
+        ["3", "٣ ثوانٍ"],
+        ["5", "٥ ثوانٍ"],
+        ["tap", "زر تأكيد"],
+      ])}
+      {choice("basketView", "شكل سلة المنتجات", [
+        ["list", "قائمة"],
+        ["tiles", "بطاقات"],
+        ["progress", "حسب الجاهزية"],
+      ])}
       {choice("basketCount", "طريقة عرض عدّاد سلة المنتجات", [
         ["kinds", "عدد الأصناف المتبقية"],
         ["units", "إجمالي القطع المتبقية"],
@@ -521,6 +623,7 @@ export function PreferencesScreen({
         ["large", "كبير"],
       ])}
       {choice("home", "الشاشة الأولى", [
+        ["home", "لوحة اليوم"],
         ["orders", "طلباتي"],
         ["account", "حسابي"],
       ])}
@@ -544,9 +647,9 @@ export function PreferencesScreen({
             </Text>
             <Switch
               value={value[key]}
-              onValueChange={(v) => onChange({ ...value, [key]: v })}
-              trackColor={{ true: "#91b4a4", false: "#cbd5e1" }}
-              thumbColor={value[key] ? colors.primary : "#fff"}
+              onValueChange={(v) => onChange({ [key]: v })}
+              trackColor={{ true: colors.action, false: colors.border }}
+              thumbColor={value[key] ? colors.action : colors.card}
             />
           </View>
         ))}
