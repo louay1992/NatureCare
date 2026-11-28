@@ -380,6 +380,43 @@ const http = require("node:http");
         label + ": button labels stay inside their controls",
       );
     };
+    const compactCard = page.getByTestId("order-" + id);
+    const control = (label) =>
+      compactCard.getByRole("button", { name: label, exact: true });
+    assert.equal(
+      await compactCard.getByText(base.customer_phone, { exact: true }).count(),
+      0,
+    );
+    await compactCard
+      .getByText(base.customer_address, { exact: true })
+      .waitFor();
+    await compactCard.getByText(base.note, { exact: true }).waitFor();
+    await compactCard.getByText(/للتحصيل.*2 قطعة/).waitFor();
+    await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await layout("collapsed card " + width);
+      const contacts = await Promise.all(
+        ["اتصال", "واتساب", "الخريطة"].map((label) =>
+          control(label).boundingBox(),
+        ),
+      );
+      assert.ok(
+        contacts.every(
+          (r) => r && r.width >= 44 && r.height >= 44 && r.y === contacts[0].y,
+        ),
+      );
+      const primary = await control("قيد التوصيل").boundingBox();
+      const status = await control("تغيير حالة الطلب").boundingBox();
+      assert.equal(status.y, primary.y);
+    }
+    await control("تغيير حالة الطلب").click();
+    await page.getByRole("textbox", { name: "ملاحظة الحالة" }).waitFor();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    assert.equal(
+      calls.filter((c) => c.path.endsWith("/set_order_status")).length,
+      0,
+    );
     const originalOrders = orders,
       originalBalance = { ...balance };
     orders = orders.map((o) =>
