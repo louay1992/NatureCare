@@ -20,6 +20,25 @@ X-Frame-Options = "DENY"
 Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=()"
 Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-elem 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://kppfaheorfkpifihjcpw.supabase.co wss://kppfaheorfkpifihjcpw.supabase.co https://raw.githubusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
+# Keep each custom domain on its own origin and open its intended application.
+[[redirects]]
+from = "https://dashboard.nature-care.net/"
+to = "/admin"
+status = 302
+force = true
+
+[[redirects]]
+from = "https://captain.nature-care.net/"
+to = "/captain"
+status = 302
+force = true
+
+[[redirects]]
+from = "https://control.nature-care.net/"
+to = "/owner"
+status = 302
+force = true
+
 [[redirects]]
 from = "/admin"
 to = "/admin.html"
