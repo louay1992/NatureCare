@@ -228,6 +228,7 @@ const http = require("node:http");
         { status: "assigned", note: "تم إسناد الطلب", created_at: now() },
       ];
     else if (p.endsWith("/deliver_order")) {
+      if (deliveryResponseBarrier) await deliveryResponseBarrier;
       orders = orders.map((o) =>
         o.id === body.p_order ? { ...o, status: "delivered" } : o,
       );
@@ -756,6 +757,8 @@ const http = require("node:http");
     } finally {
       orderReadBarrier = null;
       finishOrderRead();
+      finishDelivery();
+      deliveryResponseBarrier = null;
     }
     assert.equal(
       getDeliveries().length,
