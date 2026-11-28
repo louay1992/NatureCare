@@ -1,0 +1,60 @@
+name: Captain React Native preview
+on:
+  push:
+    branches: ['codex/captain-react-native-rebuild']
+    paths: ['apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js']
+  pull_request:
+    paths: ['apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: captain-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/captain
+    env:
+      CAPTAIN_PREVIEW: '1'
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/captain/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test
+      - run: npm run export:web
+      - run: npm run prebuild:android
+      # Expo's generated release uses its development key. This artifact has a
+      # separate .preview package and cannot replace the installed captain app.
+      - name: Build standalone preview APK
+        run: ./android/gradlew -p android assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Collect preview and provenance
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-2.0.0.apk
+          git rev-parse HEAD > out/SOURCE_COMMIT.txt
+          sha256sum out/*.apk > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NatureCare-Captain-React-Native-Preview
+          path: apps/captain/out/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NatureCare-Captain-Web-Review
+          path: apps/captain/dist/web/
+          retention-days: 14

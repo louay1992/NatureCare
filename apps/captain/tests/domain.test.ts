@@ -1,0 +1,220 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  loginId,
+  amount,
+  filterOrders,
+  validatePriceRequest,
+  readableOffline,
+  mapLink,
+} from "../src/domain/model.ts";
+import {
+  pickingRows,
+  markPrepared,
+  pickingCount,
+} from "../src/domain/picking.ts";
+import { normalizePreferences, defaults } from "../src/domain/preferences.ts";
+import { releaseFromManifest } from "../src/domain/updates.ts";
+import type { Order, Snapshot } from "../src/domain/types.ts";
+const order = (patch: Partial<Order> = {}): Order => ({
+  id: "order1",
+  order_no: 12,
+  captain_id: "captain1",
+  status: "in_delivery",
+  customer_name: "سارة",
+  customer_phone: "0991234567",
+  customer_address: "دمشق",
+  total: 65000,
+  items_total: 60000,
+  delivery_fee: 5000,
+  created_at: "2026-11-28T10:00:00Z",
+  order_items: [
+    {
+      id: "line1",
+      product_id: "p1",
+      qty: 2,
+      unit_price: 30000,
+      list_price: 30000,
+      products: { name: "منتج أول" },
+    },
+  ],
+  ...patch,
+});
+test("existing phone login accepts Syrian formats and Arabic/Persian digits", () => {
+  for (const s of [
+    "٠٩٩١٢٣٤٥٦٧",
+    "۰۹۹۱۲۳۴۵۶۷",
+    "+963 991 234 567",
+    "00963991234567",
+    "991234567",
+  ])
+    assert.equal(loginId(s), "0991234567@captain.local");
+  assert.equal(loginId(" TEST@EXAMPLE.COM "), "test@example.com");
+});
+test("amount validation and price requests preserve the delivery fee floor", () => {
+  assert.equal(amount("١٢,٥٠٠"), 12500);
+  for (const s of ["", "abc", "-1", "Infinity"]) assert.equal(amount(s), null);
+  assert.throws(() => validatePriceRequest(order(), "4999", "سبب"));
+  assert.throws(() => validatePriceRequest(order(), "65000", "سبب"));
+  assert.throws(() => validatePriceRequest(order(), "70000", ""));
+  assert.deepEqual(validatePriceRequest(order(), "٧٠٠٠٠", " تصحيح "), {
+    p_order: "order1",
+    p_new_total: 70000,
+    p_reason: "تصحيح",
+  });
+});
+test("search crosses status chips while empty search respects the selected status", () => {
+  const a = order(),
+    b = order({ id: "b", status: "delivered", order_no: 20 });
+  assert.deepEqual(
+    filterOrders([a, b], "in_delivery", "").map((o) => o.id),
+    ["order1"],
+  );
+  assert.equal(filterOrders([a, b], "in_delivery", "٢٠")[0]?.id, "b");
+});
+test("picking aggregates ALL in-delivery orders and tracks quantities by item identity", () => {
+  const a = order(),
+    b = order({
+      id: "b",
+      order_items: [{ ...a.order_items[0], id: "line2", qty: 3 }],
+    }),
+    ignored = order({
+      status: "assigned",
+      order_items: [{ ...a.order_items[0], id: "ignored", qty: 99 }],
+    });
+  let rows = pickingRows([a, b, ignored], {});
+  assert.equal(rows[0].quantity, 5);
+  assert.equal(pickingCount(rows, "kinds"), 1);
+  assert.equal(pickingCount(rows, "units"), 5);
+  const packed = markPrepared(rows[0], {}, true);
+  rows = pickingRows([a, b], packed);
+  assert.equal(pickingCount(rows, "units"), 0);
+  const increased = order({ order_items: [{ ...a.order_items[0], qty: 4 }] });
+  assert.equal(pickingCount(pickingRows([increased, b], packed), "units"), 2);
+  const fresh = order({
+    id: "fresh",
+    order_items: [{ ...a.order_items[0], id: "fresh-line" }],
+  });
+  assert.equal(pickingCount(pickingRows([fresh], packed), "units"), 2);
+  const changedProduct = order({
+    order_items: [{ ...a.order_items[0], product_id: "p2" }],
+  });
+  assert.equal(pickingCount(pickingRows([changedProduct], packed), "units"), 2);
+  assert.equal(pickingRows([order({ status: "delivered" })], packed).length, 0);
+  assert.deepEqual(markPrepared(rows[0], packed, false), {});
+});
+test("offline lease fails closed on account switch, expiration, tampered clock, inactive captain", () => {
+  const now = Date.parse("2026-11-28T10:00:00Z");
+  const s = {
+    owner: "u1",
+    captain: { active: true },
+    savedAt: now,
+    tokenUntil: now + 3600000,
+    subscription: {
+      schema: 1,
+      allowed: true,
+      configured: true,
+      checked_at: new Date(now).toISOString(),
+      expires_at: new Date(now + 7200000).toISOString(),
+    },
+  } as Snapshot;
+  assert.equal(readableOffline(s, "u1", now + 1000), true);
+  assert.equal(readableOffline(s, "u2", now + 1000), false);
+  assert.equal(readableOffline(s, "u1", now - 1), false);
+  assert.equal(readableOffline(s, "u1", now + 3600000), false);
+  assert.equal(readableOffline(s, "u1", now + 1000, 3600000), false);
+  assert.equal(
+    readableOffline(
+      { ...s, captain: { ...s.captain, active: false } },
+      "u1",
+      now,
+    ),
+    false,
+  );
+  assert.equal(
+    readableOffline(
+      { ...s, subscription: { ...s.subscription, allowed: false } },
+      "u1",
+      now,
+    ),
+    false,
+  );
+  assert.equal(
+    readableOffline(
+      {
+        ...s,
+        subscription: {
+          ...s.subscription,
+          expires_at: new Date(now + 500).toISOString(),
+        },
+      },
+      "u1",
+      now + 501,
+    ),
+    false,
+  );
+  assert.equal(
+    readableOffline(
+      {
+        ...s,
+        tokenUntil: now + 86400000,
+        subscription: { ...s.subscription, configured: false },
+      },
+      "u1",
+      now + 4 * 3600000,
+    ),
+    false,
+  );
+});
+test("preferences reject invalid types and preserve old compact defaults", () => {
+  assert.deepEqual(
+    normalizePreferences({ motion: "bad", haptics: "true" }),
+    defaults,
+  );
+  assert.equal(
+    normalizePreferences({ basketCount: "units", haptics: false }).basketCount,
+    "units",
+  );
+  assert.equal(normalizePreferences({ haptics: false }).haptics, false);
+  assert.deepEqual(normalizePreferences(null), defaults);
+});
+test("external map links only allow web URLs", () => {
+  assert.equal(mapLink(order({ map_url: "javascript:alert(1)" })), null);
+  assert.equal(mapLink(order({ map_url: "file:///secret" })), null);
+  assert.match(mapLink(order()) || "", /^https:\/\/www.google.com\/maps/);
+});
+test("APK feed enforces package, version, compatible device, immutable path, digest and trusted host", () => {
+  const hash = "a".repeat(64),
+    origin = "https://applications.nature-care.net",
+    r = {
+      packageName: "net.naturecare.delivery.captain",
+      versionName: "2.0.1",
+      versionCode: 20001,
+      minSdk: 24,
+      size: 50000,
+      sha256: hash,
+      notes: "إصلاح",
+      url: `${origin}/downloads/releases/2.0.1/${hash}/delivery-captain.apk`,
+    },
+    manifest = (p = {}) => ({
+      schema: 1,
+      sourceCommit: "b".repeat(40),
+      apps: { captain: { ...r, ...p } },
+    });
+  assert.deepEqual(releaseFromManifest(manifest(), 20000, 35, [origin]), r);
+  for (const patch of [
+    { packageName: "other" },
+    { versionCode: 20000 },
+    { minSdk: 36 },
+    { sha256: "bad" },
+    { size: 0 },
+    { size: 101 * 1024 * 1024 },
+    { url: r.url + "?redirect=evil" },
+    { url: r.url.replace(origin, "https://evil.test") },
+    { url: origin + "/downloads/latest.apk" },
+  ])
+    assert.equal(
+      releaseFromManifest(manifest(patch), 20000, 35, [origin]),
+      null,
+    );
+});

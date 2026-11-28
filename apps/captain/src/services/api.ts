@@ -1,0 +1,206 @@
+import "react-native-url-polyfill/auto";
+import { createClient, processLock } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
+import { config } from "./config";
+import { authStorage } from "./vault";
+import type {
+  Captain,
+  Order,
+  Snapshot,
+  Subscription,
+  Statement,
+  OrderEvent,
+  Status,
+} from "../domain/types";
+import { loginId, validatePriceRequest } from "../domain/model";
+export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
+  auth: {
+    storage: authStorage,
+    storageKey: "sb-captain-native-auth",
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+    lock: processLock,
+  },
+});
+export class AccessError extends Error {}
+export class NetworkError extends Error {}
+function unwrap<T>(result: { data: T | null; error: any }): T {
+  if (result.error) {
+    if (/network|fetch|timeout|connection/i.test(result.error.message || ""))
+      throw new NetworkError("تعذّر الاتصال بالخادم");
+    if (["401", "403", "42501", "PGRST301"].includes(String(result.error.code)))
+      throw new AccessError("انتهت صلاحية الوصول؛ أعد تسجيل الدخول");
+    throw Error(result.error.message || "تعذّر تنفيذ العملية");
+  }
+  return result.data as T;
+}
+export const api = {
+  async login(value: string, password: string) {
+    const result = await client.auth.signInWithPassword({
+      email: loginId(value),
+      password,
+    });
+    if (result.error) throw result.error;
+    return result.data;
+  },
+  async access(): Promise<Subscription> {
+    const s = unwrap(await client.rpc("subscription_access")) as Subscription;
+    if (s?.schema !== 1 || typeof s.allowed !== "boolean")
+      throw new AccessError("تعذّر التحقق من الاشتراك");
+    return s;
+  },
+  async profile(session: Session): Promise<Captain> {
+    const c = unwrap(
+      await client
+        .from("captains")
+        .select("*")
+        .eq("auth_user_id", session.user.id)
+        .maybeSingle(),
+    ) as Captain | null;
+    if (!c || !c.active)
+      throw new AccessError("هذا الحساب غير مرتبط بكابتن فعّال");
+    return { ...c, email: session.user.email || c.email };
+  },
+  async load(
+    session: Session,
+    captain: Captain,
+    subscription: Subscription,
+  ): Promise<Snapshot> {
+    const rows = await Promise.all([
+      client.rpc("working_orders", {
+        p_history_limit: 200,
+        p_captain: captain.id,
+      }),
+      client
+        .from("stock")
+        .select("product_id,qty,products(name)")
+        .eq(
+          "warehouse_id",
+          captain.warehouse_id || "00000000-0000-0000-0000-000000000000",
+        ),
+      client
+        .from("captain_payments")
+        .select("*")
+        .eq("captain_id", captain.id)
+        .order("created_at", { ascending: false }),
+      client
+        .from("captain_balances")
+        .select("*")
+        .eq("captain_id", captain.id)
+        .maybeSingle(),
+      client.from("settings").select("*"),
+      client
+        .from("price_requests")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(300),
+      client
+        .from("notifications")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(150),
+    ]);
+    const data = rows.map(unwrap) as any[];
+    const orders = (data[0] || []) as Order[];
+    if (
+      !Array.isArray(orders) ||
+      orders.some((o) => o.captain_id !== captain.id)
+    )
+      throw new AccessError("بيانات الطلبات غير متوافقة مع الحساب");
+    return {
+      owner: session.user.id,
+      captain,
+      subscription,
+      orders,
+      stock: data[1] || [],
+      payments: data[2] || [],
+      balance: data[3],
+      settings: Object.fromEntries(
+        (data[4] || []).map((r: any) => [r.key, r.value]),
+      ),
+      prices: data[5] || [],
+      notifications: data[6] || [],
+      savedAt: Date.now(),
+      tokenUntil: Number(session.expires_at || 0) * 1000,
+    };
+  },
+  async order(id: string, captain: string) {
+    return unwrap(
+      await client
+        .from("orders")
+        .select(
+          "*,order_items(id,product_id,qty,unit_price,list_price,products(name))",
+        )
+        .eq("id", id)
+        .eq("captain_id", captain)
+        .maybeSingle(),
+    ) as Order | null;
+  },
+  async history(id: string) {
+    return unwrap(
+      await client.rpc("order_history", { p_order: id }),
+    ) as OrderEvent[];
+  },
+  async statement(captain: string) {
+    const result = unwrap(
+      await client.rpc("captain_statement", { p_captain: captain }),
+    ) as Statement;
+    if (
+      !result?.balance ||
+      !Array.isArray(result.orders) ||
+      !Array.isArray(result.payments)
+    )
+      throw Error("تعذّر تحميل كشف الحساب الكامل");
+    return result;
+  },
+  async status(id: string, status: Status, note: string) {
+    const name =
+      status === "delivered"
+        ? "deliver_order"
+        : status === "cancelled"
+          ? "cancel_order"
+          : status === "assigned"
+            ? "restore_order"
+            : "set_order_status";
+    return unwrap(
+      await client.rpc(name, {
+        p_order: id,
+        p_note: note.trim() || null,
+        ...(["deliver_order", "cancel_order", "restore_order"].includes(name)
+          ? {}
+          : { p_status: status }),
+      }),
+    );
+  },
+  async requestPrice(order: Order, total: string, reason: string) {
+    return unwrap(
+      await client.rpc(
+        "request_price_change",
+        validatePriceRequest(order, total, reason),
+      ),
+    );
+  },
+  async prices(
+    id: string,
+    prices: { item_id: string; unit_price: number }[],
+    note: string,
+  ) {
+    if (
+      !note.trim() ||
+      !prices.length ||
+      prices.some((p) => !Number.isFinite(p.unit_price) || p.unit_price < 0)
+    )
+      throw Error("تحقق من الأسعار واكتب سبب التعديل");
+    return unwrap(
+      await client.rpc("update_order_prices", {
+        p_order: id,
+        p_prices: prices,
+        p_note: note.trim(),
+      }),
+    );
+  },
+  async markRead(ids: string[]) {
+    return unwrap(await client.rpc("mark_notifications_read", { p_ids: ids }));
+  },
+};

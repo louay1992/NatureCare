@@ -1,0 +1,328 @@
+/* All auth/database endpoints are local fixtures: never access a real account. */
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const http = require("node:http");
+(async () => {
+  const dist = path.resolve(__dirname, "../dist/web"),
+    out = path.resolve(__dirname, "../test-results");
+  await fs.mkdir(out, { recursive: true });
+  const server = http.createServer(async (req, res) => {
+    try {
+      const file = path.join(
+        dist,
+        new URL(req.url, "http://localhost").pathname,
+      );
+      if (!file.startsWith(dist + path.sep)) throw Error("path");
+      const f = file === dist + path.sep ? path.join(dist, "index.html") : file;
+      res.setHeader(
+        "content-type",
+        f.endsWith(".js")
+          ? "application/javascript"
+          : f.endsWith(".png")
+            ? "image/png"
+            : "text/html",
+      );
+      res.end(await fs.readFile(f));
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch({
+    headless: true,
+    args: JSON.parse(process.env.PLAYWRIGHT_CHROMIUM_ARGS_JSON || "[]"),
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : {}),
+  });
+  const errors = [],
+    calls = [];
+  let owner = "u1",
+    allowed = true,
+    networkDown = false;
+  const now = () => new Date().toISOString(),
+    id = "00000000-0000-0000-0000-000000000001";
+  const base = {
+    id,
+    order_no: 1234,
+    captain_id: "captain1",
+    status: "assigned",
+    customer_name: "أحمد محمد",
+    customer_phone: "0944123456",
+    customer_address: "دمشق، المزة، بجانب المركز التجاري",
+    governorate: "دمشق",
+    total: 65000,
+    items_total: 60000,
+    delivery_fee: 5000,
+    created_at: now(),
+    status_at: now(),
+    note: "يرجى الاتصال قبل الوصول",
+    order_items: [
+      {
+        id: "i1",
+        product_id: "p1",
+        qty: 2,
+        unit_price: 30000,
+        list_price: 25000,
+        products: { name: "مجموعة العناية اليومية" },
+      },
+    ],
+  };
+  let orders = [
+    base,
+    {
+      ...base,
+      id: "00000000-0000-0000-0000-000000000002",
+      order_no: 1235,
+      status: "in_delivery",
+      customer_name: "سارة أحمد",
+      order_items: [{ ...base.order_items[0], id: "i2", qty: 3 }],
+    },
+  ];
+  const balance = {
+    balance: 50000,
+    delivered_count: 8,
+    delivered_total: 100000,
+    paid_total: 50000,
+    fees_total: 40000,
+  };
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    timezoneId: "Asia/Damascus",
+    reducedMotion: "reduce",
+  });
+  await context.routeWebSocket("**/*", (ws) => ws.close());
+  await context.route("**/*", async (route) => {
+    const req = route.request(),
+      u = new URL(req.url());
+    if (u.origin === origin) return route.continue();
+    if (!u.hostname.endsWith(".supabase.co")) return route.abort();
+    if (networkDown) return route.abort("internetdisconnected");
+    const p = u.pathname,
+      body = req.postDataJSON?.() || {};
+    calls.push({ path: p, body });
+    let result;
+    if (p.endsWith("/token")) {
+      owner = body.email.startsWith("098") ? "u2" : "u1";
+      result = {
+        access_token:
+          "eyJhbGciOiJIUzI1NiJ9." +
+          Buffer.from(
+            JSON.stringify({
+              exp: Math.floor(Date.now() / 1000) + 3600,
+              sub: owner,
+            }),
+          ).toString("base64url") +
+          ".signature",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        refresh_token: "fixture-refresh",
+        user: {
+          id: owner,
+          aud: "authenticated",
+          role: "authenticated",
+          email: owner + "@captain.local",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: now(),
+        },
+      };
+    } else if (p.endsWith("/logout")) result = {};
+    else if (p.endsWith("/subscription_access"))
+      result = {
+        schema: 1,
+        allowed,
+        configured: true,
+        checked_at: now(),
+        expires_at: new Date(Date.now() + 86400000).toISOString(),
+        reason: allowed ? "active" : "expired",
+      };
+    else if (p.endsWith("/captains"))
+      result = {
+        id: "captain1",
+        auth_user_id: owner,
+        name: owner === "u1" ? "محمد التجريبي" : "كابتن ثانٍ",
+        active: true,
+        warehouse_id: "w1",
+      };
+    else if (p.endsWith("/working_orders"))
+      result = owner === "u1" ? orders : [];
+    else if (p.endsWith("/stock"))
+      result = [
+        {
+          product_id: "p1",
+          qty: 12,
+          products: { name: "مجموعة العناية اليومية" },
+        },
+        { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
+      ];
+    else if (p.endsWith("/captain_payments"))
+      result = [
+        { id: "pay1", amount: 50000, note: "دفعة تجريبية", created_at: now() },
+      ];
+    else if (p.endsWith("/captain_balances")) result = balance;
+    else if (p.endsWith("/settings"))
+      result = Object.entries({
+        currency: "ل.س",
+        business_name: "NatureCare",
+        phone_country: "963",
+        captain_can_edit_price: "true",
+      }).map(([key, value]) => ({ key, value }));
+    else if (p.endsWith("/price_requests")) result = [];
+    else if (p.endsWith("/notifications"))
+      result = [
+        {
+          id: "n1",
+          kind: "order_assigned",
+          title: "طلب جديد",
+          body: "طلب رقم 1234",
+          order_id: id,
+          created_at: now(),
+          read_by: [],
+        },
+      ];
+    else if (p.endsWith("/captain_statement"))
+      result = {
+        balance,
+        orders: [{ ...base, status: "delivered", owed_amount: 60000 }],
+        payments: [{ id: "pay1", amount: 50000, created_at: now() }],
+      };
+    else if (p.endsWith("/order_history"))
+      result = [
+        { status: "assigned", note: "تم إسناد الطلب", created_at: now() },
+      ];
+    else if (p.endsWith("/set_order_status")) {
+      orders = orders.map((o) =>
+        o.id === body.p_order ? { ...o, status: body.p_status } : o,
+      );
+      result = {};
+    } else if (
+      p.endsWith("/mark_notifications_read") ||
+      p.endsWith("/request_price_change") ||
+      p.endsWith("/update_order_prices")
+    )
+      result = {};
+    else if (p.endsWith("/native-device")) result = { ok: true };
+    else {
+      errors.push("Unexpected endpoint " + p);
+      result = [];
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+      },
+      body: JSON.stringify(result),
+    });
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (
+      m.type() === "error" &&
+      !/Failed to load resource|WebSocket|net::ERR/.test(m.text())
+    )
+      console.log("CONSOLE", m.text());
+  });
+  try {
+    await page.goto(origin);
+    await page.getByTestId("login-phone").waitFor();
+    await page.screenshot({ path: path.join(out, "login.png") });
+    await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
+    await page.getByTestId("login-password").fill("fixture-password");
+    await page.getByTestId("login-submit").click();
+    await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
+    assert.equal(
+      calls.find((c) => c.path.endsWith("/token")).body.email,
+      "0991234567@captain.local",
+    );
+    await page.screenshot({ path: path.join(out, "orders.png") });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.getByTestId("notifications-button").click();
+    await page.getByText("تعليم الكل كمقروء").waitFor();
+    await page.screenshot({ path: path.join(out, "notifications.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page
+      .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
+      .click();
+    await page.getByTestId("basket-button").click();
+    await page.getByRole("checkbox").click();
+    await page.getByText("جاهز للتوصيل ✅", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "basket-ready.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("tab-account").click();
+    await page
+      .getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true })
+      .click();
+    await page.getByText("#1234 — أحمد محمد").waitFor();
+    await page.screenshot({ path: path.join(out, "full-ledger.png") });
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByRole("radio", { name: /إجمالي القطع المتبقية/ }).click();
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("basket-button").waitFor();
+    assert.match(
+      await page.getByTestId("basket-button").getAttribute("aria-label"),
+      /0$/,
+    );
+    networkDown = true;
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText(/تُعرض آخر نسخة محفوظة/).waitFor();
+    assert.ok(
+      !(await page.evaluate(() => JSON.stringify(localStorage))).includes(
+        "أحمد محمد",
+      ),
+    );
+    networkDown = false;
+    await page.getByTestId("tab-more").click();
+    await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    await page
+      .getByRole("button", { name: "تسجيل الخروج", exact: true })
+      .click();
+    await page.getByRole("button", { name: "نعم، خروج", exact: true }).click();
+    await page.getByTestId("login-phone").waitFor();
+    await page.reload();
+    await page.getByTestId("login-phone").waitFor();
+    assert.equal(await page.getByTestId("order-" + id).count(), 0);
+    await page.getByTestId("login-phone").fill("0981234567");
+    await page.getByTestId("login-password").fill("fixture-password");
+    await page.getByTestId("login-submit").click();
+    await page.getByText("كابتن ثانٍ", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("order-" + id).count(), 0);
+    allowed = false;
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("tab-orders").count(), 0);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS native-web integration: login, orders, anchored notifications, picking, full ledger, preferences, encrypted offline view, logout/restart, account isolation, subscription lock",
+    );
+  } catch (e) {
+    console.error((await page.locator("body").innerText()).slice(-5000));
+    await page.screenshot({ path: path.join(out, "failure.png") });
+    throw e;
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
