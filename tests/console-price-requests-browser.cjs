@@ -8,12 +8,14 @@ const orders=[
  {...base,id:'o1',order_no:61,order_source:'operations',customer_name:'طلب تشغيل',total:100},
  {...base,id:'o2',order_no:62,order_source:'marketer_app',customer_name:'طلب مسوّقة',total:200},
  {...base,id:'o3',order_no:63,order_source:'operations',customer_name:'طلب بخطأ',total:300},
- {...base,id:'o4',order_no:64,order_source:'operations',customer_name:'طلب بلا تعديل',total:400}
+ {...base,id:'o4',order_no:64,order_source:'operations',customer_name:'طلب بلا تعديل',total:400},
+ {...base,id:'o5',order_no:65,order_source:'marketer_app',customer_name:'طلب مسوّقة بزيادة',total:500}
 ];
 const requests=[
  {id:'r1',order_id:'o1',status:'pending',old_total:100,new_total:80,reason:'<i>اتفقنا على أقل</i>',created_at:'2026-11-28T11:00:00Z'},
  {id:'r2',order_id:'o2',status:'pending',old_total:200,new_total:150,reason:'الزبون يطلب خصمًا',created_at:'2026-11-28T11:05:00Z'},
- {id:'r3',order_id:'o3',status:'pending',old_total:300,new_total:250,reason:'سبب',created_at:'2026-11-28T11:10:00Z'}
+ {id:'r3',order_id:'o3',status:'pending',old_total:300,new_total:250,reason:'سبب',created_at:'2026-11-28T11:10:00Z'},
+ {id:'r4',order_id:'o5',status:'pending',old_total:500,new_total:600,reason:'الزبون يريد إضافة',created_at:'2026-11-28T11:15:00Z'}
 ];
 window.calls=[];
 const answer=data=>Promise.resolve({data,error:null}),failure=message=>Promise.resolve({data:null,error:{message}});
@@ -61,11 +63,11 @@ window.supabase={createClient:()=>({
   const decisions=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='decide_price_request').map(c=>c[1]));
 
   // 1) The home page says how many requests wait, and the link opens exactly those orders.
-  await page.getByText('3 طلب تعديل سعر بانتظار قرار').waitFor();
+  await page.getByText('4 طلب تعديل سعر بانتظار قرار').waitFor();
   await page.locator('[data-action="attention"][data-value="pricing"]').click();
-  await page.locator('.segmented').getByRole('button',{name:/تعديل سعر \(3\)/}).waitFor();
+  await page.locator('.segmented').getByRole('button',{name:/تعديل سعر \(4\)/}).waitFor();
   const shown=new Set(await page.locator('[data-action="order"]').evaluateAll(els=>els.map(e=>e.dataset.value)));
-  assert.deepEqual([...shown].sort(),['o1','o2','o3'],'only orders with a pending request are listed');
+  assert.deepEqual([...shown].sort(),['o1','o2','o3','o5'],'only orders with a pending request are listed');
 
   // 2) A direct order can be approved: the new total shows, the request leaves the list.
   await page.locator('[data-action="order"][data-value="o1"]').first().click();
@@ -79,16 +81,28 @@ window.supabase={createClient:()=>({
   assert.match(await sheet.locator('.line-item.total').textContent(),/80|٨٠/,'the order now shows the approved total');
   await sheet.getByRole('button',{name:'إغلاق'}).click();
 
-  // 3) A marketer order offers rejection only, with the reason; the rejection carries the note.
+  // 3) A lower total on a marketer order can be approved and says the difference comes from her profit.
   await page.locator('[data-action="order"][data-value="o2"]').first().click();
   await sheet.locator('.price-request').waitFor();
-  assert.equal(await sheet.getByRole('button',{name:'موافقة على التعديل'}).count(),0);
-  assert.match(await sheet.locator('.price-request').textContent(),/يحفظ أسعاره/);
-  await sheet.getByRole('button',{name:'رفض الطلب'}).click();
-  await confirm.locator('#prompt-note').fill('السعر المحفوظ لا يتغير');
+  assert.match(await sheet.locator('.price-request').textContent(),/من ربح المسوّقة/);
+  await sheet.getByRole('button',{name:'موافقة على التعديل'}).click();
+  assert.match(await confirm.textContent(),/50|٥٠/,'the dialog names the amount taken from her profit');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.locator('.price-request').waitFor({state:'detached'});
-  assert.deepEqual((await decisions()).pop(),{p_id:'r2',p_approve:false,p_note:'السعر المحفوظ لا يتغير'});
+  assert.deepEqual((await decisions()).pop(),{p_id:'r2',p_approve:true,p_note:null});
+  assert.match(await sheet.locator('.line-item.total').textContent(),/150|١٥٠/);
+  await sheet.getByRole('button',{name:'إغلاق'}).click();
+
+  // 3b) A higher total on a marketer order offers rejection only, and the rejection carries the note.
+  await page.locator('[data-action="order"][data-value="o5"]').first().click();
+  await sheet.locator('.price-request').waitFor();
+  assert.equal(await sheet.getByRole('button',{name:'موافقة على التعديل'}).count(),0);
+  assert.match(await sheet.locator('.price-request').textContent(),/زيادة السعر/);
+  await sheet.getByRole('button',{name:'رفض الطلب'}).click();
+  await confirm.locator('#prompt-note').fill('الزيادة غير معتمدة');
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('.price-request').waitFor({state:'detached'});
+  assert.deepEqual((await decisions()).pop(),{p_id:'r4',p_approve:false,p_note:'الزيادة غير معتمدة'});
   await sheet.getByRole('button',{name:'إغلاق'}).click();
 
   // 4) A server refusal appears inside the sheet and the request stays.
@@ -100,6 +114,6 @@ window.supabase={createClient:()=>({
   assert.match(await sheet.locator('#price-decision-error').textContent(),/تم البتّ/);
   assert.equal(await sheet.locator('.price-request').count(),1);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console price requests passed: attention, direct approval, marketer-order rejection only, and refusal handling.');
+  console.log('Console price requests passed: attention, direct approval, marketer discount from profit, marketer increase rejection only, and refusal handling.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

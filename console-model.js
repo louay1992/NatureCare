@@ -45,12 +45,16 @@ export function orderActions(o){
   run.push({kind:'note',param:'',label:'ملاحظة الإدارة',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
 }
-// A captain's price-change request. Approval rewrites the invoice lines, which the database refuses for a
-// marketer-app order (its unit prices and the marketer profit are saved when it is placed); rejection is always allowed.
+// A captain's price-change request. For a marketer-app order approval takes the difference from the marketer's own
+// profit (never the product price or the supervisor margin), so only a lower total can be approved; the database also
+// refuses a discount larger than her profit. A higher total can only be rejected. Rejection is always allowed.
 export function priceDecision(o,request){
   if(!request||request.status!=='pending')return null;
-  const app=o.order_source==='marketer_app';
-  return {approve:!app,reject:true,reason:app?'طلب المسوّقة يحفظ أسعاره وربحها عند الإنشاء؛ لا تُعدَّل بموافقة. يمكن الرفض فقط حتى تُعتمد قاعدة تعديل أسعار هذه الطلبات.':''};
+  if(o.order_source!=='marketer_app')return {approve:true,reject:true,reason:''};
+  const lower=Number(request.new_total)<Number(request.old_total);
+  return {approve:lower,reject:true,reason:lower
+    ?'يُخصم الفرق من ربح المسوّقة في هذا الطلب، ولا يتغير سعر المنتج ولا هامش المشرفة. إن تجاوز الفرقُ ربحَها يرفض الخادم الموافقة.'
+    :'زيادة السعر على طلب مسوّقة غير معتمدة؛ يمكن رفض الطلب فقط.'};
 }
 export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بانتظار الإسناد','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}
 export function attention(d){

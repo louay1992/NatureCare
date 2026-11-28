@@ -149,32 +149,69 @@ test('a marketer order reaches the right captain, reserves and leaves stock once
    await as('captain');assert.ok((await one('select working_orders(300,$1)',[id(2)])).some(o=>o.id===waiting));
   });
 
-  await t.test('a captain price-change request: approval rewrites an older order, but a marketer order keeps its saved prices',async()=>{
-   // A direct (operations) order may be repriced by approving the captain request; a marketer-app order may only be rejected,
-   // because its unit prices and the marketer profit are saved when it is placed.
-   await as('admin');
-   const q=await one('select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[province,area,JSON.stringify([{product_id:id(1),qty:1}])]);
-   const direct=await one('select commerce_admin_submit_direct_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(90),q.revision,province,area,JSON.stringify(customer),JSON.stringify([{product_id:id(1),qty:1}])]);
+  await t.test('a captain price-change request on a marketer order is paid from her profit, never from the product price',async()=>{
    await as('marketer');
-   const mq=await one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(lines(1))]);
-   const app=await one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(91),mq.revision,province,area,JSON.stringify(customer),JSON.stringify(lines(1))]);
+   const place=async(key,qty,profit=10)=>{await as('marketer');const q=await one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(lines(qty,profit))]);return one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,q.revision,province,area,JSON.stringify(customer),JSON.stringify(lines(qty,profit))]);};
    const request=async(orderId,total)=>{await as('captain');return one("select request_price_change($1,$2,'customer agreed a lower price')",[orderId,total]);};
    const decide=async(requestId,approve)=>{await as('admin');return one('select decide_price_request($1,$2,null)',[requestId,approve]);};
+   const read=async orderId=>{await as('admin');return (await db.query('select o.total,o.items_total,o.list_total,o.price_adjust,o.status,(select json_agg(json_build_object(\'unit\',i.unit_price,\'list\',i.list_price,\'qty\',i.qty,\'admin\',s.admin_price,\'margin\',s.supervisor_margin,\'price\',s.marketer_price,\'profit\',s.marketer_profit) order by i.id) from order_items i join order_price_snapshots s on s.item_id=i.id where i.order_id=o.id) lines from orders o where o.id=$1',[orderId])).rows[0];};
    const pending=async orderId=>{await as('admin');return Number(await one("select count(*) from price_requests where order_id=$1 and status='pending'",[orderId]));};
-   // Direct order: approval changes the total and closes the request.
+
+   // 1) A lower total comes out of the marketer profit; the product price and the supervisor margin do not move.
+   const one1=await place(id(92),1),before=await read(one1);
+   assert.deepEqual([before.lines[0].price,before.lines[0].profit,before.lines[0].unit],[110,10,120]);
+   const r1=await request(one1,Number(before.total)-4);await decide(r1,true);
+   const after=await read(one1);
+   assert.equal(Number(after.total),Number(before.total)-4);assert.equal(Number(after.price_adjust),0);
+   assert.deepEqual([after.lines[0].admin,after.lines[0].margin,after.lines[0].price],[100,10,110],'administration price, margin and saved marketer price are unchanged');
+   assert.deepEqual([after.lines[0].profit,after.lines[0].unit,after.lines[0].list],[6,116,116],'the whole discount comes from her profit');
+   await as('marketer');const mine=(await one('select commerce_my_orders()')).find(o=>o.id===one1);
+   assert.deepEqual([mine.total,mine.items[0].unit_price,mine.items[0].profit],[Number(before.total)-4,116,6],'the marketer sees the lower total and her lower profit');
+   assert.equal(mine.adjustments.length,1);assert.deepEqual([mine.adjustments[0].amount,mine.adjustments[0].reason],[4,'customer agreed a lower price'],'she sees how much was taken from her profit and why');
+   assert.deepEqual(Object.keys(mine.adjustments[0]).sort(),['amount','decided_at','reason'],'the administrator note and request ids are not exposed');
+   const untouched=await place(id(96),1);await as('marketer');assert.deepEqual((await one('select commerce_my_orders()')).find(o=>o.id===untouched).adjustments,[],'an order without a discount has none');
    await as('admin');
-   const directTotal=Number(await one('select total from orders where id=$1',[direct]));
-   const r1=await request(direct,directTotal-20);assert.equal(await pending(direct),1);
-   await decide(r1,true);
-   assert.equal(Number(await one('select total from orders where id=$1',[direct])),directTotal-20);assert.equal(await pending(direct),0);
-   // Marketer order: approval is refused by the database and the request stays pending; a rejection is accepted.
-   const appTotal=Number(await one('select total from orders where id=$1',[app]));
-   const r2=await request(app,appTotal-20);
-   await assert.rejects(decide(r2,true),/محفوظ/);
-   assert.equal(await pending(app),1,'a refused approval leaves the request pending');assert.equal(Number(await one('select total from orders where id=$1',[app])),appTotal);
-   await decide(r2,false);assert.equal(await pending(app),0);
-   assert.equal(await one('select status from price_requests where id=$1',[r2]),'rejected');
-   note('price-request',{direct:'approved',marketerOrder:'approval refused, rejected'});
+   assert.match(await one("select string_agg(note,' | ') from order_events where order_id=$1 and note like '%ربح المسوّقة%'",[one1]),/خُصم 4/);
+
+   // 2) Limits: more than her profit, or a higher price, cannot be approved; both can be rejected and nothing changes.
+   const tooMuch=await request(one1,Number(after.total)-7);
+   await assert.rejects(decide(tooMuch,true),/يتجاوز ربح المسوّقة/);assert.equal(await pending(one1),1);
+   await decide(tooMuch,false);
+   const higher=await request(one1,Number(after.total)+5);
+   await assert.rejects(decide(higher,true),/زيادة السعر/);await decide(higher,false);
+   assert.deepEqual(await read(one1),after,'refused and rejected requests leave the order exactly as it was');
+
+   // 3) Several units: the discount is spread by profit; cents that cannot be split stay in the order adjustment, and the total is exact.
+   const three=await place(id(93),3),base3=await read(three);
+   await decide(await request(three,Number(base3.total)-5),true);
+   const d3=await read(three);
+   assert.equal(Number(d3.total),Number(base3.total)-5,'the total is exactly what the captain asked');
+   assert.equal(Number(d3.items_total),Number(base3.items_total)-5);
+   assert.equal(Math.round((d3.lines[0].qty*d3.lines[0].unit+Number(d3.price_adjust))*100),Math.round(Number(d3.items_total)*100),'lines plus the adjustment equal the saved items total');
+   assert.ok(Math.abs(Number(d3.price_adjust))<=0.05);assert.deepEqual([d3.lines[0].admin,d3.lines[0].price],[100,110]);
+
+   // 4) An order already in delivery (stock reserved) can be repriced, its quantity stays locked, and delivery owes the new total once.
+   await db.exec(`reset role;update stock set qty=10 where warehouse_id='${id(3)}' and product_id='${id(1)}'`);
+   const live=await place(id(94),2),liveBase=await read(live);
+   await as('admin');const held=(await stock(id(3))).reserved;// an earlier step still holds two pieces
+   await as('captain');await one("select set_order_status($1,'in_delivery',null)",[live]);
+   await as('admin');assert.equal((await stock(id(3))).reserved,held+2);
+   await decide(await request(live,Number(liveBase.total)-6),true);
+   assert.equal(Number((await read(live)).total),Number(liveBase.total)-6);
+   await as('admin');await assert.rejects(one('select edit_order($1,null,$2::jsonb)',[live,JSON.stringify([{product_id:id(1),qty:3,unit_price:120}])]),/محجوز|محفوظ/,'a reserved order keeps its quantities');
+   await as('captain');await one('select deliver_order($1,null)',[live]);
+   await as('admin');assert.equal(Number(await one('select owed_amount from orders where id=$1',[live])),Number((await read(live)).items_total),'the captain owes the discounted items total');
+   assert.deepEqual(await stock(id(3)),{onHand:8,reserved:held,available:8-held},'delivery released only this order\'s reservation');
+
+   // 5) A delivered order can no longer be repriced, and an older (operations) order still follows the old rule.
+   await as('captain');await assert.rejects(one("select request_price_change($1,$2,'late')",[live,1]),/لا يمكن طلب تعديل سعر/);
+   await as('admin');
+   const dq=await one('select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[province,area,JSON.stringify([{product_id:id(1),qty:1}])]);
+   const direct=await one('select commerce_admin_submit_direct_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(95),dq.revision,province,area,JSON.stringify(customer),JSON.stringify([{product_id:id(1),qty:1}])]);
+   const directTotal=Number((await read(direct)).total);
+   await decide(await request(direct,directTotal-20),true);
+   assert.equal(Number((await read(direct)).total),directTotal-20);
+   note('price-request',{marketerDiscount:'4 from profit 10',overProfit:'refused',increase:'refused',reserved:'repriced, quantity locked',direct:'unchanged rule'});
   });
 
   await t.test('a later price or fee change never rewrites an order that already exists',async()=>{
