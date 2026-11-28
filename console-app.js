@@ -135,8 +135,7 @@ async function saveEditor(form){
    data.phone=localPhone(data.phone);
    data.areas=new FormData(form).getAll('areas');
    data.previous_areas=Object.fromEntries([...form.querySelectorAll('[name=areas]:checked')].filter(el=>el.dataset.previous).map(el=>[el.value,el.dataset.previous]));
-   if(trainingTeam&&!/^000[0-9]{7}$/.test(data.phone)){$('form-error').textContent='أدخل رقم تدريب من عشر خانات يبدأ بـ000.';return;}
-   if(!trainingTeam&&!/^09[0-9]{8}$/.test(data.phone)){$('form-error').textContent='أدخل رقم موبايل سوري من 10 أرقام يبدأ بـ09 أو ما يعادله بالصيغة الدولية.';return;}
+   if(!/^09[0-9]{8}$/.test(data.phone)){$('form-error').textContent='أدخل رقم موبايل سوري من 10 أرقام يبدأ بـ09 أو ما يعادله بالصيغة الدولية.';return;}
    if(data.role==='captain'&&!data.areas.length){$('form-error').textContent='اختر منطقة توصيل واحدة على الأقل.';return;}
  }
  if(editor.kind==='limits'&&Number(data.min)>Number(data.max)){$('form-error').textContent='الحد الأدنى يجب ألا يتجاوز الحد الأعلى.';return;}
@@ -185,7 +184,7 @@ async function saveEditor(form){
      }
      await backend.saveProduct(activeEditor.id||activeEditor.createId,activeEditor.kind==='new-product',data);
    }else if(trainingTeam)await practiceAdmin({action:'create',role:data.role,team_id:data.team_id.slice(9),name:data.name,phone:data.phone,password:data.password,
-     province_name:form.elements.province_id.selectedOptions[0].textContent,captain:data.captain,margin:data.margin,previous_supervisor:data.previous_supervisor,request_id:activeEditor.createId});
+     province_name:form.elements.province_id.selectedOptions[0].textContent,margin:data.margin,previous_supervisor:data.previous_supervisor,request_id:activeEditor.createId});
    else if(activeEditor.kind==='staff')await backend.createStaff(activeEditor.createId,data);
    else if(activeEditor.kind==='staff-team')await backend.rpc('staff_assign_marketer',{p_user:activeEditor.id,p_team:data.team_id});
    else if(activeEditor.kind==='warehouse'){
