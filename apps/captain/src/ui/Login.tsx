@@ -1,3 +1,4 @@
+import TrainingAccess from "./TrainingAccess";
 import { useAnimatedValue } from "./animation";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -8,8 +9,6 @@ import {
   TextInput,
   Pressable,
   Keyboard,
-  Linking,
-  Alert,
   KeyboardAvoidingView,
   Image,
 } from "react-native";
@@ -25,6 +24,7 @@ export function Login({
   error: string;
   onLogin: (id: string, password: string) => void;
 }) {
+  const [training,setTraining]=useState(false);
   const { colors, s } = useTheme();
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
@@ -89,6 +89,7 @@ export function Login({
     a.start();
     return () => a.stop();
   }, [drive, motion]);
+  if(training)return <TrainingAccess onExit={()=>setTraining(false)} />;
   return (
     <LinearGradient colors={[colors.navy, colors.navy]} style={{ flex: 1 }}>
       <KeyboardAvoidingView
@@ -228,10 +229,7 @@ export function Login({
               <Button
                 outline
                 label="تجربة تسجيل الدخول والتحقق"
-                onPress={() => {
-                  void Linking.openURL("https://dashboard.nature-care.net/console/practice")
-                    .catch(() => Alert.alert("تعذّر فتح حساب التدريب", "افتح صفحة التدريب من مركز إدارة NatureCare."));
-                }}
+                onPress={() => setTraining(true)}
               />
             </View>
           </View>

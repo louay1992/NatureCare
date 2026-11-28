@@ -72,6 +72,7 @@ export async function handlePractice(db,a,{admin=false}={}) {
  const key=digest(a.session);
  const u=await one('select u.* from practice_sessions s join practice_accounts u on u.id=s.account_id where s.digest=$1 and s.expires_at>now() and u.active for share of u',[key]);
  if(!u)fail('انتهت جلسة التجربة.',401);
+ if(a.action==='request-id'&&u.role==='marketer'&&u.approved)return {request:randomUUID()};
  if(a.action==='logout'){await db.query('delete from practice_sessions where digest=$1',[key]);return {ok:true};}
  if(a.action==='view'){
   const result={user:{id:u.id,name:u.name,role:u.role,approved:u.approved}};

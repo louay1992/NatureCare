@@ -13,7 +13,7 @@ async function fullAdmin(req) {
  const [access,subscription]=await Promise.all([call('my_access'),call('subscription_access')]);
  return access?.role==='full'&&subscription?.allowed===true;
 }
-export default async function(req){
+async function handle(req){
  if(req.method!=='POST')return reply({error:'استخدم نموذج التجربة.'},405);
  if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'طلب غير صالح.'},415);
  let db;
@@ -27,5 +27,17 @@ export default async function(req){
   return reply(result,result.status||200);
  }catch(e){if(db)await db.query('rollback').catch(()=>{});return reply({error:e.status?e.message:e instanceof SyntaxError?'طلب غير صالح.':'تعذر الاتصال ببيئة التجربة. حاول مجدداً.'},e.status||(e instanceof SyntaxError?400:503));}
  finally{db?.release();}
+}
+const origins=new Set(['https://dashboard.nature-care.net','https://captain.nature-care.net','https://naturecare-marketer-studio.louay-darweesh.chatgpt.site']);
+export default async function training(req){
+ const origin=req.headers.get('origin');
+ const result=req.method==='OPTIONS'?new Response(null,{status:204}):await handle(req);
+ if(origin&&origins.has(origin)){
+  result.headers.set('access-control-allow-origin',origin);
+  result.headers.set('vary','Origin');
+  result.headers.set('access-control-allow-methods','POST, OPTIONS');
+  result.headers.set('access-control-allow-headers','content-type');
+ }
+ return result;
 }
 export const config={path:'/api/training',rateLimit:{windowSize:60,windowLimit:60,aggregateBy:['ip']}};
