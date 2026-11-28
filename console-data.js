@@ -11,11 +11,12 @@ export class ConsoleBackend {
       this.readStock(),this.read('captain_balances','*','captain_id'),
       this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100),
       this.client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100),
-      this.read('stock_reservations','*','order_id,product_id'), this.rpc('commerce_sales_results')
+      this.read('stock_reservations','*','order_id,product_id'), this.rpc('commerce_sales_results'),
+      this.client.from('price_requests').select('*').eq('status','pending').order('created_at')
     ]);
-    for(const r of results.slice(8,10))if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
-    const [commerce,operations,products,orders,captains,warehouses,stock,balances,payments,notifications,reservations,salesResults]=results;
-    return {...blankData(),...commerce,operations,products,orders,captains,warehouses,stock,balances,reservations,salesResults,payments:payments.data||[],notifications:notifications.data||[]};
+    for(const r of [...results.slice(8,10),results[12]])if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
+    const [commerce,operations,products,orders,captains,warehouses,stock,balances,payments,notifications,reservations,salesResults,priceRequests]=results;
+    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,stock,balances,reservations,salesResults,payments:payments.data||[],notifications:notifications.data||[]};
   }
   async readStock(){const all=[];for(let start=0;;start+=1000){const r=await this.client.from('stock').select('*').order('warehouse_id').order('product_id').range(start,start+999);if(r.error)throw Error(r.error.message);all.push(...r.data);if(r.data.length<1000)return all;}}
   async inventory(warehouse){
@@ -103,6 +104,7 @@ export class ConsoleBackend {
     if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
     return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
   }
+  decidePrice(request,approve,note){return this.rpc('decide_price_request',{p_id:request,p_approve:!!approve,p_note:note?.trim()||null});}
   // One entry point for administrator order actions; the server validates every transition.
   async orderAction(order,kind,param,note,restock=true){
     const n=note?.trim()||null;
