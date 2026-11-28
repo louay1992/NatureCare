@@ -10,6 +10,9 @@ NODE_VERSION = "24"
 # Keep scanning every other path, including all signing credentials (never committed).
 SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json"
 
+[context.production.environment]
+PUBLISH_ANDROID_DOWNLOADS = "1"
+
 # رؤوس أمان لكل المسارات. تُحمّل عناصر script من أصل الموقع فقط. معالجات onclick
 # والأنماط المضمّنة مطلوبة للواجهات الحالية ونافذة الطباعة. تقصر السياسة
 # تقصر الاتصال على self و*.supabase.co (HTTPS وWebSocket) وبيان تحديث APK على
@@ -84,6 +87,13 @@ for = "/downloads/*.apk"
 Content-Type = "application/vnd.android.package-archive"
 Content-Disposition = "attachment"
 Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+for = "/downloads/releases/*"
+[headers.values]
+Content-Type = "application/vnd.android.package-archive"
+Content-Disposition = "attachment"
+Cache-Control = "public, max-age=86400, immutable"
 
 [[headers]]
 for = "/downloads/latest.json"

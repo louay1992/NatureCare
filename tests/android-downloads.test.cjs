@@ -7,11 +7,13 @@ test('download aliases advance with the release feed while pinned APKs retain th
   const { origin } = await import('../scripts/android-downloads.mjs');
   const releases = new Map();
   let latest;
-  function publish(versionName, versionCode) {
-    const apps = Object.fromEntries(['admin', 'captain'].map(role => {
+  function publish(versionName, versionCode, standalone = false) {
+    const roles = standalone ? ['captain'] : ['admin', 'captain'];
+    const tag = `${standalone ? 'captain' : 'android'}-v${versionName}`;
+    const apps = Object.fromEntries(roles.map(role => {
       const bytes = Buffer.from(`${role} APK ${versionName}`);
       const label = role === 'admin' ? 'Admin' : 'Captain';
-      const url = `https://github.com/louay1992/NatureCare/releases/download/android-v${versionName}/Delivery-${label}-${versionName}.apk`;
+      const url = `https://github.com/louay1992/NatureCare/releases/download/${tag}/Delivery-${label}-${versionName}.apk`;
       releases.set(url, bytes);
       return [role, {
         packageName: `net.naturecare.delivery.${role}`, versionName, versionCode, minSdk: 23, size: bytes.length,
@@ -49,4 +51,19 @@ test('download aliases advance with the release feed while pinned APKs retain th
   assert.equal(await get(differentRole), undefined, 'must not return bytes whose digest fails');
   latest.apps.captain.versionCode--;
   assert.equal(await get('/downloads/latest.json'), undefined, 'an incomplete pair must use the verified snapshot');
+
+  publish('2.1.0', 20100, true);
+  const standalone = await (await get('/downloads/latest.json')).json();
+  assert.deepEqual(Object.keys(standalone.apps), ['captain']);
+  assert.equal(await (await get(standalone.apps.captain.url)).text(), 'captain APK 2.1.0');
+  latest = standalone;
+  assert.equal(await (await get('/downloads/delivery-captain.apk')).text(), 'captain APK 2.1.0');
+  assert.equal(await get('/downloads/delivery-admin.apk'), undefined);
+  const snapshot = new Response('verified static file', {
+    headers: { 'Content-Type': 'application/vnd.android.package-archive' },
+  });
+  const before = fetch.mock.callCount();
+  const served = await handle(new Request(standalone.apps.captain.url), { next: async () => snapshot });
+  assert.strictEqual(served, snapshot);
+  assert.equal(fetch.mock.callCount(), before, 'serving a verified static APK does not require GitHub');
 });

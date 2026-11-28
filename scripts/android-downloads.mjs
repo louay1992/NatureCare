@@ -1,10 +1,10 @@
 import '../app-updates.js';
 
-export const origin = 'https://naturecare-operations.netlify.app';
-export const roles = ['admin', 'captain'];
+const roles = ['admin', 'captain'];
 export const latestPath = '/downloads/latest.json';
 const repository = 'https://github.com/louay1992/NatureCare/releases/download/';
-const { feed, release } = globalThis.DeliveryAppUpdates;
+const { feed, release, downloadOrigin } = globalThis.DeliveryAppUpdates;
+export const origin = downloadOrigin;
 
 export function apkPath(role, app) {
   return `/downloads/releases/${app.versionName}/${app.sha256}/delivery-${role}.apk`;
@@ -13,15 +13,16 @@ export function apkPath(role, app) {
 export function siteManifest(manifest) {
   return {
     ...manifest,
-    apps: Object.fromEntries(roles.map(role => [role, {
-      ...manifest.apps[role], url: origin + apkPath(role, manifest.apps[role]),
+    apps: Object.fromEntries(Object.entries(manifest.apps).map(([role, app]) => [role, {
+      ...app, url: origin + apkPath(role, app),
     }])),
   };
 }
 
-function releaseAsset(role, version) {
+function releaseAssets(role, version) {
   const name = role === 'admin' ? 'Admin' : 'Captain';
-  return `${repository}android-v${version}/Delivery-${name}-${version}.apk`;
+  const tags = role === 'captain' ? ['captain-v', 'android-v'] : ['android-v'];
+  return tags.map(prefix => `${repository}${prefix}${version}/Delivery-${name}-${version}.apk`);
 }
 
 export async function readRelease() {
@@ -30,12 +31,19 @@ export async function readRelease() {
   const raw = await response.text();
   if (raw.length > 65_536) throw new Error('Android release manifest is too large');
   const manifest = JSON.parse(raw);
-  const apps = Object.fromEntries(roles.map(role => [role, release(manifest, role)]));
-  if (!apps.admin || !apps.captain
-      || apps.admin.versionName !== apps.captain.versionName
-      || apps.admin.versionCode !== apps.captain.versionCode
-      || roles.some(role => apps[role].url !== releaseAsset(role, apps[role].versionName))) {
-    throw new Error('Expected a matched Android release for both apps');
+  const apps = {};
+  for (const role of roles.filter(role => Object.hasOwn(manifest?.apps ?? {}, role))) {
+    const app = release(manifest, role);
+    if (!app || (!releaseAssets(role, app.versionName).includes(app.url) && app.url !== origin + apkPath(role, app))) {
+      throw new Error(`Invalid Android release for ${role}`);
+    }
+    apps[role] = app;
+  }
+  if (!Object.keys(apps).length) throw new Error('No Android releases in the manifest');
+  const { admin, captain } = apps;
+  if (admin && captain && captain.url === releaseAssets('captain', captain.versionName)[1]
+      && (admin.versionName !== captain.versionName || admin.versionCode !== captain.versionCode)) {
+    throw new Error('Expected matching versions for a paired Android release');
   }
   return { ...manifest, apps };
 }
@@ -60,8 +68,21 @@ async function readApk(response, size) {
 
 export async function downloadApk(role, app) {
   const signal = AbortSignal.timeout(32_000);
-  const asset = releaseAsset(role, app.versionName);
+  const candidates = releaseAssets(role, app.versionName);
+  const sources = candidates.includes(app.url) ? [app.url] : candidates;
+  for (const asset of sources) {
+    const bytes = await verifyApkResponse(role, app, asset, signal);
+    if (bytes) return bytes;
+  }
+  throw new Error(`Android ${role} APK was not found`);
+}
+
+async function verifyApkResponse(role, app, asset, signal) {
   let response = await fetch(asset, { redirect: 'manual', signal });
+  if (response.status === 404 || response.status === 410) {
+    await response.body?.cancel();
+    return null;
+  }
   if (response.status >= 300 && response.status < 400) {
     const location = response.headers.get('location');
     await response.body?.cancel();

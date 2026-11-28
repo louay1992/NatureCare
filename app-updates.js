@@ -1,6 +1,7 @@
 /* Bootstrap for installed Android hosts that predate the native APK updater. */
 (function(root){
   const feed='https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json';
+  const downloadOrigin='https://naturecare-operations.netlify.app';
   function version(value){
     if(typeof value!=='string'||!/^\d{1,9}\.\d{1,9}(?:\.\d{1,9})?$/.test(value))return null;
     const [major,minor,patch=0]=value.split('.').map(Number);
@@ -12,7 +13,9 @@
     const item=manifest.apps?.[role];if(!item||item.packageName!=='net.naturecare.delivery.'+role||!version(item.versionName)||!Number.isSafeInteger(item.versionCode)||item.versionCode<=0||item.versionCode>2147483647||!Number.isSafeInteger(item.size)||item.size<=0||item.size>100*1024*1024||!/^[a-f0-9]{64}$/.test(item.sha256||'')||typeof item.notes!=='string'||item.notes.length>2000)return null;
     let url;try{url=new URL(item.url);}catch(_){return null;}
     const filename='Delivery-'+(role==='admin'?'Admin':'Captain')+'-'+item.versionName+'.apk';
-    if(url.protocol!=='https:'||url.hostname!=='github.com'||url.username||url.password||url.port||url.search||url.hash||!url.pathname.startsWith('/louay1992/NatureCare/releases/download/'))return null;
+    if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash)return null;
+    if(url.origin===downloadOrigin&&url.pathname===`/downloads/releases/${item.versionName}/${item.sha256}/delivery-${role}.apk`)return {...item,url:url.href};
+    if(url.hostname!=='github.com'||!url.pathname.startsWith('/louay1992/NatureCare/releases/download/'))return null;
     const parts=url.pathname.split('/');if(parts.length!==7||!/^[A-Za-z0-9._-]+$/.test(parts[5])||parts[6]!==filename)return null;
     return {...item,url:url.href};
   }
@@ -48,7 +51,7 @@
       finally{clearTimeout(timer);state.flight=null;}
     })();return state.flight;
   }
-  const api={release,newer,feed,connected(native){currentNative=native;void check(native);},check(){return check(currentNative,true);}};
+  const api={release,newer,feed,downloadOrigin,connected(native){currentNative=native;void check(native);},check(){return check(currentNative,true);}};
   root.DeliveryAppUpdates=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentNative)void check(currentNative);});
