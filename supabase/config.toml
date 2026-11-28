@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.staff-create]
 verify_jwt = false
+
+[functions.marketer-register]
+verify_jwt = false

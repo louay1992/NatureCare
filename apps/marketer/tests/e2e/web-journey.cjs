@@ -18,6 +18,7 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 let submitted = 0;
+let registered = null, membership = "approved";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
@@ -36,9 +37,15 @@ const server = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (u.pathname.endsWith("/auth/v1/token")) {
       const body = JSON.parse(r.request().postData() || "{}");
-      return body.password === "good" ? j({ access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user }) : j({ error_description: "Invalid login credentials", error: "invalid_grant" }, 400);
+      return body.password === "good" || body.password === "Secret-pass1" ? j({ access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user }) : j({ error_description: "Invalid login credentials", error: "invalid_grant" }, 400);
     }
-    if (u.pathname.endsWith("/staff_my_profile")) return j({ name: "ليلى حسن", role: "marketer", team: "فريق دمشق", membership: "approved", province: "دمشق" });
+    if (u.pathname.endsWith("/functions/v1/marketer-register")) {
+      const b = JSON.parse(r.request().postData());
+      if (b.code !== "DAM2026") return j({ error: "كود الفريق غير صحيح. تأكدي منه مع مشرفتك." }, 400);
+      registered = b; return j({ created: true });
+    }
+    if (u.pathname.endsWith("/marketer_register_provinces")) return j([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
+    if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : "ليلى حسن", role: "marketer", team: "فريق دمشق", membership, province: "دمشق" });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders")) return j(orders);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
@@ -48,6 +55,30 @@ const server = http.createServer((q, r) => {
   const shot = (n) => page.screenshot({ path: path.join(out, n + ".png") });
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
+  await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حساباً"]');
+  await page.waitForSelector("text=إنشاء حساب مسوّقة");
+  await page.click('[aria-label="إنشاء الحساب"]');
+  await page.waitForSelector("text=اختاري محافظتك");
+  await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
+  await page.fill('input[aria-label="رقم الموبايل"]', "0933000111");
+  await page.getByRole("button", { name: "حلب", exact: true }).click();
+  await page.fill('input[aria-label="كلمة المرور"]', "Secret-pass1");
+  await page.fill('input[aria-label="تأكيد كلمة المرور"]', "Secret-pass1");
+  await page.fill('input[aria-label="كود الفريق"]', "wrong99");
+  await page.click('[aria-label="إنشاء الحساب"]');
+  await page.waitForSelector("text=كود الفريق غير صحيح");
+  await page.waitForTimeout(300); await shot("00-register-error");
+  await page.fill('input[aria-label="كود الفريق"]', "dam2026");
+  membership = "pending";
+  await page.click('[aria-label="إنشاء الحساب"]');
+  await page.waitForSelector("text=بانتظار موافقة المشرفة");
+  assert.deepEqual([registered.phone, registered.code, registered.province_id], ["0933000111", "DAM2026", "pr2"]);
+  assert.match(registered.request, /^[0-9a-f-]{36}$/);
+  await page.waitForTimeout(300); await shot("00-register-pending");
+  await page.click('[aria-label="تسجيل الخروج"]');
+  await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  registered = null; membership = "approved";
   await page.fill('input[aria-label="رقم الموبايل"]', "٠٩١٢٣٤٥٦٧٨");
   await page.fill('input[aria-label="كلمة المرور"]', "bad");
   await page.click('[aria-label="دخول"]');

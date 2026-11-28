@@ -47,7 +47,24 @@ async function rpc<T>(
   }
   return data as T;
 }
+export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string };
+// Self-registration goes through the marketer-register Edge Function; the app holds only the public key.
+async function register(body: Registration): Promise<void> {
+  const { data, error } = await client.functions.invoke("marketer-register", { body });
+  if (!error && data?.created) return;
+  let message = "تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة.";
+  let definitive = false;
+  const response = (error as { context?: Response } | null)?.context;
+  if (response && typeof response.json === "function") {
+    const payload = await response.json().catch(() => null);
+    if (payload?.error) message = payload.error;
+    definitive = response.status >= 400 && response.status < 500;
+  }
+  throw new ServerError(message, definitive);
+}
 export const service = {
+  register,
+  provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: () => rpc<Profile | null>("staff_my_profile"),
   catalog: () => rpc<Catalog>("commerce_catalog"),
   orders: () => rpc<Order[]>("commerce_my_orders"),

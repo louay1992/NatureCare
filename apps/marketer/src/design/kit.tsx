@@ -191,7 +191,8 @@ export function Field({
             {
               flex: 1,
               minWidth: 0,
-              fontFamily: font.regular,
+              // The Arabic face has no Latin letters; codes and phone numbers use the system face.
+              fontFamily: ltr ? undefined : font.regular,
               fontSize: 16,
               color: color.ink,
               paddingVertical: space.sm,

@@ -3,7 +3,7 @@ import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-n
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
 import { color, radius, space } from "../design/tokens";
-import { localPhone } from "./model";
+import { localPhone, phoneProblem } from "./model";
 
 const logo = require("../../assets/marketer-icon.png");
 
@@ -22,10 +22,6 @@ export function Brand({ subtitle }: { subtitle: string }) {
   );
 }
 
-export function phoneProblem(raw: string) {
-  const p = localPhone(raw);
-  return /^09\d{8}$/.test(p) ? "" : "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.";
-}
 
 export function AuthScreen({
   busy,
@@ -33,12 +29,14 @@ export function AuthScreen({
   notice,
   environment,
   onLogin,
+  onRegister,
 }: {
   busy: boolean;
   error: string;
   notice?: string;
   environment?: string;
   onLogin: (phone: string, password: string) => void;
+  onRegister?: () => void;
 }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -87,6 +85,7 @@ export function AuthScreen({
             />
             {!!error && <Banner tone="danger" message={error} />}
             <Button title="دخول" loading={busy} onPress={submit} />
+            {onRegister && <Button variant="secondary" title="مسوّقة جديدة؟ أنشئي حساباً" onPress={onRegister} />}
             <Button variant="ghost" small title="نسيتِ كلمة المرور؟" onPress={() => setHelp((v) => !v)} />
             {help && (
               <Banner

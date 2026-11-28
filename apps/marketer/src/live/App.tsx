@@ -14,6 +14,7 @@ import { Banner } from "../design/kit";
 import { color } from "../design/tokens";
 import { Shell } from "./Shell";
 import { AuthScreen, WaitingScreen } from "./AuthScreen";
+import { RegisterScreen } from "./RegisterScreen";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 const empty: Catalog = {
   categories: [],
@@ -32,6 +33,7 @@ function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [registering, setRegistering] = useState(false);
   const [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
   const owner = useRef(""),
@@ -170,8 +172,19 @@ function Home() {
         onLogout={() => void logout()}
       />
     );
+  if (registering)
+    return (
+      <RegisterScreen
+        onBack={() => setRegistering(false)}
+        onRegistered={async (p, pw) => {
+          setRegistering(false);
+          await login(p, pw);
+        }}
+      />
+    );
   return (
     <AuthScreen
+      onRegister={() => setRegistering(true)}
       busy={busy}
       error={error}
       environment={server.label}
