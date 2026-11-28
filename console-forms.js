@@ -17,8 +17,11 @@ export function leaderOptions(d,role,scope,selected=''){
  }
  return html;
 }
+import {newStaffForm,marketerTeamSelect} from './staff-fields.js';
 export function editForm(kind,id,d){
  let r={},title='',body='',note='يحفظ التغيير على الخادم ويظهر في سجل العمليات.';
+ if(kind==='staff'){title='إنشاء حساب مستخدم';body=newStaffForm(d);note='يدخل المستخدم برقم الموبايل وكلمة المرور التي تحددها هنا.';}
+ if(kind==='staff-team'){title='تحديد فريق المسوّقة';body=marketerTeamSelect(d);note='تظهر العضوية لمشرفة الفريق للموافقة.';}
  if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة',r.name,'text','required maxlength="120"')+check('active','المحافظة فعالة',r.active);}
  if(kind==='area'){r=d.areas.find(x=>x.id===id)||{active:true};title=id?'تعديل المنطقة':'منطقة توصيل جديدة';body=field('name','اسم المنطقة',r.name,'text','required maxlength="120"')+choice('province_id','المحافظة',d.provinces,r.province_id)+choice('captain_id','الكابتن',d.captains.filter(c=>c.id===r.captain_id||(c.active&&d.warehouses.some(w=>w.id===c.warehouse_id))),r.captain_id,'بدون كابتن · بانتظار الإسناد')+field('delivery_fee','أجرة التوصيل (ل.س)',r.delivery_fee??'','number','required min="0" step="0.01"')+check('active','المنطقة فعالة',r.active);note='تغيير التغطية يخص الطلبات الجديدة. لا ينقل الطلبات القائمة أو يغير أجرتها المحفوظة.';}
  if(kind==='category'){r=d.categories.find(x=>x.id===id)||{active:true};title=id?'تعديل الصنف':'صنف جديد';body=field('name','اسم الصنف',r.name,'text','required maxlength="120"')+field('position','ترتيب العرض',r.position??0,'number','required min="0" step="1"')+text('description','وصف الصنف',r.description)+field('image_url','رابط صورة الصنف',r.image_url,'url','placeholder="https://…"')+check('active','الصنف فعال',r.active);}
