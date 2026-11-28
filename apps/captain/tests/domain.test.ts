@@ -6,6 +6,8 @@ import {
   filterOrders,
   validatePriceRequest,
   readableOffline,
+  leaseClock,
+  leaseAge,
   mapLink,
 } from "../src/domain/model.ts";
 import {
@@ -226,4 +228,25 @@ test("leaving delivery invalidates preparation before a later return", () => {
   const cleared = reconcilePrepared([order({ status: "delivered" })], packed);
   assert.deepEqual(cleared, {});
   assert.equal(pickingCount(pickingRows([active], cleared), "units"), 2);
+});
+
+test("reopening a cached session retains elapsed time when the device clock moves back", () => {
+  const savedAt = Date.parse("2026-11-28T10:00:00Z");
+  const clock = leaseClock(savedAt, savedAt + 10 * 60000, 100);
+  const s = {
+    owner: "u1",
+    captain: { active: true },
+    savedAt,
+    tokenUntil: savedAt + 3600000,
+    subscription: {
+      schema: 1,
+      allowed: true,
+      configured: false,
+      checked_at: new Date(savedAt).toISOString(),
+    },
+  } as Snapshot;
+  assert.equal(
+    readableOffline(s, "u1", savedAt + 1000, leaseAge(clock, 100 + 50 * 60000)),
+    false,
+  );
 });

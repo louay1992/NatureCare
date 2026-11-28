@@ -175,6 +175,19 @@ export function readableOffline(
       Math.min(snapshot.tokenUntil, expiry, server + 4 * 60 * 60 * 1000)
   );
 }
+export function leaseClock(
+  savedAt: number,
+  wall = Date.now(),
+  monotonic = performance.now(),
+) {
+  return { start: monotonic, savedAt, elapsed: Math.max(0, wall - savedAt) };
+}
+export function leaseAge(
+  clock: { start: number; elapsed: number },
+  monotonic = performance.now(),
+) {
+  return Math.max(0, monotonic - clock.start) + clock.elapsed;
+}
 export function subscriptionTitle(reason?: string) {
   return reason === "maintenance"
     ? "توقف مؤقت لصيانة البيانات"

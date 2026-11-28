@@ -43,4 +43,4 @@ Web integration fixtures cannot establish Android hardware behavior. Before repl
 
 The new business specification's reservation-on-`in_delivery` rule is a **backend change**, distinct from this native rewrite. The current backend still controls inventory through its existing RPCs. Do not claim the new reservation rule is deployed by installing this client. Likewise, product pricing snapshots remain governed by the existing server; this app sends no catalog repricing on status changes.
 
-Verified locally: ESLint, TypeScript, 9 domain tests, isolated browser integration at 360/390/430 px and Expo Doctor (20/20). Hardware and signed-upgrade checks remain as listed above.
+Verified locally: ESLint, TypeScript, 10 domain tests, isolated browser integration at 360/390/430 px and Expo Doctor (20/20). Hardware and signed-upgrade checks remain as listed above.

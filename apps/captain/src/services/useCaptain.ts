@@ -4,7 +4,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { api, client, AccessError, NetworkError } from "./api";
 import { vault, authStorage } from "./vault";
 import { push } from "./push";
-import { readableOffline } from "../domain/model";
+import { readableOffline, leaseClock, leaseAge } from "../domain/model";
 import type { Snapshot, Subscription } from "../domain/types";
 import {
   defaults,
@@ -27,12 +27,12 @@ export function useCaptain() {
     flight = useRef<Promise<void> | null>(null),
     mutation = useRef(false),
     online = useRef(true),
-    clock = useRef({ start: 0, savedAt: 0 });
+    clock = useRef({ start: 0, savedAt: 0, elapsed: 0 });
   const assign = (s: Snapshot | null) => {
     current.current = s;
     setSnapshot(s);
     if (s && clock.current.savedAt !== s.savedAt)
-      clock.current = { start: performance.now(), savedAt: s.savedAt };
+      clock.current = leaseClock(s.savedAt);
   };
   const privateKey = (owner: string, key: string) =>
     "private:" + owner + ":" + key;
@@ -113,7 +113,7 @@ export function useCaptain() {
             session.user.id,
             Date.now(),
             clock.current.savedAt === cached.savedAt
-              ? performance.now() - clock.current.start
+              ? leaseAge(clock.current)
               : 0,
           ) &&
           (err instanceof NetworkError ||
@@ -174,12 +174,7 @@ export function useCaptain() {
       const s = current.current;
       if (
         s &&
-        !readableOffline(
-          s,
-          s.owner,
-          Date.now(),
-          performance.now() - clock.current.start,
-        )
+        !readableOffline(s, s.owner, Date.now(), leaseAge(clock.current))
       ) {
         setStopped({
           ...s.subscription,
@@ -275,12 +270,7 @@ export function useCaptain() {
       !s ||
       readonly ||
       !online.current ||
-      !readableOffline(
-        s,
-        s.owner,
-        Date.now(),
-        performance.now() - clock.current.start,
-      )
+      !readableOffline(s, s.owner, Date.now(), leaseAge(clock.current))
     )
       throw Error("هذه العملية تحتاج اتصالًا وجلسة صالحة");
     mutation.current = true;
