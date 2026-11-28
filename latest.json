@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "sourceCommit": "e2ad915a7f38005f23e22d5bbc692e25325f19bb",
+  "generatedAt": "2026-11-28T14:01:17.242Z",
+  "apps": {
+    "captain": {
+      "packageName": "net.naturecare.delivery.captain",
+      "versionName": "2.0.0",
+      "versionCode": 20000,
+      "minSdk": 24,
+      "size": 51814655,
+      "sha256": "a643dfc37935568a2e8294575ba3494a340311b1952107c16bb5b7ef3fc3a851",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.0.0/Delivery-Captain-2.0.0.apk",
+      "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+      "notes": "تحسين ظهور حقول الدخول فوق الكيبورد، صورة الميتور الأصلية مع الأنيميشن، إشعارات خلفية أصلية وتحديث داخلي متحقق منه. هذه نسخة تجريبية بمفتاح توقيع جديد؛ النسخ الموقّعة بالمفتاح القديم تحتاج تثبيتًا جديدًا."
+    }
+  }
+}
