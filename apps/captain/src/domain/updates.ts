@@ -63,3 +63,52 @@ export function releaseFromManifest(
     return null;
   }
 }
+
+export async function checkReleaseFeeds(
+  feeds: string[],
+  installed: number,
+  sdk: number,
+  origins: string[],
+  request = fetch,
+): Promise<Release | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  let reached = false;
+  const checks = feeds.map(async (feed) => {
+    try {
+      const response = await request(feed, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      const body = await response.text();
+      if (body.length > 65_536) return null;
+      const release = releaseFromManifest(JSON.parse(body), 0, Infinity, origins);
+      if (!release) return null;
+      reached = true;
+      return release.versionCode > installed && release.minSdk <= sdk
+        ? release
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const firstUpdate = new Promise<Release>((resolve) => {
+    for (const check of checks) {
+      void check.then((release) => {
+        if (release) resolve(release);
+      });
+    }
+  });
+  try {
+    const release = await Promise.race([
+      firstUpdate,
+      Promise.all(checks).then(() => null),
+    ]);
+    if (release || reached) return release;
+    throw Error("تعذّر البحث عن تحديث. تحقّق من اتصالك وحاول مجددًا.");
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+  }
+}
