@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "cd97ca57ff2951eec6ec9a60a532d3597c8ff622",
-  "generatedAt": "2026-11-28T16:08:13.049Z",
+  "sourceCommit": "eb6454ab446edccb1850ebd22340be0c3035daaa",
+  "generatedAt": "2026-11-28T17:14:45.099488+00:00",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "2.0.1",
-      "versionCode": 20001,
+      "versionName": "2.1.0",
+      "versionCode": 20100,
       "minSdk": 24,
-      "size": 51818751,
-      "sha256": "59a3f48556622a7f75c26c69bb39fdcf6698f9503a0c9dfc4d9c9086a5e125d7",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.0.1/Delivery-Captain-2.0.1.apk",
+      "size": 51855615,
+      "sha256": "70411d82c9afe7571beaac3a507d7cec1cc3e481c376bab41fcfed74f4031169",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.0/Delivery-Captain-2.1.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "واجهة أوضح بهوية NatureCare، تحسين بطاقات الطلب والبحث والحسابات، إصلاح طي البطاقات والرجوع من التفضيلات، وتحسين عرض الشاشات الصغيرة والخط الكبير والنوافذ. موقّعة بنفس مفتاح 2.0.0."
+      "notes": "تغيير الحالات أسرع بعد رد الخادم. لوحة اليوم وطلباتي وحسابي، ثلاثة مظاهر وثلاثة أشكال للسلة، وتأكيد تسليم بالضغط المطوّل. إصلاح استئناف الجلسة وتحسين الإشعارات والتحديث بالسحب."
     }
   }
 }
