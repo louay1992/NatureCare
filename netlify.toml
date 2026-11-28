@@ -43,6 +43,11 @@ status = 302
 force = true
 
 [[redirects]]
+from = "/console"
+to = "/console.html"
+status = 200
+
+[[redirects]]
 from = "/admin"
 to = "/admin.html"
 status = 200

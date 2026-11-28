@@ -6,6 +6,8 @@ const output = path.join(root, 'dist');
 const files = ['subscription-access.js','subscription-access.css','account-setup.html','account-setup.js','account-setup.css','admin-email.js','admin-email.css','owner-operations.js','owner-invitations.js','owner.html','owner-app.js','owner-dashboard.js','owner.css','subscription-utils.js','admin-subscription.js','admin-subscription.css','index.html', 'admin.html', 'captain.html', 'app-config.js', 'admin.css', 'admin-app.js', 'captain.css', 'captain-app.js', 'auth-session.js', 'push-client.js', 'notification-center.js', 'notification-center.css', 'push-diagnostics.js', 'native-push.js', 'app-updates.js', 'app-updates.css', 'mobile-ui.js',
   'mobile.css', 'admin-mobile.js', 'admin-mobile.css', 'admin-motion.js', 'admin-workspace.js', 'admin-workspace.css', 'app-refresh.js', 'app-refresh.css', 'offline-data.js', 'offline-data.css', 'owner-mfa.js', 'vendor/supabase.js', 'vendor/SUPABASE-LICENSE.txt', 'vendor/supabase-version.json', 'sw.js', 'manifest-admin.json', 'manifest-captain.json', '.well-known/assetlinks.json'];
 files.push('owner-cache.html','owner-cache.js','admin-foundation.js','admin-foundation.css');
+files.push('console.html','console.css','console-app.js','console-model.js','console-data.js','console-views.js','console-forms.js');
+for (const name of fs.readdirSync(path.join(root,'console-assets'))) files.push('console-assets/'+name);
 for (const name of fs.readdirSync(path.join(root, 'icons'))) if (name.endsWith('.png')) files.push('icons/' + name);
 // Netlify can restore files added to a previous publish directory. Rebuild our generated output.
 if (path.relative(root, output) !== 'dist' || (fs.existsSync(output) && fs.lstatSync(output).isSymbolicLink())) throw new Error('Unsafe web output path');
@@ -32,7 +34,7 @@ fs.writeFileSync(path.join(output,'app-version.json'),JSON.stringify(versions)+'
 // A complete public shell is verified before replacing the last offline package.
 const shell={schema:1};
 for(const role of ['admin','captain']){
-  const names=files.filter(name=>!/^owner(?:[-.]|$)|^account-setup(?:[-.]|$)/.test(name)&&!(role==='captain'&&name==='subscription-utils.js')&&!['index.html','app-version.json','.well-known/assetlinks.json'].includes(name)&&!(role==='admin'?/^(captain\.html|manifest-captain|icons\/captain|captain[-.]|push-diagnostics)/:/^(admin\.html|manifest-admin|icons\/admin|admin[-.])/).test(name));
+  const names=files.filter(name=>!/^owner(?:[-.]|$)|^account-setup(?:[-.]|$)|^console(?:[-./]|$)/.test(name)&&!(role==='captain'&&name==='subscription-utils.js')&&!['index.html','app-version.json','.well-known/assetlinks.json'].includes(name)&&!(role==='admin'?/^(captain\.html|manifest-captain|icons\/captain|captain[-.]|push-diagnostics)/:/^(admin\.html|manifest-admin|icons\/admin|admin[-.])/).test(name));
   shell[role]={version:versions[role],files:names.map(name=>({url:'/'+name,sha256:createHash('sha256').update(fs.readFileSync(path.join(output,name))).digest('hex')}))};
 }
 fs.writeFileSync(path.join(output,'offline-shell-manifest.json'),JSON.stringify(shell)+'\n');files.push('offline-shell-manifest.json');
