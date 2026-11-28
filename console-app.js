@@ -1,3 +1,4 @@
+import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-inventory.js';
 import {practice,accountForm} from './console-practice.js';
 import {ROUTES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
@@ -13,7 +14,7 @@ let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=f
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){++generation;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){++generation;state.inventory=null;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -43,7 +44,7 @@ async function boot(){
 function render(){if(!state.user)return;const page=$('page');if(page)page.innerHTML=renderPage(state);document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;const homeLink=document.querySelector('.nav-item[href="#home"]');if(homeLink){homeLink.querySelector('b')?.remove();const count=attention(state.data).length;if(state.loaded&&count)homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');}const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
 async function refresh(){
  if(state.loading||!state.user)return;const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
- try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();}
+ try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(state.route==='stock')await loadInventory(state.filters.warehouse);}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
  finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
 }
@@ -101,7 +102,7 @@ async function edit(value){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
   }
  }
- editor={kind,id:id||null,createId:!id&&['new-product','team'].includes(kind)?crypto.randomUUID():null};
+ editor={kind,id:id||null,createId:!id&&['new-product','team','warehouse'].includes(kind)?crypto.randomUUID():null};
  const html=editForm(kind,id,state.data);
  if(kind==='team'){
   sheet.innerHTML=html;
@@ -128,6 +129,14 @@ async function saveEditor(form){
  try{
    if(!await verifyAccess()||snapshot!==generation)return;
    if(activeEditor.kind==='new-product')await backend.createProduct(activeEditor.createId,data);
+   else if(activeEditor.kind==='warehouse'){
+    const captain=state.data.captains.find(c=>c.id===data.captain_id);
+    if(!captain)throw Error('اختر كابتناً من القائمة.');
+    if(captain.warehouse_id&&!await confirmAction('نقل الكابتن إلى المستودع الجديد؟',captain.name+' سيستلم طلباته الجديدة من '+data.name+'.','تأكيد النقل'))return;
+    if(snapshot!==generation)return;
+    await backend.rpc('create_console_warehouse',{p_id:activeEditor.createId,p_name:data.name,p_province:data.province_id,p_captain:captain.id,p_previous:captain.warehouse_id||null});
+    state.filters.warehouse=activeEditor.createId;
+   }
    else if(activeEditor.kind==='team'){
     const [source,supervisor]=data.supervisor_id.split(':');
     const team={...data,supervisor_id:supervisor,manager_id:data.manager_id?.split(':')[1]||null,deputy_id:data.deputy_id?.split(':')[1]||null};
@@ -146,11 +155,81 @@ function renderSearch(){const results=searchResults(state.data,searchQuery);$('s
 function openSearch(){if(!state.user)return;searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="طلب، منتج، فريق، أو قسم…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){editor=null;dirty=false;const p={accent:document.documentElement.dataset.accent||'forest',text:document.documentElement.dataset.type||'normal',density:state.compact?'compact':'comfortable'};openSheet(sheetHead('مظهر يناسب أسلوب عملك','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+`<form id="appearance-form"><div class="sheet-body"><div class="appearance-preview"><span class="brand-mark">${icon('leaf')}</span><h3>مساحة أوضح للعمل</h3><p>تستمر الهوية في جميع شاشات اللوحة.</p></div><fieldset class="preference-group"><legend>لون الهوية</legend>${[['forest','أخضر NatureCare'],['olive','زيتوني هادئ'],['slate','رمادي عميق']].map(([v,l])=>`<label class="preference-option ${v}"><input type="radio" name="accent" value="${v}" ${p.accent===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>حجم النص</legend>${[['normal','قياسي'],['large','أكبر للقراءة']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="text" value="${v}" ${p.text===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>كثافة العرض</legend>${[['comfortable','مسافات مريحة'],['compact','عرض مضغوط']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="density" value="${v}" ${p.density===v?'checked':''}>${l}</label>`).join('')}</fieldset><p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);}
 async function assign(id){const o=state.data.orders.find(o=>o.id===id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}}
+let stockRevision=0;
+function inWarehouse(id){return state.user&&state.route==='stock'&&state.filters.warehouse===id;}
+async function loadInventory(id){
+ if(!id||!inWarehouse(id))return;
+ const revision=++stockRevision,session=generation;
+ const current=()=>revision===stockRevision&&session===generation&&inWarehouse(id);
+ try{
+  const rows=await backend.inventory(id);
+  if(!current())return;
+  if(state.inventory?.warehouse===id&&!state.inventory.error&&JSON.stringify(rows)===JSON.stringify(state.inventory.rows))return;
+  state.inventory={warehouse:id,rows};
+ }catch(e){
+  if(!current())return;
+  state.inventory={warehouse:id,rows:[],error:'تعذر تحديث مخزون المستودع. '+e.message};
+ }
+ render();
+}
+setInterval(()=>{
+ if(state.route!=='stock'||!state.user||document.hidden||busy||state.loading||sheet.open||command.open||document.activeElement?.matches('input,select'))return;
+ if(state.filters.warehouse)void loadInventory(state.filters.warehouse);
+ else void refresh();
+},15000);
+async function inventoryFile(id,file){
+ if(!inWarehouse(id)||busy||state.error)return;
+ const session=generation,valid=()=>session===generation&&inWarehouse(id);
+ const warehouse=state.data.warehouses.find(w=>w.id===id);
+ busy=true;
+ try{
+  if(!await verifyAccess()||!valid())return;
+  const [Excel,rows]=await Promise.all([excelLibrary(),backend.inventory(id)]);
+  if(!valid())return;
+  if(!file){
+   const bytes=await buildInventoryFile(Excel,warehouse,rows);
+   if(!valid())return;
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+   link.download='جرد-'+warehouse.name+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+   return;
+  }
+  const changes=await inventoryChanges(Excel,await file.arrayBuffer(),id,rows);
+  if(!valid())return;
+  if(!changes.length)return notify('لا توجد فروقات جرد للحفظ.');
+  editor=null;dirty=false;
+  openSheet(sheetHead('مراجعة جرد '+warehouse.name,changes.length+' منتج سيتغيّر رصيده')+
+   '<div class="sheet-body table-scroll"><table><thead><tr><th>المنتج</th><th>الموجود</th><th>بعد الجرد</th></tr></thead><tbody>'+
+   changes.map(r=>`<tr><td>${E(r.name)}</td><td>${r.expected}</td><td>${r.qty}</td></tr>`).join('')+
+   '</tbody></table><p id="stock-import-error" class="form-error" role="alert"></p></div><footer class="sheet-footer">'+
+   button('إلغاء','close','','secondary')+'<button type="button" class="button primary" id="apply-stock">اعتماد الجرد</button></footer>');
+  $('apply-stock').onclick=async event=>{
+   if(busy||!valid())return;
+   const submit=event.currentTarget;busy=true;submit.disabled=true;
+   try{
+    if(!await verifyAccess()||!valid())return;
+    await backend.rpc('import_warehouse_stock',{p_warehouse:id,p_rows:changes.map(({product_id,qty,expected})=>({product_id,qty,expected}))});
+    if(!valid())return;
+    sheet.close();notify('تم اعتماد جرد '+warehouse.name);await refresh();
+   }catch(e){if($('stock-import-error'))$('stock-import-error').textContent=e.message;}
+   finally{busy=false;submit.disabled=false;}
+  };
+ }catch(e){if(valid())notify(e.message||'تعذرت معالجة ملف Excel.');}
+ finally{busy=false;}
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='inventory-file'&&e.target.files[0]){
+  const file=e.target.files[0];e.target.value='';
+  void inventoryFile(state.filters.warehouse,file);
+ }
+});
 document.addEventListener('click',async e=>{
  if(e.target.closest('.skip-link')){e.preventDefault();$('main')?.focus();return;}
  const link=e.target.closest('.nav-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
+ if(a==='export-inventory')return inventoryFile(v);
+ if(a==='select-inventory')return $('inventory-file')?.click();
  if(a==='manage-practice'){await managePractice();return;}
  if(a==='recover'){
    const email=document.querySelector('#login-form [name=email]');
@@ -173,7 +252,7 @@ document.addEventListener('click',async e=>{
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});
- if(['order-filter','category-filter','province-filter','warehouse-filter'].includes(a)){state.filters[{ 'order-filter':'status','category-filter':'category','province-filter':'province','warehouse-filter':'warehouse'}[a]]=v;render();}
+ if(['order-filter','category-filter','province-filter','warehouse-filter'].includes(a)){state.filters[{ 'order-filter':'status','category-filter':'category','province-filter':'province','warehouse-filter':'warehouse'}[a]]=v;render();if(a==='warehouse-filter')void loadInventory(v);}
  if(a==='pending-toggle'){state.filters.pending=!state.filters.pending;render();}if(a==='gaps-toggle'){state.filters.gaps=!state.filters.gaps;render();}
  if(a==='media-add'){dirty=true;$('media-rows').insertAdjacentHTML('beforeend',mediaRow());$('media-rows').lastElementChild.querySelector('select').focus();}
  if(a==='media-remove'){dirty=true;const row=b.closest('.media-editor-row');row.remove();sheet.querySelector('[data-action="media-add"]')?.focus();}
@@ -198,7 +277,7 @@ document.addEventListener('change',e=>{
   el.disabled=!scope;
  }
 });
-document.addEventListener('change',e=>{if(e.target.matches('#practice-account [name=role]'))sheet.querySelectorAll('[data-team-field]').forEach(el=>{el.hidden=e.target.value!=='marketer';el.querySelector('select').required=!el.hidden;});if(e.target.closest('#editor,#practice-account'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();}});
+document.addEventListener('change',e=>{if(e.target.matches('#practice-account [name=role]'))sheet.querySelectorAll('[data-team-field]').forEach(el=>{el.hidden=e.target.value!=='marketer';el.querySelector('select').required=!el.hidden;});if(e.target.closest('#editor,#practice-account'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();if(e.target.dataset.filter==='warehouse')void loadInventory(e.target.value);}});
 document.addEventListener('submit',async e=>{
  if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
  if(e.target.id==='appearance-form'){e.preventDefault();const p=Object.fromEntries(new FormData(e.target));try{localStorage.setItem(preferenceKey,JSON.stringify(p));applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');}catch{notify('تعذر حفظ التفضيل في هذا المتصفح.');}}

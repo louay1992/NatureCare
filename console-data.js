@@ -18,6 +18,15 @@ export class ConsoleBackend {
     return {...blankData(),...commerce,operations,products,orders,captains,warehouses,stock,balances,reservations,payments:payments.data||[],notifications:notifications.data||[]};
   }
   async readStock(){const all=[];for(let start=0;;start+=1000){const r=await this.client.from('stock').select('*').order('warehouse_id').order('product_id').range(start,start+999);if(r.error)throw Error(r.error.message);all.push(...r.data);if(r.data.length<1000)return all;}}
+  async inventory(warehouse){
+    const rows=[];
+    for(let start=0;;start+=1000){
+      const {data,error}=await this.client.rpc('warehouse_inventory',{p_warehouse:warehouse}).order('product_id').range(start,start+999);
+      if(error)throw Error(error.message);
+      rows.push(...data);
+      if(data.length<1000)return rows;
+    }
+  }
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}
   savePrice(id,data){return this.rpc('save_catalog_product',{p_id:id,p_name:data.name,p_price:Number(data.price),p_cost:Number(data.cost),p_price_usd:data.price_usd===''?null:Number(data.price_usd)});}
   async createProduct(id,data){

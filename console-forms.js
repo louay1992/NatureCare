@@ -19,6 +19,14 @@ export function leaderOptions(d,role,scope,selected=''){
 }
 export function editForm(kind,id,d){
  let r={},title='',body='',note='يحفظ التغيير على الخادم ويظهر في سجل العمليات.';
+ if(kind==='warehouse'){
+  title='مستودع جديد';
+  const captains=d.captains.filter(c=>c.active).map(c=>({...c,name:c.warehouse_id?c.name+' · مرتبط بـ '+lookup(d.warehouses,c.warehouse_id):c.name}));
+  body=field('name','اسم المستودع','','text','required maxlength="120"')+
+   choice('province_id','المحافظة',d.provinces.filter(p=>p.active)).replace('<select ','<select required ')+
+   choice('captain_id','كابتن المستودع',captains).replace('<select ','<select required ');
+  note='إذا اخترت كابتناً مرتبطاً بمستودع، سيطلب منك تأكيد نقله.';
+ }
  if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة',r.name,'text','required maxlength="120"')+check('active','المحافظة فعالة',r.active);}
  if(kind==='area'){r=d.areas.find(x=>x.id===id)||{active:true};title=id?'تعديل المنطقة':'منطقة توصيل جديدة';body=field('name','اسم المنطقة',r.name,'text','required maxlength="120"')+choice('province_id','المحافظة',d.provinces,r.province_id)+choice('captain_id','الكابتن',d.captains.filter(c=>c.id===r.captain_id||(c.active&&d.warehouses.some(w=>w.id===c.warehouse_id))),r.captain_id,'بدون كابتن · بانتظار الإسناد')+field('delivery_fee','أجرة التوصيل (ل.س)',r.delivery_fee??'','number','required min="0" step="0.01"')+check('active','المنطقة فعالة',r.active);note='تغيير التغطية يخص الطلبات الجديدة. لا ينقل الطلبات القائمة أو يغير أجرتها المحفوظة.';}
  if(kind==='category'){r=d.categories.find(x=>x.id===id)||{active:true};title=id?'تعديل الصنف':'صنف جديد';body=field('name','اسم الصنف',r.name,'text','required maxlength="120"')+field('position','ترتيب العرض',r.position??0,'number','required min="0" step="1"')+text('description','وصف الصنف',r.description)+field('image_url','رابط صورة الصنف',r.image_url,'url','placeholder="https://…"')+check('active','الصنف فعال',r.active);}
