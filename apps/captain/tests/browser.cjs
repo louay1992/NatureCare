@@ -1,0 +1,683 @@
+/* All auth/database endpoints are local fixtures: never access a real account. */
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const http = require("node:http");
+(async () => {
+  const dist = path.resolve(__dirname, "../dist/web"),
+    out = path.resolve(__dirname, "../test-results");
+  await fs.mkdir(out, { recursive: true });
+  const server = http.createServer(async (req, res) => {
+    try {
+      const file = path.join(
+        dist,
+        new URL(req.url, "http://localhost").pathname,
+      );
+      if (!file.startsWith(dist + path.sep)) throw Error("path");
+      const f = file === dist + path.sep ? path.join(dist, "index.html") : file;
+      res.setHeader(
+        "content-type",
+        f.endsWith(".js")
+          ? "application/javascript"
+          : f.endsWith(".png")
+            ? "image/png"
+            : "text/html",
+      );
+      res.end(await fs.readFile(f));
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium
+    .launch({
+      headless: true,
+      args: JSON.parse(process.env.PLAYWRIGHT_CHROMIUM_ARGS_JSON || "[]"),
+      ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+        ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+        : {}),
+    })
+    .catch((error) => {
+      server.close();
+      throw error;
+    });
+  const errors = [],
+    calls = [];
+  let owner = "u1",
+    allowed = true,
+    networkDown = false;
+  const now = () => new Date().toISOString(),
+    id = "00000000-0000-0000-0000-000000000001";
+  const base = {
+    id,
+    order_no: 1234,
+    captain_id: "captain1",
+    status: "assigned",
+    customer_name: "أحمد محمد",
+    customer_phone: "0944123456",
+    customer_address: "دمشق، المزة، بجانب المركز التجاري",
+    governorate: "دمشق",
+    total: 65000,
+    items_total: 60000,
+    delivery_fee: 5000,
+    created_at: now(),
+    status_at: now(),
+    note: "يرجى الاتصال قبل الوصول",
+    order_items: [
+      {
+        id: "i1",
+        product_id: "p1",
+        qty: 2,
+        unit_price: 30000,
+        list_price: 25000,
+        products: { name: "مجموعة العناية اليومية" },
+      },
+    ],
+  };
+  let orders = [
+    base,
+    {
+      ...base,
+      id: "00000000-0000-0000-0000-000000000002",
+      order_no: 1235,
+      status: "in_delivery",
+      customer_name: "سارة أحمد",
+      order_items: [{ ...base.order_items[0], id: "i2", qty: 3 }],
+    },
+  ];
+  const balance = {
+    balance: 50000,
+    delivered_count: 8,
+    delivered_total: 100000,
+    paid_total: 50000,
+    fees_total: 40000,
+  };
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    timezoneId: "Asia/Damascus",
+    reducedMotion: "reduce",
+  });
+  await context.routeWebSocket("**/*", (ws) => ws.close());
+  await context.route("**/*", async (route) => {
+    const req = route.request(),
+      u = new URL(req.url());
+    if (u.origin === origin) return route.continue();
+    if (!u.hostname.endsWith(".supabase.co")) return route.abort();
+    if (networkDown) return route.abort("internetdisconnected");
+    const p = u.pathname,
+      body = req.postDataJSON?.() || {};
+    calls.push({ path: p, body });
+    let result;
+    if (p.endsWith("/token")) {
+      owner = body.email.startsWith("098") ? "u2" : "u1";
+      result = {
+        access_token:
+          "eyJhbGciOiJIUzI1NiJ9." +
+          Buffer.from(
+            JSON.stringify({
+              exp: Math.floor(Date.now() / 1000) + 3600,
+              sub: owner,
+            }),
+          ).toString("base64url") +
+          ".signature",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        refresh_token: "fixture-refresh",
+        user: {
+          id: owner,
+          aud: "authenticated",
+          role: "authenticated",
+          email: owner + "@captain.local",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: now(),
+        },
+      };
+    } else if (p.endsWith("/logout")) result = {};
+    else if (p.endsWith("/subscription_access"))
+      result = {
+        schema: 1,
+        allowed,
+        configured: true,
+        checked_at: now(),
+        expires_at: new Date(Date.now() + 86400000).toISOString(),
+        reason: allowed ? "active" : "expired",
+      };
+    else if (p.endsWith("/captains"))
+      result = {
+        id: "captain1",
+        auth_user_id: owner,
+        name: owner === "u1" ? "محمد التجريبي" : "كابتن ثانٍ",
+        active: true,
+        warehouse_id: "w1",
+      };
+    else if (p.endsWith("/working_orders"))
+      result = owner === "u1" ? orders : [];
+    else if (p.endsWith("/stock"))
+      result = [
+        {
+          product_id: "p1",
+          qty: 12,
+          products: { name: "مجموعة العناية اليومية" },
+        },
+        { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
+      ];
+    else if (p.endsWith("/captain_payments"))
+      result = [
+        { id: "pay1", amount: 50000, note: "دفعة تجريبية", created_at: now() },
+      ];
+    else if (p.endsWith("/captain_balances")) result = balance;
+    else if (p.endsWith("/settings"))
+      result = Object.entries({
+        currency: "ل.س",
+        business_name: "NatureCare",
+        phone_country: "963",
+        captain_can_edit_price: "true",
+      }).map(([key, value]) => ({ key, value }));
+    else if (p.endsWith("/price_requests")) result = [];
+    else if (p.endsWith("/notifications"))
+      result = [
+        {
+          id: "n1",
+          kind: "order_assigned",
+          title: "طلب جديد",
+          body: "طلب رقم 1234",
+          order_id: id,
+          created_at: now(),
+          read_by: [],
+        },
+      ];
+    else if (p.endsWith("/captain_statement"))
+      result = {
+        balance,
+        orders: [{ ...base, status: "delivered", owed_amount: 60000 }],
+        payments: [{ id: "pay1", amount: 50000, created_at: now() }],
+      };
+    else if (p.endsWith("/order_history"))
+      result = [
+        { status: "assigned", note: "تم إسناد الطلب", created_at: now() },
+      ];
+    else if (p.endsWith("/deliver_order")) {
+      orders = orders.map((o) =>
+        o.id === body.p_order ? { ...o, status: "delivered" } : o,
+      );
+      result = {};
+    } else if (p.endsWith("/set_order_status")) {
+      orders = orders.map((o) =>
+        o.id === body.p_order ? { ...o, status: body.p_status } : o,
+      );
+      result = {};
+    } else if (
+      p.endsWith("/mark_notifications_read") ||
+      p.endsWith("/request_price_change") ||
+      p.endsWith("/update_order_prices")
+    )
+      result = {};
+    else if (p.endsWith("/native-device")) result = { ok: true };
+    else {
+      errors.push("Unexpected endpoint " + p);
+      result = [];
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+      },
+      body: JSON.stringify(result),
+    });
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (
+      m.type() === "error" &&
+      !/Failed to load resource|WebSocket|net::ERR/.test(m.text())
+    )
+      console.log("CONSOLE", m.text());
+  });
+  try {
+    await page.goto(origin);
+    await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
+    await page.screenshot({ path: path.join(out, "login.png") });
+    // Reduced viewport models the space left above a keyboard. Native IME
+    // animation still requires a device, but neither field may be clipped here.
+    for (const height of [360, 520]) {
+      await page.setViewportSize({ width: 390, height });
+      for (const field of ["login-phone", "login-password"]) {
+        await page.getByTestId(field).focus();
+        await page.waitForFunction(
+          (id) => {
+            const input = document.querySelector('[data-testid="' + id + '"]');
+            const r = input?.getBoundingClientRect();
+            return r && r.top >= 0 && r.bottom <= innerHeight;
+          },
+          field,
+          { timeout: 5000 },
+        );
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
+    await page.getByTestId("login-password").fill("fixture-password");
+    await page.getByTestId("login-submit").click();
+    await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
+    assert.equal(
+      calls.find((c) => c.path.endsWith("/token")).body.email,
+      "0991234567@captain.local",
+    );
+    const layout = async (label) => {
+      await page.waitForFunction(
+        () => document.documentElement.scrollWidth <= innerWidth,
+        {},
+        { timeout: 3000 },
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        label + ": page overflow",
+      );
+      for (const name of ["طلباتي", "حسابي", "المزيد"]) {
+        const r = await page
+          .getByRole("tab", { name, exact: true })
+          .boundingBox();
+        assert.ok(
+          r &&
+            r.x >= 0 &&
+            r.y >= 0 &&
+            r.x + r.width <= page.viewportSize().width + 1 &&
+            r.y + r.height <= page.viewportSize().height + 1,
+          label + ": navigation remains reachable",
+        );
+      }
+      const clipped = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll('[role="button"], [role="radio"]'),
+        ].flatMap((button) => {
+          const b = button.getBoundingClientRect();
+          if (
+            b.width < 1 ||
+            b.height < 1 ||
+            b.left < 0 ||
+            b.right > innerWidth ||
+            b.top < 0 ||
+            b.bottom > innerHeight
+          )
+            return [];
+          const walker = document.createTreeWalker(
+            button,
+            NodeFilter.SHOW_TEXT,
+          );
+          let n;
+          while ((n = walker.nextNode())) {
+            if (!n.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const t = range.getBoundingClientRect();
+            if (
+              t.width &&
+              (t.left < b.left - 2 ||
+                t.right > b.right + 2 ||
+                t.top < b.top - 2 ||
+                t.bottom > b.bottom + 2)
+            )
+              return [button.getAttribute("aria-label") || button.textContent];
+          }
+          return [];
+        }),
+      );
+      assert.deepEqual(
+        clipped,
+        [],
+        label + ": button labels stay inside their controls",
+      );
+    };
+    const originalOrders = orders,
+      originalBalance = { ...balance };
+    orders = orders.map((o) =>
+      o.id === id
+        ? { ...o, order_source: "marketer_app", fulfillment_warehouse_id: null }
+        : o,
+    );
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    const marketerCard = page.getByTestId("order-" + id);
+    await marketerCard
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .click();
+    await marketerCard
+      .getByRole("button", { name: "التفاصيل", exact: true })
+      .click();
+    await page
+      .getByText("أسعار طلب المسوّقة مثبتة. لتصحيحها تواصل مع الإدارة.", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "طلب تعديل الإجمالي", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
+        .count(),
+      0,
+    );
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    orders = orders.map((o) =>
+      o.id === id ? { ...o, status: "cancelled" } : o,
+    );
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByRole("button", { name: "حالة ملغية", exact: true }).click();
+    await marketerCard.waitFor();
+    assert.equal(
+      await marketerCard
+        .getByRole("button", { name: "استرجاع الطلب", exact: true })
+        .count(),
+      0,
+    );
+    orders = originalOrders;
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByRole("button", { name: "حالة جديدة", exact: true }).click();
+    const longName = "عبد الرحمن محمد أحمد الدرويش";
+    orders = orders.map((o) => ({
+      ...o,
+      customer_name: longName,
+      customer_address:
+        "دمشق، كفرسوسة، بناء الشركة مقابل المركز التجاري، الطابق الرابع، يرجى الاتصال قبل الوصول",
+      total: 9875321500,
+      order_items: o.order_items.map((i) => ({
+        ...i,
+        products: { name: "مجموعة العناية اليومية المتكاملة للبشرة والشعر" },
+      })),
+    }));
+    Object.assign(balance, {
+      balance: 9875321500,
+      delivered_total: 19750643000,
+      paid_total: 9875321500,
+    });
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText(longName, { exact: true }).first().waitFor();
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 360, height: 740 },
+      { width: 430, height: 932 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await layout("orders " + viewport.width);
+      await page.screenshot({
+        path: path.join(out, "audit-orders-" + viewport.width + ".png"),
+      });
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByTestId("tab-account").click();
+    await layout("account long amounts");
+    const amount = page.getByTestId("hero-value");
+    assert.ok(
+      await amount.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      "large balance fits without cutting digits",
+    );
+    await page.screenshot({ path: path.join(out, "audit-account.png") });
+    await page.getByTestId("tab-orders").click();
+    await page
+      .getByRole("button", { name: "تخصيص عرض الطلبات", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "رجوع إلى طلباتي", exact: true })
+      .click();
+    await page.getByText("طلبات التوصيل", { exact: true }).waitFor();
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "رجوع إلى المزيد", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByRole("radio", { name: "كبير", exact: true }).click();
+    await page.getByRole("radio", { name: "مفصلة", exact: true }).click();
+    await page.getByTestId("tab-orders").click();
+    await layout("large text detailed cards");
+    const auditedCard = page.getByTestId("order-" + id);
+    await auditedCard
+      .getByRole("button", { name: "طي الطلب", exact: true })
+      .click();
+    await auditedCard
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .waitFor();
+    await layout("detailed default can still be collapsed");
+    await auditedCard
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .click();
+    await auditedCard
+      .getByRole("button", { name: "التفاصيل", exact: true })
+      .click();
+    for (const height of [360, 480, 640]) {
+      await page.setViewportSize({ width: 320, height });
+      const r = await page.getByTestId("sheet-panel").boundingBox();
+      assert.ok(
+        r &&
+          r.x >= 0 &&
+          r.y >= 0 &&
+          r.x + r.width <= 321 &&
+          r.y + r.height <= height + 1,
+        "sheet fits " + height,
+      );
+      assert.ok(
+        await page
+          .getByRole("button", { name: "إغلاق", exact: true })
+          .isVisible(),
+      );
+    }
+    await page.screenshot({
+      path: path.join(out, "audit-details-large-text.png"),
+    });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByRole("radio", { name: "عادي", exact: true }).click();
+    await page
+      .getByRole("radio", { name: "مختصرة وواضحة", exact: true })
+      .click();
+    await page.getByTestId("tab-orders").click();
+    orders = originalOrders;
+    Object.assign(balance, originalBalance);
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText("أحمد محمد", { exact: true }).waitFor();
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForFunction(
+        () => document.documentElement.scrollWidth <= innerWidth,
+        {},
+        { timeout: 2000 },
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(out, "orders.png") });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    const bellBefore = await page
+      .getByTestId("notifications-button")
+      .boundingBox();
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+    });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
+    );
+    const bellAfter = await page
+      .getByTestId("notifications-button")
+      .boundingBox();
+    assert.equal(
+      Math.round(bellBefore.x),
+      Math.round(bellAfter.x),
+      "Arabic device direction must not mirror the explicit Arabic layout twice",
+    );
+    const card = page.getByTestId("order-" + id);
+    await card
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .click();
+    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByRole("button", { name: "سجل الطلب", exact: true }).click();
+    await page.getByText("تم إسناد الطلب", { exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: "طلب تعديل الإجمالي", exact: true })
+      .click();
+    await page.getByTestId("requested-total").fill("٧٠٠٠٠");
+    await page.getByTestId("price-reason").fill("تصحيح تجريبي");
+    await page
+      .getByRole("button", { name: "إرسال الطلب للإداري", exact: true })
+      .click();
+    await page.getByTestId("requested-total").waitFor({ state: "detached" });
+    assert.equal(
+      calls.find((c) => c.path.endsWith("/request_price_change")).body
+        .p_new_total,
+      70000,
+    );
+    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page
+      .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "سعر مجموعة العناية اليومية", exact: true })
+      .fill("35000");
+    await page.getByTestId("price-reason").fill("تعديل مسموح");
+    await page.getByRole("button", { name: "حفظ السعر", exact: true }).click();
+    await page.getByTestId("price-reason").waitFor({ state: "detached" });
+    assert.deepEqual(
+      calls.find((c) => c.path.endsWith("/update_order_prices")).body.p_prices,
+      [{ item_id: "i1", unit_price: 35000 }],
+    );
+    await card
+      .getByRole("button", { name: "قيد التوصيل", exact: true })
+      .click();
+    await card.waitFor({ state: "detached" });
+    assert.equal(
+      calls.find((c) => c.path.endsWith("/set_order_status")).body.p_status,
+      "in_delivery",
+    );
+    await page.getByTestId("notifications-button").click();
+    await page.getByText("تعليم الكل كمقروء").waitFor();
+    await page.screenshot({ path: path.join(out, "notifications.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page
+      .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
+      .click();
+    await page.getByTestId("basket-button").click();
+    await page.getByRole("checkbox").click();
+    await page.getByText("جاهز للتوصيل ✅", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "basket-ready.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page
+      .getByTestId("order-" + id)
+      .getByRole("button", { name: "تم التسليم", exact: true })
+      .click();
+    assert.equal(
+      calls.filter((c) => c.path.endsWith("/deliver_order")).length,
+      0,
+    );
+    await page
+      .getByRole("button", { name: "نعم، تم التسليم", exact: true })
+      .click();
+    await page.getByTestId("order-" + id).waitFor({ state: "detached" });
+    assert.equal(
+      calls.filter((c) => c.path.endsWith("/deliver_order")).length,
+      1,
+    );
+    await page.getByTestId("tab-account").click();
+    await page
+      .getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true })
+      .click();
+    await page.getByText("#1234 — أحمد محمد").waitFor();
+    await page.screenshot({ path: path.join(out, "full-ledger.png") });
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByRole("radio", { name: /إجمالي القطع المتبقية/ }).click();
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("basket-button").waitFor();
+    assert.match(
+      await page.getByTestId("basket-button").getAttribute("aria-label"),
+      /0$/,
+    );
+    networkDown = true;
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText(/تُعرض آخر نسخة محفوظة/).waitFor();
+    assert.ok(
+      !(await page.evaluate(() => JSON.stringify(localStorage))).includes(
+        "أحمد محمد",
+      ),
+    );
+    networkDown = false;
+    await page.getByTestId("tab-more").click();
+    await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    await page
+      .getByRole("button", { name: "تسجيل الخروج", exact: true })
+      .click();
+    await page.getByRole("button", { name: "نعم، خروج", exact: true }).click();
+    await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
+    await page.reload();
+    await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
+    assert.equal(await page.getByTestId("order-" + id).count(), 0);
+    await page.getByTestId("login-phone").fill("0981234567");
+    await page.getByTestId("login-password").fill("fixture-password");
+    await page.getByTestId("login-submit").click();
+    await page.getByText("كابتن ثانٍ", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("order-" + id).count(), 0);
+    allowed = false;
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("tab-orders").count(), 0);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS native-web integration: login, orders, status RPC, delivery confirmation, price approval request, permission-gated direct prices, history, anchored notifications, picking, full ledger, preferences, encrypted offline view, logout/restart, account isolation, subscription lock",
+    );
+  } catch (e) {
+    console.error("ERRORS", errors);
+    console.error((await page.locator("body").innerText()).slice(-5000));
+    await page.screenshot({ path: path.join(out, "failure.png") });
+    throw e;
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

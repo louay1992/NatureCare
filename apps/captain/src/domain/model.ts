@@ -1,0 +1,204 @@
+import type { Order, Status, Snapshot } from "./types";
+export const statuses: Record<
+  Status,
+  { label: string; color: string; icon: string }
+> = {
+  new: { label: "جديد", color: "#f59e0b", icon: "inbox" },
+  assigned: { label: "جديدة", color: "#f59e0b", icon: "inbox" },
+  in_delivery: { label: "قيد التوصيل", color: "#2563eb", icon: "truck" },
+  no_answer: { label: "لم يتم الرد", color: "#ea580c", icon: "phoneoff" },
+  closed: { label: "مغلق", color: "#475569", icon: "lock" },
+  other: { label: "ملاحظات أخرى", color: "#0891b2", icon: "note" },
+  delivered: { label: "مُسلَّمة", color: "#16a34a", icon: "checkc" },
+  cancelled: { label: "ملغية", color: "#ef4444", icon: "xc" },
+  returned: { label: "مرتجعة", color: "#7c3aed", icon: "undo" },
+};
+export const statusFilters: Status[] = [
+  "assigned",
+  "in_delivery",
+  "no_answer",
+  "closed",
+  "other",
+  "delivered",
+  "cancelled",
+  "returned",
+];
+export const openStatuses: Status[] = [
+  "assigned",
+  "in_delivery",
+  "no_answer",
+  "closed",
+  "other",
+];
+export const statusActions: Status[] = [
+  "in_delivery",
+  "delivered",
+  "no_answer",
+  "closed",
+  "other",
+  "cancelled",
+];
+export function orderActionAllowed(order: Order, target: Status) {
+  if (order.order_source !== "marketer_app") return true;
+  if (target === "assigned") return false;
+  return target !== "delivered" || Boolean(order.fulfillment_warehouse_id);
+}
+export function ascii(value: string) {
+  return value
+    .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)))
+    .replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)));
+}
+export function loginId(value: string) {
+  let v = ascii(value.trim());
+  if (v.includes("@")) return v.toLowerCase();
+  let d = v.replace(/\D/g, "");
+  if (d.startsWith("00963")) d = "0" + d.slice(5);
+  else if (d.startsWith("963")) d = "0" + d.slice(3);
+  else if (d.length === 9 && d[0] === "9") d = "0" + d;
+  return d + "@captain.local";
+}
+export function amount(text: string): number | null {
+  const v = Number(ascii(text.trim()).replaceAll(",", ""));
+  return text.trim() !== "" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+export function money(value: unknown, currency = "ل.س") {
+  return (
+    Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) +
+    (currency ? " " + currency : "")
+  );
+}
+export function date(value?: string) {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isFinite(d.getTime())
+    ? d.toLocaleString("ar-SY", { dateStyle: "short", timeStyle: "short" })
+    : "";
+}
+export function phone(value: string, country = "963") {
+  let d = ascii(value).replace(/\D/g, "");
+  if (d.startsWith("00")) return d.slice(2);
+  if (d.startsWith("0") && country) d = country.replace(/\D/g, "") + d.slice(1);
+  return d;
+}
+export function whatsapp(
+  order: Order,
+  captain: string,
+  business: string,
+  currency: string,
+  country: string,
+) {
+  const text = `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(order.total, currency)}.`;
+  return (
+    "https://wa.me/" +
+    phone(order.customer_phone, country) +
+    "?text=" +
+    encodeURIComponent(text)
+  );
+}
+export function mapLink(order: Order) {
+  try {
+    const u = new URL(
+      order.map_url ||
+        "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(order.customer_address || ""),
+    );
+    return /^https?:$/.test(u.protocol) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+export function filterOrders(
+  orders: Order[],
+  status: Status,
+  query: string,
+  sort = "newest",
+) {
+  const q = ascii(query.trim()).toLowerCase();
+  return orders
+    .filter((o) =>
+      q
+        ? [o.customer_name, ascii(o.customer_phone), String(o.order_no)].some(
+            (v) => v.toLowerCase().includes(q),
+          )
+        : o.status === status,
+    )
+    .slice()
+    .sort((a, b) =>
+      sort === "area"
+        ? (a.customer_address || "").localeCompare(
+            b.customer_address || "",
+            "ar",
+          )
+        : sort === "oldest"
+          ? Date.parse(a.created_at) - Date.parse(b.created_at)
+          : Date.parse(b.created_at) - Date.parse(a.created_at),
+    );
+}
+export function primaryAction(status: Status): Status | null {
+  return status === "assigned" ||
+    ["no_answer", "closed", "other"].includes(status)
+    ? "in_delivery"
+    : status === "in_delivery"
+      ? "delivered"
+      : status === "cancelled"
+        ? "assigned"
+        : null;
+}
+export function validatePriceRequest(
+  order: Order,
+  text: string,
+  reason: string,
+) {
+  const value = amount(text);
+  if (value === null) throw Error("اكتب مبلغًا صحيحًا");
+  if (value < Number(order.delivery_fee))
+    throw Error("المبلغ أقل من أجرة التوصيل");
+  if (value === Number(order.total))
+    throw Error("المبلغ مطابق للإجمالي الحالي");
+  if (!reason.trim()) throw Error("اكتب سبب طلب التعديل");
+  return { p_order: order.id, p_new_total: value, p_reason: reason.trim() };
+}
+export function readableOffline(
+  snapshot: Snapshot,
+  owner: string,
+  now = Date.now(),
+  elapsedMonotonic = 0,
+) {
+  const s = snapshot.subscription,
+    server = Date.parse(s.checked_at),
+    deviceElapsed = now - snapshot.savedAt,
+    expiry = s.configured ? Date.parse(s.expires_at || "") : Infinity;
+  return (
+    snapshot.owner === owner &&
+    snapshot.captain.active === true &&
+    s.schema === 1 &&
+    s.allowed === true &&
+    deviceElapsed >= 0 &&
+    Number.isFinite(server) &&
+    (!s.configured || Number.isFinite(expiry)) &&
+    server + Math.max(deviceElapsed, elapsedMonotonic) <
+      Math.min(snapshot.tokenUntil, expiry, server + 4 * 60 * 60 * 1000)
+  );
+}
+export function leaseClock(
+  savedAt: number,
+  wall = Date.now(),
+  monotonic = performance.now(),
+) {
+  return { start: monotonic, savedAt, elapsed: Math.max(0, wall - savedAt) };
+}
+export function leaseAge(
+  clock: { start: number; elapsed: number },
+  monotonic = performance.now(),
+) {
+  return Math.max(0, monotonic - clock.start) + clock.elapsed;
+}
+export function subscriptionTitle(reason?: string) {
+  return reason === "maintenance"
+    ? "توقف مؤقت لصيانة البيانات"
+    : reason === "session_refresh"
+      ? "يلزم تسجيل دخول جديد"
+      : reason === "upcoming"
+        ? "لم يبدأ اشتراك الشركة بعد"
+        : "انتهى اشتراك الشركة";
+}

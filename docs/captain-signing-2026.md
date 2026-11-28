@@ -1,0 +1,25 @@
+# NatureCare Captain signing identity
+
+Permanent experimental-release identity created with the owner's explicit authorization on 28 November 2026.
+
+- Package: `net.naturecare.delivery.captain`
+- Alias: `naturecare-captain-release-2026`
+- Certificate SHA-256: `a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62`
+- Original unavailable identity: `3dd73540c40e8134c7071630fd931c6e1f7d25e3ea07fffa3e5e411ee30403a1`
+
+Use this same new identity for every following captain release. Do not create another key because a temporary workspace is gone. Private key material and passwords must never enter this public repository or release assets.
+
+The owner's private files contain `NatureCare-Captain-Signing-Recovery-2026-11-28.zip` under `NatureCare/Android-Signing`. This complete recovery kit includes the PKCS12 keystore, its alias and passwords, the public certificate and an age recovery identity. It needs no missing external password file. Independent files `NatureCare-Captain-Signing-Backup-2026-11-28.tar.age` and `NatureCare-Captain-Recovery.agekey` are also saved. Encryption/decryption and recovered-keystore SHA-256 were verified before use. Locate these exact names before any future signing work.
+
+The old signed 1.0 APK cannot be replaced in place by a different signing certificate. The owner accepted a new key during experimentation. A fresh install is required for old-key installations; server accounts, orders and balances are not changed. Future APKs signed with this identity retain package identity and must increase versionCode.
+
+The existing administrator application retains its previous signing identity.
+
+## Verified 2.0.0 build
+
+- CI run: `46149897818` (all captain jobs passed).
+- Exact binary build source: `e2ad915a7f38005f23e22d5bbc692e25325f19bb`.
+- Native branch head with identical tree: `caa946727bd0ee6b40f117b2d5a5b674c97006d7`.
+- Signed APK SHA-256: `a643dfc37935568a2e8294575ba3494a340311b1952107c16bb5b7ef3fc3a851`.
+- Package/version: `net.naturecare.delivery.captain`, 2.0.0, versionCode 20000, Android 7+.
+- Automated validation covers domain/browser/native binding tests, native receiver inclusion, original Firebase project/app ID, exact motorbike pixels, APK signature and original-key mismatch. Actual signed upgrade from the unavailable old key is impossible; device FCM/installer checks remain device checks.
