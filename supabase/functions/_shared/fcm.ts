@@ -15,6 +15,14 @@ export function parseFcmAccount(raw: string | undefined, expectedProjectId?: str
 const enc = new TextEncoder();
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 const encoded = (value: unknown) => b64(enc.encode(JSON.stringify(value)));
+const FCM_ERROR_CODES = new Set(["UNSPECIFIED_ERROR", "INVALID_ARGUMENT", "UNREGISTERED",
+  "SENDER_ID_MISMATCH", "QUOTA_EXCEEDED", "UNAVAILABLE", "INTERNAL", "THIRD_PARTY_AUTH_ERROR",
+  "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND", "RESOURCE_EXHAUSTED"]);
+// Error messages may contain registration tokens; report only known public error codes.
+export function fcmErrorCode(result: any): string {
+  const code = result?.error?.details?.find((d: any) => FCM_ERROR_CODES.has(d?.errorCode))?.errorCode;
+  return code || (FCM_ERROR_CODES.has(result?.error?.status) ? result.error.status : "UNSPECIFIED_ERROR");
+}
 const DEFAULT_APP_ORIGIN = "https://naturecare-operations.netlify.app";
 function baseOrigin(appOrigin?: string) {
   try { return new URL(appOrigin || DEFAULT_APP_ORIGIN).origin; } catch (_) { return DEFAULT_APP_ORIGIN; }
@@ -74,6 +82,7 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
     });
     const result = await response.json();
     const unregistered = (result.error?.details || []).some((d: { errorCode?: string }) => d.errorCode === "UNREGISTERED");
-    return { ok: response.ok, message_id: result.name || null, unregistered, status: response.status };
+    return { ok: response.ok, message_id: result.name || null, unregistered, status: response.status,
+      error_code: response.ok ? null : fcmErrorCode(result) };
   };
 }

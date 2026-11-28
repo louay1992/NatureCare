@@ -38,5 +38,17 @@ test('only a confirmed UNREGISTERED token is eligible for deletion', async () =>
     url.includes('oauth2') ? Response.json({ access_token: 'token' }) : Response.json({ error: { details: [{ errorCode: code }] } }, { status: 400 }));
   const device = { fcm_token: 'token', binding_id: 'binding', app_scope: 'admin' };
   assert.equal((await sender(device, { title: '', body: '' })).unregistered, false);
+  code = 'SENDER_ID_MISMATCH';
+  const mismatch = await sender(device, { title: '', body: '' });
+  assert.equal(mismatch.error_code, 'SENDER_ID_MISMATCH');
+  assert.equal(mismatch.unregistered, false, 'a sender configuration error must not delete a device');
   code = 'UNREGISTERED'; assert.equal((await sender(device, { title: '', body: '' })).unregistered, true);
+});
+
+test('FCM diagnostics expose known codes without echoing private response content', async () => {
+  const { fcmErrorCode } = await import('../supabase/functions/_shared/fcm.ts');
+  assert.equal(fcmErrorCode({error:{status:'PERMISSION_DENIED',message:'private-token'}}),'PERMISSION_DENIED');
+  assert.equal(fcmErrorCode({error:{status:'private-token',details:[{errorCode:'private-token'}]}}),'UNSPECIFIED_ERROR');
+  assert.equal(fcmErrorCode(null),'UNSPECIFIED_ERROR');
+  assert.equal(fcmErrorCode({error:{status:'INVALID_ARGUMENT',details:[{errorCode:'SENDER_ID_MISMATCH'}]}}),'SENDER_ID_MISMATCH');
 });

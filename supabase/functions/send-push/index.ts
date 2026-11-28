@@ -69,6 +69,7 @@ Deno.serve(async (req) => {
     }
   }));
   let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
+  const fcm_errors: Record<string, number> = {};
   const { data: devices, error: deviceError } = await db.rpc("native_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
   const native_error = deviceError ? "NATIVE_MIGRATION_REQUIRED" : devices?.length && !sendFcm ? "FCM_NOT_CONFIGURED" : null;
   if (sendFcm) await Promise.all((devices || []).map(async (device: any) => {
@@ -80,10 +81,19 @@ Deno.serve(async (req) => {
         await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)
           .eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id);
         fcm_removed++;
-      } else fcm_failed++;
-    } catch (_) { fcm_failed++; }
+      } else {
+        fcm_failed++;
+        const code = "HTTP_" + result.status + "_" + result.error_code;
+        fcm_errors[code] = (fcm_errors[code] || 0) + 1;
+      }
+    } catch (error) {
+      fcm_failed++;
+      const code = error instanceof Error && ["FCM_AUTH_FAILED", "FCM_NOT_CONFIGURED"].includes(error.message)
+        ? error.message : "FCM_TRANSPORT_ERROR";
+      fcm_errors[code] = (fcm_errors[code] || 0) + 1;
+    }
   }));
-  if (native_error || fcm_failed) console.warn("native push delivery", { native_error, fcm_failed });
-  return json({ sent, removed, web_unsupported, web_failed, fcm_sent, fcm_removed, fcm_failed, native_error,
+  if (native_error || fcm_failed) console.warn("native push delivery", { native_error, fcm_failed, fcm_errors });
+  return json({ sent, removed, web_unsupported, web_failed, fcm_sent, fcm_removed, fcm_failed, fcm_errors, native_error,
     web_error: webTargetError ? "WEB_TARGETING_UNAVAILABLE" : null });
 });
