@@ -11,9 +11,16 @@ const releaseFiles=migrationFiles.filter(file=>file>='20261127173253');
 const releaseSources=new Map(releaseFiles.map(file=>[file.slice(0,14),fs.readFileSync(path.join(migrations,file),'utf8')]));
 for(const source of releaseSources.values())for(const match of source.matchAll(/\bcreate(?:\s+or\s+replace)?\s+function\s+(?:(?:public|owner_private)\.)?([a-z][a-z0-9_]+)\s*\(/gi))names.push(match[1]);
 async function main(){
- const uri=(process.env.SUPABASE_DB_URL||'').trim(),match=uri.match(/^(?:postgresql|postgres):\/\/([^:]+):(.+)@([a-z0-9.-]+)(?::5432)?\/postgres(?:[?]sslmode=(?:require|verify-ca|verify-full))?$/);
- if(!match)throw Error('Missing or invalid production connection setting');
- const [,encodedUser,encodedPassword,host]=match,user=decodeURIComponent(encodedUser),password=decodeURIComponent(encodedPassword),project='kppfaheorfkpifihjcpw';
+ let credential=(process.env.SUPABASE_DB_URL||'').trim();
+ if (/^(["']).*\1$/.test(credential)) credential=credential.slice(1,-1);
+ if(!credential||/[\r\n\0]/.test(credential))throw Error('Missing or invalid production connection setting');
+ const project='kppfaheorfkpifihjcpw';
+ const isUri=credential.includes('://');
+ const match=isUri?credential.match(/^(?:postgresql|postgres):\/\/([^:]+):(.+)@([a-z0-9.-]+)(?::5432)?\/postgres(?:\?[^#\s]*)?$/):null;
+ if(isUri&&!match)throw Error('Invalid production PostgreSQL connection URI');
+ const [,encodedUser,encodedPassword,host]=match??[null,`postgres.${project}`,credential,'aws-1-eu-central-1.pooler.supabase.com'];
+ const user=decodeURIComponent(encodedUser),password=isUri?decodeURIComponent(encodedPassword):encodedPassword;
+ if(/^\[?your[_-](?:database[_-])?password\]?$/i.test(password))throw Error('Production database password is still a placeholder');
  assert.ok(host===`db.${project}.supabase.co`&&user==='postgres'||host.endsWith('.pooler.supabase.com')&&user===`postgres.${project}`,'Unexpected database destination');
  const connectionOptions={host,port:5432,database:'postgres',user,password,ssl:{ca:fs.readFileSync(path.join(__dirname,'backup/supabase-prod-ca.crt'),'utf8'),rejectUnauthorized:true},connectionTimeoutMillis:15000,statement_timeout:15000};
  let client=new Client(connectionOptions);
@@ -21,7 +28,7 @@ async function main(){
  try{
   await bootstrap(expected);
   try{await client.connect();}catch(error){
-   if(error.code!=='28P01'||!encodedPassword.startsWith('[')||!encodedPassword.endsWith(']'))throw error;
+   if(error.code!=='28P01'||!isUri||!encodedPassword.startsWith('[')||!encodedPassword.endsWith(']'))throw error;
    await client.end();client=new Client({...connectionOptions,password:password.slice(1,-1)});await client.connect();
   }
   await client.query('set default_transaction_read_only=on');
@@ -58,7 +65,7 @@ async function main(){
    assert.ok(Array.isArray(backupConsole.files));assert.ok(backupConsole.jobs.every(job=>!job.result?.url),'An AAL1 session received a signed download URL');await client.query('reset role');
    resourceSnapshot={checked_at:metrics.checked_at,database_bytes:metrics.database_bytes,storage_bytes:metrics.storage.bytes,storage_objects:metrics.storage.objects,bucket_count:metrics.storage.buckets.length,table_count:metrics.tables.length,safe_cleanup_files:metrics.safe_cleanup.files};
   }
-  const accountReadiness=(await client.query(`select (select count(*)::int from public.admins where auth_user_id is null) as unbound_admins, (select count(*)::int from public.captains where active and auth_user_id is null) as unbound_active_captains`)).rows[0];
+  const accountReadiness=(await client.query(`select (select count(*)::int from public.admins where auth_user_id is null) as unbound_admins, (select count(*)::int from public.captains where active and auth_user_id is null) as unbound_active_captains, (select count(*)::int from public.subscription_owners where active) as active_owners`)).rows[0];
   const report={sourceCommit:process.env.GITHUB_SHA,verifiedMigrations,migrationStatementsMatch:true,resourceSnapshot,accountReadiness,ownerPrivateSchemaProtected:true,ownerResourceAndBackupRPCsVerified:resourceSnapshot!==null,functions:liveFunctions,missingRestrictivePolicies:missing,preRequestHookMatches:true,migrationJournal:journal};
   fs.mkdirSync('artifacts/verification',{recursive:true});fs.writeFileSync('artifacts/verification/subscription-production.json',JSON.stringify(report,null,2)+'\n');
   console.log('Verified production migration text, owner/expiry function bodies/security settings, restrictive policies and the API request hook. No production business data was changed.');
