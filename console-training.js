@@ -22,11 +22,11 @@ function verify(data){
 }
 const states={assigned:'مسند إلى الكابتن',in_delivery:'قيد التوصيل',delivered:'تم التسليم'};
 async function view(){
- const {user,members=[],orders=[]}=await practice({action:'view',session});
+ const {user,members=[],orders=[],teams=[]}=await practice({action:'view',session});
  clearInterval(timer);challenge='';
  let body='';
  if(user.role==='marketer')body=user.approved?'<form id="order"><label class="field">عدد قطع طلب التدريب<input name="quantity" type="number" value="1" min="1" max="20" required></label><button class="button primary">إرسال للكابتن</button></form>':'<p>بانتظار موافقة مشرفة الفريق. افتحي حساب المشرفة للموافقة ثم حدّثي الحالة.</p>';
- if(user.role==='supervisor')body='<h2>مسوّقات فريقي</h2>'+ (members.map(m=>'<article class="list-row"><b class="grow">'+E(m.name)+'</b>'+(m.approved?'معتمدة':action('approve:'+m.id,'موافقة'))+'</article>').join('')||'<p>ما في طلبات انضمام حالياً.</p>');
+ if(user.role==='supervisor')body=teams.map(t=>'<p>'+E(t.name)+(t.default_margin==null?'':' · نسبة الربح '+E(t.default_margin)+'%')+'</p>').join('')+'<h2>مسوّقات فريقي</h2>'+ (members.map(m=>'<article class="list-row"><b class="grow">'+E(m.name)+'</b>'+(m.approved?'معتمدة':action('approve:'+m.id,'موافقة'))+'</article>').join('')||'<p>ما في طلبات انضمام حالياً.</p>');
  if(['marketer','captain'].includes(user.role))body+='<h2>طلبات التجربة</h2>'+(orders.map(o=>'<article class="list-row"><div class="grow"><b>'+o.quantity+' قطعة</b><small> · '+states[o.status]+'</small></div>'+(user.role==='captain'&&o.status!=='delivered'?action('advance:'+o.id+':'+(o.status==='assigned'?'in_delivery':'delivered'),o.status==='assigned'?'بدء التوصيل':'تأكيد التسليم'):'')+'</article>').join('')||'<p>لا توجد طلبات تدريب بعد.</p>');
  if(user.role==='marketer'&&!user.team_id)body+='<form id="join-team"><label class="field">كود انضمام الفريق<input name="join_code" required pattern="[A-Za-z0-9]{6,24}" dir="ltr"></label><small>بعد الانضمام، تراجع مشرفة الفريق عضويتك.</small><button class="button secondary">طلب الانضمام</button></form>';
  if(['manager','deputy','admin'].includes(user.role))body='<p>نجح التحقق من هوية الحساب ودوره في بيئة التدريب.</p>';

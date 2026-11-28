@@ -4,7 +4,7 @@ import {ConsoleBackend} from './console-data.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet} from './console-forms.js';
 
-import {localPhone,staffRoleFields,areaFields,supervisorTeamFields} from './staff-fields.js';
+import {localPhone,staffRoleFields,areaFields,syncStaffTeam} from './staff-fields.js';
 const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), command=$('command');
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-console-auth'}});
 const authGate=new DeliverySession('naturecare-console-auth');
@@ -100,12 +100,12 @@ async function edit(value){
  if(!state.user||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');
  const [kind,id]=value.split(':');dirty=false;
  if(kind==='payment'&&(state.loading||!state.data.balances.some(b=>b.captain_id===id&&Number(b.balance)>0)))return notify('حدّث كشف أرصدة الكباتن.');
- if(kind==='team'){
+ if(kind==='team'||kind==='staff'){
   editor=null;openSheet(sheetHead('حسابات الفريق')+'<p class="padded">جارٍ تحميل الحسابات…</p>');
   const modal=modalGeneration,data=state.data;
   await loadTeamDirectories(data);
   if(!sheet.open||modal!==modalGeneration||data!==state.data)return;
-  if(id&&!Object.values(data.teamDirectories).some(dir=>dir.teams.some(t=>t.id===id))){
+  if(kind==='team'&&id&&!Object.values(data.teamDirectories).some(dir=>dir.teams.some(t=>t.id===id))){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
   }
  }
@@ -118,6 +118,10 @@ async function edit(value){
   if(!id){form.elements.manager_id.disabled=true;form.elements.deputy_id.disabled=true;}
   form.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
   form.elements.name.focus();
+ }else if(kind==='staff'){
+  sheet.innerHTML=html;
+  sheet.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
+  sheet.querySelector('[name=role]').focus();
  }else openSheet(html);
 }
 async function showOrder(id){const o=state.data.orders.find(o=>o.id===id);if(!o)return;const snapshot=generation;editor=null;dirty=false;openSheet(orderSheet(o,state.data));const modalSnapshot=modalGeneration;try{const detail=await backend.orderDetails(id);if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail);}catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(e.message)}</div>`);}}}
@@ -125,11 +129,13 @@ async function saveEditor(form){
  if(busy||!editor||!form.reportValidity()||!state.user)return;
  if(state.error)return notify('تعذر تحديث البيانات. أعد التحديث قبل الحفظ.');
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
+ const trainingTeam=editor.kind==='staff'&&data.team_id?.startsWith('practice:');
  if(editor.kind==='staff'){
    data.phone=localPhone(data.phone);
    data.areas=new FormData(form).getAll('areas');
    data.previous_areas=Object.fromEntries([...form.querySelectorAll('[name=areas]:checked')].filter(el=>el.dataset.previous).map(el=>[el.value,el.dataset.previous]));
-   if(!/^09[0-9]{8}$/.test(data.phone)){$('form-error').textContent='أدخل رقم موبايل سوري من 10 أرقام يبدأ بـ09 أو ما يعادله بالصيغة الدولية.';return;}
+   if(trainingTeam&&!/^000[0-9]{7}$/.test(data.phone)){$('form-error').textContent='أدخل رقم تدريب من عشر خانات يبدأ بـ000.';return;}
+   if(!trainingTeam&&!/^09[0-9]{8}$/.test(data.phone)){$('form-error').textContent='أدخل رقم موبايل سوري من 10 أرقام يبدأ بـ09 أو ما يعادله بالصيغة الدولية.';return;}
    if(data.role==='captain'&&!data.areas.length){$('form-error').textContent='اختر منطقة توصيل واحدة على الأقل.';return;}
  }
  if(editor.kind==='limits'&&Number(data.min)>Number(data.max)){$('form-error').textContent='الحد الأدنى يجب ألا يتجاوز الحد الأعلى.';return;}
@@ -177,7 +183,9 @@ async function saveEditor(form){
        data.media.push(kind==='spin360'?{kind,frames:url.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt}:{kind,url,alt});
      }
      await backend.saveProduct(activeEditor.id||activeEditor.createId,activeEditor.kind==='new-product',data);
-   }else if(activeEditor.kind==='staff')await backend.createStaff(activeEditor.createId,data);
+   }else if(trainingTeam)await practiceAdmin({action:'create',role:data.role,team_id:data.team_id.slice(9),name:data.name,phone:data.phone,password:data.password,
+     province_name:form.elements.province_id.selectedOptions[0].textContent,captain:data.captain,margin:data.margin,previous_supervisor:data.previous_supervisor,request_id:activeEditor.createId});
+   else if(activeEditor.kind==='staff')await backend.createStaff(activeEditor.createId,data);
    else if(activeEditor.kind==='staff-team')await backend.rpc('staff_assign_marketer',{p_user:activeEditor.id,p_team:data.team_id});
    else if(activeEditor.kind==='team'){
     const [source,supervisor]=data.supervisor_id.split(':');
@@ -193,7 +201,7 @@ async function saveEditor(form){
    });
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
-   saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':'حُفظت التغييرات على الخادم.');await refresh();
+   saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':trainingTeam?'حُفظ الحساب وربطه بفريق التدريب. يمكنك الدخول من صفحة التدريب.':'حُفظت التغييرات على الخادم.');await refresh();
  }catch(e){if(snapshot===generation&&form.isConnected)$('form-error').textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
@@ -261,9 +269,9 @@ document.addEventListener('change',e=>{
 document.addEventListener('change',e=>{
  const f=e.target.closest('#editor[data-kind="staff"]');
  if(f){
-   if(e.target.name==='role')$('staff-role-fields').innerHTML=staffRoleFields(e.target.value,state.data);
+   if(e.target.name==='role'){$('staff-role-fields').innerHTML=staffRoleFields(e.target.value,state.data);syncStaffTeam(f,state.data);}
    if(e.target.name==='province_id'&&$('staff-areas'))$('staff-areas').innerHTML=areaFields(e.target.value,state.data);
-   if(e.target.name==='team_id'&&$('staff-team'))$('staff-team').innerHTML=supervisorTeamFields(state.data.teams.find(t=>t.id===e.target.value),state.data);
+   if(e.target.name==='team_id')syncStaffTeam(f,state.data);
    const all=f.querySelector('[data-select-areas]'),areas=[...f.querySelectorAll('[name=areas]:enabled')];
    if(all&&e.target===all)areas.forEach(a=>a.checked=all.checked);
    if(all&&(e.target===all||e.target.name==='areas')){

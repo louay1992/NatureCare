@@ -14,6 +14,7 @@ test('training identities, one-time challenges and cross-account practice delive
  try{
   await db.exec(fs.readFileSync('netlify/database/migrations/20261128190500_training_accounts.sql','utf8'));
   await db.exec(fs.readFileSync('netlify/database/migrations/20261128195900_practice_teams.sql','utf8'));
+  await db.exec(fs.readFileSync('netlify/database/migrations/20261128223500_practice_team_profile.sql','utf8'));
   await assert.rejects(call('users'),/الإدارة/);
   for(const role of ['manager','deputy','captain','supervisor','admin'])await create(role);
   const marketer=await create('marketer',{supervisor:people.supervisor.id,captain:people.captain.id});
@@ -50,6 +51,19 @@ test('training identities, one-time challenges and cross-account practice delive
   for(const to of ['in_delivery','delivered'])await call('advance',{session:sessions.captain,id:orders[0].id,to});
   assert.equal((await call('view',{session:sessions.marketer})).orders[0].status,'delivered');
   await call('toggle',{id:marketer.id,active:false},true);await assert.rejects(call('view',{session:sessions.marketer}),/انتهت/);
+  const params={team_id:firstTeam.id,request_id:crypto.randomUUID(),captain:people.captain.id,province_name:'دمشق'};
+  const added=await create('marketer',params);
+  assert.equal((await call('view',{session:await enter(added)})).user.team_id,firstTeam.id);
+  assert.equal(added.supervisor,firstTeam.supervisor_id);
+  const takeover={team_id:firstTeam.id,request_id:crypto.randomUUID(),province_name:'دمشق',margin:4.5};
+  await assert.rejects(create('supervisor',{...takeover,previous_supervisor:crypto.randomUUID()}),/تغيرت/);
+  const next=await create('supervisor',{...takeover,previous_supervisor:firstTeam.supervisor_id});
+  const view=await call('view',{session:await enter(next)});
+  assert.equal(view.teams[0].id,firstTeam.id);assert.equal(Number(view.teams[0].default_margin),4.5);
+  assert.ok(view.members.some(m=>m.id===added.id));
+  assert.equal((await call('create',{...takeover,name:next.name,role:'supervisor',phone:next.phone,password:'Training-Only',previous_supervisor:firstTeam.supervisor_id},true)).account.id,next.id);
+  await db.query('update practice_teams set active=false where id=$1',[firstTeam.id]);
+  await assert.rejects(create('marketer',{...params,request_id:crypto.randomUUID()}),/غير متاح/);
   await assert.rejects(call('users',{session:sessions.admin}),/الإدارة/);
  }finally{await db.close();}
 });
