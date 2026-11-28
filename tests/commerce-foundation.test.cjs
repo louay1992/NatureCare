@@ -31,8 +31,9 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await save('product',id(1),{category_id:category,profit_cap:20,published:true,description:'Test description',media});
    await assert.rejects(save('product',id(1),{category_id:category,profit_cap:25,published:true,media:[{kind:'image',url:'javascript:alert(1)'}]}));
    assert.equal(Number((await db.query('select * from admin_products()')).rows.find(p=>p.id===id(1)).marketer_profit_cap),20,'invalid media must roll back all product changes');
-   assert.equal((await one('select commerce_admin_data()')).media.length,3);
+   const saved=await one('select commerce_admin_data()');assert.equal(saved.media.length,3);assert.ok(saved.audit.some(a=>a.entity_kind==='products'&&a.actor_name===emails.admin),'configuration writes must have an actor and an audit entry');
    await as('captain');await assert.rejects(save('province',null,{name:'Forbidden'}),/غير مسموح/);
+   assert.equal(Number(await one('select count(*) from commerce_audit_log')),0,'captain cannot read configuration audit');
    assert.equal(Number(await one('select count(*) from sales_teams')),0,'captain cannot enumerate codes or supervisors');
   });
   await t.test('code alone never activates a marketer; only her supervisor can approve once',async()=>{

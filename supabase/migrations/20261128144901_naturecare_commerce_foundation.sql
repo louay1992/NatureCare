@@ -62,6 +62,29 @@ create index marketer_memberships_team on public.marketer_memberships(team_id,st
 create index marketer_memberships_province on public.marketer_memberships(province_id);
 create index marketer_memberships_decider on public.marketer_memberships(decided_by);
 
+create table public.commerce_audit_log (
+ id bigint generated always as identity primary key, actor_id uuid, entity_kind text not null, entity_id text,
+ action text not null check(action in ('INSERT','UPDATE','DELETE')), before_data jsonb, after_data jsonb,
+ created_at timestamptz not null default now()
+);
+create index commerce_audit_recent on public.commerce_audit_log(created_at desc,id desc);
+revoke all on sequence public.commerce_audit_log_id_seq from public,anon,authenticated;
+create function naturecare_private.audit_commerce_change() returns trigger language plpgsql security definer set search_path='' as $$
+declare before_row jsonb; after_row jsonb; row_data jsonb; begin
+ before_row:=case when tg_op='INSERT' then null else to_jsonb(old) end;
+ after_row:=case when tg_op='DELETE' then null else to_jsonb(new) end;
+ if before_row is not distinct from after_row then return new; end if;
+ row_data:=coalesce(after_row,before_row);
+ insert into public.commerce_audit_log(actor_id,entity_kind,entity_id,action,before_data,after_data)
+ values(public.current_business_auth_id(),tg_table_name,coalesce(row_data->>'id',(row_data->>'team_id')||':'||(row_data->>'product_id')),tg_op,before_row,after_row);
+ if tg_op='DELETE' then return old; end if; return new;
+end $$;
+do $$declare t text; begin
+ foreach t in array array['delivery_provinces','delivery_areas','product_categories','product_media','products','commerce_settings','sales_teams','team_product_margins','marketer_memberships'] loop
+  execute format('create trigger commerce_audit after insert or update or delete on public.%I for each row execute function naturecare_private.audit_commerce_change()',t);
+ end loop;
+end $$;
+
 -- Server session identity and subscription checks are shared with the operational apps.
 create function naturecare_private.sales_actor() returns uuid language sql stable security definer set search_path='' as $$
  select actor from (select public.current_business_auth_id() actor) s where actor is not null
@@ -82,7 +105,7 @@ $$;
 
 -- Only explicit projections are public. No direct grants on team/member pricing or write tables.
 do $$declare t text; begin
- foreach t in array array['delivery_provinces','delivery_areas','product_categories','product_media','commerce_settings','sales_teams','team_product_margins','marketer_memberships'] loop
+ foreach t in array array['delivery_provinces','delivery_areas','product_categories','product_media','commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('revoke all on public.%I from public,anon,authenticated',t);
   execute format('grant select on public.%I to authenticated',t);
@@ -101,6 +124,12 @@ begin
   'categories',coalesce((select jsonb_agg(c order by c.position,c.name) from public.product_categories c),'[]'::jsonb),
   'media',coalesce((select jsonb_agg(m order by m.position,m.id) from public.product_media m),'[]'::jsonb),
   'settings',(select to_jsonb(s) from public.commerce_settings s where id),
+  'audit',coalesce((select jsonb_agg(v order by v.id desc) from (select a.id,a.entity_kind,a.action,a.created_at,
+    coalesce(a.after_data->>'name',a.before_data->>'name','') entity_name,
+    coalesce((select coalesce(nullif(ad.name,''),ad.email) from public.admins ad where ad.auth_user_id=a.actor_id),
+      (select mm.name from public.marketer_memberships mm where mm.auth_user_id=a.actor_id),
+      (select 'مشرفة '||t.name from public.sales_teams t where t.supervisor_auth_id=a.actor_id limit 1),'النظام') actor_name
+    from public.commerce_audit_log a order by a.id desc limit 100) v),'[]'::jsonb),
   'teams',coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,'join_code',t.join_code,
    'supervisor_email',u.email,'default_margin',t.default_margin,'active',t.active) order by t.name)
    from public.sales_teams t join auth.users u on u.id=t.supervisor_auth_id),'[]'::jsonb),
