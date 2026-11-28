@@ -17,12 +17,6 @@ android {
   testOptions { unitTests.includeAndroidResources = true }
 }
 dependencies {
-  if (project.findProject(':expo-notifications')) {
-    implementation project(':expo-notifications')
-  } else {
-    // SDK 58 autolinks Expo's precompiled Android modules from local Maven.
-    implementation 'host.exp.exponent:expo.modules.notifications:58.1.10'
-  }
   implementation 'com.google.firebase:firebase-messaging:25.0.1'
   implementation 'androidx.core:core:1.17.0'
   implementation 'androidx.work:work-runtime:2.10.5'

@@ -9,10 +9,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.RemoteMessage
-import expo.modules.notifications.service.ExpoFirebaseMessagingService
+import com.google.firebase.messaging.FirebaseMessagingService
 
 /** Displays authenticated data-only FCM messages without starting JS or refreshing an auth token. */
-class CaptainPushService : ExpoFirebaseMessagingService() {
+class CaptainPushService : FirebaseMessagingService() {
   override fun onNewToken(token: String) {
     super.onNewToken(token)
     CaptainPushStore(this).tokenChanged(token)

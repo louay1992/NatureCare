@@ -180,9 +180,8 @@ export const push = {
   },
   listen(onOrder: (id: string) => void, onRefresh: () => void) {
     if (Platform.OS === "web") return () => {};
-    const rotated = Notifications.addPushTokenListener(() => {
-      void push.enable(false).catch(() => {});
-    });
+    // The native Firebase service synchronizes rotated tokens through WorkManager,
+    // including while the JS runtime is stopped.
     const received = Notifications.addNotificationReceivedListener((n) => {
       void acceptedPush(n.request.content.data).then((p) => {
         if (p) onRefresh();
@@ -207,7 +206,6 @@ export const push = {
       if (r) void open(r.notification.request.content.data);
     });
     return () => {
-      rotated.remove();
       received.remove();
       tapped.remove();
     };
