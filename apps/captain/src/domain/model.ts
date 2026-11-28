@@ -38,6 +38,11 @@ export const statusActions: Status[] = [
   "other",
   "cancelled",
 ];
+export function orderActionAllowed(order: Order, target: Status) {
+  if (order.order_source !== "marketer_app") return true;
+  if (target === "assigned") return false;
+  return target !== "delivered" || Boolean(order.fulfillment_warehouse_id);
+}
 export function ascii(value: string) {
   return value
     .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)))

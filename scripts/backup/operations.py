@@ -28,7 +28,9 @@ KEY = re.compile(r"naturecare-production/(\d{4})/(\d{2})/(\d{2})/(\d{8}T\d{6}Z)-
 PRESERVE = {'admins', 'subscription_owners', 'project_subscription', 'subscription_changes', 'subscription_admin_invites', 'push_config', 'native_push_devices', 'native_push_preferences', 'push_subscriptions'}
 BUSINESS = {'captains','captain_payments','carriers','carrier_payments','customers','marketers','marketer_payments','notifications','orders','order_items','order_events','order_item_capital','price_requests','products','settings','shipment_events','stock','stock_invoices','stock_invoice_items','stock_movements','warehouses'}
 EPHEMERAL = {'op_guard'}
-OPTIONAL_RESTORE = {'order_submissions'}
+OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','product_categories','product_media',
+    'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
+    'order_price_snapshots','stock_reservations'}
 
 
 def connection():
@@ -249,6 +251,12 @@ def apply_data(production, stage, business, copies):
         cur.execute("set local session_replication_role='replica'")
         cur.execute('create temp table restore_warehouse_assignments on commit drop as select id,captain_id from public.warehouses')
         cur.execute('create temp table restore_captains (like public.captains) on commit drop')
+        if 'sales_teams' in business:
+            cur.execute('create temp table restore_sales_access on commit drop as select id,supervisor_auth_id,active from public.sales_teams')
+        if 'marketer_memberships' in business:
+            cur.execute('''create temp table restore_member_access on commit drop as
+                select m.id,m.auth_user_id,m.team_id,m.status,m.marketer_id,coalesce(k.active,false) as marketer_active
+                from public.marketer_memberships m left join public.marketers k on k.id=m.marketer_id''')
         if ('public','order_submissions') in copies:
             cur.execute('create temp table restore_order_submissions (like public.order_submissions) on commit drop')
         for table in business + sorted(EPHEMERAL):
@@ -282,6 +290,23 @@ def apply_data(production, stage, business, copies):
             cur.execute('''insert into public.order_submissions(actor_id,request_id,fingerprint,order_id,created_at)
                 select s.actor_id,s.request_id,s.fingerprint,o.id,s.created_at from restore_order_submissions s
                 left join public.orders o on o.id=s.order_id on conflict(actor_id,request_id) do nothing''')
+        # Restoring business data must never undo a role suspension or rebind an account.
+        # Archived identities remain unbound; Auth users/passwords/sessions are never imported.
+        if 'sales_teams' in business:
+            cur.execute('''update public.sales_teams t set supervisor_auth_id=a.supervisor_auth_id,active=a.active
+                from restore_sales_access a where a.id=t.id''')
+            cur.execute('''update public.sales_teams t set supervisor_auth_id=null,active=false
+                where not exists(select 1 from restore_sales_access a where a.id=t.id)''')
+        if 'marketer_memberships' in business:
+            cur.execute('''update public.marketer_memberships m set auth_user_id=a.auth_user_id,
+                status=case when a.team_id=m.team_id and a.marketer_id is not distinct from m.marketer_id then a.status else 'suspended' end
+                from restore_member_access a where a.id=m.id''')
+            cur.execute('''update public.marketer_memberships m set auth_user_id=null,status='suspended'
+                where not exists(select 1 from restore_member_access a where a.id=m.id)''')
+            cur.execute('''update public.marketer_memberships m set decided_by=null where decided_by is not null
+                and not exists(select 1 from auth.users u where u.id=m.decided_by)''')
+            cur.execute('''update public.marketers k set active=a.marketer_active from restore_member_access a
+                where k.id=a.marketer_id''')
         cur.execute("set local session_replication_role='origin'")
         # Validate foreign keys skipped during the bulk copy.
         cur.execute("""select ns.nspname,c.relname,rns.nspname,r.relname,k.conkey,k.confkey,c.oid,r.oid,k.conname

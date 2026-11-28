@@ -32,13 +32,18 @@ const http = require("node:http");
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = "http://127.0.0.1:" + server.address().port;
-  const browser = await chromium.launch({
-    headless: true,
-    args: JSON.parse(process.env.PLAYWRIGHT_CHROMIUM_ARGS_JSON || "[]"),
-    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
-      : {}),
-  });
+  const browser = await chromium
+    .launch({
+      headless: true,
+      args: JSON.parse(process.env.PLAYWRIGHT_CHROMIUM_ARGS_JSON || "[]"),
+      ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+        ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+        : {}),
+    })
+    .catch((error) => {
+      server.close();
+      throw error;
+    });
   const errors = [],
     calls = [];
   let owner = "u1",
@@ -246,11 +251,15 @@ const http = require("node:http");
       await page.setViewportSize({ width: 390, height });
       for (const field of ["login-phone", "login-password"]) {
         await page.getByTestId(field).focus();
-        await page.waitForFunction((id) => {
-          const input = document.querySelector('[data-testid="' + id + '"]');
-          const r = input?.getBoundingClientRect();
-          return r && r.top >= 0 && r.bottom <= innerHeight;
-        }, field, { timeout: 5000 });
+        await page.waitForFunction(
+          (id) => {
+            const input = document.querySelector('[data-testid="' + id + '"]');
+            const r = input?.getBoundingClientRect();
+            return r && r.top >= 0 && r.bottom <= innerHeight;
+          },
+          field,
+          { timeout: 5000 },
+        );
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
@@ -262,6 +271,241 @@ const http = require("node:http");
       calls.find((c) => c.path.endsWith("/token")).body.email,
       "0991234567@captain.local",
     );
+    const layout = async (label) => {
+      await page.waitForFunction(
+        () => document.documentElement.scrollWidth <= innerWidth,
+        {},
+        { timeout: 3000 },
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        label + ": page overflow",
+      );
+      for (const name of ["طلباتي", "حسابي", "المزيد"]) {
+        const r = await page
+          .getByRole("tab", { name, exact: true })
+          .boundingBox();
+        assert.ok(
+          r &&
+            r.x >= 0 &&
+            r.y >= 0 &&
+            r.x + r.width <= page.viewportSize().width + 1 &&
+            r.y + r.height <= page.viewportSize().height + 1,
+          label + ": navigation remains reachable",
+        );
+      }
+      const clipped = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll('[role="button"], [role="radio"]'),
+        ].flatMap((button) => {
+          const b = button.getBoundingClientRect();
+          if (
+            b.width < 1 ||
+            b.height < 1 ||
+            b.left < 0 ||
+            b.right > innerWidth ||
+            b.top < 0 ||
+            b.bottom > innerHeight
+          )
+            return [];
+          const walker = document.createTreeWalker(
+            button,
+            NodeFilter.SHOW_TEXT,
+          );
+          let n;
+          while ((n = walker.nextNode())) {
+            if (!n.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const t = range.getBoundingClientRect();
+            if (
+              t.width &&
+              (t.left < b.left - 2 ||
+                t.right > b.right + 2 ||
+                t.top < b.top - 2 ||
+                t.bottom > b.bottom + 2)
+            )
+              return [button.getAttribute("aria-label") || button.textContent];
+          }
+          return [];
+        }),
+      );
+      assert.deepEqual(
+        clipped,
+        [],
+        label + ": button labels stay inside their controls",
+      );
+    };
+    const originalOrders = orders,
+      originalBalance = { ...balance };
+    orders = orders.map((o) =>
+      o.id === id
+        ? { ...o, order_source: "marketer_app", fulfillment_warehouse_id: null }
+        : o,
+    );
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    const marketerCard = page.getByTestId("order-" + id);
+    await marketerCard
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .click();
+    await marketerCard
+      .getByRole("button", { name: "التفاصيل", exact: true })
+      .click();
+    await page
+      .getByText("أسعار طلب المسوّقة مثبتة. لتصحيحها تواصل مع الإدارة.", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "طلب تعديل الإجمالي", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
+        .count(),
+      0,
+    );
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    orders = orders.map((o) =>
+      o.id === id ? { ...o, status: "cancelled" } : o,
+    );
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByRole("button", { name: "حالة ملغية", exact: true }).click();
+    await marketerCard.waitFor();
+    assert.equal(
+      await marketerCard
+        .getByRole("button", { name: "استرجاع الطلب", exact: true })
+        .count(),
+      0,
+    );
+    orders = originalOrders;
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByRole("button", { name: "حالة جديدة", exact: true }).click();
+    const longName = "عبد الرحمن محمد أحمد الدرويش";
+    orders = orders.map((o) => ({
+      ...o,
+      customer_name: longName,
+      customer_address:
+        "دمشق، كفرسوسة، بناء الشركة مقابل المركز التجاري، الطابق الرابع، يرجى الاتصال قبل الوصول",
+      total: 9875321500,
+      order_items: o.order_items.map((i) => ({
+        ...i,
+        products: { name: "مجموعة العناية اليومية المتكاملة للبشرة والشعر" },
+      })),
+    }));
+    Object.assign(balance, {
+      balance: 9875321500,
+      delivered_total: 19750643000,
+      paid_total: 9875321500,
+    });
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText(longName, { exact: true }).first().waitFor();
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 360, height: 740 },
+      { width: 430, height: 932 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await layout("orders " + viewport.width);
+      await page.screenshot({
+        path: path.join(out, "audit-orders-" + viewport.width + ".png"),
+      });
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByTestId("tab-account").click();
+    await layout("account long amounts");
+    const amount = page.getByTestId("hero-value");
+    assert.ok(
+      await amount.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      "large balance fits without cutting digits",
+    );
+    await page.screenshot({ path: path.join(out, "audit-account.png") });
+    await page.getByTestId("tab-orders").click();
+    await page
+      .getByRole("button", { name: "تخصيص عرض الطلبات", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "رجوع إلى طلباتي", exact: true })
+      .click();
+    await page.getByText("طلبات التوصيل", { exact: true }).waitFor();
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "رجوع إلى المزيد", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByRole("radio", { name: "كبير", exact: true }).click();
+    await page.getByRole("radio", { name: "مفصلة", exact: true }).click();
+    await page.getByTestId("tab-orders").click();
+    await layout("large text detailed cards");
+    const auditedCard = page.getByTestId("order-" + id);
+    await auditedCard
+      .getByRole("button", { name: "طي الطلب", exact: true })
+      .click();
+    await auditedCard
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .waitFor();
+    await layout("detailed default can still be collapsed");
+    await auditedCard
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .click();
+    await auditedCard
+      .getByRole("button", { name: "التفاصيل", exact: true })
+      .click();
+    for (const height of [360, 480, 640]) {
+      await page.setViewportSize({ width: 320, height });
+      const r = await page.getByTestId("sheet-panel").boundingBox();
+      assert.ok(
+        r &&
+          r.x >= 0 &&
+          r.y >= 0 &&
+          r.x + r.width <= 321 &&
+          r.y + r.height <= height + 1,
+        "sheet fits " + height,
+      );
+      assert.ok(
+        await page
+          .getByRole("button", { name: "إغلاق", exact: true })
+          .isVisible(),
+      );
+    }
+    await page.screenshot({
+      path: path.join(out, "audit-details-large-text.png"),
+    });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByRole("radio", { name: "عادي", exact: true }).click();
+    await page
+      .getByRole("radio", { name: "مختصرة وواضحة", exact: true })
+      .click();
+    await page.getByTestId("tab-orders").click();
+    orders = originalOrders;
+    Object.assign(balance, originalBalance);
+    await page
+      .getByRole("button", { name: "تحديث البيانات", exact: true })
+      .click();
+    await page.getByText("أحمد محمد", { exact: true }).waitFor();
     for (const width of [360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(

@@ -25,16 +25,19 @@ import {
 import { SvgXml } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Preferences } from "../domain/preferences";
 import paths from "./icon-paths.json";
 export const colors = {
-  primary: "#2563eb",
-  navy: "#1e3a8a",
-  bg: "#eef2f9",
+  primary: "#176b52",
+  navy: "#143e34",
+  bg: "#f3f5f1",
   card: "#ffffff",
-  border: "#e3e9f3",
-  text: "#0f172a",
-  muted: "#64748b",
+  border: "#dfe7df",
+  text: "#182d27",
+  muted: "#5d7068",
+  soft: "#eaf3ed",
+  accent: "#b48836",
   green: "#16a34a",
   red: "#ef4444",
 };
@@ -156,12 +159,15 @@ export function Button({
   const v = useAnimatedValue(1);
   const motion = useMotion();
   return (
-    <Animated.View style={[{ transform: [{ scale: v }] }, style]}>
+    <Animated.View
+      style={[{ minWidth: 0, flexShrink: 1, transform: [{ scale: v }] }, style]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         testID={testID}
         disabled={disabled}
+        accessibilityState={{ disabled }}
         onPress={onPress}
         onPressIn={() => {
           if (motion)
@@ -179,21 +185,61 @@ export function Button({
         style={[
           s.button,
           {
-            backgroundColor: outline ? "#eef3ff" : color,
-            borderColor: outline ? "#c7d7fb" : color,
+            backgroundColor: outline ? colors.soft : color,
+            borderColor: outline ? colors.border : color,
             borderWidth: outline ? 1 : 0,
           },
           disabled && { opacity: 0.45 },
         ]}
       >
         {icon && (
-          <Icon name={icon} color={outline ? color : "#fff"} size={20} />
+          <View style={{ flexShrink: 0 }}>
+            <Icon name={icon} color={outline ? color : "#fff"} size={20} />
+          </View>
         )}
         <Text style={[s.buttonText, { color: outline ? color : "#fff" }]}>
           {label}
         </Text>
       </Pressable>
     </Animated.View>
+  );
+}
+export function StatusBadge({
+  label,
+  color,
+  icon,
+}: {
+  label: string;
+  color: string;
+  icon?: string;
+}) {
+  return (
+    <View
+      style={[
+        s.row,
+        {
+          alignSelf: "flex-end",
+          flexShrink: 1,
+          backgroundColor: color + "14",
+          borderRadius: 8,
+          paddingHorizontal: 8,
+          paddingVertical: 4,
+          gap: 4,
+        },
+      ]}
+    >
+      {icon && <Icon name={icon} size={14} color={color} />}
+      <Text
+        style={{
+          fontSize: 12,
+          lineHeight: 18,
+          fontWeight: "700",
+          color: colors.text,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
   );
 }
 export function Card({
@@ -216,25 +262,32 @@ export function Hero({
 }) {
   return (
     <LinearGradient
-      colors={[colors.navy, colors.primary, "#3b82f6"]}
+      colors={[colors.navy, colors.navy]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={s.hero}
     >
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: "#dbeafe", fontSize: 14 }}>{label}</Text>
+      <View style={{ flex: 1, minWidth: 0, gap: 12 }}>
+        <View style={s.row}>
+          <Text style={{ color: "#dbeadf", fontSize: 14, flex: 1 }}>
+            {label}
+          </Text>
+          <Icon name={icon} color="#cedfd4" size={28} />
+        </View>
         <Text
+          testID="hero-value"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
           style={{
-            fontSize: 31,
-            fontWeight: "800",
+            fontSize: value.length > 16 ? 22 : 30,
+            fontWeight: "700",
             color: "#fff",
-            marginTop: 8,
           }}
         >
           {value}
         </Text>
       </View>
-      <Icon name={icon} color="#bfdbfe" size={42} />
     </LinearGradient>
   );
 }
@@ -246,13 +299,13 @@ export function Empty({
   detail?: string;
 }) {
   return (
-    <Card style={{ alignItems: "center", paddingVertical: 28, gap: 10 }}>
+    <Card style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
       <View
-        style={{ backgroundColor: "#eef3ff", padding: 20, borderRadius: 48 }}
+        style={{ backgroundColor: colors.soft, padding: 20, borderRadius: 48 }}
       >
-        <Icon name="box" size={40} color="#93b4f8" />
+        <Icon name="box" size={40} color="#91b4a4" />
       </View>
-      <Text style={{ fontWeight: "800" }}>{title}</Text>
+      <Text style={{ fontWeight: "700" }}>{title}</Text>
       {detail && (
         <Text style={{ color: colors.muted, textAlign: "center" }}>
           {detail}
@@ -317,15 +370,28 @@ export function Sheet({
   anchor?: Anchor;
 }) {
   const { height, width } = useWindowDimensions(),
+    insets = useSafeAreaInsets(),
     { blurTarget } = useContext(UiContext),
     a = useAnimatedValue(0);
+  const [availableHeight, setAvailableHeight] = useState(height);
   const motion = useMotion();
-  const panelWidth = Math.min(width - 24, anchor ? 480 : 760),
-    panelHeight = Math.min(
-      anchor ? 690 : height * 0.87,
-      height - (anchor ? anchor.y + anchor.height + 28 : 24),
-    );
-  const top = anchor ? Math.max(12, anchor.y + anchor.height + 8) : undefined;
+  const panelWidth = Math.min(
+    width - insets.left - insets.right - 24,
+    anchor ? 480 : 760,
+  );
+  const top = anchor
+    ? Math.min(
+        Math.max(insets.top + 12, anchor.y + anchor.height + 8),
+        Math.max(insets.top + 12, availableHeight - 240 - insets.bottom - 12),
+      )
+    : insets.top + 12;
+  const panelHeight = Math.max(
+    120,
+    Math.min(
+      anchor ? 640 : height * 0.88,
+      availableHeight - top - insets.bottom - 12,
+    ),
+  );
   useEffect(() => {
     Animated.spring(a, {
       toValue: 1,
@@ -351,6 +417,7 @@ export function Sheet({
       style={StyleSheet.absoluteFill}
       pointerEvents="box-none"
       accessibilityViewIsModal
+      onAccessibilityEscape={close}
     >
       <Animated.View
         style={[StyleSheet.absoluteFill, { opacity: motion ? a : 1 }]}
@@ -373,6 +440,9 @@ export function Sheet({
       </Animated.View>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
+        onLayout={(event) =>
+          setAvailableHeight(event.nativeEvent.layout.height)
+        }
         style={[
           StyleSheet.absoluteFill,
           {
@@ -380,14 +450,17 @@ export function Sheet({
             alignItems: "center",
             paddingTop: top,
             paddingHorizontal: 12,
+            paddingBottom: insets.bottom + 12,
           },
         ]}
         pointerEvents="box-none"
       >
         <Animated.View
+          testID="sheet-panel"
           style={[
             s.sheet,
             {
+              flexShrink: 1,
               width: panelWidth,
               maxHeight: panelHeight,
               ...(anchor ? { height: panelHeight } : {}),
@@ -422,7 +495,7 @@ export function Sheet({
           ]}
         >
           <View style={s.sheetHeading}>
-            <Text style={{ fontWeight: "800", fontSize: 18, flex: 1 }}>
+            <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
               {title}
             </Text>
             <Pressable
@@ -435,7 +508,9 @@ export function Sheet({
             </Pressable>
           </View>
           <ScrollView
+            style={{ flexGrow: 0, flexShrink: 1 }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={{ padding: 16, paddingBottom: 30, gap: 12 }}
           >
             {children}
@@ -452,15 +527,17 @@ export const s = StyleSheet.create({
     color: colors.text,
     textAlign: "right",
     writingDirection: "rtl",
+    flexShrink: 1,
+    minWidth: 0,
   },
   row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 18,
-    padding: 15,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: "#1e3a8a",
+    shadowColor: "#143e34",
     shadowOpacity: 0.06,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 12,
@@ -468,24 +545,30 @@ export const s = StyleSheet.create({
   },
   button: {
     minHeight: 48,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
   },
-  buttonText: { fontSize: 15, fontWeight: "800", textAlign: "center" },
+  buttonText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    textAlign: "center",
+    flexShrink: 1,
+  },
   hero: {
-    padding: 22,
-    borderRadius: 22,
+    padding: 24,
+    borderRadius: 24,
     flexDirection: "row-reverse",
     alignItems: "center",
     gap: 12,
   },
   input: {
-    backgroundColor: "#f8fafd",
+    backgroundColor: "#f8faf7",
     borderColor: colors.border,
     borderWidth: 1.5,
     borderRadius: 14,
@@ -496,8 +579,8 @@ export const s = StyleSheet.create({
     textAlign: "right",
     color: colors.text,
   },
-  muted: { color: colors.muted, fontSize: 13 },
-  heading: { fontSize: 20, fontWeight: "800" },
+  muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  heading: { fontSize: 20, lineHeight: 28, fontWeight: "700" },
   sheet: {
     backgroundColor: "#fff",
     borderRadius: 24,
@@ -521,18 +604,19 @@ export const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 13,
-    backgroundColor: "#eef3ff",
+    backgroundColor: colors.soft,
   },
   chip: {
+    minHeight: 44,
     paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 24,
+    paddingHorizontal: 12,
+    borderRadius: 12,
     backgroundColor: "#fff",
     flexDirection: "row-reverse",
     alignItems: "center",
     gap: 8,
   },
-  content: { padding: 14, gap: 14, paddingBottom: 28 },
+  content: { padding: 16, gap: 16, paddingBottom: 32 },
   notice: {
     borderRadius: 13,
     padding: 12,

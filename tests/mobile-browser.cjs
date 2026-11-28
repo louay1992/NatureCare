@@ -127,16 +127,20 @@ if(typeof TABS!=='undefined'&&!TABS.some(t=>t[0]==='subscription'))TABS.splice(T
         const a = await before.screenshot({ path: `test-results/${role}-desktop-${screen}-before.png`, fullPage: true });
         const b = await after.screenshot({ path: `test-results/${role}-desktop-${screen}-after.png`, fullPage: true });
         if(Buffer.compare(a,b)!==0){
-          const diff=await after.evaluate(async ({a,b})=>{
+          const allowedRegions=role==='admin'?await after.locator('#app > header,#side').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};})):[];
+          const diff=await after.evaluate(async ({a,b,allowedRegions})=>{
             const load=async raw=>{const image=new Image(); image.src='data:image/png;base64,'+raw; await image.decode(); const canvas=document.createElement('canvas'); canvas.width=image.width; canvas.height=image.height; const c=canvas.getContext('2d');c.drawImage(image,0,0);return {w:image.width,h:image.height,p:c.getImageData(0,0,image.width,image.height).data} };
-            const x=await load(a),y=await load(b);let count=0,maxDelta=0,left=x.w,top=x.h,right=0,bottom=0;
+            const x=await load(a),y=await load(b);let outsideAllowed=0,count=0,maxDelta=0,left=x.w,top=x.h,right=0,bottom=0;
             if(x.w!==y.w||x.h!==y.h)return {size:[x.w,x.h,y.w,y.h]};
-            for(let i=0;i<x.p.length;i+=4)if(x.p[i]!==y.p[i]||x.p[i+1]!==y.p[i+1]||x.p[i+2]!==y.p[i+2]){count++;maxDelta=Math.max(maxDelta,Math.abs(x.p[i]-y.p[i]),Math.abs(x.p[i+1]-y.p[i+1]),Math.abs(x.p[i+2]-y.p[i+2]));const px=(i/4)%x.w,py=Math.floor(i/4/x.w);left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py)}
-            return {count,maxDelta,left,top,right,bottom};
-          },{a:a.toString('base64'),b:b.toString('base64')});
+            for(let i=0;i<x.p.length;i+=4)if(x.p[i]!==y.p[i]||x.p[i+1]!==y.p[i+1]||x.p[i+2]!==y.p[i+2]){count++;maxDelta=Math.max(maxDelta,Math.abs(x.p[i]-y.p[i]),Math.abs(x.p[i+1]-y.p[i+1]),Math.abs(x.p[i+2]-y.p[i+2]));const px=(i/4)%x.w,py=Math.floor(i/4/x.w);left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py);if(!allowedRegions.some(r=>px>=r.left&&px<r.right&&py>=r.top&&py<r.bottom))outsideAllowed++;}
+            return {count,maxDelta,left,top,right,bottom,outsideAllowed};
+          },{a:a.toString('base64'),b:b.toString('base64'),allowedRegions});
           if(role==='admin'&&diff.count){
-            const headerBottom=await after.locator('#app > header').evaluate(element=>element.getBoundingClientRect().bottom);
-            assert.ok(diff.bottom<headerBottom, 'only the admin header may change when its logout button moves');
+            assert.equal(diff.outsideAllowed,0,'existing desktop content outside the header and navigation must remain unchanged');
+            assert.equal(await after.locator('#side button').filter({hasText:'إدارة NatureCare'}).count(),1);
+            const beforeLabels=await before.locator('#side button').allTextContents();
+            const afterLabels=(await after.locator('#side button').allTextContents()).filter(label=>!label.includes('إدارة NatureCare'));
+            assert.deepEqual(afterLabels,beforeLabels,'all existing navigation destinations and their order must remain');
             assert.equal(await after.locator('#app > header #lo').count(),0);
           }else assert.equal(diff.count,0,role+'/'+screen+': desktop pixels changed '+JSON.stringify(diff));
         }

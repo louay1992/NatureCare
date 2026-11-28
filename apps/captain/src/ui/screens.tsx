@@ -72,12 +72,16 @@ export function AccountScreen({
             >
               <Icon name={r.icon} color="#fff" />
             </View>
-            <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
-              {r.label}
-            </Text>
-            <Text style={{ fontWeight: "800", fontSize: 15 }}>
-              {money(r.value, currency)}
-            </Text>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Text
+                style={{ fontSize: 14, lineHeight: 20, color: colors.muted }}
+              >
+                {r.label}
+              </Text>
+              <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 28 }}>
+                {money(r.value, currency)}
+              </Text>
+            </View>
             <Text style={{ color: "#94a3b8" }}>‹</Text>
           </Pressable>
         ))}
@@ -90,7 +94,7 @@ export function AccountScreen({
       >
         <Icon name="store" size={32} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: "800" }}>جرد المستودع</Text>
+          <Text style={{ fontWeight: "700" }}>جرد المستودع</Text>
           <Text style={s.muted}>
             {data.stock.length} صنف · {units} قطعة
           </Text>
@@ -98,7 +102,7 @@ export function AccountScreen({
         <Text>‹</Text>
       </Pressable>
       <Card>
-        <Text style={{ fontWeight: "800", marginBottom: 10 }}>
+        <Text style={{ fontWeight: "700", marginBottom: 10 }}>
           الدفعات المسددة
         </Text>
         {data.payments.length ? (
@@ -121,7 +125,7 @@ export function AccountScreen({
                 </Text>
                 {p.note && <Text style={s.muted}>{p.note}</Text>}
               </View>
-              <Text style={{ fontWeight: "800" }}>
+              <Text style={{ fontWeight: "700" }}>
                 {money(p.amount, currency)}
               </Text>
             </View>
@@ -221,16 +225,16 @@ export function StockScreen({
                   padding: 15,
                 }}
               >
-                <Text style={{ color: c, fontWeight: "800", fontSize: 22 }}>
+                <Text style={{ color: c, fontWeight: "700", fontSize: 22 }}>
                   {i.products.name.charAt(0)}
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: "800" }}>{i.products.name}</Text>
+                <Text style={{ fontWeight: "700" }}>{i.products.name}</Text>
                 <View
                   style={{
                     height: 5,
-                    backgroundColor: "#eef2f7",
+                    backgroundColor: "#eef2ed",
                     marginTop: 10,
                     borderRadius: 4,
                   }}
@@ -250,7 +254,7 @@ export function StockScreen({
                 </View>
               </View>
               <View>
-                <Text style={{ color: c, fontSize: 25, fontWeight: "800" }}>
+                <Text style={{ color: c, fontSize: 25, fontWeight: "700" }}>
                   {i.qty}
                 </Text>
                 <Text style={{ color: c, fontSize: 12 }}>
@@ -323,7 +327,11 @@ export function LedgerScreen({
   }, [data.owner, data.captain.id, section, readonly, retry]);
   const pay = section === "pay",
     fees = section === "fees",
-    title = pay ? "الدفعات المسددة" : fees ? "أجور التوصيل" : "الطلبات المسلّمة",
+    title = pay
+      ? "الدفعات المسددة"
+      : fees
+        ? "أجور التوصيل"
+        : "الطلبات المسلّمة",
     records: any[] = pay
       ? statement?.payments || data.payments
       : statement?.orders ||
@@ -424,7 +432,7 @@ export function LedgerScreen({
                     {r.note ? " · " + r.note : ""}
                   </Text>
                 </View>
-                <Text style={{ fontWeight: "800", fontSize: 14 }}>
+                <Text style={{ fontWeight: "700", fontSize: 14 }}>
                   {money(amount(r), currency)}
                 </Text>
               </Pressable>
@@ -448,11 +456,13 @@ export function PreferencesScreen({
   onChange,
   onBack,
   onReset,
+  backLabel = "رجوع إلى المزيد",
 }: {
   value: Preferences;
   onChange: (p: Preferences) => void;
   onBack: () => void;
   onReset: () => void;
+  backLabel?: string;
 }) {
   const choice = (
     key: keyof Preferences,
@@ -460,7 +470,7 @@ export function PreferencesScreen({
     options: [string, string][],
   ) => (
     <Card key={key}>
-      <Text style={{ fontWeight: "800", marginBottom: 10 }}>{title}</Text>
+      <Text style={{ fontWeight: "700", marginBottom: 10 }}>{title}</Text>
       <View style={[s.row, { flexWrap: "wrap" }]}>
         {options.map(([k, label]) => (
           <Pressable
@@ -473,7 +483,7 @@ export function PreferencesScreen({
               {
                 borderWidth: 1,
                 borderColor: value[key] === k ? colors.primary : colors.border,
-                backgroundColor: value[key] === k ? "#eef3ff" : "#fff",
+                backgroundColor: value[key] === k ? colors.soft : "#fff",
               },
             ]}
           >
@@ -486,7 +496,7 @@ export function PreferencesScreen({
   );
   return (
     <ScrollView contentContainerStyle={s.content}>
-      <Button outline label="رجوع إلى المزيد" onPress={onBack} />
+      <Button outline label={backLabel} onPress={onBack} />
       <Text style={s.heading}>تفضيلات الكابتن</Text>
       <Text style={s.muted}>اختياراتك محفوظة لهذا الحساب على هذا الجهاز.</Text>
       {choice("basketCount", "طريقة عرض عدّاد سلة المنتجات", [
@@ -494,7 +504,7 @@ export function PreferencesScreen({
         ["units", "إجمالي القطع المتبقية"],
       ])}
       {choice("cards", "عرض بطاقات الطلبات", [
-        ["compact", "مختصرة — الشكل السابق"],
+        ["compact", "مختصرة وواضحة"],
         ["detailed", "مفصلة"],
       ])}
       {choice("sort", "ترتيب الطلبات", [
@@ -527,7 +537,7 @@ export function PreferencesScreen({
               { justifyContent: "space-between", paddingVertical: 9 },
             ]}
           >
-            <Text>
+            <Text style={{ flex: 1 }}>
               {key === "haptics"
                 ? "الاهتزاز عند التفاعل"
                 : "إخفاء الرصيد على الشاشة"}
@@ -535,7 +545,7 @@ export function PreferencesScreen({
             <Switch
               value={value[key]}
               onValueChange={(v) => onChange({ ...value, [key]: v })}
-              trackColor={{ true: "#93b4f8", false: "#cbd5e1" }}
+              trackColor={{ true: "#91b4a4", false: "#cbd5e1" }}
               thumbColor={value[key] ? colors.primary : "#fff"}
             />
           </View>

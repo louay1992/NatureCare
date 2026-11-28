@@ -10,7 +10,9 @@ const {Client}=require('pg'),{bootstrap,id}=require('./database-fixture.cjs');
   insert into auth.users(id,email,email_confirmed_at,encrypted_password) values
    ('${id(901)}','owner@example.test',now(),'owner-current'),
    ('${id(902)}','company@example.test',now(),'old-password'),
-   ('${id(903)}','removed@example.test',now(),'removed-password');
+   ('${id(903)}','removed@example.test',now(),'removed-password'),
+   ('${id(904)}','supervisor@example.test',now(),'supervisor-password'),
+   ('${id(905)}','member@example.test',now(),'member-password');
   insert into subscription_owners(user_id)values('${id(901)}');
   insert into auth.identities values('${id(911)}','${id(901)}','email'),('${id(912)}','${id(902)}','email');
   insert into auth.sessions(id,user_id) values('${id(921)}','${id(901)}'),('${id(922)}','${id(902)}');
@@ -20,7 +22,17 @@ const {Client}=require('pg'),{bootstrap,id}=require('./database-fixture.cjs');
    ('${id(11)}','Archive captain','555111','archive@example.test',true),
    ('${id(12)}','Snapshot current captain','555222','old-captain@example.test',true);
   insert into orders(id,customer_name,customer_phone,captain_id) values('${id(21)}','Snapshot customer','555333','${id(11)}');
-  insert into captain_payments(id,captain_id,amount) values('${id(31)}','${id(11)}',10);`);
+  insert into captain_payments(id,captain_id,amount) values('${id(31)}','${id(11)}',10);
+  insert into delivery_provinces(id,name) values('${id(941)}','Snapshot province');
+  insert into delivery_areas(id,province_id,name,delivery_fee) values('${id(942)}','${id(941)}','Snapshot area',7);
+  insert into product_categories(id,name) values('${id(943)}','Snapshot skincare');
+  update products set category_id='${id(943)}',app_published=true,marketer_profit_cap=20 where id='${id(1)}';
+  insert into product_media(product_id,kind,url) values('${id(1)}','image','https://images.example/snapshot.png');
+  insert into commerce_settings(id,supervisor_min,supervisor_max) values(true,5,15);
+  insert into sales_teams(id,name,join_code,supervisor_auth_id,default_margin) values('${id(944)}','Snapshot team','TEAM123','${id(904)}',10);
+  insert into marketers(id,name,phone) values('${id(945)}','Snapshot member','0900000000');
+  insert into marketer_memberships(id,auth_user_id,team_id,name,phone,province_id,status,marketer_id)
+    values('${id(946)}','${id(905)}','${id(944)}','Snapshot member','0900000000','${id(941)}','approved','${id(945)}');`);
  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id(901),session_id:id(921),email:'owner@example.test',role:'authenticated',aal:'aal2'})]);
  await db.query("select save_subscription('2026-01-01','2027-12-31',1000,'USD',0)");
  if((await db.query("select to_regclass('public.order_submissions') as ledger")).rows[0].ledger) {

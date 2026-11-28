@@ -69,7 +69,7 @@
   }
   function badge(o,shipping){
     const key=shipping?shippingStatus(o):o.status;
-    const label=shipping?(shipStates.find(x=>x[0]===key)?.[1]||shl(o.ship_status)[1]):(ST[key]||key);
+    const label=shipping?(shipStates.find(x=>x[0]===key)?.[1]||shl(o.ship_status)[1]):(orderStatus(o));
     return `<span class="am-status" style="--status:${colors[key]||'#526274'}"><i></i>${esc(label)}</span>`;
   }
   function deliveryCard(o){

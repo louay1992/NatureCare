@@ -67,6 +67,7 @@ import {
   filterOrders,
   money,
   openStatuses,
+  orderActionAllowed,
   statusFilters,
   statuses,
   subscriptionTitle,
@@ -165,7 +166,10 @@ function AppContent() {
     ),
     remaining = pickingCount(rows, prefs.basketCount);
   const show = (text: string, error = false) => setToast({ text, error });
+  const [preferencesBack, setPreferencesBack] = useState<Screen>("more");
   const navigate = (to: Screen) => {
+    if (to === "preferences" && screen !== "preferences")
+      setPreferencesBack(screen);
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
   };
@@ -255,7 +259,11 @@ function AppContent() {
         setScreen("account");
         return true;
       }
-      if (["preferences", "diagnostics", "updates"].includes(screen)) {
+      if (screen === "preferences") {
+        setScreen(preferencesBack);
+        return true;
+      }
+      if (["diagnostics", "updates"].includes(screen)) {
         setScreen("settings");
         return true;
       }
@@ -270,7 +278,7 @@ function AppContent() {
       return false;
     });
     return () => sub.remove();
-  }, [screen, overlay, confirmation, setScreen]);
+  }, [screen, overlay, confirmation, setScreen, preferencesBack]);
   const openOrder = async (id: string) => {
     if (!data) return;
     try {
@@ -334,6 +342,15 @@ function AppContent() {
     }
   }
   function changeStatus(o: Order, status: Status, note = "") {
+    if (!orderActionAllowed(o, status)) {
+      show(
+        status === "assigned"
+          ? "إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."
+          : "ابدأ التوصيل أولًا لتحديد مصدر المنتجات.",
+        true,
+      );
+      return;
+    }
     const doIt = () =>
       run(
         () => api.status(o.id, status, note),
@@ -424,11 +441,11 @@ function AppContent() {
       style={[s.card, s.row, { minHeight: 80 }]}
     >
       <View
-        style={{ backgroundColor: "#eef3ff", padding: 13, borderRadius: 14 }}
+        style={{ backgroundColor: colors.soft, padding: 13, borderRadius: 14 }}
       >
         <Icon name={icon} size={26} />
       </View>
-      <Text style={{ fontWeight: "800", flex: 1 }}>{label}</Text>
+      <Text style={{ fontWeight: "700", flex: 1 }}>{label}</Text>
       <Text style={{ color: "#94a3b8" }}>‹</Text>
     </Pressable>
   );
@@ -443,13 +460,25 @@ function AppContent() {
           keyExtractor={(o) => o.id}
           extraData={prefs}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={[
             s.content,
-            { paddingBottom: filter === "in_delivery" ? 100 : 24 },
+            { paddingBottom: filter === "in_delivery" ? 112 : 32 },
           ]}
-          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <Text style={s.heading}>طلبات التوصيل</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="تخصيص عرض الطلبات"
+                  onPress={() => navigate("preferences")}
+                  style={s.iconButton}
+                >
+                  <Icon name="sparkle" size={20} />
+                </Pressable>
+              </View>
               <RtlStrip contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
                 {statusFilters
                   .filter(
@@ -463,6 +492,7 @@ function AppContent() {
                       key={k}
                       accessibilityRole="button"
                       accessibilityLabel={"حالة " + statuses[k].label}
+                      accessibilityState={{ selected: filter === k }}
                       onPress={() => {
                         setFilter(k);
                         setLimit(100);
@@ -474,14 +504,16 @@ function AppContent() {
                       style={[
                         s.chip,
                         {
-                          backgroundColor:
-                            filter === k ? statuses[k].color : "#fff",
+                          backgroundColor: filter === k ? colors.navy : "#fff",
+                          borderWidth: 1,
+                          borderColor:
+                            filter === k ? colors.navy : colors.border,
                         },
                       ]}
                     >
                       <Text
                         style={{
-                          fontWeight: "800",
+                          fontWeight: "700",
                           color: filter === k ? "#fff" : colors.text,
                           fontSize: 14,
                         }}
@@ -491,7 +523,7 @@ function AppContent() {
                       <Text
                         style={{
                           backgroundColor:
-                            filter === k ? "rgba(255,255,255,.25)" : "#eef2f7",
+                            filter === k ? "rgba(255,255,255,.25)" : "#eef2ed",
                           color: filter === k ? "#fff" : colors.text,
                           borderRadius: 10,
                           paddingHorizontal: 7,
@@ -503,7 +535,13 @@ function AppContent() {
                     </Pressable>
                   ))}
               </RtlStrip>
-              <View style={[s.row, s.input, { backgroundColor: "#fff" }]}>
+              <View
+                style={[
+                  s.row,
+                  s.input,
+                  { backgroundColor: "#fff", paddingVertical: 4 },
+                ]}
+              >
                 <Icon name="search" color={colors.muted} />
                 <TextInput
                   testID="orders-search"
@@ -517,19 +555,32 @@ function AppContent() {
                   style={{
                     flex: 1,
                     textAlign: "right",
+                    minWidth: 0,
                     fontSize: 15,
                     color: colors.text,
-                    minHeight: 24,
+                    minHeight: 44,
                   }}
                 />
                 {query && (
                   <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel="مسح البحث"
                     onPress={() => setQuery("")}
+                    style={s.iconButton}
                   >
                     <Icon name="x" size={18} />
                   </Pressable>
                 )}
+              </View>
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <Text style={s.muted}>
+                  {query.trim()
+                    ? "نتائج البحث في جميع الحالات"
+                    : statuses[filter].label}
+                </Text>
+                <Text style={[s.muted, { fontWeight: "700" }]}>
+                  {filtered.length} طلب
+                </Text>
               </View>
               {release && (
                 <Pressable onPress={() => navigate("updates")} style={s.notice}>
@@ -542,6 +593,7 @@ function AppContent() {
           }
           renderItem={({ item }) => (
             <OrderCard
+              key={item.id + prefs.cards}
               order={item}
               currency={currency}
               business={business}
@@ -554,7 +606,25 @@ function AppContent() {
               onError={(m) => show(m, true)}
             />
           )}
-          ListEmptyComponent={<Empty title="لا توجد طلبات" />}
+          ListEmptyComponent={
+            <View style={{ gap: 12 }}>
+              <Empty
+                title={query.trim() ? "لا نتائج مطابقة" : "لا توجد طلبات"}
+                detail={
+                  query.trim()
+                    ? "جرّب اسمًا آخر أو رقم الموبايل أو رقم الطلب."
+                    : "ستظهر طلبات هذه الحالة هنا عند توفرها."
+                }
+              />
+              {query.trim() && (
+                <Button
+                  label="مسح البحث"
+                  outline
+                  onPress={() => setQuery("")}
+                />
+              )}
+            </View>
+          }
           ListFooterComponent={
             filtered.length > limit ? (
               <Button
@@ -602,7 +672,14 @@ function AppContent() {
           onChange={(p) =>
             void model.savePreferences(p).catch((e) => show(e.message, true))
           }
-          onBack={() => navigate("settings")}
+          onBack={() => navigate(preferencesBack)}
+          backLabel={
+            preferencesBack === "orders"
+              ? "رجوع إلى طلباتي"
+              : preferencesBack === "settings"
+                ? "رجوع إلى الإعدادات"
+                : "رجوع إلى المزيد"
+          }
           onReset={() =>
             setConfirmation({
               title: "إعادة التفضيلات",
@@ -624,7 +701,7 @@ function AppContent() {
               style={{ width: 64, height: 64, borderRadius: 18 }}
             />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 20, fontWeight: "800" }}>
+              <Text style={{ fontSize: 20, fontWeight: "700" }}>
                 {data.captain.name}
               </Text>
               <Text style={s.muted}>{business}</Text>
@@ -638,7 +715,7 @@ function AppContent() {
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات", "lock", () => navigate("settings"))}
           <Text style={[s.muted, { textAlign: "center" }]}>
-            NatureCare · {Application.nativeApplicationVersion || "2.0.0"}
+            NatureCare · {Application.nativeApplicationVersion || "2.0.1"}
             {config.preview ? " · معاينة" : ""}
           </Text>
         </ScrollView>
@@ -734,7 +811,7 @@ function AppContent() {
           <Text style={s.heading}>تحديث التطبيق</Text>
           <Card style={{ gap: 12 }}>
             <Text>
-              الإصدار الحالي: {Application.nativeApplicationVersion || "2.0.0"}
+              الإصدار الحالي: {Application.nativeApplicationVersion || "2.0.1"}
             </Text>
             <Button
               label={checking ? "جارٍ البحث…" : "البحث عن تحديث"}
@@ -744,7 +821,7 @@ function AppContent() {
             />
             {release && (
               <>
-                <Text style={{ fontWeight: "800" }}>
+                <Text style={{ fontWeight: "700" }}>
                   الإصدار {release.versionName} ·{" "}
                   {(release.size / 1048576).toFixed(1)} MB
                 </Text>
@@ -776,7 +853,7 @@ function AppContent() {
           </Card>
           {Updates.isEnabled && (
             <Card style={{ gap: 12 }}>
-              <Text style={{ fontWeight: "800" }}>تحديث الواجهات</Text>
+              <Text style={{ fontWeight: "700" }}>تحديث الواجهات</Text>
               <Button
                 label="التحقق من تحديث الواجهات"
                 disabled={updateBusy || model.busy}
@@ -877,7 +954,7 @@ function AppContent() {
                     size={27}
                   />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: "800" }}>{row.name}</Text>
+                    <Text style={{ fontWeight: "700" }}>{row.name}</Text>
                     <Text style={s.muted}>
                       {row.remaining === 0
                         ? "تم التجهيز"
@@ -887,7 +964,7 @@ function AppContent() {
                   <Text
                     style={{
                       fontSize: 25,
-                      fontWeight: "800",
+                      fontWeight: "700",
                       color:
                         row.remaining === 0 ? colors.green : colors.primary,
                     }}
@@ -904,7 +981,7 @@ function AppContent() {
                 <Text
                   style={{
                     color: colors.green,
-                    fontWeight: "800",
+                    fontWeight: "700",
                     textAlign: "center",
                   }}
                 >
@@ -968,6 +1045,8 @@ function AppContent() {
           backgroundColor: colors.bg,
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         }}
       >
         <StatusBar style="light" />
@@ -985,7 +1064,7 @@ function AppContent() {
               source={require("../../assets/captain-512.png")}
               style={{ width: 110, height: 110, borderRadius: 28 }}
             />
-            <Text style={{ fontSize: 23, fontWeight: "800", color: "#fff" }}>
+            <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
               كابتن التوصيل
             </Text>
             <ActivityIndicator color="#fff" />
@@ -1024,7 +1103,7 @@ function AppContent() {
           <>
             <BlurTargetView ref={blurTarget} style={{ flex: 1 }}>
               <LinearGradient
-                colors={[colors.navy, colors.primary, "#3b82f6"]}
+                colors={[colors.navy, colors.navy]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -1036,31 +1115,20 @@ function AppContent() {
                 }}
               >
                 <View style={s.row}>
-                  <View
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 14,
-                      backgroundColor: "rgba(255,255,255,.18)",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
+                  <Image
+                    source={require("../../assets/captain-192.png")}
+                    accessibilityLabel="NatureCare كابتن التوصيل"
+                    style={{ width: 44, height: 44, borderRadius: 12 }}
+                  />
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text
-                      style={{ fontSize: 20, fontWeight: "800", color: "#fff" }}
-                    >
-                      {data.captain.name.charAt(0)}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{ fontSize: 17, fontWeight: "800", color: "#fff" }}
+                      style={{ fontSize: 17, fontWeight: "700", color: "#fff" }}
                       numberOfLines={1}
                     >
                       {data.captain.name}
                     </Text>
                     <Text
-                      style={{ fontSize: 12, color: "#dbeafe" }}
+                      style={{ fontSize: 12, color: "#dbeadf" }}
                       numberOfLines={1}
                     >
                       {business}
@@ -1098,7 +1166,7 @@ function AppContent() {
                             right: 1,
                             top: 0,
                             minWidth: 19,
-                            height: 19,
+                            minHeight: 22,
                             borderRadius: 10,
                             backgroundColor: "#fbbf24",
                             alignItems: "center",
@@ -1109,9 +1177,9 @@ function AppContent() {
                           <Text
                             style={{
                               color: colors.navy,
-                              fontSize: 10,
+                              fontSize: 12,
                               lineHeight: 18,
-                              fontWeight: "800",
+                              fontWeight: "700",
                             }}
                           >
                             {unread > 99 ? "99+" : unread}
@@ -1195,7 +1263,7 @@ function AppContent() {
                       bottom: 0,
                       width: navWidth / 3,
                       borderRadius: 14,
-                      backgroundColor: "#eaf1ff",
+                      backgroundColor: colors.soft,
                       transform: [{ translateX: navPos }],
                     }}
                   />
@@ -1252,7 +1320,7 @@ function AppContent() {
                           >
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 lineHeight: 17,
                                 color: "#fff",
                                 textAlign: "center",

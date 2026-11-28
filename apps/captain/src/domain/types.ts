@@ -20,6 +20,8 @@ export interface Order {
   id: string;
   order_no: number;
   captain_id: string;
+  order_source?: string;
+  fulfillment_warehouse_id?: string | null;
   status: Status;
   customer_name: string;
   customer_phone: string;

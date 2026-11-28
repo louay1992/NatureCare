@@ -6,6 +6,7 @@ import {
   money,
   openStatuses,
   statusActions,
+  orderActionAllowed,
   statuses,
   amount,
   mapLink,
@@ -33,7 +34,7 @@ export function Confirm({
           alignSelf: "center",
           padding: 20,
           borderRadius: 40,
-          backgroundColor: danger ? "#fef2f2" : "#eef3ff",
+          backgroundColor: danger ? "#fef2f2" : colors.soft,
         }}
       >
         <Icon
@@ -74,29 +75,31 @@ export function StatusForm({
   return (
     <View style={{ gap: 12 }}>
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        {statusActions.map((k) => (
-          <Pressable
-            key={k}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: k === chosen }}
-            onPress={() => setChosen(k)}
-            style={[
-              s.chip,
-              {
-                borderWidth: k === chosen ? 2 : 1,
-                borderColor: k === chosen ? statuses[k].color : colors.border,
-                width: "48%",
-                borderRadius: 14,
-                minHeight: 54,
-              },
-            ]}
-          >
-            <Icon name={statuses[k].icon} color={statuses[k].color} />
-            <Text style={{ fontSize: 14, fontWeight: "700" }}>
-              {k === "delivered" ? "تم التسليم" : statuses[k].label}
-            </Text>
-          </Pressable>
-        ))}
+        {statusActions
+          .filter((k) => orderActionAllowed(order, k))
+          .map((k) => (
+            <Pressable
+              key={k}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: k === chosen }}
+              onPress={() => setChosen(k)}
+              style={[
+                s.chip,
+                {
+                  borderWidth: k === chosen ? 2 : 1,
+                  borderColor: k === chosen ? statuses[k].color : colors.border,
+                  width: "48%",
+                  borderRadius: 14,
+                  minHeight: 54,
+                },
+              ]}
+            >
+              <Icon name={statuses[k].icon} color={statuses[k].color} />
+              <Text style={{ fontSize: 14, fontWeight: "700" }}>
+                {k === "delivered" ? "تم التسليم" : statuses[k].label}
+              </Text>
+            </Pressable>
+          ))}
       </View>
       <TextInput
         accessibilityLabel="ملاحظة الحالة"
@@ -155,9 +158,9 @@ export function PriceForm({
     );
   return (
     <View style={{ gap: 12 }}>
-      <Card style={{ backgroundColor: "#f7f9fd" }}>
+      <Card style={{ backgroundColor: "#f5f7f3" }}>
         <Text style={s.muted}>إجمالي الفاتورة الحالي (شامل التوصيل)</Text>
-        <Text style={{ fontSize: 25, fontWeight: "800" }}>
+        <Text style={{ fontSize: 25, fontWeight: "700" }}>
           {money(order.total, currency)}
         </Text>
         <Text style={s.muted}>
@@ -167,7 +170,7 @@ export function PriceForm({
       </Card>
       {direct ? (
         order.order_items.map((i) => (
-          <View key={i.id} style={s.row}>
+          <View key={i.id} style={{ gap: 8 }}>
             <Text style={{ flex: 1 }}>
               {i.products.name} × {i.qty}
             </Text>
@@ -176,7 +179,7 @@ export function PriceForm({
               value={prices[i.id]}
               keyboardType="decimal-pad"
               onChangeText={(v) => setPrices({ ...prices, [i.id]: v })}
-              style={[s.input, { width: 125, textAlign: "center" }]}
+              style={[s.input, { width: "100%", textAlign: "right" }]}
             />
           </View>
         ))
@@ -189,7 +192,7 @@ export function PriceForm({
             value={total}
             onChangeText={setTotal}
             keyboardType="decimal-pad"
-            style={[s.input, { fontSize: 22, fontWeight: "800" }]}
+            style={[s.input, { fontSize: 22, fontWeight: "700" }]}
           />
           <Text style={{ color: colors.primary }}>
             الفرق: {money((amount(total) || 0) - Number(order.total), currency)}
@@ -276,7 +279,7 @@ export function OrderDetails({
   return (
     <View style={{ gap: 13 }}>
       <View style={s.row}>
-        <Text style={{ fontWeight: "800", fontSize: 19, flex: 1 }}>
+        <Text style={{ fontWeight: "700", fontSize: 19, flex: 1 }}>
           #{o.order_no} — {o.customer_name}
         </Text>
         <Text style={{ color: status.color, fontWeight: "700" }}>
@@ -286,13 +289,13 @@ export function OrderDetails({
       <Text style={s.muted}>
         أُنشئ {date(o.created_at)} · الحالة {date(o.status_at)}
       </Text>
-      <Card style={{ backgroundColor: "#f7f9fd" }}>
-        <Text style={{ fontWeight: "800", color: colors.primary }}>الزبون</Text>
+      <Card style={{ backgroundColor: "#f5f7f3" }}>
+        <Text style={{ fontWeight: "700", color: colors.primary }}>الزبون</Text>
         <Pressable
           onPress={() => link("tel:" + o.customer_phone)}
           style={{ paddingVertical: 12 }}
         >
-          <Text style={{ fontSize: 20, fontWeight: "800", color: "#15803d" }}>
+          <Text style={{ fontSize: 20, fontWeight: "700", color: "#15803d" }}>
             {o.customer_phone}
           </Text>
         </Pressable>
@@ -327,7 +330,7 @@ export function OrderDetails({
         </View>
       </Card>
       <Card>
-        <Text style={{ fontWeight: "800", color: colors.primary }}>
+        <Text style={{ fontWeight: "700", color: colors.primary }}>
           المنتجات
         </Text>
         {o.order_items.map((i) => (
@@ -342,7 +345,7 @@ export function OrderDetails({
               },
             ]}
           >
-            <Text style={{ fontWeight: "800", color: colors.primary }}>
+            <Text style={{ fontWeight: "700", color: colors.primary }}>
               ×{i.qty}
             </Text>
             <Text style={{ flex: 1 }}>{i.products.name}</Text>
@@ -353,7 +356,7 @@ export function OrderDetails({
           منتجات {money(o.items_total, currency)} + توصيل{" "}
           {money(o.delivery_fee, currency)}
         </Text>
-        <Text style={{ fontSize: 24, fontWeight: "800", marginTop: 5 }}>
+        <Text style={{ fontSize: 24, fontWeight: "700", marginTop: 5 }}>
           المطلوب {money(o.total, currency)}
         </Text>
       </Card>
@@ -361,10 +364,10 @@ export function OrderDetails({
         <View
           style={[
             s.notice,
-            { backgroundColor: "#eef3ff", borderColor: "#c9dbff" },
+            { backgroundColor: colors.soft, borderColor: colors.border },
           ]}
         >
-          <Text style={{ fontWeight: "800" }}>من الإداري</Text>
+          <Text style={{ fontWeight: "700" }}>من الإداري</Text>
           <Text>{o.note}</Text>
           <Text style={s.muted}>
             {date(
@@ -380,7 +383,7 @@ export function OrderDetails({
       )}
       {o.captain_note && (
         <View style={s.notice}>
-          <Text style={{ fontWeight: "800" }}>
+          <Text style={{ fontWeight: "700" }}>
             ملاحظتك · {date(o.captain_note_at || o.status_at)}
           </Text>
           <Text>{o.captain_note}</Text>
@@ -388,7 +391,7 @@ export function OrderDetails({
       )}
       {last && (
         <View style={s.notice}>
-          <Text style={{ fontWeight: "800" }}>
+          <Text style={{ fontWeight: "700" }}>
             {last.status === "pending"
               ? "بانتظار موافقة الإداري على تعديل الإجمالي"
               : last.status === "approved"
@@ -451,7 +454,12 @@ export function OrderDetails({
             disabled={readonly}
             onPress={onStatus}
           />
-          {!pending && (
+          {o.order_source === "marketer_app" && (
+            <Text style={s.muted}>
+              أسعار طلب المسوّقة مثبتة. لتصحيحها تواصل مع الإدارة.
+            </Text>
+          )}
+          {!pending && o.order_source !== "marketer_app" && (
             <Button
               label="طلب تعديل الإجمالي"
               icon="tag"
@@ -460,19 +468,22 @@ export function OrderDetails({
               onPress={() => onPrice("request")}
             />
           )}{" "}
-          {snapshot.settings.captain_can_edit_price === "true" && (
-            <Button
-              label="تعديل السعر مباشرة"
-              outline
-              icon="cash"
-              disabled={readonly}
-              onPress={() => onPrice("direct")}
-            />
-          )}
+          {snapshot.settings.captain_can_edit_price === "true" &&
+            o.order_source !== "marketer_app" && (
+              <Button
+                label="تعديل السعر مباشرة"
+                outline
+                icon="cash"
+                disabled={readonly}
+                onPress={() => onPrice("direct")}
+              />
+            )}
         </>
       )}
       {o.delivered_at && (
-        <Text style={{ color: colors.green }}>سُلّم {date(o.delivered_at)}</Text>
+        <Text style={{ color: colors.green }}>
+          سُلّم {date(o.delivered_at)}
+        </Text>
       )}
       <Button
         label="مشاركة ملخص الطلب"

@@ -9,6 +9,7 @@ import {
   leaseClock,
   leaseAge,
   mapLink,
+  orderActionAllowed,
 } from "../src/domain/model.ts";
 import {
   pickingRows,
@@ -74,6 +75,24 @@ test("search crosses status chips while empty search respects the selected statu
     ["order1"],
   );
   assert.equal(filterOrders([a, b], "in_delivery", "٢٠")[0]?.id, "b");
+});
+test("marketer orders require stock allocation before delivery and admin review before reopening", () => {
+  const marketer = order({
+    order_source: "marketer_app",
+    fulfillment_warehouse_id: null,
+  });
+  assert.equal(orderActionAllowed(marketer, "assigned"), false);
+  assert.equal(orderActionAllowed(marketer, "delivered"), false);
+  assert.equal(orderActionAllowed(marketer, "in_delivery"), true);
+  assert.equal(
+    orderActionAllowed(
+      { ...marketer, fulfillment_warehouse_id: "warehouse1" },
+      "delivered",
+    ),
+    true,
+  );
+  assert.equal(orderActionAllowed(order(), "assigned"), true);
+  assert.equal(orderActionAllowed(order(), "delivered"), true);
 });
 test("picking aggregates ALL in-delivery orders and tracks quantities by item identity", () => {
   const a = order(),

@@ -1,0 +1,129 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
+test('NatureCare catalogue, membership, historical pricing and captain stock bridge',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const emails={admin:'commerce-admin@test',supervisor:'supervisor@test',marketer:'marketer@test',other:'other@test',captain:'commerce-captain@test'};
+ const as=async role=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(emails[role])]);};
+ const one=async(q,args)=>Object.values((await db.query(q,args)).rows[0])[0];
+ const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
+ const customer={name:'Synthetic customer',phone:'0900000011',address:'Unit 5, test street'};
+ const items=qty=>[{product_id:id(1),qty,profit:10}];
+ let province,area,category,team,member,order,quote;
+ try{
+  await bootstrap(db);for(const email of Object.values(emails))await seedAccount(db,email);
+  await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
+   insert into products(id,name,price,cost) values('${id(1)}','Rose',100,40),('${id(9)}','Other',50,20);
+   insert into warehouses(id,name) values('${id(3)}','Source'),('${id(4)}','Next source');
+   insert into captains(id,name,email,warehouse_id,auth_user_id,delivery_fee) values('${id(2)}','Captain','${emails.captain}','${id(3)}','${userId(emails.captain)}',99);
+   insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(1)}',10),('${id(4)}','${id(1)}',20);`);
+  await as('admin');
+  await t.test('configuration is explicit, atomic, scoped and not seeded from legacy text',async()=>{
+   assert.equal((await one('select commerce_admin_data()')).provinces.length,0);
+   province=await save('province',null,{name:'Damascus'});
+   category=await save('category',null,{name:'Skincare'});
+   await save('limits',null,{min:5,max:15});
+   area=await save('area',null,{name:'Mazza',province_id:province,captain_id:id(2),delivery_fee:7});
+   team=await save('team',null,{name:'Green team',join_code:'GREEN123',supervisor_email:emails.supervisor,default_margin:10});
+   const media=[{kind:'image',url:'https://images.example/rose.png',alt:'Rose'},
+    {kind:'video',url:'https://images.example/rose.mp4'},
+    {kind:'spin360',frames:Array.from({length:12},(_,i)=>`https://images.example/${i}.png`)}];
+   await save('product',id(1),{category_id:category,profit_cap:20,published:true,description:'Test description',media});
+   await assert.rejects(save('product',id(1),{category_id:category,profit_cap:25,published:true,media:[{kind:'image',url:'javascript:alert(1)'}]}));
+   assert.equal(Number((await db.query('select * from admin_products()')).rows.find(p=>p.id===id(1)).marketer_profit_cap),20,'invalid media must roll back all product changes');
+   const saved=await one('select commerce_admin_data()');assert.equal(saved.media.length,3);assert.ok(saved.audit.some(a=>a.entity_kind==='products'&&a.actor_name===emails.admin),'configuration writes must have an actor and an audit entry');
+   await as('captain');await assert.rejects(save('province',null,{name:'Forbidden'}),/غير مسموح/);
+   assert.equal(Number(await one('select count(*) from commerce_audit_log')),0,'captain cannot read configuration audit');
+   assert.equal(Number(await one('select count(*) from sales_teams')),0,'captain cannot enumerate codes or supervisors');
+  });
+  await t.test('code alone never activates a marketer; only her supervisor can approve once',async()=>{
+   await as('marketer');member=await one('select commerce_join_team($1,$2,$3,$4)',['GREEN123','Marketer','0900000000',province]);
+   assert.equal((await one('select commerce_my_access()')).status,'pending');
+   await assert.rejects(one('select commerce_catalog()'),/موافقة/);
+   await as('admin');await assert.rejects(one('select commerce_decide_member($1,true)',[member]),/غير مسموح/);
+   await as('supervisor');await one('select commerce_decide_member($1,true)',[member]);
+   await assert.rejects(one('select commerce_decide_member($1,true)',[member]),/سابقًا/);
+   await as('marketer');const catalog=await one('select commerce_catalog()');
+   assert.equal(catalog.products.length,1);assert.equal(catalog.products[0].price,110);assert.equal(catalog.products[0].max_profit,22);
+   assert.equal(catalog.products[0].cost,undefined);assert.equal(catalog.products[0].admin_price,undefined);
+  });
+  await t.test('quote rejects tampering, changed prices and wrong province, accepts exact retries once',async()=>{
+   await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[id(55),area,JSON.stringify(items(2))]),/المحافظة/);
+   await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify([{product_id:id(1),qty:1,profit:30}])]),/السقف/);
+   quote=await one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(items(2))]);
+   assert.equal(quote.total,247);assert.equal(quote.items[0].cost,undefined);
+   const submit=(key,revision=quote.revision,c=customer)=>one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,revision,province,area,JSON.stringify(c),JSON.stringify(items(2))]);
+   await assert.rejects(submit(id(30),'stale'),/تغيّر السعر/);
+   order=await submit(id(31));assert.equal(await submit(id(31)),order);
+   await assert.rejects(submit(id(31),quote.revision,{...customer,name:'Changed'}),/بيانات مختلفة/);
+   await as('admin');assert.equal(Number(await one('select count(*) from stock_reservations')),0);
+   assert.equal(await one('select captain_id from orders where id=$1',[order]),id(2));
+   assert.equal(Number(await one('select delivery_fee from orders where id=$1',[order])),7,'area fee wins, not captain current fee');
+   assert.equal(Number(await one('select count(*) from order_price_snapshots')),1);
+   await db.query('update products set price=200 where id=$1',[id(1)]);
+   await as('marketer');await assert.rejects(submit(id(32)),/تغيّر السعر/);
+   assert.equal((await one('select commerce_my_orders()'))[0].total,247);
+   await as('other');assert.deepEqual(await one('select commerce_my_access()'),{});await assert.rejects(one('select commerce_my_orders()'),/عضوية/);
+  });
+  await t.test('old line quantity edits retain the historic unit amounts and assigned fee',async()=>{
+   await as('admin');await one('select assign_order($1,$2)',[order,id(2)]);
+   assert.equal(Number(await one('select delivery_fee from orders where id=$1',[order])),7);
+   await one('select edit_order($1,null,$2::jsonb)',[order,JSON.stringify([{product_id:id(1),qty:3,unit_price:120}])]);
+   assert.equal(Number(await one('select total from orders where id=$1',[order])),367);
+   assert.equal(Number(await one('select marketer_price from order_price_snapshots')),110);
+   await assert.rejects(one('select edit_order($1,null,$2::jsonb)',[order,JSON.stringify([{product_id:id(1),qty:3,unit_price:230}])]),/التاريخي/);
+  });
+  await t.test('captain reserves on dispatch, protects stock from legacy sales and delivers once from original source',async()=>{
+   await as('captain');await assert.rejects(one('select deliver_order($1,null)',[order]),/جاهز/);
+   await one("select set_order_status($1,'in_delivery',null)",[order]);
+   await as('admin');assert.equal(Number(await one('select sum(qty) from stock_reservations')),3);
+   assert.equal(Number(await one('select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)])),10);
+   await assert.rejects(db.query('update stock set qty=2 where warehouse_id=$1 and product_id=$2',[id(3),id(1)]),/محجوزة/);
+   await assert.rejects(one('select edit_order($1,null,$2::jsonb)',[order,JSON.stringify([{product_id:id(1),qty:4,unit_price:120}])]),/محجوز/);
+   await db.query('update captains set warehouse_id=$1 where id=$2',[id(4),id(2)]);
+   await as('captain');await one('select deliver_order($1,null)',[order]);
+   await assert.rejects(one('select deliver_order($1,null)',[order]),/جاهز/);
+   await as('admin');assert.equal(Number(await one('select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)])),7);
+   assert.equal(Number(await one('select qty from stock where warehouse_id=$1 and product_id=$2',[id(4),id(1)])),20);
+   assert.equal(Number(await one('select count(*) from stock_reservations')),0);
+   assert.equal(Number(await one('select count(*) from stock_movements where order_id=$1',[order])),1);
+  });
+  await t.test('inactive captain accepts awaiting assignment; cancellation releases without a stock deduction',async()=>{
+   await as('admin');await db.query('update captains set active=false where id=$1',[id(2)]);
+   await as('marketer');const args=[province,area,JSON.stringify(items(1))];const quote=await one('select commerce_quote_order($1,$2,$3::jsonb)',args);
+   const waiting=await one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(40),quote.revision,province,area,JSON.stringify(customer),JSON.stringify(items(1))]);
+   await as('admin');assert.equal(await one('select status from orders where id=$1',[waiting]),'new');assert.equal(await one('select captain_id from orders where id=$1',[waiting]),null);
+   await db.query('update captains set active=true where id=$1',[id(2)]);
+   await one('select assign_order($1,$2)',[waiting,id(2)]);
+   await db.exec('reset role');await seedSession(db,userId(emails.captain));await as('captain');await one("select set_order_status($1,'in_delivery',null)",[waiting]);await one("select cancel_order($1,'Test cancellation')",[waiting]);
+   await as('admin');assert.equal(Number(await one('select count(*) from stock_reservations')),0);assert.equal(Number(await one('select qty from stock where warehouse_id=$1 and product_id=$2',[id(4),id(1)])),20);
+  });
+
+  await t.test('new role allocations are not automatically credited into the legacy ledger',async()=>{
+   await as('admin');assert.equal(Number(await one('select count(*) from order_profits where order_id=$1',[order])),0);assert.equal(Number(await one('select earned from marketer_balances where marketer_id=(select marketer_id from marketer_memberships where id=$1)',[member])),0);
+  });
+  await t.test('a newly added product uses current pricing while existing product snapshots stay unchanged',async()=>{
+   await as('admin');await save('product',id(9),{category_id:category,profit_cap:20,published:true,media:[]});
+   await as('marketer');const q=await one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(items(1))]);
+   const editable=await one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(50),q.revision,province,area,JSON.stringify(customer),JSON.stringify(items(1))]);
+   await as('admin');await db.query('update products set price=300 where id=$1',[id(1)]);
+   await one('select edit_order($1,null,$2::jsonb)',[editable,JSON.stringify([{product_id:id(1),qty:2,unit_price:230},{product_id:id(9),qty:1,unit_price:60}])]);
+   assert.equal(Number(await one('select total from orders where id=$1',[editable])),527);
+   const snapshots=(await db.query('select s.marketer_price::text,s.marketer_profit::text from order_price_snapshots s join order_items i on i.id=s.item_id where i.order_id=$1 order by i.product_id',[editable])).rows;
+   assert.deepEqual(snapshots,[{marketer_price:'220.00',marketer_profit:'10.00'},{marketer_price:'55.00',marketer_profit:'5.00'}]);
+   await as('supervisor');assert.equal((await one('select commerce_team_console($1)',[team])).members.length,1);
+   await assert.rejects(one('select commerce_set_margins($1,$2,$3)',[team,[id(1)],20]),/خارج/);
+   await one('select commerce_set_margins($1,$2,$3)',[team,[id(9)],7]);
+   await as('marketer');assert.equal((await one('select commerce_catalog()')).products.find(p=>p.id===id(9)).price,53.5);
+   await as('admin');await save('limits',null,{min:5,max:8});await as('marketer');
+   const catalog=await one('select commerce_catalog()');assert.equal(catalog.products.length,1,'out-of-range products need supervisor review instead of silent repricing');
+   assert.equal((await one('select commerce_my_orders()')).find(o=>o.id===editable).total,527);
+  });
+  await t.test('suspended legacy marketer and expired company cannot use the new catalogue',async()=>{
+   await as('admin');await db.query('update marketers set active=false where id=(select marketer_id from marketer_memberships where id=$1)',[member]);
+   await as('marketer');await assert.rejects(one('select commerce_catalog()'),/موافقة/);
+   await db.exec('reset role');await db.exec("insert into project_subscription(id,starts_on,valid_until,renewal_amount,currency) values(true,current_date-10,current_date-1,0,'USD')");
+   await as('admin');await assert.rejects(save('province',null,{name:'Expired'}),/غير مسموح/);
+  });
+ }finally{await db.close();}
+});

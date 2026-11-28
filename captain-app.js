@@ -97,6 +97,9 @@ const loginId=v=>{ v=String(v||"").trim(); if(v.includes("@")) return v.toLowerC
   let d=v.replace(/[٠-٩]/g,x=>"٠١٢٣٤٥٦٧٨٩".indexOf(x)).replace(/[۰-۹]/g,x=>"۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/\D/g,"");
   if(d.startsWith("00963")) d="0"+d.slice(5); else if(d.startsWith("963")) d="0"+d.slice(3); else if(d.length===9&&d[0]==="9") d="0"+d;
   return d+"@captain.local" };
+function captainRecoveryHelp(){
+  return ask("استعادة كلمة مرور الكابتن","حسابك مرتبط برقم الموبايل. تواصل مع إدارة الشركة واذكر رقم الدخول ليُعاد تعيين كلمة المرور بعد التحقق من هويتك.<br><br>من لوحة الإدارة: الكباتن ← إدارة الكابتن ← كلمة المرور. استخدم بعدها كلمة المرور الجديدة على هذا الرابط أو داخل التطبيق.","فهمت","","lock");
+}
 async function login(){
   const b=$("lbtn"), em=$("em").value.trim(), pw=$("pw").value; if(!em||!pw) return toast("اكتب رقم الموبايل وكلمة المرور","err");
   b.disabled=true; b.classList.add("load");
@@ -303,11 +306,11 @@ function oActs(o, primaryOnly=false){
   const deliver=()=>`<button class="btn btn-g" onclick="quick('${o.id}','delivered')">${ic("checkc")} تم التسليم</button>`;
   if(["no_answer","closed","other"].includes(k)){
     const retry=`<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("refresh")} إعادة المحاولة</button>`;
-    return primaryOnly ? retry : retry+deliver();
+    return primaryOnly||o.order_source==="marketer_app"&&!o.fulfillment_warehouse_id ? retry : retry+deliver();
   }
   return k==="assigned" ? `<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("truck")} قيد التوصيل</button>`
    : k==="in_delivery" ? deliver()
-   : k==="cancelled" ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
+   : k==="cancelled"&&o.order_source!=="marketer_app" ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
 }
 let expandedOrderId=null;
 function compactOrder(o){
@@ -475,12 +478,12 @@ async function quick(id,k){
   if(k==="delivered"){ if(!await askDeliver(id)) return; if(await run(sb.rpc("deliver_order",{p_order:id,p_note:null}),"تم التسليم")) refresh(); return }
   if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
 }
-async function restore(id){ if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
+async function restore(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
   if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
 function sheet(title,inner){ $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>${title}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>${inner}</div>`; $("modal").style.display="flex" }
 
 /* طلب تعديل إجمالي الفاتورة */
-function openPriceReq(id){
+function openPriceReq(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
   const o=D.orders.find(x=>x.id===id);
   sheet(`طلب تعديل الإجمالي — #${o.order_no}`,`
    <div class="card" style="background:#f7f9fd;box-shadow:none"><div class="mut">إجمالي الفاتورة الحالي (شامل التوصيل)</div><div style="font-size:24px;font-weight:800">${money(o.total)}</div><div class="mut">منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</div></div>
@@ -500,7 +503,7 @@ async function sendPriceReq(id){
   if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); refresh() }
 }
 /* تعديل مباشر (إن سمح الإداري) */
-function openPrices(id){
+function openPrices(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
   const o=D.orders.find(x=>x.id===id);
   sheet(`تعديل سعر الطلب #${o.order_no}`,`
    ${o.order_items.map(i=>`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><div style="flex:1"><b>${esc(i.products?.name)}</b> × ${i.qty}</div>

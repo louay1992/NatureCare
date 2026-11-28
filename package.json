@@ -1,6 +1,6 @@
 {
   "name": "delivery-apps",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "نظام إدارة كباتن التوصيل: تطبيق إداري وتطبيق كابتن على Supabase",
@@ -10,7 +10,7 @@
   "scripts": {
     "check": "node scripts/check-project.cjs",
     "build": "node scripts/build-web.cjs",
-    "test": "node --test tests/*.test.cjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.cjs",
     "test:android-wiring": "python -X utf8 tests/check_android_notifications.py",
     "test:offline": "node tests/offline-browser.cjs",
     "test:browser": "node tests/notifications-browser.cjs && node tests/notification-center-browser.cjs",

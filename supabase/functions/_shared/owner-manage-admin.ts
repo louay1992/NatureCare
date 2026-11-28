@@ -1,12 +1,11 @@
 import { corsHeaders } from "./admin-set-password.ts";
+import { businessRequestOrigin } from "./app-origins.ts";
 /** Owner-only account changes. Business-role revocation is durable before deleting an Auth identity. */
 export function createOwnerAccountHandler({allowedOrigin,service,userClient,invite}:{allowedOrigin:string;service:any;userClient:(jwt:string)=>any;invite:(request:Request)=>Promise<Response>}){
- const production=["https://naturecare-operations.netlify.app","https://naturecare-operations.netlify.app","https://naturecare-operations.netlify.app"];
- const origins=new Set(production.includes(allowedOrigin)?production:[allowedOrigin]);
  return async(req:Request):Promise<Response>=>{
-  const origin=req.headers.get("origin"),headers={...corsHeaders(origin&&origins.has(origin)?origin:allowedOrigin),"Content-Type":"application/json"};
+  const origin=businessRequestOrigin(req.headers.get("origin"),allowedOrigin),headers={...corsHeaders(origin||allowedOrigin),"Content-Type":"application/json"};
   const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
-  if(origin&&!origins.has(origin))return json({error:"forbidden origin"},403);
+  if(!origin)return json({error:"forbidden origin"},403);
   if(req.method==="OPTIONS")return new Response(null,{headers});if(req.method!=="POST")return json({error:"method"},405);
   try{
    const jwt=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");if(!jwt)return json({error:"سجّل الدخول إلى لوحة المالك"},401);

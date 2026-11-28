@@ -68,7 +68,7 @@ export function NotificationsPanel({
             onPress={() => setFilter(k)}
             style={[
               s.chip,
-              { backgroundColor: k === filter ? colors.primary : "#eef3ff" },
+              { backgroundColor: k === filter ? colors.primary : colors.soft },
             ]}
           >
             <Text
@@ -155,7 +155,7 @@ export function NotificationsPanel({
                     }
                     color={c}
                   />
-                  <Text style={{ fontWeight: "800", flex: 1, fontSize: 15 }}>
+                  <Text style={{ fontWeight: "700", flex: 1, fontSize: 15 }}>
                     {n.title}
                   </Text>
                   {isUnread && (
@@ -171,7 +171,7 @@ export function NotificationsPanel({
                 </View>
                 <Text style={s.muted}>{date(n.created_at)}</Text>
                 {amount && (
-                  <Text style={{ fontWeight: "800", color: c }}>{amount}</Text>
+                  <Text style={{ fontWeight: "700", color: c }}>{amount}</Text>
                 )}
                 <Text
                   numberOfLines={open ? undefined : 2}

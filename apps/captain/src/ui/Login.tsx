@@ -32,23 +32,37 @@ export function Login({
   const insets = useSafeAreaInsets();
   const drive = useAnimatedValue(0);
   const motion = useMotion();
-  const revealForm = () => requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: motion }));
+  const revealForm = () =>
+    requestAnimationFrame(() =>
+      scroll.current?.scrollToEnd({ animated: motion }),
+    );
   const submit = () => {
     if (busy || !phone.trim() || !password) return;
     Keyboard.dismiss();
     onLogin(phone, password);
   };
   useEffect(() => {
-    const shown = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (event) => {
-      Keyboard.scheduleLayoutAnimation(event);
-      setKeyboardOpen(true);
-      requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: motion }));
-    });
-    const hidden = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", (event) => {
-      Keyboard.scheduleLayoutAnimation(event);
-      setKeyboardOpen(false);
-    });
-    return () => { shown.remove(); hidden.remove(); };
+    const shown = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      (event) => {
+        Keyboard.scheduleLayoutAnimation(event);
+        setKeyboardOpen(true);
+        requestAnimationFrame(() =>
+          scroll.current?.scrollToEnd({ animated: motion }),
+        );
+      },
+    );
+    const hidden = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      (event) => {
+        Keyboard.scheduleLayoutAnimation(event);
+        setKeyboardOpen(false);
+      },
+    );
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
   }, [motion]);
   useEffect(() => {
     if (!motion) {
@@ -73,141 +87,142 @@ export function Login({
     return () => a.stop();
   }, [drive, motion]);
   return (
-    <LinearGradient
-      colors={["#1e3a8a", "#2563eb", "#60a5fa"]}
-      style={{ flex: 1 }}
-    >
+    <LinearGradient colors={[colors.navy, colors.navy]} style={{ flex: 1 }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior="padding"
         enabled={Platform.OS !== "web"}
         keyboardVerticalOffset={insets.top}
       >
-      <ScrollView
-        ref={scroll}
-        style={{ flex: 1 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        onLayout={() => { if (keyboardOpen) revealForm(); }}
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
-      >
-        <View
-          style={{
-            flex: 1,
-            minHeight: keyboardOpen ? 148 : 300,
-            alignItems: "center",
-            justifyContent: "center",
-            padding: keyboardOpen ? 10 : 24,
+        <ScrollView
+          ref={scroll}
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onLayout={() => {
+            if (keyboardOpen) revealForm();
           }}
-        >
-          <Animated.View
-            style={{
-              transform: [
-                {
-                  translateX: drive.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [-6, 6],
-                  }),
-                },
-              ],
-            }}
-          >
-            <Image
-              source={require("../../assets/captain-512.png")}
-              accessibilityLabel="دراجة توصيل NatureCare"
-              resizeMode="contain"
-              style={{
-                width: keyboardOpen ? 96 : 220,
-                height: keyboardOpen ? 96 : 220,
-                borderRadius: keyboardOpen ? 22 : 44,
-              }}
-            />
-          </Animated.View>
-          <Text
-            style={{
-              fontSize: keyboardOpen ? 20 : 28,
-              lineHeight: keyboardOpen ? 28 : 42,
-              fontWeight: "800",
-              color: "#fff",
-              marginTop: keyboardOpen ? 0 : 14,
-            }}
-          >
-            كابتن التوصيل
-          </Text>
-          {!keyboardOpen && <Text style={{ color: "#dbeafe" }}>
-            سجّل دخولك لتبدأ استلام طلباتك
-          </Text>}
-        </View>
-        <View
-          style={{
-            backgroundColor: "#fff",
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            padding: 22,
-            paddingBottom: 38,
-            gap: 14,
-          }}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
         >
           <View
             style={{
-              width: "100%",
-              maxWidth: 420,
-              alignSelf: "center",
-              gap: 12,
+              flex: 1,
+              minHeight: keyboardOpen ? 148 : 300,
+              alignItems: "center",
+              justifyContent: "center",
+              padding: keyboardOpen ? 10 : 24,
             }}
           >
-            <View style={s.row}>
-              <Icon name="phone" color={colors.muted} />
-              <TextInput
-                testID="login-phone"
-                accessibilityLabel="رقم الموبايل"
-                placeholder="رقم الموبايل"
-                value={phone}
-                autoCapitalize="none"
-                autoComplete="username"
-                keyboardType="phone-pad"
-                onChangeText={setPhone}
-                onFocus={revealForm}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => passwordInput.current?.focus()}
-                style={[s.input, { flex: 1, textAlign: "left" }]}
+            <Animated.View
+              style={{
+                transform: [
+                  {
+                    translateX: drive.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-6, 6],
+                    }),
+                  },
+                ],
+              }}
+            >
+              <Image
+                source={require("../../assets/captain-512.png")}
+                accessibilityLabel="دراجة توصيل NatureCare"
+                resizeMode="contain"
+                style={{
+                  width: keyboardOpen ? 96 : 220,
+                  height: keyboardOpen ? 96 : 220,
+                  borderRadius: keyboardOpen ? 22 : 44,
+                }}
               />
-            </View>
-            <View style={s.row}>
-              <Icon name="lock" color={colors.muted} />
-              <TextInput
-                ref={passwordInput}
-                testID="login-password"
-                accessibilityLabel="كلمة المرور"
-                placeholder="كلمة المرور"
-                value={password}
-                autoComplete="current-password"
-                secureTextEntry={!visible}
-                onChangeText={setPassword}
-                onFocus={revealForm}
-                returnKeyType="go"
-                onSubmitEditing={submit}
-                style={[s.input, { flex: 1, textAlign: "left" }]}
-              />
-              <Pressable
-                accessibilityLabel="إظهار كلمة المرور"
-                onPress={() => setVisible(!visible)}
-                style={s.iconButton}
-              >
-                <Icon name="eye" color={colors.muted} />
-              </Pressable>
-            </View>
-            {error && <Text style={{ color: colors.red }}>{error}</Text>}
-            <Button
-              testID="login-submit"
-              label={busy ? "جارٍ الدخول…" : "دخول"}
-              disabled={busy || !phone.trim() || !password}
-              onPress={submit}
-            />
+            </Animated.View>
+            <Text
+              style={{
+                fontSize: keyboardOpen ? 20 : 28,
+                lineHeight: keyboardOpen ? 28 : 42,
+                fontWeight: "700",
+                color: "#fff",
+                marginTop: keyboardOpen ? 0 : 14,
+              }}
+            >
+              كابتن التوصيل
+            </Text>
+            {!keyboardOpen && (
+              <Text style={{ color: "#dbeadf" }}>
+                سجّل دخولك لتبدأ استلام طلباتك
+              </Text>
+            )}
           </View>
-        </View>
-      </ScrollView>
+          <View
+            style={{
+              backgroundColor: "#fff",
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              padding: 22,
+              paddingBottom: 38,
+              gap: 14,
+            }}
+          >
+            <View
+              style={{
+                width: "100%",
+                maxWidth: 420,
+                alignSelf: "center",
+                gap: 12,
+              }}
+            >
+              <View style={s.row}>
+                <Icon name="phone" color={colors.muted} />
+                <TextInput
+                  testID="login-phone"
+                  accessibilityLabel="رقم الموبايل"
+                  placeholder="رقم الموبايل"
+                  value={phone}
+                  autoCapitalize="none"
+                  autoComplete="username"
+                  keyboardType="phone-pad"
+                  onChangeText={setPhone}
+                  onFocus={revealForm}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordInput.current?.focus()}
+                  style={[s.input, { flex: 1, textAlign: "left" }]}
+                />
+              </View>
+              <View style={s.row}>
+                <Icon name="lock" color={colors.muted} />
+                <TextInput
+                  ref={passwordInput}
+                  testID="login-password"
+                  accessibilityLabel="كلمة المرور"
+                  placeholder="كلمة المرور"
+                  value={password}
+                  autoComplete="current-password"
+                  secureTextEntry={!visible}
+                  onChangeText={setPassword}
+                  onFocus={revealForm}
+                  returnKeyType="go"
+                  onSubmitEditing={submit}
+                  style={[s.input, { flex: 1, textAlign: "left" }]}
+                />
+                <Pressable
+                  accessibilityLabel="إظهار كلمة المرور"
+                  onPress={() => setVisible(!visible)}
+                  style={s.iconButton}
+                >
+                  <Icon name="eye" color={colors.muted} />
+                </Pressable>
+              </View>
+              {error && <Text style={{ color: colors.red }}>{error}</Text>}
+              <Button
+                testID="login-submit"
+                label={busy ? "جارٍ الدخول…" : "دخول"}
+                disabled={busy || !phone.trim() || !password}
+                onPress={submit}
+              />
+            </View>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </LinearGradient>
   );
