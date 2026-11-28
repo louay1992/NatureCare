@@ -31,7 +31,7 @@ export async function readRelease() {
   if (raw.length > 65_536) throw new Error('Android release manifest is too large');
   const manifest = JSON.parse(raw);
   const apps = Object.fromEntries(roles.map(role => [role, release(manifest, role)]));
-  if (!apps.admin || !apps.captain || !/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(apps.admin.versionName)
+  if (!apps.admin || !apps.captain
       || apps.admin.versionName !== apps.captain.versionName
       || apps.admin.versionCode !== apps.captain.versionCode
       || roles.some(role => apps[role].url !== releaseAsset(role, apps[role].versionName))) {

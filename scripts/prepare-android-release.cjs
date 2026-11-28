@@ -1,7 +1,7 @@
 /* Generate public update metadata only after both APKs have been signed and verified. */
 const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto'),{execFileSync}=require('node:child_process');
 function prepare({directory,sourceCommit,notes,gradle}){
- const versionName=gradle.match(/versionName "([0-9]+\.[0-9]+\.[0-9]+)"/)?.[1],versionCode=Number(gradle.match(/versionCode (\d+)/)?.[1]);
+ const versionName=gradle.match(/versionName "(\d{1,9}\.\d{1,9}(?:\.\d{1,9})?)"/)?.[1],versionCode=Number(gradle.match(/versionCode (\d+)/)?.[1]);
  if(!versionName||!Number.isSafeInteger(versionCode)||versionCode<=0||!/^[a-f0-9]{40}$/.test(sourceCommit)||typeof notes!=='string'||notes.length>2000)throw Error('Invalid release version, source or notes');
  const tag='android-v'+versionName,apps={};
  for(const role of ['admin','captain']){

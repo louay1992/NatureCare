@@ -21,7 +21,7 @@ final class AppUpdateRelease {
         minSdk = data.has("minSdk") ? (int) integer(data, "minSdk", 10000) : 23;
         url = data.getString("url"); sha256 = data.getString("sha256"); size = integer(data, "size", MAX_APK_BYTES);
         notes = data.optString("notes", "");
-        if (!packageName.equals("net.naturecare.delivery." + role) || !versionName.matches("[0-9]+\\.[0-9]+\\.[0-9]+")
+        if (!packageName.equals("net.naturecare.delivery." + role) || !versionName.matches("[0-9]{1,9}\\.[0-9]{1,9}(?:\\.[0-9]{1,9})?")
                 || versionCode <= 0 || minSdk < 23 || size <= 0 || size > MAX_APK_BYTES
                 || !sha256.matches("[a-f0-9]{64}") || notes.length() > 2000) throw new IllegalArgumentException("Invalid release metadata");
         URL asset = new URL(url);

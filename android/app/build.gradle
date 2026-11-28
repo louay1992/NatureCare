@@ -23,8 +23,8 @@ android {
     defaultConfig {
         minSdk 23
         targetSdk 34
-        versionCode 11
-        versionName "1.4.4"
+        versionCode 1
+        versionName "1.0"
         buildConfigField 'String', 'SUPABASE_URL', '"' + supabaseUrl + '"'
         buildConfigField 'String', 'SUPABASE_ANON_KEY', '"' + apiKey + '"'
         buildConfigField 'boolean', 'FCM_CONFIGURED', firebaseConfigured.toString()

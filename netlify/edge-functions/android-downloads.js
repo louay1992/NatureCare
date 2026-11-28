@@ -1,7 +1,7 @@
 import { downloadApk, latestPath, readRelease, siteManifest } from '../../scripts/android-downloads.mjs';
 
 const latestAlias = /^\/downloads\/delivery-(admin|captain)\.apk$/;
-const versioned = /^\/downloads\/releases\/(\d{1,9}\.\d{1,9}\.\d{1,9})\/([a-f0-9]{64})\/delivery-(admin|captain)\.apk$/;
+const versioned = /^\/downloads\/releases\/(\d{1,9}\.\d{1,9}(?:\.\d{1,9})?)\/([a-f0-9]{64})\/delivery-(admin|captain)\.apk$/;
 const latestCache = 'public, max-age=0, s-maxage=60, must-revalidate';
 
 export default async function androidDownloads(request) {

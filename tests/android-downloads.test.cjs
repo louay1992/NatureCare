@@ -33,9 +33,9 @@ test('download aliases advance with the release feed while pinned APKs retain th
     return bytes ? new Response(bytes, { headers: { 'Content-Length': String(bytes.length) } }) : new Response(null, { status: 404 });
   });
   const get = path => handle(new Request(new URL(path, origin)));
-  publish('1.4.1', 8);
+  publish('1.0', 1);
   const prior = await (await get('/downloads/latest.json')).json();
-  assert.equal(await (await get('/downloads/delivery-admin.apk')).text(), 'admin APK 1.4.1');
+  assert.equal(await (await get('/downloads/delivery-admin.apk')).text(), 'admin APK 1.0');
 
   publish('1.4.2', 9);
   const current = await (await get('/downloads/latest.json')).json();
@@ -43,7 +43,7 @@ test('download aliases advance with the release feed while pinned APKs retain th
     assert.equal(new URL(current.apps[role].url).origin, origin);
     assert.equal(await (await get(`/downloads/delivery-${role}.apk`)).text(), `${role} APK 1.4.2`);
     assert.equal(await (await get(current.apps[role].url)).text(), `${role} APK 1.4.2`);
-    assert.equal(await (await get(prior.apps[role].url)).text(), `${role} APK 1.4.1`);
+    assert.equal(await (await get(prior.apps[role].url)).text(), `${role} APK 1.0`);
   }
   const differentRole = current.apps.admin.url.replace('delivery-admin.apk', 'delivery-captain.apk');
   assert.equal(await get(differentRole), undefined, 'must not return bytes whose digest fails');

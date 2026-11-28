@@ -1,7 +1,11 @@
 /* Bootstrap for installed Android hosts that predate the native APK updater. */
 (function(root){
   const feed='https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json';
-  function version(value){return /^\d+\.\d+\.\d+$/.test(value)?value.split('.').map(Number):null;}
+  function version(value){
+    if(typeof value!=='string'||!/^\d{1,9}\.\d{1,9}(?:\.\d{1,9})?$/.test(value))return null;
+    const [major,minor,patch=0]=value.split('.').map(Number);
+    return [major,minor,patch];
+  }
   function newer(next,current){const a=version(next),b=version(current);if(!a||!b)return false;for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
   function release(manifest,role){
     if(!['admin','captain'].includes(role)||manifest?.schema!==1||!/^[a-f0-9]{40}$/.test(manifest.sourceCommit||''))return null;

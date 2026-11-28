@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.naturecare.delivery.admin",
+      "sha256_cert_fingerprints": [
+        "3D:D7:35:40:C4:0E:81:34:C7:07:16:30:FD:93:1C:6E:1F:7D:25:E3:EA:07:FF:FA:3E:5E:41:1E:E3:04:03:A1"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.naturecare.delivery.captain",
+      "sha256_cert_fingerprints": [
+        "3D:D7:35:40:C4:0E:81:34:C7:07:16:30:FD:93:1C:6E:1F:7D:25:E3:EA:07:FF:FA:3E:5E:41:1E:E3:04:03:A1"
+      ]
+    }
+  }
+]
