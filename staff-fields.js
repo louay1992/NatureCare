@@ -1,10 +1,7 @@
 import {escapeHTML as E} from './console-model.js';
 
 export const staffRoles = {captain:'كابتن توصيل', marketer:'مسوّقة', supervisor:'مشرفة فريق', manager:'مديرة مبيعات', deputy:'نائبة مديرة مبيعات'};
-export function localPhone(input) {
-  const digits = String(input).trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[ ()-]/g,'');
-  return digits.replace(/^(?:\+963|00963|963|(?=9\d{8}$))/, '0');
-}
+export {localPhone} from './mobile-number.js';
 const options = rows => rows.map(r=>`<option value="${E(r.id)}">${E(r.name)}</option>`).join('');
 const select = (name,label,rows,hint,required=true) => `<label class="field"><span>${label}</span><select name="${name}" ${required?'required':''}><option value="">${hint}</option>${options(rows)}</select></label>`;
 function staffTeamOptions(d) {
@@ -32,8 +29,7 @@ export function syncStaffTeam(form,d) {
   if(extra){
     let html='';
     if(training&&team){
-      html='<p class="info-note wide">هذا حساب تدريب. استخدم رقماً تجريبياً من عشر خانات يبدأ بـ000. الدخول من صفحة التدريب.</p>';
-      if(role==='marketer')html+=select('captain','كابتن التجربة',dir.accounts.filter(a=>a.role==='captain'),'اختر كابتن التجربة');
+      html='<p class="info-note wide">الدخول إلى حساب هذا الفريق من صفحة التدريب برقم الموبايل وكلمة المرور.</p>';
       if(role==='supervisor'){
         const old=dir.accounts.find(a=>a.id===team.supervisor_id);
         html+=`<label class="check-field"><input type="checkbox" required name="previous_supervisor" value="${E(team.supervisor_id)}">تأكيد نقل إشراف الفريق من ${E(old?.name||'المشرفة الحالية')} إلى مشرفة التدريب الجديدة</label>`;
@@ -43,7 +39,6 @@ export function syncStaffTeam(form,d) {
   }
   const teamBox=form.querySelector('#staff-team');
   if(teamBox)teamBox.innerHTML=training?'':supervisorTeamFields(team,d);
-  form.elements.phone.placeholder=training?'0000000001':'09xxxxxxxx';
   form.elements.password.maxLength=training?128:200;
   form.elements.name.maxLength=training?80:120;
   if(form.elements.margin){

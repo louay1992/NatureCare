@@ -7,7 +7,7 @@ const action=(a,label,style='secondary')=>'<button type="button" class="button '
 const digits=value=>String(value).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)));
 function login(){
  clearInterval(timer);challenge='';session='';sessionStorage.removeItem(key);sessionStorage.removeItem(pendingKey);
- screen.innerHTML='<h1>دخول حساب التجربة</h1><p>استخدم الرقم وكلمة المرور اللذين أنشأتهما الإدارة للتدريب.</p><form id="login"><label class="field">الرقم التجريبي<input name="phone" dir="ltr" required maxlength="10" inputmode="numeric" placeholder="0000000001" autocomplete="username"></label><label class="field">كلمة المرور<input name="password" type="password" required autocomplete="current-password"></label><button class="button primary">متابعة</button></form>';
+ screen.innerHTML='<h1>دخول حساب التجربة</h1><p>استخدم الرقم وكلمة المرور اللذين أنشأتهما الإدارة للتدريب.</p><form id="login"><label class="field">رقم الموبايل<input name="phone" dir="ltr" required type="tel" placeholder="09xxxxxxxx" autocomplete="username"></label><label class="field">كلمة المرور<input name="password" type="password" required autocomplete="current-password"></label><button class="button primary">متابعة</button></form>';
 }
 function verify(data){
  challenge=data.challenge;expires=Date.now()+data.expiresIn*1000;resendAt=Date.now()+30000;clearInterval(timer);

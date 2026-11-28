@@ -1,4 +1,5 @@
 import {randomUUID,randomBytes,createHash,scrypt,timingSafeEqual} from 'node:crypto';
+import {localPhone} from '../../mobile-number.js';
 import {promisify} from 'node:util';
 const derive=promisify(scrypt);
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -6,7 +7,8 @@ const token=()=>randomBytes(32).toString('hex');
 const roles=['marketer','supervisor','manager','deputy','captain','admin'];
 const fields='id,name,role,phone,approved,active,supervisor,captain';
 const uuid=value=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value || '');
-const phone=value=>/^000\d{7}$/.test(value);
+const mobile=value=>/^09[0-9]{8}$/.test(value);
+const legacyPhone=value=>/^000[0-9]{7}$/.test(value);
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 async function hash(password,salt){return (await derive(password,salt,32)).toString('hex');}
 async function issue(db,id){
@@ -51,8 +53,9 @@ export async function handlePractice(db,a,{admin=false}={}) {
    await db.query('delete from practice_sessions where account_id=$1',[a.id]);
    return {ok:true};
   }
-  if(!roles.includes(a.role)||!phone(a.phone)||typeof a.name!=='string'||!a.name.trim()||a.name.length>80||
-    typeof a.password!=='string'||a.password.length<8||a.password.length>128)fail('استخدم رقماً تجريبياً يبدأ بثلاثة أصفار من عشر خانات وكلمة مرور من 8 خانات على الأقل.');
+  const number=localPhone(a.phone||'');
+  if(!roles.includes(a.role)||!mobile(number)||typeof a.name!=='string'||!a.name.trim()||a.name.length>80||
+    typeof a.password!=='string'||a.password.length<8||a.password.length>128)fail('أدخل رقم موبايل سوري يبدأ بـ09 من عشر خانات وكلمة مرور من 8 خانات على الأقل.');
   let team=null;
   if(a.team_id!==undefined){
    if(!['supervisor','marketer'].includes(a.role)||!uuid(a.team_id)||(typeof a.province_name!=='string'||!a.province_name.trim()||a.province_name.length>100)||!uuid(a.request_id))fail('راجع الفريق والمحافظة المحددين.');
@@ -60,7 +63,7 @@ export async function handlePractice(db,a,{admin=false}={}) {
    if(!team)fail('فريق التدريب غير متاح. حدّث القائمة.',409);
    const existing=await one('select '+fields+',team_id from practice_accounts where id=$1',[a.request_id]);
    if(existing){
-    if(existing.phone===a.phone&&existing.role===a.role&&(a.role==='supervisor'?team.supervisor_id===existing.id:existing.team_id===team.id))return {account:existing};
+    if(existing.phone===number&&existing.role===a.role&&(a.role==='supervisor'?team.supervisor_id===existing.id:existing.team_id===team.id))return {account:existing};
     fail('طلب إنشاء الحساب مستخدم مسبقاً.',409);
    }
    if(a.role==='supervisor'){
@@ -71,10 +74,9 @@ export async function handlePractice(db,a,{admin=false}={}) {
   const supervisorId=team?.supervisor_id||a.supervisor;
   if(a.role==='marketer'){
    if(!uuid(supervisorId)||!await one("select id from practice_accounts where id=$1 and role='supervisor' and active for share",[supervisorId]))fail('اختر مشرفة تجريبية فعالة.');
-   if(!uuid(a.captain)||!await one("select id from practice_accounts where id=$1 and role='captain' and active for share",[a.captain]))fail('اختر كابتن التجربة.');
   }
   const salt=randomBytes(16).toString('hex'),encoded=salt+':'+await hash(a.password,salt);
-  const account=await one('insert into practice_accounts(id,name,phone,password_hash,role,approved,supervisor,captain,team_id,province_name) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict(phone) do nothing returning '+fields,[team?a.request_id:randomUUID(),a.name.trim(),a.phone,encoded,a.role,a.role!=='marketer',a.role==='marketer'?supervisorId:null,a.role==='marketer'?a.captain:null,a.role==='marketer'?team?.id||null:null,team?a.province_name.trim():null]);
+  const account=await one('insert into practice_accounts(id,name,phone,password_hash,role,approved,supervisor,captain,team_id,province_name) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict(phone) do nothing returning '+fields,[team?a.request_id:randomUUID(),a.name.trim(),number,encoded,a.role,a.role!=='marketer',a.role==='marketer'?supervisorId:null,null,a.role==='marketer'?team?.id||null:null,team?a.province_name.trim():null]);
   if(!account)fail('الرقم التجريبي مستخدم.',409);
   if(team&&a.role==='supervisor'){
    await db.query('update practice_teams set supervisor_id=$2,default_margin=$3 where id=$1',[team.id,account.id,a.margin]);
@@ -83,8 +85,9 @@ export async function handlePractice(db,a,{admin=false}={}) {
   return {account};
  }
  if(a.action==='login'){
-  if(!phone(a.phone)||typeof a.password!=='string'||a.password.length>128)fail('بيانات الدخول غير صحيحة.',401);
-  const user=await one('select id,password_hash from practice_accounts where phone=$1 and active for update',[a.phone]);
+  const number=localPhone(a.phone||'');
+  if((!mobile(number)&&!legacyPhone(number))||typeof a.password!=='string'||a.password.length>128)fail('بيانات الدخول غير صحيحة.',401);
+  const user=await one('select id,password_hash from practice_accounts where phone=$1 and active for update',[number]);
   const [salt,expected]=(user?.password_hash||'unknown:'+('00'.repeat(32))).split(':');
   const valid=timingSafeEqual(Buffer.from(await hash(a.password,salt),'hex'),Buffer.from(expected,'hex'));
   if(!valid||!user)fail('بيانات الدخول غير صحيحة.',401);
@@ -138,9 +141,13 @@ export async function handlePractice(db,a,{admin=false}={}) {
   return {ok:true};
  }
  if(a.action==='order'&&u.role==='marketer'&&u.approved&&uuid(a.request)&&Number.isInteger(a.quantity)&&a.quantity>=1&&a.quantity<=20){
-  if(!await one("select id from practice_accounts where id=$1 and role='captain' and active for share",[u.captain]))fail('كابتن التجربة موقوف.');
-  await db.query("insert into practice_orders values($1,$2,$3,$4,$5,'assigned',now()) on conflict(marketer,request_id) do nothing",[randomUUID(),a.request,u.id,u.captain,a.quantity]);
-  const order=await one('select id,quantity from practice_orders where marketer=$1 and request_id=$2',[u.id,a.request]);
+  let order=await one('select id,quantity from practice_orders where marketer=$1 and request_id=$2',[u.id,a.request]);
+  if(!order){
+   const captain=await one("select id from practice_accounts where role='captain' and active order by (id=$1) desc nulls last,created_at,id limit 1 for share",[u.captain]);
+   if(!captain)fail('لا يوجد كابتن تدريب فعّال لاستلام الطلب حالياً.',409);
+   await db.query("insert into practice_orders values($1,$2,$3,$4,$5,'assigned',now()) on conflict(marketer,request_id) do nothing",[randomUUID(),a.request,u.id,captain.id,a.quantity]);
+   order=await one('select id,quantity from practice_orders where marketer=$1 and request_id=$2',[u.id,a.request]);
+  }
   if(order.quantity!==a.quantity)fail('تغيرت كمية المحاولة السابقة.',409);
   return {order};
  }

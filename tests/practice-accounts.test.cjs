@@ -5,7 +5,7 @@ test('training identities, one-time challenges and cross-account practice delive
  const call=async(action,params={},admin=false)=>db.transaction(tx=>handlePractice(tx,{action,...params},{admin}));
  const people={};let n=0;
  async function create(role,extra={}){
-  const phone='000'+String(++n).padStart(7,'0');
+  const phone='09'+String(++n).padStart(8,'0');
   const {account}=await call('create',{name:role,role,phone,password:'Training-Only',...extra},true);
   people[role]=account;return account;
  }
@@ -15,9 +15,18 @@ test('training identities, one-time challenges and cross-account practice delive
   await db.exec(fs.readFileSync('netlify/database/migrations/20261128190500_training_accounts.sql','utf8'));
   await db.exec(fs.readFileSync('netlify/database/migrations/20261128195900_practice_teams.sql','utf8'));
   await db.exec(fs.readFileSync('netlify/database/migrations/20261128223500_practice_team_profile.sql','utf8'));
+  await db.exec(fs.readFileSync('netlify/database/migrations/20261128224500_practice_mobile_numbers.sql','utf8'));
   await assert.rejects(call('users'),/الإدارة/);
+  await assert.rejects(create('supervisor',{phone:'0000000111'}),/موبايل/);
+  const regular=await create('supervisor',{phone:'+٩٦٣ ٩٣٤٥٦٧٨٩٠'});
+  assert.equal(regular.phone,'0934567890');
+  const beforeCaptain=await create('marketer',{supervisor:regular.id});
+  assert.equal(beforeCaptain.captain,null);
+  assert.ok((await login(beforeCaptain)).challenge);
+  await db.query("update practice_accounts set phone='0000000111' where id=$1",[beforeCaptain.id]);
+  assert.ok((await login({...beforeCaptain,phone:'0000000111'})).challenge);
   for(const role of ['manager','deputy','captain','supervisor','admin'])await create(role);
-  const marketer=await create('marketer',{supervisor:people.supervisor.id,captain:people.captain.id});
+  const marketer=await create('marketer',{supervisor:people.supervisor.id});
   await assert.rejects(call('login',{phone:marketer.phone,password:'wrong'}),/صحيحة/);
   let {challenge}=await login(marketer);
   await assert.rejects(call('resend',{challenge}),/30/);
@@ -51,7 +60,7 @@ test('training identities, one-time challenges and cross-account practice delive
   for(const to of ['in_delivery','delivered'])await call('advance',{session:sessions.captain,id:orders[0].id,to});
   assert.equal((await call('view',{session:sessions.marketer})).orders[0].status,'delivered');
   await call('toggle',{id:marketer.id,active:false},true);await assert.rejects(call('view',{session:sessions.marketer}),/انتهت/);
-  const params={team_id:firstTeam.id,request_id:crypto.randomUUID(),captain:people.captain.id,province_name:'دمشق'};
+  const params={team_id:firstTeam.id,request_id:crypto.randomUUID(),province_name:'دمشق'};
   const added=await create('marketer',params);
   assert.equal((await call('view',{session:await enter(added)})).user.team_id,firstTeam.id);
   assert.equal(added.supervisor,firstTeam.supervisor_id);

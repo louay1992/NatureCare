@@ -105,12 +105,12 @@ window.supabase={createClient:()=>({
        await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
        await form.locator('[name=role]').selectOption(accountRole);
        await form.locator('[name=team_id]').selectOption({label:'فريق الاختبار · تدريب'});
-       await form.locator('[name=name]').fill('حساب اختبار');await form.locator('[name=phone]').fill('0000000123');
+       await form.locator('[name=name]').fill('حساب اختبار');await form.locator('[name=phone]').fill('٠٩٣٤٥٦٧٨٩٠');
        await form.locator('[name=password]').fill('Training-Only');await form.locator('[name=province_id]').selectOption({label:'دمشق'});
-       if(accountRole==='marketer')await form.locator('[name=captain]').selectOption(accounts[3].id);
+       if(accountRole==='marketer')assert.equal(await form.locator('[name=captain]').count(),0);
        else{await form.locator('[name=previous_supervisor]').check();await form.locator('[name=margin]').fill('4.5');}
        await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
-       assert.equal(created.at(-1).team_id,teams[0].id);assert.equal(created.at(-1).role,accountRole);
+       assert.equal(created.at(-1).phone,'0934567890');assert.equal(created.at(-1).captain,undefined);assert.equal(created.at(-1).team_id,teams[0].id);assert.equal(created.at(-1).role,accountRole);
      }
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
