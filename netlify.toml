@@ -29,8 +29,8 @@ Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'
 # Keep each custom domain on its own origin and open its intended application.
 [[redirects]]
 from = "https://dashboard.nature-care.net/"
-to = "/dashboard-retired.html"
-status = 404
+to = "/console"
+status = 302
 force = true
 
 [[redirects]]
@@ -44,6 +44,16 @@ from = "https://control.nature-care.net/"
 to = "/owner"
 status = 302
 force = true
+
+[[redirects]]
+from = "/console"
+to = "/console.html"
+status = 200
+
+[[redirects]]
+from = "/console/practice"
+to = "/console-training.html"
+status = 200
 
 [[redirects]]
 from = "/captain"

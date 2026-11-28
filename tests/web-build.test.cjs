@@ -14,7 +14,7 @@ test('only the captain shell ships and every offline asset matches its digest', 
     assert.equal(createHash('sha256').update(fs.readFileSync('dist' + file.url)).digest('hex'), file.sha256);
   }
   for (const name of fs.readdirSync('dist')) {
-    if (name !== 'admin-subscription.css') assert.doesNotMatch(name, /^(console|admin[-.]|manifest-admin)/);
+    if (name !== 'admin-subscription.css') assert.doesNotMatch(name, /^(console-work|console-routes|admin[-.]|manifest-admin)/);
   }
   assert.ok(fs.existsSync('dist/owner.html'));
 });
