@@ -3,6 +3,7 @@ import * as Application from "expo-application";
 import * as Intent from "expo-intent-launcher";
 import * as LegacyFiles from "expo-file-system/legacy";
 import { File } from "expo-file-system";
+import { requireNativeModule } from "expo";
 import { config } from "./config";
 import { releaseFromManifest, type Release } from "../domain/updates";
 export async function checkApk() {
@@ -62,6 +63,19 @@ export async function installApk(
       (await apk.digest("SHA-256")).toLowerCase() !== release.sha256
     )
       throw Error("فشل التحقق من سلامة ملف التحديث");
+    await requireNativeModule<{
+      verifyApk: (
+        uri: string,
+        packageName: string,
+        code: number,
+        name: string,
+      ) => Promise<boolean>;
+    }>("CaptainInstaller").verifyApk(
+      file,
+      release.packageName,
+      release.versionCode,
+      release.versionName,
+    );
     onProgress(100);
     const uri = await LegacyFiles.getContentUriAsync(file);
     await Intent.startActivityAsync("android.intent.action.VIEW", {

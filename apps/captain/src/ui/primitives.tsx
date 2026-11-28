@@ -1,3 +1,4 @@
+import { useAnimatedValue } from "./animation";
 import React, {
   createContext,
   useContext,
@@ -7,7 +8,6 @@ import React, {
 } from "react";
 import {
   Animated,
-  useAnimatedValue,
   Pressable,
   Text as NativeText,
   View,
@@ -40,13 +40,21 @@ export const colors = {
 };
 export function RtlStrip(props: ScrollViewProps) {
   const ref = useRef<React.ElementRef<typeof ScrollView>>(null),
-    placed = useRef(false);
+    placed = useRef(false),
+    width = useRef(0);
   return (
     <ScrollView
       {...props}
       ref={ref}
       horizontal
       showsHorizontalScrollIndicator={false}
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout.width;
+        if (width.current && next !== width.current)
+          ref.current?.scrollToEnd({ animated: false });
+        width.current = next;
+        props.onLayout?.(event);
+      }}
       onContentSizeChange={(w, h) => {
         if (w && !placed.current) {
           ref.current?.scrollToEnd({ animated: false });
@@ -74,7 +82,7 @@ export const UiContext = createContext<{
   },
   blurTarget: { current: null },
 });
-export function useMotion() {
+export function useMotion(preference?: Preferences["motion"]) {
   const { prefs } = useContext(UiContext);
   const [system, setSystem] = useState(false);
   useEffect(() => {
@@ -85,14 +93,26 @@ export function useMotion() {
     );
     return () => s.remove();
   }, []);
-  return prefs.motion === "full" && !system;
+  return (preference || prefs.motion) === "full" && !system;
 }
 export function Text({ style, ...props }: TextProps) {
   const { prefs } = useContext(UiContext);
+  const flat = StyleSheet.flatten(style),
+    scale = prefs.font === "large" ? 1.15 : 1;
+  const fontSize = (flat?.fontSize || 16) * scale;
   return (
     <NativeText
       {...props}
-      style={[s.text, prefs.font === "large" && { fontSize: 18 }, style]}
+      style={[
+        s.text,
+        style,
+        {
+          fontSize,
+          lineHeight:
+            (flat?.lineHeight || Math.max(24, (flat?.fontSize || 16) * 1.4)) *
+            scale,
+        },
+      ]}
     />
   );
 }
@@ -269,7 +289,7 @@ export function Motion({
           {
             translateY: a.interpolate({
               inputRange: [0, 1],
-              outputRange: [12, 0],
+              outputRange: [identity === "more" ? 60 : 12, 0],
             }),
           },
         ],

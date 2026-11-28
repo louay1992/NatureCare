@@ -4,6 +4,27 @@ export interface PreparedLine {
   product: string;
 }
 export type Prepared = Record<string, PreparedLine>;
+// Leaving the delivery list ends the old preparation. A later return needs
+// a fresh check; an old check must never silently prepare a new delivery.
+export function reconcilePrepared(orders: Order[], saved: Prepared): Prepared {
+  const next: Prepared = {};
+  for (const order of orders.filter((o) => o.status === "in_delivery")) {
+    for (const item of order.order_items) {
+      const old = saved[item.id],
+        product = item.product_id || "name:" + item.products.name;
+      if (
+        old?.product === product &&
+        Number.isFinite(old.quantity) &&
+        old.quantity > 0
+      )
+        next[item.id] = {
+          product,
+          quantity: Math.min(old.quantity, Math.max(0, Number(item.qty) || 0)),
+        };
+    }
+  }
+  return next;
+}
 export interface PickingRow {
   key: string;
   name: string;

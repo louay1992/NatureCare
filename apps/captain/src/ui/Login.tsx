@@ -1,7 +1,7 @@
+import { useAnimatedValue } from "./animation";
 import React, { useEffect, useState } from "react";
 import {
   Animated,
-  useAnimatedValue,
   Platform,
   ScrollView,
   View,
@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SvgXml } from "react-native-svg";
-import { Text, Icon, Button, s, colors } from "./primitives";
+import { Text, Icon, Button, s, colors, useMotion } from "./primitives";
 import truck from "./login-truck.json";
 export function Login({
   busy,
@@ -25,7 +25,12 @@ export function Login({
     [password, setPassword] = useState(""),
     [visible, setVisible] = useState(false);
   const drive = useAnimatedValue(0);
+  const motion = useMotion();
   useEffect(() => {
+    if (!motion) {
+      drive.setValue(0);
+      return;
+    }
     const a = Animated.loop(
       Animated.sequence([
         Animated.timing(drive, {
@@ -42,7 +47,7 @@ export function Login({
     );
     a.start();
     return () => a.stop();
-  }, [drive]);
+  }, [drive, motion]);
   return (
     <LinearGradient
       colors={["#1e3a8a", "#2563eb", "#60a5fa"]}

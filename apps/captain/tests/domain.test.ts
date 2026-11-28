@@ -12,6 +12,7 @@ import {
   pickingRows,
   markPrepared,
   pickingCount,
+  reconcilePrepared,
 } from "../src/domain/picking.ts";
 import { normalizePreferences, defaults } from "../src/domain/preferences.ts";
 import { releaseFromManifest } from "../src/domain/updates.ts";
@@ -217,4 +218,12 @@ test("APK feed enforces package, version, compatible device, immutable path, dig
       releaseFromManifest(manifest(patch), 20000, 35, [origin]),
       null,
     );
+});
+
+test("leaving delivery invalidates preparation before a later return", () => {
+  const active = order();
+  const packed = markPrepared(pickingRows([active], {})[0], {}, true);
+  const cleared = reconcilePrepared([order({ status: "delivered" })], packed);
+  assert.deepEqual(cleared, {});
+  assert.equal(pickingCount(pickingRows([active], cleared), "units"), 2);
 });

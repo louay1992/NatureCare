@@ -1,3 +1,4 @@
+import { useAnimatedValue } from "./animation";
 import { router, usePathname } from "expo-router";
 import React, {
   useEffect,
@@ -10,7 +11,6 @@ import React, {
 import {
   ActivityIndicator,
   Animated,
-  useAnimatedValue,
   BackHandler,
   FlatList,
   Image,
@@ -42,6 +42,7 @@ import {
   Motion,
   UiContext,
   RtlStrip,
+  useMotion,
   s,
   colors,
   type Anchor,
@@ -106,6 +107,7 @@ function AppContent() {
     blurTarget = useRef<React.ElementRef<typeof View> | null>(null),
     bell = useRef<React.ElementRef<typeof View> | null>(null),
     list = useRef<FlatList<Order>>(null);
+  const motion = useMotion(prefs.motion);
   const path = usePathname();
   const route = path.slice(1);
   const screen: Screen = (
@@ -173,21 +175,23 @@ function AppContent() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    Animated.spring(navPos, {
-      toValue: (navWidth / 3) * index,
-      damping: 24,
-      stiffness: 230,
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-    transition.setValue(prefs.motion === "full" ? 1 : 0);
+    if (!motion) navPos.setValue((navWidth / 3) * index);
+    else
+      Animated.spring(navPos, {
+        toValue: (navWidth / 3) * index,
+        damping: 24,
+        stiffness: 230,
+        useNativeDriver: Platform.OS !== "web",
+      }).start();
+    transition.setValue(motion ? 1 : 0);
     Animated.timing(transition, {
       toValue: 0,
       duration: 260,
       useNativeDriver: Platform.OS !== "web",
     }).start();
-  }, [screen, index, navWidth, prefs.motion, navPos, transition]);
+  }, [screen, index, navWidth, motion, navPos, transition]);
   useEffect(() => {
-    if (!unread || prefs.motion === "reduced") {
+    if (!unread || !motion) {
       shake.setValue(0);
       return;
     }
@@ -213,7 +217,7 @@ function AppContent() {
     );
     a.start();
     return () => a.stop();
-  }, [unread, prefs.motion, shake]);
+  }, [unread, motion, shake]);
   const resetAccountUi = useEffectEvent(() => {
     setOverlay(null);
     setConfirmation(null);
@@ -230,8 +234,12 @@ function AppContent() {
   });
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => { if (active) resetAccountUi(); });
-    return () => { active = false; };
+    queueMicrotask(() => {
+      if (active) resetAccountUi();
+    });
+    return () => {
+      active = false;
+    };
   }, [data?.owner]);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -907,6 +915,7 @@ function AppContent() {
           </View>
         ) : overlay.kind === "details" ? (
           <OrderDetails
+            key={overlay.order.id}
             order={overlay.order}
             snapshot={data}
             readonly={model.readonly}
@@ -924,12 +933,14 @@ function AppContent() {
           />
         ) : overlay.kind === "status" ? (
           <StatusForm
+            key={overlay.order.id}
             order={overlay.order}
             busy={model.busy || model.readonly}
             onSave={(status, note) => changeStatus(overlay.order, status, note)}
           />
         ) : (
           <PriceForm
+            key={overlay.order.id + overlay.priceMode}
             order={overlay.order}
             mode={overlay.priceMode || "request"}
             busy={model.busy || model.readonly}
@@ -1259,7 +1270,7 @@ function AppContent() {
                 </View>
               </View>
             </BlurTargetView>
-            {prefs.motion === "full" && (
+            {motion && (
               <Animated.View
                 pointerEvents="none"
                 style={{

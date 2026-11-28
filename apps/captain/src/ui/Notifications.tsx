@@ -1,6 +1,15 @@
 import React, { useState } from "react";
-import { View, ScrollView, Pressable } from "react-native";
-import { Text, Icon, Button, Card, Empty, s, colors } from "./primitives";
+import { View, Pressable } from "react-native";
+import {
+  Text,
+  Icon,
+  Button,
+  Card,
+  Empty,
+  s,
+  colors,
+  RtlStrip,
+} from "./primitives";
 import { date } from "../domain/model";
 import type { Snapshot } from "../domain/types";
 const byKind: Record<string, string> = {
@@ -52,11 +61,7 @@ export function NotificationsPanel({
     );
   return (
     <View style={{ gap: 12 }}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[s.row, { paddingBottom: 4 }]}
-      >
+      <RtlStrip contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
         {categories.map(([k, l]) => (
           <Pressable
             key={k}
@@ -76,7 +81,7 @@ export function NotificationsPanel({
             </Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </RtlStrip>
       <View style={s.row}>
         <Button
           style={{ flex: 1 }}

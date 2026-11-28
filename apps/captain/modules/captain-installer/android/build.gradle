@@ -1,0 +1,9 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'net.naturecare.captain'
+version = '2.0.0'
+android {
+  namespace 'net.naturecare.captain.installer'
+}

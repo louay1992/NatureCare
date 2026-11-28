@@ -249,6 +249,7 @@ export function OrderDetails({
   onError: (s: string) => void;
 }) {
   const [events, setEvents] = useState<OrderEvent[] | null>(null),
+    [historyLimit, setHistoryLimit] = useState(50),
     [show, setShow] = useState(false),
     [error, setError] = useState("");
   const currency = snapshot.settings.currency || "",
@@ -264,6 +265,7 @@ export function OrderDetails({
       return;
     }
     setError("");
+    setHistoryLimit(50);
     void api
       .history(o.id)
       .then((v) => setEvents(v.slice().reverse()))
@@ -364,6 +366,16 @@ export function OrderDetails({
         >
           <Text style={{ fontWeight: "800" }}>من الإداري</Text>
           <Text>{o.note}</Text>
+          <Text style={s.muted}>
+            {date(
+              snapshot.notifications.find(
+                (n) => n.order_id === o.id && n.kind === "admin_note",
+              )?.created_at ||
+                events?.find((e) => e.note?.startsWith("ملاحظة من الإداري"))
+                  ?.created_at ||
+                o.created_at,
+            )}
+          </Text>
         </View>
       )}
       {o.captain_note && (
@@ -404,7 +416,7 @@ export function OrderDetails({
           ) : events === null ? (
             <Text>جارٍ تحميل السجل…</Text>
           ) : events.length ? (
-            events.map((e, i) => (
+            events.slice(0, historyLimit).map((e, i) => (
               <View
                 key={e.id || i}
                 style={{
@@ -421,6 +433,13 @@ export function OrderDetails({
             ))
           ) : (
             <Text>لا أحداث مسجلة لهذا الطلب</Text>
+          )}
+          {events && events.length > historyLimit && (
+            <Button
+              label="أحداث أقدم"
+              outline
+              onPress={() => setHistoryLimit(historyLimit + 50)}
+            />
           )}
         </View>
       )}

@@ -11,7 +11,7 @@ import {
   normalizePreferences,
   type Preferences,
 } from "../domain/preferences";
-import type { Prepared } from "../domain/picking";
+import { reconcilePrepared, type Prepared } from "../domain/picking";
 export function useCaptain() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
@@ -78,7 +78,18 @@ export function useCaptain() {
           ]);
           if (generation !== epoch.current) return;
           setPrefs(normalizePreferences(preferences));
-          setPrepared(packing || {});
+          const reconciled = reconcilePrepared(data.orders, packing || {});
+          await vault.set(privateKey(data.owner, "prepared"), reconciled);
+          if (generation !== epoch.current || locked.current) return;
+          setPrepared(reconciled);
+        } else {
+          const packing = await vault.get<Prepared>(
+            privateKey(data.owner, "prepared"),
+          );
+          const reconciled = reconcilePrepared(data.orders, packing || {});
+          await vault.set(privateKey(data.owner, "prepared"), reconciled);
+          if (generation !== epoch.current || locked.current) return;
+          setPrepared(reconciled);
         }
         if (generation === epoch.current && !locked.current) assign(data);
       } catch (e) {
@@ -108,16 +119,16 @@ export function useCaptain() {
           (err instanceof NetworkError ||
             /network|fetch|timeout|اتصال/i.test(err.message))
         ) {
-          assign(cached);
-          setReadonly(true);
-          setError("تُعرض آخر نسخة محفوظة؛ العمليات تحتاج اتصالًا");
           const [p, k] = await Promise.all([
             vault.get("preferences:" + cached.owner),
             vault.get<Prepared>(privateKey(cached.owner, "prepared")),
           ]);
-          if (generation === epoch.current) {
+          if (generation === epoch.current && !locked.current) {
             setPrefs(normalizePreferences(p));
             setPrepared(k || {});
+            setReadonly(true);
+            setError("تُعرض آخر نسخة محفوظة؛ العمليات تحتاج اتصالًا");
+            assign(cached);
           }
         } else {
           if (cached) await clear();
@@ -213,7 +224,7 @@ export function useCaptain() {
     };
   }, [captainId, refresh]);
   const login = async (id: string, password: string) => {
-    if (mutation.current) return;
+    if (mutation.current || locked.current) return;
     mutation.current = true;
     setBusy(true);
     setError("");
@@ -237,6 +248,7 @@ export function useCaptain() {
   const logout = async () => {
     if (locked.current) return;
     locked.current = true;
+    setBusy(true);
     epoch.current++;
     const owner = current.current?.owner;
     assign(null);
@@ -253,6 +265,7 @@ export function useCaptain() {
       await authStorage.clear();
       if (owner) await vault.clearAccount(owner);
       locked.current = false;
+      setBusy(false);
     }
   };
   const mutate = async <T>(work: () => Promise<T>) => {

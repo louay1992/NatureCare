@@ -1,8 +1,5 @@
 name: Captain React Native preview
 on:
-  push:
-    branches: ['codex/captain-react-native-rebuild']
-    paths: ['apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js']
   pull_request:
     paths: ['apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js']
   workflow_dispatch:
@@ -40,6 +37,7 @@ jobs:
       - run: npm ci
       - run: npm run lint && npm run typecheck && npm test
       - run: npm run export:web
+      - uses: gradle/actions/setup-gradle@v4
       - run: npm run prebuild:android
       # Expo's generated release uses its development key. This artifact has a
       # separate .preview package and cannot replace the installed captain app.
@@ -61,3 +59,26 @@ jobs:
           name: NatureCare-Captain-Web-Review
           path: apps/captain/dist/web/
           retention-days: 14
+  web-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/captain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/captain/package-lock.json
+      - run: npm ci
+      - name: Install browser test tools
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - run: npm run export:web
+      - run: npm run test:browser

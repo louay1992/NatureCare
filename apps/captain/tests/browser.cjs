@@ -196,7 +196,12 @@ const http = require("node:http");
       result = [
         { status: "assigned", note: "تم إسناد الطلب", created_at: now() },
       ];
-    else if (p.endsWith("/set_order_status")) {
+    else if (p.endsWith("/deliver_order")) {
+      orders = orders.map((o) =>
+        o.id === body.p_order ? { ...o, status: "delivered" } : o,
+      );
+      result = {};
+    } else if (p.endsWith("/set_order_status")) {
       orders = orders.map((o) =>
         o.id === body.p_order ? { ...o, status: body.p_status } : o,
       );
@@ -233,7 +238,7 @@ const http = require("node:http");
   });
   try {
     await page.goto(origin);
-    await page.getByTestId("login-phone").waitFor();
+    await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
     await page.screenshot({ path: path.join(out, "login.png") });
     await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
     await page.getByTestId("login-password").fill("fixture-password");
@@ -243,11 +248,68 @@ const http = require("node:http");
       calls.find((c) => c.path.endsWith("/token")).body.email,
       "0991234567@captain.local",
     );
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForFunction(
+        () => document.documentElement.scrollWidth <= innerWidth,
+        {},
+        { timeout: 2000 },
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(out, "orders.png") });
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
+    );
+    const card = page.getByTestId("order-" + id);
+    await card
+      .getByRole("button", { name: "توسيع الطلب", exact: true })
+      .click();
+    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByRole("button", { name: "سجل الطلب", exact: true }).click();
+    await page.getByText("تم إسناد الطلب", { exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: "طلب تعديل الإجمالي", exact: true })
+      .click();
+    await page.getByTestId("requested-total").fill("٧٠٠٠٠");
+    await page.getByTestId("price-reason").fill("تصحيح تجريبي");
+    await page
+      .getByRole("button", { name: "إرسال الطلب للإداري", exact: true })
+      .click();
+    await page.getByTestId("requested-total").waitFor({ state: "detached" });
+    assert.equal(
+      calls.find((c) => c.path.endsWith("/request_price_change")).body
+        .p_new_total,
+      70000,
+    );
+    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page
+      .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "سعر مجموعة العناية اليومية", exact: true })
+      .fill("35000");
+    await page.getByTestId("price-reason").fill("تعديل مسموح");
+    await page.getByRole("button", { name: "حفظ السعر", exact: true }).click();
+    await page.getByTestId("price-reason").waitFor({ state: "detached" });
+    assert.deepEqual(
+      calls.find((c) => c.path.endsWith("/update_order_prices")).body.p_prices,
+      [{ item_id: "i1", unit_price: 35000 }],
+    );
+    await card
+      .getByRole("button", { name: "قيد التوصيل", exact: true })
+      .click();
+    await card.waitFor({ state: "detached" });
+    assert.equal(
+      calls.find((c) => c.path.endsWith("/set_order_status")).body.p_status,
+      "in_delivery",
     );
     await page.getByTestId("notifications-button").click();
     await page.getByText("تعليم الكل كمقروء").waitFor();
@@ -261,6 +323,22 @@ const http = require("node:http");
     await page.getByText("جاهز للتوصيل ✅", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "basket-ready.png") });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page
+      .getByTestId("order-" + id)
+      .getByRole("button", { name: "تم التسليم", exact: true })
+      .click();
+    assert.equal(
+      calls.filter((c) => c.path.endsWith("/deliver_order")).length,
+      0,
+    );
+    await page
+      .getByRole("button", { name: "نعم، تم التسليم", exact: true })
+      .click();
+    await page.getByTestId("order-" + id).waitFor({ state: "detached" });
+    assert.equal(
+      calls.filter((c) => c.path.endsWith("/deliver_order")).length,
+      1,
+    );
     await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true })
@@ -295,9 +373,9 @@ const http = require("node:http");
       .getByRole("button", { name: "تسجيل الخروج", exact: true })
       .click();
     await page.getByRole("button", { name: "نعم، خروج", exact: true }).click();
-    await page.getByTestId("login-phone").waitFor();
+    await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
     await page.reload();
-    await page.getByTestId("login-phone").waitFor();
+    await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
     assert.equal(await page.getByTestId("order-" + id).count(), 0);
     await page.getByTestId("login-phone").fill("0981234567");
     await page.getByTestId("login-password").fill("fixture-password");
@@ -312,9 +390,10 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS native-web integration: login, orders, anchored notifications, picking, full ledger, preferences, encrypted offline view, logout/restart, account isolation, subscription lock",
+      "PASS native-web integration: login, orders, status RPC, delivery confirmation, price approval request, permission-gated direct prices, history, anchored notifications, picking, full ledger, preferences, encrypted offline view, logout/restart, account isolation, subscription lock",
     );
   } catch (e) {
+    console.error("ERRORS", errors);
     console.error((await page.locator("body").innerText()).slice(-5000));
     await page.screenshot({ path: path.join(out, "failure.png") });
     throw e;
