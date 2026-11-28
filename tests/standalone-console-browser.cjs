@@ -38,10 +38,11 @@ window.supabase={createClient:()=>({
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/console');
    if(role==='full'){
-     const accounts=['supervisor','manager','deputy'].map((role,i)=>({id:'00000000-0000-4000-8000-00000000000'+i,name:role,role}));
-     const teams=[];
+     const accounts=['supervisor','manager','deputy','captain'].map((role,i)=>({id:'00000000-0000-4000-8000-00000000000'+i,name:role,role}));
+     const teams=[],created=[];
      await page.route('**/api/training',async route=>{
        const body=route.request().postDataJSON();
+       if(body.action==='create')created.push(body);
        if(body.action==='save-team'){
          const old=teams.findIndex(t=>t.id===body.id);
          if(old<0)teams.push(body);else teams[old]=body;
@@ -99,6 +100,18 @@ window.supabase={createClient:()=>({
      await page.locator('.sidebar a[href="/console#rewards"]').click();
      await page.getByRole('heading',{name:'مكافآت المشرفات'}).waitFor();
      await page.getByRole('heading',{name:'الخصومات الإدارية'}).waitFor();
+     await page.locator('.sidebar a[href="/console#staff"]').click();
+     for(const accountRole of ['marketer','supervisor']){
+       await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
+       await form.locator('[name=role]').selectOption(accountRole);
+       await form.locator('[name=team_id]').selectOption({label:'فريق الاختبار · تدريب'});
+       await form.locator('[name=name]').fill('حساب اختبار');await form.locator('[name=phone]').fill('0000000123');
+       await form.locator('[name=password]').fill('Training-Only');await form.locator('[name=province_id]').selectOption({label:'دمشق'});
+       if(accountRole==='marketer')await form.locator('[name=captain]').selectOption(accounts[3].id);
+       else{await form.locator('[name=previous_supervisor]').check();await form.locator('[name=margin]').fill('4.5');}
+       await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
+       assert.equal(created.at(-1).team_id,teams[0].id);assert.equal(created.at(-1).role,accountRole);
+     }
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));
