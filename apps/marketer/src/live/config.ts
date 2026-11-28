@@ -1,0 +1,53 @@
+// Which NatureCare server the app talks to. Production is the default and needs no setting.
+// An acceptance build sets both EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_KEY at build time.
+export type Server = {
+  url: string;
+  key: string;
+  production: boolean;
+  label: string;
+  sessionKey: string;
+};
+const PRODUCTION = {
+  url: "https://kppfaheorfkpifihjcpw.supabase.co",
+  key: "sb_publishable_BbaCFpoD3OVVLAdjRlJiNQ_PW23Pr8_",
+};
+const SESSION_KEY = "naturecare-marketer-session";
+export function resolveServer(env: {
+  EXPO_PUBLIC_SUPABASE_URL?: string;
+  EXPO_PUBLIC_SUPABASE_KEY?: string;
+}): Server {
+  const url = env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
+  const key = env.EXPO_PUBLIC_SUPABASE_KEY?.trim();
+  if (!url && !key)
+    return {
+      ...PRODUCTION,
+      production: true,
+      label: "",
+      sessionKey: SESSION_KEY,
+    };
+  if (!url || !key)
+    throw Error("حدّد عنوان الخادم ومفتاحه العام معًا، أو اتركهما فارغين.");
+  const ref = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(url)?.[1];
+  if (!ref) throw Error("عنوان الخادم يجب أن يكون مشروع Supabase بصيغة https.");
+  // Only the public (publishable) key may ship inside an app; a secret or service key would expose the database.
+  if (!/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(key))
+    throw Error("المفتاح يجب أن يكون المفتاح العام sb_publishable فقط.");
+  if (url === PRODUCTION.url) {
+    if (key !== PRODUCTION.key)
+      throw Error("مفتاح الإنتاج لا يطابق عنوان الإنتاج.");
+    return {
+      ...PRODUCTION,
+      production: true,
+      label: "",
+      sessionKey: SESSION_KEY,
+    };
+  }
+  // Another server never reuses a session stored for production.
+  return {
+    url,
+    key,
+    production: false,
+    label: "بيئة قبول — لا تستخدمي بيانات حقيقية",
+    sessionKey: SESSION_KEY + "-" + ref,
+  };
+}
