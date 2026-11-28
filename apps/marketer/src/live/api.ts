@@ -62,8 +62,16 @@ async function register(body: Registration): Promise<void> {
   }
   throw new ServerError(message, definitive);
 }
+// After a recovery: set her own password, then let the server confirm the stored password really changed.
+async function changePassword(password: string): Promise<boolean> {
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw new ServerError(/same|different/i.test(error.message) ? "اختاري كلمة مختلفة عن الكلمة المؤقتة." : "تعذّر حفظ كلمة المرور. أعيدي المحاولة.", false);
+  const state = await rpc<{ must_change_password: boolean }>("staff_password_changed");
+  return !state.must_change_password;
+}
 export const service = {
   register,
+  changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: () => rpc<Profile | null>("staff_my_profile"),
   catalog: () => rpc<Catalog>("commerce_catalog"),

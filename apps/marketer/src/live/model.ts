@@ -49,6 +49,8 @@ export type Profile = {
   team: string | null;
   membership: string | null;
   province: string | null;
+  // Set after an administrator-assisted recovery until she picks her own password (absent on an older server).
+  must_change_password?: boolean;
 };
 export type Quote = {
   revision: string;

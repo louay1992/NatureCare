@@ -18,7 +18,7 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 let submitted = 0;
-let registered = null, membership = "approved";
+let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
@@ -45,7 +45,9 @@ const server = http.createServer((q, r) => {
       registered = b; return j({ created: true });
     }
     if (u.pathname.endsWith("/marketer_register_provinces")) return j([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
-    if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : "ليلى حسن", role: "marketer", team: "فريق دمشق", membership, province: "دمشق" });
+    if (u.pathname.endsWith("/auth/v1/user") && r.request().method() === "PUT") { changedTo = JSON.parse(r.request().postData()).password; return j(user); }
+    if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
+    if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : "ليلى حسن", role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders")) return j(orders);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
@@ -84,9 +86,20 @@ const server = http.createServer((q, r) => {
   await page.click('[aria-label="دخول"]');
   await page.waitForSelector("text=رقم الموبايل أو كلمة المرور غير صحيحة");
   await shot("01-login-error");
+  // Signed in with a temporary password from an administrator: a new password is required before anything else.
+  mustChange = true;
   await page.fill('input[aria-label="كلمة المرور"]', "good");
   await page.click('[aria-label="دخول"]');
+  await page.waitForSelector("text=اختاري كلمة مرور جديدة");
+  await page.fill('input[aria-label="كلمة المرور الجديدة"]', "My-own-pass9");
+  await page.fill('input[aria-label="تأكيد كلمة المرور"]', "My-own-pass8");
+  await page.click('[aria-label="حفظ ومتابعة"]');
+  await page.waitForSelector("text=كلمتا المرور غير متطابقتين");
+  await page.fill('input[aria-label="تأكيد كلمة المرور"]', "My-own-pass9");
+  await page.waitForTimeout(200); await shot("01b-change-password");
+  await page.click('[aria-label="حفظ ومتابعة"]');
   await page.waitForSelector("text=أهلاً ليلى");
+  assert.equal(changedTo, "My-own-pass9");
   await shot("02-home");
   await page.click('[role=tab]:has-text("المنتجات")');
   await page.waitForSelector("text=كريم مرطّب");

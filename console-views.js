@@ -31,7 +31,7 @@ function staffPage(s){
    if(a.membership)details.push(E(MEMBER_STATES[a.membership]||''));
    const enter=a.entry&&a.active!==false?'<a class="button text" target="_blank" rel="noopener" href="'+E(a.entry)+'">دخول الحساب</a>':'';
    return '<article class="list-row"><div class="grow"><h3>'+E(a.name)+'</h3><p>'+details.join(' · ')+'</p></div>'+enter+
-     (a.canAssign?button('تحديد الفريق','edit','staff-team:'+a.id,'secondary'):'')+'</article>';
+     (a.canAssign?button('تحديد الفريق','edit','staff-team:'+a.id,'secondary'):'')+(a.canRecover?button('استعادة الوصول','staff-recover',a.id,'text'):'')+'</article>';
  }).join('');
  return '<section class="panel">'+panelHead('حسابات المستخدمين','',button('إنشاء حساب','edit','staff','primary','plus'))+warnings+
    '<div class="list">'+(list||(!staffLoaded?'<p class="padded" role="status">جارٍ تحميل الحسابات…</p>':staffFailures.length?'':empty('لا توجد حسابات مستخدمين','اختر إنشاء حساب وحدّد نوعه.')))+'</div></section>';

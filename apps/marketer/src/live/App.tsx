@@ -13,7 +13,7 @@ import { type Catalog, type Profile, type Order } from "./model";
 import { Banner } from "../design/kit";
 import { color } from "../design/tokens";
 import { Shell } from "./Shell";
-import { AuthScreen, WaitingScreen } from "./AuthScreen";
+import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 const empty: Catalog = {
@@ -146,6 +146,8 @@ function Home() {
     }
   }
   if (!authReady) return <ActivityIndicator color={color.brand} />;
+  if (session && snapshot?.profile.must_change_password)
+    return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={() => void logout()} />;
   if (session && snapshot?.profile.membership === "approved")
     return (
       <View style={{ flex: 1 }}>

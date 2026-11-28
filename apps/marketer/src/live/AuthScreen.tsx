@@ -4,6 +4,7 @@ import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
 import { color, radius, space } from "../design/tokens";
 import { localPhone, phoneProblem } from "./model";
+import { service } from "./api";
 
 const logo = require("../../assets/marketer-icon.png");
 
@@ -137,6 +138,44 @@ export function WaitingScreen({
         <Banner tone={w.tone} message={w.body} />
         {!!error && <Banner tone="danger" message={error} />}
         <Button title="تحديث الحالة" loading={busy} onPress={onRefresh} />
+        <Button variant="ghost" title="تسجيل الخروج" onPress={onLogout} />
+      </Card>
+    </ScrollView>
+  );
+}
+
+export function ChangePasswordScreen({ name, onDone, onLogout }: { name: string; onDone: () => Promise<void>; onLogout: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pError = touched && password.length < 8 ? "كلمة المرور 8 أحرف على الأقل." : "";
+  const cError = touched && !pError && confirm !== password ? "كلمتا المرور غير متطابقتين." : "";
+  async function save() {
+    setTouched(true);
+    if (password.length < 8 || confirm !== password || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (!(await service.changePassword(password))) throw Error("لم يتأكد النظام من تغيير كلمة المرور. أعيدي المحاولة.");
+      await onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center", backgroundColor: color.ivory }}>
+      <Brand subtitle={name || "حساب المبيعات"} />
+      <Card style={{ gap: space.lg }}>
+        <Txt kind="title">اختاري كلمة مرور جديدة</Txt>
+        <Banner tone="info" message="دخلتِ بكلمة مؤقتة من الإدارة. اختاري كلمة خاصة بك قبل المتابعة؛ لن تعمل الكلمة المؤقتة بعد ذلك." />
+        <Field label="كلمة المرور الجديدة" password value={password} onChangeText={setPassword} error={pError} autoComplete="new-password" textContentType="newPassword" />
+        <Field label="تأكيد كلمة المرور" password value={confirm} onChangeText={setConfirm} error={cError} autoComplete="new-password" textContentType="newPassword" onSubmitEditing={() => void save()} />
+        {!!error && <Banner tone="danger" message={error} />}
+        <Button title="حفظ ومتابعة" loading={busy} onPress={() => void save()} />
         <Button variant="ghost" title="تسجيل الخروج" onPress={onLogout} />
       </Card>
     </ScrollView>

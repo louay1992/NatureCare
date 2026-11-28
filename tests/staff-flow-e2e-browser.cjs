@@ -60,11 +60,13 @@ globalThis.__fakeCreateClient=(url,key,options)=>{
      return {data:{user:{id:uid,email:user.email}},error:null};
     }catch(e){return {data:null,error:{message:'Database error creating new user'}};}
    }),
-   deleteUser:async uid=>exclusive(async()=>{await db.exec('reset role');await db.query('delete from auth.users where id=$1',[uid]);return {data:{},error:null};})
+   deleteUser:async uid=>exclusive(async()=>{await db.exec('reset role');await db.query('delete from auth.users where id=$1',[uid]);return {data:{},error:null};}),
+   getUserById:async uid=>exclusive(async()=>{await db.exec('reset role');const u=(await db.query('select id,email from auth.users where id=$1',[uid])).rows[0];return u?{data:{user:u},error:null}:{data:null,error:{message:'not found'}};}),
+   updateUserById:async(uid,{password})=>exclusive(async()=>{await db.exec('reset role');await db.query('update auth.users set encrypted_password=$2 where id=$1',[uid,'bcrypt:'+require('node:crypto').createHash('sha256').update(password).digest('hex')]);return {data:{},error:null};})
   }}
  };
 };
-let edgeHandler;
+let edgeHandler,recoverHandler;
 async function loadEdgeFunction(){
  register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,n){
   if(s.startsWith('npm:@supabase/supabase-js'))return {url:'data:text/javascript,'+encodeURIComponent('export const createClient=(...a)=>globalThis.__fakeCreateClient(...a);'),shortCircuit:true};
@@ -73,6 +75,9 @@ async function loadEdgeFunction(){
  globalThis.Deno={env:{get:k=>env[k]},serve:h=>{edgeHandler=h;}};
  await import(pathToFileURL(path.resolve('supabase/functions/staff-create/index.ts')).href);
  assert.equal(typeof edgeHandler,'function','staff-create registers its handler');
+ const create=edgeHandler;globalThis.Deno.serve=h=>{recoverHandler=h;};
+ await import(pathToFileURL(path.resolve('supabase/functions/staff-recover-access/index.ts')).href);
+ edgeHandler=create;
  return env;
 }
 
@@ -124,8 +129,8 @@ window.supabase={createClient:()=>({
   await page.exposeFunction('__table',(table,spec)=>readTable(table,spec,admin));
   const invocations=[];
   await page.exposeFunction('__invoke',async(name,body)=>{
-   assert.equal(name,'staff-create');invocations.push(body);
-   const response=await edgeHandler(new Request('https://example.supabase.co/functions/v1/staff-create',{method:'POST',
+   assert.ok(name==='staff-create'||name==='staff-recover-access');invocations.push(body);
+   const response=await (name==='staff-create'?edgeHandler:recoverHandler)(new Request('https://example.supabase.co/functions/v1/'+name,{method:'POST',
     headers:{origin:env.APP_ORIGIN,authorization:'Bearer admin-token','content-type':'application/json'},body:JSON.stringify(body)}));
    return {status:response.status,body:await response.json()};
   });
@@ -252,6 +257,22 @@ window.supabase={createClient:()=>({
   await page.getByText('TEAM2026').first().waitFor();
   const teamsText=await page.locator('main').innerText();
   assert.ok(teamsText.includes('TEAM2026')&&teamsText.includes('فريق ثان'),'the teams page shows both teams and their codes');
+
+  // 6d') Access recovery from the console: reason required, a one-time password shown once, nothing stored.
+  await page.goto(origin+'/console#staff');
+  await page.getByText('مسوّقة الاختبار').first().waitFor();
+  const row=page.locator('.list-row',{hasText:'مسوّقة الاختبار'}).first();
+  await row.locator('[data-action="staff-recover"]').click();
+  await page.locator('#confirm [data-action="confirm-yes"]').click();
+  await page.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
+  await page.locator('#prompt-note').fill('فقدت الهاتف، طلب عبر المشرفة');
+  await page.locator('#confirm [data-action="confirm-yes"]').click();
+  const shown=(await sheet.locator('.temp-password').innerText()).trim();
+  assert.match(shown,/^[a-km-zA-HJ-NP-Z2-9]{4}-[a-km-zA-HJ-NP-Z2-9]{4}-[a-km-zA-HJ-NP-Z2-9]{4}$/);
+  const rec=(await sql("select r.outcome,r.reason,a.phone from naturecare_private.access_recoveries r join naturecare_private.staff_accounts a on a.user_id=r.user_id"))[0];
+  assert.deepEqual(rec,{outcome:'issued',reason:'فقدت الهاتف، طلب عبر المشرفة',phone:'0911000003'});
+  assert.ok(!JSON.stringify(await sql('select * from naturecare_private.access_recoveries')).includes(shown),'the temporary password is not stored');
+  await sheet.locator('[data-action="close"]').last().click();
 
   // 6e) If Auth ever creates a user whose activation does not happen, the function removes that user instead of
   // leaving an account without a role that would block the phone number.
