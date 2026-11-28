@@ -31,3 +31,4 @@ html{overflow-x:clip}.order-cards{display:none}
 @media(max-width:760px){.category-chips{flex-wrap:wrap;overflow:visible}.category-chip{max-width:100%}.category-chip>.button:first-child{white-space:normal;min-width:0}}
 :root[data-type=large] :is(.nav-item,.field,.record-link b,td,td b,.attention-row h3,.quick-card b,.list-row h3){font-size:16px}
 :root[data-type=large] :is(.metric-top,.metric small,.panel-head p,.attention-row p,.product-content>small,.product-meta,.area-row p,.team-details small,.activity-row p,.table-caption){font-size:13px}
+@media(max-width:760px){.province-list{flex-wrap:wrap;overflow:visible}.province-row{max-width:100%}}
