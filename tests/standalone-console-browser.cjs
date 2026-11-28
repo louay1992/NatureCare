@@ -4,11 +4,21 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fixture=role=>`
 window.DELIVERY_CONFIG=window.DELIVERY_CONFIG||{};
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
+const captain={id:'e0000000-0000-4000-8000-123456789012',name:'كابتن الاختبار'};
+const payments=[];
+const ledger=()=>({captain_id:captain.id,name:captain.name,delivered_total:100,paid_total:payments.length?40:0,balance:payments.length?60:100});
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:()=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
+ from:table=>{const q={then:(ok,err)=>Promise.resolve({data:({captain_balances:[ledger()],captain_payments:payments,captains:[captain]})[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
- rpc:(name,args)=>name==='commerce_save_product'||name==='commerce_save'?(window.lastWrite={name,args},Promise.resolve({data:args.p_id})):Promise.resolve({data:name==='team_directory'?{accounts:[],teams:[]}:name==='my_access'?{role:'${role}',perms:['view_orders']}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null}),
+ rpc:(name,args)=>{
+  if(name==='receive_captain_payment'){
+   if(args.p_captain!==captain.id||args.p_amount!=='40'||!args.p_id)throw Error('Unexpected receipt');
+   payments.push({id:args.p_id,captain_id:captain.id,amount:40,note:args.p_note,created_at:new Date().toISOString()});
+   return Promise.resolve({data:args.p_id,error:null});
+  }
+  if(name==='commerce_save_product'||name==='commerce_save'){window.lastWrite={name,args};return Promise.resolve({data:args.p_id});}
+  return Promise.resolve({data:name==='team_directory'?{accounts:[],teams:[]}:name==='my_access'?{role:'${role}',perms:['view_orders']}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null});},
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
 (async()=>{
@@ -77,6 +87,18 @@ window.supabase={createClient:()=>({
      await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
      await card.getByText('deputy',{exact:true}).waitFor();
      assert.equal(teams.length,1);assert.equal(teams[0].deputy_id,accounts[2].id);
+     await page.locator('.sidebar a[href="/console#finance"]').click();
+     const captainRow=page.getByRole('row').filter({hasText:'كابتن الاختبار'});
+     await captainRow.getByRole('button',{name:'استلام دفعة'}).click();
+     await page.getByLabel('المبلغ المستلم (ل.س)').fill('40');
+     await page.getByLabel('ملاحظة (اختيارية)').fill('دفعة اختبار');
+     await page.getByRole('button',{name:'تأكيد استلام الدفعة'}).click();
+     await captainRow.getByText('60 ل.س',{exact:true}).waitFor();
+     await page.locator('.list-row').getByText(/دفعة اختبار/).waitFor();
+     assert.equal(await page.locator('#page').getByText('مكافآت المشرفات').count(),0);
+     await page.locator('.sidebar a[href="/console#rewards"]').click();
+     await page.getByRole('heading',{name:'مكافآت المشرفات'}).waitFor();
+     await page.getByRole('heading',{name:'الخصومات الإدارية'}).waitFor();
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));

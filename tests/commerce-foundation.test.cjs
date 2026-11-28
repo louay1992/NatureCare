@@ -152,6 +152,21 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    assert.equal(results.margins[0].margin,180);assert.equal(results.margins[0].margin_usd,7.5);
    assert.deepEqual(results.rewards.map(r=>[r.role,r.points]),[['marketer',15],['supervisor',6]]);
   });
+  await t.test('captain receipts settle the ledger exactly once and require a full administrator',async()=>{
+   const receive=(key,amount)=>one('select receive_captain_payment($1,$2,$3,$4)',[key,id(2),amount,'Receipt']);
+   const balance=async()=>Number(await one('select balance from captain_balances where captain_id=$1',[id(2)]));
+   await as('admin');const before=await balance();assert.ok(before>10);
+   await as('captain');await assert.rejects(receive(id(70),10),/غير مسموح/);
+   await as('admin');await assert.rejects(receive(id(70),0),/غير صالح/);
+   await assert.rejects(receive(id(70),'1.001'),/غير صالح/);
+   await assert.rejects(receive(id(70),before+1),/تتجاوز/);
+   assert.equal(await receive(id(70),10),id(70));
+   await assert.rejects(receive(id(70),11),/بهذا المرجع/);
+   assert.equal(await balance(),before-10);
+   await receive(id(71),before-10);assert.equal(await balance(),0);
+   assert.equal(await receive(id(70),10),id(70));assert.equal(await balance(),0);
+   await assert.rejects(receive(id(72),1),/تتجاوز/);
+  });
   await t.test('inactive captain accepts awaiting assignment; cancellation releases without a stock deduction',async()=>{
    await as('admin');await db.query('update captains set active=false where id=$1',[id(2)]);
    await as('marketer');const args=[province,area,JSON.stringify(items(1))];const quote=await one('select commerce_quote_order($1,$2,$3::jsonb)',args);

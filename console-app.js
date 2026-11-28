@@ -99,6 +99,7 @@ async function changePractice(input){
 async function edit(value){
  if(!state.user||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');
  const [kind,id]=value.split(':');dirty=false;
+ if(kind==='payment'&&(state.loading||!state.data.balances.some(b=>b.captain_id===id&&Number(b.balance)>0)))return notify('حدّث كشف أرصدة الكباتن.');
  if(kind==='team'){
   editor=null;openSheet(sheetHead('حسابات الفريق')+'<p class="padded">جارٍ تحميل الحسابات…</p>');
   const modal=modalGeneration,data=state.data;
@@ -108,7 +109,7 @@ async function edit(value){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
   }
  }
- editor={kind,id:id||null,createId:!id&&['staff','new-product','team','area'].includes(kind)?crypto.randomUUID():null};
+ editor={kind,id:id||null,createId:kind==='payment'||(!id&&['staff','new-product','team','area'].includes(kind))?crypto.randomUUID():null};
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id).map(a=>a.id);
  const html=editForm(kind,id,state.data);
  if(kind==='team'){
@@ -187,9 +188,12 @@ async function saveEditor(form){
    }
    else if(activeEditor.kind==='captain-areas')await backend.rpc('save_captain_areas',{p_captain:activeEditor.id,p_add:data.add,p_remove:data.remove});
    else if(activeEditor.kind==='area')await backend.rpc('save_delivery_area',{p_id:activeEditor.id||activeEditor.createId,p_data:data});
-else await backend.save(activeEditor.kind,activeEditor.id,data);
+   else if(activeEditor.kind==='payment')await backend.rpc('receive_captain_payment',{
+    p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()
+   });
+   else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
-   saved=true;dirty=false;editor=null;sheet.close();notify('حُفظت التغييرات على الخادم.');await refresh();
+   saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':'حُفظت التغييرات على الخادم.');await refresh();
  }catch(e){if(snapshot===generation&&form.isConnected)$('form-error').textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
