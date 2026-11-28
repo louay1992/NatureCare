@@ -115,10 +115,7 @@ export function OrderCard({
           onPress={() => setExpanded(!expanded)}
           style={styles.identity}
         >
-          <Text
-            numberOfLines={full || wideText ? undefined : 2}
-            style={styles.name}
-          >
+          <Text style={styles.name}>
             {o.customer_name}
           </Text>
           <View style={[s.row, styles.meta]}>
