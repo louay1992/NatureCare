@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { Text, Icon, Button, s, colors, useMotion } from "./primitives";
+import { Text, Icon, Button, useTheme, useMotion } from "./primitives";
 export function Login({
   busy,
   error,
@@ -23,6 +23,7 @@ export function Login({
   error: string;
   onLogin: (id: string, password: string) => void;
 }) {
+  const { colors, s } = useTheme();
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
     [visible, setVisible] = useState(false),
@@ -148,14 +149,14 @@ export function Login({
               كابتن التوصيل
             </Text>
             {!keyboardOpen && (
-              <Text style={{ color: "#dbeadf" }}>
+              <Text style={{ color: colors.headerText }}>
                 سجّل دخولك لتبدأ استلام طلباتك
               </Text>
             )}
           </View>
           <View
             style={{
-              backgroundColor: "#fff",
+              backgroundColor: colors.card,
               borderTopLeftRadius: 28,
               borderTopRightRadius: 28,
               padding: 22,
@@ -176,6 +177,7 @@ export function Login({
                 <TextInput
                   testID="login-phone"
                   accessibilityLabel="رقم الموبايل"
+                  placeholderTextColor={colors.muted}
                   placeholder="رقم الموبايل"
                   value={phone}
                   autoCapitalize="none"
@@ -195,6 +197,7 @@ export function Login({
                   ref={passwordInput}
                   testID="login-password"
                   accessibilityLabel="كلمة المرور"
+                  placeholderTextColor={colors.muted}
                   placeholder="كلمة المرور"
                   value={password}
                   autoComplete="current-password"

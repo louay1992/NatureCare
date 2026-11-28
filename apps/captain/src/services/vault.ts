@@ -52,10 +52,11 @@ export const vault = {
   async get<T>(key: string): Promise<T | null> {
     const raw = await AsyncStorage.getItem(PREFIX + key);
     if (!raw) return null;
+    const keyMaterial = await encryptionKey();
     try {
       const plain = await aesDecryptAsync(
         AESSealedData.fromCombined(raw),
-        await encryptionKey(),
+        keyMaterial,
       );
       const result = JSON.parse(Buffer.from(plain).toString("utf8"));
       return result.key === key ? (result.value as T) : null;
@@ -76,20 +77,30 @@ export const vault = {
 };
 let migration: Promise<void> | undefined;
 async function migrateLegacySession() {
-  if (!native || await vault.get("legacy-migrated") || await vault.get("logged-out")) return;
-  if (!migration) migration = (async () => {
-    const old = await native.legacyState();
-    if (!old.read) return;
-    if (old.signedOut) {
-      await vault.set("logged-out", true);
-      await native.clearPushBinding();
-    } else if (old.session) {
-      const session = legacySession(old, config.supabaseUrl);
-      if (session) await vault.set("auth:sb-captain-native-auth", session);
-    }
-    // Keep the old localStorage untouched, even after a successful import.
-    await vault.set("legacy-migrated", true);
-  })().catch(() => {}).finally(() => { migration = undefined; });
+  if (
+    !native ||
+    (await vault.get("legacy-migrated")) ||
+    (await vault.get("logged-out"))
+  )
+    return;
+  if (!migration)
+    migration = (async () => {
+      const old = await native.legacyState();
+      if (!old.read) return;
+      if (old.signedOut) {
+        await vault.set("logged-out", true);
+        await native.clearPushBinding();
+      } else if (old.session) {
+        const session = legacySession(old, config.supabaseUrl);
+        if (session) await vault.set("auth:sb-captain-native-auth", session);
+      }
+      // Keep the old localStorage untouched, even after a successful import.
+      await vault.set("legacy-migrated", true);
+    })()
+      .catch(() => {})
+      .finally(() => {
+        migration = undefined;
+      });
   await migration;
 }
 export const authStorage = {
@@ -104,11 +115,13 @@ export const authStorage = {
     return value;
   },
   setItem: async (key: string, value: string) => {
-    if (key === "sb-captain-native-auth") await vault.set("legacy-migrated", true);
+    if (key === "sb-captain-native-auth")
+      await vault.set("legacy-migrated", true);
     await vault.set("auth:" + key, value);
   },
   removeItem: async (key: string) => {
-    if (key === "sb-captain-native-auth") await vault.set("legacy-migrated", true);
+    if (key === "sb-captain-native-auth")
+      await vault.set("legacy-migrated", true);
     await vault.remove("auth:" + key);
   },
   async clear() {
