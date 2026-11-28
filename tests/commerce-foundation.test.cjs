@@ -42,7 +42,21 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    province=await save('province',null,{name:'Damascus'});
    category=await save('category',null,{name:'Skincare'});
    await save('limits',null,{min:5,max:15});
-   area=await save('area',null,{name:'Mazza',province_id:province,captain_id:id(2),delivery_fee:7});
+   const metadata={name:'Mazza',province_id:province,delivery_fee:7};
+   area=await save('area',null,metadata);
+   const owner=()=>one('select captain_id from delivery_areas where id=$1',[area]);
+   const assign=(add,remove)=>one('select save_captain_areas($1,$2,$3)',[id(2),add,remove]);
+   assert.equal(await owner(),null);
+   await assign([area],[]);
+   await save('area',area,{...metadata,delivery_fee:0});
+   assert.equal(await owner(),id(2));
+   await as('captain');await assert.rejects(assign([],[area]),/غير مسموح/);await as('admin');
+   await assert.rejects(assign([id(555)],[area]),/المناطق/);
+   assert.equal(await owner(),id(2));
+   await assign([],[area]);assert.equal(await owner(),null);
+   await save('area',area,{...metadata,captain_id:id(2)});
+   assert.equal(await owner(),null,'old area editors cannot assign a captain');
+   await assign([area],[]);
    team=await save('team',null,{name:'Green team',join_code:'GREEN123',supervisor_email:emails.supervisor,default_margin:10});
    const media=[{kind:'image',url:'https://images.example/rose.png',alt:'Rose'},
     {kind:'video',url:'https://images.example/rose.mp4'},

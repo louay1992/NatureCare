@@ -18,6 +18,18 @@ export class ConsoleBackend {
     return {...blankData(),...commerce,operations,products,orders,captains,warehouses,stock,balances,reservations,salesResults,payments:payments.data||[],notifications:notifications.data||[]};
   }
   async readStock(){const all=[];for(let start=0;;start+=1000){const r=await this.client.from('stock').select('*').order('warehouse_id').order('product_id').range(start,start+999);if(r.error)throw Error(r.error.message);all.push(...r.data);if(r.data.length<1000)return all;}}
+  async staffDirectory(){
+    const [staff,directory]=await Promise.all([this.rpc('staff_directory'),this.rpc('team_directory')]);
+    return {staff,leaders:directory.accounts};
+  }
+  async createStaff(request,data){
+    const result=await this.client.functions.invoke('staff-create',{body:{...data,request}});
+    if(result.error){
+      const detail=await result.error.context?.json?.().catch(()=>null);
+      throw Error(detail?.error||'تعذر إنشاء الحساب. تحقق من الاتصال ثم أعد المحاولة.');
+    }
+    if(!result.data?.created)throw Error('تعذر التحقق من إنشاء الحساب.');
+  }
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}
   saveProduct(id,create,data){
     return this.rpc('commerce_save_product',{p_id:id,p_create:create,p_data:data});
