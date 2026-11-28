@@ -8,6 +8,8 @@ import {
   TextInput,
   Pressable,
   Keyboard,
+  Linking,
+  Alert,
   KeyboardAvoidingView,
   Image,
 } from "react-native";
@@ -222,6 +224,14 @@ export function Login({
                 label={busy ? "جارٍ الدخول…" : "دخول"}
                 disabled={busy || !phone.trim() || !password}
                 onPress={submit}
+              />
+              <Button
+                outline
+                label="تجربة تسجيل الدخول والتحقق"
+                onPress={() => {
+                  void Linking.openURL("https://dashboard.nature-care.net/console/practice")
+                    .catch(() => Alert.alert("تعذّر فتح حساب التدريب", "افتح صفحة التدريب من مركز إدارة NatureCare."));
+                }}
               />
             </View>
           </View>

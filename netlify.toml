@@ -29,7 +29,7 @@ Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'
 # Keep each custom domain on its own origin and open its intended application.
 [[redirects]]
 from = "https://dashboard.nature-care.net/"
-to = "/admin"
+to = "/console"
 status = 302
 force = true
 
@@ -44,6 +44,22 @@ from = "https://control.nature-care.net/"
 to = "/owner"
 status = 302
 force = true
+
+[[redirects]]
+from = "https://dashboard.nature-care.net/admin"
+to = "/console"
+status = 302
+force = true
+
+[[redirects]]
+from = "/console/practice"
+to = "/console-training.html"
+status = 200
+
+[[redirects]]
+from = "/console/work/*"
+to = "/console-work.html"
+status = 200
 
 [[redirects]]
 from = "/console"

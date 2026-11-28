@@ -1,3 +1,4 @@
+import {OPERATIONS,workRoute} from './console-routes.js';
 /* Read models only. Prices, stock, membership and permissions remain server decisions. */
 export const ROUTES = [
   ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
@@ -5,7 +6,9 @@ export const ROUTES = [
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['finance','التحصيل والحسابات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
-  ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','الإعدادات','sliders-horizontal','النظام']
+  ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
+  ['training','حسابات التدريب','shield-check','النظام'],
+  ...OPERATIONS.map(([id,...rest])=>[workRoute(id),...rest])
 ];
 export const ORDER_STATES = {
   new:['جديد','blue'], assigned:['مسند','blue'], in_delivery:['قيد التوصيل','blue'],

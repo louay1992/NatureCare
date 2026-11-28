@@ -100,12 +100,13 @@ function askf(title,fields,ok="حفظ",o={}){
   });
 }
 
-const GOVS=["دمشق","ريف دمشق","حلب","حمص","حماة","اللاذقية","طرطوس","إدلب","درعا","السويداء","القنيطرة","دير الزور","الرقة","الحسكة"];
-const govOptions=(sel,empty)=>`<option value="">${empty}</option>`+GOVS.map(g=>`<option ${g===sel?"selected":""}>${g}</option>`).join("");
+const BASE_GOVS=["دمشق","ريف دمشق","حلب","حمص","حماة","اللاذقية","طرطوس","إدلب","درعا","السويداء","القنيطرة","دير الزور","الرقة","الحسكة"];
+let GOVS=[...BASE_GOVS];
+const govOptions=(sel,empty)=>`<option value="">${empty}</option>`+[...new Set([...GOVS,...(sel?[sel]:[])])].map(g=>`<option ${g===sel?"selected":""}>${esc(g)}</option>`).join("");
 const whCaps=w=>D.captains.filter(c=>c.warehouse_id===w.id);
 const whCapNames=w=>{const n=whCaps(w).map(c=>esc(c.name)); return n.length?n.join("، "):""};
 const checks=(cls,items,sel)=>`<div class="chk">${items.map(([v,l])=>`<label><input type="checkbox" class="${cls}" value="${esc(v)}" ${sel.includes(v)?"checked":""}> ${esc(l)}</label>`).join("")}</div>`;
-const govChecks=sel=>checks("gvc",GOVS.map(g=>[g,g]),sel);
+const govChecks=sel=>checks("gvc",[...new Set([...GOVS,...sel])].map(g=>[g,g]),sel);
 const capChecks=(sel)=>checks("wcc",D.captains.filter(c=>c.active||sel.includes(c.id)).map(c=>{const w=D.warehouses.find(x=>x.id===c.warehouse_id);return [c.id,c.name+(w&&!sel.includes(c.id)?" (حالياً: "+w.name+")":"")]}),sel);
 let ACC={role:"none",perms:[]};
 const can=p=>ACC.role==="full"||(ACC.perms||[]).includes(p);
@@ -113,7 +114,7 @@ let D = {products:[], captains:[], warehouses:[], stock:[], orders:[], balances:
 let tab = "home", orderFilter = "all", orderQuery = "";
 
 function hideSplash(){ $("splash").classList.add("off") }
-function showLogin(){ notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; if(sessionStorage.getItem('delivery-admin-account-ready')==='1'){sessionStorage.removeItem('delivery-admin-account-ready');$('admin-account-ready').hidden=false;$('admin-account-ready').textContent='حُفظت كلمة المرور. سجّل دخولك بالبريد وكلمة المرور الجديدة.';} hideSplash() }
+function showLogin(){ if(globalThis.AdminConsoleWork){AdminConsoleWork.login();return;} notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; if(sessionStorage.getItem('delivery-admin-account-ready')==='1'){sessionStorage.removeItem('delivery-admin-account-ready');$('admin-account-ready').hidden=false;$('admin-account-ready').textContent='حُفظت كلمة المرور. سجّل دخولك بالبريد وكلمة المرور الجديدة.';} hideSplash() }
 function requestAdminEmailReset(){DeliveryAdminEmail.open({auth:sb.auth,email:ME||$('em').value.trim()});}
 $('admin-forgot-password').onclick=requestAdminEmailReset;
 function offlineLogin(){ME="";ACC={role:"none",perms:[]};D={products:[],captains:[],warehouses:[],stock:[],orders:[],balances:[],payments:[],invoices:[],movements:[],admins:[],settings:{},stats:null,ev:{},marketers:[],mbal:[],mpay:[],prof:{},notifs:[],carriers:[],prs:[],pr:{}};PDATA=null;SDATA=null;CUS={rows:null,q:""};SHIPS=null;CPAYS=[];globalThis.AdminWorkspace?.reset();showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
@@ -135,8 +136,8 @@ async function onlineBoot(){
   if(ACC.role==="staff"){
     $("bell").style.display="none";
     if(!visTabs().some(([key])=>key!=="settings")){ toast("لا توجد صلاحيات مفعّلة لهذا الحساب","err"); await sb.auth.signOut(); showLogin(); return }
-    if(await loadAll(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; renderNav(); go(visTabs()[0][0]); appRefresh.restoreView(); hideSplash(); checkUpdate(); return }
-  if(await loadAll(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; renderNav(); go("home"); appRefresh.restoreView(); hideSplash(); startLive(); initNotifUI(); ensurePush(); checkUpdate(); openPushTarget();
+    if(await loadAll(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; renderNav(); go(globalThis.AdminConsoleWork?.entry(ACC)||visTabs()[0][0]); if(!globalThis.AdminConsoleWork)appRefresh.restoreView(); hideSplash(); checkUpdate(); return }
+  if(await loadAll(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; renderNav(); go(globalThis.AdminConsoleWork?.entry(ACC)||"home"); if(!globalThis.AdminConsoleWork)appRefresh.restoreView(); hideSplash(); startLive(); initNotifUI(); ensurePush(); checkUpdate(); openPushTarget();
 }
 async function login(){
   const b=$("lbtn"), em=$("em").value.trim(), pw=$("pw").value; if(!em||!pw) return toast("اكتب البريد وكلمة المرور","err");
@@ -198,11 +199,13 @@ async function loadAll(initial,{signal}={}){
     sb.from("order_profits").select("order_id,marketer_id,capital,profit").limit(2000),
     sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(150),
     sb.from("carriers").select("*").order("name"),
+    ...(globalThis.AdminConsoleWork?[readPages(()=>sb.from("delivery_provinces").select("id,name,active").order("id"),signal)]:[]),
   ];
   const r = await Promise.all(q.map(x=>signal&&x.abortSignal?x.abortSignal(signal):x));
   if(signal?.aborted||seq!==ALOAD||who!==ME||authGate.blocked)return false;
   if(r.some(x=>x.error)){if(initial)INITIAL_LOAD_FAILED=true;if(!initial)throw new Error('تعذّر تحميل البيانات');toast('تعذّر تحميل البيانات. حاول مجددًا.','err');return false;}
   r.forEach(x => x.error && toast("خطأ تحميل: "+x.error.message));
+  if(r[20])GOVS=r[20].data.length?r[20].data.filter(p=>p.active).map(p=>p.name):[...BASE_GOVS];
   INITIAL_LOAD_FAILED=false; globalThis.AdminWorkspace?.observeOrders(D.orders,r[4].data||[]);
   [D.products,D.captains,D.warehouses,D.stock,D.orders,D.balances,D.payments,D.invoices,D.movements,D.admins] = r.slice(0,10).map(x => x.data || []);
   D.warehouses.sort((a,b)=>(b.is_main?1:0)-(a.is_main?1:0)||a.name.localeCompare(b.name,"ar"));
@@ -227,6 +230,10 @@ const visTabs=()=>ACC.role==="staff"?TABS.filter(t=>t[0]==="settings"||(t[0]==="
 const MAIN_TABS=["home","orders","new","ship"];
 const pendingPR=()=>(D.prs||[]).filter(x=>x.status==="pending").length;
 function renderNav(){
+  if(globalThis.AdminConsoleWork){
+    document.body.classList.toggle('admin-phone',AdminWorkspace.mobile());
+    return AdminConsoleWork.navigation(tab,ACC,ME,offline.ownerId);
+  }
   const n=pendingPR(), bdg=k=>k==="home"&&n?`<i class="bd">${n}</i>`:"";
   $("side").innerHTML=visTabs().map(([k,l,i])=>`<button class="${tab===k?"on":""}" onclick="go('${k}')">${ic(i)}<span>${l}</span>${bdg(k)}</button>`).join("");
   if(globalThis.AdminMobile?.navigation())return;
@@ -239,6 +246,7 @@ function renderNav(){
 function openMore(origin){ return AdminWorkspace.more(origin); }
 function go(k,options={}){
   if(k!==tab&&globalThis.AdminFoundation?.needsGuard())return AdminFoundation.guard(()=>go(k,options));
+  if(k==="foundation"&&globalThis.AdminConsoleWork&&ACC.role==="full"){location.assign('/console#catalogue');return;}
   if(k==="notifs")return notificationCenter.open();
   if(k==="new"&&offline.denied())return toast(offline.error().error.message,"err");
   if(globalThis.AdminWorkspace?.needsGuard())return AdminWorkspace.confirmLeave(()=>go(k,options));
@@ -1955,4 +1963,7 @@ offline.configure({
   }
 });
 offline.watch(sb.auth);
-boot();
+if(!globalThis.AdminConsoleWork && location.hostname==='dashboard.nature-care.net' &&
+   navigator.onLine && !pushClient.native?.embedded && !document.querySelector('meta[name="delivery-offline-shell"]')){
+  location.replace('/console'+location.search+location.hash);
+}else boot();
