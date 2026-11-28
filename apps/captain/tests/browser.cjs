@@ -52,7 +52,8 @@ const http = require("node:http");
     sessionCutoff = false,
     finishRenewal = null,
     rejectStatus = false,
-    orderReadBarrier = null;
+    orderReadBarrier = null,
+    deliveryResponseBarrier = null;
   let renewalStarted;
   const renewing = new Promise((resolve) => {
     renewalStarted = resolve;
@@ -731,8 +732,21 @@ const http = require("node:http");
     orderReadBarrier = new Promise((resolve) => {
       finishOrderRead = resolve;
     });
+    let finishDelivery;
+    deliveryResponseBarrier = new Promise((resolve) => {
+      finishDelivery = resolve;
+    });
     try {
       await hold.click({ delay: 3200 });
+      await page.getByText("جارٍ تسجيل التسليم…", { exact: true }).waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "إغلاق", exact: true })
+          .isDisabled(),
+        true,
+      );
+      assert.equal(await hold.isVisible(), true);
+      finishDelivery();
       await page
         .getByTestId("order-" + id)
         .waitFor({ state: "detached", timeout: 2500 });

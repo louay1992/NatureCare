@@ -1573,6 +1573,7 @@ function AppContent() {
             {confirmation && (
               <Sheet
                 title={confirmation.title}
+                closeDisabled={confirming}
                 onClose={() => {
                   if (!confirmFlight.current) setConfirmation(null);
                 }}

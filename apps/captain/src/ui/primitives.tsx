@@ -365,11 +365,13 @@ export function Sheet({
   title,
   children,
   onClose,
+  closeDisabled = false,
   anchor,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
+  closeDisabled?: boolean;
   anchor?: Anchor;
 }) {
   const { s } = useTheme();
@@ -406,6 +408,7 @@ export function Sheet({
     }).start();
   }, [a]);
   const close = () => {
+    if (closeDisabled) return;
     Animated.timing(a, {
       toValue: 0,
       duration: motion ? 160 : 0,
@@ -442,6 +445,7 @@ export function Sheet({
         />
         <Pressable
           onPress={close}
+          disabled={closeDisabled}
           accessibilityLabel="إغلاق النافذة"
           style={[
             StyleSheet.absoluteFill,
@@ -512,6 +516,8 @@ export function Sheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="إغلاق"
+              accessibilityState={{ disabled: closeDisabled }}
+              disabled={closeDisabled}
               onPress={close}
               style={s.iconButton}
             >
