@@ -10,8 +10,9 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
-import { Label, green } from "./ui";
-import { Workspace } from "./Workspace";
+import { Banner } from "../design/kit";
+import { color } from "../design/tokens";
+import { Shell } from "./Shell";
 import { AuthScreen, WaitingScreen } from "./AuthScreen";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 const empty: Catalog = {
@@ -142,12 +143,12 @@ function Home() {
       fail(loginError((e as Error).message));
     }
   }
-  if (!authReady) return <ActivityIndicator color={green} />;
+  if (!authReady) return <ActivityIndicator color={color.brand} />;
   if (session && snapshot?.profile.membership === "approved")
     return (
       <View style={{ flex: 1 }}>
-        {!!error && <Label>{error}</Label>}
-        <Workspace
+        {!!error && <Banner tone="danger" message={error} />}
+        <Shell
           key={session.user.id}
           owner={session.user.id}
           {...snapshot}
@@ -187,7 +188,7 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: "#fbf6ea" }}>
         <StatusBar style="dark" />
-        {loaded || fontError ? <Home /> : <ActivityIndicator color={green} />}
+        {loaded || fontError ? <Home /> : <ActivityIndicator color={color.brand} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );

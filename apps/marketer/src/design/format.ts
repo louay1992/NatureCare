@@ -29,3 +29,5 @@ export function formatDate(iso: string) {
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+// Keeps a number group in left-to-right order when it sits inside an Arabic sentence (phones, codes).
+export const isolateLtr = (s: string) => "\u202A" + s + "\u202C";

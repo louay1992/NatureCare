@@ -361,7 +361,7 @@ export function Row({ label, value, strong = false, tone = "ink" }: { label: str
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
         {label}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: "ltr" }}>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: "rtl" }}>
         {value}
       </Txt>
     </View>

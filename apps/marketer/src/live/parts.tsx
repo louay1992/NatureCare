@@ -1,0 +1,82 @@
+import React from "react";
+import { Pressable, View } from "react-native";
+import { Image } from "expo-image";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { Badge, Txt } from "../design/kit";
+import { color, radius, space, touch } from "../design/tokens";
+import { timing } from "../design/motion";
+import { statuses, type Product } from "./model";
+
+export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
+export const coverOf = (p: Product) => p.media.find((m) => m.kind === "image" && safeUrl(m.url))?.url;
+
+const statusTone: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
+  new: "warning", assigned: "info", in_delivery: "info", no_answer: "warning", closed: "warning", other: "warning",
+  delivered: "success", cancelled: "danger", returned: "danger",
+};
+export function StatusBadge({ status }: { status: string }) {
+  return <Badge title={statuses[status] || status} tone={statusTone[status] || "neutral"} />;
+}
+// Statuses that need the marketer's attention (the captain could not finish, or nobody picked the order up yet).
+export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);
+
+export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
+  return (
+    <View style={{ height, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
+      {uri ? (
+        <Image source={{ uri }} accessibilityLabel={label} contentFit={fit} transition={160} recyclingKey={uri} style={{ width: "100%", height: "100%" }} />
+      ) : (
+        <Txt tone="faint" kind="small">لا توجد صورة</Txt>
+      )}
+    </View>
+  );
+}
+
+export function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
+  const btn = (title: string, to: number, off: boolean, name: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name + " " + label}
+      disabled={off}
+      onPress={() => onChange(to)}
+      style={{ width: touch, height: touch, borderRadius: radius.md, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", opacity: off ? 0.4 : 1 }}
+    >
+      <Txt kind="title" tone="brand" style={{ textAlign: "center", lineHeight: 30 }}>{title}</Txt>
+    </Pressable>
+  );
+  return (
+    <View accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(e) => onChange(Math.min(max, Math.max(min, value + (e.nativeEvent.actionName === "increment" ? 1 : -1))))}
+      style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+      {btn("+", Math.min(max, value + 1), value >= max, "زيادة")}
+      <Txt kind="heading" style={{ minWidth: 36, textAlign: "center", writingDirection: "ltr" }}>{value}</Txt>
+      {btn("−", Math.max(min, value - 1), value <= min, "إنقاص")}
+    </View>
+  );
+}
+
+// Cart entry in the header: the count pops when it changes (not when reduced motion is on).
+export function CartButton({ count, onPress }: { count: number; onPress: () => void }) {
+  const pop = useSharedValue(1);
+  const prev = React.useRef(count);
+  React.useEffect(() => {
+    if (prev.current !== count) {
+      pop.set(1.35);
+      pop.set(timing(1, 260));
+      prev.current = count;
+    }
+  }, [count, pop]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} منتجات` : "السلة فارغة"} onPress={onPress}
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: space.md }}>
+      <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>
+      {count > 0 && (
+        <Animated.View style={[style, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
+          <Txt kind="caption" tone="onBrand" style={{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }}>{count}</Txt>
+        </Animated.View>
+      )}
+    </Pressable>
+  );
+}

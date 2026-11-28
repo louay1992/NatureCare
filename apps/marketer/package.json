@@ -11,7 +11,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "lint": "eslint src",
     "export:web": "expo export --platform web --output-dir dist && node scripts/static-routes.cjs",
-    "export:android": "expo export --platform android --output-dir out/android"
+    "export:android": "expo export --platform android --output-dir out/android",
+    "e2e": "expo export --platform web --output-dir out/web && node tests/e2e/web-journey.cjs out/web out/shots"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -21,6 +22,7 @@
     "expo": "~58.1.0",
     "expo-asset": "~58.0.21",
     "expo-blur": "~58.0.6",
+    "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
     "expo-gl": "~58.0.4",
@@ -47,6 +49,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "playwright": "^1.65.1",
     "prettier": "^3.10.1",
     "sharp": "^0.35.5",
     "typescript": "~6.0.3"
