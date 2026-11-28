@@ -18,10 +18,11 @@ const money = n => esc(moneyText(n));
 const when = s => { if(!s) return ""; const d=new Date(s), n=new Date(), t=d.toLocaleTimeString("ar-EG",{hour:"numeric",minute:"2-digit"});
   const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(), diff=Math.round((day(n)-day(d))/864e5);
   return (diff===0?"اليوم":diff===1?"أمس":d.toLocaleDateString("ar-EG",{day:"numeric",month:"numeric",year:d.getFullYear()===n.getFullYear()?undefined:"numeric"}))+" "+t };
-const stLine = o => `<div class="mut" style="margin:2px 0">🕒 ${ST[o.status]} بتاريخ <b>${when(o.status_at||o.created_at)}</b></div>`;
+const stLine = o => `<div class="mut" style="margin:2px 0">🕒 ${orderStatus(o)} بتاريخ <b>${when(o.status_at||o.created_at)}</b></div>`;
 const noteAt = o => { const e=(D.ev[o.id]||[]).filter(x=>(x.note||"").startsWith("ملاحظة من الإداري")).pop(); return e?e.created_at:o.created_at };
 const dt = s => s ? new Date(s).toLocaleString("ar-EG", {dateStyle: "short", timeStyle: "short"}) : "";
 const ST = {new: "جديد", assigned: "مُسند", in_delivery: "قيد التوصيل", no_answer: "لم يتم الرد", closed: "مغلق", other: "ملاحظة أخرى", delivered: "مُسلَّم", cancelled: "ملغي", returned: "مُرجَع"};
+const orderStatus = o => o.order_source==="marketer_app"&&o.status==="new"?"بانتظار الإسناد":(ST[o.status]||o.status);
 const OPEN = ["assigned","in_delivery","no_answer","closed","other"];
 const MK = {invoice:"إدخال بضاعة", sale:"بيع", return:"مرتجع", adjust:"تسوية جرد", transfer_in:"نقل وارد", transfer_out:"نقل صادر"};
 const IC = {
@@ -221,7 +222,7 @@ const cname = id => (D.captains.find(c=>c.id===id)||{}).name || "—";
 const pname = id => (D.products.find(p=>p.id===id)||{}).name || "—";
 const wname = id => (D.warehouses.find(w=>w.id===id)||{}).name || "—";
 
-const TABS = [["home","الرئيسية","home"],["orders","طلبات التوصيل","box"],["ship","طلبات الشحن","box"],["carriers","شركات الشحن","store"],["new","طلب جديد","plus"],["stock","المخزون","store"],["customers","العملاء","users"],["stats","إحصائيات عامة","wallet"],["profit","الربحية","wallet"],["captains","الكباتن والمستحقات","users"],["warehouses","المستودعات","store"],["marketers","المسوّقات","users"],["products","المنتجات","tag"],["subscription","إدارة الاشتراك","wallet"],["settings","الإعدادات","gear"]];
+const TABS = [["home","الرئيسية","home"],["foundation","إدارة NatureCare","sparkle"],["orders","طلبات التوصيل","box"],["ship","طلبات الشحن","box"],["carriers","شركات الشحن","store"],["new","طلب جديد","plus"],["stock","المخزون","store"],["customers","العملاء","users"],["stats","إحصائيات عامة","wallet"],["profit","الربحية","wallet"],["captains","الكباتن والمستحقات","users"],["warehouses","المستودعات","store"],["marketers","المسوّقات","users"],["products","المنتجات","tag"],["subscription","إدارة الاشتراك","wallet"],["settings","الإعدادات","gear"]];
 const visTabs=()=>ACC.role==="staff"?TABS.filter(t=>t[0]==="settings"||(t[0]==="new"&&can("create_orders"))||(t[0]==="orders"&&can("view_orders"))):TABS;
 const MAIN_TABS=["home","orders","new","ship"];
 const pendingPR=()=>(D.prs||[]).filter(x=>x.status==="pending").length;
@@ -237,6 +238,7 @@ function renderNav(){
 }
 function openMore(origin){ return AdminWorkspace.more(origin); }
 function go(k,options={}){
+  if(k!==tab&&globalThis.AdminFoundation?.needsGuard())return AdminFoundation.guard(()=>go(k,options));
   if(k==="notifs")return notificationCenter.open();
   if(k==="new"&&offline.denied())return toast(offline.error().error.message,"err");
   if(globalThis.AdminWorkspace?.needsGuard())return AdminWorkspace.confirmLeave(()=>go(k,options));
@@ -382,7 +384,7 @@ function checkUpdate(){ return appRefresh.checkUpdate(); }
 function applyUpdate(){ return appRefresh.applyUpdate(true); }
 
 
-function render(){ if(globalThis.AdminWorkspace?.dispatch())return; if(ACC.role==="staff") return ({orders:vMyOrders,new:vNew,settings:vSettings})[tab]?.(); return ({home:vHome,stats:vStats,profit:vProfit,customers:vCustomers,subscription:()=>AdminSubscription.render(),settings:vSettings,orders:vOrders,ship:vShip,carriers:vCarriers,new:vNew,stock:vStock,captains:vCaptains,warehouses:vWarehouses,products:vProducts,marketers:vMarketers})[tab]?.() }
+function render(){ if(tab==="foundation"&&ACC.role==="full")return AdminFoundation.enter(); if(globalThis.AdminWorkspace?.dispatch())return; if(ACC.role==="staff") return ({orders:vMyOrders,new:vNew,settings:vSettings})[tab]?.(); return ({home:vHome,stats:vStats,profit:vProfit,customers:vCustomers,subscription:()=>AdminSubscription.render(),settings:vSettings,orders:vOrders,ship:vShip,carriers:vCarriers,new:vNew,stock:vStock,captains:vCaptains,warehouses:vWarehouses,products:vProducts,marketers:vMarketers})[tab]?.() }
 const mkOptions=(sel,empty)=>`<option value="">${empty}</option>`+D.marketers.filter(m=>m.active||m.id===sel).map(m=>`<option value="${m.id}" ${m.id===sel?"selected":""}>${esc(m.name)}${m.governorate?" — "+esc(m.governorate):""}</option>`).join("");
 const capOptions = (sel,empty) => (empty?`<option value="">${empty}</option>`:"") + D.captains.filter(c=>c.active).map(c=>`<option value="${c.id}" ${c.id===sel?"selected":""}>${esc(c.name)}</option>`).join("");
 
@@ -518,7 +520,7 @@ function mDetails(id){
    <div class="mut" style="margin-bottom:8px">الأرباح: <b>${money(b.earned||0)}</b> · المسدَّد: <b>${money(b.paid||0)}</b> · المتبقي: <b>${money(b.balance||0)}</b></div>
    <h3 style="margin:8px 0 4px">طلباتها</h3>
    ${ords.length?`<div class="tw"><table><tr><th>#</th><th>الزبون</th><th>الحالة</th><th>رأس المال</th><th>سعر البيع</th><th>الربح</th></tr>
-   ${ords.map(o=>{const p=D.prof[o.id]||{};return `<tr><td>${o.order_no}</td><td>${esc(o.customer_name)}</td><td>${ST[o.status]||o.status}</td><td>${money(p.capital||0)}</td><td>${money(o.items_total)}</td><td class="${o.status==="delivered"?"up":"mut"}">${money(p.profit||0)}</td></tr>`}).join("")}</table></div>`:'<p class="mut">لا توجد طلبات</p>'}
+   ${ords.map(o=>{const p=D.prof[o.id]||{};return `<tr><td>${o.order_no}</td><td>${esc(o.customer_name)}</td><td>${orderStatus(o)}</td><td>${money(p.capital||0)}</td><td>${money(o.items_total)}</td><td class="${o.status==="delivered"?"up":"mut"}">${money(p.profit||0)}</td></tr>`}).join("")}</table></div>`:'<p class="mut">لا توجد طلبات</p>'}
    <h3 style="margin:12px 0 4px">الدفعات المسدَّدة (${pays.length})</h3>
    ${pays.length?`<table><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr>${pays.map(p=>`<tr><td>${dt(p.created_at)}</td><td style="font-weight:700">${money(p.amount)}</td><td>${esc(p.note)}</td><td><button class="b s r" onclick="delMPay('${p.id}','${id}')">حذف</button></td></tr>`).join("")}</table>`:'<p class="mut">لا توجد دفعات</p>'}
    <button class="b" style="width:100%;margin-top:12px" onclick="closeStatus();payMarketer('${id}')">＋ تسديد دفعة جديدة</button></div>`;
@@ -907,7 +909,7 @@ function updFor(rid,tid,feeFn){
 function vMyOrders(){
   const ST={new:"جديد",assigned:"مُسنَد",in_delivery:"قيد التوصيل",no_answer:"لم يرد",closed:"مغلق",other:"أخرى",delivered:"مسلَّم",cancelled:"ملغى",returned:"مرتجع"};
   $("main").innerHTML=`<h2 style="margin:0 0 12px">طلباتي (${D.orders.length})</h2>`+(D.orders.length?D.orders.map(o=>`<div class="card" style="padding:12px 14px">
-    <div style="display:flex;justify-content:space-between;gap:8px"><b>#${o.order_no} — ${esc(o.customer_name)}</b><span class="tag">${ST[o.status]||o.status}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:8px"><b>#${o.order_no} — ${esc(o.customer_name)}</b><span class="tag">${orderStatus(o)}</span></div>
     <div class="mut" style="font-size:13px;margin-top:4px">${dt(o.created_at)} · ${esc(o.customer_phone||"")}</div>
     <div style="margin-top:6px">${(o.order_items||[]).map(i=>esc(i.products?.name)+" ×"+i.qty).join("، ")}</div>
     <div style="margin-top:6px">الإجمالي: <b>${money(o.total)}</b></div></div>`).join(""):`<div class="card mut" style="text-align:center">لا توجد طلبات بعد.</div>`);
@@ -1403,7 +1405,7 @@ function drawCustomers(){
       <div style="margin-top:6px">${ids.length?ids.map(id=>`<span class="tag" style="background:#ccfbf1;color:#0f766e;margin-left:4px">🛍️ ${esc(mname(id))} · ${c.mk[id]}</span>`).join(""):'<span class="mut">بدون مسوّقة</span>'}${c.mk["-"]&&ids.length?`<span class="tag" style="margin-left:4px">بدون مسوّقة · ${c.mk["-"]}</span>`:""}</div>
       ${multi?`<div style="color:#b45309;font-weight:700;margin-top:6px">⚠ طلب من ${ids.length} مسوّقات مختلفات</div>`:""}
       <div class="mut" style="font-size:13px;margin-top:6px">مسلَّم: <b>${c.done.length}</b> بقيمة <b>${money(c.done.reduce((a,o)=>a+Number(o.total),0))}</b>${c.open?` · مفتوح: <b>${c.open}</b>`:""} · آخر طلب ${dt(c.last)}</div></summary>
-      <div style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px"><b>أرشيف الطلبات</b>${c.orders.map(o=>`<div class="cuo" onclick="openOrder('${o.id}')"><div class="row" style="justify-content:space-between;margin:0;flex-wrap:nowrap"><b>#${o.order_no}</b><span class="tag ${o.status}">${ST[o.status]||o.status}</span></div>
+      <div style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px"><b>أرشيف الطلبات</b>${c.orders.map(o=>`<div class="cuo" onclick="openOrder('${o.id}')"><div class="row" style="justify-content:space-between;margin:0;flex-wrap:nowrap"><b>#${o.order_no}</b><span class="tag ${o.status}">${orderStatus(o)}</span></div>
         <div class="mut" style="font-size:12px">${dt(o.created_at)}${o.governorate?" · "+esc(o.governorate):""} · 🛍️ ${o.marketer_id?esc(mname(o.marketer_id)):"بدون مسوّقة"}</div>
         <div style="font-size:13px">${(o.order_items||[]).map(i=>esc(i.products?.name)+" ×"+i.qty).join("، ")}</div><div><b>${money(o.total)}</b></div></div>`).join("")}</div></details>`}).join("")||'<div class="card mut" style="text-align:center">لا يوجد عملاء</div>';
 }
@@ -1441,7 +1443,7 @@ function oc2(o){
   const prq=(D.pr[o.id]||[]).some(x=>x.status==="pending");
   const items=o.order_items.map(i=>`${esc(i.products?.name)} ×${i.qty}`).join("، ");
   return `<div class="card oc s-${o.status}" style="padding:12px 14px;margin-bottom:10px;cursor:pointer" onclick="openOrder('${o.id}')">
-    <div class="row" style="justify-content:space-between;align-items:flex-start;margin:0 0 4px;flex-wrap:nowrap"><b>${o.fulfillment==="shipping"?"📦 ":""}#${o.order_no} — ${esc(o.customer_name)}</b><div style="text-align:end;flex:0 0 auto">${o.fulfillment==="shipping"?shTag(o):`<span class="tag ${o.status}">${ST[o.status]}</span>`}<div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;margin:0 0 4px;flex-wrap:nowrap"><b>${o.fulfillment==="shipping"?"📦 ":""}#${o.order_no} — ${esc(o.customer_name)}</b><div style="text-align:end;flex:0 0 auto">${o.fulfillment==="shipping"?shTag(o):`<span class="tag ${o.status}">${orderStatus(o)}</span>`}<div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>
     <div class="mut" style="font-size:13px">📞 <span dir="ltr">${esc(o.customer_phone||"")}</span>${o.governorate||o.customer_address?" · 📍 "+esc(o.governorate||"")+(o.governorate&&o.customer_address?" — ":"")+esc(o.customer_address||""):""}</div>
     <div style="margin:4px 0">${items}</div>
     <div class="ocinfo">
@@ -1452,7 +1454,7 @@ function oc2(o){
       <div><small>أجور التوصيل</small><b>${money(o.delivery_fee)}</b></div>
       <div><small>المجموع النهائي</small><b style="color:var(--p);font-size:16px">${money(o.total)}</b></div>
     </div>
-    <div class="mut" style="font-size:12px;margin-top:4px">${dt(o.created_at)}${o.marketer_id&&o.status!=="delivered"&&o.status!=="cancelled"&&o.status!=="returned"?" · النسبة تُحتسب بعد التسليم":""}</div>
+    <div class="mut" style="font-size:12px;margin-top:4px">${dt(o.created_at)}${o.order_source!=="marketer_app"&&o.marketer_id&&o.status!=="delivered"&&o.status!=="cancelled"&&o.status!=="returned"?" · النسبة تُحتسب بعد التسليم":""}</div>
     ${o.note?`<div class="mut" style="font-size:13px;margin-top:4px">📝 ${esc(o.note)}</div>`:""}
     <div class="ocb" onclick="event.stopPropagation()">
       <button class="b s" onclick="openOrder('${o.id}')">التفاصيل</button>
@@ -1470,7 +1472,7 @@ const itemsLine=o=>o.order_items.map(i=>{const d=Number(i.unit_price)-Number(i.l
 function orderCard(o){
   const evs=D.ev[o.id]||[];
   return `<div class="card oc s-${o.status}">
-    <div class="row" style="justify-content:space-between;margin:0"><b>#${o.order_no} — ${esc(o.customer_name)}</b><div style="text-align:end;flex:0 0 auto"><span class="tag ${o.status}">${ST[o.status]}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>
+    <div class="row" style="justify-content:space-between;margin:0"><b>#${o.order_no} — ${esc(o.customer_name)}</b><div style="text-align:end;flex:0 0 auto"><span class="tag ${o.status}">${orderStatus(o)}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>
     
     <div class="mut">📞 <span dir="ltr">${esc(o.customer_phone)}</span> · ${dt(o.created_at)} · الكابتن: ${esc(cname(o.captain_id))}</div>
     ${o.customer_address||o.governorate?`<div>📍 ${o.governorate?esc(o.governorate)+(o.customer_address?" — ":""):""}${esc(o.customer_address||"")}</div>`:""}
@@ -1513,7 +1515,7 @@ function orderDetail(o){
   const notes=(o.note?`<div class="dnote"><b>ملاحظة الإداري</b><div>${esc(o.note)}</div><small>بتاريخ ${when(noteAt(o))}</small></div>`:"")
     +(o.captain_note?`<div class="dnote cap"><b>ملاحظة الكابتن</b><div>${esc(o.captain_note)}</div><small>بتاريخ ${when(o.captain_note_at||o.status_at)}</small></div>`:"");
   return `<div class="dhead"><div><div class="dno">طلب #${o.order_no}</div><div class="mut">أُنشئ ${when(o.created_at)}</div></div>
-      <div style="text-align:end"><span class="tag ${o.status}">${ST[o.status]}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>`
+      <div style="text-align:end"><span class="tag ${o.status}">${orderStatus(o)}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>`
   +dsec("👤 الزبون",drow("الاسم",`<b>${esc(o.customer_name)}</b>`)+drow("الموبايل",`<a dir="ltr" href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a>`)+drow("المحافظة",esc(o.governorate||""))+drow("العنوان",esc(o.customer_address||""))
     +`<div class="row" style="margin:8px 0 0"><a class="b s g" style="flex:0 0 auto;text-decoration:none" target="_blank" rel="noopener" href="${waUrl(o,waText(o))}">واتساب الزبون</a>${mapUrl(o)?`<a class="b s o" style="flex:0 0 auto;text-decoration:none" target="_blank" rel="noopener" href="${mapUrl(o)}">🗺 الخريطة</a>`:""}</div>`)
   +(o.fulfillment==="shipping"?dsec("📦 الشحن",drow("الشركة",`<b>${esc(carName(o.carrier_id))}</b>`)+drow("رقم البوليصة",o.waybill?`<b dir="ltr">${esc(o.waybill)}</b>`:'<span class="mut">لم يُدخل بعد</span>')+drow("حالة الشحنة",shTag(o))+drow("أجور الشحن (للشركة)",money(o.shipping_cost))+drow("أجور على الزبون",money(o.delivery_fee))+drow("المطلوب تحصيله (COD)",`<b>${money(o.total)}</b>`)+`<div class="row" style="margin:8px 0 0"><button class="b s g" style="flex:0 0 auto" onclick="closeStatus();openShip('${o.id}')">📦 إدارة الشحنة</button></div>`):dsec("🚚 التوصيل",drow("الكابتن",o.captain_id?esc(cname(o.captain_id)):'<b style="color:#ea580c">لم يُسنَد بعد</b>')+drow("أجور التوصيل",money(o.delivery_fee))))
@@ -1541,9 +1543,10 @@ function renderOrderList(){
   $("olist").innerHTML=keys.map(k=>{const l=g[k],sum=l.reduce((a,o)=>a+Number(o.total),0);
     return `<div class="row" style="justify-content:space-between;align-items:center;margin:14px 4px 8px"><h3 style="margin:0">${orderGrp==="status"?`<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${SCOL[k]};margin-inline-end:8px"></span>`:""}${esc(nameOf(k))} <span class="mut">(${l.length})</span></h3><b>${money(sum)}</b></div>`+l.map(oc2).join("")}).join("");
 }
-async function restoreO(id){ if(!await askc("استرجاع هذا الطلب؟",{ok:"نعم، استرجاع"})) return;
+async function restoreO(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("إعادة فتح طلب تطبيق المسوّقة تنتظر اعتماد مسار التسوية.","err"); if(!await askc("استرجاع هذا الطلب؟",{ok:"نعم، استرجاع"})) return;
   if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
 async function returnO(id){
+  if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("مرتجعات طلبات تطبيق المسوّقة تنتظر اعتماد قواعد التسوية.","err");
   try{
     const {data:imp}=await sb.rpc("marketer_return_impact",{p_order:id});
     if(imp&&imp.marketer&&Number(imp.profit)>0){
@@ -1672,7 +1675,7 @@ function drawHome(){
   const row=o=>{const v=Number(o.items_total)-Number(o.list_total);return `<tr class="rw" onclick="openOrder('${o.id}')"><td><b>${o.order_no}</b></td><td>${dt(o.created_at)}</td><td>${esc(o.customer_name)}</td><td dir="ltr">${esc(o.customer_phone)}</td>
     ${grouped?"":`<td>${esc(cname(o.captain_id))}</td>`}<td class="pd">${o.order_items.map(i=>`${esc(i.products?.name)}×${i.qty}`).join("، ")}</td>
     <td><b>${money(o.total)}</b>${v?` <span class="${v>0?"up":"dn"}" style="font-size:12px">(${v>0?"+":""}${money(v)})</span>`:""}</td>
-    <td><span class="tag ${o.status}">${ST[o.status]}</span></td><td class="nt">${esc(o.captain_note||"")}</td><td><button class="b s o">تفاصيل</button></td></tr>`};
+    <td><span class="tag ${o.status}">${orderStatus(o)}</span></td><td class="nt">${esc(o.captain_note||"")}</td><td><button class="b s o">تفاصيل</button></td></tr>`};
   const cols=grouped?9:10;
   let body="";
   if(grouped){ let last=Symbol();
@@ -1746,7 +1749,7 @@ async function refreshOrderHistory(id,details){
 
 
 /* ================= تعديل أسعار الطلب ================= */
-function openPrices(id){
+function openPrices(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار الوحدة التاريخية محفوظة لهذا الطلب. يمكنك تعديل الكميات قبل حجز المخزون.","err");
   const o=D.orders.find(x=>x.id===id);
   $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>تعديل أسعار الطلب #${o.order_no}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>
    ${o.order_items.map(i=>`<div class="row" style="align-items:center"><div style="flex:1 1 140px"><b>${esc(i.products?.name)}</b> × ${i.qty}<div class="mut">السعر المثبت: ${money(i.list_price)}</div></div>

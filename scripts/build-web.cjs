@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'dist');
 const files = ['subscription-access.js','subscription-access.css','account-setup.html','account-setup.js','account-setup.css','admin-email.js','admin-email.css','owner-operations.js','owner-invitations.js','owner.html','owner-app.js','owner-dashboard.js','owner.css','subscription-utils.js','admin-subscription.js','admin-subscription.css','index.html', 'admin.html', 'captain.html', 'app-config.js', 'admin.css', 'admin-app.js', 'captain.css', 'captain-app.js', 'auth-session.js', 'push-client.js', 'notification-center.js', 'notification-center.css', 'push-diagnostics.js', 'native-push.js', 'app-updates.js', 'app-updates.css', 'mobile-ui.js',
   'mobile.css', 'admin-mobile.js', 'admin-mobile.css', 'admin-motion.js', 'admin-workspace.js', 'admin-workspace.css', 'app-refresh.js', 'app-refresh.css', 'offline-data.js', 'offline-data.css', 'owner-mfa.js', 'vendor/supabase.js', 'vendor/SUPABASE-LICENSE.txt', 'vendor/supabase-version.json', 'sw.js', 'manifest-admin.json', 'manifest-captain.json', '.well-known/assetlinks.json'];
-files.push('owner-cache.html','owner-cache.js');
+files.push('owner-cache.html','owner-cache.js','admin-foundation.js','admin-foundation.css');
 for (const name of fs.readdirSync(path.join(root, 'icons'))) if (name.endsWith('.png')) files.push('icons/' + name);
 // Netlify can restore files added to a previous publish directory. Rebuild our generated output.
 if (path.relative(root, output) !== 'dist' || (fs.existsSync(output) && fs.lstatSync(output).isSymbolicLink())) throw new Error('Unsafe web output path');
@@ -20,7 +20,7 @@ for (const file of files) {
 // Deterministic per-app build IDs cover code and the icons installed with each app.
 const versions={schema:1};
 for(const role of ['admin','captain']){
-  const inputs=['subscription-access.js','subscription-access.css',role+'.html','app-config.js',role+'.css',role+'-app.js','auth-session.js','native-push.js','app-updates.js','app-updates.css','push-client.js', 'notification-center.js', 'notification-center.css','mobile-ui.js','mobile.css','app-refresh.js','app-refresh.css','offline-data.js','offline-data.css','vendor/supabase.js','sw.js','manifest-'+role+'.json',...(role==='admin'?['admin-email.js','admin-email.css','subscription-utils.js','admin-subscription.js','admin-subscription.css','admin-mobile.js','admin-mobile.css','admin-motion.js','admin-workspace.js','admin-workspace.css']:['push-diagnostics.js'])];
+  const inputs=['subscription-access.js','subscription-access.css',role+'.html','app-config.js',role+'.css',role+'-app.js','auth-session.js','native-push.js','app-updates.js','app-updates.css','push-client.js', 'notification-center.js', 'notification-center.css','mobile-ui.js','mobile.css','app-refresh.js','app-refresh.css','offline-data.js','offline-data.css','vendor/supabase.js','sw.js','manifest-'+role+'.json',...(role==='admin'?['admin-foundation.js','admin-foundation.css','admin-email.js','admin-email.css','subscription-utils.js','admin-subscription.js','admin-subscription.css','admin-mobile.js','admin-mobile.css','admin-motion.js','admin-workspace.js','admin-workspace.css']:['push-diagnostics.js'])];
   const hash=createHash('sha256');
   inputs.push(...files.filter(name=>name.startsWith('icons/'+role+'-')).sort());
   for(const name of inputs)hash.update(name+'\n').update(fs.readFileSync(path.join(output,name)));
