@@ -2,19 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
-  KeyboardAvoidingView,
-  ScrollView,
   View,
-  Text,
 } from "react-native";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
-import { localPhone, type Catalog, type Profile, type Order } from "./model";
-import { Action, Card, Input, Label, s, green } from "./ui";
+import { type Catalog, type Profile, type Order } from "./model";
+import { Label, green } from "./ui";
 import { Workspace } from "./Workspace";
+import { AuthScreen, WaitingScreen } from "./AuthScreen";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 const empty: Catalog = {
   categories: [],
@@ -33,9 +31,7 @@ function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [phone, setPhone] = useState(""),
-    [password, setPassword] = useState(""),
-    [error, fail] = useState(""),
+  const [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
   const owner = useRef(""),
     version = useRef(0),
@@ -76,7 +72,6 @@ function Home() {
         version.current++;
         owner.current = id;
         setSnapshot(null);
-        setPassword("");
         fail("");
       }
       setSession(next);
@@ -121,23 +116,17 @@ function Home() {
       active = false;
     };
   }, [session?.user.id, reload]);
-  async function login() {
+  async function login(normalized: string, password: string) {
     if (signing.current) return;
     signing.current = true;
     setBusy(true);
     fail("");
     try {
-      const normalized = localPhone(phone);
-      if (!/^09\d{8}$/.test(normalized) || !password)
-        throw Error(
-          "أدخلي رقم الموبايل وكلمة المرور المسجّلين في لوحة NatureCare.",
-        );
       const { error } = await client.auth.signInWithPassword({
         email: normalized + "@sales.naturecare.local",
         password,
       });
       if (error) throw Error(loginError(error.message));
-      setPassword("");
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -167,95 +156,26 @@ function Home() {
         />
       </View>
     );
+  const gate = session && snapshot;
+  if (session)
+    return (
+      <WaitingScreen
+        name={snapshot?.profile.name || ""}
+        team={snapshot?.profile.team ?? null}
+        membership={gate ? snapshot.profile.membership : null}
+        busy={!snapshot && !error}
+        error={error}
+        onRefresh={() => void reload().catch(() => {})}
+        onLogout={() => void logout()}
+      />
+    );
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          s.section,
-          { flexGrow: 1, justifyContent: "center" },
-        ]}
-      >
-        <View style={s.hero}>
-          <Text
-            style={{
-              textAlign: "right",
-              color: "#e8c99a",
-              fontSize: 22,
-              fontFamily: "ArabicBold",
-            }}
-          >
-            NatureCare
-          </Text>
-          <Label big light>
-            تطبيق المسوّقة
-          </Label>
-          <Label light>
-            {session
-              ? snapshot?.profile.name || "حساب المبيعات"
-              : "دخول المسوّقات"}
-          </Label>
-          {server.label ? <Label light>{server.label}</Label> : null}
-        </View>
-        <Card>
-          {!session ? (
-            <>
-              <Input
-                title="رقم الموبايل"
-                autoComplete="username"
-                keyboardType="phone-pad"
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="09••••••••"
-              />
-              <Input
-                title="كلمة المرور"
-                secureTextEntry
-                autoComplete="current-password"
-                value={password}
-                onChangeText={setPassword}
-                onSubmitEditing={() => void login()}
-              />
-              <Action
-                disabled={busy}
-                title={busy ? "جارٍ الدخول…" : "تسجيل الدخول"}
-                onPress={() => void login()}
-              />
-            </>
-          ) : (
-            <>
-              {snapshot ? (
-                <>
-                  <Label big>
-                    {snapshot.profile.team || "بانتظار تحديد الفريق"}
-                  </Label>
-                  <Label>
-                    {(
-                      {
-                        pending:
-                          "عضويتك بانتظار الموافقة. بعد اعتمادها تظهر المنتجات والطلبات.",
-                        rejected: "لم تتم الموافقة على العضوية. راجعي المشرفة.",
-                        suspended: "العضوية موقوفة. راجعي الإدارة.",
-                      } as Record<string, string>
-                    )[snapshot.profile.membership || ""] ||
-                      "اطلبي من الإدارة ربط حسابك بفريق المبيعات."}
-                  </Label>
-                </>
-              ) : (
-                !error && <ActivityIndicator color={green} />
-              )}
-              <Action
-                sub
-                title="تحديث حالة الحساب"
-                onPress={() => void reload().catch(() => {})}
-              />
-              <Action sub title="تسجيل الخروج" onPress={() => void logout()} />
-            </>
-          )}
-          {!!error && <Label>{error}</Label>}
-        </Card>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <AuthScreen
+      busy={busy}
+      error={error}
+      environment={server.label}
+      onLogin={(p, pw) => void login(p, pw)}
+    />
   );
 }
 export default function App() {
@@ -265,7 +185,7 @@ export default function App() {
   });
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#f4f7f1" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#fbf6ea" }}>
         <StatusBar style="dark" />
         {loaded || fontError ? <Home /> : <ActivityIndicator color={green} />}
       </SafeAreaView>

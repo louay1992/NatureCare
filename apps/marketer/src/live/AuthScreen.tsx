@@ -1,0 +1,145 @@
+import React, { useState } from "react";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import { Banner, Button, Card, Field, Txt } from "../design/kit";
+import { color, radius, space } from "../design/tokens";
+import { localPhone } from "./model";
+
+const logo = require("../../assets/marketer-icon.png");
+
+export function Brand({ subtitle }: { subtitle: string }) {
+  return (
+    <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xl }}>
+      <Image source={logo} accessibilityLabel="شعار NatureCare" style={{ width: 84, height: 84, borderRadius: radius.xl }} />
+      {/* The Arabic face has no Latin glyphs, so the wordmark uses the system sans-serif. */}
+      <Txt kind="display" tone="brand" style={{ textAlign: "center", fontFamily: undefined, fontWeight: "700", letterSpacing: 0.5, writingDirection: "ltr" }}>
+        NatureCare
+      </Txt>
+      <Txt tone="soft" style={{ textAlign: "center" }}>
+        {subtitle}
+      </Txt>
+    </View>
+  );
+}
+
+export function phoneProblem(raw: string) {
+  const p = localPhone(raw);
+  return /^09\d{8}$/.test(p) ? "" : "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.";
+}
+
+export function AuthScreen({
+  busy,
+  error,
+  notice,
+  environment,
+  onLogin,
+}: {
+  busy: boolean;
+  error: string;
+  notice?: string;
+  environment?: string;
+  onLogin: (phone: string, password: string) => void;
+}) {
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [help, setHelp] = useState(false);
+  const phoneError = touched ? phoneProblem(phone) : "";
+  const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
+  const submit = () => {
+    setTouched(true);
+    if (phoneProblem(phone) || !password) return;
+    onLogin(localPhone(phone), password);
+  };
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.ivory }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center" }}>
+        <Brand subtitle="تطبيق المسوّقات" />
+        <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)}>
+          <Card style={{ gap: space.lg }}>
+            <Txt kind="title">تسجيل الدخول</Txt>
+            {!!environment && <Banner tone="warning" message={environment} />}
+            {!!notice && <Banner tone="info" message={notice} />}
+            <Field
+              label="رقم الموبايل"
+              ltr
+              value={phone}
+              onChangeText={setPhone}
+              error={phoneError}
+              keyboardType="phone-pad"
+              autoComplete="username"
+              textContentType="username"
+              importantForAutofill="yes"
+              placeholder="09xx xxx xxx"
+              returnKeyType="next"
+            />
+            <Field
+              label="كلمة المرور"
+              password
+              value={password}
+              onChangeText={setPassword}
+              error={passwordError}
+              autoComplete="current-password"
+              textContentType="password"
+              importantForAutofill="yes"
+              returnKeyType="go"
+              onSubmitEditing={submit}
+            />
+            {!!error && <Banner tone="danger" message={error} />}
+            <Button title="دخول" loading={busy} onPress={submit} />
+            <Button variant="ghost" small title="نسيتِ كلمة المرور؟" onPress={() => setHelp((v) => !v)} />
+            {help && (
+              <Banner
+                tone="info"
+                message="الحسابات تُدار من الإدارة. اطلبي من مشرفة فريقك أو من الإدارة إعادة تعيين كلمة المرور، وسيصلك رقم الموبايل نفسه مع كلمة جديدة."
+              />
+            )}
+          </Card>
+        </Animated.View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const waiting: Record<string, { title: string; body: string; tone: "info" | "danger" | "warning" }> = {
+  pending: { title: "بانتظار موافقة المشرفة", body: "وصل طلب انضمامك إلى فريقك. عندما تعتمده المشرفة تظهر المنتجات والطلبات هنا مباشرة.", tone: "info" },
+  rejected: { title: "لم تتم الموافقة على الانضمام", body: "تواصلي مع مشرفة الفريق لمعرفة السبب أو لإعادة الطلب.", tone: "danger" },
+  suspended: { title: "العضوية موقوفة", body: "تواصلي مع الإدارة لمعرفة السبب وإعادة التفعيل.", tone: "warning" },
+};
+
+export function WaitingScreen({
+  name,
+  team,
+  membership,
+  busy,
+  error,
+  onRefresh,
+  onLogout,
+}: {
+  name: string;
+  team: string | null;
+  membership: string | null;
+  busy: boolean;
+  error: string;
+  onRefresh: () => void;
+  onLogout: () => void;
+}) {
+  const w = waiting[membership || ""] || {
+    title: "حسابك غير مرتبط بفريق",
+    body: "اطلبي من الإدارة أو من مشرفة الفريق ربط حسابك بفريق المبيعات.",
+    tone: "warning" as const,
+  };
+  return (
+    <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center", backgroundColor: color.ivory }}>
+      <Brand subtitle={name || "حساب المبيعات"} />
+      <Card style={{ gap: space.md }}>
+        <Txt kind="title">{w.title}</Txt>
+        {!!team && <Txt tone="soft">الفريق: {team}</Txt>}
+        <Banner tone={w.tone} message={w.body} />
+        {!!error && <Banner tone="danger" message={error} />}
+        <Button title="تحديث الحالة" loading={busy} onPress={onRefresh} />
+        <Button variant="ghost" title="تسجيل الخروج" onPress={onLogout} />
+      </Card>
+    </ScrollView>
+  );
+}

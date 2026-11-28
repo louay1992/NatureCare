@@ -26,7 +26,8 @@
       "expo-font",
       "expo-video",
       "expo-asset",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-image"
     ],
     "web": {
       "bundler": "metro",
