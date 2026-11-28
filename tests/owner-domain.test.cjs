@@ -8,10 +8,11 @@ test('owner account functions allow the new origin without granting anonymous ac
   const invite = createOwnerInviteHandler({ allowedOrigin });
   const manage = createOwnerAccountHandler({ allowedOrigin, invite });
   for (const handler of [invite, manage]) {
-    const origin = 'https://naturecare-operations.netlify.app';
+    for (const origin of ['https://naturecare-operations.netlify.app', 'https://control.nature-care.net', 'https://dashboard.nature-care.net', 'https://captain.nature-care.net']) {
     const options = await handler(new Request(origin, { method: 'OPTIONS', headers: { origin } }));
     assert.equal(options.headers.get('access-control-allow-origin'), origin);
     assert.equal((await handler(new Request(origin, { method: 'POST', headers: { origin } }))).status, 401);
     assert.equal((await handler(new Request(origin, { method: 'OPTIONS', headers: { origin: 'https://other.example' } }))).status, 403);
+    }
   }
 });
