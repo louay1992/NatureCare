@@ -37,20 +37,19 @@ test('download aliases advance with the release feed while pinned APKs retain th
   const get = path => handle(new Request(new URL(path, origin)));
   publish('1.0', 1);
   const prior = await (await get('/downloads/latest.json')).json();
-  assert.equal(await (await get('/downloads/delivery-admin.apk')).text(), 'admin APK 1.0');
+  assert.equal(await get('/downloads/delivery-admin.apk'), undefined);
 
   publish('1.4.2', 9);
   const current = await (await get('/downloads/latest.json')).json();
-  for (const role of ['admin', 'captain']) {
+  for (const role of ['captain']) {
     assert.equal(new URL(current.apps[role].url).origin, origin);
     assert.equal(await (await get(`/downloads/delivery-${role}.apk`)).text(), `${role} APK 1.4.2`);
     assert.equal(await (await get(current.apps[role].url)).text(), `${role} APK 1.4.2`);
     assert.equal(await (await get(prior.apps[role].url)).text(), `${role} APK 1.0`);
   }
-  const differentRole = current.apps.admin.url.replace('delivery-admin.apk', 'delivery-captain.apk');
-  assert.equal(await get(differentRole), undefined, 'must not return bytes whose digest fails');
-  latest.apps.captain.versionCode--;
-  assert.equal(await get('/downloads/latest.json'), undefined, 'an incomplete pair must use the verified snapshot');
+  assert.deepEqual(Object.keys(current.apps), ['captain']);
+  const wrongDigest = current.apps.captain.url.replace(/\/[a-f0-9]{64}\//, '/' + '0'.repeat(64) + '/');
+  assert.equal(await get(wrongDigest), undefined);
 
   publish('2.1.0', 20100, true);
   const standalone = await (await get('/downloads/latest.json')).json();

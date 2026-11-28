@@ -64,7 +64,7 @@ test('denied permission does not create or save a subscription', async () => {
   assert.equal(calls.save.length, 0);
 });
 
-for (const role of ['captain', 'admin']) {
+for (const role of ['captain']) {
   test(role + ': register the matching scope and wait for server save', async () => {
     const { client, calls } = fixture({ role });
     await client.subscribe();
@@ -203,8 +203,8 @@ test('logout disables local Web Push even when removing the server record fails'
  await assert.rejects(client.unsubscribe(),/offline/);assert.equal(calls.unsubscribed,true);
 });
 
-test('both pages parse with the shared client loaded before their app code', () => {
-  for (const role of ['captain', 'admin']) {
+test('captain loads the shared client before its app code', () => {
+  for (const role of ['captain']) {
     const html = fs.readFileSync(role + '.html', 'utf8');
     const appSource = fs.readFileSync(role + '-app.js', 'utf8');
     assert.ok(html.indexOf('src="/push-client.js"') >= 0);

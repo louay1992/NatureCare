@@ -23,7 +23,7 @@ function worker(role, windows = []) {
   return { emit, shown, opened, deleted };
 }
 
-for (const role of ['admin', 'captain']) {
+for (const role of ['captain']) {
   test(role + ': incoming push has the correct app fallback', async () => {
     const w = worker(role);
     await w.emit('push', { data: { json: () => ({ body: 'test' }) } });
@@ -50,14 +50,8 @@ test('clicking a captain notification focuses the captain window even if admin i
   assert.equal(w.opened.length, 0);
 });
 
-test('clicking an admin notification opens admin if only captain is open', async () => {
-  const w = worker('admin', [{ url: 'https://app.example/captain.html', focus() { throw new Error('wrong app'); } }]);
-  await w.emit('notificationclick', { notification: { close() {}, data: { url: '/admin.html' } } });
-  assert.deepEqual(w.opened, ['https://app.example/admin.html']);
-});
-
 test('an external notification URL cannot navigate away from the app', async () => {
-  const w = worker('admin');
+  const w = worker('captain');
   await w.emit('notificationclick', { notification: { close() {}, data: { url: 'https://external.example' } } });
-  assert.deepEqual(w.opened, ['https://app.example/admin.html']);
+  assert.deepEqual(w.opened, ['https://app.example/captain.html']);
 });

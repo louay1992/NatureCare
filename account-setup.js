@@ -18,7 +18,7 @@
   if(access.error||access.data?.allowed!==true){lock();status('تعذّر اعتماد هذا الحساب الإداري. تحقق من الدعوة أو تواصل مع مالك النظام.',true);return;}
   gate.completeLogin();user=data.session.user;$('setup-email').textContent=access.data.email;$('setup-form').hidden=false;$('setup-fields').disabled=false;$('setup-cancel').hidden=false;status('تم التحقق من بريدك. اختر كلمة المرور وأكّدها لإكمال الدخول.');
  }
- $('setup-cancel').onclick=()=>gate.logout({auth:client.auth,detach:()=>{},lock:()=>{lock();status('أُلغي تعيين كلمة المرور.');},reload:()=>location.replace('/admin.html')});
+ $('setup-cancel').onclick=()=>gate.logout({auth:client.auth,detach:()=>{},lock:()=>{lock();status('أُلغي تعيين كلمة المرور.');},reload:()=>location.replace('/dashboard-retired.html')});
  $('setup-form').addEventListener('submit',async event=>{
   event.preventDefault();if(saving||!user||gate.blocked)return;
   const password=$('setup-password').value;
@@ -32,7 +32,7 @@
   const result=await request(client.rpc('complete_admin_setup'));if(seq!==epoch||user?.id!==who||gate.blocked)return;
   if(result.error||result.data?.active!==true){saving=false;$('setup-save').disabled=false;$('setup-save').textContent='إكمال تفعيل الحساب';status('حُفظت كلمة المرور، لكن تعذّر إكمال تفعيل الحساب. اضغط لإعادة محاولة التفعيل أو تواصل مع المالك.',true);return;}
   sessionStorage.setItem('delivery-admin-account-ready','1');
-  await gate.logout({auth:client.auth,detach:()=>{},lock, reload:()=>location.replace('/admin.html')});
+  await gate.logout({auth:client.auth,detach:()=>{},lock, reload:()=>location.replace('/dashboard-retired.html')});
  });
  void boot();
 })();

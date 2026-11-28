@@ -6,19 +6,7 @@ const ownerSDK=`window.ownerFixture={session:null,subscription:{configured:false
  const {server,origin}=await serve();let browser;
  try{
   await fs.mkdir('test-results/subscription',{recursive:true});browser=await chromium.launch({headless:true});
-  const context=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'});await route(context,origin);const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
-  for(const width of [320,390,1440]){
-   await p.setViewportSize({width,height:900});await p.goto(origin+'/admin.html');await populate(p,'orders');
-   await p.evaluate(s=>{window.sub=s;const original=sb.rpc;sb.rpc=(name,args)=>name==='get_subscription'?Promise.resolve({data:sub,error:null}):original(name,args);go('subscription');},sample);
-   await p.locator('.subscription-price strong').waitFor();assert.match(await p.locator('.subscription-price strong').innerText(),/750.5 USD/);assert.doesNotMatch(await p.locator('.subscription-price strong').innerText(),/ل.س/);
-   assert.equal(await p.locator('#main input,#main select').count(),0,'company section must be read only');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   await p.screenshot({path:'test-results/subscription/customer-'+width+'.png',fullPage:true});
-  }
-  await p.evaluate(()=>{sub={...sub,status:'expired',days_remaining:-4};});await p.locator('#subscription-refresh').click();await p.getByText('انتهى الاشتراك',{exact:true}).waitFor();
-  await p.evaluate(()=>{sub={configured:false};});await p.locator('#subscription-refresh').click();await p.getByText('بيانات الاشتراك غير محددة بعد',{exact:true}).waitFor();assert.equal(await p.locator('.subscription-price').count(),0);
-  await p.evaluate(()=>{sb.rpc=()=>Promise.resolve({data:null,error:{message:'network'}});go('subscription');});await p.locator('#subscription-retry').waitFor();assert.equal(await p.locator('.subscription-price').count(),0);
-  await p.evaluate(()=>{sb.rpc=()=>new Promise(resolve=>window.finishSub=resolve);go('subscription');});await p.getByRole('status').waitFor();await p.evaluate(s=>{go('orders');finishSub({data:s,error:null});},sample);assert.equal(await p.locator('.subscription-price').count(),0);
-  await p.close();await context.close();
+  const errors=[];
   const owner=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'});
   await owner.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:ownerSDK}):r.request().url().startsWith(origin+'/')?r.continue():r.abort());
   const o=await owner.newPage();o.on('pageerror',e=>errors.push(e.message));await o.goto(origin+'/owner.html');

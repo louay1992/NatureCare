@@ -54,17 +54,14 @@ jobs:
         with: { node-version: '24' }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - run: npm run build && node tests/unified-browser.cjs
+      - run: npm run build
       - run: node tests/notifications-browser.cjs
       - run: node tests/mobile-browser.cjs
-      - run: node tests/admin-mobile-browser.cjs
       - run: node tests/subscription-browser.cjs
       - run: node tests/owner-auth-browser.cjs
       - run: node tests/owner-dashboard-browser.cjs
       - run: node tests/owner-operations-browser.cjs
       - run: node tests/subscriber-onboarding-browser.cjs
-      - run: node tests/admin-workspace-browser.cjs
-      - run: node tests/admin-motion-browser.cjs
       - run: node tests/refresh-browser.cjs
       - run: node tests/offline-browser.cjs
       - run: node tests/auth-browser.cjs

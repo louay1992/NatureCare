@@ -15,7 +15,7 @@ const {serve, route, populate} = require('./workspace-fixture.cjs');
     });
     const context = await browser.newContext({viewport:{width:390,height:844}, serviceWorkers:'block'});
     await route(context, origin);
-    for (const role of ['admin','captain']) {
+    for (const role of ['captain']) {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

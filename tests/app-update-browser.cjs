@@ -1,5 +1,5 @@
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{chromium}=require('playwright');
-const feed={schema:1,sourceCommit:'a'.repeat(40),apps:Object.fromEntries(['admin','captain'].map(role=>[role,{packageName:'net.naturecare.delivery.'+role,versionName:'1.4.0',versionCode:7,minSdk:23,size:3200000,sha256:'a'.repeat(64),notes:'تنزيل التحديثات من داخل التطبيق مع عرض نسبة التقدم.',url:'https://github.com/louay1992/NatureCare/releases/download/android-v1.4.0/Delivery-'+(role==='admin'?'Admin':'Captain')+'-1.4.0.apk'}]))};
+const feed={schema:1,sourceCommit:'a'.repeat(40),apps:Object.fromEntries(['captain'].map(role=>[role,{packageName:'net.naturecare.delivery.'+role,versionName:'1.4.0',versionCode:7,minSdk:23,size:3200000,sha256:'a'.repeat(64),notes:'تنزيل التحديثات من داخل التطبيق مع عرض نسبة التقدم.',url:'https://github.com/louay1992/NatureCare/releases/download/android-v1.4.0/Delivery-'+(role==='admin'?'Admin':'Captain')+'-1.4.0.apk'}]))};
 (async()=>{
  const root=process.cwd(),server=http.createServer(async(req,res)=>{try{
   const name=new URL(req.url,'http://localhost').pathname;
@@ -8,7 +8,7 @@ const feed={schema:1,sourceCommit:'a'.repeat(40),apps:Object.fromEntries(['admin
   res.setHeader('Content-Type',(name.endsWith('.js')?'application/javascript':'text/css')+'; charset=utf-8');res.end(await fs.readFile(path.join(root,name.slice(1))));
  }catch(_){res.writeHead(500).end();}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;const origin='http://127.0.0.1:'+server.address().port;
- try{browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});for(const role of ['admin','captain']){
+ try{browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});for(const role of ['captain']){
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let requests=0;
   await context.route('https://raw.githubusercontent.com/**',route=>{requests++;return route.fulfill({contentType:'application/json',body:JSON.stringify(feed)});});
   const page=await context.newPage();await page.goto(origin);await page.locator('#before').focus();

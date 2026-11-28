@@ -1,5 +1,0 @@
-.practice{width:min(100% - 28px,520px);margin:clamp(18px,9vh,90px) auto;padding-bottom:32px}
-.practice header{display:flex;align-items:center;gap:10px;margin-bottom:24px}.practice header>b{font:700 24px Arial;color:var(--forest)}.practice header>.badge{margin-inline-start:auto}
-.practice>.panel{padding:clamp(18px,5vw,34px);border-radius:18px}.practice h1{font-size:26px;margin-bottom:6px}.practice p{color:var(--muted);margin-bottom:16px}
-.practice form{display:grid;gap:14px;margin-top:22px}.practice .otp{font:700 clamp(23px,8vw,36px) monospace;letter-spacing:.24em;text-align:center}
-.practice h2{margin-block:22px 8px}.practice #message{color:#8b472e;margin:10px 0;min-height:1.5em}.practice .list-row{flex-wrap:wrap}

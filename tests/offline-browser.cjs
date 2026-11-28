@@ -16,11 +16,11 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
   if(['/admin','/captain'].includes(name))name+='.html';const file=path.resolve(root,'dist','.'+name);if(!file.startsWith(path.join(root,'dist')+path.sep))throw Error();
   if(shellBroken&&name==='/mobile.css'){res.writeHead(503);res.end();return;}
   res.setHeader('Cache-Control','no-store');res.setHeader('Service-Worker-Allowed','/');res.setHeader('content-type',name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.json')?'application/json':name.endsWith('.png')?'image/png':'text/html');
-  let body=await fs.readFile(file);if(fakeRelease&&name==='/offline-shell-manifest.json'){const manifest=JSON.parse(body);for(const role of ['admin','captain'])manifest[role].version='b'.repeat(64);body=JSON.stringify(manifest);}res.end(body);
+  let body=await fs.readFile(file);if(fakeRelease&&name==='/offline-shell-manifest.json'){const manifest=JSON.parse(body);for(const role of ['captain'])manifest[role].version='b'.repeat(64);body=JSON.stringify(manifest);}res.end(body);
  }catch(_){res.writeHead(404);res.end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const origin='http://127.0.0.1:'+server.address().port;let context;
  try{
-  for(const role of ['admin','captain']){
+  for(const role of ['captain']){
    const profile=await fs.mkdtemp(path.join(root,'.tools','offline-profile-'));let calls=0,denied=false,networkOffline=false;const errors=[];
    async function launch(){
     context=await chromium.launchPersistentContext(profile,{headless:true,viewport:{width:390,height:844}});

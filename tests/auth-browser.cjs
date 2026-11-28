@@ -31,7 +31,7 @@ async function clickLogout(page,role){
  try{
   browser=await chromium.launch({headless:true});
   const origin='http://127.0.0.1:'+server.address().port;
-  for(const role of ['admin','captain']){
+  for(const role of ['captain']){
    const context=await browser.newContext();
    await context.route('**/*',route=>route.request().url().match(/cdn\.jsdelivr\.net|\/vendor\/supabase\.js/)?route.fulfill({contentType:'application/javascript',body:sdk}):route.request().url().startsWith(origin+'/')?route.continue():route.abort());
    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));

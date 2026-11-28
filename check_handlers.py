@@ -1,5 +1,5 @@
 import re,sys
-s=open(sys.argv[1] if len(sys.argv)>1 else 'admin.html').read()
+s=open(sys.argv[1] if len(sys.argv)>1 else 'captain.html').read()
 skip={'if','scrollTo','confirm','alert','prompt','setTimeout','event','stopPropagation','open','this','return','function','esc','encodeURIComponent','Number','String','JSON','parseInt','parseFloat','Math','Date','Array','Object','$'}
 miss=set()
 for h in re.findall(r'\bon(?:click|change|input|keyup|submit)=\\?"(.*?)\\?"',s,re.S):

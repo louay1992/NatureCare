@@ -29,21 +29,18 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
-          gradle --no-daemon testAdminDebugUnitTest testCaptainDebugUnitTest
-          if [ -f app/google-services.json ]; then gradle --no-daemon assembleAdminRelease assembleCaptainRelease; fi
+          gradle --no-daemon testCaptainDebugUnitTest
+          if [ -f app/google-services.json ]; then gradle --no-daemon assembleCaptainRelease; fi
       - name: Collect
         if: ${{ hashFiles('android/app/google-services.json') != '' }}
         run: |
           mkdir out
-          cp android/app/build/outputs/apk/admin/release/*.apk out/admin-unsigned.apk
           cp android/app/build/outputs/apk/captain/release/*.apk out/captain-unsigned.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           cp $BT/lib/apksigner.jar out/
-          $BT/zipalign -c -p 4 out/admin-unsigned.apk && echo aligned-admin
-          $BT/aapt2 dump badging out/admin-unsigned.apk | head -5 > out/admin-badging.txt || true
           $BT/aapt2 dump badging out/captain-unsigned.apk | head -5 > out/captain-badging.txt || true
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
-          (cd out && sha256sum admin-unsigned.apk captain-unsigned.apk > SHA256SUMS)
+          (cd out && sha256sum captain-unsigned.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         if: ${{ hashFiles('android/app/google-services.json') != '' }}
         with: { name: apk-unsigned, path: out/ }

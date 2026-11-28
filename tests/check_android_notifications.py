@@ -22,7 +22,7 @@ assert 'androidbrowserhelper' not in ET.tostring(application).decode()
 assert application.find(f"service[@{android}name='.DeliveryMessagingService']").get(android + 'exported') == 'false'
 links = json.loads(Path('.well-known/assetlinks.json').read_text(encoding='utf-8'))
 assert {link['target']['package_name'] for link in links} == {
-    'net.naturecare.delivery.admin', 'net.naturecare.delivery.captain',
+    'net.naturecare.delivery.captain',
 }
 for link in links:
     assert 'delegate_permission/common.handle_all_urls' in link['relation']
@@ -31,7 +31,7 @@ for link in links:
 
 gradle = Path('android/app/build.gradle').read_text(encoding='utf-8')
 assert 'androidbrowserhelper' not in gradle and 'androidx.browser:' not in gradle
-for role in ['admin', 'captain']:
+for role in ['captain']:
     manifest = json.loads(Path(f'manifest-{role}.json').read_text())
     page = Path(f'{role}.html').read_text(encoding='utf-8')
     app = Path(f'{role}-app.js').read_text(encoding='utf-8')

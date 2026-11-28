@@ -26,7 +26,7 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  try{
   browser=await chromium.launch({headless:true});const origin='http://127.0.0.1:'+server.address().port;
-  for(const role of ['admin','captain']){
+  for(const role of ['captain']){
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',timezoneId:'Asia/Amman'});
    await context.route('**/*',route=>route.request().url().match(/cdn\.jsdelivr\.net|\/vendor\/supabase\.js/)?route.fulfill({contentType:'application/javascript',body:sdk}):route.request().url().startsWith(origin+'/')?route.continue():route.abort());
    const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));

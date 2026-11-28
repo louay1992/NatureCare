@@ -30,6 +30,16 @@ async function prepare(){
     }catch(error){await caches.delete(name);throw error;}
   })().finally(()=>{preparing=null;});return preparing;
 }
+if (APP === 'admin') {
+  self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+  self.addEventListener('activate', event => event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(CACHE_PREFIX) || key.startsWith(BUNDLE_PREFIX) || key === META) await caches.delete(key);
+    }
+    await self.clients.claim();
+    await self.registration.unregister();
+  })()));
+} else {
 self.addEventListener('install',event=>{event.waitUntil(prepare().catch(()=>{}).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(CACHE_PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('message',event=>{if(event.data==='SKIP_WAITING')self.skipWaiting();if(event.data==='PREPARE_OFFLINE')event.waitUntil(prepare().then(()=>event.ports[0]?.postMessage({ok:true})).catch(()=>event.ports[0]?.postMessage({ok:false})));});
@@ -77,3 +87,4 @@ self.addEventListener("notificationclick", e => {
     return self.clients.openWindow(target.href);
   }));
 });
+}

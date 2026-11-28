@@ -47,7 +47,7 @@ if(typeof TABS!=='undefined'&&!TABS.some(t=>t[0]==='subscription'))TABS.splice(T
   await fs.mkdir('test-results', { recursive: true });
   // Keep the desktop comparison anchored to the approved 1.0.2 UI after this change is committed.
   const desktopReference = '176e81ab08f0301153a6873e3cc7cec3595c3652';
-  const baseline = Object.fromEntries(['admin', 'captain'].map(role => [role, execFileSync('git', ['show', desktopReference + ':' + role + '.html'], { encoding: 'utf8' })]));
+  const baseline = Object.fromEntries(['captain'].map(role => [role, execFileSync('git', ['show', desktopReference + ':' + role + '.html'], { encoding: 'utf8' })]));
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -73,7 +73,7 @@ if(typeof TABS!=='undefined'&&!TABS.some(t=>t[0]==='subscription'))TABS.splice(T
     });
     const errors = [];
     context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
-    for (const role of ['admin', 'captain']) {
+    for (const role of ['captain']) {
       for (const width of [360, 390, 430]) {
         const page = await context.newPage(); await page.setViewportSize({ width, height: 844 });
         await page.goto(origin + '/' + role + '.html'); await populate(page, role, 'orders');

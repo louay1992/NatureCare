@@ -41,13 +41,3 @@ test('training identities, one-time challenges and cross-account practice delive
   await assert.rejects(call('users',{session:sessions.admin}),/الإدارة/);
  }finally{await db.close();}
 });
-test('dashboard exposes each operational destination through the same role-filtered navigation',async()=>{
- const {OPERATIONS,workPath,allowedOperations}=await import('../console-routes.js');
- const {shell}=await import('../console-views.js'),{blankData}=await import('../console-model.js');
- const legacy=fs.readFileSync('admin-app.js','utf8').match(/const TABS = (\[.*\]);/)[1];
- assert.deepEqual(OPERATIONS.map(r=>r[0]).sort(),JSON.parse(legacy).map(r=>r[0]).filter(k=>k!=='foundation').sort());
- const html=shell({data:blankData(),route:'home'});
- for(const [id] of OPERATIONS)assert.ok(html.includes('href="'+workPath(id)+'"'));
- assert.deepEqual(allowedOperations({role:'staff',perms:['view_orders']}).map(r=>r[0]),['orders','settings']);
- assert.throws(()=>workPath('../owner'));assert.deepEqual(allowedOperations({role:'captain'}),[]);
-});

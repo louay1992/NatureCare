@@ -42,7 +42,7 @@ const { chromium } = require('playwright');
       return route.abort();
     });
     const pages = [];
-    for (const role of ['captain', 'admin']) {
+    for (const role of ['captain']) {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -131,7 +131,7 @@ const { chromium } = require('playwright');
       console.log(role + ': real scoped worker, permission mismatch, escaped save failure, successful save and local notification verified');
     }
     const scopes = await pages[0].evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => new URL(r.scope).pathname).sort());
-    assert.deepEqual(scopes, ['/admin', '/captain']);
+    assert.deepEqual(scopes, ['/captain']);
   } finally {
     if (context) await context.close();
     await fs.rm(profile, { recursive: true, force: true });

@@ -31,13 +31,6 @@ android {
     }
     flavorDimensions "app"
     productFlavors {
-        admin {
-            dimension "app"
-            applicationId adminPackageName
-            buildConfigField 'String', 'APP_SCOPE', '"admin"'
-            manifestPlaceholders = [appName: "إدارة NatureCare", startUrl: appOrigin + "/admin", host: appHost, pathPrefix: "/admin"]
-            resValue "string", "app_name", "إدارة NatureCare"
-        }
         captain {
             dimension "app"
             applicationId captainPackageName

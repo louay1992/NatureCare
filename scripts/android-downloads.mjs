@@ -1,6 +1,6 @@
 import '../app-updates.js';
 
-const roles = ['admin', 'captain'];
+const roles = ['captain'];
 export const latestPath = '/downloads/latest.json';
 const repository = 'https://github.com/louay1992/NatureCare/releases/download/';
 const { feed, release, downloadOrigin } = globalThis.DeliveryAppUpdates;
@@ -40,11 +40,6 @@ export async function readRelease() {
     apps[role] = app;
   }
   if (!Object.keys(apps).length) throw new Error('No Android releases in the manifest');
-  const { admin, captain } = apps;
-  if (admin && captain && captain.url === releaseAssets('captain', captain.versionName)[1]
-      && (admin.versionName !== captain.versionName || admin.versionCode !== captain.versionCode)) {
-    throw new Error('Expected matching versions for a paired Android release');
-  }
   return { ...manifest, apps };
 }
 
