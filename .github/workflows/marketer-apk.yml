@@ -1,0 +1,70 @@
+name: Build connected marketer APK
+# Builds the release candidate of the marketer app (apps/marketer). The candidate is signed with the debug key;
+# the release certificate is applied offline. Only runs when the app or its build inputs change.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml']
+permissions:
+  contents: read
+concurrency:
+  group: marketer-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  marketer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/marketer
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm test
+      - run: npx --no-install expo prebuild --platform android --no-install
+      - name: Assemble connected app with embedded JS and assets
+        working-directory: apps/marketer/android
+        env:
+          NODE_ENV: production
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Check release candidate for offline signing
+        run: |
+          set -euo pipefail
+          mkdir output
+          apk=output/NatureCare-Marketer-1.0.2-candidate.apk
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > output/signature.txt
+          "$tools/aapt2" dump badging "$apk" > output/badging.txt
+          grep -F "package: name='net.naturecare.marketer' versionCode='10002' versionName='1.0.2'" output/badging.txt
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > output/contents.txt
+          grep -Fx 'assets/index.android.bundle' output/contents.txt
+          for arch in arm64-v8a armeabi-v7a x86_64; do grep -Fx "lib/$arch/libreactnative.so" output/contents.txt; done
+          git rev-parse HEAD > output/SOURCE_COMMIT.txt
+          (cd output && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NatureCare-Marketer-1.0.2-candidate
+          path: apps/marketer/output/
+          retention-days: 14

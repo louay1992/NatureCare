@@ -60,6 +60,7 @@ node tests/staff-flow-e2e-browser.cjs
 | `captain.html` و`captain-app.js` | واجهة التوصيل على الويب |
 | `owner.html` و`owner-*.js` | لوحة المالك وخدماتها |
 | `apps/captain/` | تطبيق الكابتن بـReact Native وExpo وإعداد بناء Android |
+| `apps/marketer/` | تطبيق المسوّقة بـReact Native وExpo (نُقل من مستودع `NatureCare-Marketer`) |
 | `app-config.js` | عنوان Supabase وإعداد العميل العام وأصل التطبيق |
 | `supabase/migrations/` | سجل ترحيلات قاعدة تشغيل NatureCare بترتيب النسخ |
 | `supabase/functions/` | Edge Functions، ومنها إنشاء الحسابات وإعداد كلمات المرور والإشعارات وخدمات المالك |
@@ -82,6 +83,7 @@ node tests/staff-flow-e2e-browser.cjs
 - [خريطة المشروع: ما هو حي وما هو خارج التشغيل](docs/project-map.ar.md)
 - [قواعد العمل](docs/working-rules.ar.md)
 - [بناء تطبيق الكابتن والتوقيع والتحديث](apps/captain/README.md)
+- [تطبيق المسوّقة: التشغيل والبناء](apps/marketer/README.ar.md)
 - [أساس الكتالوج ودورة طلب المسوّقة](docs/commerce-foundation.ar.md)
 - [تشغيل لوحة المالك](docs/owner-operations.md)
 - [النسخ الاحتياطي والاستعادة من Backblaze](docs/production-backups.md)

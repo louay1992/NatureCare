@@ -1,0 +1,373 @@
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+import * as Haptics from "expo-haptics";
+import { color, font, radius, scale, shadow, space, touch, type TypeRole } from "./tokens";
+import { timing } from "./motion";
+
+// ---- Text -------------------------------------------------------------------------------------------------
+export function Txt({
+  kind = "body",
+  tone = "ink",
+  style,
+  children,
+  ...rest
+}: {
+  kind?: TypeRole;
+  tone?: "ink" | "soft" | "faint" | "brand" | "onBrand" | "gold" | "danger" | "success" | "warning";
+  style?: StyleProp<TextStyle>;
+  children: React.ReactNode;
+} & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
+  const t = scale[kind];
+  const c = {
+    ink: color.ink,
+    soft: color.inkSoft,
+    faint: color.inkFaint,
+    brand: color.brand,
+    onBrand: color.onBrand,
+    gold: color.goldInk,
+    danger: color.danger,
+    success: color.success,
+    warning: color.warning,
+  }[tone];
+  return (
+    <Text
+      maxFontSizeMultiplier={1.6}
+      {...rest}
+      style={[
+        {
+          fontFamily: t.weight === "bold" ? font.bold : font.regular,
+          fontSize: t.size,
+          lineHeight: t.line,
+          color: c,
+          textAlign: "right",
+          writingDirection: "rtl",
+        },
+        style,
+      ]}
+    >
+      {children}
+    </Text>
+  );
+}
+
+// ---- Button -----------------------------------------------------------------------------------------------
+type Variant = "primary" | "secondary" | "ghost" | "danger";
+const look: Record<Variant, { bg: string; fg: string; border: string }> = {
+  primary: { bg: color.brand, fg: color.onBrand, border: color.brand },
+  secondary: { bg: color.brandSoft, fg: color.brand, border: color.brandSoft },
+  ghost: { bg: "transparent", fg: color.brand, border: color.lineStrong },
+  danger: { bg: color.dangerSoft, fg: color.danger, border: color.dangerSoft },
+};
+export function Button({
+  title,
+  onPress,
+  variant = "primary",
+  loading = false,
+  disabled = false,
+  small = false,
+  style,
+  hint,
+}: {
+  title: string;
+  onPress: () => void;
+  variant?: Variant;
+  loading?: boolean;
+  disabled?: boolean;
+  small?: boolean;
+  style?: StyleProp<ViewStyle>;
+  hint?: string;
+}) {
+  const scale = useSharedValue(1);
+  const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const l = look[variant];
+  const off = disabled || loading;
+  return (
+    <Animated.View style={[press, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={hint}
+        accessibilityState={{ disabled: off, busy: loading }}
+        disabled={off}
+        onPressIn={() => scale.set(timing(0.97, 90))}
+        onPressOut={() => scale.set(timing(1, 140))}
+        onPress={() => {
+          void Haptics.selectionAsync().catch(() => {});
+          onPress();
+        }}
+        style={{
+          minHeight: small ? 40 : touch,
+          paddingHorizontal: small ? space.md : space.lg,
+          borderRadius: radius.md,
+          backgroundColor: l.bg,
+          borderWidth: 1,
+          borderColor: l.border,
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: "row-reverse",
+          gap: space.sm,
+          opacity: disabled ? 0.45 : 1,
+        }}
+      >
+        {loading && <ActivityIndicator color={l.fg} size="small" />}
+        <Text
+          maxFontSizeMultiplier={1.5}
+          style={{ fontFamily: font.bold, fontSize: small ? 14 : 16, lineHeight: 26, color: l.fg, textAlign: "center" }}
+        >
+          {title}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ---- Field ------------------------------------------------------------------------------------------------
+export function Field({
+  label,
+  error,
+  hint,
+  password = false,
+  ltr = false,
+  ...props
+}: TextInputProps & {
+  label: string;
+  error?: string;
+  hint?: string;
+  password?: boolean;
+  // Phone numbers and codes read left to right even inside an RTL form.
+  ltr?: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  const [focus, setFocus] = useState(false);
+  return (
+    <View style={{ gap: space.xs }}>
+      <Txt kind="small" tone="soft">
+        {label}
+      </Txt>
+      <View
+        style={{
+          flexDirection: "row-reverse",
+          alignItems: "center",
+          minHeight: touch + 4,
+          borderRadius: radius.md,
+          borderWidth: focus || error ? 2 : 1,
+          borderColor: error ? color.danger : focus ? color.brand : color.lineStrong,
+          backgroundColor: color.surface,
+          paddingHorizontal: space.md,
+        }}
+      >
+        <TextInput
+          {...props}
+          accessibilityLabel={label}
+          secureTextEntry={password && !shown}
+          placeholderTextColor={color.inkFaint}
+          onFocus={(e) => {
+            setFocus(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocus(false);
+            props.onBlur?.(e);
+          }}
+          maxFontSizeMultiplier={1.6}
+          style={[
+            {
+              flex: 1,
+              minWidth: 0,
+              fontFamily: font.regular,
+              fontSize: 16,
+              color: color.ink,
+              paddingVertical: space.sm,
+              textAlign: ltr ? "left" : "right",
+              writingDirection: ltr ? "ltr" : "rtl",
+            },
+            props.multiline && { minHeight: 84, textAlignVertical: "top" },
+          ]}
+        />
+        {password && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={shown ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+            hitSlop={8}
+            onPress={() => setShown((v) => !v)}
+            style={{ minHeight: touch, minWidth: touch, justifyContent: "center" }}
+          >
+            <Txt kind="small" tone="brand" style={{ textAlign: "center" }}>
+              {shown ? "إخفاء" : "إظهار"}
+            </Txt>
+          </Pressable>
+        )}
+      </View>
+      {!!error && (
+        <Animated.View entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}>
+          <Txt kind="small" tone="danger" accessibilityLiveRegion="polite">
+            {error}
+          </Txt>
+        </Animated.View>
+      )}
+      {!error && !!hint && (
+        <Txt kind="caption" tone="faint">
+          {hint}
+        </Txt>
+      )}
+    </View>
+  );
+}
+
+// ---- Surfaces ---------------------------------------------------------------------------------------------
+export function Card({
+  children,
+  style,
+  tone = "plain",
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  tone?: "plain" | "brand" | "gold";
+}) {
+  const bg = tone === "brand" ? color.brand : tone === "gold" ? color.goldSoft : color.surface;
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: bg,
+          borderRadius: radius.lg,
+          padding: space.lg,
+          gap: space.sm,
+          borderWidth: tone === "plain" ? 1 : 0,
+          borderColor: color.line,
+        },
+        tone === "plain" && shadow.card,
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export function Chip({
+  title,
+  active,
+  onPress,
+}: {
+  title: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={{
+        minHeight: 40,
+        paddingHorizontal: space.lg,
+        borderRadius: radius.pill,
+        justifyContent: "center",
+        backgroundColor: active ? color.brand : color.surface,
+        borderWidth: 1,
+        borderColor: active ? color.brand : color.lineStrong,
+      }}
+    >
+      <Txt kind="small" tone={active ? "onBrand" : "ink"} style={{ textAlign: "center", fontFamily: font.bold }}>
+        {title}
+      </Txt>
+    </Pressable>
+  );
+}
+
+type Tone = "success" | "warning" | "danger" | "info" | "neutral" | "gold";
+const tones: Record<Tone, { bg: string; fg: string }> = {
+  success: { bg: color.successSoft, fg: color.success },
+  warning: { bg: color.warningSoft, fg: color.warning },
+  danger: { bg: color.dangerSoft, fg: color.danger },
+  info: { bg: color.infoSoft, fg: color.info },
+  neutral: { bg: color.surfaceAlt, fg: color.inkSoft },
+  gold: { bg: color.goldSoft, fg: color.goldInk },
+};
+export function Badge({ title, tone = "neutral" }: { title: string; tone?: Tone }) {
+  const t = tones[tone];
+  return (
+    <View style={{ alignSelf: "flex-end", backgroundColor: t.bg, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 2 }}>
+      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: font.bold, fontSize: 12, lineHeight: 20, color: t.fg }}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
+export function Banner({
+  message,
+  tone = "warning",
+  action,
+}: {
+  message: string;
+  tone?: Tone;
+  action?: { title: string; onPress: () => void };
+}) {
+  const t = tones[tone];
+  return (
+    <Animated.View
+      entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
+      exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}
+      accessibilityLiveRegion="polite"
+      style={{ backgroundColor: t.bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}
+    >
+      <Text style={{ fontFamily: font.regular, fontSize: 14, lineHeight: 24, color: t.fg, textAlign: "right", writingDirection: "rtl" }}>
+        {message}
+      </Text>
+      {action && <Button small variant="ghost" title={action.title} onPress={action.onPress} />}
+    </Animated.View>
+  );
+}
+
+export function Empty({ title, body, action }: { title: string; body?: string; action?: { title: string; onPress: () => void } }) {
+  return (
+    <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.lg }}>
+      <Txt kind="heading" style={{ textAlign: "center" }}>
+        {title}
+      </Txt>
+      {!!body && (
+        <Txt tone="soft" style={{ textAlign: "center" }}>
+          {body}
+        </Txt>
+      )}
+      {action && <Button title={action.title} onPress={action.onPress} style={{ alignSelf: "stretch" }} />}
+    </View>
+  );
+}
+
+// A label and a value on one row, value on the left: used for prices, totals, order lines.
+export function Row({ label, value, strong = false, tone = "ink" }: { label: string; value: string; strong?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft" }) {
+  return (
+    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.md }}>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
+        {label}
+      </Txt>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: "rtl" }}>
+        {value}
+      </Txt>
+    </View>
+  );
+}
+
+export function Skeleton({ height = 96 }: { height?: number }) {
+  return <View style={{ height, borderRadius: radius.lg, backgroundColor: color.surfaceAlt }} />;
+}

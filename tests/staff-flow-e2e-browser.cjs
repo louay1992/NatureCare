@@ -249,6 +249,7 @@ window.supabase={createClient:()=>({
   for(const name of ['مديرة مبيعات','مشرفة الفريق','مسوّقة الاختبار','مسوّقة بلا فريق','مشرفة ثانية'])assert.ok(staffText.includes(name),'the staff list shows '+name);
   await page.goto(origin+'/console#teams');
   await page.getByText('فريق الاختبار').first().waitFor();
+  await page.getByText('TEAM2026').first().waitFor();
   const teamsText=await page.locator('main').innerText();
   assert.ok(teamsText.includes('TEAM2026')&&teamsText.includes('فريق ثان'),'the teams page shows both teams and their codes');
 

@@ -1,0 +1,129 @@
+export type Item = { product_id: string; qty: number; profit: number };
+export type Customer = {
+  name: string;
+  phone: string;
+  address: string;
+  note: string;
+};
+export type Product = {
+  id: string;
+  name: string;
+  category_id: string;
+  description: string;
+  price: number;
+  max_profit: number;
+  max_order_qty: number | null;
+  marketer_points?: number;
+  media: { kind: string; url: string; alt?: string; frames?: string[] }[];
+};
+export type Place = {
+  id: string;
+  name: string;
+  province_id?: string;
+  delivery_fee?: number;
+};
+export type Catalog = {
+  products: Product[];
+  categories: Place[];
+  provinces: Place[];
+  areas: Place[];
+};
+export type Order = {
+  id: string;
+  order_no: number;
+  status: string;
+  customer_name: string;
+  customer_address: string;
+  customer_phone: string;
+  created_at: string;
+  delivery_fee: number;
+  total: number;
+  assignment_reason: string | null;
+  items: { name: string; qty: number; unit_price: number; profit: number }[];
+  // Discounts approved by the administration, taken from this order's profit (absent on an older server).
+  adjustments?: { amount: number; reason: string; decided_at: string }[];
+};
+export type Profile = {
+  name: string;
+  role: string;
+  team: string | null;
+  membership: string | null;
+  province: string | null;
+};
+export type Quote = {
+  revision: string;
+  items_total: number;
+  delivery_fee: number;
+  total: number;
+  items: { name: string; qty: number; unit_price: number; profit: number }[];
+};
+export type Submission = {
+  p_request: string;
+  p_revision: string;
+  p_province: string;
+  p_area: string;
+  p_customer: Customer;
+  p_items: Item[];
+};
+export const statuses: Record<string, string> = {
+  new: "بانتظار الإسناد",
+  assigned: "أُسند للكابتن",
+  in_delivery: "قيد التوصيل",
+  no_answer: "لم يردّ الزبون",
+  closed: "مغلق",
+  other: "ملاحظة من الكابتن",
+  delivered: "تم التسليم",
+  cancelled: "ملغي",
+  returned: "مرتجع",
+};
+export const digits = (s: string) =>
+  s
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
+    .replace("٫", ".");
+export function localPhone(s: string) {
+  return digits(s.trim())
+    .replace(/[ ()-]/g, "")
+    .replace(/^(?:\+963|00963|963|(?=9\d{8}$))/, "0");
+}
+export function lineFor(product: Product, qty: string, profit: string): Item {
+  const q = Number(digits(qty)),
+    x = Number(digits(profit));
+  if (!Number.isInteger(q) || q < 1 || q > (product.max_order_qty ?? 10000))
+    throw Error("راجعي الكمية المسموحة لهذا المنتج.");
+  if (
+    !Number.isFinite(x) ||
+    x < 0 ||
+    x > product.max_profit ||
+    Math.abs(x * 100 - Math.round(x * 100)) > 0.00001
+  )
+    throw Error("راجعي مبلغ الربح للقطعة والسقف المسموح.");
+  return { product_id: product.id, qty: q, profit: x };
+}
+export function checkoutCustomer(c: Customer) {
+  const phone = localPhone(c.phone);
+  if (
+    c.name.trim().length < 1 ||
+    !/^\+?\d{7,16}$/.test(phone) ||
+    c.address.trim().length < 3
+  )
+    throw Error("أدخلي اسم الزبون ورقم موبايل صالحاً وعنواناً تفصيلياً.");
+  return {
+    name: c.name.trim(),
+    phone,
+    address: c.address.trim(),
+    note: c.note.trim(),
+  };
+}
+export const money = (n: number) =>
+  Number(n).toLocaleString("ar-SY", { maximumFractionDigits: 2 }) + " ل.س";
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+// The profit of one order as the marketer should see it: what remains, what was taken, and what it was before.
+export function orderProfit(o: Pick<Order, "items" | "adjustments">) {
+  const profit = cents(o.items.reduce((a, i) => a + i.profit * i.qty, 0));
+  const discount = cents(
+    (o.adjustments ?? []).reduce((a, x) => a + Number(x.amount), 0),
+  );
+  return { profit, discount, before: cents(profit + discount) };
+}

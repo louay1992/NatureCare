@@ -52,6 +52,18 @@ for (const file of ['captain.html', 'captain-app.js']) {
   if (read(file).includes(projectRef)) fail('hardcoded Supabase project in ' + file + '; use app-config.js');
 }
 
+// 3b. The marketer app keeps its own copy of the production server address and public key. It must equal app-config.js,
+// or an app build could silently talk to a different server than the web apps.
+{
+  const web = read('app-config.js'), app = read('apps/marketer/src/live/config.ts');
+  const pairs = [['address', /supabaseUrl:\s*"([^"]+)"/, /url:\s*"(https:\/\/[^"]+)"/], ['public key', /supabaseAnonKey:\s*"([^"]+)"/, /key:\s*"(sb_publishable_[^"]+)"/]];
+  for (const [label, webPattern, appPattern] of pairs) {
+    const a = web.match(webPattern)?.[1], b = app.match(appPattern)?.[1];
+    if (!a || !b) fail('marketer server ' + label + ' could not be read from app-config.js or apps/marketer/src/live/config.ts');
+    else if (a !== b) fail('marketer production server ' + label + ' differs from app-config.js');
+  }
+}
+
 // 4. Every RPC called by the clients is defined in schema.sql or a migration.
 // Functions that only exist in the deployed project are listed explicitly in
 // supabase/untracked-rpcs.txt; new drift and stale baseline entries both fail.

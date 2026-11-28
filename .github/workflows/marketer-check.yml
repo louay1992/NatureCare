@@ -1,0 +1,44 @@
+name: Check marketer app
+# A quick check on every pull request that touches the marketer app. The slow native build runs only on main.
+on:
+  pull_request:
+    paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-*.yml']
+permissions:
+  contents: read
+concurrency:
+  group: marketer-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/marketer
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: The app bundles for Android
+        run: npm run export:android
+      - run: npx playwright install --with-deps chromium
+      - name: Sign-in, catalogue, cart, one single send and orders in a browser (fake server)
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketer-screens
+          path: apps/marketer/out/shots
+          retention-days: 7

@@ -1,0 +1,129 @@
+name: Check connected marketer APK on Android
+# Installs the candidate APK built by "Build connected marketer APK" on Android 11 and Android 15 emulators,
+# checks that the installed build number is the candidate's, and that the real sign-in screen renders.
+on:
+  workflow_run:
+    workflows: ['Build connected marketer APK']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run of "Build connected marketer APK" whose candidate APK to check
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-install-${{ github.event.workflow_run.id || inputs.run_id }}
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+    steps:
+      - name: Start Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-${{ matrix.api }};google_apis;x86_64' 'platform-tools' 'emulator' >/dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$manager/avdmanager" create avd --name marketer --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_2
+          if [[ ! -s "$ANDROID_AVD_HOME/marketer.ini" ]]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -type f -name marketer.ini -print -quit)
+            test -n "$ini" && export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx marketer
+          nohup "$ANDROID_HOME/emulator/emulator" -avd marketer -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 4
+          done
+          adb shell getprop ro.product.cpu.abilist
+      - name: Retrieve the candidate from the build run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: NatureCare-Marketer-*-candidate
+          merge-multiple: true
+          path: candidate
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the candidate is the one that was built
+        env:
+          EVENT: ${{ github.event_name }}
+          BUILT_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum -c SHA256SUMS)
+          ls candidate/*.apk | wc -l | grep -qx 1
+          if [[ "$EVENT" == workflow_run ]]; then test "$(cat candidate/SOURCE_COMMIT.txt)" = "$BUILT_COMMIT"; fi
+      - name: Install, launch and check the real sign-in screen
+        run: |
+          set -euo pipefail
+          pkg=net.naturecare.marketer
+          adb install candidate/*.apk
+          adb shell dumpsys package "$pkg" | grep primaryCpuAbi
+          expected=$(grep -m1 -o "versionCode='[0-9]*'" candidate/badging.txt | grep -o '[0-9]*')
+          installed=$(adb shell dumpsys package "$pkg" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)
+          echo "candidate build $expected, installed build $installed"
+          test "$expected" = "$installed"
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb logcat -c
+          adb shell am start -W -n "$pkg/.MainActivity"
+          for attempt in $(seq 1 24); do
+            adb shell uiautomator dump /sdcard/market-ui.xml >/dev/null 2>&1 || true
+            adb exec-out cat /sdcard/market-ui.xml > "$RUNNER_TEMP/signin.xml" || true
+            # A slow emulator can show "System UI isn't responding" over the app; choose to wait and look again.
+            if grep -q "System UI isn't responding" "$RUNNER_TEMP/signin.xml"; then
+              point=$(python3 -c 'import xml.etree.ElementTree as E,re,sys; n=next(n for n in E.parse(sys.argv[1]).iter("node") if n.get("resource-id")=="android:id/aerr_wait"); l,t,r,b=map(int,re.findall(r"[0-9]+",n.get("bounds")));print((l+r)//2,(t+b)//2)' "$RUNNER_TEMP/signin.xml" 2>/dev/null || true)
+              if [[ -n "$point" ]]; then adb shell input tap $point || true; fi
+            fi
+            if grep -q 'تسجيل الدخول' "$RUNNER_TEMP/signin.xml" && grep -q 'رقم الموبايل' "$RUNNER_TEMP/signin.xml"; then
+              adb shell pidof "$pkg"
+              echo 'Connected marketer sign-in rendered on Android.'
+              {
+                echo "### Android ${{ matrix.api }}: sign-in rendered"
+                echo "- candidate build $expected, source $(cat candidate/SOURCE_COMMIT.txt)"
+                echo "- APK SHA-256 $(cut -d' ' -f1 candidate/SHA256SUMS)"
+                grep -m1 "certificate SHA-256" candidate/signature.txt | sed 's/^/- /'
+                echo "- ABI $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 2
+          done
+          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+          adb exec-out cat /sdcard/market-ui.xml | head -c 4500 || true
+          adb logcat -d -b crash | tail -110 || true
+          adb logcat -d | grep -E 'ReactNativeJS|FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|Exception.*starting|net.naturecare.marketer|dlopen failed' | tail -150 || true
+          exit 1
+      - name: Keep a screenshot, the screen dump and the logs of a failed check
+        if: failure()
+        run: |
+          mkdir -p diagnostics
+          adb exec-out screencap -p > diagnostics/screen.png || true
+          adb exec-out cat /sdcard/market-ui.xml > diagnostics/screen.xml || true
+          adb logcat -d > diagnostics/logcat.txt || true
+          tail -200 "$RUNNER_TEMP/emulator.log" > diagnostics/emulator-tail.txt || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-${{ matrix.api }}-diagnostics
+          path: diagnostics/
+          retention-days: 7
