@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.owner-manage-admin]
 verify_jwt = false
+
+[functions.staff-create]
+verify_jwt = false

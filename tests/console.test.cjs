@@ -46,3 +46,14 @@ test('standalone menu has one internal destination per section', async () => {
     assert.doesNotMatch(page, /\/console\/work|href="\/admin|data-value="work-/);
   }
 });
+
+test('area creation has three fields and captain settings show ownership',async()=>{
+ const {editForm}=await import('../console-forms.js');
+ const {blankData}=await import('../console-model.js');
+ const data={...blankData(),provinces:[{id:'p',name:'دمشق'}],captains:[{id:'c',name:'كابتن'}],
+  areas:[{id:'a',name:'مزة',province_id:'p',captain_id:'c'},{id:'b',name:'ميدان',province_id:'p',captain_id:'other'}]};
+ assert.deepEqual(Array.from(editForm('area',null,data).matchAll(/name="([^"]+)"/g),m=>m[1]),['name','province_id','delivery_fee']);
+ const editor=editForm('captain-areas','c',data);
+ assert.match(editor,/value="a" checked/);
+ assert.match(editor,/value="b" +disabled/);
+});

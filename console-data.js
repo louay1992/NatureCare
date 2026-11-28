@@ -27,6 +27,18 @@ export class ConsoleBackend {
       if(data.length<1000)return rows;
     }
   }
+  async staffDirectory(){
+    const [staff,directory]=await Promise.all([this.rpc('staff_directory'),this.rpc('team_directory')]);
+    return {staff,leaders:directory.accounts};
+  }
+  async createStaff(request,data){
+    const result=await this.client.functions.invoke('staff-create',{body:{...data,request}});
+    if(result.error){
+      const detail=await result.error.context?.json?.().catch(()=>null);
+      throw Error(detail?.error||'تعذر إنشاء الحساب. تحقق من الاتصال ثم أعد المحاولة.');
+    }
+    if(!result.data?.created)throw Error('تعذر التحقق من إنشاء الحساب.');
+  }
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}
   savePrice(id,data){return this.rpc('save_catalog_product',{p_id:id,p_name:data.name,p_price:Number(data.price),p_cost:Number(data.cost),p_price_usd:data.price_usd===''?null:Number(data.price_usd)});}
   async createProduct(id,data){
