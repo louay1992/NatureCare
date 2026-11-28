@@ -37,7 +37,14 @@ Deno.serve(async req => {
       user_metadata:{name:v.name.trim()},app_metadata:{nc_staff_request:v.request,sales_role:v.role}});
     if (result.error) return reply({error:"تعذر إنشاء الحساب. تحقق من عدم تكرار الرقم أو كود الفريق وحدّث بيانات الإسناد."},409);
     const confirmed = await client.rpc("staff_prepare",fields);
-    if (!confirmed.data?.created) return reply({error:"تعذر التحقق من تفعيل الحساب. حدّث قائمة المستخدمين."},503);
+    if (!confirmed.data?.created) {
+      // Only an answer of "not created" proves the activation never happened; a failed call proves nothing.
+      // Remove that Auth user so the phone number is not blocked by an account that has no role.
+      if (confirmed.data && confirmed.data.created === false && result.data?.user?.id) {
+        await admin.auth.admin.deleteUser(result.data.user.id).catch(() => {});
+      }
+      return reply({error:"تعذر التحقق من تفعيل الحساب. حدّث قائمة المستخدمين."},503);
+    }
     return reply({created:true});
   } catch {
     return reply({error:"تعذر إكمال الطلب. حدّث الحسابات ثم أعد المحاولة."}, 400);
