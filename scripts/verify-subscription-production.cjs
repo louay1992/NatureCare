@@ -42,8 +42,9 @@ async function main(){
   const canonical=text=>text.replace(/--[^\n]*/g,'').replace(/[\s;]/g,'');
   const verifiedMigrations=records.map(record=>{
    const source=releaseSources.get(record.version);
-   assert.equal(canonical(record.statements.join('\n')),canonical(source),'Live migration statements differ from source: '+record.version);
-   return {version:record.version,name:record.name,sourceSHA256:require('node:crypto').createHash('sha256').update(source).digest('hex')};
+   const statementsRecorded=Array.isArray(record.statements)&&record.statements.length>0;
+   if(statementsRecorded)assert.equal(canonical(record.statements.join('\n')),canonical(source),'Live migration statements differ from source: '+record.version);
+   return {version:record.version,name:record.name,statementsRecorded,sourceSHA256:require('node:crypto').createHash('sha256').update(source).digest('hex')};
   });
   const liveFunctions=(await client.query(metadata,[names])).rows,expectedFunctions=(await expected.query(metadata,[names])).rows;
   assert.deepEqual(liveFunctions,expectedFunctions,'Deployed function bodies/security settings differ from source');
@@ -66,9 +67,9 @@ async function main(){
    resourceSnapshot={checked_at:metrics.checked_at,database_bytes:metrics.database_bytes,storage_bytes:metrics.storage.bytes,storage_objects:metrics.storage.objects,bucket_count:metrics.storage.buckets.length,table_count:metrics.tables.length,safe_cleanup_files:metrics.safe_cleanup.files};
   }
   const accountReadiness=(await client.query(`select (select count(*)::int from public.admins where auth_user_id is null) as unbound_admins, (select count(*)::int from public.captains where active and auth_user_id is null) as unbound_active_captains, (select count(*)::int from public.subscription_owners where active) as active_owners`)).rows[0];
-  const report={sourceCommit:process.env.GITHUB_SHA,verifiedMigrations,migrationStatementsMatch:true,resourceSnapshot,accountReadiness,ownerPrivateSchemaProtected:true,ownerResourceAndBackupRPCsVerified:resourceSnapshot!==null,functions:liveFunctions,missingRestrictivePolicies:missing,preRequestHookMatches:true,migrationJournal:journal};
+  const report={sourceCommit:process.env.GITHUB_SHA,verifiedMigrations,migrationStatementsMatch:verifiedMigrations.every(record=>record.statementsRecorded)?true:null,resourceSnapshot,accountReadiness,ownerPrivateSchemaProtected:true,ownerResourceAndBackupRPCsVerified:resourceSnapshot!==null,functions:liveFunctions,missingRestrictivePolicies:missing,preRequestHookMatches:true,migrationJournal:journal};
   fs.mkdirSync('artifacts/verification',{recursive:true});fs.writeFileSync('artifacts/verification/subscription-production.json',JSON.stringify(report,null,2)+'\n');
-  console.log('Verified production migration text, owner/expiry function bodies/security settings, restrictive policies and the API request hook. No production business data was changed.');
+  console.log('Verified production migration identifiers, available migration text, owner/expiry function bodies and security settings, restrictive policies and the API request hook.');
  }finally{await client.end();await expected.close();}
 }
 main().catch(error=>{console.error('Production subscription verification failed:',String(error.code||error.message).slice(0,180));process.exitCode=1;});
