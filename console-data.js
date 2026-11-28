@@ -11,11 +11,11 @@ export class ConsoleBackend {
       this.readStock(),this.read('captain_balances','*','captain_id'),
       this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100),
       this.client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100),
-      this.read('stock_reservations','*','order_id,product_id')
+      this.read('stock_reservations','*','order_id,product_id'), this.rpc('commerce_sales_results')
     ]);
     for(const r of results.slice(8,10))if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
-    const [commerce,operations,products,orders,captains,warehouses,stock,balances,payments,notifications,reservations]=results;
-    return {...blankData(),...commerce,operations,products,orders,captains,warehouses,stock,balances,reservations,payments:payments.data||[],notifications:notifications.data||[]};
+    const [commerce,operations,products,orders,captains,warehouses,stock,balances,payments,notifications,reservations,salesResults]=results;
+    return {...blankData(),...commerce,operations,products,orders,captains,warehouses,stock,balances,reservations,salesResults,payments:payments.data||[],notifications:notifications.data||[]};
   }
   async readStock(){const all=[];for(let start=0;;start+=1000){const r=await this.client.from('stock').select('*').order('warehouse_id').order('product_id').range(start,start+999);if(r.error)throw Error(r.error.message);all.push(...r.data);if(r.data.length<1000)return all;}}
   async staffDirectory(){
@@ -31,15 +31,18 @@ export class ConsoleBackend {
     if(!result.data?.created)throw Error('تعذر التحقق من إنشاء الحساب.');
   }
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}
-  savePrice(id,data){return this.rpc('save_catalog_product',{p_id:id,p_name:data.name,p_price:Number(data.price),p_cost:Number(data.cost),p_price_usd:data.price_usd===''?null:Number(data.price_usd)});}
-  async createProduct(id,data){
-    // The UUID survives retry on this editor. A lost response cannot create a second product.
-    const values={id,name:data.name.trim(),price:Number(data.price),cost:Number(data.cost),active:true,app_published:false};
-    const r=await this.client.from('products').upsert(values,{onConflict:'id',ignoreDuplicates:true});
-    if(r.error)throw Error(r.error.message||'تعذر حفظ المسودة.');
-    const products=await this.rpc('admin_products');
-    if(!products.some(p=>p.id===id))throw Error('تعذر التحقق من حفظ المسودة. أعد المحاولة بنفس النموذج.');
-    return id;
+  saveProduct(id,create,data){
+    return this.rpc('commerce_save_product',{p_id:id,p_create:create,p_data:data});
+  }
+  async uploadMedia(file){
+    const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif','video/mp4':'mp4','video/webm':'webm'};
+    const extension=extensions[file.type];
+    if(!extension || !file.size || file.size>50*1024*1024)throw Error('اختر صورة أو فيديو مدعوماً بحجم أقصاه 50 ميغابايت.');
+    const bucket=this.client.storage.from('catalogue-media');
+    const path=crypto.randomUUID()+'.'+extension;
+    const result=await bucket.upload(path,file,{contentType:file.type,upsert:false});
+    if(result.error)throw Error('تعذر رفع الملف. '+result.error.message);
+    return bucket.getPublicUrl(path).data.publicUrl;
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
   async orderDetails(id){const [items,events]=await Promise.all([
