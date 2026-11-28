@@ -101,7 +101,8 @@ async function edit(value){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
   }
  }
- editor={kind,id:id||null,createId:!id&&['new-product','team'].includes(kind)?crypto.randomUUID():null};
+ editor={kind,id:id||null,createId:!id&&['new-product','team','area'].includes(kind)?crypto.randomUUID():null};
+ if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id).map(a=>a.id);
  const html=editForm(kind,id,state.data);
  if(kind==='team'){
   sheet.innerHTML=html;
@@ -122,8 +123,14 @@ async function saveEditor(form){
    data.published=form.elements.published.checked;
    data.media=[...form.querySelectorAll('.media-editor-row')].map(row=>{const kind=row.querySelector('[name=media_kind]').value,source=row.querySelector('[name=media_source]').value.trim(),alt=row.querySelector('[name=media_alt]').value.trim();return kind==='spin360'?{kind,frames:source.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt}:{kind,url:source,alt};});
  }
+ if(editor.kind==='captain-areas'){
+  const selected=new Set(new FormData(form).getAll('area_ids'));
+  const previous=new Set(editor.originalAreas);
+  data.add=[...selected].filter(id=>!previous.has(id));
+  data.remove=[...previous].filter(id=>!selected.has(id));
+ }
  const snapshot=generation,activeEditor={...editor},controls=[...form.querySelectorAll('input,textarea,select,button')],submit=form.querySelector('[type=submit]'),original=submit.innerHTML;
- busy=true;$('form-error').textContent='';form.setAttribute('aria-busy','true');controls.forEach(c=>c.disabled=true);submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';
+ busy=true;$('form-error').textContent='';form.setAttribute('aria-busy','true');const enabled=controls.filter(c=>!c.disabled);enabled.forEach(c=>c.disabled=true);submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';
  let saved=false;
  try{
    if(!await verifyAccess()||snapshot!==generation)return;
@@ -135,12 +142,14 @@ async function saveEditor(form){
     if(source==='practice')await practiceAdmin({action:'save-team',id,...team});
     else await backend.rpc('save_sales_team',{p_id:id,p_data:team});
    }
+   else if(activeEditor.kind==='captain-areas')await backend.rpc('save_captain_areas',{p_captain:activeEditor.id,p_add:data.add,p_remove:data.remove});
+   else if(activeEditor.kind==='area')await backend.rpc('save_delivery_area',{p_id:activeEditor.id||activeEditor.createId,p_data:data});
    else if(activeEditor.kind==='price')await backend.savePrice(activeEditor.id,data);
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;saved=true;dirty=false;editor=null;sheet.close();notify(activeEditor.kind==='new-product'?'حُفظت مسودة المنتج. أكمل الملف قبل نشره.':'حُفظت التغييرات على الخادم.');await refresh();
    if(activeEditor.kind==='new-product'&&!state.error&&snapshot===generation)edit('product:'+activeEditor.createId);
  }catch(e){if(snapshot===generation&&form.isConnected)$('form-error').textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';}
- finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');controls.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
+ finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
 function renderSearch(){const results=searchResults(state.data,searchQuery);$('search-results').innerHTML=results.map(r=>`<button type="button" class="search-result" data-action="search-result" data-value="${E(r.type+':'+r.id)}"><span class="round-icon green">${icon(r.icon)}</span><span><b>${E(r.title)}</b><small>${E(r.subtitle)}</small></span>${icon('arrow-left')}</button>`).join('')||empty('لا نتائج مطابقة','جرّب رقم الطلب أو اسم المنتج أو الفريق.');}
 function openSearch(){if(!state.user)return;searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="طلب، منتج، فريق، أو قسم…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
@@ -151,6 +160,11 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
+ if(a==='new-area'){await edit('area');return;}
+ if(a==='select-areas'){
+  for(const box of b.closest('fieldset').querySelectorAll('input[name="area_ids"]:enabled'))box.checked=true;
+  dirty=true;return;
+ }
  if(a==='manage-practice'){await managePractice();return;}
  if(a==='recover'){
    const email=document.querySelector('#login-form [name=email]');
