@@ -1,189 +1,83 @@
-# نظام إدارة كباتن التوصيل
+# NatureCare
 
-تطبيقان واجهيان عربيان (RTL) على قاعدة **Supabase** واحدة، مع تطبيقَي Android أصليين ونسخة ويب/PWA تُنشر على Netlify:
+مستودع نظام NatureCare لإدارة المبيعات والفرق والمخزون والتوصيل. تُنشر واجهات الويب العربية على Netlify، وتستخدم بيئة التشغيل Supabase للمصادقة والبيانات والصلاحيات.
 
-| التطبيق | الصفحة | المستخدمون |
+## واجهات النظام
+
+| الواجهة | المدخل | الاستخدام |
 | --- | --- | --- |
-| الإدارة | `admin.html` | إداري كامل، وموظفون بصلاحيات محدودة |
-| الكابتن | `captain.html` | كباتن التوصيل: طلباتهم، جرد مستودعهم، حسابهم |
-| البوابة | `index.html` | اختيار التطبيق |
+| لوحة الإدارة | [dashboard.nature-care.net/console](https://dashboard.nature-care.net/console) | إدارة حسابات المستخدمين والفرق والمناطق والمنتجات والمستودعات والطلبات والتحصيل |
+| الكابتن على الويب | [captain.nature-care.net](https://captain.nature-care.net/) | الطلبات والتوصيل والمخزون وكشف حساب الكابتن |
+| لوحة المالك | [control.nature-care.net](https://control.nature-care.net/) | الاشتراك وحسابات الإدارة وإدارة النسخ والاستعادة بحسب الصلاحية |
+| الكابتن على Android | [Captain 2.1.2](https://github.com/louay1992/NatureCare/releases/tag/captain-v2.1.2) | APK موقّع للحزمة `net.naturecare.delivery.captain`، من Android 7 |
 
-الواجهة بلا إطار عمل ولا bundler: HTML/CSS/JS خام، ومكتبة Supabase مثبّتة محليًا في `vendor/supabase.js`.
-كل منطق البيانات والصلاحيات على الخادم (جداول + RLS + دوال RPC)، والعميل يقرأ ويستدعي RPC فقط.
+يحوّل `netlify.toml` كل نطاق إلى واجهته. نقطة دخول الموظفات بحساب الموبايل هي `/staff-access.html`. شاشة التدريب في `/console/practice` تستخدم خدمة `/api/training` وقاعدة Netlify مستقلة. تطبيق المسوّقة له مستودع مستقل، ويُتابع فيه بناء نسخة المعاينة وربطها بمسارات التشغيل.
 
-## البداية السريعة
+### العمليات المتاحة في لوحة الإدارة
 
-```bash
-npm ci            # Node 24 (انظر engines في package.json)
-npm run check     # فحص الصياغة والربط وتغطية RPC ومركزية الإعدادات
-npm test          # اختبارات الوحدة (Node)
-npm run build     # ينتج dist/ جاهزًا للنشر
-```
+| القسم | ما تديره اللوحة |
+| --- | --- |
+| حسابات المستخدمين | إنشاء حساب لكابتن أو مسوّقة أو مشرفة فريق أو مديرة مبيعات أو نائبتها برقم موبايل وكلمة مرور. تحديد المحافظة للمسوّقة وإسناد فريق لها الآن أو لاحقًا. يظهر سجل الحسابات وكباتن التوصيل المسجلون مسبقًا. |
+| فرق المبيعات | الاسم، كود الانضمام، اختيار المشرفة ومديرة المبيعات والنائبة من حسابات الأدوار المعنية. تُعرض فرق بيئة التدريب عند اختيار الفريق للحسابات المتوافقة معها. |
+| تغطية التوصيل | تسجيل اسم المنطقة والمحافظة وأجر التوصيل. تُسند المنطقة من إعدادات الكابتن. |
+| الأصناف والمنتجات | ترتيب العرض والوصف والصور والتفعيل. يتضمن المنتج الأسعار والتكاليف بالليرة والدولار وحد الكمية والوسائط ونقاط البيع المستخدمة في التقارير. |
+| المستودعات | إنشاء مستودع باسم ومحافظة وكابتن، عرض المخزون والمتاح والمحجوز، واستيراد جرد Excel وتصديره. |
+| التحصيل والحسابات | كشف أرصدة الكباتن وقيمة المطلوب لكل كابتن وتسجيل الدفعات. |
+| الطلبات | البحث وعرض التفاصيل ومتابعة حالة التنفيذ وإسناد الطلبات المؤهلة. |
 
-تشغيل محلي للواجهة: أي خادم ملفات ساكن من جذر المشروع (`npx serve .` أو `python -m http.server`)، ثم فتح `/admin.html` أو `/captain.html`.
-لا يوجد خادم تطبيق: الصفحات تتصل مباشرة بـ Supabase.
+يتحقق الخادم من صلاحيات الحساب لكل عملية. عند إسناد الحساب إلى فريق تدريب تُحفظ بياناته في بيئة التدريب. يستخدم نموذج الحساب رقم موبايل سوريًا عاديًا، ويمكن إنشاء مسوّقة من دون اختيار كابتن.
 
-## بنية المشروع
+## تشغيل الويب محليًا
 
-```
-app-config.js          مصدر وحيد لعنوان Supabase والمفتاح العام وأصل التطبيق (يقرأه الويب وAndroid والبناء)
-admin.html             هيكل صفحة الإدارة (~64 سطرًا) — بدون أنماط أو سكربت مضمّن
-admin.css              أنماط سطح المكتب للواجهة الإدارية
-admin-app.js           منطق تطبيق الإدارة: البيانات، النماذج، الطباعة، الحسابات
-admin-mobile.js/.css   واجهة تشغيل الطلبات على الهاتف (حتى 719px)
-admin-workspace.js/.css مساحة عمل الهاتف: المخزون، المستودعات، الربحية، الإحصائيات
-admin-motion.js        الحركة ودلالات النوافذ (يُلغى عند prefers-reduced-motion)
-captain.html/.css/.js  تطبيق الكابتن
-auth-session.js        بوابة الجلسة والخروج الآمن
-offline-data.js/.css   عرض دون اتصال (IndexedDB لكل حساب، قراءة فقط)
-app-refresh.js/.css    تحديث آمن للبيانات والواجهة وسحب للتحديث
-mobile-ui.js           أدوات مشتركة: النسخ، CSV، زر الرجوع، لوحة المفاتيح
-native-push.js         جسر مضيف Android الأصلي
-push-client.js         اشتراك Web Push المشترك
-push-diagnostics.js    تشخيصات الإشعارات (تطبيق الكابتن)
-sw.js                  حزمة العمل دون اتصال العامة والمتحقَّق منها ببصمات SHA-256
-schema.sql             مرجع تاريخي مجمع؛ لا يُطبق قبل سلسلة الترحيلات الكاملة
-supabase/migrations/   ترحيلات لاحقة: أجهزة FCM، تفضيلات الإشعارات الأصلية
-supabase/functions/    Edge Functions: send-push، native-device، admin-set-password، webpage-text
-android/               مضيف WebView أصلي بنكهتين (admin/captain) + FCM + اختبارات Robolectric
-scripts/               build-web، build-android، prepare-deployment، check-project
-tests/                 اختبارات Node وPlaywright
-docs/                  قرارات التصميم والتحقق لكل إصدار
-```
-
-## الإعدادات والبيئة
-
-- **الويب وAndroid**: كل العناوين في `app-config.js` فقط. `android/app/build.gradle` يقرأ منها المفتاح والعنوان وأصل التطبيق، و`scripts/build-web.cjs` يضمّنها في `dist/`. لا تكتب عنوان مشروع أو مفتاحًا داخل الصفحات.
-  المفتاح المضمّن هو **anon public** ومصمَّم للوصول من العميل؛ الصلاحيات يحكمها RLS. لا تضع أي مفتاح إداري كامل الصلاحية أو أي سرّ في هذا الملف.
-- **Edge Functions**: تُقرأ الأسرار من بيئة Supabase فقط: `SUPABASE_URL`، `SUPABASE_ANON_KEY`، `APY_TOKEN` (ApyHub)، واختياريًا `APP_ORIGIN` (أصل CORS وأصل روابط الإشعارات، افتراضيًا `https://naturecare-operations.netlify.app`). أمّا الإعدادات الحسّاسة لخدمة Firebase فتُضاف من لوحة Supabase وحدها، ولا تُكتب قيمها في المستودع ولا في هذه الوثيقة.
-- **قيم فارغة للتوثيق**: `.env.example` يسرد أسماء الأسرار بقيم فارغة فقط؛ لا يُوضع فيه أي قيمة حقيقية.
-- **النشر**: `netlify.toml` ينشر `dist/`، ويضيف تحويلات `/admin` و`/captain`، ورؤوس عدم التخزين المؤقت لملفات الإصدار، ورؤوس أمان لكل المسارات: `X-Content-Type-Options: nosniff`، `Referrer-Policy: strict-origin-when-cross-origin`، `X-Frame-Options: DENY`، `Permissions-Policy` تعطّل الكاميرا والميكروفون والموقع والدفع، و`Content-Security-Policy` تقصر المصادر على `self` و`*.supabase.co` (HTTPS وWebSocket) و`raw.githubusercontent.com` (بيان تحديث APK) وتمنع الإطارات. تُبقي CSP `'unsafe-inline'` للنصوص والأنماط لأن الصفحات تستخدم `<style>` ومعالجات `onclick` ونافذة طباعة تكتب HTML داخليًا؛ لذلك تبقى الحماية الفعلية من XSS في `esc()` لكل إدخال مستخدم، وCSP هنا حاجز ضد المصادر الخارجية.
-- **كلمة المرور**: `admin-set-password` تقبل أصل النسخة المستقلة `https://naturecare-operations.netlify.app`. يمكن ضبط `APP_ORIGIN` لأصل بيئة أخرى. الحد الأدنى 8 محارف داخل الدالة وفي `admin-app.js` وإعداد Supabase Auth `password_min_length`.
-
-## قاعدة البيانات
-
-`supabase/migrations` هو المسار المعتمد لأي تركيب جديد: طبّق الترحيلات كلها بترتيب النسخ، أو استخدم `supabase db reset` محليًا. استُعيدت الترحيلات الـ22 الأولى بنصوصها الأصلية من سجل الإنتاج، ولذلك لا يحتاج التركيب الجديد إلى تشغيل `schema.sql` أولًا. يبقى `schema.sql` مرجعًا تاريخيًا مجمعًا؛ لا تجمع تطبيقه مع سلسلة الترحيلات الكاملة على قاعدة جديدة.
-الدوال مكتوبة بـ `create or replace`، وتعريفها الأخير هو النافذ؛ لذلك تظهر `deliver_order` و`create_order` وغيرهما أكثر من مرة بوصفها مراحل تطوير. لا تعِد ترتيبها ولا تحذف نسخة قديمة قبل التحقق على قاعدة اختبار.
-
-- قواعد الإنتاج التي تملك سجل الترحيلات تستقبل النسخ الجديدة فقط. لا تُعد تطبيق الترحيلات القديمة يدويًا، ولا تمسح سجلها لإجبار النشر. تحفظ `supabase/historical-migrations.json` بصمات النصوص الأصلية المستعادة للمطابقة.
-- `npm run check` يفشل إذا استدعى العميل RPC غير معرّف في المخطط أو الترحيلات، ويسرد الدوال المُعاد تعريفها بلا فشل.
-- **أساس الإنتاج v17–v23**: `supabase/migrations/20261125091500_production_baseline_v17_v23.sql` يحمل نصًّا كل ما كان `schema.sql` يصفه بالتعليقات فقط: 18 دالة (`my_access`, `staff_lookups`, `create_order` بتوقيعه الكامل, `create_shipment`, `set_shipment_status`, `update_shipment`, `add_carrier_payment`, `mark_notifications_read`, `admin_profit_items`, `guard_once`, `notify`, `order_lines`, `fmt_money`, `has_perm`, `my_warehouse_id`, `norm_phone`, `trg_customer`, `trg_dup_guard`)، و6 جداول (`customers`, `op_guard`, `carriers`, `carrier_payments`, `shipment_events`, `notifications`)، وأعمدة الشحن وصلاحيات الموظفين والمحافظات، وسياسات RLS ومشغّلاتها وصلاحياتها. سُحب من المشروع بقراءة فقط في 2026-11-25 ويُختبر بتطبيقه مرتين على PGlite في `tests/schema-baseline.test.cjs`. `supabase/untracked-rpcs.txt` بقي فارغًا كحاجز ضد أي انحراف جديد.
-- **تكافؤ الإنتاج المتبقي**: `supabase/migrations/20261125103000_staff_policies_and_constraint_parity.sql` يضيف سياستي القراءة `staff_orders` و`staff_order_items` (الموظف يرى طلباته هو فقط) ويلغي قيد `main_no_captain` الذي حذفه الإنتاج في v19. قوبلت الكائنات كلها مع `pg_catalog` في المشروع: الفهارس (39) والمشغّلات (14) والـViews الثلاثة (`captain_balances`, `marketer_balances`, `order_profits` بـ `security_invoker=true`) مطابقة، ولم يبق فرق آخر.
-- **إشعارات APK فقط**: `supabase/migrations/20261126123000_native_only_push_delivery.sql` يعيد تعريف `push_to_captain` و`push_to_admins` ليكتفي بوجود جهاز أصلي مفعّل عند غياب اشتراك Web. قبلها كان الشرط `if not exists (select 1 from push_subscriptions …) then return` يمنع نداء `send-push` تمامًا لحساب يملك التطبيق وحده، فلا تصل إشعارات FCM أبدًا. الترشيح النهائي يبقى في `web_push_targets` و`native_push_targets`. اختباره في `tests/native-only-push.test.cjs` على PGlite.
-- **صلاحيات الموظفين والفهارس**: `supabase/migrations/20261126130000_admins_update_grant_and_fk_indexes.sql` يمنح `authenticated` صلاحية `update` على `admins` — كانت شاشة «صلاحيات الموظف» تنادي `admins.update` بينما المخطط يمنح `insert, delete` فقط، فكان حفظ الصلاحيات يفشل بـ`permission denied`. السياسة `admins_admin_all` (`is_admin()`) تبقى الحارس على الصفوف، واختبار `tests/staff-perms-grant.test.cjs` على PGlite يثبت أن الموظف لا يستطيع تعديل الصلاحيات وأن الإداري الكامل يستطيع. الترحيل نفسه يضيف 23 فهرسًا للمفاتيح الأجنبية التي كانت بلا فهرس بادئ (`orders.captain_id`, `order_items.order_id`, `notifications.*`, `stock_movements.*` …)، لأن سياسات RLS تستعلم بها في كل صف.
-- **سجل الترحيلات**: النسخ `20261124180741`, `20261124203345`, `20261125091500`, `20261125103000`, `20261126123000`, `20261126130000` مسجّلة في `supabase_migrations.schema_migrations` لأن كائناتها طُبّقت فعلًا على المشروع (الأوليان عبر لوحة Supabase والأخيران نصًّا). بدون هذا التسجيل يعيد `supabase db push` تطبيقها: الأوليان تفشلان (`create table` بلا `if not exists`) والثالثة تُعيد إنشاء ما هو موجود. تحقق قبل أي `db push` بـ:
-
-```sql
-select version, name from supabase_migrations.schema_migrations order by version;
-```
-- الأدوار: `full` (إداري كامل)، موظف بصلاحيات (`create_orders`, `view_orders`, `pick_captain`, `pick_marketer`)، وكابتن. كل القراءات محمية بـ RLS ودوال `security definer` تتحقق من الدور.
-
-### النسخ الاحتياطي و PITR
-
-النسخ الاحتياطي المجدول وPITR **غير مفعّلين** على المشروع الحالي: `GET /v1/projects/{ref}/database/backups` يعيد `pitr_enabled=false` و`backups=[]`، وطلب جدولة النسخ يعيد HTTP 402 لأن الميزة تتطلب خطة مدفوعة (Pro أو أعلى). لا يوجد حتى الآن أي استرجاع ممكن من تلقاء Supabase.
-
-حتى تُرقّى الخطة:
-
-- خُذ نسخة منطقية دورية واحفظها خارج المشروع (وليس في المستودع):
+استخدم Node.js 24 وشغّل الأوامر التالية من جذر المستودع.
 
 ```bash
-pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges -Fc -f delivery-$(date +%F).dump
-pg_restore --list delivery-$(date +%F).dump | head   # تحقق من سلامة الأرشيف
+npm ci
+npm run check
+npm test
+npm run build
+python -m http.server 8080 --directory dist
 ```
 
-- بعد الترقية: فعّل Daily Backups ثم PITR من Database → Backups، واضبط مدة الاحتفاظ بما يغطي نافذة الخطأ المتوقعة، وجرّب استرجاعًا على مشروع فرعي قبل الاعتماد عليه.
-- `schema.sql` والترحيلات تعيد بناء المخطط وحده؛ لا تعيد بيانات الإنتاج، ولذلك لا تُغني عن النسخ.
+افتح `http://localhost:8080/console.html` أو `captain.html` أو `owner.html`. التحويلات ومسار `/api/training` يعملان عبر Netlify. خادم الملفات المحلي يخدم صفحات الويب، وتعتمد عمليات الحساب والبيانات على إعداد بيئة الخدمة.
 
-### نشر Edge Functions
-
-`supabase/config.toml` هو مرجع إعداد الدوال: الأقسام `[functions.send-push]` و`[functions.native-device]` و`[functions.admin-set-password]` و`[functions.webpage-text]` تثبّت `verify_jwt = false` لكل منها، فيقرأها `supabase functions deploy` ويلغي ما عُدّل يدويًا من اللوحة. لذلك لا تُضاف `--no-verify-jwt` إلى الأوامر ولا تُغيَّر من لوحة Supabase.
+يشغّل فحص المتصفح الخاص باللوحة ملفات `dist/` مع بيانات اختبار معزولة. ثبّت Chromium لـPlaywright أولًا.
 
 ```bash
-node scripts/prepare-deployment.cjs   # ينتج artifacts/supabase/{send-push,native-device}.ts بلا أسرار
-npx supabase functions deploy send-push
-npx supabase functions deploy native-device
-npx supabase functions deploy admin-set-password
-npx supabase functions deploy webpage-text
+npx playwright install chromium
+node tests/standalone-console-browser.cjs
 ```
 
-تحقق بعد كل نشر أن الإعداد مطابق: `verify_jwt` يجب أن يكون `false` للدوال الأربع.
+## بنية المستودع
 
-تتحقق `admin-set-password` و`native-device` و`webpage-text` من أصل الطلب قبل الردّ على `OPTIONS` وتعيد أصل التطبيق المقبول في `Access-Control-Allow-Origin`. للتحقق بعد النشر، افحص كلا أصلَي التطبيق في الإنتاج وأصلًا خارجيًا.
+| المسار | المسؤولية |
+| --- | --- |
+| `console.html` و`console-*.js` | لوحة الإدارة ومكوناتها ومخزونها وشاشة التدريب |
+| `captain.html` و`captain-app.js` | واجهة التوصيل على الويب |
+| `owner.html` و`owner-*.js` | لوحة المالك وخدماتها |
+| `apps/captain/` | تطبيق الكابتن بـReact Native وExpo وإعداد بناء Android |
+| `android/` | مضيف Android WebView ومسار البناء الأقدم |
+| `app-config.js` | عنوان Supabase وإعداد العميل العام وأصل التطبيق |
+| `supabase/migrations/` | سجل ترحيلات قاعدة تشغيل NatureCare بترتيب النسخ |
+| `supabase/functions/` | Edge Functions، ومنها إنشاء الحسابات وإعداد كلمات المرور والإشعارات وخدمات المالك |
+| `netlify/database/migrations/` و`netlify/functions/training.mjs` | جداول التدريب وحساباته وطلباته وخدمته |
+| `netlify.toml` و`scripts/build-web.cjs` | بناء الويب والتحويلات والرؤوس ومسارات التنزيل |
+| `tests/` و`.github/workflows/` | اختبارات الويب وقاعدة البيانات وعمليات بناء Android والنسخ الاحتياطي |
 
-```bash
-curl -si -X OPTIONS "$SUPABASE_URL/functions/v1/admin-set-password" -H "Origin: https://example.com" | head -1   # 403
-curl -si -X OPTIONS "$SUPABASE_URL/functions/v1/admin-set-password" -H "Origin: https://naturecare-operations.netlify.app" | head -1   # 200
-```
+مفتاح Supabase في `app-config.js` مخصص للعميل. تُحفظ المفاتيح الإدارية وأسرار الخدمات والتوقيع في إعدادات البيئة المخصصة لها. تحكم سياسات RLS ودوال الخادم الوصول إلى البيانات.
 
-`send-push` يولّد مفاتيح VAPID تلقائيًا ويحفظها في `push_config`، ويتحقق من كلمة سرّ مشتركة؛ لا تصل هذه القيم إلى أي تطبيق.
+## قاعدة البيانات والنشر
 
-### استخراج نص صفحة (ApyHub)
+- للتركيب المحلي الجديد، طبّق سلسلة `supabase/migrations/` عبر `supabase db reset` في البيئة المحلية. `schema.sql` مرجع تاريخي للسلسلة. تحتفظ `supabase/historical-migrations.json` ببصمات الترحيلات الأصلية المستعادة.
+- قبل نشر ترحيل للإنتاج، قارن ملفات المستودع بسجل `supabase_migrations.schema_migrations`. تحتفظ الترحيلات بترتيبها لأن التعريفات اللاحقة تستبدل تعريفات RPC الأقدم. إعدادات دوال Edge موثقة في `supabase/config.toml`.
+- ينشر Netlify مجلد `dist/`. يحتوي إصدار الويب للكابتن على `app-version.json` و`offline-shell-manifest.json` مع بصمات SHA-256. تستخدم واجهة الكابتن النسخة المحلية للقراءة فقط، وتحتاج كتابة الطلبات أو تغيير حالتها إلى اتصال.
+- لمراجعة النشر، طابق معرّف الإصدار المنشور ومرجع المصدر وبصمات الملفات الحية مع بناء نفس الـcommit. تؤرشف GitHub Releases إصدار Android وملفاته، وتوثّق ملفات `SOURCE_COMMIT.txt` و`SHA256SUMS` المرفقة بـ2.1.2 مصدر البناء والبصمة.
+- يقرأ الكابتن 2.1.2 بيان تحديث الحزمة من [نطاق NatureCare التشغيلي](https://naturecare-operations.netlify.app/downloads/latest.json) ومن [فرع إصدار Android](https://github.com/louay1992/NatureCare/blob/android-releases/latest.json). نطاق `applications.nature-care.net` يخدم حزم `app.hhyyw.*` ذات هوية Android مستقلة.
 
-`webpage-text` دالة خادم تعيد **كل النص الظاهر** في صفحة عامة (بما فيه التنقّل والتذييل) عبر خدمة ApyHub `extract-visible-text-from-a-webpage`.
-الرمز `APY_TOKEN` يُقرأ من بيئة Supabase فقط ويُرسل في ترويسة `apy-token`؛ لا يصل إلى أي صفحة أو تطبيق.
+## مراجع التشغيل
 
-```bash
-curl "$SUPABASE_URL/functions/v1/webpage-text?url=https://apyhub.com/pricing" \
-  -H "Authorization: Bearer $ACCESS_TOKEN"
-```
-
-- تتطلب جلسة إداري كامل (`my_access.role = full`) وترفض `OPTIONS`/الطرق الأخرى.
-- تقبل روابط `http`/`https` العامة فقط: تُرفض العناوين الخاصة والمناطقية (localhost، 10/8، 192.168/16، 169.254/16، `fc00::/7`، `fe80::/10`، `::1`) وأي رابط فيه بيانات دخول.
-- الاستجابة `{ url, text, characters, truncated }` بحد 20000 حرف؛ الأخطاء عربية بحالة مناسبة (400 رابط، 401/403 صلاحية، 429 حدّ الطلبات، 502/503 الخدمة).
-- النص مُدخل غير موثوق: يُعرض كنصّ فقط (`textContent`)، لا يُحقن في HTML، ويُنظّف من محارف التحكم قبل الإرجاع.
-
-## البناء والنشر
-
-- **الويب**: `npm run build` ينتج `dist/` (ملفات عامة فقط)، ويحسب بصمة بناء مستقلة لكل تطبيق تُحقن في `meta[name="delivery-build"]`، ويكتب `app-version.json` و`offline-shell-manifest.json` ببصمات SHA-256 لكل ملف. يعمل `sw.js` على حزمة مكتملة ومتحقَّق منها فقط، ويحتفظ بالنسخة السابقة إذا فشل أي ملف.
-- **Android**: `scripts/build-android.ps1` يبني النكهتين ويوقّعهما ويتحقق من بصمة الشهادة في `.well-known/assetlinks.json` ومن إصدار الحزمة. يتطلب `android/app/google-services.json` (غير مرفوع) و`app-config.js`. مسار GitHub Actions ينتج بناءً غير موقّع عند توفر سر `GOOGLE_SERVICES_JSON`.
-
-## تحديث تطبيقات Android
-
-من الإصدار 1.4.0 يظهر تنبيه عند توفر APK أحدث، مع تنزيل داخل التطبيق ونسبة تقدم والتحقق من الحزمة والتوقيع قبل فتح مثبت Android. تفاصيل التشغيل ونشر الإصدارات واختبارات التحديث في [دليل التحديث من داخل التطبيق](docs/in-app-updates-1.4.0.md).
-
-## العمل دون اتصال
-
-قراءة فقط: `offline-data.js` يحفظ قراءات Supabase في IndexedDB مستقلة لكل تطبيق ومرتبطة بمعرّف الحساب، و`sw.js` يحفظ الواجهة العامة فقط.
-لا توجد طوابير كتابة ولا إعادة إرسال؛ كل إنشاء/تعديل يتطلب اتصالًا. الخروج يمسح البيانات المحلية حتى لو فشل طلب الخروج البعيد. التفاصيل في `docs/offline-readonly-1.3.0.md`.
-
-## الاختبارات وCI
-
-تستخدم اختبارات مقارنة الواجهات لقطات HTML مثبتة إلى إصدارات محددة من المشروع الأصلي. حمّل الإصدارات التالية مرة واحدة قبل تشغيل اختبارات المتصفح محليًا.
-
-```bash
-git fetch --no-tags --depth=1 https://github.com/louay1992/mahmoud.git \
-  176e81ab08f0301153a6873e3cc7cec3595c3652 \
-  cbb852095170674ad65b794d4525ba420ea0b9ee \
-  21c4fb8176febdf26e69cd88321ab12457c62854
-```
-
-```bash
-npm run check                     # بلا تبعيات
-npm test                          # وحدات Node
-npm run test:workspace            # Playwright: مساحة عمل الإدارة (يتطلب npx playwright install chromium)
-npm run test:offline              # IndexedDB وService Worker فعليان
-npm run test:auth                 # الدخول والخروج
-npm run test:android-wiring       # ربط إشعارات Android (Python)
-npm run check:taskless            # قواعد Taskless في .taskless/ (بلا حساب)
-```
-
-سير العمل `.github/workflows/notifications.yml` يشغّل الفحص والاختبارات وكل اختبارات المتصفح على كل تغيير في الواجهة أو قاعدة البيانات أو Android. تقارير التصميم والتحقق لكل إصدار في `docs/`.
-
-### قواعد Taskless
-
-`.taskless/` يحمل [Taskless](https://taskless.io) وأربع قواعد `sg` (ast-grep) تحمي ثوابت المشروع: عنوان Supabase لا يُكتب خارج `app-config.js`، ولا مفتاح `service_role` في كود العميل، وإذن الإشعارات يُطلب عبر `PushClient.requestPermission()`، وكل عميل Supabase يُنشأ بـ`auth.storageKey` ليُعزل جلستا الإدارة والكابتن.
-
-```bash
-npm run check:taskless                              # فحص كامل، بلا شبكة وبلا حساب
-node .taskless/bin/cli.mjs check <ملفات>            # فحص الملفات المتغيرة فقط
-node .taskless/bin/cli.mjs verify .taskless/rules/sg/<id>   # قواعد + حالاتها
-```
-
-لا تُستدعى عبر `npx`: المشغّل `.taskless/bin/cli.mjs` يشغّل النسخة المسجّلة في `.taskless/taskless.json`، وأي نسخة أخرى ترفض العمل. الوظيفة `taskless` في `notifications.yml` تفحص المتغيّر في طلبات الدمج والكل على `main`. قاعدة جديدة = مجلد في `.taskless/rules/sg/<id>/` مع حالات `tests/fail` و`tests/pass`؛ لا تُعدَّل ملفات خارج المجلد.
-
-## القواعد المتّبعة
-
-- تغيير واحد مركّز مع اختبار يغطيه؛ لا مكتبة جديدة لمجرد توفرها (لا إطار واجهات ولا تبعية بناء).
-- الأسرار لا تدخل المستودع ولا `dist/`؛ `app-config.js` للقيم العامة فقط.
-- عربية RTL في الواجهة، وأسماء الكود والدوال بالإنجليزية.
-- مسافات بادئة 2 وحقول LF كما في `.editorconfig`، و`npm run check` قبل كل commit.
+- [بناء تطبيق الكابتن والتوقيع والتحديث](apps/captain/README.md)
+- [أساس الكتالوج ودورة طلب المسوّقة](docs/commerce-foundation.ar.md)
+- [تشغيل لوحة المالك](docs/owner-operations.md)
+- [النسخ الاحتياطي والاستعادة من Backblaze](docs/production-backups.md)
+- [صلاحيات الاشتراك](docs/subscription-management.md)

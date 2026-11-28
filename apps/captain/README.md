@@ -1,8 +1,8 @@
 # NatureCare Captain — React Native / Expo
 
-NatureCare Captain 2.1.0, using TypeScript, React Native and Expo. Its production backend is `kppfaheorfkpifihjcpw.supabase.co`, with the existing `net.naturecare.delivery.captain` Android identity. The operational UI baseline came from main commit `7df50bb64dc6511694ed562b79395ede7af0a23e`. The original 2.0.1 visual and interaction review is documented in `docs/captain-ui-review-2.0.1.md`.
+[NatureCare Captain 2.1.2](https://github.com/louay1992/NatureCare/releases/tag/captain-v2.1.2) uses TypeScript, React Native and Expo. The signed Android release uses package `net.naturecare.delivery.captain`, version code `20102`, and supports Android 7 and later. The app uses the authenticated RPCs and RLS of the same Supabase project as [the web console](../../README.md).
 
-The existing admin/web applications and backend remain the source of truth. The native app uses the existing authenticated Supabase RPCs and RLS. This UI release adds no database migration or server-side change.
+The release assets include `SOURCE_COMMIT.txt` and `SHA256SUMS`. The compact order card shows the delivery address, order note, collectible amount and item count. Phone, WhatsApp and maps stay visible when the card is collapsed. The status button sits beside the delivery action.
 
 ## Run and verify
 
@@ -24,7 +24,7 @@ The public Firebase client configuration in `firebase-client.public.json` was re
 - Native data-only FCM handling validates the server binding and scope before showing a notification on the existing `delivery_updates` channel. Presentation does not require a JS runtime, session refresh, or decrypted offline snapshot. Queued notifications after logout are rejected. Token rotation and offline unbinding use WorkManager retries.
 - The original `native-push-v1` installation identity and binding are retained. Native binding generation rejects a late bind after logout/account change.
 - On first startup, a local WebView document at the existing deployment origin imports the old `sb-captain-auth` session into the encrypted native vault. It never loads a remote script or deletes the old WebView storage. The import respects the old signed-out marker and validates the token issuer and user identity. Existing server records and accounting RPCs are unchanged.
-- The release checker retains the old app's `louay1992/NatureCare` `android-releases/latest.json` feed, with the app's own `naturecare-operations.netlify.app` origin as a fallback. At verification time `applications.nature-care.net/downloads/latest.json` served the separate `app.hhyyw.captain` package. Do not overwrite that feed with a NatureCare package or switch installed users to another backend. Every new release must publish its signed APK before advancing the feed, retaining the immutable URL, hash, size and exact build source commit.
+- The release checker reads the [Android release branch](https://github.com/louay1992/NatureCare/blob/android-releases/latest.json) and the [same-origin download feed](https://naturecare-operations.netlify.app/downloads/latest.json). Both publish the Captain `2.1.2` package and its SHA-256. `applications.nature-care.net` serves the separate `app.hhyyw.captain` package. Publish the signed APK before advancing the feed, and retain its immutable URL, hash, size and exact build source commit.
 - A matching package, higher version and matching certificate are necessary for Android upgrade acceptance. Updates must match the permanent 2.0.0 certificate and retain all storage keys. Actual replacement, data continuity and device behavior still require an Android device check; the unsigned candidate is not an installable release. Android 6 devices must retain the previous compatible APK.
 
 ## Behavior retained
@@ -47,14 +47,14 @@ The approved picking basket aggregates all `in_delivery` orders, tracks item qua
 
 The login form uses keyboard avoidance on Android and iOS, collapses the decorative header while typing, scrolls the inputs into view and advances from mobile number to password. The submit action dismisses the keyboard. Native IME/device behavior remains part of the device checks below.
 
-## Release verification still required
+## Device verification
 
 Web integration fixtures cannot establish Android hardware behavior. Before replacing the old APK, verify the signed upgrade on a real device, foreground/background/terminated FCM, Android notification permission, phone/WhatsApp/maps, unknown-sources installation, offline expiry and animation comparison with the live app.
 
-Inventory and fixed product prices remain governed by the backend RPCs. The 2.0.1 client follows the current commerce foundation: marketer orders cannot be reopened by a captain, their prices remain fixed, and delivery requires an allocated fulfillment warehouse. Existing operations orders retain their prior controls. Installing this UI release does not deploy backend migrations.
+Inventory and fixed product prices remain governed by the backend RPCs. The client follows the commerce foundation: marketer orders cannot be reopened by a captain, their prices remain fixed, and delivery requires an allocated fulfillment warehouse. Existing operations orders retain their prior controls. Installing this UI release does not deploy backend migrations.
 
 Verified locally for 2.0.1: ESLint, TypeScript, 13 domain tests, isolated browser integration at 320/360/390/430 px and 844×390 landscape, long names/addresses, large amounts, large app text, popup bounds and contextual preference navigation. Expo Doctor passed 20/20 for the unchanged dependency baseline. Current Android build/native test results are recorded in CI. Hardware and signed-upgrade checks remain as listed above.
 
 In 2.1.0, the dashboard suggests a next action from active orders and picking progress. Captain preferences retain the appearance, basket layout, and delivery hold duration per account. Status changes display after the server accepts the write. An independent refresh reconciles inventory and accounting and discards reads started before that write.
 
-The app checks the APK feed when opened and periodically while active. Optional Wi-Fi staging verifies the downloaded APK before offering the Android installer. Android presents its normal installation confirmation. Pull to refresh is available on the dashboard, orders, and account. Session renewal shows a checking state and preserves access controls and expiration.
+Since 2.1.1, the app checks the APK feed at startup independently of session loading and periodically while active. Optional Wi-Fi staging verifies the downloaded APK before offering the Android installer. Android presents its normal installation confirmation. Pull to refresh is available on the dashboard, orders, and account. Session renewal shows a checking state and preserves access controls and expiration.
