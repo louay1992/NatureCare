@@ -18,7 +18,7 @@ import {
   reconcilePrepared,
 } from "../src/domain/picking.ts";
 import { normalizePreferences, defaults } from "../src/domain/preferences.ts";
-import { releaseFromManifest } from "../src/domain/updates.ts";
+import { checkReleaseFeeds, releaseFromManifest } from "../src/domain/updates.ts";
 import type { Order, Snapshot } from "../src/domain/types.ts";
 const order = (patch: Partial<Order> = {}): Order => ({
   id: "order1",
@@ -239,6 +239,43 @@ test("APK feed enforces package, version, compatible device, immutable path, dig
       releaseFromManifest(manifest(patch), 20000, 35, [origin]),
       null,
     );
+});
+
+test("startup finds an update without waiting for a blocked feed, and distinguishes offline from current", async () => {
+  const origin = "https://naturecare-operations.netlify.app";
+  const feeds = [`${origin}/downloads/latest.json`, "https://raw.githubusercontent.com/release"];
+  const hash = "a".repeat(64);
+  const candidate = {
+    packageName: "net.naturecare.delivery.captain",
+    versionName: "2.1.1",
+    versionCode: 20101,
+    minSdk: 24,
+    size: 50000,
+    sha256: hash,
+    notes: "تنبيه التحديث",
+    url: `${origin}/downloads/releases/2.1.1/${hash}/delivery-captain.apk`,
+  };
+  const manifest = { schema: 1, sourceCommit: "b".repeat(40), apps: { captain: candidate } };
+  let aborted = false;
+  const alternate: typeof fetch = (url, request) => {
+    if (url === feeds[0]) return Promise.resolve(Response.json(manifest));
+    return new Promise((_, reject) => {
+      request?.signal?.addEventListener("abort", () => {
+        aborted = true;
+        reject(new Error("aborted"));
+      });
+    });
+  };
+  assert.deepEqual(await checkReleaseFeeds(feeds, 20001, 35, [origin], alternate), candidate);
+  assert.equal(aborted, true);
+  const current: typeof fetch = async (url) =>
+    url === feeds[0] ? new Response(null, { status: 404 }) : Response.json(manifest);
+  assert.equal(await checkReleaseFeeds(feeds, 20101, 35, [origin], current), null);
+  assert.equal(await checkReleaseFeeds(feeds, 20001, 23, [origin], current), null);
+  await assert.rejects(
+    checkReleaseFeeds(feeds, 20001, 35, [origin], async () => new Response(null, { status: 404 })),
+    /تعذّر البحث عن تحديث/,
+  );
 });
 
 test("leaving delivery invalidates preparation before a later return", () => {
