@@ -7,7 +7,7 @@ const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:()=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
- rpc:(name)=>Promise.resolve({data:name==='my_access'?{role:'${role}',perms:['view_orders']}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null}),
+ rpc:(name)=>Promise.resolve({data:name==='team_directory'?{accounts:[],teams:[]}:name==='my_access'?{role:'${role}',perms:['view_orders']}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null}),
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
 (async()=>{
@@ -27,6 +27,33 @@ window.supabase={createClient:()=>({
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/console');
    if(role==='full'){
+     const accounts=['supervisor','manager','deputy'].map((role,i)=>({id:'00000000-0000-4000-8000-00000000000'+i,name:role,role}));
+     const teams=[];
+     await page.route('**/api/training',async route=>{
+       const body=route.request().postDataJSON();
+       if(body.action==='save-team'){
+         const old=teams.findIndex(t=>t.id===body.id);
+         if(old<0)teams.push(body);else teams[old]=body;
+       }
+       await route.fulfill({json:body.action==='team-directory'?{accounts,teams}:{id:body.id}});
+     });
+     await page.locator('.sidebar a[href="/console#teams"]').click();
+     await page.getByRole('button',{name:'فريق جديد',exact:true}).click();
+     const teamForm=page.locator('#editor');
+     await teamForm.getByLabel('اسم الفريق').fill('فريق الاختبار');
+     await teamForm.getByLabel('كود انضمام المسوّقات').fill('aaa123');
+     await teamForm.getByLabel('حساب مشرفة الفريق').selectOption('practice:'+accounts[0].id);
+     await teamForm.getByLabel('حساب مديرة المبيعات').selectOption('practice:'+accounts[1].id);
+     assert.equal(await teamForm.locator('input[type=email],input[name=default_margin]').count(),0);
+     await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
+     const card=page.locator('.team-card').filter({hasText:'فريق الاختبار'});
+     await card.waitFor();
+     assert.equal(teams[0].deputy_id,null);
+     await card.getByRole('button',{name:'إعداد الفريق'}).click();
+     await teamForm.getByLabel('نائبة مديرة المبيعات (اختياري)').selectOption('practice:'+accounts[2].id);
+     await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
+     await card.getByText('deputy',{exact:true}).waitFor();
+     assert.equal(teams.length,1);assert.equal(teams[0].deputy_id,accounts[2].id);
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));

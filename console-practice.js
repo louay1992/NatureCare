@@ -1,5 +1,5 @@
 import {escapeHTML as E} from './console-model.js';
-export const roles={marketer:'مسوّقة',supervisor:'مشرفة فريق',manager:'مديرة مبيعات',captain:'كابتن توصيل',admin:'إداري'};
+export const roles={marketer:'مسوّقة',supervisor:'مشرفة فريق',manager:'مديرة مبيعات',deputy:'نائبة مديرة مبيعات',captain:'كابتن توصيل',admin:'إداري'};
 export async function practice(input,token){
  const headers={'content-type':'application/json'};if(token)headers.authorization='Bearer '+token;
  const response=await fetch('/api/training',{method:'POST',headers,body:JSON.stringify(input),cache:'no-store'});

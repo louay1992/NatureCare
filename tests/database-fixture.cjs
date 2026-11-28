@@ -19,7 +19,7 @@ async function seedAccount(db,email,uid=userId(email)){
 async function bootstrap(db,{beforeMigration}={}){
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
  create schema auth;create schema extensions;create schema net;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,encrypted_password text,phone text);
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,encrypted_password text,phone text,phone_confirmed_at timestamptz,banned_until timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
  create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,created_at timestamptz not null default now(),not_after timestamptz,aal text not null default 'aal2');
  create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
  create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid$$;

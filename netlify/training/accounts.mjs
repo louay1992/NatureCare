@@ -3,7 +3,7 @@ import {promisify} from 'node:util';
 const derive=promisify(scrypt);
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const token=()=>randomBytes(32).toString('hex');
-const roles=['marketer','supervisor','manager','captain','admin'];
+const roles=['marketer','supervisor','manager','deputy','captain','admin'];
 const fields='id,name,role,phone,approved,active,supervisor,captain';
 const uuid=value=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value || '');
 const phone=value=>/^000\d{7}$/.test(value);
@@ -17,6 +17,29 @@ async function issue(db,id){
 export async function handlePractice(db,a,{admin=false}={}) {
  const query=async(sql,params=[]) => (await db.query(sql,params)).rows;
  const one=async(sql,params)=>(await query(sql,params))[0];
+ if(['team-directory','save-team'].includes(a.action)){
+  if(!admin)fail('يلزم حساب الإدارة الكامل.',403);
+  if(a.action==='team-directory'){
+   const accounts=await query("select id,name,role from practice_accounts where active and role in ('supervisor','manager','deputy') order by name,id");
+   const teams=await query('select * from practice_teams order by name,id');
+   return {accounts,teams};
+  }
+  const code=String(a.join_code||'').trim().toUpperCase(),name=String(a.name||'').trim();
+  if(!uuid(a.id)||!name||name.length>120||!/^[A-Z0-9]{6,24}$/.test(code))fail('أدخل اسم الفريق وكوداً من 6 إلى 24 حرفاً إنكليزياً أو رقماً.');
+  for(const role of ['supervisor','manager','deputy']){
+   const id=a[role+'_id'];
+   if(!id&&role==='deputy')continue;
+   if(!uuid(id)||!await one('select id from practice_accounts where id=$1 and role=$2 and active for share',[id,role]))fail('الحساب المحدد غير متاح لهذا الدور.');
+  }
+  try {
+   await db.query(`insert into practice_teams(id,name,join_code,supervisor_id,manager_id,deputy_id,active)
+    values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do update set name=excluded.name,join_code=excluded.join_code,
+    supervisor_id=excluded.supervisor_id,manager_id=excluded.manager_id,deputy_id=excluded.deputy_id,active=excluded.active`,
+    [a.id,name,code,a.supervisor_id,a.manager_id||null,a.deputy_id||null,a.active!==false]);
+  }catch(e){if(e.code==='23505')fail('كود الانضمام مستخدم لفريق آخر.',409);throw e;}
+  await db.query('update practice_accounts set supervisor=$2 where team_id=$1 and supervisor is distinct from $2',[a.id,a.supervisor_id]);
+  return {id:a.id};
+ }
  if(a.action==='users'||a.action==='create'||a.action==='toggle'){
   if(!admin)fail('يلزم حساب الإدارة الكامل.',403);
   if(a.action==='users')return {users:await query('select '+fields+' from practice_accounts order by created_at desc')};
@@ -70,12 +93,21 @@ export async function handlePractice(db,a,{admin=false}={}) {
  }
  if(!/^[a-f0-9]{64}$/.test(a.session||''))fail('سجّل الدخول للتجربة.',401);
  const key=digest(a.session);
- const u=await one('select u.* from practice_sessions s join practice_accounts u on u.id=s.account_id where s.digest=$1 and s.expires_at>now() and u.active for share of u',[key]);
+ const u=await one('select u.* from practice_sessions s join practice_accounts u on u.id=s.account_id where s.digest=$1 and s.expires_at>now() and u.active '+(a.action==='join-team'?'for update of u':'for share of u'),[key]);
  if(!u)fail('انتهت جلسة التجربة.',401);
  if(a.action==='request-id'&&u.role==='marketer'&&u.approved)return {request:randomUUID()};
  if(a.action==='logout'){await db.query('delete from practice_sessions where digest=$1',[key]);return {ok:true};}
+ if(a.action==='join-team'&&u.role==='marketer'){
+  const code=String(a.join_code||'').trim().toUpperCase();
+  const team=await one('select t.id,t.supervisor_id from practice_teams t join practice_accounts s on s.id=t.supervisor_id and s.active where t.join_code=$1 and t.active for share of t,s',[code]);
+  if(!team)fail('كود الفريق غير صالح.');
+  if(u.team_id===team.id)return {ok:true};
+  if(u.team_id)fail('الحساب مرتبط بفريق مسبقاً.',409);
+  await db.query('update practice_accounts set team_id=$2,supervisor=$3,approved=false where id=$1',[u.id,team.id,team.supervisor_id]);
+  return {ok:true};
+ }
  if(a.action==='view'){
-  const result={user:{id:u.id,name:u.name,role:u.role,approved:u.approved}};
+  const result={user:{id:u.id,name:u.name,role:u.role,approved:u.approved,team_id:u.team_id}};
   if(u.role==='supervisor')result.members=await query('select '+fields+' from practice_accounts where supervisor=$1 and active order by name',[u.id]);
   if(u.role==='captain'||u.role==='marketer')result.orders=await query('select id,quantity,status from practice_orders where '+(u.role==='captain'?'captain':'marketer')+'=$1 order by created_at desc',[u.id]);
   return result;

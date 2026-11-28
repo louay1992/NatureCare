@@ -13,8 +13,9 @@ test('training identities, one-time challenges and cross-account practice delive
  async function enter(user){const {challenge}=await login(user);return (await call('verify',{challenge,code:'246810'})).session;}
  try{
   await db.exec(fs.readFileSync('netlify/database/migrations/20261128190500_training_accounts.sql','utf8'));
+  await db.exec(fs.readFileSync('netlify/database/migrations/20261128195900_practice_teams.sql','utf8'));
   await assert.rejects(call('users'),/الإدارة/);
-  for(const role of ['manager','captain','supervisor','admin'])await create(role);
+  for(const role of ['manager','deputy','captain','supervisor','admin'])await create(role);
   const marketer=await create('marketer',{supervisor:people.supervisor.id,captain:people.captain.id});
   await assert.rejects(call('login',{phone:marketer.phone,password:'wrong'}),/صحيحة/);
   let {challenge}=await login(marketer);
@@ -28,6 +29,17 @@ test('training identities, one-time challenges and cross-account practice delive
   await db.exec("update practice_challenges set expires_at=now()-interval '1 second'");
   await assert.rejects(call('verify',{challenge:renewed.challenge,code:'246810'}),/انتهت/);
   const sessions={};for(const u of Object.values(people))sessions[u.role]=await enter(u);
+  const firstTeam={id:crypto.randomUUID(),name:'فريق',join_code:'aaa123',supervisor_id:people.supervisor.id,manager_id:people.manager.id};
+  const teamSave=params=>call('save-team',{...firstTeam,...params},true);
+  await assert.rejects(call('team-directory'),/الإدارة/);
+  await assert.rejects(teamSave({manager_id:people.captain.id}),/الدور/);
+  await teamSave({});
+  assert.equal((await call('team-directory',{},true)).teams[0].deputy_id,null);
+  await teamSave({deputy_id:people.deputy.id});
+  await assert.rejects(teamSave({id:crypto.randomUUID()}),/مستخدم/);
+  await call('join-team',{session:sessions.marketer,join_code:'aaa123'});
+  assert.equal((await call('view',{session:sessions.marketer})).user.team_id,firstTeam.id);
+  assert.equal((await call('team-directory',{},true)).teams[0].deputy_id,people.deputy.id);
   const request=crypto.randomUUID(),order={session:sessions.marketer,request,quantity:2};
   await assert.rejects(call('order',order),/غير متاحة/);
   await assert.rejects(call('approve',{session:sessions.manager,id:marketer.id}),/غير متاحة/);
