@@ -6,6 +6,9 @@ publish = "dist"
 
 [build.environment]
 NODE_VERSION = "24"
+# Firebase Android client configuration is public and was recovered from the signed APK.
+# Keep scanning every other path, including all signing credentials (never committed).
+SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json"
 
 # رؤوس أمان لكل المسارات. تُحمّل عناصر script من أصل الموقع فقط. معالجات onclick
 # والأنماط المضمّنة مطلوبة للواجهات الحالية ونافذة الطباعة. تقصر السياسة
