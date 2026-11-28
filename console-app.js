@@ -1,6 +1,6 @@
 import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-inventory.js';
 import {practice,accountForm} from './console-practice.js';
-import {ROUTES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady} from './console-model.js';
+import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet} from './console-forms.js';
@@ -74,6 +74,49 @@ async function refreshStaff(){
 }
 function openSheet(content){++modalGeneration;returnFocus=document.activeElement;sheet.innerHTML=content;if(!sheet.open)sheet.showModal();sheet.scrollTop=0;sheet.querySelector('input,select,textarea,button')?.focus({preventScroll:true});}
 function confirmAction(title,description,label='متابعة'){return new Promise(resolve=>{const d=$('confirm');d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','','primary')}</div></div>`;const done=v=>{d.close();d.removeEventListener('click',click);d.removeEventListener('cancel',cancel);resolve(v);},click=e=>{if(e.target.closest('[data-action="confirm-yes"]'))done(true);if(e.target.closest('[data-action="confirm-no"]'))done(false);},cancel=e=>{e.preventDefault();done(false);};d.addEventListener('click',click);d.addEventListener('cancel',cancel);d.showModal();});}
+function promptAction({title,description,label,note='optional',initial='',restock=false}){return new Promise(resolve=>{
+ const d=$('confirm');
+ d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p>${note==='none'?'':`<label class="prompt-field"><span>${note==='required'?'الملاحظة (مطلوبة)':'الملاحظة (اختيارية)'}</span><textarea id="prompt-note" maxlength="500" rows="3">${E(initial)}</textarea></label>`}${restock?'<label class="prompt-check"><input type="checkbox" id="prompt-restock" checked><span>إعادة البضاعة إلى المستودع</span></label>':''}<div id="prompt-error" class="form-error" role="alert"></div><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','','primary')}</div></div>`;
+ const done=v=>{d.close();d.removeEventListener('click',click);d.removeEventListener('cancel',cancel);resolve(v);},
+ click=e=>{
+  if(e.target.closest('[data-action="confirm-no"]'))return done(null);
+  if(!e.target.closest('[data-action="confirm-yes"]'))return;
+  const text=d.querySelector('#prompt-note')?.value.trim()||'';
+  if(note==='required'&&!text){d.querySelector('#prompt-error').textContent='اكتب الملاحظة أولاً.';d.querySelector('#prompt-note').focus();return;}
+  done({note:text,restock:d.querySelector('#prompt-restock')?.checked??true});
+ },
+ cancel=e=>{e.preventDefault();done(null);};
+ d.addEventListener('click',click);d.addEventListener('cancel',cancel);d.showModal();d.querySelector('#prompt-note')?.focus();
+});}
+function orderActionText(o,act){
+ const app=o.order_source==='marketer_app';
+ if(act.kind==='status')return ['تغيير حالة الطلب #'+o.order_no,'ستُسجَّل الحالة «'+(ORDER_STATES[act.param]?.[0]||act.param)+'» في سجل الطلب.'+(app&&act.param==='in_delivery'?' يحجز النظام كمية الطلب من مستودع الكابتن.':''),'حفظ الحالة'];
+ if(act.kind==='deliver')return ['تأكيد تسليم الطلب #'+o.order_no,app?'يُسجَّل التسليم ويتحوّل حجز المخزون إلى خروج بيع، ويُثبَّت المبلغ المستحق على الكابتن.':'يُسجَّل التسليم ويُخصم المخزون من مستودع الكابتن.','تأكيد التسليم'];
+ if(act.kind==='cancel')return ['إلغاء الطلب #'+o.order_no,app?'يُلغى الطلب ويُحرَّر مخزونه المحجوز. طلب المسوّقة الملغى لا يُسترجع من هنا.':'يُلغى الطلب، ويمكن استرجاعه لاحقاً.','إلغاء الطلب'];
+ if(act.kind==='restore')return ['استرجاع الطلب #'+o.order_no,'يعود الطلب إلى حالة «'+(o.captain_id?'مسند':'جديد')+'».','استرجاع'];
+ if(act.kind==='return')return ['تسجيل مرتجع للطلب #'+o.order_no,'يُسجَّل الطلب مرتجعاً. اختر هل تعود البضاعة إلى جرد المستودع.','تسجيل المرتجع'];
+ return ['ملاحظة الإدارة للطلب #'+o.order_no,'تُحفظ على الطلب وتُسجَّل في سجله. اترك الحقل فارغاً لحذف الملاحظة.','حفظ الملاحظة'];
+}
+const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
+async function orderAction(value){
+ const [id,kind,param='']=value.split(':'),o=state.data.orders.find(x=>x.id===id);
+ const act=o&&orderActions(o).run.find(a=>a.kind===kind&&a.param===param);
+ if(!act||busy||state.error)return;
+ const [title,description,label]=orderActionText(o,act);
+ const answer=await promptAction({title,description,label,note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return'});
+ if(!answer)return;
+ const snapshot=generation,modalSnapshot=modalGeneration;busy=true;
+ const fail=message=>{const box=sheet.open&&modalSnapshot===modalGeneration?sheet.querySelector('.order-actions'):null;if(!box){notify(message);return;}let e=box.querySelector('#order-action-error');if(!e){box.insertAdjacentHTML('beforeend','<div id="order-action-error" class="form-error" role="alert"></div>');e=box.querySelector('#order-action-error');}e.textContent=message;};
+ try{
+  if(!await verifyAccess()||snapshot!==generation)return;
+  await backend.orderAction(id,kind,param,answer.note,answer.restock);
+  if(snapshot!==generation)return;
+  notify(ORDER_DONE[kind]);
+  await refresh();
+  if(snapshot===generation&&state.data.orders.some(x=>x.id===id))await showOrder(id);
+ }catch(e){if(snapshot===generation)fail(e.message||'تعذر تنفيذ العملية.');}
+ finally{busy=false;}
+}
 async function closeSheet(){if(busy)return;if(dirty&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;dirty=false;editor=null;sheet.close();if(returnFocus?.isConnected)returnFocus.focus();}
 async function managePractice(){
  const snapshot=generation;
@@ -318,7 +361,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded',String(w?.classList.contains('menu-open')));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});

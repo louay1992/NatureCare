@@ -1,0 +1,112 @@
+// Drives the real console UI against synthetic server responses: order status, delivery, cancel and error handling.
+const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const fixture=`
+const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
+const base={customer_phone:'0911111111',customer_address:'عنوان',captain_id:'e0000000-0000-4000-8000-123456789012',area_id:null,total:55,delivery_fee:5,created_at:'2026-11-28T10:00:00Z'};
+const orders=[
+ {...base,id:'o1',order_no:41,status:'assigned',order_source:'marketer_app',customer_name:'<i>زبون</i>'},
+ {...base,id:'o2',order_no:42,status:'assigned',order_source:'marketer_app',customer_name:'زبون ثان'},
+ {...base,id:'o3',order_no:43,status:'delivered',order_source:'marketer_app',customer_name:'زبون مسلّم'}
+];
+window.calls=[];
+const answer=data=>Promise.resolve({data,error:null}),failure=message=>Promise.resolve({data:null,error:{message}});
+const rows={captains:[{id:base.captain_id,name:'كابتن',active:true}]};
+window.supabase={createClient:()=>({
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ from:table=>{const q={then:(ok,err)=>Promise.resolve({data:rows[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
+ rpc:(name,args)=>{
+  window.calls.push([name,args]);
+  const find=id=>orders.find(o=>o.id===args.p_order);
+  if(name==='working_orders')return answer(orders);
+  if(name==='my_access')return answer({role:'full',perms:[]});
+  if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
+  if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]});
+  if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+  if(name==='set_order_status'){
+   if(args.p_status==='other'&&!args.p_note)return failure('اكتب الملاحظة');
+   find().status=args.p_status;return answer(null);
+  }
+  if(name==='cancel_order'){
+   if(args.p_order==='o2')return failure('لا يمكن إلغاء هذا الطلب');
+   find().status='cancelled';return answer(null);
+  }
+  if(name==='deliver_order'){find().status='delivered';return answer(null);}
+  return answer([]);
+ },
+ channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
+})};`;
+(async()=>{
+ const root=path.resolve('dist');
+ const server=http.createServer(async(req,res)=>{
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  const file=path.join(root,pathname==='/console'?'/console.html':pathname);
+  try{const bytes=await fs.readFile(file);res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html; charset=utf-8');res.end(bytes);}
+  catch{res.statusCode=404;res.end('not found');}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:900}});
+  const errors=[];
+  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/console#orders');
+  const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
+  const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-actions').waitFor();};
+  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&c[0]!=='working_orders').map(c=>[c[0],c[1]]));
+
+  // 1) Status change records the chosen status and refreshes the visible state.
+  await open('o1');
+  assert.ok(await sheet.getByRole('button',{name:'قيد التوصيل'}).count(),'status button is offered');
+  await sheet.getByRole('button',{name:'قيد التوصيل'}).click();
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('.detail-status').getByText('قيد التوصيل').waitFor();
+  assert.deepEqual((await calls()).pop(),['set_order_status',{p_order:'o1',p_status:'in_delivery',p_note:null}]);
+  assert.equal(await sheet.getByRole('button',{name:'قيد التوصيل'}).count(),0,'the current status is no longer offered');
+
+  // 2) The "other" status needs a note: the dialog blocks an empty submit and never calls the server.
+  const before=(await calls()).length;
+  await sheet.getByRole('button',{name:'ملاحظة أخرى'}).click();
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  assert.match(await confirm.locator('#prompt-error').textContent(),/اكتب الملاحظة/);
+  assert.equal((await calls()).length,before);
+  await confirm.locator('#prompt-note').fill('الزبون طلب الاتصال لاحقاً');
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('.detail-status').getByText('ملاحظة أخرى').waitFor();
+  assert.deepEqual((await calls()).pop(),['set_order_status',{p_order:'o1',p_status:'other',p_note:'الزبون طلب الاتصال لاحقاً'}]);
+
+  // 3) Delivery and cancellation, with the dialog text escaped as plain text.
+  await sheet.getByRole('button',{name:'تأكيد التسليم'}).click();
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();
+  assert.deepEqual((await calls()).pop(),['deliver_order',{p_order:'o1',p_note:null}]);
+  assert.equal(await sheet.getByRole('button',{name:'إلغاء الطلب'}).count(),0,'a delivered order cannot be cancelled');
+  assert.match(await sheet.locator('.order-actions').textContent(),/تسجيل مرتجع غير متاح/,'blocked return explains why');
+  assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
+
+  // 4) A server refusal is shown inside the open sheet, not behind the modal, and leaves the order unchanged.
+  await sheet.getByRole('button',{name:'إغلاق'}).click();
+  await open('o2');
+  await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('#order-action-error').waitFor();
+  assert.match(await sheet.locator('#order-action-error').textContent(),/لا يمكن إلغاء هذا الطلب/);
+  assert.ok(await sheet.getByRole('button',{name:'تأكيد التسليم'}).count(),'order o2 is still assigned');
+
+  // 5) Cancelling the dialog never reaches the server.
+  const beforeCancel=(await calls()).length;
+  await sheet.getByRole('button',{name:'تأكيد التسليم'}).click();
+  await confirm.locator('[data-action="confirm-no"]').click();
+  assert.equal((await calls()).length,beforeCancel);
+
+  // 6) A delivered order from the marketer app offers no return button.
+  await sheet.getByRole('button',{name:'إغلاق'}).click();
+  await open('o3');
+  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع'}).count(),0);
+  assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
+  console.log('Console order actions passed: status, note requirement, delivery, refusal handling and blocked returns.');
+ }finally{await browser?.close();server.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

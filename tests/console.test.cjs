@@ -65,3 +65,50 @@ test('area creation has three fields and captain settings show ownership',async(
  assert.match(editor,/value="a" checked/);
  assert.match(editor,/value="b" +disabled/);
 });
+test('order actions follow the server transition rules and keep blocked settlement paths visible',async()=>{
+ const {orderActions}=await import('../console-model.js');
+ const kinds=o=>orderActions(o).run.map(a=>a.kind+(a.param?':'+a.param:''));
+ const app=s=>({order_source:'marketer_app',status:s}),legacy=s=>({order_source:'admin',status:s});
+ assert.deepEqual(kinds(app('assigned')),['status:in_delivery','status:no_answer','status:closed','status:other','deliver','cancel','note']);
+ assert.ok(!kinds(app('in_delivery')).includes('status:in_delivery'),'the current status is not offered again');
+ assert.deepEqual(kinds(app('new')),['cancel','note'],'an unassigned order can only be cancelled or annotated; assignment has its own button');
+ assert.equal(orderActions(app('other')).run.find(a=>a.param==='other')?.note,undefined,'the note status is not offered while already in it');
+ assert.equal(orderActions(app('assigned')).run.find(a=>a.param==='other').note,'required');
+ // Closed marketer-app orders cannot be restored or returned yet: the reason is shown instead of a button.
+ const cancelled=orderActions(app('cancelled')),delivered=orderActions(app('delivered'));
+ assert.deepEqual(cancelled.run.map(a=>a.kind),['note']);assert.match(cancelled.blocked[0].reason,/مسار تسوية/);
+ assert.deepEqual(delivered.run.map(a=>a.kind),['note']);assert.match(delivered.blocked[0].reason,/قواعد/);
+ // Older (non marketer-app) orders keep restore and return.
+ assert.ok(kinds(legacy('cancelled')).includes('restore'));assert.ok(kinds(legacy('delivered')).includes('return'));
+ assert.deepEqual(orderActions(legacy('returned')).run.map(a=>a.kind),['note']);
+});
+test('order actions call the matching server function and never invent a transition',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');
+ const calls=[];const backend=new ConsoleBackend({rpc:async(name,args)=>{calls.push([name,args]);return {data:null,error:null};}});
+ await backend.orderAction('o','status','no_answer','  لم يرد  ');
+ await backend.orderAction('o','deliver','','');
+ await backend.orderAction('o','cancel','','سبب');
+ await backend.orderAction('o','restore','','');
+ await backend.orderAction('o','return','','x',false);
+ await backend.orderAction('o','note','','');
+ assert.deepEqual(calls,[
+  ['set_order_status',{p_order:'o',p_status:'no_answer',p_note:'لم يرد'}],
+  ['deliver_order',{p_order:'o',p_note:null}],
+  ['cancel_order',{p_order:'o',p_note:'سبب'}],
+  ['restore_order',{p_order:'o',p_note:null}],
+  ['return_order',{p_order:'o',p_restock:false,p_note:'x'}],
+  ['set_order_note',{p_order:'o',p_note:null}]]);
+ await assert.rejects(backend.orderAction('o','delete',''),/غير معروف/);
+ const failing=new ConsoleBackend({rpc:async()=>({data:null,error:{message:'الطلب مغلق'}})});
+ await assert.rejects(failing.orderAction('o','cancel',''),/الطلب مغلق/);
+});
+test('the order sheet renders actions as text-safe buttons with the order identity',async()=>{
+ const {orderSheet}=await import('../console-forms.js'),{blankData}=await import('../console-model.js');
+ const d=blankData();
+ const html=orderSheet({id:'11111111-1111-1111-1111-111111111111',order_no:7,status:'assigned',order_source:'marketer_app',customer_name:'<b>x</b>',customer_phone:'0911111111',total:1,delivery_fee:0},d);
+ assert.ok(html.includes('data-action="order-act" data-value="11111111-1111-1111-1111-111111111111:deliver:"'));
+ assert.ok(html.includes('data-value="11111111-1111-1111-1111-111111111111:status:in_delivery"'));
+ assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;')&&!html.includes('<b>x</b>'));
+ const closed=orderSheet({id:'i',order_no:8,status:'delivered',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
+ assert.ok(!closed.includes(':return:')&&closed.includes('غير متاح'));
+});

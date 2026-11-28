@@ -32,3 +32,4 @@ html{overflow-x:clip}.order-cards{display:none}
 :root[data-type=large] :is(.nav-item,.field,.record-link b,td,td b,.attention-row h3,.quick-card b,.list-row h3){font-size:16px}
 :root[data-type=large] :is(.metric-top,.metric small,.panel-head p,.attention-row p,.product-content>small,.product-meta,.area-row p,.team-details small,.activity-row p,.table-caption){font-size:13px}
 @media(max-width:760px){.province-list{flex-wrap:wrap;overflow:visible}.province-row{max-width:100%}}
+.button.danger{background:#fff;color:#b42318;border:1px solid #f0b8b2}.button.danger:hover{background:#fdecea}.button-row.wrap{flex-wrap:wrap;gap:8px}.order-actions .info-note{margin-top:12px}.prompt-field{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;text-align:start}.prompt-field textarea{width:100%;min-height:88px;border:1px solid #dfe4d6;border-radius:8px;padding:8px 12px;font:inherit}.prompt-check{display:flex;gap:8px;align-items:center;margin:0 0 16px;font-size:13px}
