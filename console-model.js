@@ -23,6 +23,28 @@ export const date = v => v && Number.isFinite(Date.parse(v)) ? new Intl.DateTime
 export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}
+// Which administrator actions the server accepts for an order. The server stays the authority;
+// this only avoids offering buttons that its transition rules are known to reject.
+const LIVE_STATES=['assigned','in_delivery','no_answer','closed','other'];
+const STATUS_ACTIONS=[['in_delivery','قيد التوصيل','truck'],['no_answer','لم يرد','warning-circle'],['closed','مغلق','stack'],['other','ملاحظة أخرى','note-pencil']];
+export function orderActions(o){
+  const app=o.order_source==='marketer_app',s=o.status,run=[],blocked=[];
+  if(LIVE_STATES.includes(s)){
+    for(const [to,label,icon] of STATUS_ACTIONS)if(to!==s)run.push({kind:'status',param:to,label,icon,style:'secondary',note:to==='other'?'required':'optional'});
+    run.push({kind:'deliver',param:'',label:'تأكيد التسليم',icon:'check-circle',style:'primary',note:'optional'});
+  }
+  if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'optional'});
+  if(s==='cancelled'){
+    if(app)blocked.push({label:'استرجاع الطلب',reason:'طلب المسوّقة الملغى مغلق ولا يُسترجع؛ يلزم مسار تسوية معتمد.'});
+    else run.push({kind:'restore',param:'',label:'استرجاع الطلب',icon:'arrows-clockwise',style:'secondary',note:'optional'});
+  }
+  if(s==='delivered'){
+    if(app)blocked.push({label:'تسجيل مرتجع',reason:'مرتجع طلبات المسوّقة ينتظر اعتماد قواعده المالية.'});
+    else run.push({kind:'return',param:'',label:'تسجيل مرتجع',icon:'arrow-left',style:'secondary',note:'optional'});
+  }
+  run.push({kind:'note',param:'',label:'ملاحظة الإدارة',icon:'note-pencil',style:'secondary',note:'optional'});
+  return {run,blocked};
+}
 export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بانتظار الإسناد','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}
 export function attention(d){
   const items=[],waiting=numeric(d.operations.waiting_count),gaps=d.areas.filter(a=>a.active&&!areaReady(a,d)),pending=d.memberships.filter(m=>m.status==='pending');

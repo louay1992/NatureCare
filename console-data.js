@@ -94,6 +94,26 @@ export class ConsoleBackend {
     return bucket.getPublicUrl(path).data.publicUrl;
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
+  // Administrator-created area orders. The server prices, assigns and checks the quote revision again on submit.
+  async quoteAdminOrder(o){
+    if(o.mode==='member')return this.rpc('commerce_admin_quote_order',{p_member:o.member,p_province:o.province,p_area:o.area,p_items:o.items});
+    return this.rpc('commerce_admin_quote_direct_order',{p_province:o.province,p_area:o.area,p_items:o.items});
+  }
+  async submitAdminOrder(request,revision,o){
+    if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+    return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+  }
+  // One entry point for administrator order actions; the server validates every transition.
+  async orderAction(order,kind,param,note,restock=true){
+    const n=note?.trim()||null;
+    if(kind==='status')return this.rpc('set_order_status',{p_order:order,p_status:param,p_note:n});
+    if(kind==='deliver')return this.rpc('deliver_order',{p_order:order,p_note:n});
+    if(kind==='cancel')return this.rpc('cancel_order',{p_order:order,p_note:n});
+    if(kind==='restore')return this.rpc('restore_order',{p_order:order,p_note:n});
+    if(kind==='return')return this.rpc('return_order',{p_order:order,p_restock:!!restock,p_note:n});
+    if(kind==='note')return this.rpc('set_order_note',{p_order:order,p_note:n});
+    throw Error('إجراء غير معروف');
+  }
   async orderDetails(id){const [items,events]=await Promise.all([
     this.client.from('order_items').select('*').eq('order_id',id),
     this.client.from('order_events').select('*').eq('order_id',id).order('created_at',{ascending:false}).limit(50)
