@@ -1,3 +1,5 @@
+import {practice,accountForm} from './console-practice.js';
+import {allowedOperations,workPath} from './console-routes.js';
 import {ROUTES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
@@ -12,16 +14,22 @@ let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=f
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){++generation;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();root.innerHTML='';}
+function clean(){++generation;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
- root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><a class="recovery-link" href="/admin">استعادة الحساب من بوابة الإدارة</a><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
+ root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
 async function verifyAccess(){
  const snapshot=generation;
  const [subscription,access]=await Promise.all([backend.rpc('subscription_access'),backend.rpc('my_access')]);
  if(snapshot!==generation||authGate.blocked)return false;
  if(subscription?.schema!==1||subscription.allowed!==true)throw Error(subscription?.reason==='maintenance'?'النظام متوقف مؤقتاً للصيانة.':'الاشتراك غير متاح. راجع مالك النظام ثم أعد تسجيل الدخول.');
- if(access?.role!=='full')throw Error('هذه النسخة مخصصة لحساب الإدارة الكامل. يمكنك متابعة صلاحيات حسابك من بوابة الإدارة الحالية.');
+ if(access?.role==='staff'){
+   const routes=allowedOperations(access);
+   const destination=routes.find(([id])=>id===routeFromHash().replace(/^work-/,''))||routes.find(([id])=>id!=='settings');
+   if(!destination)throw Error('لا توجد صلاحيات تشغيل مفعّلة لهذا الحساب.');
+   location.replace(workPath(destination[0])+location.search);return false;
+ }
+ if(access?.role!=='full')throw Error('هذا الحساب غير مخوّل بالدخول إلى لوحة الإدارة.');
  clearTimeout(accessTimer);
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;
@@ -34,6 +42,10 @@ async function boot(){
    if(snapshot!==generation)return;
    if(!data.session)return loginView();
    if(!await verifyAccess()||snapshot!==generation)return;
+   const requested=routeFromHash();
+   if(requested.startsWith('work-')||new URLSearchParams(location.search).get('notification')==='1'){
+     location.replace(workPath(requested.startsWith('work-')?requested.slice(5):'orders')+location.search);return;
+   }
    state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    state.route=routeFromHash();root.innerHTML=shell(state);await refresh();
@@ -46,10 +58,34 @@ async function refresh(){
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
  finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
 }
-function navigate(route,filters={}){if(!state.user)return;if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;state.query='';state.filters=filters;document.querySelector('.workspace')?.classList.remove('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded','false');history.replaceState(null,'','#'+route);render();$('main')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
+function navigate(route,filters={}){if(!state.user)return;if(!ROUTES.some(r=>r[0]===route))route='home';if(route.startsWith('work-')){location.assign(workPath(route.slice(5)));return;}state.route=route;state.query='';state.filters=filters;document.querySelector('.workspace')?.classList.remove('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded','false');history.replaceState(null,'','#'+route);render();$('main')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 function openSheet(content){++modalGeneration;returnFocus=document.activeElement;sheet.innerHTML=content;if(!sheet.open)sheet.showModal();sheet.scrollTop=0;sheet.querySelector('input,select,textarea,button')?.focus({preventScroll:true});}
 function confirmAction(title,description,label='متابعة'){return new Promise(resolve=>{const d=$('confirm');d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','','primary')}</div></div>`;const done=v=>{d.close();d.removeEventListener('click',click);d.removeEventListener('cancel',cancel);resolve(v);},click=e=>{if(e.target.closest('[data-action="confirm-yes"]'))done(true);if(e.target.closest('[data-action="confirm-no"]'))done(false);},cancel=e=>{e.preventDefault();done(false);};d.addEventListener('click',click);d.addEventListener('cancel',cancel);d.showModal();});}
 async function closeSheet(){if(busy)return;if(dirty&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;dirty=false;editor=null;sheet.close();if(returnFocus?.isConnected)returnFocus.focus();}
+async function managePractice(){
+ const snapshot=generation;
+ editor=null;dirty=false;openSheet(sheetHead('حسابات التدريب')+'<p class="padded">جارٍ قراءة الحسابات…</p>');
+ const modal=modalGeneration;
+ try{
+  const users=await practiceAdmin({action:'users'});
+  if(snapshot===generation&&modal===modalGeneration&&sheet.open){
+   sheet.innerHTML=sheetHead('حسابات التدريب')+accountForm(users.users);
+   sheet.querySelectorAll('[data-team-field] select').forEach(el=>el.required=true);
+  }
+ }catch(e){if(snapshot===generation&&modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('حسابات التدريب')+'<p class="padded" role="alert">'+E(e.message)+'</p>';}
+}
+async function practiceAdmin(input){
+ const {data,error}=await client.auth.getSession();
+ if(error||!data.session)throw Error('سجّل الدخول مجدداً.');
+ return practice(input,data.session.access_token);
+}
+async function changePractice(input){
+ if(busy)return;const modal=modalGeneration;busy=true;sheet.inert=true;
+ try{
+  await practiceAdmin(input);if(modal===modalGeneration&&sheet.open){dirty=false;await managePractice();notify('حُفظ التغيير في بيئة التدريب.');}
+ }catch(e){if(modal===modalGeneration&&$('practice-message'))$('practice-message').textContent=e.message;}
+ finally{busy=false;sheet.inert=false;}
+}
 function edit(value){if(!state.user||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');const [kind,id]=value.split(':');editor={kind,id:id||null,createId:kind==='new-product'?crypto.randomUUID():null};dirty=false;openSheet(editForm(kind,id,state.data));}
 async function showOrder(id){const o=state.data.orders.find(o=>o.id===id);if(!o)return;const snapshot=generation;editor=null;dirty=false;openSheet(orderSheet(o,state.data));const modalSnapshot=modalGeneration;try{const detail=await backend.orderDetails(id);if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail);}catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(e.message)}</div>`);}}}
 async function saveEditor(form){
@@ -81,8 +117,11 @@ function appearance(){editor=null;dirty=false;const p={accent:document.documentE
 async function assign(id){const o=state.data.orders.find(o=>o.id===id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}}
 document.addEventListener('click',async e=>{
  if(e.target.closest('.skip-link')){e.preventDefault();$('main')?.focus();return;}
- const link=e.target.closest('.nav-item');if(link){e.preventDefault();navigate(link.hash.slice(1));return;}
+ const link=e.target.closest('.nav-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
+ const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
+ if(a==='manage-practice'){await managePractice();return;}
+ if(a==='recover'){DeliveryAdminEmail.open({auth:client.auth,email:document.querySelector('#login-form [name=email]')?.value||''});return;}
  if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded',String(w?.classList.contains('menu-open')));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
  if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
@@ -100,15 +139,16 @@ document.addEventListener('click',async e=>{
  if(a==='search-result'){command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product'){const p=state.data.products.find(p=>p.id===id);if(p)openSheet(productSheet(p,state.data));}if(type==='team')edit('team:'+id);}
 });
 document.addEventListener('input',e=>{
- if(e.target.closest('#editor'))dirty=true;
+ if(e.target.closest('#editor,#practice-account'))dirty=true;
  if(e.target.matches('[data-page-search]')){const input=e.target,start=input.selectionStart;state.query=input.value;render();const next=document.querySelector('[data-page-search]');next?.focus({preventScroll:true});if(next?.type!=='search')next?.setSelectionRange(start,start);}
  if(e.target.id==='global-search'){searchQuery=e.target.value;renderSearch();}
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
-document.addEventListener('change',e=>{if(e.target.closest('#editor'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();}});
+document.addEventListener('change',e=>{if(e.target.matches('#practice-account [name=role]'))sheet.querySelectorAll('[data-team-field]').forEach(el=>{el.hidden=e.target.value!=='marketer';el.querySelector('select').required=!el.hidden;});if(e.target.closest('#editor,#practice-account'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();}});
 document.addEventListener('submit',async e=>{
  if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
  if(e.target.id==='appearance-form'){e.preventDefault();const p=Object.fromEntries(new FormData(e.target));try{localStorage.setItem(preferenceKey,JSON.stringify(p));applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');}catch{notify('تعذر حفظ التفضيل في هذا المتصفح.');}}
+ if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))});return;}
  if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),b=f.querySelector('button');b.disabled=true;$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw Error('تعذر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=error.message;}finally{if(b.isConnected)b.disabled=false;}}
 });
 sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
@@ -118,4 +158,6 @@ window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.
 window.addEventListener('offline',()=>{if(state.user)notify('انقطع الاتصال. لا تُحفظ عمليات دون اتصال في هذه النسخة.');});
 window.addEventListener('focus',async()=>{if(!state.user||checking)return;checking=true;try{if(!await verifyAccess())return;}catch(e){clean();loginView(e.message||'تعذر التحقق من الجلسة.');}finally{checking=false;}});
 client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&state.user){clean();loginView();}});
-void boot();
+if(sessionStorage.getItem('delivery-admin-account-ready')==='1'){
+ sessionStorage.removeItem('delivery-admin-account-ready');loginView('حُفظت كلمة المرور. سجّل دخولك بالكلمة الجديدة.');
+}else void boot();

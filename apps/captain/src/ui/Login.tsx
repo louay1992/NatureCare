@@ -1,3 +1,4 @@
+import TrainingAccess from "./TrainingAccess";
 import { useAnimatedValue } from "./animation";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -23,6 +24,7 @@ export function Login({
   error: string;
   onLogin: (id: string, password: string) => void;
 }) {
+  const [training,setTraining]=useState(false);
   const { colors, s } = useTheme();
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
@@ -87,6 +89,7 @@ export function Login({
     a.start();
     return () => a.stop();
   }, [drive, motion]);
+  if(training)return <TrainingAccess onExit={()=>setTraining(false)} />;
   return (
     <LinearGradient colors={[colors.navy, colors.navy]} style={{ flex: 1 }}>
       <KeyboardAvoidingView
@@ -222,6 +225,11 @@ export function Login({
                 label={busy ? "جارٍ الدخول…" : "دخول"}
                 disabled={busy || !phone.trim() || !password}
                 onPress={submit}
+              />
+              <Button
+                outline
+                label="تجربة تسجيل الدخول والتحقق"
+                onPress={() => setTraining(true)}
               />
             </View>
           </View>
