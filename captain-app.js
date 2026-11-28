@@ -303,11 +303,11 @@ function oActs(o, primaryOnly=false){
   const deliver=()=>`<button class="btn btn-g" onclick="quick('${o.id}','delivered')">${ic("checkc")} تم التسليم</button>`;
   if(["no_answer","closed","other"].includes(k)){
     const retry=`<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("refresh")} إعادة المحاولة</button>`;
-    return primaryOnly ? retry : retry+deliver();
+    return primaryOnly||o.order_source==="marketer_app"&&!o.fulfillment_warehouse_id ? retry : retry+deliver();
   }
   return k==="assigned" ? `<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("truck")} قيد التوصيل</button>`
    : k==="in_delivery" ? deliver()
-   : k==="cancelled" ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
+   : k==="cancelled"&&o.order_source!=="marketer_app" ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
 }
 let expandedOrderId=null;
 function compactOrder(o){
@@ -475,12 +475,12 @@ async function quick(id,k){
   if(k==="delivered"){ if(!await askDeliver(id)) return; if(await run(sb.rpc("deliver_order",{p_order:id,p_note:null}),"تم التسليم")) refresh(); return }
   if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
 }
-async function restore(id){ if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
+async function restore(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
   if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
 function sheet(title,inner){ $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>${title}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>${inner}</div>`; $("modal").style.display="flex" }
 
 /* طلب تعديل إجمالي الفاتورة */
-function openPriceReq(id){
+function openPriceReq(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
   const o=D.orders.find(x=>x.id===id);
   sheet(`طلب تعديل الإجمالي — #${o.order_no}`,`
    <div class="card" style="background:#f7f9fd;box-shadow:none"><div class="mut">إجمالي الفاتورة الحالي (شامل التوصيل)</div><div style="font-size:24px;font-weight:800">${money(o.total)}</div><div class="mut">منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</div></div>
@@ -500,7 +500,7 @@ async function sendPriceReq(id){
   if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); refresh() }
 }
 /* تعديل مباشر (إن سمح الإداري) */
-function openPrices(id){
+function openPrices(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
   const o=D.orders.find(x=>x.id===id);
   sheet(`تعديل سعر الطلب #${o.order_no}`,`
    ${o.order_items.map(i=>`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><div style="flex:1"><b>${esc(i.products?.name)}</b> × ${i.qty}</div>
