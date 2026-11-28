@@ -21,20 +21,23 @@ Deno.serve(async req => {
     const problem = passwordProblem(v.password);
     if (problem) return reply({error: problem}, 400);
     const client = createClient(url,Deno.env.get("SUPABASE_ANON_KEY")!, {...options,global:{headers:{Authorization:bearer}}});
-    const {data,error} = await client.rpc("staff_prepare", {
+    const fields = {
       p_request:v.request,p_role:v.role,p_name:v.name,p_phone:v.phone,p_province:v.province_id || null,
       p_warehouse:v.warehouse_id || null,p_areas:v.areas || [],p_team:v.team_id || null,
       p_team_name:v.team_name || null,p_team_code:v.team_code || null,p_previous_supervisor:v.previous || null,
       p_previous_areas:v.transfer==="on" ? v.previous_areas || {} : {},
       p_manager:v.manager_id || null,p_deputy:v.deputy_id || null,
       p_margin:v.margin === undefined || v.margin === "" ? null : v.margin
-    });
+    };
+    const {data,error} = await client.rpc("staff_prepare",fields);
     if (error) return reply({error:error.message}, 400);
     if (data.created) return reply({created:true});
     const admin = createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,options);
     const result = await admin.auth.admin.createUser({email:data.email,password:v.password,email_confirm:true,
       user_metadata:{name:v.name.trim()},app_metadata:{nc_staff_request:v.request,sales_role:v.role}});
     if (result.error) return reply({error:"تعذر إنشاء الحساب. تحقق من عدم تكرار الرقم أو كود الفريق وحدّث بيانات الإسناد."},409);
+    const confirmed = await client.rpc("staff_prepare",fields);
+    if (!confirmed.data?.created) return reply({error:"تعذر التحقق من تفعيل الحساب. حدّث قائمة المستخدمين."},503);
     return reply({created:true});
   } catch {
     return reply({error:"تعذر إكمال الطلب. حدّث الحسابات ثم أعد المحاولة."}, 400);
