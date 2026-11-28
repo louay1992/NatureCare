@@ -268,6 +268,24 @@ const http = require("node:http");
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    const bellBefore = await page
+      .getByTestId("notifications-button")
+      .boundingBox();
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+    });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
+    );
+    const bellAfter = await page
+      .getByTestId("notifications-button")
+      .boundingBox();
+    assert.equal(
+      Math.round(bellBefore.x),
+      Math.round(bellAfter.x),
+      "Arabic device direction must not mirror the explicit Arabic layout twice",
+    );
     const card = page.getByTestId("order-" + id);
     await card
       .getByRole("button", { name: "توسيع الطلب", exact: true })

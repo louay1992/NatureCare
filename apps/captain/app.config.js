@@ -28,7 +28,6 @@ module.exports = {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
       versionCode: 20000,
       allowBackup: false,
-      supportsRtl: true,
       ...(!preview && fs.existsSync(google)
         ? { googleServicesFile: google }
         : {}),
@@ -64,6 +63,7 @@ module.exports = {
         },
       ],
       "./plugins/with-release-signing.js",
+      "./plugins/with-layout-direction.js",
       "expo-secure-store",
       "expo-sharing",
       [

@@ -451,6 +451,7 @@ export const s = StyleSheet.create({
     lineHeight: 24,
     color: colors.text,
     textAlign: "right",
+    writingDirection: "rtl",
   },
   row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   card: {

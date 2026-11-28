@@ -964,6 +964,7 @@ function AppContent() {
       <View
         style={{
           flex: 1,
+          direction: "ltr",
           backgroundColor: colors.bg,
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
