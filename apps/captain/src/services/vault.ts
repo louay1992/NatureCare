@@ -8,6 +8,9 @@ import {
   aesDecryptAsync,
 } from "expo-crypto";
 import { Buffer } from "buffer";
+import { native } from "./native";
+import { config } from "./config";
+import { legacySession } from "../domain/legacy";
 const PREFIX = "nc-captain-v2:";
 let keyFlight: Promise<AESEncryptionKey> | undefined;
 async function encryptionKey() {
@@ -71,11 +74,43 @@ export const vault = {
     );
   },
 };
+let migration: Promise<void> | undefined;
+async function migrateLegacySession() {
+  if (!native || await vault.get("legacy-migrated") || await vault.get("logged-out")) return;
+  if (!migration) migration = (async () => {
+    const old = await native.legacyState();
+    if (!old.read) return;
+    if (old.signedOut) {
+      await vault.set("logged-out", true);
+      await native.clearPushBinding();
+    } else if (old.session) {
+      const session = legacySession(old, config.supabaseUrl);
+      if (session) await vault.set("auth:sb-captain-native-auth", session);
+    }
+    // Keep the old localStorage untouched, even after a successful import.
+    await vault.set("legacy-migrated", true);
+  })().catch(() => {}).finally(() => { migration = undefined; });
+  await migration;
+}
 export const authStorage = {
-  getItem: async (key: string) =>
-    (await vault.get("logged-out")) ? null : vault.get<string>("auth:" + key),
-  setItem: (key: string, value: string) => vault.set("auth:" + key, value),
-  removeItem: (key: string) => vault.remove("auth:" + key),
+  getItem: async (key: string) => {
+    if (await vault.get("logged-out")) return null;
+    let value = await vault.get<string>("auth:" + key);
+    if (!value && key === "sb-captain-native-auth") {
+      await migrateLegacySession();
+      if (await vault.get("logged-out")) return null;
+      value = await vault.get<string>("auth:" + key);
+    }
+    return value;
+  },
+  setItem: async (key: string, value: string) => {
+    if (key === "sb-captain-native-auth") await vault.set("legacy-migrated", true);
+    await vault.set("auth:" + key, value);
+  },
+  removeItem: async (key: string) => {
+    if (key === "sb-captain-native-auth") await vault.set("legacy-migrated", true);
+    await vault.remove("auth:" + key);
+  },
   async clear() {
     const keys = await AsyncStorage.getAllKeys();
     await AsyncStorage.multiRemove(

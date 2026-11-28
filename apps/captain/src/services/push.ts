@@ -1,11 +1,11 @@
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
-import * as TaskManager from "expo-task-manager";
 import * as Crypto from "expo-crypto";
 import { config } from "./config";
 import { vault } from "./vault";
 import { client } from "./api";
+import { native } from "./native";
 interface Device {
   id: string;
   secret: string;
@@ -14,15 +14,16 @@ interface Device {
   owner?: string;
   pendingUnbind?: boolean;
 }
-const TASK = "nc-captain-fcm";
 async function device() {
   let d = await vault.get<Device>("device");
   if (!d) {
+    const old = await native?.pushState();
     d = {
-      id: Crypto.randomUUID(),
-      secret: Array.from(await Crypto.getRandomBytesAsync(32), (b) =>
+      id: old?.id || Crypto.randomUUID(),
+      secret: old?.secret || Array.from(await Crypto.getRandomBytesAsync(32), (b) =>
         b.toString(16).padStart(2, "0"),
       ).join(""),
+      ...(old?.id ? { token: old.token, binding: old.binding, owner: old.owner, pendingUnbind: old.pendingUnbind } : {}),
     };
     await vault.set("device", d);
   }
@@ -73,7 +74,8 @@ export async function acceptedPush(raw: unknown) {
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
-      const ok = !!(await acceptedPush(n.request.content.data));
+      // Android's authenticated native receiver presents even when JS is stopped.
+      const ok = Platform.OS !== "android" && !!(await acceptedPush(n.request.content.data));
       return {
         shouldShowBanner: ok,
         shouldShowList: ok,
@@ -82,23 +84,15 @@ if (Platform.OS !== "web") {
       };
     },
   });
-  TaskManager.defineTask(TASK, async ({ data, error }) => {
-    if (error) return;
-    const p = await acceptedPush(data);
-    if (p?.title)
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: String(p.title),
-          body: String(p.body || ""),
-          data: p,
-          sound: "default",
-        },
-        trigger: null,
-      });
-  });
 }
+let enabling: Promise<boolean> | undefined;
 export const push = {
   async enable(prompt = true) {
+    if (enabling) return enabling;
+    enabling = push.bind(prompt).finally(() => { enabling = undefined; });
+    return enabling;
+  },
+  async bind(prompt: boolean) {
     if (await vault.get("logged-out")) throw Error("سجل الدخول أولًا");
     if (Platform.OS !== "android")
       throw Error("إشعارات الجهاز تحتاج نسخة Android");
@@ -106,7 +100,9 @@ export const push = {
       throw Error("إشعارات FCM تختبر على حزمة الكابتن الأصلية");
     if (!config.firebaseConfigured)
       throw Error("يلزم تضمين إعداد Firebase في بناء Android");
-    await Notifications.setNotificationChannelAsync("delivery", {
+    if (!native) throw Error("خدمة إشعارات Android غير مضمنة في التطبيق");
+    const ticket = await native.pushState();
+    await Notifications.setNotificationChannelAsync("delivery_updates", {
       name: "طلبات التوصيل",
       importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 150, 250],
@@ -135,16 +131,17 @@ export const push = {
       (await client.auth.getSession()).data.session?.user.id !== owner
     )
       throw Error("تغير الحساب أثناء ربط الجهاز");
+    await native.savePushBinding(d.id, d.secret, d.token || "", owner, result.binding_id, ticket.generation);
     await vault.set("device", {
       ...d,
       owner,
       binding: result.binding_id,
       pendingUnbind: false,
     });
-    await Notifications.registerTaskAsync(TASK);
     return true;
   },
   async unbind() {
+    await native?.clearPushBinding();
     const d = await vault.get<Device>("device");
     if (!d) return;
     const pending = {
@@ -172,6 +169,7 @@ export const push = {
       bound: !!d?.binding,
       configured: config.firebaseConfigured,
       preview: config.preview,
+      lastReceivedAt: (await native?.pushState())?.lastReceivedAt || 0,
     };
   },
   async test() {

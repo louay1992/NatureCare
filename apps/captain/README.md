@@ -15,9 +15,17 @@ From `apps/captain`, use Node 24 and `npm ci`, then:
 - `npm run export:android`
 - `CAPTAIN_PREVIEW=1 npm run prebuild:android`, then `./android/gradlew -p android assembleRelease`
 
-The CI workflow builds a standalone Android preview with package `net.naturecare.delivery.captain.preview`. It installs alongside the existing app. Device FCM is disabled for this preview because the existing sender restricts delivery to the original captain package.
+The CI workflow builds a standalone Android preview with package `net.naturecare.delivery.captain.preview`. It installs alongside the existing app. Device FCM is disabled for this preview because the existing sender restricts delivery to the original captain package. A separate production-candidate job builds the original package **unsigned**, runs native binding tests, checks package/version/receiver, and publishes a clearly labelled unsigned artifact for signing.
 
-For the original package, supply the existing Firebase Android configuration through `GOOGLE_SERVICES_FILE`, then prebuild without `CAPTAIN_PREVIEW`. Production release builds are deliberately **unsigned** by the config plugin; sign the resulting APK with the original captain signing key. Do not use a new certificate for an upgrade. This Expo/RN baseline requires Android 7 or newer; the old host supported Android 6.
+The public Firebase client configuration in `firebase-client.public.json` was recovered from the original signed NatureCare Captain 1.0 APK (SHA-256 `063d8ba9eca8ea2515c0b166dae27710113f6ad718157370223416644fff7dcc`), and contains no service-account credentials or private keys. Its project and Android package are validated before builds. `GOOGLE_SERVICES_FILE` can override it. Set `CAPTAIN_REQUIRE_FIREBASE=1` and prebuild without `CAPTAIN_PREVIEW` for a production candidate. Production release builds are deliberately **unsigned** by the config plugin; sign the resulting APK with the original captain signing key. The original certificate SHA-256 is `3dd73540c40e8134c7071630fd931c6e1f7d25e3ea07fffa3e5e411ee30403a1`. Do not use a new certificate for an upgrade. This Expo/RN baseline requires Android 7 or newer; the old host supported Android 6.
+
+## Upgrade and background delivery
+
+- Native data-only FCM handling validates the server binding and scope before showing a notification on the existing `delivery_updates` channel. Presentation does not require a JS runtime, session refresh, or decrypted offline snapshot. Queued notifications after logout are rejected. Token rotation and offline unbinding use WorkManager retries.
+- The original `native-push-v1` installation identity and binding are retained. Native binding generation rejects a late bind after logout/account change.
+- On first startup, a local WebView document at the existing deployment origin imports the old `sb-captain-auth` session into the encrypted native vault. It never loads a remote script or deletes the old WebView storage. The import respects the old signed-out marker and validates the token issuer and user identity. Existing server records and accounting RPCs are unchanged.
+- The release feed uses the app's own `naturecare-operations.netlify.app` origin. At verification time `applications.nature-care.net/downloads/latest.json` served the separate `app.hhyyw.captain` package. Do not overwrite that feed with a NatureCare package or switch installed users to another backend. The NatureCare feed still needs the final signed APK, immutable URL/hash/size and source commit before publication.
+- A matching package, higher version and matching certificate are necessary for Android upgrade acceptance. Actual signed replacement, data continuity and FCM receipt still require the original key and device checks; the unsigned candidate is not an installable release. Android 6 devices must retain the previous compatible APK.
 
 ## Behavior retained
 

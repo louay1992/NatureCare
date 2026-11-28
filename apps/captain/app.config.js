@@ -12,8 +12,20 @@ if (!delivery?.supabaseUrl?.startsWith("https://") || !delivery.supabaseAnonKey)
   throw Error("Missing shared public backend configuration");
 const google =
   process.env.GOOGLE_SERVICES_FILE ||
-  path.join(root, "android/app/google-services.json");
+  path.join(__dirname, "firebase-client.public.json");
 const preview = process.env.CAPTAIN_PREVIEW === "1";
+const firebaseConfigured = !preview && fs.existsSync(google);
+if (firebaseConfigured) {
+  const firebase = JSON.parse(fs.readFileSync(google, "utf8"));
+  if (
+    firebase.project_info?.project_id !== "naturecare-a7173" ||
+    !firebase.client?.some(
+      (c) => c.client_info?.android_client_info?.package_name === "net.naturecare.delivery.captain",
+    )
+  ) throw Error("Firebase must match the existing NatureCare captain application");
+}
+if (process.env.CAPTAIN_REQUIRE_FIREBASE === "1" && !firebaseConfigured)
+  throw Error("Production captain builds require the existing Firebase configuration");
 module.exports = {
   expo: {
     name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
@@ -28,7 +40,7 @@ module.exports = {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
       versionCode: 20000,
       allowBackup: false,
-      ...(!preview && fs.existsSync(google)
+      ...(firebaseConfigured
         ? { googleServicesFile: google }
         : {}),
       permissions: ["POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES"],
@@ -37,6 +49,11 @@ module.exports = {
           action: "VIEW",
           autoVerify: true,
           data: [
+            {
+              scheme: "https",
+              host: new URL(delivery.appOrigin).host,
+              pathPrefix: "/captain",
+            },
             {
               scheme: "https",
               host: "applications.nature-care.net",
@@ -64,6 +81,7 @@ module.exports = {
       ],
       "./plugins/with-release-signing.js",
       "./plugins/with-layout-direction.js",
+      "./plugins/with-native-push.js",
       "expo-secure-store",
       "expo-sharing",
       [
@@ -78,9 +96,11 @@ module.exports = {
     extra: {
       delivery: {
         ...delivery,
-        downloadOrigin: "https://applications.nature-care.net",
+        // This deployment has its own package and release feed. The shared
+        // applications domain currently serves the older app.hhyyw packages.
+        downloadOrigin: delivery.appOrigin,
         preview,
-        firebaseConfigured: !preview && fs.existsSync(google),
+        firebaseConfigured,
       },
     },
     web: { bundler: "metro", name: "كابتن NatureCare" },

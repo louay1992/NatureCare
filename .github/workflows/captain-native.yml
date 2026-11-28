@@ -1,4 +1,4 @@
-name: Captain React Native preview
+name: Captain React Native builds
 on:
   pull_request:
     paths: ['apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js']
@@ -61,6 +61,59 @@ jobs:
           name: NatureCare-Captain-Web-Review
           path: apps/captain/dist/web/
           retention-days: 14
+  production-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/captain
+    env:
+      CAPTAIN_PREVIEW: '0'
+      CAPTAIN_REQUIRE_FIREBASE: '1'
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/captain/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - run: npm run prebuild:android
+      - name: Build original package with native background push
+        run: ./android/gradlew -p android assembleRelease :captain-installer:testReleaseUnitTest --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Verify and collect unsigned production candidate
+        run: |
+          mkdir -p out
+          APK=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$APK"
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BT/aapt2" dump badging "$APK" > out/badging.txt
+          grep -q "package: name='net.naturecare.delivery.captain' versionCode='20000' versionName='2.0.0'" out/badging.txt
+          "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > out/manifest.txt
+          grep -q 'CaptainPushService' out/manifest.txt
+          if java -jar "$BT/lib/apksigner.jar" verify "$APK" >/dev/null 2>&1; then echo 'Production candidate must not use an unexpected signing key'; exit 1; fi
+          cp "$APK" out/NatureCare-Captain-2.0.0-UNSIGNED.apk
+          git rev-parse HEAD > out/SOURCE_COMMIT.txt
+          sha256sum out/*.apk > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NatureCare-Captain-Production-Candidate-Unsigned
+          path: apps/captain/out/
+          retention-days: 30
   web-fixtures:
     runs-on: ubuntu-latest
     timeout-minutes: 15
