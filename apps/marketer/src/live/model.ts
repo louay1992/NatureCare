@@ -146,3 +146,5 @@ export function registerProblems(f: RegisterForm): Partial<Record<keyof Register
   if (!/^[A-Za-z0-9]{6,24}$/.test(f.code.trim())) out.code = "كود الفريق من 6 إلى 24 حرفاً أو رقماً، تأخذينه من مشرفتك.";
   return out;
 }
+
+export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" };

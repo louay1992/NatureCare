@@ -44,8 +44,28 @@ Deno.serve(async (req) => {
   let payload;
   try { payload = await req.json(); } catch (_) { return json({ error: "invalid JSON" }, 400); }
   if (!payload || typeof payload !== "object") return json({ error: "invalid message" }, 400);
-  const { captain_id, admins, title, body, tag, url, icon, order_id } = payload;
+  const { captain_id, admins, title, body, tag, url, icon, order_id, marketer_user } = payload;
   if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
+  if (marketer_user !== undefined) {
+    // A marketer's order update: her own bound devices only, native only (the marketer app has no web push).
+    if (typeof marketer_user !== "string" || !/^[0-9a-f-]{36}$/i.test(marketer_user)) return json({ error: "invalid message" }, 400);
+    if (!sendFcm) return json({ fcm_sent: 0, native_error: "FCM_NOT_CONFIGURED" });
+    const { data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user });
+    if (error) return json({ fcm_sent: 0, native_error: "NATIVE_MIGRATION_REQUIRED" });
+    let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
+    for (const device of devices || []) {
+      try {
+        const result = await sendFcm(device, { title, body, tag, order_id });
+        if (result.ok) fcm_sent++;
+        else if (result.unregistered) {
+          await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)
+            .eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id);
+          fcm_removed++;
+        } else fcm_failed++;
+      } catch { fcm_failed++; }
+    }
+    return json({ fcm_sent, fcm_removed, fcm_failed });
+  }
   const vapidDetails = { subject: "mailto:admin@example.com", publicKey: c.vapid_public, privateKey: c.vapid_private };
   const { data: subs, error: webTargetError } = await db.rpc("web_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
   if (webTargetError) console.warn("web push targeting unavailable");

@@ -50,6 +50,7 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : "ليلى حسن", role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders")) return j(orders);
+    if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
     if (u.pathname.endsWith("/commerce_submit_order")) { submitted++; orders = [{ ...orders[0], id: "o2", order_no: 102, status: "new", customer_name: "سلمى", assignment_reason: "لا يوجد كابتن للمنطقة" }, ...orders]; return j("o2"); }
     return j({ message: "unexpected " + u.pathname }, 404);
@@ -129,6 +130,7 @@ const server = http.createServer((q, r) => {
   await shot("06-review");
   await page.click('[aria-label="تأكيد وإرسال الطلب"]');
   await page.waitForSelector("text=استلم النظام طلبك");
+  await page.waitForSelector("text=أُرسل الطلب");
   await page.waitForTimeout(500); await shot("07-order-sent");
   assert.equal(submitted, 1);
   await page.click('[role=tab]:has-text("حسابي")');

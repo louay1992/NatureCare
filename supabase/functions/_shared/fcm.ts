@@ -41,6 +41,11 @@ export function notificationUrl(scope: string, payload: PushPayload, appOrigin?:
   return url.pathname + url.search;
 }
 
+// Each app scope is its own Android package; a token can never be used for another app's messages.
+export function packageFor(scope: string) {
+  return scope === "marketer" ? "net.naturecare.marketer" : "net.naturecare.delivery." + scope;
+}
+
 export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch, appOrigin?: string) {
   let cached: { token: string; until: number } | null = null;
   let refreshing: Promise<string> | null = null;
@@ -77,7 +82,12 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
         // Data-only messages let Android reject a queued message after account changes.
         data: { title: payload.title, body: payload.body, tag: payload.tag || "", binding_id: device.binding_id,
           app_scope: device.app_scope, url: notificationUrl(device.app_scope, payload, appOrigin) },
-        android: { priority: "HIGH", ttl: "86400s", restricted_package_name: "net.naturecare.delivery." + device.app_scope }
+        android: device.app_scope === "marketer"
+          // The marketer app has no custom receiver: Android shows the notification itself. Its text is lock-screen
+          // safe (order number and status only); the app checks the binding and the order before opening it.
+          ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope),
+            notification: { title: payload.title, body: payload.body, channel_id: "order_updates", tag: payload.tag || undefined, visibility: "PRIVATE" } }
+          : { priority: "HIGH", ttl: "86400s", restricted_package_name: packageFor(device.app_scope) }
       } }), signal: AbortSignal.timeout(10000)
     });
     const result = await response.json();

@@ -8,6 +8,7 @@ import { color, space, touch } from "../design/tokens";
 import { vault } from "./vault";
 import { useSales } from "./sales";
 import { CartButton } from "./parts";
+import { push as notifications } from "./push";
 import type { Catalog, Order, Product, Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
 import { CatalogScreen } from "./screens/Catalog";
@@ -61,6 +62,20 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
     const t = setInterval(() => { if (AppState.currentState === "active") void refresh().catch(() => {}); }, 30000);
     return () => clearInterval(t);
   }, [tab, refresh]);
+
+  // A tapped notification opens its order; the order screen shows it only if it is in her own list.
+  useEffect(
+    () =>
+      notifications.listen(
+        (id) => {
+          setTab("orders");
+          setLayers([{ k: "order", id }]);
+          void refresh().catch(() => {});
+        },
+        () => void refresh().catch(() => {}),
+      ),
+    [refresh],
+  );
 
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {

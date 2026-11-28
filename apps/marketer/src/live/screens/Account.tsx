@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, Switch, View } from "react-native";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
 import { color, space } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
+import { push } from "../push";
 
 export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version }: { profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void; onRefresh: () => void; onLogout: () => void; busy: boolean; version: string }) {
   // Expected profit is the profit of orders that are still alive or delivered. It is an estimate from order prices,
@@ -21,6 +22,7 @@ export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, on
         <Row label="ربح متوقع من الطلبات الجارية والمسلَّمة" value={hideAmounts ? "••••" : formatMoney(expected)} tone="success" strong />
         <Banner tone="info" message="رصيد الأرباح القابلة للسحب وكشف الحركات غير مفعّلين بعد: لا يوجد سجل مالي موثوق على الخادم. لن يُعرض رصيد إلا عندما تعتمد الإدارة قواعد الاستحقاق والسحب." />
       </Card>
+      <Notifications />
       <Card>
         <Txt kind="heading">التفضيلات</Txt>
         <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", minHeight: 48 }}>
@@ -32,5 +34,42 @@ export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, on
       <Button variant="danger" title="تسجيل الخروج" onPress={onLogout} />
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
     </ScrollView>
+  );
+}
+
+function Notifications() {
+  const [state, setState] = useState<{ configured: boolean; bound: boolean; permission: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    push.status().then((s) => active && setState(s)).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const enable = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await push.enable();
+      setState(await push.status());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <Txt kind="heading">إشعارات الطلبات</Txt>
+      <Txt tone="soft" kind="small">يصلك إشعار عند تغيّر حالة طلباتك فقط. يظهر رقم الطلب وحالته، دون اسم الزبون أو رقمه.</Txt>
+      {!state ? null : !state.configured ? (
+        <Banner tone="info" message="الإشعارات غير مهيأة في هذا الإصدار. ستُفعَّل في تحديث قادم." />
+      ) : state.bound ? (
+        <Banner tone="success" message="الإشعارات مفعّلة على هذا الهاتف." />
+      ) : (
+        <Button variant="secondary" title="تفعيل الإشعارات" loading={busy} onPress={() => void enable()} />
+      )}
+      {!!error && <Banner tone="danger" message={error} />}
+    </Card>
   );
 }

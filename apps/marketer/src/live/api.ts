@@ -2,7 +2,7 @@ import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import { vault } from "./vault";
 import { resolveServer } from "./config";
-import type { Catalog, Item, Order, Profile, Quote, Submission } from "./model";
+import type { Catalog, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -76,6 +76,7 @@ export const service = {
   profile: () => rpc<Profile | null>("staff_my_profile"),
   catalog: () => rpc<Catalog>("commerce_catalog"),
   orders: () => rpc<Order[]>("commerce_my_orders"),
+  orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
   quote: (province: string, area: string, items: Item[]) =>
     rpc<Quote>("commerce_quote_order", {
       p_province: province,

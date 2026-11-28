@@ -52,3 +52,17 @@ test('FCM diagnostics expose known codes without echoing private response conten
   assert.equal(fcmErrorCode(null),'UNSPECIFIED_ERROR');
   assert.equal(fcmErrorCode({error:{status:'INVALID_ARGUMENT',details:[{errorCode:'SENDER_ID_MISMATCH'}]}}),'SENDER_ID_MISMATCH');
 });
+test('a marketer message goes only to the marketer package and shows lock-screen-safe text', async () => {
+  const { createFcmSender, packageFor } = await import('../supabase/functions/_shared/fcm.ts');
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const calls = [];
+  const sender = createFcmSender({ project_id: 'p', client_email: 'e@e', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }, async (url, options) => {
+    calls.push(options); return Response.json(url.includes('oauth2') ? { access_token: 't' } : { name: 'messages/m' });
+  });
+  assert.equal(packageFor('captain'), 'net.naturecare.delivery.captain');
+  await sender({ fcm_token: 'tok', binding_id: 'b1', app_scope: 'marketer' }, { title: 'تحديث طلبك رقم 12', body: 'قيد التوصيل', order_id: '00000000-0000-0000-0000-000000000009' });
+  const m = JSON.parse(calls[1].body).message;
+  assert.equal(m.android.restricted_package_name, 'net.naturecare.marketer');
+  assert.deepEqual([m.android.notification.title, m.android.notification.body, m.android.notification.visibility], ['تحديث طلبك رقم 12', 'قيد التوصيل', 'PRIVATE']);
+  assert.equal(m.data.binding_id, 'b1'); assert.match(m.data.url, /order=00000000-0000-0000-0000-000000000009/);
+});

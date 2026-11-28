@@ -1,0 +1,117 @@
+import { Platform } from "react-native";
+import * as Notifications from "expo-notifications";
+import { AndroidImportance, AndroidNotificationVisibility } from "expo-notifications";
+import Constants from "expo-constants";
+import * as Crypto from "expo-crypto";
+import { client, server } from "./api";
+import { vault } from "./vault";
+
+// Order notifications on this phone. One installation id and secret per install; the server binds it to the
+// signed-in marketer and returns a binding id that every message carries. A message is accepted only when its
+// binding matches this phone's current binding for the current account, so a stale message for another account
+// (after sign-out or account switch) is ignored.
+type Device = { id: string; secret: string; token?: string; owner?: string; binding?: string; pendingUnbind?: boolean };
+const KEY = "device";
+export const pushConfigured = Platform.OS === "android" && !!Constants.expoConfig?.extra?.firebaseConfigured;
+
+async function device(): Promise<Device> {
+  let d = await vault.get<Device>(KEY);
+  if (!d) {
+    const bytes = await Crypto.getRandomBytesAsync(32);
+    d = { id: Crypto.randomUUID(), secret: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("") };
+    await vault.set(KEY, d);
+  }
+  return d;
+}
+async function action(kind: "bind" | "unbind", d: Device) {
+  const token = (await client.auth.getSession()).data.session?.access_token;
+  const response = await fetch(server.url + "/functions/v1/native-device", {
+    method: "POST",
+    headers: { "content-type": "application/json", apikey: server.key, Authorization: "Bearer " + (token || server.key) },
+    body: JSON.stringify({ action: kind, installation_id: d.id, secret: d.secret, app_scope: "marketer", fcm_token: d.token || "" }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) throw Error(result.error || "تعذّر ربط إشعارات الجهاز");
+  return result as { saved: boolean; binding_id: string; account_id: string };
+}
+
+if (Platform.OS !== "web")
+  Notifications.setNotificationHandler({
+    // In the foreground the app refreshes the list instead of showing a banner over it.
+    handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+  });
+
+export const push = {
+  async status() {
+    const d = await vault.get<Device>(KEY);
+    const owner = (await client.auth.getSession()).data.session?.user.id;
+    const permission = Platform.OS === "web" ? null : await Notifications.getPermissionsAsync();
+    return { configured: pushConfigured, bound: !!d?.binding && d.owner === owner, permission: permission?.status ?? "unavailable" };
+  },
+  // Asks for permission (with the explanation already on screen), then binds this phone to the current account.
+  async enable() {
+    if (!pushConfigured) throw Error("الإشعارات غير مهيأة في هذا الإصدار من التطبيق.");
+    await Notifications.setNotificationChannelAsync("order_updates", {
+      name: "تحديثات الطلبات",
+      importance: AndroidImportance.HIGH,
+      lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+    });
+    let permission = await Notifications.getPermissionsAsync();
+    if (!permission.granted) permission = await Notifications.requestPermissionsAsync();
+    if (!permission.granted) throw Error("فعّلي إشعارات التطبيق من إعدادات الهاتف.");
+    let d = await device();
+    if (d.pendingUnbind) {
+      await action("unbind", d);
+      d = { ...d, pendingUnbind: false, owner: undefined, binding: undefined };
+      await vault.set(KEY, d);
+    }
+    const owner = (await client.auth.getSession()).data.session?.user.id;
+    if (!owner) throw Error("سجّلي الدخول أولاً.");
+    const token = await Notifications.getDevicePushTokenAsync();
+    d = { ...d, token: String(token.data) };
+    const result = await action("bind", d);
+    if (!result.saved || result.account_id !== owner || !result.binding_id) throw Error("لم يُحفظ ربط الجهاز لحسابك.");
+    if ((await client.auth.getSession()).data.session?.user.id !== owner) throw Error("تغيّر الحساب أثناء الربط.");
+    await vault.set(KEY, { ...d, owner, binding: result.binding_id, pendingUnbind: false });
+  },
+  // Called before sign-out: the server stops targeting this phone. If offline, it is retried before the next bind.
+  async disable() {
+    const d = await vault.get<Device>(KEY);
+    if (!d?.binding && !d?.pendingUnbind) return;
+    const pending = { ...d, owner: undefined, binding: undefined, pendingUnbind: true };
+    await vault.set(KEY, pending);
+    if (Platform.OS !== "web") await Notifications.dismissAllNotificationsAsync().catch(() => {});
+    try {
+      await action("unbind", pending);
+      await vault.set(KEY, { ...pending, pendingUnbind: false });
+    } catch {
+      /* retried on the next enable */
+    }
+  },
+  // The order id of a tapped notification, only if it belongs to this phone's binding for the signed-in account.
+  async accepted(data: unknown): Promise<string | null> {
+    const v = (data ?? {}) as Record<string, unknown>;
+    const d = await vault.get<Device>(KEY);
+    const owner = (await client.auth.getSession()).data.session?.user.id;
+    if (!d?.binding || d.owner !== owner || v.app_scope !== "marketer" || v.binding_id !== d.binding) return null;
+    try {
+      const id = new URL(String(v.url), "https://app.invalid").searchParams.get("order");
+      return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+    } catch {
+      return null;
+    }
+  },
+  listen(onOpen: (orderId: string) => void, onReceived: () => void) {
+    if (Platform.OS === "web") return () => {};
+    const received = Notifications.addNotificationReceivedListener((n) => {
+      void push.accepted(n.request.content.data).then((id) => id && onReceived());
+    });
+    const open = (data: unknown) => void push.accepted(data).then((id) => id && onOpen(id));
+    const tapped = Notifications.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data));
+    void Notifications.getLastNotificationResponseAsync().then((r) => r && open(r.notification.request.content.data));
+    return () => {
+      received.remove();
+      tapped.remove();
+    };
+  },
+};

@@ -22,6 +22,12 @@ Deno.serve(nativeDeviceHandler({
       if (error || data?.role !== "full") return null;
       return { userId: user.id, captainId: null, email: user.email?.toLowerCase() || null };
     }
+    if (scope === "marketer") {
+      // Only an approved marketer binds a device; her order notifications target this account alone.
+      const { data, error } = await client.rpc("staff_my_profile");
+      if (error || data?.role !== "marketer" || data?.membership !== "approved") return null;
+      return { userId: user.id, captainId: null, email: null };
+    }
     const { data: captainId, error: ce } = await client.rpc("my_captain_id");
     if (ce || !captainId) return null;
     const { data: captain } = await db.from("captains").select("active").eq("id", captainId).single();

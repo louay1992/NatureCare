@@ -13,6 +13,7 @@ import { type Catalog, type Profile, type Order } from "./model";
 import { Banner } from "../design/kit";
 import { color } from "../design/tokens";
 import { Shell } from "./Shell";
+import { push } from "./push";
 import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
@@ -139,6 +140,8 @@ function Home() {
   }
   async function logout() {
     try {
+      // Stop notifications for this account on this phone before the session ends.
+      await push.disable();
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw error;
     } catch (e) {
