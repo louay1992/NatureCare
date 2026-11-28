@@ -8,7 +8,7 @@ import { config } from "./config";
 const interval = 15 * 60_000;
 const identify = (r: Release) => r.versionCode + ":" + r.sha256;
 
-export function useUpdates(enabled: boolean, autoDownload: boolean) {
+export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
   const supported = Platform.OS === "android" && !config.preview;
   const [release, setRelease] = useState<Release | null>(null);
   const [checking, setChecking] = useState(false);
@@ -41,7 +41,7 @@ export function useUpdates(enabled: boolean, autoDownload: boolean) {
     }
   }, [supported]);
   useEffect(() => {
-    if (!enabled || !supported) return;
+    if (!supported) return;
     const checkQuietly = () => {
       if (AppState.currentState === "active") void check().catch(() => {});
     };
@@ -52,7 +52,7 @@ export function useUpdates(enabled: boolean, autoDownload: boolean) {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [enabled, supported, check]);
+  }, [supported, check]);
 
   const download = useCallback(
     async (target: Release, signal?: AbortSignal) => {
@@ -77,7 +77,8 @@ export function useUpdates(enabled: boolean, autoDownload: boolean) {
   );
   const isReady = Boolean(release && ready?.key === identify(release));
   useEffect(() => {
-    if (!enabled || !supported || !autoDownload || !release || isReady) return;
+    if (!canAutoDownload || !supported || !autoDownload || !release || isReady)
+      return;
     let active = true;
     const attempt = (state: Awaited<ReturnType<typeof NetInfo.fetch>>) => {
       if (!active) return;
@@ -120,10 +121,10 @@ export function useUpdates(enabled: boolean, autoDownload: boolean) {
       unlisten();
       app.remove();
     };
-  }, [enabled, supported, autoDownload, release, isReady, download]);
+  }, [canAutoDownload, supported, autoDownload, release, isReady, download]);
   useEffect(() => {
-    if (!enabled || !autoDownload) automaticDownload.current?.abort();
-  }, [enabled, autoDownload]);
+    if (!canAutoDownload || !autoDownload) automaticDownload.current?.abort();
+  }, [canAutoDownload, autoDownload]);
 
   const install = async () => {
     if (

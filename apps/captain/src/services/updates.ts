@@ -1,48 +1,29 @@
 import { Platform } from "react-native";
 import * as Application from "expo-application";
+import Constants from "expo-constants";
 import * as Intent from "expo-intent-launcher";
 import * as LegacyFiles from "expo-file-system/legacy";
 import { File } from "expo-file-system";
 import { requireNativeModule } from "expo";
 import { config } from "./config";
-import { releaseFromManifest, type Release } from "../domain/updates";
+import { checkReleaseFeeds, type Release } from "../domain/updates";
+
+export const appVersion =
+  Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? "—";
+
 export async function checkApk() {
   if (Platform.OS !== "android" || config.preview) return null;
   const origins = [config.downloadOrigin, config.appOrigin];
   const feeds = [
-    "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",
     ...new Set(origins.map((origin) => origin + "/downloads/latest.json")),
+    "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",
   ];
-  let reached = false;
-  for (const feed of feeds) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const response = await fetch(feed, {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      if (!response.ok) continue;
-      const text = await response.text();
-      if (text.length > 65536) continue;
-      const manifest = JSON.parse(text);
-      if (manifest.schema !== 1) continue;
-      reached = true;
-      const release = releaseFromManifest(
-        manifest,
-        Number(Application.nativeBuildVersion || 20100),
-        Number(Platform.Version),
-        origins,
-      );
-      if (release) return release;
-    } catch {
-      /* Try the existing alternate feed. */
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-  if (!reached) throw Error("تعذّر الوصول إلى تحديثات التطبيق");
-  return null;
+  const installed = Number(
+    Application.nativeBuildVersion ?? Constants.expoConfig?.android?.versionCode,
+  );
+  if (!Number.isSafeInteger(installed) || installed < 1)
+    throw Error("تعذّر قراءة إصدار التطبيق المثبّت");
+  return checkReleaseFeeds(feeds, installed, Number(Platform.Version), origins);
 }
 export async function prepareApk(
   release: Release,

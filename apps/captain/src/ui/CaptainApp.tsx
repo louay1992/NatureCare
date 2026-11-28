@@ -34,7 +34,6 @@ import {
 import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
 import * as Updates from "expo-updates";
-import * as Application from "expo-application";
 import {
   Text,
   Button,
@@ -62,10 +61,11 @@ import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
+import { ApkUpdate } from "./ApkUpdate";
 import { useCaptain } from "../services/useCaptain";
 import { api } from "../services/api";
 import { push } from "../services/push";
-import { installerSettings } from "../services/updates";
+import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
 import { config } from "../services/config";
 import { defaults } from "../domain/preferences";
@@ -172,7 +172,18 @@ function AppContent() {
     [confirmationError, setConfirmationError] = useState(""),
     [changingOrder, setChangingOrder] = useState<string | null>(null),
     [confirming, setConfirming] = useState(false),
-    [basketError, setBasketError] = useState("");
+    [basketError, setBasketError] = useState(""),
+    [dismissedUpdate, setDismissedUpdate] = useState(0);
+  const dismissUpdate = useCallback(() => {
+    if (release) setDismissedUpdate(release.versionCode);
+  }, [release]);
+  const updatePrompt =
+    release &&
+    release.versionCode !== dismissedUpdate &&
+    screen !== "updates" &&
+    !overlay &&
+    !confirmation &&
+    !model.busy;
   const confirmFlight = useRef(false);
   const refreshFlight = useRef(false);
   const navPos = useAnimatedValue(0),
@@ -223,7 +234,10 @@ function AppContent() {
   const navigate = (to: Screen) => {
     if (to === "preferences" && screen !== "preferences")
       setPreferencesBack(screen);
-    if (to === "updates" && screen !== "updates") setUpdatesBack(screen);
+    if (to === "updates" && screen !== "updates") {
+      setUpdatesBack(screen);
+      dismissUpdate();
+    }
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
   };
@@ -296,6 +310,10 @@ function AppContent() {
   }, [data?.owner]);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (updatePrompt) {
+        dismissUpdate();
+        return true;
+      }
       if (confirmation) {
         if (confirmFlight.current) return true;
         setConfirmation(null);
@@ -332,7 +350,16 @@ function AppContent() {
       return false;
     });
     return () => sub.remove();
-  }, [screen, overlay, confirmation, setScreen, preferencesBack, updatesBack]);
+  }, [
+    screen,
+    overlay,
+    confirmation,
+    setScreen,
+    preferencesBack,
+    updatesBack,
+    updatePrompt,
+    dismissUpdate,
+  ]);
   const openOrder = async (id: string) => {
     if (!data) return;
     try {
@@ -524,7 +551,8 @@ function AppContent() {
   const checkUpdates = async () => {
     try {
       const target = await updates.check();
-      if (!target) show("تطبيقك محدّث");
+      if (target) setDismissedUpdate(target.versionCode);
+      else show("تطبيقك محدّث");
     } catch (e) {
       show((e as Error).message, true);
     }
@@ -869,7 +897,7 @@ function AppContent() {
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات", "lock", () => navigate("settings"))}
           <Text style={[s.muted, { textAlign: "center" }]}>
-            NatureCare · {Application.nativeApplicationVersion || "2.1.0"}
+            NatureCare · {appVersion}
             {config.preview ? " · معاينة" : ""}
           </Text>
         </ScrollView>
@@ -960,9 +988,7 @@ function AppContent() {
           <Button label="رجوع" outline onPress={() => navigate(updatesBack)} />
           <Text style={s.heading}>تحديث التطبيق</Text>
           <Card style={{ gap: 12 }}>
-            <Text>
-              الإصدار الحالي: {Application.nativeApplicationVersion || "2.1.0"}
-            </Text>
+            <Text>الإصدار الحالي: {appVersion}</Text>
             {updates.supported && (
               <>
                 <View style={s.row}>
@@ -982,63 +1008,14 @@ function AppContent() {
                 </View>
                 <Button
                   label={updates.checking ? "جارٍ البحث…" : "البحث عن تحديث"}
-                  disabled={
-                    updates.checking || updates.downloading || model.readonly
-                  }
+                  disabled={updates.checking || updates.downloading}
                   icon="refresh"
                   onPress={() => void checkUpdates()}
                 />
               </>
             )}
             {release && (
-              <>
-                <Text style={{ fontWeight: "700" }}>
-                  الإصدار {release.versionName} ·{" "}
-                  {(release.size / 1048576).toFixed(1)} MB
-                </Text>
-                <Text>{release.notes}</Text>
-                {updates.downloading && (
-                  <Text accessibilityLiveRegion="polite">
-                    جارٍ التنزيل والتحقق… {updates.progress}%
-                  </Text>
-                )}
-                {updates.isReady && (
-                  <Text style={{ color: colors.green }}>
-                    تم التحقق من التحديث، جاهز للتثبيت.
-                  </Text>
-                )}
-                {!!updates.problem && (
-                  <Text accessibilityRole="alert" style={{ color: colors.red }}>
-                    {updates.problem}
-                  </Text>
-                )}
-                <Button
-                  label={
-                    updates.isReady
-                      ? "تثبيت عبر Android"
-                      : updates.downloading
-                        ? "جارٍ التنزيل…"
-                        : "تنزيل التحديث"
-                  }
-                  disabled={
-                    updates.downloading ||
-                    updates.installing ||
-                    model.busy ||
-                    model.readonly
-                  }
-                  onPress={() => {
-                    if (updates.isReady) void updates.install();
-                    else void updates.download(release);
-                  }}
-                />
-                <Button
-                  label="إذن تثبيت تحديثات التطبيق"
-                  outline
-                  onPress={() =>
-                    void installerSettings().catch((e) => show(e.message, true))
-                  }
-                />
-              </>
+              <ApkUpdate release={release} updates={updates} busy={model.busy} />
             )}
           </Card>
           {Updates.isEnabled && (
@@ -1262,9 +1239,13 @@ function AppContent() {
               ref={blurTarget}
               style={{ flex: 1 }}
               importantForAccessibility={
-                overlay || confirmation ? "no-hide-descendants" : "auto"
+                overlay || confirmation || updatePrompt
+                  ? "no-hide-descendants"
+                  : "auto"
               }
-              accessibilityElementsHidden={Boolean(overlay || confirmation)}
+              accessibilityElementsHidden={Boolean(
+                overlay || confirmation || updatePrompt,
+              )}
             >
               <LinearGradient
                 colors={[colors.navy, colors.navy]}
@@ -1612,7 +1593,7 @@ function AppContent() {
             )}
           </>
         )}
-        {toast && !confirmation && (!overlay || toast.error) && (
+        {toast && !updatePrompt && !confirmation && (!overlay || toast.error) && (
           <View
             pointerEvents="none"
             accessibilityLiveRegion="polite"
@@ -1635,6 +1616,16 @@ function AppContent() {
               {toast.text}
             </Text>
           </View>
+        )}
+        {updatePrompt && release && (
+          <Sheet title="تحديث جديد متاح" onClose={dismissUpdate}>
+            <ApkUpdate
+              release={release}
+              updates={updates}
+              busy={model.busy}
+              later={dismissUpdate}
+            />
+          </Sheet>
         )}
       </View>
     </UiContext.Provider>
