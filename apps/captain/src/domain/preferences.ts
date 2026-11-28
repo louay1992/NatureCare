@@ -1,53 +1,57 @@
-export interface Preferences {
-  basketCount: "kinds" | "units";
-  cards: "compact" | "detailed";
-  sort: "newest" | "oldest" | "area";
-  motion: "full" | "reduced";
-  font: "normal" | "large";
-  haptics: boolean;
-  home: "orders" | "account";
-  hideBalance: boolean;
-  basketSide: "left" | "right";
-}
+export const themeIds = ["cedar", "coast", "night"] as const;
+export const basketViews = ["list", "tiles", "progress"] as const;
+export const deliveryHolds = ["2", "3", "5", "tap"] as const;
+const options = {
+  theme: themeIds,
+  basketView: basketViews,
+  deliveryHold: deliveryHolds,
+  basketCount: ["kinds", "units"],
+  cards: ["compact", "detailed"],
+  sort: ["newest", "oldest", "area"],
+  motion: ["full", "reduced"],
+  font: ["normal", "large"],
+  home: ["home", "orders", "account"],
+  basketSide: ["left", "right"],
+} as const;
+type ChoiceKey = keyof typeof options;
+export type Preferences = {
+  [K in ChoiceKey]: (typeof options)[K][number];
+} & { haptics: boolean; hideBalance: boolean; autoDownload: boolean };
+
 export const defaults: Preferences = {
+  theme: "cedar",
+  basketView: "list",
+  deliveryHold: "3",
   basketCount: "kinds",
   cards: "compact",
   sort: "newest",
   motion: "full",
   font: "normal",
   haptics: true,
-  home: "orders",
+  home: "home",
   hideBalance: false,
   basketSide: "left",
+  autoDownload: true,
 };
+
 export function normalizePreferences(raw: unknown): Preferences {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<
+  const values = (raw && typeof raw === "object" ? raw : {}) as Record<
     string,
     unknown
   >;
-  const p = { ...defaults };
-  for (const key of [
-    "basketCount",
-    "cards",
-    "sort",
-    "motion",
-    "font",
-    "home",
-    "basketSide",
-  ] as const) {
-    const allowed: Record<string, string[]> = {
-      basketCount: ["kinds", "units"],
-      cards: ["compact", "detailed"],
-      sort: ["newest", "oldest", "area"],
-      motion: ["full", "reduced"],
-      font: ["normal", "large"],
-      home: ["orders", "account"],
-      basketSide: ["left", "right"],
-    };
-    if (allowed[key].includes(String(r[key])))
-      (p as unknown as Record<string, unknown>)[key] = r[key];
+  const result = { ...defaults };
+  for (const key of Object.keys(options) as ChoiceKey[]) {
+    const value = values[key];
+    if (
+      typeof value === "string" &&
+      (options[key] as readonly string[]).includes(value)
+    ) {
+      Object.assign(result, { [key]: value });
+    }
   }
-  for (const key of ["haptics", "hideBalance"] as const)
-    if (typeof r[key] === "boolean") p[key] = r[key];
-  return p;
+  for (const key of ["haptics", "hideBalance", "autoDownload"] as const) {
+    const value = values[key];
+    if (typeof value === "boolean") result[key] = value;
+  }
+  return result;
 }

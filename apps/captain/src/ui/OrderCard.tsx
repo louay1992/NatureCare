@@ -5,8 +5,7 @@ import {
   Icon,
   Button,
   StatusBadge,
-  s,
-  colors,
+  useTheme,
   UiContext,
   Motion,
 } from "./primitives";
@@ -28,6 +27,8 @@ export function OrderCard({
   country,
   captain,
   requests,
+  changing,
+  actionsDisabled,
   onAction,
   onDetail,
   onStatus,
@@ -39,11 +40,14 @@ export function OrderCard({
   country: string;
   captain: string;
   requests: PriceRequest[];
+  changing: boolean;
+  actionsDisabled: boolean;
   onAction: (o: Order, k: Status) => void;
   onDetail: (o: Order) => void;
   onStatus: (o: Order) => void;
   onError: (e: string) => void;
 }) {
+  const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
     [expanded, setExpanded] = useState(prefs.cards === "detailed");
   const { width, fontScale } = useWindowDimensions();
@@ -58,6 +62,15 @@ export function OrderCard({
     pending = requests.find(
       (r) => r.order_id === o.id && r.status === "pending",
     );
+  const actionLabel = changing
+    ? "جارٍ الحفظ…"
+    : action === "in_delivery"
+      ? o.status === "assigned"
+        ? "قيد التوصيل"
+        : "إعادة المحاولة"
+      : action === "assigned"
+        ? "استرجاع الطلب"
+        : "تم التسليم";
   const link = (url: string) => {
     void Linking.openURL(url).catch(() => onError("تعذّر فتح وسيلة التواصل"));
   };
@@ -65,7 +78,7 @@ export function OrderCard({
     <View
       testID={"order-" + o.id}
       style={{
-        backgroundColor: "#fff",
+        backgroundColor: colors.card,
         borderRadius: 16,
         padding: 16,
         borderWidth: 1,
@@ -128,7 +141,7 @@ export function OrderCard({
             { backgroundColor: colors.soft, alignSelf: "flex-start" },
           ]}
         >
-          <Icon name="phone" color="#15803d" size={18} />
+          <Icon name="phone" color={colors.green} size={18} />
         </Pressable>
       </View>
       {!full && (
@@ -137,7 +150,7 @@ export function OrderCard({
             onPress={() => onDetail(o)}
             style={[
               {
-                backgroundColor: "#f5f7f3",
+                backgroundColor: colors.bg,
                 borderRadius: 8,
                 padding: 12,
                 minHeight: 44,
@@ -194,17 +207,10 @@ export function OrderCard({
             </Pressable>
             {action && (
               <Button
-                label={
-                  action === "in_delivery"
-                    ? o.status === "assigned"
-                      ? "قيد التوصيل"
-                      : "إعادة المحاولة"
-                    : action === "assigned"
-                      ? "استرجاع الطلب"
-                      : "تم التسليم"
-                }
+                label={actionLabel}
+                disabled={actionsDisabled}
                 icon={action === "delivered" ? "checkc" : "truck"}
-                color={action === "delivered" ? colors.green : colors.primary}
+                color={colors.action}
                 onPress={() => onAction(o, action)}
                 style={stacked ? { width: "100%" } : { maxWidth: "52%" }}
               />
@@ -220,7 +226,7 @@ export function OrderCard({
             </Text>
             <View
               style={{
-                backgroundColor: "#f5f7f3",
+                backgroundColor: colors.bg,
                 padding: 12,
                 borderRadius: 14,
                 gap: 7,
@@ -228,7 +234,11 @@ export function OrderCard({
             >
               <Pressable onPress={() => link("tel:" + o.customer_phone)}>
                 <Text
-                  style={{ fontWeight: "700", fontSize: 17, color: "#15803d" }}
+                  style={{
+                    fontWeight: "700",
+                    fontSize: 17,
+                    color: colors.green,
+                  }}
                 >
                   {o.customer_phone}
                 </Text>
@@ -319,17 +329,10 @@ export function OrderCard({
               {action && (
                 <Button
                   style={{ flex: 1 }}
-                  label={
-                    action === "in_delivery"
-                      ? o.status === "assigned"
-                        ? "قيد التوصيل"
-                        : "إعادة المحاولة"
-                      : action === "assigned"
-                        ? "استرجاع الطلب"
-                        : "تم التسليم"
-                  }
+                  label={actionLabel}
+                  disabled={actionsDisabled}
                   icon={action === "delivered" ? "checkc" : "truck"}
-                  color={action === "delivered" ? colors.green : colors.primary}
+                  color={colors.action}
                   onPress={() => onAction(o, action)}
                 />
               )}
@@ -344,7 +347,7 @@ export function OrderCard({
             <View style={s.row}>
               <Button
                 label="واتساب"
-                color="#25b95b"
+                color={colors.action}
                 icon="wa"
                 style={{ flex: 1 }}
                 onPress={() =>

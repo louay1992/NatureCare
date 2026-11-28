@@ -15,7 +15,7 @@ const http = require("node:http");
         new URL(req.url, "http://localhost").pathname,
       );
       if (!file.startsWith(dist + path.sep)) throw Error("path");
-      const f = file === dist + path.sep ? path.join(dist, "index.html") : file;
+      const f = path.extname(file) ? file : path.join(dist, "index.html");
       res.setHeader(
         "content-type",
         f.endsWith(".js")
@@ -48,7 +48,17 @@ const http = require("node:http");
     calls = [];
   let owner = "u1",
     allowed = true,
-    networkDown = false;
+    networkDown = false,
+    sessionCutoff = false,
+    finishRenewal = null,
+    rejectStatus = false,
+    orderReadBarrier = null,
+    deliveryResponseBarrier = null;
+  let renewalStarted;
+  const renewing = new Promise((resolve) => {
+    renewalStarted = resolve;
+  });
+  let readNotifications = [];
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
   const base = {
@@ -112,7 +122,17 @@ const http = require("node:http");
     calls.push({ path: p, body });
     let result;
     if (p.endsWith("/token")) {
-      owner = body.email.startsWith("098") ? "u2" : "u1";
+      if (body.email) owner = body.email.startsWith("098") ? "u2" : "u1";
+      if (
+        u.searchParams.get("grant_type") === "refresh_token" &&
+        sessionCutoff
+      ) {
+        await new Promise((resolve) => {
+          finishRenewal = resolve;
+          renewalStarted();
+        });
+        sessionCutoff = false;
+      }
       result = {
         access_token:
           "eyJhbGciOiJIUzI1NiJ9." +
@@ -141,11 +161,15 @@ const http = require("node:http");
     else if (p.endsWith("/subscription_access"))
       result = {
         schema: 1,
-        allowed,
+        allowed: allowed && !sessionCutoff,
         configured: true,
         checked_at: now(),
         expires_at: new Date(Date.now() + 86400000).toISOString(),
-        reason: allowed ? "active" : "expired",
+        reason: sessionCutoff
+          ? "session_refresh"
+          : allowed
+            ? "active"
+            : "expired",
       };
     else if (p.endsWith("/captains"))
       result = {
@@ -155,9 +179,11 @@ const http = require("node:http");
         active: true,
         warehouse_id: "w1",
       };
-    else if (p.endsWith("/working_orders"))
-      result = owner === "u1" ? orders : [];
-    else if (p.endsWith("/stock"))
+    else if (p.endsWith("/working_orders")) {
+      const loaded = owner === "u1" ? orders : [];
+      if (orderReadBarrier) await orderReadBarrier;
+      result = loaded;
+    } else if (p.endsWith("/stock"))
       result = [
         {
           product_id: "p1",
@@ -188,7 +214,7 @@ const http = require("node:http");
           body: "طلب رقم 1234",
           order_id: id,
           created_at: now(),
-          read_by: [],
+          read_by: readNotifications,
         },
       ];
     else if (p.endsWith("/captain_statement"))
@@ -202,17 +228,26 @@ const http = require("node:http");
         { status: "assigned", note: "تم إسناد الطلب", created_at: now() },
       ];
     else if (p.endsWith("/deliver_order")) {
+      if (deliveryResponseBarrier) await deliveryResponseBarrier;
       orders = orders.map((o) =>
         o.id === body.p_order ? { ...o, status: "delivered" } : o,
       );
       result = {};
     } else if (p.endsWith("/set_order_status")) {
+      if (rejectStatus) {
+        return route.fulfill({
+          status: 400,
+          json: { code: "P0001", message: "رفض تجريبي لتغيير الحالة" },
+        });
+      }
       orders = orders.map((o) =>
         o.id === body.p_order ? { ...o, status: body.p_status } : o,
       );
       result = {};
+    } else if (p.endsWith("/mark_notifications_read")) {
+      readNotifications = [owner + "@captain.local"];
+      result = {};
     } else if (
-      p.endsWith("/mark_notifications_read") ||
       p.endsWith("/request_price_change") ||
       p.endsWith("/update_order_prices")
     )
@@ -266,6 +301,13 @@ const http = require("node:http");
     await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
+    const home = page.getByTestId("dashboard-screen");
+    await home.waitFor();
+    await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
+    await home
+      .getByRole("button", { name: "جديدة، 1 طلب", exact: true })
+      .click();
     await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
     assert.equal(
       calls.find((c) => c.path.endsWith("/token")).body.email,
@@ -283,7 +325,7 @@ const http = require("node:http");
         ),
         label + ": page overflow",
       );
-      for (const name of ["طلباتي", "حسابي", "المزيد"]) {
+      for (const name of ["الرئيسية", "طلباتي", "حسابي", "المزيد"]) {
         const r = await page
           .getByRole("tab", { name, exact: true })
           .boundingBox();
@@ -441,7 +483,7 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "رجوع إلى طلباتي", exact: true })
       .click();
-    await page.getByText("طلبات التوصيل", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "طلباتي", exact: true }).waitFor();
     await page.getByTestId("tab-more").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
@@ -452,6 +494,20 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
+    for (const theme of ["coast", "night", "cedar"]) {
+      await page.getByTestId("theme-" + theme).click();
+      await page.getByTestId("captain-theme-" + theme).waitFor();
+      await page.getByTestId("tab-home").click();
+      await home.waitFor();
+      await layout("dashboard with " + theme);
+      await page.screenshot({
+        path: path.join(out, "dashboard-" + theme + ".png"),
+      });
+      await page.getByTestId("tab-more").click();
+      await page
+        .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+        .click();
+    }
     await page.getByRole("radio", { name: "كبير", exact: true }).click();
     await page.getByRole("radio", { name: "مفصلة", exact: true }).click();
     await page.getByTestId("tab-orders").click();
@@ -579,41 +635,135 @@ const http = require("node:http");
       calls.find((c) => c.path.endsWith("/update_order_prices")).body.p_prices,
       [{ item_id: "i1", unit_price: 35000 }],
     );
-    await card
-      .getByRole("button", { name: "قيد التوصيل", exact: true })
-      .click();
-    await card.waitFor({ state: "detached" });
+    const dispatch = card.getByRole("button", {
+      name: "قيد التوصيل",
+      exact: true,
+    });
+    rejectStatus = true;
+    await dispatch.click();
+    await page.getByText("رفض تجريبي لتغيير الحالة", { exact: true }).waitFor();
     assert.equal(
-      calls.find((c) => c.path.endsWith("/set_order_status")).body.p_status,
-      "in_delivery",
+      await card.isVisible(),
+      true,
+      "rejected changes keep the original status",
     );
-    await page.getByTestId("notifications-button").click();
+    rejectStatus = false;
+    let finishOrderRead;
+    orderReadBarrier = new Promise((resolve) => {
+      finishOrderRead = resolve;
+    });
+    try {
+      await dispatch.click();
+      await card.waitFor({ state: "detached", timeout: 2500 });
+      await page.getByText("الطلب الآن قيد التوصيل", { exact: true }).waitFor();
+      assert.equal(
+        calls.filter((c) => c.path.endsWith("/set_order_status")).at(-1).body
+          .p_status,
+        "in_delivery",
+      );
+    } finally {
+      orderReadBarrier = null;
+      finishOrderRead();
+    }
+    const bell = page.getByTestId("notifications-button");
+    const bellPosition = await bell.boundingBox();
+    await bell.click();
     await page.getByText("تعليم الكل كمقروء").waitFor();
+    const panel = await page.getByTestId("sheet-panel").boundingBox();
+    assert.ok(
+      panel.y > bellPosition.y &&
+        panel.x <= bellPosition.x + bellPosition.width &&
+        panel.x + panel.width >= bellPosition.x,
+      "notification panel opens under its trigger",
+    );
     await page.screenshot({ path: path.join(out, "notifications.png") });
+    await page
+      .getByRole("button", { name: "تعليم الكل كمقروء", exact: true })
+      .click();
+    await page.getByText("كل الإشعارات مقروءة", { exact: true }).waitFor();
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
     await page
       .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
       .click();
     await page.getByTestId("basket-button").click();
     await page.getByRole("checkbox").click();
-    await page.getByText("جاهز للتوصيل ✅", { exact: true }).waitFor();
+    await page.getByText("جاهز للتوصيل", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByText(/تم تجهيز جميع منتجات طلباتك/).count(),
+      0,
+    );
     await page.screenshot({ path: path.join(out, "basket-ready.png") });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    for (const [label, mode] of [
+      ["بطاقات", "tiles"],
+      ["حسب الجاهزية", "progress"],
+    ]) {
+      await page.getByRole("radio", { name: label, exact: true }).click();
+      await page.getByTestId("tab-orders").click();
+      await page.getByTestId("basket-button").click();
+      const view = page.getByTestId("basket-view-" + mode);
+      await view.getByText("جاهز للتوصيل", { exact: true }).waitFor();
+      assert.equal(
+        await view.getByRole("checkbox").getAttribute("aria-checked"),
+        "true",
+      );
+      await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+      await page.getByTestId("tab-more").click();
+      await page
+        .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+        .click();
+    }
+    await page.getByTestId("tab-orders").click();
     await page
       .getByTestId("order-" + id)
       .getByRole("button", { name: "تم التسليم", exact: true })
       .click();
+    const hold = page.getByTestId("confirm-delivery-hold");
+    await hold.waitFor();
+    const getDeliveries = () =>
+      calls.filter((c) => c.path.endsWith("/deliver_order"));
+    assert.equal(getDeliveries().length, 0);
+    await page.screenshot({ path: path.join(out, "delivery-hold.png") });
+    await hold.click({ delay: 300 });
+    assert.equal(getDeliveries().length, 0, "short presses do not deliver");
+    orderReadBarrier = new Promise((resolve) => {
+      finishOrderRead = resolve;
+    });
+    let finishDelivery;
+    deliveryResponseBarrier = new Promise((resolve) => {
+      finishDelivery = resolve;
+    });
+    try {
+      await hold.click({ delay: 3200 });
+      await page.getByText("جارٍ تسجيل التسليم…", { exact: true }).waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "إغلاق", exact: true })
+          .isDisabled(),
+        true,
+      );
+      assert.equal(await hold.isVisible(), true);
+      finishDelivery();
+      await page
+        .getByTestId("order-" + id)
+        .waitFor({ state: "detached", timeout: 2500 });
+      await page
+        .getByTestId("confirm-delivery-hold")
+        .waitFor({ state: "detached" });
+    } finally {
+      orderReadBarrier = null;
+      finishOrderRead();
+      finishDelivery();
+      deliveryResponseBarrier = null;
+    }
     assert.equal(
-      calls.filter((c) => c.path.endsWith("/deliver_order")).length,
-      0,
-    );
-    await page
-      .getByRole("button", { name: "نعم، تم التسليم", exact: true })
-      .click();
-    await page.getByTestId("order-" + id).waitFor({ state: "detached" });
-    assert.equal(
-      calls.filter((c) => c.path.endsWith("/deliver_order")).length,
+      getDeliveries().length,
       1,
+      "completed hold submits exactly once",
     );
     await page.getByTestId("tab-account").click();
     await page
@@ -630,8 +780,51 @@ const http = require("node:http");
     await page.getByTestId("basket-button").waitFor();
     assert.match(
       await page.getByTestId("basket-button").getAttribute("aria-label"),
-      /0$/,
+      /جاهزة$/,
     );
+    await page.getByTestId("tab-more").click();
+    await page
+      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
+      .click();
+    await page.getByTestId("theme-night").click();
+    await page.getByTestId("captain-theme-night").waitFor();
+    // React Native Web AppState binds to document visibility, just like native uses its lifecycle.
+    sessionCutoff = true;
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await Promise.race([
+      renewing,
+      page.getByTestId("session-checking").waitFor({ timeout: 8000 }),
+    ]);
+    await page.getByTestId("session-checking").waitFor();
+    assert.equal(
+      await page.getByText("يلزم تسجيل دخول جديد", { exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.getByTestId("login-phone").count(), 0);
+    await renewing;
+    finishRenewal();
+    await page
+      .getByRole("heading", { name: "مظهر التطبيق", exact: true })
+      .waitFor();
+    await page.reload();
+    await home.waitFor();
+    await page.getByTestId("captain-theme-night").waitFor();
+    await page.getByTestId("tab-orders").click();
+    await page
+      .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
+      .click();
+    await page.getByTestId("basket-button").waitFor();
     networkDown = true;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
@@ -666,7 +859,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS native-web integration: login, orders, status RPC, delivery confirmation, price approval request, permission-gated direct prices, history, anchored notifications, picking, full ledger, preferences, encrypted offline view, logout/restart, account isolation, subscription lock",
+      "PASS Captain integration: session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

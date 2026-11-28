@@ -23,6 +23,8 @@ export const statusFilters: Status[] = [
   "cancelled",
   "returned",
 ];
+export const followupStatuses: Status[] = ["no_answer", "closed", "other"];
+export type OrderFilter = Status | "followup";
 export const openStatuses: Status[] = [
   "assigned",
   "in_delivery",
@@ -109,7 +111,7 @@ export function mapLink(order: Order) {
 }
 export function filterOrders(
   orders: Order[],
-  status: Status,
+  status: OrderFilter,
   query: string,
   sort = "newest",
 ) {
@@ -120,7 +122,9 @@ export function filterOrders(
         ? [o.customer_name, ascii(o.customer_phone), String(o.order_no)].some(
             (v) => v.toLowerCase().includes(q),
           )
-        : o.status === status,
+        : status === "followup"
+          ? followupStatuses.includes(o.status)
+          : o.status === status,
     )
     .slice()
     .sort((a, b) =>
@@ -178,6 +182,20 @@ export function readableOffline(
     (!s.configured || Number.isFinite(expiry)) &&
     server + Math.max(deviceElapsed, elapsedMonotonic) <
       Math.min(snapshot.tokenUntil, expiry, server + 4 * 60 * 60 * 1000)
+  );
+}
+export function localSubscriptionExpired(
+  snapshot: Snapshot,
+  now = Date.now(),
+  elapsedMonotonic = 0,
+) {
+  const subscription = snapshot.subscription;
+  const serverTime = Date.parse(subscription.checked_at);
+  const expiry = Date.parse(subscription.expires_at || "");
+  return (
+    subscription.configured &&
+    Number.isFinite(expiry) &&
+    serverTime + Math.max(now - snapshot.savedAt, elapsedMonotonic) >= expiry
   );
 }
 export function leaseClock(

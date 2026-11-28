@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Animated,
   BackHandler,
   FlatList,
@@ -18,6 +19,8 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  RefreshControl,
+  Switch,
   StyleSheet,
   TextInput,
   View,
@@ -42,9 +45,8 @@ import {
   Motion,
   UiContext,
   RtlStrip,
-  useMotion,
-  s,
-  colors,
+  useSystemReducedMotion,
+  themes,
   type Anchor,
 } from "./primitives";
 import { Login } from "./Login";
@@ -56,16 +58,21 @@ import {
   LedgerScreen,
   PreferencesScreen,
 } from "./screens";
-import { NotificationsPanel } from "./Notifications";
+import { NotificationsPanel, notificationUnread } from "./Notifications";
+import { Dashboard } from "./Dashboard";
+import { Basket } from "./Basket";
+import { DeliveryConfirm } from "./DeliveryConfirm";
 import { useCaptain } from "../services/useCaptain";
 import { api } from "../services/api";
 import { push } from "../services/push";
-import { checkApk, installApk, installerSettings } from "../services/updates";
+import { installerSettings } from "../services/updates";
+import { useUpdates } from "../services/useUpdates";
 import { config } from "../services/config";
 import { defaults } from "../domain/preferences";
 import {
   filterOrders,
-  money,
+  followupStatuses,
+  type OrderFilter,
   openStatuses,
   orderActionAllowed,
   statusFilters,
@@ -73,9 +80,9 @@ import {
   subscriptionTitle,
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
-import type { Order, Status } from "../domain/types";
-import type { Release } from "../domain/updates";
+import type { Order, Snapshot, Status } from "../domain/types";
 type Screen =
+  | "home"
   | "orders"
   | "account"
   | "more"
@@ -98,17 +105,39 @@ interface Confirmation {
   message: string;
   label: string;
   danger?: boolean;
+  delivery?: Order;
   work: () => Promise<void> | void;
 }
+const tabs = [
+  ["home", "الرئيسية", "home"],
+  ["orders", "طلباتي", "box"],
+  ["account", "حسابي", "wallet"],
+  ["more", "المزيد", "store"],
+] as const;
+const filters: { key: OrderFilter; label: string }[] = [
+  ...statusFilters
+    .slice(0, 2)
+    .map((key) => ({ key, label: statuses[key].label })),
+  { key: "followup", label: "للمتابعة" },
+  ...statusFilters.slice(2).map((key) => ({ key, label: statuses[key].label })),
+];
 function AppContent() {
   const model = useCaptain(),
     data = model.snapshot,
     prefs = model.prefs,
     insets = useSafeAreaInsets(),
+    root = useRef<React.ElementRef<typeof View> | null>(null),
     blurTarget = useRef<React.ElementRef<typeof View> | null>(null),
     bell = useRef<React.ElementRef<typeof View> | null>(null),
     list = useRef<FlatList<Order>>(null);
-  const motion = useMotion(prefs.motion);
+  const { colors, s } = themes[prefs.theme];
+  const systemReducedMotion = useSystemReducedMotion();
+  const motion = prefs.motion === "full" && !systemReducedMotion;
+  const updates = useUpdates(
+    Boolean(data && !model.readonly && !model.gate && !model.stopped),
+    prefs.autoDownload,
+  );
+  const { release } = updates;
   const path = usePathname();
   const route = path.slice(1);
   const screen: Screen = (
@@ -125,12 +154,12 @@ function AppContent() {
     ] as string[]
   ).includes(route)
     ? (route as Screen)
-    : "orders";
+    : "home";
   const setScreen = useCallback(
-    (to: Screen) => router.replace(to === "orders" ? "/" : `/${to}`),
+    (to: Screen) => router.replace(to === "home" ? "/" : `/${to}`),
     [],
   );
-  const [filter, setFilter] = useState<Status>("assigned"),
+  const [filter, setFilter] = useState<OrderFilter>("assigned"),
     [query, setQuery] = useState(""),
     [limit, setLimit] = useState(100),
     [overlay, setOverlay] = useState<Overlay | null>(null),
@@ -138,38 +167,63 @@ function AppContent() {
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
     [toast, setToast] = useState<{ text: string; error: boolean } | null>(null),
     [diagnostic, setDiagnostic] = useState(""),
-    [release, setRelease] = useState<Release | null>(null),
-    [updateBusy, setUpdateBusy] = useState(false),
-    [downloadProgress, setDownloadProgress] = useState(0),
-    [checking, setChecking] = useState(false);
+    [otaBusy, setOtaBusy] = useState(false),
+    [refreshing, setRefreshing] = useState(false),
+    [confirmationError, setConfirmationError] = useState(""),
+    [changingOrder, setChangingOrder] = useState<string | null>(null),
+    [confirming, setConfirming] = useState(false),
+    [basketError, setBasketError] = useState("");
+  const confirmFlight = useRef(false);
+  const refreshFlight = useRef(false);
   const navPos = useAnimatedValue(0),
     [navWidth, setNavWidth] = useState(0),
     shake = useAnimatedValue(0),
     transition = useAnimatedValue(0);
   const active =
-      screen === "orders"
-        ? "orders"
-        : ["account", "ledger", "stock"].includes(screen)
-          ? "account"
-          : "more",
-    index = active === "orders" ? 2 : active === "account" ? 1 : 0;
-  const currency = data?.settings.currency || "",
-    business = data?.settings.business_name || "NatureCare",
-    unread =
-      data?.notifications.filter(
-        (n) =>
-          !(n.read_by || []).includes((data.captain.email || "").toLowerCase()),
-      ).length || 0;
+    screen === "home" || screen === "orders"
+      ? screen
+      : ["account", "ledger", "stock"].includes(screen)
+        ? "account"
+        : "more";
+  const index = tabs.length - 1 - tabs.findIndex(([id]) => id === active);
+  const currency = data?.settings.currency || "";
+  const business = data?.settings.business_name || "NatureCare";
+  const unread =
+    data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
+      .length || 0;
+  const counts = useMemo(() => {
+    const result: Partial<Record<OrderFilter, number>> = {};
+    for (const order of data?.orders || []) {
+      result[order.status] = (result[order.status] || 0) + 1;
+      if (followupStatuses.includes(order.status))
+        result.followup = (result.followup || 0) + 1;
+    }
+    return result;
+  }, [data?.orders]);
+  const filteredOrders = useMemo(
+    () => filterOrders(data?.orders || [], filter, query, prefs.sort),
+    [data?.orders, filter, query, prefs.sort],
+  );
+  const activeCount = openStatuses.reduce(
+    (sum, status) => sum + (counts[status] || 0),
+    0,
+  );
   const rows = useMemo(
       () => (data ? pickingRows(data.orders, model.prepared) : []),
       [data, model.prepared],
     ),
     remaining = pickingCount(rows, prefs.basketCount);
+  const preparationTotal =
+    prefs.basketCount === "kinds"
+      ? rows.length
+      : rows.reduce((sum, row) => sum + row.quantity, 0);
   const show = (text: string, error = false) => setToast({ text, error });
   const [preferencesBack, setPreferencesBack] = useState<Screen>("more");
+  const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const navigate = (to: Screen) => {
     if (to === "preferences" && screen !== "preferences")
       setPreferencesBack(screen);
+    if (to === "updates" && screen !== "updates") setUpdatesBack(screen);
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
   };
@@ -179,10 +233,10 @@ function AppContent() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    if (!motion) navPos.setValue((navWidth / 3) * index);
+    if (!motion) navPos.setValue((navWidth / tabs.length) * index);
     else
       Animated.spring(navPos, {
-        toValue: (navWidth / 3) * index,
+        toValue: (navWidth / tabs.length) * index,
         damping: 24,
         stiffness: 230,
         useNativeDriver: Platform.OS !== "web",
@@ -195,39 +249,34 @@ function AppContent() {
     }).start();
   }, [screen, index, navWidth, motion, navPos, transition]);
   useEffect(() => {
-    if (!unread || !motion) {
-      shake.setValue(0);
-      return;
-    }
-    const a = Animated.loop(
-      Animated.sequence([
-        Animated.timing(shake, {
-          toValue: 1,
-          duration: 80,
-          useNativeDriver: Platform.OS !== "web",
-        }),
-        Animated.timing(shake, {
-          toValue: -1,
-          duration: 100,
-          useNativeDriver: Platform.OS !== "web",
-        }),
-        Animated.timing(shake, {
-          toValue: 0,
-          duration: 100,
-          useNativeDriver: Platform.OS !== "web",
-        }),
-        Animated.delay(3500),
-      ]),
-    );
-    a.start();
-    return () => a.stop();
-  }, [unread, motion, shake]);
+    shake.setValue(0);
+    if (!unread || !motion || overlay?.kind === "notifications") return;
+    const ring = () => {
+      if (AppState.currentState !== "active") return;
+      Animated.sequence(
+        [1, -1, 0.75, 0].map((toValue) =>
+          Animated.timing(shake, {
+            toValue,
+            duration: 85,
+            useNativeDriver: Platform.OS !== "web",
+            isInteraction: false,
+          }),
+        ),
+      ).start();
+    };
+    ring();
+    const timer = setInterval(ring, 8000);
+    return () => {
+      clearInterval(timer);
+      shake.stopAnimation();
+    };
+  }, [unread, motion, shake, overlay?.kind]);
   const resetAccountUi = useEffectEvent(() => {
     setOverlay(null);
     setConfirmation(null);
     setQuery("");
     setLimit(100);
-    setScreen(prefs.home);
+    if (data) setScreen(prefs.home);
     if (data)
       setFilter(
         statusFilters.find(
@@ -248,6 +297,7 @@ function AppContent() {
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (confirmation) {
+        if (confirmFlight.current) return true;
         setConfirmation(null);
         return true;
       }
@@ -263,7 +313,11 @@ function AppContent() {
         setScreen(preferencesBack);
         return true;
       }
-      if (["diagnostics", "updates"].includes(screen)) {
+      if (screen === "updates") {
+        setScreen(updatesBack);
+        return true;
+      }
+      if (screen === "diagnostics") {
         setScreen("settings");
         return true;
       }
@@ -271,14 +325,14 @@ function AppContent() {
         setScreen("more");
         return true;
       }
-      if (screen !== "orders") {
-        setScreen("orders");
+      if (screen !== "home") {
+        setScreen("home");
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [screen, overlay, confirmation, setScreen, preferencesBack]);
+  }, [screen, overlay, confirmation, setScreen, preferencesBack, updatesBack]);
   const openOrder = async (id: string) => {
     if (!data) return;
     try {
@@ -309,9 +363,6 @@ function AppContent() {
   useEffect(() => {
     if (!owner || model.readonly) return;
     void push.enable(false).catch(() => {});
-    void checkApk().then((r) => {
-      if (r) setRelease(r);
-    });
   }, [owner, model.readonly]);
   useEffect(() => {
     if (!owner) return;
@@ -331,9 +382,10 @@ function AppContent() {
     work: () => Promise<unknown>,
     message: string,
     close = true,
+    afterCommit?: (snapshot: Snapshot) => Snapshot,
   ) {
     try {
-      await model.mutate(work);
+      await model.mutate(work, afterCommit);
       if (close) setOverlay(null);
       show(message);
     } catch (e) {
@@ -342,6 +394,7 @@ function AppContent() {
     }
   }
   function changeStatus(o: Order, status: Status, note = "") {
+    if (model.busy || changingOrder) return;
     if (!orderActionAllowed(o, status)) {
       show(
         status === "assigned"
@@ -351,16 +404,37 @@ function AppContent() {
       );
       return;
     }
-    const doIt = () =>
-      run(
-        () => api.status(o.id, status, note),
-        status === "delivered"
-          ? "تم التسليم"
-          : status === "in_delivery"
-            ? "الطلب الآن قيد التوصيل"
-            : "تم حفظ الحالة",
-      );
-    if (["delivered", "cancelled", "assigned"].includes(status))
+    const doIt = async () => {
+      setChangingOrder(o.id);
+      try {
+        await run(
+          () => api.status(o.id, status, note),
+          status === "delivered"
+            ? "تم التسليم"
+            : status === "in_delivery"
+              ? "الطلب الآن قيد التوصيل"
+              : "تم حفظ الحالة",
+          true,
+          (snapshot) => ({
+            ...snapshot,
+            orders: snapshot.orders.map((order) => {
+              if (order.id !== o.id) return order;
+              const captainNote =
+                status === "assigned"
+                  ? undefined
+                  : status === "cancelled" || status === "delivered"
+                    ? note.trim() || order.captain_note
+                    : note.trim() || undefined;
+              return { ...order, status, captain_note: captainNote };
+            }),
+          }),
+        );
+      } finally {
+        setChangingOrder(null);
+      }
+    };
+    if (["delivered", "cancelled", "assigned"].includes(status)) {
+      setConfirmationError("");
       setConfirmation({
         title:
           status === "delivered"
@@ -369,11 +443,10 @@ function AppContent() {
               ? "إلغاء الطلب"
               : "استرجاع الطلب",
         message:
-          status === "delivered"
-            ? `هل سلّمت الطلب #${o.order_no} للزبون ${o.customer_name}؟\nالمبلغ المستلم: ${money(o.total, currency)}\nسيتم خصم المنتجات من جردك.`
-            : status === "cancelled"
-              ? "هل تريد إلغاء هذا الطلب؟"
-              : "استرجاع هذا الطلب ليعود «جديدًا»؟",
+          status === "cancelled"
+            ? "هل تريد إلغاء هذا الطلب؟"
+            : "استرجاع هذا الطلب ليعود «جديدًا»؟",
+        delivery: status === "delivered" ? o : undefined,
         label:
           status === "delivered"
             ? "نعم، تم التسليم"
@@ -385,53 +458,108 @@ function AppContent() {
           await doIt();
         },
       });
-    else void doIt().catch(() => {});
+    } else void doIt().catch(() => {});
   }
-  const pick = async (key: string) => {
-    const row = rows.find((r) => r.key === key);
-    if (!row) return;
-    try {
-      const next = markPrepared(row, model.prepared, row.remaining > 0);
-      await model.savePrepared(next);
-      if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
-      const after = pickingRows(data?.orders || [], next);
+  const completeConfirmation = async () => {
+    if (!confirmation || model.busy || confirmFlight.current) return;
+    const before = confirmation.delivery;
+    if (before) {
+      const latest = data?.orders.find((order) => order.id === before.id);
       if (
-        rows.length &&
-        remaining > 0 &&
-        pickingCount(after, prefs.basketCount) === 0
-      )
-        show("جاهز للتوصيل ✅ تم تجهيز جميع منتجات طلباتك");
+        !latest ||
+        latest.status !== before.status ||
+        Number(latest.total) !== Number(before.total) ||
+        latest.fulfillment_warehouse_id !== before.fulfillment_warehouse_id ||
+        latest.customer_name !== before.customer_name ||
+        latest.customer_address !== before.customer_address
+      ) {
+        setConfirmation(null);
+        show("تغيّرت بيانات الطلب. افتحه مجددًا وراجع المبلغ والحالة.", true);
+        return;
+      }
+    }
+    confirmFlight.current = true;
+    setConfirming(true);
+    setConfirmationError("");
+    try {
+      await confirmation.work();
+      setConfirmation(null);
     } catch (e) {
-      show((e as Error).message, true);
+      setConfirmationError((e as Error).message);
+    } finally {
+      confirmFlight.current = false;
+      setConfirming(false);
     }
   };
-  const enablePush = async () => {
+  const openBasket = () => {
+    setBasketError("");
+    setToast(null);
+    setOverlay({ kind: "basket" });
+  };
+  const pick = async (key: string) => {
+    if (!data) return;
+    setBasketError("");
+    try {
+      await model.savePrepared((saved) => {
+        const row = pickingRows(data.orders, saved).find(
+          (item) => item.key === key,
+        );
+        return row ? markPrepared(row, saved, row.remaining > 0) : saved;
+      });
+      if (prefs.haptics && Platform.OS !== "web")
+        void Haptics.selectionAsync().catch(() => {});
+    } catch (e) {
+      setBasketError((e as Error).message);
+    }
+  };
+  const enablePush = async (announce = true) => {
     try {
       await model.mutate(() => push.enable(true));
-      show("الإشعارات مفعلة لهذا الحساب");
+      if (announce) show("الإشعارات مفعلة لهذا الحساب");
     } catch (e) {
+      if (!announce) throw e;
       show((e as Error).message, true);
     }
   };
   const checkUpdates = async () => {
-    setChecking(true);
     try {
-      const r = await checkApk();
-      setRelease(r);
-      if (!r) show("لا يوجد تحديث APK أحدث متاح لهذه النسخة");
+      const target = await updates.check();
+      if (!target) show("تطبيقك محدّث");
     } catch (e) {
       show((e as Error).message, true);
-    } finally {
-      setChecking(false);
     }
   };
-  const openBell = () =>
-    bell.current?.measureInWindow((x, y, w, h) =>
-      setOverlay({
-        kind: "notifications",
-        anchor: { x, y: y - insets.top, width: w, height: h },
-      }),
-    );
+  const refreshData = async () => {
+    if (refreshFlight.current) return;
+    refreshFlight.current = true;
+    setRefreshing(true);
+    try {
+      await model.refresh();
+    } finally {
+      refreshFlight.current = false;
+      setRefreshing(false);
+    }
+  };
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={() => void refreshData()}
+      colors={[colors.action, colors.accent]}
+      progressBackgroundColor={colors.card}
+      tintColor={colors.primary}
+    />
+  );
+  const openBell = () => {
+    setToast(null);
+    root.current?.measureInWindow((rootX, rootY) => {
+      bell.current?.measureInWindow((x, y, width, height) =>
+        setOverlay({
+          kind: "notifications",
+          anchor: { x: x - rootX, y: y - rootY, width, height },
+        }),
+      );
+    });
+  };
   const menu = (label: string, icon: string, onPress: () => void) => (
     <Pressable
       key={label}
@@ -451,8 +579,27 @@ function AppContent() {
   );
   let page: React.ReactNode = null;
   if (data) {
-    if (screen === "orders") {
-      const filtered = filterOrders(data.orders, filter, query, prefs.sort);
+    if (screen === "home") {
+      page = (
+        <Dashboard
+          data={data}
+          remaining={remaining}
+          preparationTotal={preparationTotal}
+          hideBalance={prefs.hideBalance}
+          refreshControl={refreshControl}
+          onOrders={(status) => {
+            setQuery("");
+            setFilter(status);
+            setLimit(100);
+            navigate("orders");
+          }}
+          onAccount={() => navigate("account")}
+          onBasket={openBasket}
+          onOrder={(order) => setOverlay({ kind: "details", order })}
+        />
+      );
+    } else if (screen === "orders") {
+      const filtered = filteredOrders;
       page = (
         <FlatList
           ref={list}
@@ -461,6 +608,7 @@ function AppContent() {
           extraData={prefs}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          refreshControl={refreshControl}
           contentContainerStyle={[
             s.content,
             { paddingBottom: filter === "in_delivery" ? 112 : 32 },
@@ -469,7 +617,9 @@ function AppContent() {
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
               <View style={[s.row, { justifyContent: "space-between" }]}>
-                <Text style={s.heading}>طلبات التوصيل</Text>
+                <Text accessibilityRole="header" style={s.pageTitle}>
+                  طلباتي
+                </Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="تخصيص عرض الطلبات"
@@ -480,18 +630,16 @@ function AppContent() {
                 </Pressable>
               </View>
               <RtlStrip contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
-                {statusFilters
+                {filters
                   .filter(
-                    (k) =>
-                      k !== "returned" ||
-                      filter === k ||
-                      data.orders.some((o) => o.status === k),
+                    ({ key }) =>
+                      key !== "returned" || filter === key || counts.returned,
                   )
-                  .map((k) => (
+                  .map(({ key: k, label }) => (
                     <Pressable
                       key={k}
                       accessibilityRole="button"
-                      accessibilityLabel={"حالة " + statuses[k].label}
+                      accessibilityLabel={"حالة " + label}
                       accessibilityState={{ selected: filter === k }}
                       onPress={() => {
                         setFilter(k);
@@ -504,7 +652,8 @@ function AppContent() {
                       style={[
                         s.chip,
                         {
-                          backgroundColor: filter === k ? colors.navy : "#fff",
+                          backgroundColor:
+                            filter === k ? colors.navy : colors.card,
                           borderWidth: 1,
                           borderColor:
                             filter === k ? colors.navy : colors.border,
@@ -518,19 +667,21 @@ function AppContent() {
                           fontSize: 14,
                         }}
                       >
-                        {statuses[k].label}
+                        {label}
                       </Text>
                       <Text
                         style={{
                           backgroundColor:
-                            filter === k ? "rgba(255,255,255,.25)" : "#eef2ed",
+                            filter === k
+                              ? "rgba(255,255,255,.25)"
+                              : colors.soft,
                           color: filter === k ? "#fff" : colors.text,
                           borderRadius: 10,
                           paddingHorizontal: 7,
                           fontSize: 13,
                         }}
                       >
-                        {data.orders.filter((o) => o.status === k).length}
+                        {counts[k] || 0}
                       </Text>
                     </Pressable>
                   ))}
@@ -539,7 +690,7 @@ function AppContent() {
                 style={[
                   s.row,
                   s.input,
-                  { backgroundColor: "#fff", paddingVertical: 4 },
+                  { backgroundColor: colors.card, paddingVertical: 4 },
                 ]}
               >
                 <Icon name="search" color={colors.muted} />
@@ -547,6 +698,7 @@ function AppContent() {
                   testID="orders-search"
                   accessibilityLabel="بحث في الطلبات"
                   placeholder="بحث بالاسم أو الموبايل أو الرقم"
+                  placeholderTextColor={colors.muted}
                   value={query}
                   onChangeText={(v) => {
                     setQuery(v);
@@ -576,19 +728,14 @@ function AppContent() {
                 <Text style={s.muted}>
                   {query.trim()
                     ? "نتائج البحث في جميع الحالات"
-                    : statuses[filter].label}
+                    : filter === "followup"
+                      ? "طلبات تحتاج متابعة"
+                      : statuses[filter].label}
                 </Text>
                 <Text style={[s.muted, { fontWeight: "700" }]}>
                   {filtered.length} طلب
                 </Text>
               </View>
-              {release && (
-                <Pressable onPress={() => navigate("updates")} style={s.notice}>
-                  <Text style={{ fontWeight: "700" }}>
-                    تحديث جديد متاح — الإصدار {release.versionName}
-                  </Text>
-                </Pressable>
-              )}
             </View>
           }
           renderItem={({ item }) => (
@@ -600,6 +747,10 @@ function AppContent() {
               country={data.settings.phone_country || ""}
               captain={data.captain.name}
               requests={data.prices}
+              changing={changingOrder === item.id}
+              actionsDisabled={
+                model.busy || model.readonly || Boolean(changingOrder)
+              }
               onAction={(o, k) => changeStatus(o, k)}
               onDetail={(o) => setOverlay({ kind: "details", order: o })}
               onStatus={(o) => setOverlay({ kind: "status", order: o })}
@@ -634,11 +785,6 @@ function AppContent() {
               />
             ) : undefined
           }
-          refreshing={checking}
-          onRefresh={() => {
-            setChecking(true);
-            void model.refresh().finally(() => setChecking(false));
-          }}
         />
       );
     } else if (screen === "account")
@@ -646,6 +792,12 @@ function AppContent() {
         <AccountScreen
           data={data}
           hideBalance={prefs.hideBalance}
+          onToggleBalance={() =>
+            void model
+              .savePreferences({ hideBalance: !prefs.hideBalance })
+              .catch((e) => show(e.message, true))
+          }
+          refreshControl={refreshControl}
           onLedger={(key) => {
             setLedger(key);
             navigate("ledger");
@@ -674,11 +826,13 @@ function AppContent() {
           }
           onBack={() => navigate(preferencesBack)}
           backLabel={
-            preferencesBack === "orders"
-              ? "رجوع إلى طلباتي"
-              : preferencesBack === "settings"
-                ? "رجوع إلى الإعدادات"
-                : "رجوع إلى المزيد"
+            preferencesBack === "home"
+              ? "رجوع إلى الرئيسية"
+              : preferencesBack === "orders"
+                ? "رجوع إلى طلباتي"
+                : preferencesBack === "settings"
+                  ? "رجوع إلى الإعدادات"
+                  : "رجوع إلى المزيد"
           }
           onReset={() =>
             setConfirmation({
@@ -715,7 +869,7 @@ function AppContent() {
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات", "lock", () => navigate("settings"))}
           <Text style={[s.muted, { textAlign: "center" }]}>
-            NatureCare · {Application.nativeApplicationVersion || "2.0.1"}
+            NatureCare · {Application.nativeApplicationVersion || "2.1.0"}
             {config.preview ? " · معاينة" : ""}
           </Text>
         </ScrollView>
@@ -803,22 +957,39 @@ function AppContent() {
     else if (screen === "updates")
       page = (
         <ScrollView contentContainerStyle={s.content}>
-          <Button
-            label="رجوع إلى الإعدادات"
-            outline
-            onPress={() => navigate("settings")}
-          />
+          <Button label="رجوع" outline onPress={() => navigate(updatesBack)} />
           <Text style={s.heading}>تحديث التطبيق</Text>
           <Card style={{ gap: 12 }}>
             <Text>
-              الإصدار الحالي: {Application.nativeApplicationVersion || "2.0.1"}
+              الإصدار الحالي: {Application.nativeApplicationVersion || "2.1.0"}
             </Text>
-            <Button
-              label={checking ? "جارٍ البحث…" : "البحث عن تحديث"}
-              disabled={checking || updateBusy || model.readonly}
-              icon="refresh"
-              onPress={() => void checkUpdates()}
-            />
+            {updates.supported && (
+              <>
+                <View style={s.row}>
+                  <Text style={{ flex: 1 }}>
+                    تنزيل التحديثات تلقائيًا عبر Wi-Fi
+                  </Text>
+                  <Switch
+                    accessibilityLabel="تنزيل التحديثات تلقائيًا عبر Wi-Fi"
+                    value={prefs.autoDownload}
+                    trackColor={{ true: colors.action, false: colors.border }}
+                    onValueChange={(autoDownload) =>
+                      void model
+                        .savePreferences({ autoDownload })
+                        .catch((e) => show(e.message, true))
+                    }
+                  />
+                </View>
+                <Button
+                  label={updates.checking ? "جارٍ البحث…" : "البحث عن تحديث"}
+                  disabled={
+                    updates.checking || updates.downloading || model.readonly
+                  }
+                  icon="refresh"
+                  onPress={() => void checkUpdates()}
+                />
+              </>
+            )}
             {release && (
               <>
                 <Text style={{ fontWeight: "700" }}>
@@ -826,27 +997,46 @@ function AppContent() {
                   {(release.size / 1048576).toFixed(1)} MB
                 </Text>
                 <Text>{release.notes}</Text>
-                {updateBusy && (
-                  <Text>
-                    {downloadProgress < 100
-                      ? `جارٍ التنزيل والتحقق… ${downloadProgress}%`
-                      : "تم التحقق؛ فتح مثبت Android…"}
+                {updates.downloading && (
+                  <Text accessibilityLiveRegion="polite">
+                    جارٍ التنزيل والتحقق… {updates.progress}%
+                  </Text>
+                )}
+                {updates.isReady && (
+                  <Text style={{ color: colors.green }}>
+                    تم التحقق من التحديث، جاهز للتثبيت.
+                  </Text>
+                )}
+                {!!updates.problem && (
+                  <Text accessibilityRole="alert" style={{ color: colors.red }}>
+                    {updates.problem}
                   </Text>
                 )}
                 <Button
-                  label={updateBusy ? "جارٍ التحديث…" : "تنزيل وتثبيت التحديث"}
-                  disabled={updateBusy || model.busy || model.readonly}
+                  label={
+                    updates.isReady
+                      ? "تثبيت عبر Android"
+                      : updates.downloading
+                        ? "جارٍ التنزيل…"
+                        : "تنزيل التحديث"
+                  }
+                  disabled={
+                    updates.downloading ||
+                    updates.installing ||
+                    model.busy ||
+                    model.readonly
+                  }
                   onPress={() => {
-                    setUpdateBusy(true);
-                    void installApk(release, setDownloadProgress)
-                      .catch((e) => show(e.message, true))
-                      .finally(() => setUpdateBusy(false));
+                    if (updates.isReady) void updates.install();
+                    else void updates.download(release);
                   }}
                 />
                 <Button
                   label="إذن تثبيت تحديثات التطبيق"
                   outline
-                  onPress={() => void installerSettings()}
+                  onPress={() =>
+                    void installerSettings().catch((e) => show(e.message, true))
+                  }
                 />
               </>
             )}
@@ -856,9 +1046,9 @@ function AppContent() {
               <Text style={{ fontWeight: "700" }}>تحديث الواجهات</Text>
               <Button
                 label="التحقق من تحديث الواجهات"
-                disabled={updateBusy || model.busy}
+                disabled={otaBusy || model.busy}
                 onPress={() => {
-                  setUpdateBusy(true);
+                  setOtaBusy(true);
                   void Updates.checkForUpdateAsync()
                     .then(async (r) => {
                       if (!r.isAvailable) {
@@ -877,7 +1067,7 @@ function AppContent() {
                       });
                     })
                     .catch((e) => show(e.message, true))
-                    .finally(() => setUpdateBusy(false));
+                    .finally(() => setOtaBusy(false));
                 }}
               />
             </Card>
@@ -910,86 +1100,23 @@ function AppContent() {
             data={data}
             busy={model.busy}
             readonly={model.readonly}
-            onRead={(ids) => {
-              if (ids.length)
-                void run(
-                  () => api.markRead(ids),
-                  "تم تعليم الإشعارات كمقروءة",
-                  false,
-                ).catch(() => {});
+            onRead={async (ids) => {
+              await model.mutate(() => api.markRead(ids));
             }}
             onOrder={(id) => void openOrder(id)}
-            onEnable={() => void enablePush()}
+            onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
-          <View style={{ gap: 12 }}>
-            <Text style={s.muted}>
-              {data.orders.filter((o) => o.status === "in_delivery").length} طلب
-              قيد التوصيل · {remaining}{" "}
-              {prefs.basketCount === "kinds" ? "صنف متبقٍ" : "قطعة متبقية"}
-            </Text>
-            {rows.length ? (
-              rows.map((row) => (
-                <Pressable
-                  key={row.key}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{
-                    checked: row.remaining === 0,
-                    disabled: model.readonly,
-                  }}
-                  accessibilityLabel={row.name + " تم التجهيز"}
-                  disabled={model.readonly}
-                  onPress={() => void pick(row.key)}
-                  style={[
-                    s.card,
-                    s.row,
-                    {
-                      backgroundColor: row.remaining === 0 ? "#f0fdf4" : "#fff",
-                    },
-                  ]}
-                >
-                  <Icon
-                    name={row.remaining === 0 ? "checkc" : "box"}
-                    color={row.remaining === 0 ? colors.green : colors.primary}
-                    size={27}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: "700" }}>{row.name}</Text>
-                    <Text style={s.muted}>
-                      {row.remaining === 0
-                        ? "تم التجهيز"
-                        : "المتبقي للتجهيز: " + row.remaining}
-                    </Text>
-                  </View>
-                  <Text
-                    style={{
-                      fontSize: 25,
-                      fontWeight: "700",
-                      color:
-                        row.remaining === 0 ? colors.green : colors.primary,
-                    }}
-                  >
-                    ×{row.quantity}
-                  </Text>
-                </Pressable>
-              ))
-            ) : (
-              <Empty title="لا توجد منتجات للتجهيز" />
-            )}
-            {rows.length > 0 && remaining === 0 && (
-              <Card style={{ backgroundColor: "#f0fdf4" }}>
-                <Text
-                  style={{
-                    color: colors.green,
-                    fontWeight: "700",
-                    textAlign: "center",
-                  }}
-                >
-                  جاهز للتوصيل ✅
-                </Text>
-              </Card>
-            )}
-          </View>
+          <Basket
+            rows={rows}
+            ordersCount={counts.in_delivery || 0}
+            remaining={remaining}
+            total={preparationTotal}
+            prefs={prefs}
+            disabled={model.readonly}
+            onPick={(key) => void pick(key)}
+            error={basketError}
+          />
         ) : overlay.kind === "details" ? (
           <OrderDetails
             key={overlay.order.id}
@@ -1037,20 +1164,30 @@ function AppContent() {
     );
   }
   return (
-    <UiContext.Provider value={{ prefs, blurTarget }}>
+    <UiContext.Provider value={{ prefs, motion, blurTarget }}>
       <View
+        ref={root}
+        collapsable={false}
+        testID={"captain-theme-" + prefs.theme}
         style={{
           flex: 1,
           direction: "ltr",
-          backgroundColor: colors.bg,
+          backgroundColor:
+            !data && !model.stopped && !model.gate ? colors.navy : colors.bg,
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         }}
       >
-        <StatusBar style="light" />
-        {model.loading && !data ? (
+        <StatusBar
+          style={
+            colors.dark || (!data && !model.stopped && !model.gate)
+              ? "light"
+              : "dark"
+          }
+        />
+        {(model.loading && !data) || model.gate === "checking" ? (
           <LinearGradient
             colors={[colors.navy, colors.primary]}
             style={{
@@ -1068,28 +1205,48 @@ function AppContent() {
               كابتن التوصيل
             </Text>
             <ActivityIndicator color="#fff" />
+            <Text
+              testID="session-checking"
+              style={{ color: colors.headerText }}
+            >
+              جارٍ التحقق من الجلسة…
+            </Text>
           </LinearGradient>
-        ) : model.stopped ? (
+        ) : model.stopped || model.gate ? (
           <View style={[s.content, { flex: 1, justifyContent: "center" }]}>
             <Card style={{ gap: 15, alignItems: "center" }}>
-              <Icon name="lock" size={48} />
+              <Icon name="lock" size={44} />
               <Text style={s.heading}>
-                {subscriptionTitle(model.stopped.reason)}
+                {model.stopped
+                  ? subscriptionTitle(model.stopped.reason)
+                  : model.gate === "expired"
+                    ? "انتهى اشتراك الشركة"
+                    : model.gate === "offline"
+                      ? "يلزم اتصال لتحديث الجلسة"
+                      : model.gate === "access"
+                        ? "تعذّر التحقق من صلاحية الحساب"
+                        : "تعذّر تحميل بيانات الكابتن"}
               </Text>
-              <Text>
-                تواصل مع إدارة الشركة أو أعد التحقق من اتصالك وصلاحية الاشتراك.
+              <Text style={{ textAlign: "center" }}>
+                {model.gate === "offline"
+                  ? "اتصل بالإنترنت حتى يتابع التطبيق تحديث جلسة العمل."
+                  : "أعد التحقق من الاتصال والحساب. إذا استمرت المشكلة تواصل مع الإدارة."}
               </Text>
-              {model.stopped.valid_until && (
+              {model.stopped?.valid_until && (
                 <Text>صالح لغاية {model.stopped.valid_until}</Text>
               )}
               <Button
                 label="إعادة التحقق"
-                onPress={() => void model.refresh()}
+                icon="refresh"
+                disabled={refreshing}
+                onPress={() => void refreshData()}
               />
               <Button
                 label="تسجيل الخروج"
                 outline
-                onPress={() => void model.logout()}
+                onPress={() =>
+                  void model.logout().catch((e) => show(e.message, true))
+                }
               />
             </Card>
           </View>
@@ -1101,7 +1258,14 @@ function AppContent() {
           />
         ) : (
           <>
-            <BlurTargetView ref={blurTarget} style={{ flex: 1 }}>
+            <BlurTargetView
+              ref={blurTarget}
+              style={{ flex: 1 }}
+              importantForAccessibility={
+                overlay || confirmation ? "no-hide-descendants" : "auto"
+              }
+              accessibilityElementsHidden={Boolean(overlay || confirmation)}
+            >
               <LinearGradient
                 colors={[colors.navy, colors.navy]}
                 start={{ x: 0, y: 0 }}
@@ -1128,7 +1292,7 @@ function AppContent() {
                       {data.captain.name}
                     </Text>
                     <Text
-                      style={{ fontSize: 12, color: "#dbeadf" }}
+                      style={{ fontSize: 12, color: colors.headerText }}
                       numberOfLines={1}
                     >
                       {business}
@@ -1138,6 +1302,12 @@ function AppContent() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="الإشعارات"
+                      accessibilityHint={
+                        unread ? unread + " غير مقروء" : undefined
+                      }
+                      accessibilityState={{
+                        expanded: overlay?.kind === "notifications",
+                      }}
                       testID="notifications-button"
                       onPress={openBell}
                       style={[
@@ -1146,6 +1316,7 @@ function AppContent() {
                       ]}
                     >
                       <Animated.View
+                        testID="bell-indicator"
                         style={{
                           transform: [
                             {
@@ -1168,7 +1339,7 @@ function AppContent() {
                             minWidth: 19,
                             minHeight: 22,
                             borderRadius: 10,
-                            backgroundColor: "#fbbf24",
+                            backgroundColor: colors.accent,
                             alignItems: "center",
                             justifyContent: "center",
                             paddingHorizontal: 4,
@@ -1176,7 +1347,7 @@ function AppContent() {
                         >
                           <Text
                             style={{
-                              color: colors.navy,
+                              color: colors.onAccent,
                               fontSize: 12,
                               lineHeight: 18,
                               fontWeight: "700",
@@ -1191,13 +1362,15 @@ function AppContent() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="تحديث البيانات"
-                    onPress={() => void model.refresh()}
+                    onPress={() => void refreshData()}
+                    disabled={refreshing}
+                    accessibilityState={{ busy: refreshing }}
                     style={[
                       s.iconButton,
                       { backgroundColor: "rgba(255,255,255,.16)" },
                     ]}
                   >
-                    {model.busy ? (
+                    {refreshing ? (
                       <ActivityIndicator color="#fff" />
                     ) : (
                       <Icon name="refresh" color="#fff" />
@@ -1207,9 +1380,11 @@ function AppContent() {
               </LinearGradient>
               {(model.readonly || model.error) && (
                 <Pressable
-                  onPress={() => void model.refresh()}
+                  onPress={() => void refreshData()}
                   style={{
-                    backgroundColor: model.readonly ? "#fff7e0" : "#fef2f2",
+                    backgroundColor: model.readonly
+                      ? colors.warningFill
+                      : colors.dangerFill,
                     padding: 10,
                   }}
                 >
@@ -1217,12 +1392,38 @@ function AppContent() {
                     style={{
                       textAlign: "center",
                       fontSize: 13,
-                      color: model.readonly ? "#8a5a00" : "#991b1b",
+                      color: model.readonly ? colors.warning : colors.red,
                     }}
                   >
                     {model.error ||
                       "وضع القراءة دون اتصال — اضغط لإعادة الاتصال"}
                   </Text>
+                </Pressable>
+              )}
+              {release && screen !== "updates" && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => navigate("updates")}
+                  style={[
+                    s.row,
+                    {
+                      backgroundColor: colors.soft,
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                      minHeight: 44,
+                    },
+                  ]}
+                >
+                  <Icon name="refresh" size={18} />
+                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
+                    {updates.isReady
+                      ? "جاهز للتثبيت · "
+                      : updates.downloading
+                        ? "جارٍ تنزيل التحديث · "
+                        : "تحديث متاح · "}
+                    {release.versionName}
+                  </Text>
+                  <Icon name="chev" size={16} />
                 </Pressable>
               )}
               <View
@@ -1240,7 +1441,7 @@ function AppContent() {
                   setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
                 }
                 style={{
-                  backgroundColor: "#fff",
+                  backgroundColor: colors.card,
                   borderTopWidth: 1,
                   borderColor: colors.border,
                   paddingVertical: 6,
@@ -1261,19 +1462,13 @@ function AppContent() {
                       left: 0,
                       top: 0,
                       bottom: 0,
-                      width: navWidth / 3,
+                      width: navWidth / tabs.length,
                       borderRadius: 14,
                       backgroundColor: colors.soft,
                       transform: [{ translateX: navPos }],
                     }}
                   />
-                  {(
-                    [
-                      ["orders", "طلباتي", "box"],
-                      ["account", "حسابي", "wallet"],
-                      ["more", "المزيد", "store"],
-                    ] as const
-                  ).map(([id, label, icon]) => (
+                  {tabs.map(([id, label, icon]) => (
                     <Pressable
                       key={id}
                       testID={"tab-" + id}
@@ -1303,37 +1498,30 @@ function AppContent() {
                       >
                         {label}
                       </Text>
-                      {id === "orders" &&
-                        data.orders.filter((o) =>
-                          openStatuses.includes(o.status),
-                        ).length > 0 && (
-                          <View
+                      {id === "orders" && activeCount > 0 && (
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            right: Math.max(1, navWidth / tabs.length / 2 - 29),
+                            backgroundColor: colors.accent,
+                            borderRadius: 9,
+                            minWidth: 18,
+                            paddingHorizontal: 4,
+                          }}
+                        >
+                          <Text
                             style={{
-                              position: "absolute",
-                              top: 0,
-                              right: navWidth / 6 - 29,
-                              backgroundColor: colors.red,
-                              borderRadius: 9,
-                              minWidth: 18,
-                              paddingHorizontal: 4,
+                              fontSize: 11,
+                              lineHeight: 17,
+                              color: colors.onAccent,
+                              textAlign: "center",
                             }}
                           >
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                lineHeight: 17,
-                                color: "#fff",
-                                textAlign: "center",
-                              }}
-                            >
-                              {
-                                data.orders.filter((o) =>
-                                  openStatuses.includes(o.status),
-                                ).length
-                              }
-                            </Text>
-                          </View>
-                        )}
+                            {activeCount > 99 ? "99+" : activeCount}
+                          </Text>
+                        </View>
+                      )}
                     </Pressable>
                   ))}
                 </View>
@@ -1359,62 +1547,85 @@ function AppContent() {
                 />
               </Animated.View>
             )}
-            {screen === "orders" && filter === "in_delivery" && (
-              <View
-                style={{
-                  position: "absolute",
-                  bottom: insets.bottom + 86,
-                  [prefs.basketSide]: 16,
-                }}
-              >
-                <Button
-                  testID="basket-button"
-                  label={"سلة المنتجات  " + remaining}
-                  icon="box"
-                  color={
-                    rows.length && remaining === 0
-                      ? colors.green
-                      : colors.primary
-                  }
-                  onPress={() => setOverlay({ kind: "basket" })}
-                />
-              </View>
-            )}
+            {screen === "orders" &&
+              filter === "in_delivery" &&
+              rows.length > 0 && (
+                <View
+                  style={{
+                    position: "absolute",
+                    bottom: insets.bottom + 86,
+                    [prefs.basketSide]: 16 + insets[prefs.basketSide],
+                  }}
+                >
+                  <Button
+                    testID="basket-button"
+                    label={
+                      remaining
+                        ? "سلة المنتجات · " + remaining
+                        : "سلة المنتجات · جاهزة"
+                    }
+                    icon={remaining ? "box" : "checkc"}
+                    onPress={openBasket}
+                  />
+                </View>
+              )}
             {renderOverlay()}
             {confirmation && (
               <Sheet
                 title={confirmation.title}
-                onClose={() => setConfirmation(null)}
+                closeDisabled={confirming}
+                onClose={() => {
+                  if (!confirmFlight.current) setConfirmation(null);
+                }}
               >
-                <Confirm
-                  message={confirmation.message}
-                  label={model.busy ? "جارٍ التنفيذ…" : confirmation.label}
-                  danger={confirmation.danger}
-                  cancel={() => setConfirmation(null)}
-                  confirm={() => {
-                    if (model.busy) return;
-                    void Promise.resolve()
-                      .then(confirmation.work)
-                      .then(() => setConfirmation(null))
-                      .catch((e) => show(e.message, true));
-                  }}
-                />
+                {confirmation.delivery ? (
+                  <DeliveryConfirm
+                    order={confirmation.delivery}
+                    currency={currency}
+                    prefs={prefs}
+                    pending={confirming || model.busy || model.readonly}
+                    error={confirmationError}
+                    onCancel={() => setConfirmation(null)}
+                    onConfirm={() => void completeConfirmation()}
+                  />
+                ) : (
+                  <Confirm
+                    error={confirmationError}
+                    pending={confirming || model.busy}
+                    message={confirmation.message}
+                    label={
+                      confirming || model.busy
+                        ? "جارٍ التنفيذ…"
+                        : confirmation.label
+                    }
+                    danger={confirmation.danger}
+                    cancel={() => {
+                      if (!confirmFlight.current) {
+                        setConfirmation(null);
+                        setConfirmationError("");
+                      }
+                    }}
+                    confirm={() => void completeConfirmation()}
+                  />
+                )}
               </Sheet>
             )}
           </>
         )}
-        {toast && (
+        {toast && !confirmation && (!overlay || toast.error) && (
           <View
             pointerEvents="none"
             accessibilityLiveRegion="polite"
             style={{
               position: "absolute",
-              bottom: insets.bottom + 90,
+              ...(overlay
+                ? { top: insets.top + 10 }
+                : { bottom: insets.bottom + 90 }),
               left: 20,
               right: 20,
               maxWidth: 600,
               alignSelf: "center",
-              backgroundColor: toast.error ? "#991b1b" : "#0f172a",
+              backgroundColor: toast.error ? colors.dangerAction : colors.navy,
               padding: 14,
               borderRadius: 16,
               elevation: 30,

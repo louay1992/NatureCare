@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
+import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
 import { vault, authStorage } from "./vault";
 import { push } from "./push";
-import { readableOffline, leaseClock, leaseAge } from "../domain/model";
+import {
+  readableOffline,
+  leaseClock,
+  leaseAge,
+  localSubscriptionExpired,
+} from "../domain/model";
 import type { Snapshot, Subscription } from "../domain/types";
 import {
   defaults,
@@ -12,6 +18,11 @@ import {
   type Preferences,
 } from "../domain/preferences";
 import { reconcilePrepared, type Prepared } from "../domain/picking";
+type Gate = "checking" | "offline" | "unavailable" | "access" | "expired";
+const privateKey = (owner: string, key: string) =>
+  "private:" + owner + ":" + key;
+const syncInterval = 20_000;
+
 export function useCaptain() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
@@ -19,174 +30,298 @@ export function useCaptain() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [stopped, setStopped] = useState<Subscription | null>(null),
+    [gate, setGate] = useState<Gate | null>(null),
     [prefs, setPrefs] = useState(defaults),
     [prepared, setPrepared] = useState<Prepared>({});
   const current = useRef<Snapshot | null>(null),
     epoch = useRef(0),
+    revision = useRef(0),
+    reconcileRequested = useRef(false),
+    reconciling = useRef(false),
     locked = useRef(false),
-    flight = useRef<Promise<void> | null>(null),
+    flight = useRef<Promise<boolean> | null>(null),
     mutation = useRef(false),
     online = useRef(true),
+    blocked = useRef(false),
+    lastRenewal = useRef(0),
+    gateRef = useRef<Gate | null>(null),
+    savedPreferences = useRef(defaults),
+    packing = useRef<Prepared>({}),
+    writes = useRef(Promise.resolve()),
     clock = useRef({ start: 0, savedAt: 0, elapsed: 0 });
-  const assign = (s: Snapshot | null) => {
+  const guard = useCallback((value: Gate | null) => {
+    gateRef.current = value;
+    setGate(value);
+  }, []);
+  const assign = useCallback((s: Snapshot | null) => {
+    if (
+      s &&
+      (current.current?.owner !== s.owner ||
+        clock.current.savedAt !== s.savedAt)
+    )
+      clock.current = leaseClock(s.savedAt);
     current.current = s;
     setSnapshot(s);
-    if (s && clock.current.savedAt !== s.savedAt)
-      clock.current = leaseClock(s.savedAt);
-  };
-  const privateKey = (owner: string, key: string) =>
-    "private:" + owner + ":" + key;
+  }, []);
+  const persist = useCallback((key: string, value: unknown) => {
+    const next = writes.current.then(() => vault.set(key, value));
+    writes.current = next.catch(() => {});
+    return next;
+  }, []);
   const clear = useCallback(async () => {
     const owner = current.current?.owner;
     assign(null);
+    packing.current = {};
+    savedPreferences.current = defaults;
     setPrepared({});
     setPrefs(defaults);
-    if (owner) await vault.clearAccount(owner);
-  }, []);
+    setReadonly(false);
+    lastRenewal.current = 0;
+    if (owner) {
+      await writes.current;
+      await vault.clearAccount(owner);
+    }
+  }, [assign]);
   const refresh = useCallback(async () => {
-    if (locked.current) return;
+    if (locked.current) return false;
     if (flight.current) return flight.current;
     const generation = epoch.current;
+    const snapshotRevision = revision.current;
+    const fresh = () =>
+      generation === epoch.current &&
+      snapshotRevision === revision.current &&
+      !locked.current;
     const work = (async () => {
+      let session: Session | null = null;
       try {
-        if (await vault.get("logged-out")) return;
-        const session = (await client.auth.getSession()).data.session;
+        if (await vault.get("logged-out")) return false;
+        const auth = await client.auth.getSession();
+        if (!fresh()) return false;
+        if (auth.error) throw auth.error;
+        session = auth.data.session;
         if (!session) {
-          if (generation === epoch.current) assign(null);
-          return;
-        }
-        const subscription = await api.access();
-        if (generation !== epoch.current) return;
-        if (!subscription.allowed) {
-          setStopped(subscription);
+          blocked.current = false;
+          guard(null);
+          setStopped(null);
           await clear();
-          return;
+          return false;
+        }
+        if (current.current && current.current.owner !== session.user.id) {
+          guard("checking");
+          await clear();
+          if (!fresh()) return false;
+        }
+        let subscription = await api.access();
+        if (!fresh()) return false;
+        if (!subscription.allowed) {
+          // A denied response invalidates cached access even across a restart.
+          blocked.current = true;
+          guard("checking");
+          await vault.remove(privateKey(session.user.id, "snapshot"));
+          if (!fresh()) return false;
+          if (
+            subscription.reason === "session_refresh" &&
+            Date.now() - lastRenewal.current > 60_000
+          ) {
+            lastRenewal.current = Date.now();
+            const renewed = await client.auth.refreshSession();
+            if (!fresh()) return false;
+            if (renewed.error) throw renewed.error;
+            if (
+              !renewed.data.session ||
+              renewed.data.session.user.id !== session.user.id
+            )
+              throw new AccessError("يلزم التحقق من الحساب");
+            session = renewed.data.session;
+            subscription = await api.access();
+          }
+          if (!fresh()) return false;
+          if (!subscription.allowed) {
+            setStopped(subscription);
+            guard(null);
+            return false;
+          }
         }
         const captain = await api.profile(session);
         const data = await api.load(session, captain, subscription);
-        if (generation !== epoch.current || locked.current) return;
+        if (!fresh()) return false;
+        const latest = await client.auth.getSession();
+        if (!fresh()) return false;
+        if (latest.error) throw latest.error;
+        if (latest.data.session?.user.id !== data.owner)
+          throw new AccessError("تغير الحساب أثناء التحقق");
+        data.tokenUntil = Number(latest.data.session.expires_at || 0) * 1000;
         const oldOwner = current.current?.owner;
-        if (oldOwner && oldOwner !== data.owner) await clear();
-        setStopped(null);
-        setReadonly(false);
-        setError("");
-        await vault.set(privateKey(data.owner, "snapshot"), data);
         if (oldOwner !== data.owner) {
-          const [preferences, packing] = await Promise.all([
+          const [preferences, saved] = await Promise.all([
             vault.get("preferences:" + data.owner),
             vault.get<Prepared>(privateKey(data.owner, "prepared")),
           ]);
-          if (generation !== epoch.current) return;
-          setPrefs(normalizePreferences(preferences));
-          const reconciled = reconcilePrepared(data.orders, packing || {});
-          await vault.set(privateKey(data.owner, "prepared"), reconciled);
-          if (generation !== epoch.current || locked.current) return;
-          setPrepared(reconciled);
-        } else {
-          const packing = await vault.get<Prepared>(
-            privateKey(data.owner, "prepared"),
-          );
-          const reconciled = reconcilePrepared(data.orders, packing || {});
-          await vault.set(privateKey(data.owner, "prepared"), reconciled);
-          if (generation !== epoch.current || locked.current) return;
-          setPrepared(reconciled);
+          if (!fresh()) return false;
+          savedPreferences.current = normalizePreferences(preferences);
+          setPrefs(savedPreferences.current);
+          packing.current = saved || {};
         }
-        if (generation === epoch.current && !locked.current) assign(data);
+        const reconciled = reconcilePrepared(data.orders, packing.current);
+        const changed =
+          JSON.stringify(reconciled) !== JSON.stringify(packing.current);
+        packing.current = reconciled;
+        await persist(privateKey(data.owner, "snapshot"), data);
+        if (!fresh()) return false;
+        if (changed && packing.current === reconciled)
+          await persist(privateKey(data.owner, "prepared"), reconciled);
+        if (!fresh()) return false;
+        if (!readableOffline(data, data.owner)) {
+          guard(localSubscriptionExpired(data) ? "expired" : "unavailable");
+          return false;
+        }
+        blocked.current = false;
+        setPrepared(packing.current);
+        setStopped(null);
+        setReadonly(!online.current);
+        setError("");
+        assign(data);
+        guard(null);
+        return true;
       } catch (e) {
-        if (generation !== epoch.current || locked.current) return;
+        if (!fresh()) return false;
         const err = e instanceof Error ? e : Error("تعذّر الاتصال");
-        if (err instanceof AccessError) {
-          await clear();
-          setError(err.message);
-          return;
+        const networkError =
+          err instanceof NetworkError ||
+          isAuthRetryableFetchError(err) ||
+          /network|fetch|timeout|اتصال/i.test(err.message);
+        const memory = current.current;
+        let cached: Snapshot | null = null;
+        if (networkError && !blocked.current) {
+          cached =
+            memory && (!session || memory.owner === session.user.id)
+              ? memory
+              : session
+                ? await vault
+                    .get<Snapshot>(privateKey(session.user.id, "snapshot"))
+                    .catch(() => null)
+                : null;
         }
-        const session = (await client.auth.getSession()).data.session;
-        const cached = session
-          ? current.current ||
-            (await vault.get<Snapshot>(privateKey(session.user.id, "snapshot")))
-          : null;
+        if (!fresh()) return false;
+        const elapsed =
+          cached && clock.current.savedAt === cached.savedAt
+            ? leaseAge(clock.current)
+            : 0;
         if (
           cached &&
-          session &&
           readableOffline(
             cached,
-            session.user.id,
+            session?.user.id ?? memory?.owner ?? "",
             Date.now(),
-            clock.current.savedAt === cached.savedAt
-              ? leaseAge(clock.current)
-              : 0,
-          ) &&
-          (err instanceof NetworkError ||
-            /network|fetch|timeout|اتصال/i.test(err.message))
+            elapsed,
+          )
         ) {
-          const [p, k] = await Promise.all([
-            vault.get("preferences:" + cached.owner),
-            vault.get<Prepared>(privateKey(cached.owner, "prepared")),
-          ]);
-          if (generation === epoch.current && !locked.current) {
-            setPrefs(normalizePreferences(p));
-            setPrepared(k || {});
-            setReadonly(true);
-            setError("تُعرض آخر نسخة محفوظة؛ العمليات تحتاج اتصالًا");
-            assign(cached);
+          if (memory?.owner !== cached.owner) {
+            const [preferences, saved] = await Promise.all([
+              vault.get("preferences:" + cached.owner).catch(() => null),
+              vault
+                .get<Prepared>(privateKey(cached.owner, "prepared"))
+                .catch(() => null),
+            ]);
+            if (!fresh()) return false;
+            savedPreferences.current = normalizePreferences(preferences);
+            setPrefs(savedPreferences.current);
+            packing.current = saved || {};
+            setPrepared(packing.current);
           }
+          setReadonly(true);
+          setError("تُعرض آخر نسخة محفوظة؛ العمليات تحتاج اتصالًا");
+          assign(cached);
+          guard(null);
         } else {
-          if (cached) await clear();
-          setError(err.message);
+          if (err instanceof AccessError) {
+            blocked.current = true;
+            const owner = session?.user.id ?? memory?.owner;
+            if (owner)
+              await vault.remove(privateKey(owner, "snapshot")).catch(() => {});
+            if (!fresh()) return false;
+            guard("access");
+          } else if (
+            cached &&
+            localSubscriptionExpired(cached, Date.now(), elapsed)
+          ) {
+            guard("expired");
+          } else {
+            guard(networkError ? "offline" : "unavailable");
+          }
+          setReadonly(true);
+          setError("");
         }
+        return false;
       } finally {
         if (generation === epoch.current) setLoading(false);
       }
     })();
     flight.current = work;
     try {
-      await work;
+      return await work;
     } finally {
       if (flight.current === work) flight.current = null;
     }
-  }, [clear]);
+  }, [assign, clear, guard, persist]);
   useEffect(() => {
     void refresh();
+    const canSync = () => AppState.currentState === "active";
+    const revalidate = () => {
+      const data = current.current;
+      if (!data || blocked.current || locked.current || gateRef.current) return;
+      const elapsed = leaseAge(clock.current);
+      if (readableOffline(data, data.owner, Date.now(), elapsed)) return;
+      setReadonly(true);
+      if (online.current) {
+        guard("checking");
+        void refresh();
+      } else {
+        guard(
+          localSubscriptionExpired(data, Date.now(), elapsed)
+            ? "expired"
+            : "offline",
+        );
+      }
+    };
     const interval = setInterval(() => {
-      if (AppState.currentState === "active") void refresh();
-    }, 20000);
+      if (canSync()) void refresh();
+    }, syncInterval);
     const auth = client.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
         epoch.current++;
+        blocked.current = false;
+        guard(null);
+        setStopped(null);
         void clear();
         setLoading(false);
-      } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")
+      } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         queueMicrotask(() => void refresh());
+      }
     });
     const app = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         client.auth.startAutoRefresh();
+        void NetInfo.refresh().catch(() => {});
+        revalidate();
         void refresh();
       } else client.auth.stopAutoRefresh();
     });
-    const net = NetInfo.addEventListener((s) => {
-      online.current =
-        s.isConnected !== false && s.isInternetReachable !== false;
-      if (!online.current && current.current) setReadonly(true);
-      else if (online.current) void refresh();
+    const net = NetInfo.addEventListener((state) => {
+      const connected =
+        state.isConnected !== false && state.isInternetReachable !== false;
+      const restored = !online.current && connected;
+      online.current = connected;
+      if (!connected && current.current) {
+        setReadonly(true);
+        revalidate();
+      } else if (restored && canSync()) {
+        if (gateRef.current && current.current) guard("checking");
+        void refresh();
+      }
     });
     const expiry = setInterval(() => {
-      const s = current.current;
-      if (
-        s &&
-        !readableOffline(s, s.owner, Date.now(), leaseAge(clock.current))
-      ) {
-        setStopped({
-          ...s.subscription,
-          allowed: false,
-          reason:
-            s.subscription.expires_at &&
-            Date.parse(s.subscription.expires_at) <= Date.now()
-              ? "expired"
-              : "session_refresh",
-        });
-        void clear();
-      }
+      if (canSync()) revalidate();
     }, 1000);
     return () => {
       clearInterval(interval);
@@ -195,7 +330,7 @@ export function useCaptain() {
       app.remove();
       net();
     };
-  }, [refresh, clear]);
+  }, [refresh, clear, guard]);
   const captainId = snapshot?.captain.id;
   useEffect(() => {
     if (!captainId) return;
@@ -250,6 +385,10 @@ export function useCaptain() {
     setPrepared({});
     setPrefs(defaults);
     setStopped(null);
+    guard(null);
+    blocked.current = false;
+    packing.current = {};
+    savedPreferences.current = defaults;
     setLoading(false);
     try {
       await vault.set("logged-out", true);
@@ -257,18 +396,43 @@ export function useCaptain() {
       await client.auth.signOut({ scope: "local" }).catch(() => {});
     } finally {
       if (flight.current) await flight.current;
+      await writes.current;
       await authStorage.clear();
       if (owner) await vault.clearAccount(owner);
       locked.current = false;
       setBusy(false);
     }
   };
-  const mutate = async <T>(work: () => Promise<T>) => {
+  const reconcileAfterChange = () => {
+    reconcileRequested.current = true;
+    if (reconciling.current) return;
+    reconciling.current = true;
+    const synchronize = async () => {
+      try {
+        while (reconcileRequested.current) {
+          reconcileRequested.current = false;
+          if (flight.current) await flight.current;
+          // A newer change may have committed while an older read was in flight.
+          reconcileRequested.current = false;
+          await refresh();
+        }
+      } finally {
+        reconciling.current = false;
+      }
+    };
+    void synchronize().catch(() => {});
+  };
+  const mutate = async <T>(
+    work: () => Promise<T>,
+    afterCommit?: (s: Snapshot) => Snapshot,
+  ) => {
     if (mutation.current) throw Error("انتظر اكتمال العملية الحالية");
     const s = current.current;
     if (
       !s ||
       readonly ||
+      blocked.current ||
+      gateRef.current ||
       !online.current ||
       !readableOffline(s, s.owner, Date.now(), leaseAge(clock.current))
     )
@@ -280,27 +444,72 @@ export function useCaptain() {
       const result = await work();
       if (generation !== epoch.current)
         throw Error("تغير الحساب أثناء العملية");
-      if (flight.current) await flight.current;
-      await refresh();
+      if (afterCommit && current.current?.owner === s.owner) {
+        revision.current++;
+        const next = afterCommit(current.current);
+        const updatedPacking = reconcilePrepared(next.orders, packing.current);
+        if (
+          JSON.stringify(updatedPacking) !== JSON.stringify(packing.current)
+        ) {
+          packing.current = updatedPacking;
+          setPrepared(updatedPacking);
+          void persist(privateKey(s.owner, "prepared"), updatedPacking).catch(
+            () => {},
+          );
+        }
+        assign(next);
+        reconcileAfterChange();
+      } else {
+        if (flight.current) await flight.current;
+        await refresh();
+      }
       return result;
     } finally {
       mutation.current = false;
       setBusy(false);
     }
   };
-  const savePreferences = async (p: Preferences) => {
+  const savePreferences = async (changes: Partial<Preferences>) => {
     const owner = current.current?.owner;
     if (!owner) return;
-    const normalized = normalizePreferences(p);
-    await vault.set("preferences:" + owner, normalized);
-    if (current.current?.owner === owner) setPrefs(normalized);
+    const previous = savedPreferences.current;
+    const normalized = normalizePreferences({ ...previous, ...changes });
+    savedPreferences.current = normalized;
+    setPrefs(normalized);
+    try {
+      await persist("preferences:" + owner, normalized);
+    } catch (e) {
+      if (
+        current.current?.owner === owner &&
+        savedPreferences.current === normalized
+      ) {
+        savedPreferences.current = previous;
+        setPrefs(previous);
+      }
+      throw e;
+    }
   };
-  const savePrepared = async (p: Prepared) => {
-    const owner = current.current?.owner;
-    if (!owner || readonly || !online.current)
+  const savePrepared = async (update: (p: Prepared) => Prepared) => {
+    const data = current.current;
+    if (
+      !data ||
+      readonly ||
+      blocked.current ||
+      gateRef.current ||
+      !online.current ||
+      !readableOffline(data, data.owner, Date.now(), leaseAge(clock.current))
+    )
       throw Error("تأكيد التجهيز يحتاج اتصالًا ببيانات الطلب الحالية");
-    await vault.set(privateKey(owner, "prepared"), p);
-    if (current.current?.owner === owner) setPrepared(p);
+    const previous = packing.current;
+    const next = update(previous);
+    packing.current = next;
+    try {
+      await persist(privateKey(data.owner, "prepared"), next);
+      if (current.current?.owner === data.owner) setPrepared(packing.current);
+    } catch (e) {
+      if (packing.current === next) packing.current = previous;
+      throw e;
+    }
   };
   return {
     snapshot,
@@ -309,6 +518,7 @@ export function useCaptain() {
     busy,
     error,
     stopped,
+    gate,
     prefs,
     prepared,
     refresh,

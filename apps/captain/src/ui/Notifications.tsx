@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { View, Pressable } from "react-native";
 import {
   Text,
@@ -6,14 +6,15 @@ import {
   Button,
   Card,
   Empty,
-  s,
-  colors,
+  useTheme,
   RtlStrip,
 } from "./primitives";
 import { date } from "../domain/model";
-import type { Snapshot } from "../domain/types";
+import type { Notice, Snapshot } from "../domain/types";
+
 const byKind: Record<string, string> = {
   new_order: "orders",
+  order_assigned: "orders",
   order_edit: "orders",
   order_removed: "orders",
   staff_order: "orders",
@@ -25,14 +26,19 @@ const byKind: Record<string, string> = {
   price_decision: "prices",
 };
 const categories = [
-  ["all", "الكل"],
-  ["unread", "غير مقروء"],
-  ["orders", "الطلبات"],
-  ["status", "الحالات"],
-  ["notes", "الملاحظات"],
-  ["payments", "الدفعات"],
-  ["prices", "الأسعار"],
+  ["all", "الكل", "bell"],
+  ["unread", "غير مقروء", "bell"],
+  ["orders", "الطلبات", "box"],
+  ["status", "الحالات", "truck"],
+  ["notes", "الملاحظات", "note"],
+  ["payments", "الدفعات", "cash"],
+  ["prices", "الأسعار", "tag"],
 ];
+
+export function notificationUnread(n: Notice, email?: string) {
+  return !(n.read_by || []).includes((email || "").toLowerCase());
+}
+
 export function NotificationsPanel({
   data,
   readonly,
@@ -44,154 +50,207 @@ export function NotificationsPanel({
   data: Snapshot;
   readonly: boolean;
   busy: boolean;
-  onRead: (ids: string[]) => void;
+  onRead: (ids: string[]) => Promise<void>;
   onOrder: (id: string) => void;
-  onEnable: () => void;
+  onEnable: () => Promise<void>;
 }) {
-  const [filter, setFilter] = useState("all"),
-    [expanded, setExpanded] = useState("");
-  const owner = (data.captain.email || "").toLowerCase(),
-    unread = (r: Snapshot["notifications"][number]) =>
-      !(r.read_by || []).includes(owner),
-    rows = data.notifications.filter(
-      (r) =>
-        filter === "all" ||
-        (filter === "unread" && unread(r)) ||
-        byKind[r.kind] === filter,
-    );
+  const { colors, s } = useTheme();
+  const [filter, setFilter] = useState("all");
+  const [expanded, setExpanded] = useState("");
+  const [limit, setLimit] = useState(24);
+  const [error, setError] = useState("");
+  const [deviceNote, setDeviceNote] = useState("");
+  const unread = (n: Notice) => notificationUnread(n, data.captain.email);
+  const unseen = data.notifications.filter(unread);
+  const rows = data.notifications.filter(
+    (n) =>
+      filter === "all" ||
+      (filter === "unread" ? unread(n) : byKind[n.kind] === filter),
+  );
+  const read = (ids: string[]) => {
+    if (readonly || busy || !ids.length) return;
+    setError("");
+    void onRead(ids).catch((e: Error) => setError(e.message));
+  };
   return (
     <View style={{ gap: 12 }}>
+      <View
+        style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}
+      >
+        <Text style={[s.muted, { flex: 1 }]} accessibilityLiveRegion="polite">
+          {unseen.length
+            ? unseen.length + " إشعار غير مقروء"
+            : "كل الإشعارات مقروءة"}
+        </Text>
+        {!!unseen.length && (
+          <Button
+            outline
+            label="تعليم الكل كمقروء"
+            icon="check"
+            disabled={readonly || busy}
+            onPress={() => read(unseen.map((n) => n.id))}
+          />
+        )}
+      </View>
       <RtlStrip contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
-        {categories.map(([k, l]) => (
+        {categories.map(([key, label]) => (
           <Pressable
-            key={k}
-            onPress={() => setFilter(k)}
+            key={key}
+            accessibilityRole="button"
+            accessibilityState={{ selected: key === filter }}
+            onPress={() => {
+              setFilter(key);
+              setLimit(24);
+            }}
             style={[
               s.chip,
-              { backgroundColor: k === filter ? colors.primary : colors.soft },
+              { backgroundColor: key === filter ? colors.action : colors.soft },
             ]}
           >
             <Text
               style={{
                 fontSize: 13,
-                color: k === filter ? "#fff" : colors.primary,
+                color: key === filter ? "#fff" : colors.text,
               }}
             >
-              {l}
+              {label}
             </Text>
           </Pressable>
         ))}
       </RtlStrip>
-      <View style={s.row}>
-        <Button
-          style={{ flex: 1 }}
-          outline
-          label="تعليم الكل كمقروء"
-          icon="check"
-          disabled={readonly || busy}
-          onPress={() =>
-            onRead(data.notifications.filter(unread).map((n) => n.id))
-          }
-        />
-        <Button
-          style={{ flex: 1 }}
-          outline
-          label="تفعيل الجهاز"
-          icon="bell"
-          disabled={readonly || busy}
-          onPress={onEnable}
-        />
-      </View>
-      <Text style={s.muted}>
-        {data.notifications.filter(unread).length} إشعار غير مقروء
-      </Text>
+      {!!error && (
+        <Text accessibilityRole="alert" style={{ color: colors.red }}>
+          {error}
+        </Text>
+      )}
       {rows.length ? (
-        rows.map((n) => {
-          const isUnread = unread(n),
-            open = expanded === n.id,
-            c =
-              n.level === "danger"
-                ? colors.red
-                : n.level === "warn"
-                  ? "#f59e0b"
-                  : n.level === "success"
-                    ? colors.green
-                    : colors.primary,
-            amount = n.body
-              .split("\n")
-              .find((line) =>
-                /^(المطلوب من الزبون|المبلغ المسجَّل|الإجمالي الجديد|الإجمالي|يبقى الإجمالي):/.test(
-                  line,
-                ),
-              );
+        rows.slice(0, limit).map((n) => {
+          const isUnread = unread(n);
+          const open = expanded === n.id;
+          const category = categories.find(([key]) => key === byKind[n.kind]);
+          const tone =
+            n.level === "danger"
+              ? colors.red
+              : n.level === "warn"
+                ? colors.warning
+                : n.level === "success"
+                  ? colors.green
+                  : colors.primary;
+          const iconFill =
+            n.level === "danger"
+              ? colors.dangerFill
+              : n.level === "warn"
+                ? colors.warningFill
+                : n.level === "success"
+                  ? colors.successFill
+                  : colors.soft;
           return (
-            <Pressable
+            <Card
               key={n.id}
-              accessibilityRole="button"
-              accessibilityLabel={n.title}
-              onPress={() => {
-                setExpanded(open ? "" : n.id);
-                if (isUnread && !readonly) onRead([n.id]);
+              style={{
+                padding: 0,
+                gap: 0,
+                backgroundColor: isUnread ? colors.soft : colors.card,
               }}
             >
-              <Card
-                style={{
-                  borderRightWidth: 4,
-                  borderRightColor: c,
-                  backgroundColor: isUnread ? "#f0f5ff" : "#fff",
-                  gap: 7,
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={n.title}
+                accessibilityState={{ expanded: open }}
+                accessibilityHint={isUnread ? "غير مقروء" : undefined}
+                onPress={() => {
+                  setExpanded(open ? "" : n.id);
+                  if (isUnread && !open) read([n.id]);
                 }}
+                style={({ pressed }) => ({
+                  padding: 13,
+                  gap: 8,
+                  opacity: pressed ? 0.85 : 1,
+                })}
               >
                 <View style={s.row}>
-                  <Icon
-                    name={
-                      byKind[n.kind] === "payments"
-                        ? "cash"
-                        : byKind[n.kind] === "prices"
-                          ? "tag"
-                          : byKind[n.kind] === "notes"
-                            ? "note"
-                            : "bell"
-                    }
-                    color={c}
-                  />
-                  <Text style={{ fontWeight: "700", flex: 1, fontSize: 15 }}>
-                    {n.title}
-                  </Text>
+                  <View style={[s.iconButton, { backgroundColor: iconFill }]}>
+                    <Icon
+                      name={category?.[2] || "bell"}
+                      size={21}
+                      color={tone}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <Text
+                      style={{ fontWeight: "700", fontSize: 15 }}
+                      numberOfLines={open ? undefined : 2}
+                    >
+                      {n.title}
+                    </Text>
+                    <Text style={[s.muted, { fontSize: 12 }]}>
+                      {date(n.created_at)}
+                    </Text>
+                  </View>
                   {isUnread && (
                     <View
                       style={{
-                        height: 8,
-                        width: 8,
-                        borderRadius: 4,
-                        backgroundColor: colors.primary,
+                        height: 9,
+                        width: 9,
+                        borderRadius: 5,
+                        backgroundColor: colors.accent,
                       }}
                     />
                   )}
                 </View>
-                <Text style={s.muted}>{date(n.created_at)}</Text>
-                {amount && (
-                  <Text style={{ fontWeight: "700", color: c }}>{amount}</Text>
-                )}
                 <Text
                   numberOfLines={open ? undefined : 2}
-                  style={{ fontSize: 14 }}
+                  style={{ color: colors.muted, fontSize: 14 }}
                 >
                   {n.body}
                 </Text>
-                {open && n.order_id && (
+              </Pressable>
+              {open && n.order_id && (
+                <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
                   <Button
                     label="عرض الطلب"
+                    icon="eye"
                     outline
                     onPress={() => onOrder(n.order_id!)}
                   />
-                )}
-              </Card>
-            </Pressable>
+                </View>
+              )}
+            </Card>
           );
         })
       ) : (
-        <Empty title="لا توجد إشعارات في هذا التصنيف" />
+        <Empty
+          title={
+            filter === "unread"
+              ? "ما في إشعارات غير مقروءة"
+              : "لا توجد إشعارات في هذا التصنيف"
+          }
+        />
+      )}
+      {rows.length > limit && (
+        <Button
+          label="عرض الإشعارات الأقدم"
+          outline
+          onPress={() => setLimit(limit + 24)}
+        />
+      )}
+      <Button
+        label="تفعيل الجهاز"
+        icon="bell"
+        outline
+        disabled={readonly || busy}
+        onPress={() => {
+          setDeviceNote("");
+          setError("");
+          void onEnable()
+            .then(() => setDeviceNote("الإشعارات مفعّلة على هذا الجهاز"))
+            .catch((cause: Error) => setError(cause.message));
+        }}
+      />
+      {!!deviceNote && (
+        <Text style={{ color: colors.green }} accessibilityLiveRegion="polite">
+          {deviceNote}
+        </Text>
       )}
     </View>
   );
