@@ -7,8 +7,8 @@ const select = (name,label,rows,hint,required=true) => `<label class="field"><sp
 function staffTeamOptions(d) {
   const live=(d.teamDirectories?.live?.teams || d.teams).filter(t=>t.active);
   const training=(d.teamDirectories?.practice?.teams || []).filter(t=>t.active);
-  return [...live.map(t=>({id:t.id,name:t.name+' · تشغيل'})),
-    ...training.map(t=>({id:'practice:'+t.id,name:t.name+' · تدريب'}))];
+  return [...live.map(t=>({id:t.id,name:t.name+(training.some(other=>other.name===t.name)?' · '+t.join_code:'')})),
+    ...training.map(t=>({id:'practice:'+t.id,name:t.name+(live.some(other=>other.name===t.name)?' · '+t.join_code:'')}))];
 }
 export function syncStaffTeam(form,d) {
   const selected=form.elements.team_id?.value||'';
@@ -28,12 +28,9 @@ export function syncStaffTeam(form,d) {
   const extra=form.querySelector('#training-team-fields');
   if(extra){
     let html='';
-    if(training&&team){
-      html='<p class="info-note wide">الدخول إلى حساب هذا الفريق من صفحة التدريب برقم الموبايل وكلمة المرور.</p>';
-      if(role==='supervisor'){
-        const old=dir.accounts.find(a=>a.id===team.supervisor_id);
-        html+=`<label class="check-field"><input type="checkbox" required name="previous_supervisor" value="${E(team.supervisor_id)}">تأكيد نقل إشراف الفريق من ${E(old?.name||'المشرفة الحالية')} إلى مشرفة التدريب الجديدة</label>`;
-      }
+    if(training&&team&&role==='supervisor'){
+      const old=dir.accounts.find(a=>a.id===team.supervisor_id);
+      html=`<label class="check-field"><input type="checkbox" required name="previous_supervisor" value="${E(team.supervisor_id)}">تأكيد نقل إشراف الفريق من ${E(old?.name||'المشرفة الحالية')} إلى المشرفة الجديدة</label>`;
     }
     extra.innerHTML=html;
   }

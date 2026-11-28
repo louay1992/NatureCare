@@ -27,9 +27,49 @@ export class ConsoleBackend {
       if(data.length<1000)return rows;
     }
   }
-  async staffDirectory(){
-    const [staff,directory]=await Promise.all([this.rpc('staff_directory'),this.rpc('team_directory')]);
-    return {staff,leaders:directory.accounts};
+  async managedStaff(){
+    const rows=[];
+    for(let start=0;;start+=1000){
+      const {data,error}=await this.client.rpc('staff_directory').order('id').range(start,start+999);
+      if(error)throw Error(error.message);
+      rows.push(...data);
+      if(data.length<1000)return rows;
+    }
+  }
+  async staffDirectory(practiceUsers){
+    const requests=[
+      ['حسابات الموظفين',this.managedStaff()],
+      ['كباتن التوصيل',this.read('captains','id,auth_user_id,name,phone,email,active')],
+      ['عضويات المسوّقات',this.read('marketer_memberships','id,auth_user_id,name,phone,team_id,status')],
+      ['مسؤولات الفرق',this.rpc('team_directory').then(dir=>dir.accounts)],
+      ['حسابات الفرق',practiceUsers().then(dir=>dir.users)]
+    ];
+    const failures=[];
+    const results=await Promise.allSettled(requests.map(([,request])=>request));
+    const [managed,captains,members,leaders,practice]=results.map((result,i)=>{
+      if(result.status==='fulfilled'&&Array.isArray(result.value))return result.value;
+      failures.push(requests[i][0]);
+      return [];
+    });
+    const live=new Map();
+    for(const a of managed)live.set(a.id,{...a,canAssign:a.role==='marketer'&&!a.team_id,entry:a.role==='captain'?'/captain':'/staff-access.html'});
+    for(const c of captains){
+      const key=c.auth_user_id||'captain:'+c.id;
+      const existing=live.get(key);
+      live.set(key,{...existing,id:key,role:'captain',name:c.name,phone:c.phone||existing?.phone||(/^09\d{8}@captain\.local$/i.test(c.email)?c.email.split('@')[0]:null),
+        active:c.active,unlinked:!c.auth_user_id,entry:c.auth_user_id?'/captain':null});
+    }
+    for(const m of members){
+      const key=m.auth_user_id||'member:'+m.id;
+      const existing=live.get(key);
+      live.set(key,{...existing,id:key,role:'marketer',name:existing?.name||m.name,phone:existing?.phone||m.phone,
+        canAssign:false,team_id:m.team_id,membership:m.status,unlinked:!m.auth_user_id});
+    }
+    for(const a of leaders)if(!live.has(a.id))live.set(a.id,a);
+    const staff=[...live.values(),...practice.map(a=>({...a,entry:'/console/practice',
+      membership:a.role==='marketer'?(a.approved?'approved':'pending'):null}))];
+    staff.sort((a,b)=>a.name.localeCompare(b.name,'ar')||a.role.localeCompare(b.role)||a.id.localeCompare(b.id));
+    return {staff,leaders,staffFailures:failures,staffLoaded:true};
   }
   async createStaff(request,data){
     const result=await this.client.functions.invoke('staff-create',{body:{...data,request}});

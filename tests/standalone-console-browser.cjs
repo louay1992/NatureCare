@@ -5,13 +5,18 @@ const fixture=role=>`
 window.DELIVERY_CONFIG=window.DELIVERY_CONFIG||{};
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
 const captain={id:'e0000000-0000-4000-8000-123456789012',name:'كابتن الاختبار'};
+const dual={id:'d0000000-0000-4000-8000-123456789012',auth_user_id:'a0000000-0000-4000-8000-123456789012',phone:'0912345678',name:'كابتن مسجّل'};
 const payments=[];
 const ledger=()=>({captain_id:captain.id,name:captain.name,delivered_total:100,paid_total:payments.length?40:0,balance:payments.length?60:100});
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:table=>{const q={then:(ok,err)=>Promise.resolve({data:({captain_balances:[ledger()],captain_payments:payments,captains:[captain]})[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
+ from:table=>{const q={then:(ok,err)=>Promise.resolve({data:({captain_balances:[ledger()],captain_payments:payments,captains:[captain,dual]})[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
  rpc:(name,args)=>{
+  if(name==='staff_directory'){
+    const query={order:()=>query,range:async()=>({data:[{id:dual.auth_user_id,name:dual.name,phone:dual.phone,role:'captain'}]})};
+    return query;
+  }
   if(name==='receive_captain_payment'){
    if(args.p_captain!==captain.id||args.p_amount!=='40'||!args.p_id)throw Error('Unexpected receipt');
    payments.push({id:args.p_id,captain_id:captain.id,amount:40,note:args.p_note,created_at:new Date().toISOString()});
@@ -39,9 +44,13 @@ window.supabase={createClient:()=>({
    await page.goto(origin+'/console');
    if(role==='full'){
      const accounts=['supervisor','manager','deputy','captain'].map((role,i)=>({id:'00000000-0000-4000-8000-00000000000'+i,name:role,role}));
-     const teams=[],created=[];
+     const teams=[],created=[];let directoryOffline=false;
      await page.route('**/api/training',async route=>{
        const body=route.request().postDataJSON();
+       if(body.action==='users'){
+         if(directoryOffline)return route.fulfill({status:503,json:{error:'Unavailable'}});
+         return route.fulfill({json:{users:[...accounts,...created.map(a=>({id:a.request_id,name:a.name,phone:a.phone,role:a.role,active:true,approved:false}))]}});
+       }
        if(body.action==='create')created.push(body);
        if(body.action==='save-team'){
          const old=teams.findIndex(t=>t.id===body.id);
@@ -101,17 +110,31 @@ window.supabase={createClient:()=>({
      await page.getByRole('heading',{name:'مكافآت المشرفات'}).waitFor();
      await page.getByRole('heading',{name:'الخصومات الإدارية'}).waitFor();
      await page.locator('.sidebar a[href="/console#staff"]').click();
+     const directory=page.locator('#page .list-row');
+     await directory.getByRole('heading',{name:'كابتن الاختبار',exact:true}).waitFor();
+     assert.equal(await directory.getByRole('heading',{name:'كابتن مسجّل',exact:true}).count(),1);
      for(const accountRole of ['marketer','supervisor']){
        await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
        await form.locator('[name=role]').selectOption(accountRole);
-       await form.locator('[name=team_id]').selectOption({label:'فريق الاختبار · تدريب'});
-       await form.locator('[name=name]').fill('حساب اختبار');await form.locator('[name=phone]').fill('٠٩٣٤٥٦٧٨٩٠');
+       await form.locator('[name=team_id]').selectOption({label:'فريق الاختبار'});
+       await form.locator('[name=name]').fill('حساب '+accountRole);await form.locator('[name=phone]').fill('٠٩٣٤٥٦٧٨٩٠');
        await form.locator('[name=password]').fill('Training-Only');await form.locator('[name=province_id]').selectOption({label:'دمشق'});
        if(accountRole==='marketer')assert.equal(await form.locator('[name=captain]').count(),0);
        else{await form.locator('[name=previous_supervisor]').check();await form.locator('[name=margin]').fill('4.5');}
        await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
+       const row=directory.filter({has:page.getByRole('heading',{name:'حساب '+accountRole,exact:true})});
+       await row.waitFor();assert.equal(await row.getByRole('link',{name:'دخول الحساب'}).getAttribute('href'),'/console/practice');
+       assert.equal(await row.getByRole('button',{name:'تحديد الفريق'}).count(),0);
        assert.equal(created.at(-1).phone,'0934567890');assert.equal(created.at(-1).captain,undefined);assert.equal(created.at(-1).team_id,teams[0].id);assert.equal(created.at(-1).role,accountRole);
      }
+     await page.reload();await directory.getByText('حساب marketer',{exact:true}).waitFor();
+     await directory.getByText('حساب supervisor',{exact:true}).waitFor();
+     directoryOffline=true;
+     await page.getByRole('button',{name:'تحديث البيانات'}).click();
+     await page.getByRole('alert').filter({hasText:'تعذر تحميل حسابات الفرق'}).waitFor();
+     await directory.getByText('كابتن الاختبار',{exact:true}).waitFor();
+     directoryOffline=false;await page.getByRole('button',{name:'إعادة المحاولة'}).click();
+     await directory.getByText('حساب marketer',{exact:true}).waitFor();
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));
