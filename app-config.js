@@ -1,5 +1,5 @@
 /* Source of truth for deployment endpoints.
-   Read by admin-app.js, captain-app.js, android/app/build.gradle and scripts/build-web.cjs.
+   Read by console-app.js, captain-app.js, owner-app.js, apps/captain and scripts/build-web.cjs.
    These are public values (the Supabase anon key is designed to ship in the client); never add
    secrets or service-role keys here. The Edge Functions read their own credentials from Deno env. */
 globalThis.DELIVERY_CONFIG = Object.freeze({

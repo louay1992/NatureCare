@@ -11,7 +11,6 @@
     "check": "node scripts/check-project.cjs",
     "build": "node scripts/build-web.cjs",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
-    "test:android-wiring": "python -X utf8 tests/check_android_notifications.py",
     "test:offline": "node tests/offline-browser.cjs",
     "test:browser": "node tests/notifications-browser.cjs && node tests/notification-center-browser.cjs",
     "test:mobile": "node tests/mobile-browser.cjs",
@@ -20,7 +19,6 @@
     "test:native-host": "node tests/native-host-browser.cjs",
     "test:refresh": "node tests/refresh-browser.cjs",
     "test:app-updates": "node tests/app-update-browser.cjs",
-    "prepare:android-release": "node scripts/prepare-android-release.cjs",
     "test:database": "node tests/stock-concurrency.cjs"
   },
   "devDependencies": {

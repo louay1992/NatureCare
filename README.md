@@ -60,13 +60,12 @@ node tests/staff-flow-e2e-browser.cjs
 | `captain.html` و`captain-app.js` | واجهة التوصيل على الويب |
 | `owner.html` و`owner-*.js` | لوحة المالك وخدماتها |
 | `apps/captain/` | تطبيق الكابتن بـReact Native وExpo وإعداد بناء Android |
-| `android/` | مضيف Android WebView ومسار البناء الأقدم |
 | `app-config.js` | عنوان Supabase وإعداد العميل العام وأصل التطبيق |
 | `supabase/migrations/` | سجل ترحيلات قاعدة تشغيل NatureCare بترتيب النسخ |
 | `supabase/functions/` | Edge Functions، ومنها إنشاء الحسابات وإعداد كلمات المرور والإشعارات وخدمات المالك |
 | `netlify/database/migrations/` و`netlify/functions/training.mjs` | جداول التدريب وحساباته وطلباته وخدمته |
 | `netlify.toml` و`scripts/build-web.cjs` | بناء الويب والتحويلات والرؤوس ومسارات التنزيل |
-| `tests/` و`.github/workflows/` | اختبارات الويب وقاعدة البيانات وعمليات بناء Android والنسخ الاحتياطي |
+| `tests/` و`.github/workflows/` | اختبارات الويب وقاعدة البيانات ووبناء تطبيق الكابتن والنسخ الاحتياطي |
 
 مفتاح Supabase في `app-config.js` مخصص للعميل. تُحفظ المفاتيح الإدارية وأسرار الخدمات والتوقيع في إعدادات البيئة المخصصة لها. تحكم سياسات RLS ودوال الخادم الوصول إلى البيانات.
 
@@ -80,6 +79,8 @@ node tests/staff-flow-e2e-browser.cjs
 
 ## مراجع التشغيل
 
+- [خريطة المشروع: ما هو حي وما هو خارج التشغيل](docs/project-map.ar.md)
+- [قواعد العمل](docs/working-rules.ar.md)
 - [بناء تطبيق الكابتن والتوقيع والتحديث](apps/captain/README.md)
 - [أساس الكتالوج ودورة طلب المسوّقة](docs/commerce-foundation.ar.md)
 - [تشغيل لوحة المالك](docs/owner-operations.md)

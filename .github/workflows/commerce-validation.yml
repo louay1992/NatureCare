@@ -3,8 +3,8 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'codex/naturecare-marketer-core']
-    paths: ['supabase/migrations/**', 'tests/**', 'admin-foundation*', 'scripts/build-web.cjs', '.github/workflows/commerce-validation.yml']
+    branches: [main]
+    paths: ['supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 jobs:

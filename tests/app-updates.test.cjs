@@ -1,10 +1,17 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),os=require('node:os'),path=require('node:path');
-const {prepare}=require('../scripts/prepare-android-release.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {createHash}=require('node:crypto');
 const context=vm.createContext({URL,module:{exports:{}}});vm.runInContext(fs.readFileSync('app-updates.js','utf8'),context);const updates=context.module.exports;
-function generated(){const directory=fs.mkdtempSync(path.join(os.tmpdir(),'delivery-release-'));try{
- for(const role of ['Admin','Captain'])fs.writeFileSync(path.join(directory,'Delivery-'+role+'-1.4.0.apk'),'signed fixture '+role);
- return prepare({directory,sourceCommit:'a'.repeat(40),notes:'تحسين التحديثات',gradle:'versionName "1.4.0"\nversionCode 7'});
-}finally{fs.rmSync(directory,{recursive:true,force:true});}}
+// A release manifest in the published format, built here so the test owns its fixture.
+function generated(version='1.4.0',versionCode=7,notes='تحسين التحديثات'){
+ const apps={};
+ for(const role of ['admin','captain']){
+  const label=role==='admin'?'Admin':'Captain',bytes=Buffer.from('signed fixture '+label);
+  apps[role]={packageName:'net.naturecare.delivery.'+role,versionCode,versionName:version,minSdk:23,size:bytes.length,
+   sha256:createHash('sha256').update(bytes).digest('hex'),
+   url:'https://github.com/louay1992/NatureCare/releases/download/android-v'+version+'/Delivery-'+label+'-'+version+'.apk',notes};
+ }
+ return {schema:1,sourceCommit:'a'.repeat(40),generatedAt:new Date().toISOString(),apps};
+}
 test('published metadata identifies both APKs, their exact hashes and the reviewed source',()=>{
  const manifest=generated();for(const role of ['admin','captain']){const item=updates.release(manifest,role);assert.ok(item);assert.equal(item.packageName,'net.naturecare.delivery.'+role);assert.match(item.sha256,/^[a-f0-9]{64}$/);assert.equal(item.versionCode,7);}
  assert.equal(manifest.sourceCommit,'a'.repeat(40));assert.notEqual(manifest.apps.admin.sha256,manifest.apps.captain.sha256);
@@ -18,12 +25,8 @@ test('the legacy offer rejects another application, untrusted URLs and invalid r
  assert.equal(updates.release({...manifest,schema:2},'admin'),null);
 });
 test('the first NatureCare release uses version 1.0 and upgrades to later versions',()=>{
- const directory=fs.mkdtempSync(path.join(os.tmpdir(),'naturecare-release-'));
- try{
-  for(const role of ['Admin','Captain'])fs.writeFileSync(path.join(directory,'Delivery-'+role+'-1.0.apk'),'signed fixture '+role);
-  const manifest=prepare({directory,sourceCommit:'a'.repeat(40),notes:'الإصدار الأول',gradle:'versionName "1.0"\nversionCode 1'});
-  assert.equal(updates.release(manifest,'admin').versionName,'1.0');
-  assert.equal(updates.newer('1.0.0','1.0'),false);
-  assert.equal(updates.newer('1.0.1','1.0'),true);
- }finally{fs.rmSync(directory,{recursive:true,force:true});}
+ const manifest=generated('1.0',1,'الإصدار الأول');
+ assert.equal(updates.release(manifest,'admin').versionName,'1.0');
+ assert.equal(updates.newer('1.0.0','1.0'),false);
+ assert.equal(updates.newer('1.0.1','1.0'),true);
 });
