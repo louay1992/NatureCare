@@ -1,4 +1,15 @@
 export const DEFAULT_BUSINESS_APP_ORIGIN = "https://naturecare-operations.netlify.app";
+export const BUSINESS_APP_ORIGINS = Object.freeze([
+  DEFAULT_BUSINESS_APP_ORIGIN,
+  "https://dashboard.nature-care.net",
+  "https://captain.nature-care.net",
+  "https://control.nature-care.net",
+]);
+
+export function adminSetupOrigin(configuredOrigin?: string | null): string {
+  const configured = normalizeAppOrigin(configuredOrigin);
+  return BUSINESS_APP_ORIGINS.includes(configured) ? "https://dashboard.nature-care.net" : configured;
+}
 
 export function normalizeAppOrigin(value?: string | null): string {
   try {
@@ -12,5 +23,7 @@ export function normalizeAppOrigin(value?: string | null): string {
 
 export function businessRequestOrigin(requestOrigin?: string | null, configuredOrigin?: string | null): string | null {
   const configured = normalizeAppOrigin(configuredOrigin);
-  return !requestOrigin || requestOrigin === configured ? configured : null;
+  if (!requestOrigin) return configured;
+  const allowed = BUSINESS_APP_ORIGINS.includes(configured) ? BUSINESS_APP_ORIGINS : [configured];
+  return allowed.includes(requestOrigin) ? requestOrigin : null;
 }

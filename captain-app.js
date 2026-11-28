@@ -97,6 +97,9 @@ const loginId=v=>{ v=String(v||"").trim(); if(v.includes("@")) return v.toLowerC
   let d=v.replace(/[٠-٩]/g,x=>"٠١٢٣٤٥٦٧٨٩".indexOf(x)).replace(/[۰-۹]/g,x=>"۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/\D/g,"");
   if(d.startsWith("00963")) d="0"+d.slice(5); else if(d.startsWith("963")) d="0"+d.slice(3); else if(d.length===9&&d[0]==="9") d="0"+d;
   return d+"@captain.local" };
+function captainRecoveryHelp(){
+  return ask("استعادة كلمة مرور الكابتن","حسابك مرتبط برقم الموبايل. تواصل مع إدارة الشركة واذكر رقم الدخول ليُعاد تعيين كلمة المرور بعد التحقق من هويتك.<br><br>من لوحة الإدارة: الكباتن ← إدارة الكابتن ← كلمة المرور. استخدم بعدها كلمة المرور الجديدة على هذا الرابط أو داخل التطبيق.","فهمت","","lock");
+}
 async function login(){
   const b=$("lbtn"), em=$("em").value.trim(), pw=$("pw").value; if(!em||!pw) return toast("اكتب رقم الموبايل وكلمة المرور","err");
   b.disabled=true; b.classList.add("load");
