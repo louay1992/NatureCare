@@ -94,7 +94,7 @@ jobs:
           cache-read-only: false
       - run: npm run prebuild:android
       - name: Build original package with native background push
-        run: ./android/gradlew -p android assembleRelease :captain-installer:testReleaseUnitTest --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./android/gradlew -p android assembleRelease :captain-installer:testDebugUnitTest --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - name: Verify and collect unsigned production candidate
         run: |
           mkdir -p out

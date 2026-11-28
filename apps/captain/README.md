@@ -39,11 +39,13 @@ The public Firebase client configuration in `firebase-client.public.json` was re
 | Account | Server balance, payments, delivery fees and full `captain_statement` ledger, independent of recent order limit |
 | Warehouse | Stock list, search, low/out filters |
 | Notifications | Bell-origin popup, categories, unread indicator, read all, order links; native device binding and stale-account filtering |
-| Animation | Original palette and SVG icons/truck, fading/blur transitions, pressed buttons, sliding navigation indicator, bell shake |
+| Animation | Original palette and SVG icons, the exact captain motorbike logo with the same horizontal motion, fading/blur transitions, pressed buttons, sliding navigation indicator, bell shake |
 | Offline | Encrypted account-scoped read-only snapshot, token/subscription/4-hour expiration, rollback checks, logout purge |
 | Updates | Existing APK manifest/domain/size/SHA-256 validation, native archive package/version/certificate verification, and Android installer; optional Expo OTA only when explicitly configured |
 
 The approved picking basket aggregates all `in_delivery` orders, tracks item quantities, invalidates increased/unseen quantities, supports kinds/units badge preference and shows readiness at zero. Captain preferences are encrypted per account on this device and survive logout; customer/order data is purged. They include card detail, sort, motion, font, home, haptics, balance visibility and basket side.
+
+The login form uses keyboard avoidance on Android and iOS, collapses the decorative header while typing, scrolls the inputs into view and advances from mobile number to password. The submit action dismisses the keyboard. Native IME/device behavior remains part of the device checks below.
 
 ## Release verification still required
 
@@ -51,4 +53,4 @@ Web integration fixtures cannot establish Android hardware behavior. Before repl
 
 The new business specification's reservation-on-`in_delivery` rule is a **backend change**, distinct from this native rewrite. The current backend still controls inventory through its existing RPCs. Do not claim the new reservation rule is deployed by installing this client. Likewise, product pricing snapshots remain governed by the existing server; this app sends no catalog repricing on status changes.
 
-Verified locally: ESLint, TypeScript, 10 domain tests, isolated browser integration at 360/390/430 px and Expo Doctor (20/20). Hardware and signed-upgrade checks remain as listed above.
+Verified: ESLint, TypeScript, 12 domain tests, isolated browser integration at 360/390/430 px and Expo Doctor (20/20) for the baseline. Current Android build/native test results are recorded in CI. Hardware and signed-upgrade checks remain as listed above.

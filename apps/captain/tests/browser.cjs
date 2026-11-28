@@ -240,6 +240,20 @@ const http = require("node:http");
     await page.goto(origin);
     await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
     await page.screenshot({ path: path.join(out, "login.png") });
+    // Reduced viewport models the space left above a keyboard. Native IME
+    // animation still requires a device, but neither field may be clipped here.
+    for (const height of [360, 520]) {
+      await page.setViewportSize({ width: 390, height });
+      for (const field of ["login-phone", "login-password"]) {
+        await page.getByTestId(field).focus();
+        await page.waitForFunction((id) => {
+          const input = document.querySelector('[data-testid="' + id + '"]');
+          const r = input?.getBoundingClientRect();
+          return r && r.top >= 0 && r.bottom <= innerHeight;
+        }, field, { timeout: 5000 });
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
