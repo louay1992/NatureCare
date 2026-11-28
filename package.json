@@ -1,0 +1,35 @@
+{
+  "name": "delivery-apps",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "نظام إدارة كباتن التوصيل: تطبيق إداري وتطبيق كابتن على Supabase",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "node scripts/check-project.cjs",
+    "build": "node scripts/build-web.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:android-wiring": "python -X utf8 tests/check_android_notifications.py",
+    "test:offline": "node tests/offline-browser.cjs",
+    "test:browser": "node tests/notifications-browser.cjs && node tests/notification-center-browser.cjs",
+    "test:mobile": "node tests/mobile-browser.cjs",
+    "test:auth": "node tests/auth-browser.cjs",
+    "test:diagnostics": "node tests/diagnostics-browser.cjs",
+    "test:native-host": "node tests/native-host-browser.cjs",
+    "test:admin-mobile": "node tests/admin-mobile-browser.cjs",
+    "test:workspace": "node tests/admin-workspace-browser.cjs",
+    "test:motion": "node tests/admin-motion-browser.cjs",
+    "test:refresh": "node tests/refresh-browser.cjs",
+    "test:app-updates": "node tests/app-update-browser.cjs",
+    "prepare:android-release": "node scripts/prepare-android-release.cjs",
+    "test:database": "node tests/stock-concurrency.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.0",
+    "pg": "8.16.3",
+    "playwright": "1.65.1",
+    "supabase": "3.4.0"
+  }
+}

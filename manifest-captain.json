@@ -1,0 +1,49 @@
+{
+  "id": "/captain.html",
+  "name": "كابتن التوصيل",
+  "short_name": "الكابتن",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/captain.html",
+  "scope": "/captain",
+  "display": "standalone",
+  "background_color": "#1e3a8a",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "/icons/captain-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/captain-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/captain-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "orientation": "portrait",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "description": "تطبيق كابتن التوصيل: استلام الطلبات وتسليمها ومتابعة الحساب",
+  "shortcuts": [
+    {
+      "name": "طلباتي",
+      "url": "/captain.html",
+      "icons": [
+        {
+          "src": "/icons/captain-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

@@ -1,0 +1,88 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+command = 'npm run build && if [ "${PUBLISH_ANDROID_DOWNLOADS:-0}" = 1 ]; then node --use-env-proxy scripts/stage-android-downloads.mjs; fi'
+publish = "dist"
+
+[build.environment]
+NODE_VERSION = "24"
+
+# رؤوس أمان لكل المسارات. تُحمّل عناصر script من أصل الموقع فقط. معالجات onclick
+# والأنماط المضمّنة مطلوبة للواجهات الحالية ونافذة الطباعة. تقصر السياسة
+# تقصر الاتصال على self و*.supabase.co (HTTPS وWebSocket) وبيان تحديث APK على
+# GitHub، وتمنع الإطارات والأجسام والمصادر الخارجية الأخرى.
+[[headers]]
+for = "/*"
+[headers.values]
+X-Content-Type-Options = "nosniff"
+Referrer-Policy = "strict-origin-when-cross-origin"
+X-Frame-Options = "DENY"
+Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=()"
+Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-elem 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://kppfaheorfkpifihjcpw.supabase.co wss://kppfaheorfkpifihjcpw.supabase.co https://raw.githubusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+[[redirects]]
+from = "/admin"
+to = "/admin.html"
+status = 200
+
+[[redirects]]
+from = "/captain"
+to = "/captain.html"
+status = 200
+
+[[headers]]
+for = "/sw.js"
+[headers.values]
+Cache-Control = "no-store"
+
+[[headers]]
+for = "/app-version.json"
+[headers.values]
+Cache-Control = "no-store"
+
+[[headers]]
+for = "/offline-shell-manifest.json"
+[headers.values]
+Cache-Control = "no-store"
+
+[[headers]]
+for = "/.well-known/assetlinks.json"
+[headers.values]
+Content-Type = "application/json"
+Cache-Control = "public, max-age=300"
+
+[[headers]]
+for = "/downloads/*.apk"
+[headers.values]
+Content-Type = "application/vnd.android.package-archive"
+Content-Disposition = "attachment"
+Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+for = "/downloads/latest.json"
+[headers.values]
+Content-Type = "application/json"
+Cache-Control = "no-store"
+
+[[edge_functions]]
+path = "/downloads/*"
+function = "android-downloads"
+cache = "manual"
+
+[[redirects]]
+from = "/owner"
+to = "/owner.html"
+status = 200
+
+[[headers]]
+for = "/owner*"
+[headers.values]
+Cache-Control = "no-store"
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/account-setup*"
+[headers.values]
+Cache-Control = "no-store"
+X-Robots-Tag = "noindex, nofollow"
+Referrer-Policy = "no-referrer"

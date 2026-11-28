@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+test('owner account functions allow the new origin without granting anonymous access', async () => {
+  const { createOwnerInviteHandler } = await import('../supabase/functions/_shared/owner-invite-admin.ts');
+  const { createOwnerAccountHandler } = await import('../supabase/functions/_shared/owner-manage-admin.ts');
+  const allowedOrigin = 'https://naturecare-operations.netlify.app';
+  const invite = createOwnerInviteHandler({ allowedOrigin });
+  const manage = createOwnerAccountHandler({ allowedOrigin, invite });
+  for (const handler of [invite, manage]) {
+    const origin = 'https://naturecare-operations.netlify.app';
+    const options = await handler(new Request(origin, { method: 'OPTIONS', headers: { origin } }));
+    assert.equal(options.headers.get('access-control-allow-origin'), origin);
+    assert.equal((await handler(new Request(origin, { method: 'POST', headers: { origin } }))).status, 401);
+    assert.equal((await handler(new Request(origin, { method: 'OPTIONS', headers: { origin: 'https://other.example' } }))).status, 403);
+  }
+});

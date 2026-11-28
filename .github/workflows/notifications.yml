@@ -1,0 +1,110 @@
+name: Check notification flow
+on:
+  push:
+    branches: [main]
+    paths: ['auth-session.js', 'offline-*', 'vendor/**', 'app-refresh*', 'app-updates*', 'push*.js', 'native-push.js', 'mobile*', 'admin-mobile*', 'account-setup*', 'admin-email*', 'admin-subscription*', 'subscription-*.js', 'subscription-*.css', 'owner*', 'admin-workspace*', 'admin-motion*', 'sw.js', 'captain.html', 'admin.html', 'app-config.js', 'admin-app.js', 'captain-app.js', 'admin.css', 'captain.css', 'manifest-*.json', 'android/**', 'supabase/**', 'tests/**', 'scripts/**', 'package*.json', 'netlify.toml', '.github/workflows/notifications.yml']
+  # Required checks must run for every PR, including documentation-only changes.
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  notifications:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - run: python3 tests/check_android_notifications.py
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: delivery_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - run: npm run test:database
+        env:
+          PG_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fetch the original project’s visual test baselines
+        run: >-
+          git fetch --no-tags --depth=1 https://github.com/louay1992/mahmoud.git
+          176e81ab08f0301153a6873e3cc7cec3595c3652
+          cbb852095170674ad65b794d4525ba420ea0b9ee
+          21c4fb8176febdf26e69cd88321ab12457c62854
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/notifications-browser.cjs
+      - run: node tests/mobile-browser.cjs
+      - run: node tests/admin-mobile-browser.cjs
+      - run: node tests/subscription-browser.cjs
+      - run: node tests/owner-auth-browser.cjs
+      - run: node tests/owner-dashboard-browser.cjs
+      - run: node tests/owner-operations-browser.cjs
+      - run: node tests/subscriber-onboarding-browser.cjs
+      - run: node tests/admin-workspace-browser.cjs
+      - run: node tests/admin-motion-browser.cjs
+      - run: node tests/refresh-browser.cjs
+      - run: node tests/offline-browser.cjs
+      - run: node tests/auth-browser.cjs
+      - run: node tests/diagnostics-browser.cjs
+      - run: node tests/native-host-browser.cjs
+      - run: node tests/app-update-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: browser-failure-screenshots, path: test-results/ }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: owner-dashboard-screenshots, path: test-results/owner-dashboard/, if-no-files-found: ignore }
+
+  owner-recovery:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: delivery_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - name: Install recovery test tools
+        run: |
+          sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/recovery-pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-17 python3-psycopg2 python3-boto3 python3-cryptography age
+          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+      - run: node tests/prepare-owner-restore.cjs
+        env:
+          OWNER_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
+      - run: /usr/bin/python3 tests/owner_backup_test.py
+        env:
+          OWNER_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
