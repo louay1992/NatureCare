@@ -48,7 +48,8 @@
           "color": "#0F4A2B",
           "defaultChannel": "order_updates"
         }
-      ]
+      ],
+      "./plugins/occasion-icons.js"
     ],
     "web": {
       "bundler": "metro",

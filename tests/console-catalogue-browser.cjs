@@ -169,7 +169,7 @@ window.supabase={createClient:()=>({
   await page.getByRole('tab',{name:/الأصناف/}).click();
   await rows.filter({hasText:'العناية بالبشرة'}).waitFor();
   // 5) The marketer app's home cards open from the catalogue bar (on any tab) and save in the format the app reads.
-  await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
+  await open('cat-apps');await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
   await sheet.getByText('عرض الصيف').waitFor();
   const hf=sheet.locator('#home-card-editor');
   await hf.locator('[name=name]').fill('تابعي طلباتك');
@@ -185,7 +185,7 @@ window.supabase={createClient:()=>({
   assert.match(card.id,/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
   // 6) In-app logos open from the catalogue bar beside the app cards; an occasion logo is saved per app with its window in UTC.
   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
-  await page.getByRole('button',{name:'شعارات التطبيقات'}).click();
+  await open('cat-apps');await page.getByRole('button',{name:'شعارات التطبيقات'}).click();
   await sheet.getByText('الشعار الدائم').first().waitFor();
   assert.ok((await sheet.textContent()).includes('ظاهر الآن'));
   await sheet.getByRole('tab',{name:'تطبيق الكابتن'}).click();
@@ -204,10 +204,23 @@ window.supabase={createClient:()=>({
   await sheet.getByText('حُفظ الشعار. يظهر في التطبيق خلال دقائق.').waitFor();
   const [logoTable,logo]=(await page.evaluate(()=>window.upserts)).pop();
   assert.equal(logoTable,'app_brand_logos');
-  assert.deepEqual([logo.app,logo.name,logo.published],['marketer','شعار العيد',true]);
+  assert.deepEqual([logo.app,logo.name,logo.published,logo.launcher_icon],['marketer','شعار العيد',true,null]);
   assert.match(logo.image_url,/^https:\/\/assets\.example\/[0-9a-f-]+\.png$/);
   assert.ok(logo.starts_at.endsWith('Z')&&new Date(logo.ends_at)-new Date(logo.starts_at)===3*86400_000);
   assert.ok((await sheet.textContent()).includes('مجدول'));
+  // An occasion that only changes the phone icon: one of the icons the app ships, with its preview.
+  await sheet.locator('[data-app-logo-new]').click();
+  await lf.locator('[name=name]').fill('أيقونة رمضان');
+  await lf.locator('[name=launcher_icon]').selectOption('ramadan');
+  assert.equal(await sheet.locator('[data-app-icon-preview]').getAttribute('src'),'/console-assets/marketer-icon-ramadan.png');
+  await lf.locator('[name=published]').check();
+  await lf.locator('button[type=submit]').click();
+  await sheet.getByText('وتتبدّل أيقونة الهاتف عند خروج المسوّقة من التطبيق').waitFor();
+  const [,iconRow]=(await page.evaluate(()=>window.upserts)).pop();
+  assert.deepEqual([iconRow.image_url,iconRow.launcher_icon,iconRow.starts_at,iconRow.ends_at],[null,'ramadan',null,null]);
+  assert.match(await sheet.locator('.detail-block').first().textContent(),/أيقونة الهاتف:\s*رمضان/);
+  await sheet.getByRole('tab',{name:'تطبيق الكابتن'}).click();
+  assert.equal(await sheet.locator('[name=launcher_icon]').count(),0,'the captain app ships no occasion icons yet');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories, app home cards, app logos.');
  }finally{await browser?.close();server.close();}

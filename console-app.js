@@ -934,12 +934,12 @@ document.addEventListener('click',async e=>{
  }
  if(a==='manage-practice'){await managePractice();return;}
  if(a==='app-logos'&&state.user&&!busy){
-   editor=null;dirty=false;
+   editor=null;dirty=false;closePopovers();
    manageAppLogos({sheet,backend,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;
  }
  if(a==='marketer-home-cards'&&state.user&&!busy){
-   editor=null;dirty=false;
+   editor=null;dirty=false;closePopovers();
    manageMarketerHomeCards({sheet,backend,data:state.data,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;
  }

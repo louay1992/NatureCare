@@ -2,14 +2,18 @@ import { escapeHTML as E } from "./console-model.js";
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 
-// In-app logos per app, changed without an app release (supabase/migrations/20261130000600_app_branding.sql).
-// A logo with a start or end time is an occasion logo and wins over the permanent one while its window is open;
-// the app keeps its bundled logo when none is live. The phone's launcher icon is part of the APK and is not
-// changed from here.
+// In-app logos and launcher icons per app, changed without an app release (supabase/migrations/
+// 20261130000600_app_branding.sql and 20261130000700_app_launcher_icons.sql). An entry with a start or end time is
+// an occasion and wins over the permanent entry while its window is open; the in-app logo and the launcher icon are
+// chosen separately. The in-app logo is any uploaded image. Android shows a launcher icon only from the APK, so the
+// icon is one of those the app ships (apps/marketer/src/live/occasion-icons.ts); a new icon needs a release.
 const table = "app_brand_logos";
+const preview = (app, id) => `/console-assets/${app}-icon-${id}.png`;
 export const brandApps = [
-  { id: "marketer", name: "تطبيق المسوّقة" },
-  { id: "captain", name: "تطبيق الكابتن" },
+  { id: "marketer", name: "تطبيق المسوّقة", icons: [
+    { id: "ramadan", name: "رمضان" }, { id: "eid", name: "العيد" }, { id: "mothers", name: "عيد الأم" }, { id: "newyear", name: "رأس السنة" },
+  ] },
+  { id: "captain", name: "تطبيق الكابتن", icons: [] },
 ];
 const types = ["image/png", "image/webp", "image/jpeg"];
 const maxBytes = 2 * 1024 * 1024;
@@ -24,15 +28,17 @@ function https(value) {
 const time = (iso) => (iso ? Date.parse(iso) : null);
 const occasion = (logo) => !!(logo.starts_at || logo.ends_at);
 
-// The same choice the server makes in app_brand_logo(): an open occasion first (latest start), then the permanent logo.
+// The same choice the server makes in app_brand_logo(), made separately for the image and for the icon: an open
+// occasion first (latest start), then the permanent entry.
 export function logoState(logo, now = Date.now()) {
   if (!logo.published) return "draft";
   if (logo.starts_at && time(logo.starts_at) > now) return "scheduled";
   if (logo.ends_at && time(logo.ends_at) <= now) return "ended";
   return "open";
 }
-export function liveLogo(logos, app, now = Date.now()) {
-  return logos.filter((logo) => logo.app === app && logoState(logo, now) === "open").sort((a, b) =>
+export function liveLogo(logos, app, now = Date.now(), kind = "image") {
+  const has = kind === "icon" ? (logo) => !!logo.launcher_icon : (logo) => !!logo.image_url;
+  return logos.filter((logo) => logo.app === app && has(logo) && logoState(logo, now) === "open").sort((a, b) =>
     Number(occasion(b)) - Number(occasion(a)) || (time(b.starts_at) ?? -Infinity) - (time(a.starts_at) ?? -Infinity) ||
     String(b.created_at || "").localeCompare(String(a.created_at || "")) || a.id.localeCompare(b.id))[0] || null;
 }
@@ -47,25 +53,37 @@ const fromInput = (value) => (value ? new Date(value).toISOString() : null);
 const when = (iso) => new Date(iso).toLocaleString("ar-SY-u-nu-latn", { dateStyle: "medium", timeStyle: "short" });
 
 function stateBadge(logo, live) {
-  if (live?.id === logo.id) return badge("ظاهر الآن", "green");
+  if (live.image?.id === logo.id || live.icon?.id === logo.id) return badge("ظاهر الآن", "green");
   const state = logoState(logo);
   if (state === "open") return badge("فعّال، يتقدّم عليه شعار آخر", "blue");
   return badge({ draft: "مسودة", scheduled: "مجدول", ended: "انتهى" }[state], state === "scheduled" ? "blue" : "gray");
 }
-function windowText(logo) {
-  if (!occasion(logo)) return "شعار دائم";
-  return [logo.starts_at ? "من " + when(logo.starts_at) : "", logo.ends_at ? "حتى " + when(logo.ends_at) : ""].filter(Boolean).join(" ");
+function windowText(logo, icons) {
+  const span = !occasion(logo) ? "دائم" :
+    [logo.starts_at ? "من " + when(logo.starts_at) : "", logo.ends_at ? "حتى " + when(logo.ends_at) : ""].filter(Boolean).join(" ");
+  const parts = [logo.image_url ? "شعار داخل التطبيق" : "", logo.launcher_icon ? "أيقونة الهاتف: " + (icons.find((i) => i.id === logo.launcher_icon)?.name || logo.launcher_icon) : ""];
+  return [span, ...parts.filter(Boolean)].join(" · ");
 }
 
-function editor(logo) {
+function iconField(app, chosen) {
+  if (!app.icons.length) return `<p class="wide">أيقونة ${E(app.name)} على شاشة الهاتف ثابتة حالياً. تصير قابلة للتبديل بعد إصدار يضم أيقونات المناسبات.</p>`;
+  const shown = app.icons.find((i) => i.id === chosen);
+  return `<label class="field"><span>أيقونة الهاتف</span><select name="launcher_icon"><option value="">بدون تغيير</option>
+      ${app.icons.map((i) => `<option value="${E(i.id)}"${i.id === chosen ? " selected" : ""}>${E(i.name)}</option>`).join("")}</select></label>
+    <div class="field"><span>المعاينة</span><img data-app-icon-preview src="${E(shown ? preview(app.id, shown.id) : preview(app.id, "default"))}" alt="" width="72" height="72" style="border-radius:18px"></div>
+    <p class="wide">الأيقونات المتاحة مضمّنة في التطبيق. تتبدّل على هاتف المسوّقة عند خروجها من التطبيق بعد وصول التغيير، وقد يعيد بعض الهواتف ترتيب الأيقونة على الشاشة. أيقونة بتصميم جديد تحتاج إصداراً.</p>`;
+}
+
+function editor(logo, app) {
   return `<form id="app-logo-editor" class="form-grid">
     <label class="field"><span>اسم الشعار</span><input name="name" required maxlength="72" value="${E(logo.name)}" placeholder="مثال: شعار عيد الفطر"></label>
-    <label class="field"><span>صورة الشعار</span><input name="image_file" type="file" accept="${types.join(",")}"></label>
+    <label class="field"><span>صورة الشعار داخل التطبيق (اختياري)</span><input name="image_file" type="file" accept="${types.join(",")}"></label>
     <label class="field wide"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(logo.image_url)}" placeholder="https://"></label>
-    <p class="wide">صورة مربعة PNG أو WebP، 512×512 على الأقل وبحجم أقصاه 2 ميغابايت، والخلفية جزء من الشعار. تظهر في رأس التطبيق وشاشة الدخول خلال دقائق، بلا تحديث للتطبيق. أيقونة التطبيق على شاشة الهاتف تبقى كما هي حتى إصدار جديد.</p>
+    <p class="wide">صورة مربعة PNG أو WebP، 512×512 على الأقل وبحجم أقصاه 2 ميغابايت، والخلفية جزء من الشعار. تظهر في رأس التطبيق وشاشة الدخول خلال دقائق، بلا تحديث للتطبيق.</p>
+    ${iconField(app, logo.launcher_icon || "")}
     <label class="field"><span>يبدأ في (اختياري)</span><input name="starts_at" type="datetime-local" value="${E(localInput(logo.starts_at))}"></label>
     <label class="field"><span>ينتهي في (اختياري)</span><input name="ends_at" type="datetime-local" value="${E(localInput(logo.ends_at))}"></label>
-    <p class="wide">اتركي التاريخين فارغين لشعار دائم. شعار المناسبة يتقدّم على الدائم خلال مدته، ثم يعود الدائم (أو الشعار المدمج في التطبيق) تلقائياً.</p>
+    <p class="wide">اتركي التاريخين فارغين لشعار دائم. المناسبة تتقدّم على الدائم خلال مدتها، ثم يعود الدائم (أو الشعار والأيقونة الأساسيان) تلقائياً.</p>
     <label class="check-field wide"><input type="checkbox" name="published"${logo.published ? " checked" : ""}><span>نشر الشعار</span></label>
     <div class="form-error wide" role="alert" data-app-logo-error></div>
     <p class="wide" role="status" data-app-logo-saved style="color:var(--brand);font-size:12px"></p>
@@ -77,27 +95,30 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
   let logos = [], app = brandApps[0].id, selected = { id: crypto.randomUUID(), app }, saving = false;
-  const heading = sheetHead("شعارات التطبيقات", "غيّري الشعار داخل التطبيقات، وجدولي شعارات للأعياد والمناسبات، بلا إصدار جديد.");
+  const heading = sheetHead("شعارات التطبيقات", "غيّري الشعار داخل التطبيقات وأيقونة الهاتف، وجدولي المناسبات والأعياد، بلا إصدار جديد.");
   const current = () => sheet.open && !signal.aborted;
   const fresh = () => ({ id: crypto.randomUUID(), app });
 
   function render() {
-    const live = liveLogo(logos, app);
-    const appName = brandApps.find((item) => item.id === app).name;
+    const live = { image: liveLogo(logos, app), icon: liveLogo(logos, app, Date.now(), "icon") };
+    const current = brandApps.find((item) => item.id === app), appName = current.name;
+    const iconName = (id) => current.icons.find((i) => i.id === id)?.name || id;
+    const thumb = (logo) => logo.image_url || (logo.launcher_icon ? preview(app, logo.launcher_icon) : "");
     const rows = logos.filter((logo) => logo.app === app).map((logo) => `<div class="list-row">
-      <img src="${E(logo.image_url)}" alt="" width="40" height="40" loading="lazy" style="border-radius:10px;object-fit:cover">
-      <div class="grow"><h3>${E(logo.name)}</h3><p>${E(windowText(logo))}</p></div>
+      <img src="${E(thumb(logo))}" alt="" width="40" height="40" loading="lazy" style="border-radius:10px;object-fit:cover">
+      <div class="grow"><h3>${E(logo.name)}</h3><p>${E(windowText(logo, current.icons))}</p></div>
       ${stateBadge(logo, live)}
       <button class="button secondary" type="button" data-app-logo-edit="${E(logo.id)}">تعديل</button>
     </div>`).join("");
     sheet.innerHTML = heading + `<div class="sheet-body">
       <div class="segmented" role="tablist" aria-label="التطبيق">${brandApps.map((item) => `<button type="button" role="tab" class="button ${item.id === app ? "primary" : "secondary"}" aria-selected="${item.id === app}" data-app-logo-app="${E(item.id)}">${E(item.name)}</button>`).join("")}</div>
       <section class="detail-block"><h3>الظاهر الآن في ${E(appName)}</h3>
-        <p>${live ? `<img src="${E(live.image_url)}" alt="" width="64" height="64" style="border-radius:16px;object-fit:cover;vertical-align:middle"> ${E(live.name)}` : "الشعار المدمج في التطبيق (لا يوجد شعار منشور فعّال)."}</p></section>
+        <p>داخل التطبيق: ${live.image ? `<img src="${E(live.image.image_url)}" alt="" width="56" height="56" style="border-radius:14px;object-fit:cover;vertical-align:middle"> ${E(live.image.name)}` : "الشعار المدمج في التطبيق."}</p>
+        ${current.icons.length ? `<p>أيقونة الهاتف: <img src="${E(preview(app, live.icon?.launcher_icon || "default"))}" alt="" width="56" height="56" style="border-radius:14px;vertical-align:middle"> ${E(live.icon ? iconName(live.icon.launcher_icon) : "الأيقونة الأساسية")}</p>` : ""}</section>
       <section class="detail-block"><div class="panel-head"><h3>شعارات ${E(appName)}</h3>
       <button class="button secondary" type="button" data-app-logo-new>${icon("plus")} شعار جديد</button></div>
       <div class="list">${rows || "<p>لا توجد شعارات بعد. يظهر الشعار المدمج في التطبيق.</p>"}</div></section>
-      <section class="detail-block"><h3>${selected.name ? "تعديل الشعار" : "شعار جديد"}</h3>${editor(selected)}</section>
+      <section class="detail-block"><h3>${selected.name ? "تعديل الشعار" : "شعار جديد"}</h3>${editor(selected, current)}</section>
     </div>`;
   }
 
@@ -120,6 +141,11 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
   sheet.addEventListener("input", (event) => {
     if (event.target.closest("#app-logo-editor")) setDirty(true);
   }, { signal });
+  sheet.addEventListener("change", (event) => {
+    if (!event.target.matches("#app-logo-editor [name=launcher_icon]")) return;
+    sheet.querySelector("[data-app-icon-preview]").src = preview(app, event.target.value || "default");
+    setDirty(true);
+  }, { signal });
   sheet.addEventListener("submit", async (event) => {
     if (event.target.id !== "app-logo-editor") return;
     event.preventDefault();
@@ -138,7 +164,10 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
       let image = https(String(fields.get("image_url") || "").trim());
       if (!name) throw Error("أدخلي اسماً للشعار.");
       if (starts && ends && Date.parse(ends) <= Date.parse(starts)) throw Error("يجب أن يكون الانتهاء بعد البدء.");
-      if (!image && !file?.size) throw Error("اختاري صورة الشعار أو رابط صورة يبدأ بـ HTTPS.");
+      const launcherIcon = String(fields.get("launcher_icon") || "") || null;
+      const appIcons = brandApps.find((item) => item.id === (selected.app || app)).icons;
+      if (launcherIcon && !appIcons.some((i) => i.id === launcherIcon)) throw Error("اختاري أيقونة من القائمة.");
+      if (!image && !file?.size && !launcherIcon) throw Error("اختاري صورة للشعار داخل التطبيق أو أيقونة للهاتف، أو الاثنين.");
       if (file?.size) {
         if (!types.includes(file.type)) throw Error("اختاري صورة PNG أو WebP أو JPG.");
         if (file.size > maxBytes) throw Error("حجم الصورة أكبر من 2 ميغابايت. صغّريها ثم أعيدي المحاولة.");
@@ -146,7 +175,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
         form.elements.image_url.value = image;
         form.elements.image_file.value = "";
       }
-      const row = { id: selected.id, app: selected.app || app, name, image_url: image, starts_at: starts, ends_at: ends, published: fields.has("published") };
+      const row = { id: selected.id, app: selected.app || app, name, image_url: image || null, launcher_icon: launcherIcon, starts_at: starts, ends_at: ends, published: fields.has("published") };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
       if (writeError) throw Error("تعذّر حفظ الشعار. تحققي من الرابط والتواريخ وحاولي مجدداً.");
       if (!current()) return;
@@ -155,7 +184,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
       selected = saved;
       setDirty(false);
       render();
-      sheet.querySelector("[data-app-logo-saved]").textContent = "حُفظ الشعار. يظهر في التطبيق خلال دقائق.";
+      sheet.querySelector("[data-app-logo-saved]").textContent = "حُفظ الشعار. يظهر في التطبيق خلال دقائق" + (launcherIcon ? "، وتتبدّل أيقونة الهاتف عند خروج المسوّقة من التطبيق." : ".");
     } catch (problem) {
       if (current()) error.textContent = problem.message;
     } finally {

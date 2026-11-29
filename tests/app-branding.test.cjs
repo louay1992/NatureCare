@@ -12,8 +12,8 @@ test('in-app logos: admins manage them, apps read only the one live logo, occasi
  try{
   await bootstrap(db);for(const email of [admin,marketer])await seedAccount(db,email);
   await db.exec(`insert into admins(email,auth_user_id) values('${admin}','${userId(admin)}')`);
-  const insert=(n,app,extra={})=>db.query(`insert into app_brand_logos(id,app,name,image_url,starts_at,ends_at,published)
-    values($1,$2,$3,$4,$5,$6,$7)`,[id(n),app,extra.name||'Logo '+n,extra.url||`https://cdn.example/${n}.png`,extra.starts??null,extra.ends??null,extra.published??true]);
+  const insert=(n,app,extra={})=>db.query(`insert into app_brand_logos(id,app,name,image_url,launcher_icon,starts_at,ends_at,published)
+    values($1,$2,$3,$4,$5,$6,$7,$8)`,[id(n),app,extra.name||'Logo '+n,extra.url===undefined?`https://cdn.example/${n}.png`:extra.url,extra.icon??null,extra.starts??null,extra.ends??null,extra.published??true]);
 
   await t.test('only an administrator writes logos, and the stored values are checked',async()=>{
    await as(marketer);await assert.rejects(insert(1,'marketer'));
@@ -31,7 +31,7 @@ test('in-app logos: admins manage them, apps read only the one live logo, occasi
   await t.test('before sign-in the app reads the live logo only, never the table',async()=>{
    await anon();
    assert.equal((await live('marketer')).image_url,'https://cdn.example/1.png');
-   assert.deepEqual(Object.keys(await live('marketer')).sort(),['ends_at','id','image_url']);
+   assert.deepEqual(await live('marketer'),{id:id(1),image_url:'https://cdn.example/1.png',ends_at:null,icon:null,icon_ends_at:null});
    assert.equal(await live('captain'),null);
    await assert.rejects(db.query('select * from app_brand_logos'));
   });
@@ -53,6 +53,25 @@ test('in-app logos: admins manage them, apps read only the one live logo, occasi
    assert.equal(eid.id,id(10));assert.ok(new Date(eid.ends_at)>new Date());
    await as(admin);await db.query('update app_brand_logos set published=false where id=$1',[id(10)]);
    await anon();assert.equal((await live('marketer')).id,id(1),'the permanent logo returns after the occasion');
+  });
+
+  await t.test('an occasion launcher icon is chosen on its own and leaves the permanent in-app logo in place',async()=>{
+   await as(admin);
+   await assert.rejects(insert(20,'marketer',{url:null}),/app_brand_logo_content/);
+   await assert.rejects(insert(21,'marketer',{url:null,icon:'Eid Icon'}));
+   await insert(22,'marketer',{name:'Eid icon',url:null,icon:'eid',starts:hours(-1),ends:hours(72)});
+   await insert(23,'marketer',{name:'Permanent icon',url:null,icon:'ramadan'});
+   await insert(24,'marketer',{name:'Future icon',url:null,icon:'newyear',starts:hours(24)});
+   await anon();
+   const now=await live('marketer');
+   assert.equal(now.id,id(1),'the in-app logo is still the permanent one');
+   assert.equal(now.icon,'eid');assert.ok(new Date(now.icon_ends_at)>new Date());
+   await as(admin);await db.query('update app_brand_logos set published=false where id=$1',[id(22)]);
+   await anon();assert.equal((await live('marketer')).icon,'ramadan');
+   await as(admin);await db.query('update app_brand_logos set published=false where id in ($1,$2)',[id(1),id(23)]);
+   await anon();assert.equal(await live('marketer'),null,'nothing live: the app keeps its bundled logo and icon');
+   await as(admin);await db.query('update app_brand_logos set published=true where id=$1',[id(23)]);
+   await anon();assert.deepEqual(await live('marketer'),{id:null,image_url:null,ends_at:null,icon:'ramadan',icon_ends_at:null});
   });
 
   await t.test('an expired subscription hides the console logo and the app falls back to its own',async()=>{
