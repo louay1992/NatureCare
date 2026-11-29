@@ -12,7 +12,7 @@ const fixture=`
    category:i<500?'عناية':'تجميلي',qty:i+1,reserved:2,stock_state:'ok',available:i-1,last_movement:null
  }));
  const warehouse={id:'w1',name:'مستودع المزة',province:'دمشق',captains:'كابتن المزة',main:false,products:521,low:2};
- const invoices=[{id:'cap1',warehouse_id:'w1',warehouse_name:warehouse.name,reference:'CAP-101',source:'المورد',received_on:'2026-11-28',
+ const invoices=[{id:'cap1',invoice_no:101,warehouse_id:'w1',warehouse_name:warehouse.name,reference:'CAP-101',source:'المورد',received_on:'2026-11-28',
    submitter_name:'كابتن المزة',status:'pending',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
  const session={user:{id:'u1',email:'qa@example.test'},access_token:'fixture'};
  const answer=data=>Promise.resolve({data,error:null});
@@ -37,10 +37,10 @@ const fixture=`
       inventory_invoice_id:'cap1',reference:'CAP-101',created_at:'2026-11-29T08:00:00Z'}]});
    }
    if(name==='inventory_invoice_page')return answer({rows:invoices.filter(i=>!args.p_warehouse||i.warehouse_id===args.p_warehouse),total:invoices.length});
-   if(name==='inventory_invoice_products')return answer(catalog.filter(p=>p.name.includes(args.p_search)).slice(0,20)
+   if(name==='inventory_invoice_products')return answer(catalog.filter(p=>args.p_search.length>=2&&p.name.includes(args.p_search)).slice(0,8)
     .map(p=>({id:p.product_id,name:p.name,code:p.code})));
    if(name==='inventory_submit_invoice'){
-    invoices.unshift({id:args.p_id,warehouse_id:args.p_warehouse,warehouse_name:warehouse.name,reference:args.p_reference,source:args.p_source,
+    invoices.unshift({id:args.p_id,invoice_no:102,warehouse_id:args.p_warehouse,warehouse_name:warehouse.name,reference:args.p_reference,source:args.p_source,
       received_on:args.p_received_on,submitter_name:'الإدارة',status:'pending',lines:args.p_items.length,
       items:args.p_items.map(line=>({...line,name:catalog.find(p=>p.product_id===line.product_id).name}))});
     return answer(args.p_id);
@@ -114,6 +114,7 @@ const fixture=`
   assert.equal(rows.getCell('D2').value,'منتج 521');
 
   await main.getByRole('button',{name:'الفواتير',exact:true}).click();
+  await main.getByText('#101',{exact:true}).waitFor();
   await main.getByRole('button',{name:'عرض الفاتورة'}).click();
   await sheet.getByRole('button',{name:'اعتماد المخزون'}).click();
   await sheet.getByText('معتمدة',{exact:true}).waitFor();
@@ -124,11 +125,18 @@ const fixture=`
   assert.equal(await form.locator('[name=warehouse]').inputValue(),'w1');
   await form.locator('[name=reference]').fill('ADM-102');
   await form.locator('[name=source]').fill('شركة اختبار');
+  assert.equal(await last('inventory_invoice_products'),undefined);
+  assert.equal(await form.locator('[data-add-product]').count(),0);
+  await form.locator('[name=productSearch]').fill('5');
+  assert.equal(await form.locator('[data-add-product]').count(),0);
   await form.locator('[name=productSearch]').fill('521');
   await form.getByRole('button',{name:/منتج 521/}).click();
+  assert.equal(await form.locator('[name=productSearch]').inputValue(),'');
+  assert.equal(await form.locator('[data-add-product]').count(),0);
   await form.getByRole('spinbutton',{name:'كمية منتج 521'}).fill('2');
   await form.getByRole('button',{name:'مراجعة الفاتورة'}).click();
   await sheet.getByText('بانتظار الاعتماد',{exact:true}).waitFor();
+  await sheet.getByRole('heading',{name:'فاتورة #102',exact:true}).waitFor();
   assert.deepEqual((await last('inventory_submit_invoice')).p_items,[{product_id:'p521',qty:2}]);
   await sheet.getByRole('button',{name:'اعتماد المخزون'}).click();
   await sheet.getByText('معتمدة',{exact:true}).waitFor();

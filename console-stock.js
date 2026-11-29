@@ -102,12 +102,12 @@ export function invoiceWorkspace(s, scoped=false) {
   const inv = s.invoices;
   const warehouse = scoped?s.stock.warehouse:inv.warehouse;
   return `<section class="panel">${panelHead('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',button('إضافة فاتورة','invoice-new',warehouse,'primary','plus'))}
-    <div class="inventory-toolbar">${search('ابحث بالمرجع أو المصدر',inv.search,'invoice')}
+    <div class="inventory-toolbar">${search('ابحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
     ${scoped?'':select('المستودع','warehouse',[['','كل المستودعات'],...s.data.warehouses.map(w=>[w.id,w.name])],inv.warehouse,'invoice')}
     ${select('الحالة','status',[['all','كل الحالات'],...Object.entries(invoiceStates).map(([key,labels])=>[key,labels[0]])],inv.status,'invoice')}</div>
     ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
-      inv.page?.rows.length?`<div class="table-scroll stock-data"><table><thead><tr><th>المرجع والمصدر</th><th>المستودع</th><th>المُرسل</th><th>تاريخ الاستلام</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>
-      ${inv.page.rows.map(row=>`<tr><td><strong>${E(row.reference)}</strong><small class="inventory-note">${E(row.source)}</small></td>
+      inv.page?.rows.length?`<div class="table-scroll stock-data"><table><thead><tr><th>رقم الفاتورة والمرجع</th><th>المستودع</th><th>المُرسل</th><th>تاريخ الاستلام</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>
+      ${inv.page.rows.map(row=>`<tr><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E(row.invoice_no?row.reference+' · '+row.source:row.source)}</small></td>
         <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}
       </tbody></table></div>${stockPager(inv.page.total,inv.offset,'invoice-page')}`:empty('لا توجد فواتير مطابقة','أضف فاتورة أو غيّر التصفية.')}</section>`;

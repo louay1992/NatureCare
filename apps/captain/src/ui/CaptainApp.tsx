@@ -1434,7 +1434,10 @@ function AppContent() {
                   alignSelf: "center",
                 }}
               >
-                <Motion identity={screen}>{page}</Motion>
+                {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
+                <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
+                  <Motion identity={screen}>{page}</Motion>
+                </UiContext.Provider>
               </View>
               <View
                 onLayout={(e) =>

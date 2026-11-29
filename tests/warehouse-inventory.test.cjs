@@ -96,6 +96,9 @@ test('server finds products past page ten and posts scoped invoices and correcti
   await as(captain);
   await assert.rejects(inventory(),/غير مسموح/);
   await assert.rejects(receive(30,3,[row(1521,5)]),/تغيّر مستودع/);
+  assert.deepEqual(await one('inventory_invoice_products($1)',['']),[]);
+  assert.deepEqual(await one('inventory_invoice_products($1)',['5']),[]);
+  assert.equal((await one('inventory_invoice_products($1)',['منتج'])).length,8);
   assert.equal((await one('inventory_invoice_products($1)',['521']))[0].id,id(1521));
   assert.equal(await receive(30,2,[row(1521,5),row(1003,1)]),id(30));
   assert.equal(await receive(30,2,[row(1003,1),row(1521,5)]),id(30),'retries can reorder the lines');
@@ -141,4 +144,76 @@ test('server finds products past page ten and posts scoped invoices and correcti
   assert.equal(warehouses.find(w=>w.id===id(2)).products,2);
   assert.equal(warehouses.find(w=>w.id===id(2)).low,1);
  } finally { await db.close(); }
+});
+
+test('existing and new management receipts have fixed numbers and warehouse-scoped visibility', async()=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const fs=require('node:fs');
+ const migration='20261130000400_inventory_invoice_access_and_numbers.sql';
+ const stop=Symbol('pre-upgrade invoice schema');
+ const admin='receipt-admin@test',captain='receipt-captain@test',same='receipt-same-warehouse@test',other='receipt-other-warehouse@test';
+ try{
+  try{await bootstrap(db,{beforeMigration:file=>{if(file===migration)throw stop;}});}
+  catch(e){if(e!==stop)throw e;}
+  for(const email of [admin,captain,same,other])await seedAccount(db,email);
+  await db.exec(`
+   insert into admins(email,auth_user_id) values('${admin}','${userId(admin)}');
+   update warehouses set is_main=false where is_main;
+   insert into warehouses(id,name,is_main) values('${id(2)}','مستودع الكابتن',true),('${id(3)}','مستودع آخر',false);
+   insert into captains(id,name,email,warehouse_id,auth_user_id) values
+     ('${id(4)}','كابتن','${captain}','${id(2)}','${userId(captain)}'),
+     ('${id(5)}','كابتن بنفس المستودع','${same}','${id(2)}','${userId(same)}'),
+     ('${id(6)}','كابتن مستودع آخر','${other}','${id(3)}','${userId(other)}');
+   insert into products(id,name,price) values('${id(10)}','منتج اختبار',1);
+   insert into public.stock_invoices(id,warehouse_id) values('${id(20)}','${id(2)}');
+   set role authenticated;`);
+  const as=email=>db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);
+  const sql=async(query,args)=> (await db.query('select '+query+' result',args)).rows[0].result;
+  const submit=(number,warehouse)=>sql(
+   "inventory_submit_invoice($1,$2,$3,'المورد',current_date,'',$4::jsonb)",
+   [id(number),id(warehouse),'Receipt-'+number,JSON.stringify([{product_id:id(10),qty:2}])]);
+  const view=number=>sql('inventory_invoice_details($1)',[id(number)]);
+  const list=async()=> (await sql('inventory_invoice_page()')).rows;
+  await as(admin);
+  await submit(21,2);
+  await submit(22,3);
+  await db.exec('reset role');
+  await db.exec(`
+    update naturecare_private.inventory_invoices set attachment_name='admin-reference.pdf' where id='${id(21)}';
+    insert into naturecare_private.inventory_invoices(id,warehouse_id,warehouse_name,reference,source,received_on,note,items,submitted_by,submitter_name)
+      values('${id(23)}','${id(2)}','مستودع الكابتن','Deleted-Captain','المورد',current_date,'','[]'::jsonb,'${id(99)}','كابتن محذوف');`);
+  await db.exec(fs.readFileSync('supabase/migrations/'+migration,'utf8'));
+  await db.exec('set role authenticated');
+  await as(captain);
+  assert.deepEqual((await list()).map(row=>[row.id,row.submitted_by_admin]),[[id(21),true]]);
+  const management=await view(21);
+  assert.ok(management.invoice_no>0);
+  assert.equal(management.attachment_name,null);
+  assert.equal(management.attachment_path,null);
+  await assert.rejects(view(22),/غير متاحة/);
+  await assert.rejects(view(23),/غير متاحة/);
+  await submit(24,2);
+  await submit(24,2);
+  const personal=(await list()).find(row=>row.id===id(24));
+  assert.equal(personal.submitted_by_admin,false);
+  assert.equal(personal.invoice_no,(await view(24)).invoice_no);
+  await as(same);
+  assert.deepEqual((await list()).map(row=>row.id),[id(21)]);
+  await assert.rejects(view(24),/غير متاحة/);
+  await as(other);
+  assert.deepEqual((await list()).map(row=>row.id),[id(22)]);
+  await as(admin);
+  await submit(25,2);
+  const rows=await list();
+  assert.equal(rows.find(row=>row.id===id(25)).submitted_by_admin,true);
+  assert.equal(new Set(rows.map(row=>row.invoice_no)).size,rows.length);
+  assert.equal((await view(20)).invoice_no,rows.find(row=>row.id===id(20)).invoice_no);
+  assert.equal((await view(21)).attachment_name,'admin-reference.pdf');
+  assert.equal((await sql("inventory_invoice_page(null,$1)",['#'+management.invoice_no])).rows[0].id,id(21));
+  await sql("admin_decide_inventory_invoice($1,false,'فاتورة ملغاة')",[id(21)]);
+  assert.equal((await view(21)).invoice_no,management.invoice_no);
+  await db.query("update stock_invoices set invoice_no=9999 where id=$1",[id(20)]);
+  assert.equal((await view(20)).invoice_no,rows.find(row=>row.id===id(20)).invoice_no);
+  assert.ok((await db.query("insert into stock_invoices(warehouse_id) values($1) returning invoice_no",[id(2)])).rows[0].invoice_no>management.invoice_no);
+ }finally{await db.close();}
 });
