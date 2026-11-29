@@ -7,7 +7,8 @@
 -- staff list work the same for both. The phone is unique across all staff and captains.
 --
 -- Abuse control: every attempt is recorded before it is judged (the function returns an error instead of raising,
--- so the record survives): per client key (a hash of the caller's address) 5 per 10 minutes and 20 per day, per
+-- so the record survives): per client key (a hash of the caller's address) 20 per 10 minutes and 60 per day (many people share one
+-- public address behind carrier NAT or an office Wi-Fi during team onboarding), per
 -- phone 5 per day, and at most 200 self-registrations per day in total. A wrong join code counts as an attempt.
 
 create table naturecare_private.registration_attempts (
@@ -53,8 +54,8 @@ begin
     return jsonb_build_object('ok', true, 'email', v_phone || '@sales.naturecare.local');
   end if;
 
-  if (select count(*) from naturecare_private.registration_attempts where client_key = p_client and created_at > now() - interval '10 minutes') >= 5
-  or (select count(*) from naturecare_private.registration_attempts where client_key = p_client and created_at > now() - interval '1 day') >= 20 then
+  if (select count(*) from naturecare_private.registration_attempts where client_key = p_client and created_at > now() - interval '10 minutes') >= 20
+  or (select count(*) from naturecare_private.registration_attempts where client_key = p_client and created_at > now() - interval '1 day') >= 60 then
     fail := 'محاولات كثيرة. انتظري قليلاً ثم أعيدي المحاولة.';
   elsif v_phone !~ '^09[0-9]{8}$' then fail := 'اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.';
   elsif (select count(*) from naturecare_private.registration_attempts where phone = btrim(p_phone) and created_at > now() - interval '1 day') >= 5 then

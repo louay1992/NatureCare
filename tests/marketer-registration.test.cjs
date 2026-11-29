@@ -147,9 +147,10 @@ test('a marketer registers herself with the team code and waits for her supervis
   await db.query("update naturecare_private.self_registrations set expires_at=now()-interval '1 second'");
   r=await call({...req(13),phone:'0933000555'},{ip:'10.0.0.9'});assert.deepEqual(r.body,{created:true});
 
-  // Rate limits: 5 attempts per address per 10 minutes, 5 per phone per day.
-  for(let i=0;i<5;i++){r=await call({...req(20+i),code:'WRONG'+i+'X',phone:'0933100'+String(i).padStart(3,'0')},{ip:'10.9.9.9'});assert.equal(r.status,400);}
-  r=await call({...req(30),phone:'0933200000'},{ip:'10.9.9.9'});assert.equal(r.status,429,'a sixth attempt from the same address waits');
+  // Rate limits: 20 attempts per address per 10 minutes (a shared office or carrier address still lets a team
+  // onboard), 5 per phone per day.
+  for(let i=0;i<20;i++){r=await call({...req(100+i),code:'WRONG'+i+'X',phone:'0933100'+String(i).padStart(3,'0')},{ip:'10.9.9.9'});assert.equal(r.status,400);}
+  r=await call({...req(30),phone:'0933200000'},{ip:'10.9.9.9'});assert.equal(r.status,429,'the 21st attempt from the same address waits');
   for(let i=0;i<5;i++)await call({...req(40+i),code:'BAD'+i+'XYZ',phone:'0933300000'},{ip:'10.8.0.'+i});
   r=await call({...req(50),phone:'0933300000'},{ip:'10.7.0.1'});assert.equal(r.status,429,'a phone tried five times today waits');
   // Addresses are stored hashed, never in clear.

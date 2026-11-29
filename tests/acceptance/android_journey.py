@@ -193,6 +193,9 @@ def unlabelled_controls():
     return len(bad)
 
 
+# The HTTP journey registered several accounts from this same runner address; start the device journey with a
+# clean attempt counter, as a new phone on its own network would.
+psql("delete from naturecare_private.registration_attempts")
 sh("input keyevent KEYCODE_WAKEUP")
 sh("wm dismiss-keyguard")
 for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
