@@ -46,6 +46,7 @@ const http = require("node:http");
     });
   const errors = [],
     calls = [];
+  const invoices=[];
   let owner = "u1",
     allowed = true,
     networkDown = false,
@@ -192,6 +193,20 @@ const http = require("node:http");
         },
         { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
       ];
+    else if (p.endsWith("/inventory_invoice_page"))
+      result = {rows:invoices,total:invoices.length};
+    else if (p.endsWith("/inventory_invoice_products"))
+      result = [{id:"p1",name:"مجموعة العناية اليومية",code:"QA-01"}];
+    else if (p.endsWith("/inventory_submit_invoice")) {
+      if(!invoices.some(row=>row.id===body.p_id))invoices.push({
+        id:body.p_id,reference:body.p_reference,warehouse_name:"المزة",received_on:body.p_received_on,
+        source:body.p_source,status:"pending",lines:body.p_items.length,decision_note:"",
+        items:body.p_items.map(line=>({...line,name:"مجموعة العناية اليومية"})),
+      });
+      result=body.p_id;
+    }
+    else if (p.endsWith("/inventory_invoice_details"))
+      result = invoices.find(row=>row.id===body.p_id);
     else if (p.endsWith("/captain_payments"))
       result = [
         { id: "pay1", amount: 50000, note: "دفعة تجريبية", created_at: now() },
@@ -304,6 +319,29 @@ const http = require("node:http");
     const home = page.getByTestId("dashboard-screen");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
+    await page.getByRole("tab",{name:"حسابي",exact:true}).click();
+    await page.getByRole("button",{name:"جرد المستودع",exact:true}).click();
+    await page.getByRole("button",{name:"فواتير المنتجات",exact:true}).click();
+    const invoiceScreen=page.getByTestId("stock-invoice-screen"),invoiceForm=page.getByTestId("sheet-panel");
+    await invoiceScreen.getByRole("button",{name:"إضافة فاتورة منتجات",exact:true}).click();
+    await invoiceForm.getByLabel("مرجع الفاتورة",{exact:true}).fill("CAP-42");
+    await invoiceForm.getByLabel("مصدر البضاعة",{exact:true}).fill("مورد الاختبار");
+    await invoiceForm.getByRole("button",{name:"إضافة مجموعة العناية اليومية",exact:true}).click();
+    await invoiceForm.getByLabel("كمية مجموعة العناية اليومية",{exact:true}).fill("٢");
+    await invoiceForm.getByRole("button",{name:"حفظ كمسودة",exact:true}).click();
+    await invoiceScreen.getByText("حُفظت مسودة الفاتورة.",{exact:true}).waitFor();
+    assert.equal(calls.filter(c=>c.path.endsWith("/inventory_submit_invoice")).length,0);
+    await invoiceScreen.getByRole("button",{name:"إضافة فاتورة منتجات",exact:true}).click();
+    assert.equal(await invoiceForm.getByLabel("مرجع الفاتورة",{exact:true}).inputValue(),"CAP-42");
+    await invoiceForm.getByRole("button",{name:"إرسال للإدارة للمراجعة",exact:true}).click();
+    await invoiceScreen.getByText("بانتظار الاعتماد",{exact:true}).waitFor();
+    assert.equal(invoices.length,1);
+    assert.deepEqual(invoices[0].items.map(item=>[item.product_id,item.qty]),[["p1",2]]);
+    await invoiceScreen.getByRole("button",{name:"تفاصيل الفاتورة",exact:true}).click();
+    await invoiceForm.getByText("مجموعة العناية اليومية",{exact:true}).waitFor();
+    await invoiceForm.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
+    await home.waitFor();
     await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
     await home
       .getByRole("button", { name: "جديدة، 1 طلب", exact: true })

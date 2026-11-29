@@ -173,9 +173,11 @@ export function AccountScreen({
 export function StockScreen({
   data,
   onBack,
+  onInvoices,
 }: {
   data: Snapshot;
   onBack: () => void;
+  onInvoices: () => void;
 }) {
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
@@ -198,6 +200,11 @@ export function StockScreen({
   return (
     <ScrollView contentContainerStyle={s.content}>
       <Button outline label="رجوع إلى حسابي" onPress={onBack} />
+      {data.captain.warehouse_id&&<Button
+        label="فواتير المنتجات"
+        icon="store"
+        onPress={onInvoices}
+      />}
       <Hero
         label="إجمالي القطع معي"
         value={String(

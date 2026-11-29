@@ -8,18 +8,17 @@ export class ConsoleBackend {
     const results=await Promise.all([
       this.rpc('commerce_admin_data'),this.rpc('commerce_operations_summary'),this.rpc('admin_products'),
       this.rpc('working_orders',{p_history_limit:300}),this.read('captains'),this.read('warehouses'),
-      this.readStock(),this.read('captain_balances','*','captain_id'),
+      this.read('captain_balances','*','captain_id'),
       this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100),
       this.client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100),
-      this.read('stock_reservations','*','order_id,product_id'), this.rpc('commerce_sales_results'),
+      this.rpc('commerce_sales_results'),
       this.client.from('price_requests').select('*').eq('status','pending').order('created_at'),
       this.rpc('earnings_admin_overview')
     ]);
-    for(const r of [...results.slice(8,10),results[12]])if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
-    const [commerce,operations,products,orders,captains,warehouses,stock,balances,payments,notifications,reservations,salesResults,priceRequests,earnings]=results;
-    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,stock,balances,reservations,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings};
+    for(const r of [...results.slice(7,9),results[10]])if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
+    const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings]=results;
+    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings};
   }
-  async readStock(){const all=[];for(let start=0;;start+=1000){const r=await this.client.from('stock').select('*').order('warehouse_id').order('product_id').range(start,start+999);if(r.error)throw Error(r.error.message);all.push(...r.data);if(r.data.length<1000)return all;}}
   async inventory(warehouse){
     const rows=[];
     for(let start=0;;start+=1000){

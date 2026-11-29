@@ -47,3 +47,98 @@ test('warehouse creation, zero stock, atomic count reconciliation and access',as
   await assert.rejects(apply([item(1,0,5)]),/غير مسموح/);
  }finally{await db.close();}
 });
+
+test('server finds products past page ten and posts scoped invoices and corrections once', async()=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const admin='inventory-admin@test',captain='inventory-captain@test',other='inventory-other@test';
+ const row=(product,qty)=>({product_id:id(product),qty});
+ try {
+  await bootstrap(db);
+  for(const email of [admin,captain,other])await seedAccount(db,email);
+  await db.exec(`
+    insert into admins(email,auth_user_id) values('${admin}','${userId(admin)}');
+    insert into delivery_provinces(id,name) values('${id(1)}','دمشق');
+    insert into warehouses(id,name,province_id) values('${id(2)}','المزة','${id(1)}'),('${id(3)}','القصاع','${id(1)}');
+    insert into captains(id,name,email,warehouse_id,auth_user_id)
+      values('${id(4)}','كابتن الاختبار','${captain}','${id(2)}','${userId(captain)}'),
+            ('${id(5)}','كابتن آخر','${other}','${id(3)}','${userId(other)}');
+    insert into product_categories(id,name) values('${id(6)}','العناية');
+    insert into products(id,name,price,cost,category_id)
+      select ('00000000-0000-4000-8000-' || lpad((1000+g)::text,12,'0'))::uuid,
+        'منتج ' || lpad(g::text,3,'0'),10,4,case when g>500 then '${id(6)}'::uuid end
+      from generate_series(1,521) g;
+    insert into stock(warehouse_id,product_id,qty) values('${id(2)}','${id(1521)}',10);
+    insert into stock_invoices(id,warehouse_id,note) values('${id(40)}','${id(3)}','قديم');
+    insert into stock_invoice_items(invoice_id,product_id,qty) values('${id(40)}','${id(1001)}',2);
+    set role authenticated;
+  `);
+  const as=email=>db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);
+  const one=async(sql,args)=> (await db.query('select '+sql+' result',args)).rows[0].result;
+  const inventory=(search='',offset=0,category=null,state='all')=>one(
+    "admin_inventory_page($1,$2,$3,$4,'name',$5,50)",[id(2),search,category,state,offset]);
+  const receive=(n,warehouse,items,corrects=null,reference='Receipt-'+n,note='')=>one(
+    "inventory_submit_invoice($1,$2,$3,'المورد',current_date,$4,$5::jsonb,$6)",
+    [id(n),id(warehouse),reference,note,JSON.stringify(items),corrects]);
+  const inspect=n=>one('inventory_invoice_details($1)',[id(n)]);
+  const decide=(n,approve,expected=null,reason='')=>one('admin_decide_inventory_invoice($1,$2,$3,$4::jsonb)',
+    [id(n),approve,reason,JSON.stringify(expected)]);
+
+  await as(admin);
+  const first=await inventory(),last=await inventory('',500);
+  assert.equal(first.total,521);
+  assert.equal(first.rows.length,50);
+  assert.equal(last.rows.length,21);
+  assert.equal((await inventory('521')).rows[0].product_id,id(1521));
+  assert.equal((await inventory('',0,id(6))).total,21);
+  assert.equal((await inventory('',0,null,'available')).total,1);
+  assert.ok((await one('inventory_invoice_page()')).rows.some(i=>i.id===id(40)&&i.legacy));
+
+  await as(captain);
+  await assert.rejects(inventory(),/غير مسموح/);
+  await assert.rejects(receive(30,3,[row(1521,5)]),/تغيّر مستودع/);
+  assert.equal((await one('inventory_invoice_products($1)',['521']))[0].id,id(1521));
+  assert.equal(await receive(30,2,[row(1521,5),row(1003,1)]),id(30));
+  assert.equal(await receive(30,2,[row(1003,1),row(1521,5)]),id(30),'retries can reorder the lines');
+  await assert.rejects(receive(31,2,[row(1521,5)],null,'Receipt-30'),/توجد فاتورة/);
+  await assert.rejects(receive(30,2,[row(1521,6),row(1003,1)]),/مرجع العملية مستخدم/);
+  await assert.rejects(decide(30,true,{[id(1521)]:10,[id(1003)]:0}),/غير مسموح/);
+  assert.equal((await inspect(30)).items[1].qty_before,null,'pending stock is not exposed to the submitter');
+  assert.equal((await db.query('select qty from stock where warehouse_id=$1 and product_id=$2',[id(2),id(1521)])).rows[0].qty,10);
+
+  await as(other);
+  assert.deepEqual((await one('inventory_invoice_page()')).rows,[]);
+  await assert.rejects(inspect(30),/غير موجودة أو غير متاحة/);
+
+  await as(admin);
+  const pending=await inspect(30);
+  assert.equal(pending.status,'pending');
+  const expected=Object.fromEntries(pending.items.map(i=>[i.product_id,i.qty_before]));
+  assert.deepEqual(expected,{[id(1521)]:10,[id(1003)]:0});
+  await db.query("select import_warehouse_stock($1,$2::jsonb)",[id(2),JSON.stringify([{product_id:id(1521),qty:11,expected:10}])]);
+  await assert.rejects(decide(30,true,expected),/تغيّر المخزون منذ المعاينة/);
+  assert.equal((await inventory('003')).rows[0].qty,0,'a stale multi-line invoice posts nothing');
+  expected[id(1521)]=11;
+  assert.equal(await decide(30,true,expected),'approved');
+  assert.equal(await decide(30,true,expected),'approved');
+  assert.equal((await inventory('521')).rows[0].qty,16);
+  const movements=await one('admin_inventory_movements($1,$2,0)',[id(2),id(1521)]);
+  assert.equal(movements.total,2);
+  assert.deepEqual(movements.rows.map(r=>[r.qty_before,r.qty_after,r.inventory_invoice_id]),
+    [[11,16,id(30)],[10,11,null]]);
+
+  await receive(32,2,[row(1521,-2)],id(30),undefined,'قطعتان بالزيادة');
+  await decide(32,true,{[id(1521)]:16});
+  assert.equal((await inventory('521')).rows[0].qty,14);
+  assert.equal((await inspect(32)).corrects_reference,'Receipt-30');
+  assert.equal((await inspect(30)).items.find(i=>i.product_id===id(1521)).qty_after,16);
+  await receive(33,2,[row(1521,-40)],id(30),undefined,'اختبار كمية سالبة');
+  await assert.rejects(decide(33,true,{[id(1521)]:14}),/الكمية النهائية غير صالحة/);
+  await assert.rejects(decide(33,false),/سبب الرفض/);
+  assert.equal(await decide(33,false,null,'تتجاوز الموجود'),'rejected');
+  assert.equal((await inventory('521')).rows[0].qty,14);
+  assert.equal((await inspect(33)).decision_note,'تتجاوز الموجود');
+  const warehouses=await one('admin_inventory_warehouses()');
+  assert.equal(warehouses.find(w=>w.id===id(2)).products,2);
+  assert.equal(warehouses.find(w=>w.id===id(2)).low,1);
+ } finally { await db.close(); }
+});
