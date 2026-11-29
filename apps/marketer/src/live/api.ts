@@ -113,6 +113,12 @@ export const service = {
       p_area: area,
       p_items: items,
     }),
-  submit: (payload: Submission) =>
-    rpc<string>("commerce_submit_order", payload),
+  submit: async (payload: Submission) => {
+    try {
+      return await rpc<string>("commerce_submit_order", payload);
+    } catch (error) {
+      if (!(error instanceof ServerError) || error.definitive) throw error;
+      return rpc<string>("commerce_submit_order", payload);
+    }
+  },
 };

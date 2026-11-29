@@ -11,7 +11,7 @@ import { vault } from "./vault";
 import { useSales } from "./sales";
 import { CartButton, needsFollowUp } from "./parts";
 import { push as notifications } from "./push";
-import type { Catalog, Item, Order, Product, Profile } from "./model";
+import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
 import { CatalogScreen } from "./screens/Catalog";
 import { ProductScreen, QuickProduct } from "./screens/Product";
@@ -277,7 +277,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
               favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)}
-              related={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
+              related={relatedOf(catalog, product)}
+              sameCategory={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
               open={openProduct}
               save={(line) => { saveItem(line); push({ k: "cart" }); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "settings" && <AccountSettings profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}

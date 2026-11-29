@@ -14,6 +14,10 @@ export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.s
 export const coverOf = (p: Product) =>
   p.media.find((m) => m.kind === "image" && safeUrl(m.url))?.url ??
   p.media.find((m) => m.kind === "spin360" && safeUrl(m.frames?.[0]))?.frames?.[0];
+export function thumbOf(product: Product) {
+  const cover = product.media.find((media) => media.kind === "image" && safeUrl(media.url));
+  return safeUrl(cover?.thumb) ? cover.thumb : coverOf(product);
+}
 
 const statusTone: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
   new: "warning", assigned: "info", in_delivery: "info", no_answer: "warning", closed: "warning", other: "warning",

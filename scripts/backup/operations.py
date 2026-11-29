@@ -30,7 +30,7 @@ BUSINESS = {'captains','captain_payments','carriers','carrier_payments','custome
 EPHEMERAL = {'op_guard'}
 OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','product_categories','product_media',
     'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
-    'order_price_snapshots','stock_reservations','marketer_home_cards'}
+    'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'}
 
 
 def connection():
@@ -341,6 +341,15 @@ def apply_data(production, stage, business, copies):
         cur.execute('select coalesce(max(order_no),0) from public.orders')
         restored = cur.fetchone()[0]
         cur.execute('alter sequence public.orders_order_no_seq restart with %s', (max(current + called, restored + 1),))
+        if 'sales_teams' in business:
+            # Team numbers are an identity: new teams continue after the highest restored number.
+            cur.execute("select pg_get_serial_sequence('public.sales_teams','team_no')")
+            team_sequence = cur.fetchone()[0]
+            if team_sequence:
+                cur.execute(sql.SQL('select last_value,is_called from {}').format(sql.SQL(team_sequence)))
+                team_current, team_called = cur.fetchone()
+                cur.execute('select coalesce(max(team_no),0) from public.sales_teams')
+                cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(team_sequence), sql.Literal(max(team_current + team_called, cur.fetchone()[0] + 1))))
 
 
 def storage_sync(client, manifest, entries, root):

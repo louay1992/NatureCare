@@ -20,7 +20,7 @@ let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ر
 let submitted = 0;
 let savedProfit = {};
 let homeLayout = { cards: [], goal: null };
-const statement = { balance: 120000, held: 20000, settings: { enabled: false, min: 0, note: "" }, entries: [
+const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "" }, entries: [
   { id: 52, kind: "admin_reward", amount: 20000, at: new Date().toISOString(), reason: "تحقيق الهدف" },
   { id: 51, kind: "order_profit", amount: 50000, at: new Date().toISOString(), order_no: 103 },
   { id: 50, kind: "admin_deduction", amount: -10000, at: new Date().toISOString(), reason: "تسوية الحساب" },
@@ -29,6 +29,7 @@ const statement = { balance: 120000, held: 20000, settings: { enabled: false, mi
   { id: "payment-1", status: "paid", amount: 30000, requested_at: "2026-11-15T10:00:00Z", decided_at: "2026-11-16T10:00:00Z" },
   { id: "payment-2", status: "pending", amount: 20000, requested_at: "2026-11-17T10:00:00Z" },
 ] };
+const withdrawalIds = new Set();
 let memberName = "ليلى حسن";
 const campaign = { id: "11111111-1111-4111-8111-111111111111", name: "عناية مختارة", description: "اختاري من الكتالوج", image_url: img, target_type: "section", target_value: "products" };
 orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ريم القبّاني", customer_phone: "0933100199",
@@ -72,6 +73,16 @@ const server = http.createServer((q, r) => {
       return j(null);
     }
     if (u.pathname.endsWith("/earnings_my_statement")) return j(statement);
+    if (u.pathname.endsWith("/earnings_request_withdrawal")) {
+      const {p_id, p_amount} = JSON.parse(r.request().postData());
+      if (!withdrawalIds.has(p_id)) {
+        withdrawalIds.add(p_id);
+        statement.balance -= p_amount;
+        statement.held += p_amount;
+        statement.withdrawals.unshift({ id: p_id, status: "pending", amount: p_amount, requested_at: new Date().toISOString() });
+      }
+      return j(statement);
+    }
     if (u.pathname.endsWith("/marketer_profit_preferences")) return j(savedProfit);
     if (u.pathname.endsWith("/marketer_save_profit")) {
       const {p_product, p_amount} = JSON.parse(r.request().postData());
@@ -206,9 +217,19 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
   await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
   await shot("08c-wallet");
+  await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).click();
+  const amount = page.getByRole("textbox", { name: "المبلغ بالليرة السورية", exact: true });
+  await amount.fill("130000");
+  await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
+  await page.getByText("أدخلي مبلغاً ضمن الحدّ الأدنى ورصيدك المتاح.", { exact: true }).waitFor();
+  assert.equal(withdrawalIds.size, 0);
+  await amount.fill("5000");
+  await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
+  await page.getByText("استُلم طلب القبض. المبلغ محجوز حتى قرار الإدارة.", { exact: true }).waitFor();
+  assert.equal(withdrawalIds.size, 1);
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByText("تم الصرف", { exact: true }).waitFor();
-  await page.getByText("قيد المراجعة", { exact: true }).waitFor();
+  await page.getByText("قيد المراجعة", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: "الإيداعات", exact: true }).click();
   await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).click();
   await page.getByText("إيداع مسجل", { exact: true }).waitFor();

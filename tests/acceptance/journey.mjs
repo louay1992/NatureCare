@@ -260,6 +260,70 @@ try {
     return { owed: before.balance, paid: after.paid_total, balance_after: after.balance, repeat };
   });
 
+  await step("earnings: delivery credited the saved shares to the marketer and the supervisor, once", async () => {
+    const m = await rpc(ids.marketer, "earnings_my_statement");
+    const s = await rpc(ids.supervisor, "earnings_my_statement");
+    assert.equal(Number(m.balance), 20, "marketer: 2 x 10");
+    assert.equal(Number(s.balance), 20, "supervisor: 2 x (110 - 100)");
+    assert.equal(m.entries.filter((e) => e.kind === "order_profit").length, 1);
+    assert.equal(m.settings.enabled, false, "withdrawals stay off until the console enables them");
+    await rpcFails(ids.marketer, "earnings_request_withdrawal", { p_id: randomUUID(), p_amount: 5 }, /غير مفعّل/);
+    return { marketer: m.balance, supervisor: s.balance };
+  });
+
+  await step("orders: the administration finds the order by number with its team, captain, products and shares", async () => {
+    const no = (await sql("select order_no from public.orders where id=$1", [ids.order]))[0].order_no;
+    const list = await rpc(ids.admin, "admin_order_directory", { p_filters: { search: String(no) }, p_limit: 50, p_offset: 0 });
+    const row = list.rows.find((r) => r.id === ids.order);
+    assert.ok(row, "found by its number");
+    assert.ok(row.team_no && row.captain && row.products.length >= 1 && row.customer_phone);
+    assert.equal(row.status, "delivered");
+    const delivered = await rpc(ids.admin, "admin_order_directory", { p_filters: { statuses: ["delivered"], source: "marketer_app" }, p_limit: 50, p_offset: 0 });
+    assert.ok(delivered.rows.some((r) => r.id === ids.order) && Number(delivered.facets.delivered) >= 1);
+    const full = await rpc(ids.admin, "admin_order_details", { p_order: ids.order });
+    assert.equal(Number(full.breakdown.marketer), 20, "the marketer profit saved on the lines");
+    assert.ok(full.events.length >= 2 && full.ledger.length >= 2, "the log and the ledger rows of this order");
+    const file = await rpc(ids.admin, "admin_order_export", { p_filters: { statuses: ["delivered"] }, p_limit: 100 });
+    assert.ok(file.orders.some((o) => o.id === ids.order) && file.items.length >= 1);
+    await rpcFails(ids.marketer, "admin_order_directory", { p_filters: {}, p_limit: 50, p_offset: 0 }, /الإدارة/);
+    return { order: no, delivered: Number(delivered.total) };
+  });
+
+  await step("catalogue, attention and search: a collection reaches the app, the home lists actions, one search finds the order", async () => {
+    const collection = randomUUID();
+    await rpc(ids.admin, "admin_save_collection", { p_id: collection, p_data: { name: "اختيارات الإدارة", kind: "curated", active: true, product_ids: [ids.product] } });
+    const cat = await rpc(ids.admin, "admin_catalogue");
+    const product = cat.products.find((p) => p.id === ids.product);
+    assert.ok(product && Array.isArray(product.issues) && product.status, "the product with its readiness and status");
+    assert.ok(cat.collections.some((c) => c.id === collection && c.status === "active"));
+    const app = await rpc(ids.marketer, "commerce_catalog");
+    assert.ok((app.collections || []).some((c) => c.id === collection && c.product_ids.includes(ids.product)), "the marketer app receives the collection");
+    const attention = await rpc(ids.admin, "admin_attention");
+    assert.ok(Array.isArray(attention.items));
+    const no = (await sql("select order_no from public.orders where id=$1", [ids.order]))[0].order_no;
+    const found = await rpc(ids.admin, "admin_search", { p_query: String(no) });
+    assert.ok(found.orders.some((o) => o.id === ids.order));
+    const trace = await rpc(ids.admin, "admin_order_trace", { p_order: ids.order });
+    assert.ok(trace.entries.some((e) => e.type === "stock") && trace.collection.counted === true, "stock moved and collection position");
+    const audit = await rpc(ids.admin, "admin_audit", { p_filters: { kind: "product_collections" }, p_limit: 10, p_offset: 0 });
+    assert.ok(audit.rows.some((r) => r.name === "اختيارات الإدارة"));
+    return { collection, attention: attention.items.length };
+  });
+
+  await step("users: the administration sees each kind of user, a page at a time, with balances and the captain account", async () => {
+    const marketers = await rpc(ids.admin, "admin_user_directory", { p_role: "marketer", p_search: null, p_limit: 50, p_offset: 0 });
+    const mine = marketers.rows.find((r) => r.user_id === ids.marketerUser);
+    assert.ok(mine, "the marketer is listed");
+    assert.equal(Number(mine.balance), 20);
+    assert.ok(mine.team && mine.team_code, "with the team name and code");
+    const captains = await rpc(ids.admin, "admin_user_directory", { p_role: "captain", p_search: null, p_limit: 50, p_offset: 0 });
+    assert.ok(captains.rows.length >= 1 && captains.rows.every((r) => "due" in r && "areas" in r && "warehouse" in r));
+    const details = await rpc(ids.admin, "admin_user_details", { p_role: "captain", p_id: captains.rows[0].id });
+    assert.ok(Array.isArray(details.areas) && details.account);
+    await rpcFails(ids.marketer, "admin_user_directory", { p_role: "marketer", p_search: null, p_limit: 50, p_offset: 0 }, /الإدارة/);
+    return { marketers: marketers.total, captains: captains.total };
+  });
+
   await step("timeline and notifications: statuses only, no notes, owner targeted, lock-screen text safe", async () => {
     const events = await rpc(ids.marketer, "commerce_my_order_events", { p_order: ids.order });
     assert.ok(events.every((e) => Object.keys(e).sort().join() === "at,kind,status"));

@@ -71,7 +71,7 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
               {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." />}
               {!!notice && <Banner tone="success" message={notice} />}
               {statement && (pending || statement.settings?.enabled) && (
-                <Button title={pending ? "التحقق من طلب القبض" : "طلب قبض"} onPress={() => setWithdraw(true)}
+                <Button title={pending ? "التحقق من طلب القبض" : "طلب قبض جديد"} onPress={() => setWithdraw(true)}
                   disabled={!pending && (failed || statement.balance <= 0)} />
               )}
               {statement && <>

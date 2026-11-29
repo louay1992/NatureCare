@@ -1,11 +1,11 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, X } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import type { Catalog, Item, Product } from "../model";
+import { collectionProducts, type Catalog, type Item, type Product } from "../model";
 import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
@@ -74,6 +74,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const [query, setQuery] = useState("");
+  const [collection, setCollection] = useState("");
   const search = useDeferredValue(query);
   const [filters, setFilters] = useState(defaultFilters);
   const [choosing, setChoosing] = useState(false);
@@ -81,7 +82,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => new Set(cart.map((i) => i.product_id)), [cart]);
-  const items = useMemo(() => catalogueResults(catalog, category, search, filters, display.sort, favoriteIds), [catalog, category, search, filters, display.sort, favoriteIds]);
+  const current = catalog.collections?.find((item) => item.id === collection);
+  const items = useMemo(() => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog,
+    category, search, filters, display.sort, favoriteIds), [catalog, current, category, search, filters, display.sort, favoriteIds]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -90,9 +93,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     return result;
   }, [columns, items]);
   const active = filterCount(filters);
-  const hasFilters = Boolean(query || active || category);
-  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, filters, display.sort]);
-  const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); };
+  const hasFilters = Boolean(query || active || category || current);
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, display.sort]);
+  const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
 
   return (
     <View style={styles.flex}>
@@ -109,6 +112,13 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       <View>
         <Categories places={catalog.categories} selected={category} select={setCategory} />
       </View>
+      {!!catalog.collections?.length && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.collections} contentContainerStyle={styles.options} accessibilityLabel="المجموعات">
+          {catalog.collections.map((item) => <Chip key={item.id} title={item.name} active={current?.id === item.id}
+            onPress={() => setCollection(current?.id === item.id ? "" : item.id)} />)}
+        </ScrollView>
+      )}
+      {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
         {(active > 0 || display.sort !== "default") && (
@@ -145,6 +155,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
+  collections: { direction: "rtl", flexGrow: 0, paddingHorizontal: space.lg },
+  collectionDescription: { paddingHorizontal: space.lg, marginTop: space.xs },
   flex: { flex: 1 },
   searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.md },
   searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.line, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },

@@ -7,7 +7,7 @@ import { formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Place, Product } from "../model";
-import { coverOf } from "../parts";
+import { thumbOf } from "../parts";
 import { categoryCover } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 
@@ -77,7 +77,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const uri = coverOf(product);
+  const uri = thumbOf(product);
   const media = new Set(product.media.map((entry) => entry.kind));
   return (
     <View style={[styles.tile, compact && styles.tileCompact]}>

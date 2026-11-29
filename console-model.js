@@ -3,10 +3,10 @@ export const ROUTES = [
   ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
-  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['rewards','المكافآت والخصومات','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
+  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
   ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
-  ['staff','حسابات المستخدمين','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
+  ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
 ];
 export const ORDER_STATES = {
   new:['جديد','blue'], assigned:['مسند','blue'], in_delivery:['قيد التوصيل','blue'],
@@ -20,7 +20,7 @@ export const number = v => new Intl.NumberFormat('en-US',{maximumFractionDigits:
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
 export const date = v => v && Number.isFinite(Date.parse(v)) ? new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(v)) : '—';
-export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null});
+export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null,earnings:{totals:null,negative:[],withdrawals:[],settings:null}});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}
 // Which administrator actions the server accepts for an order. The server stays the authority;
@@ -39,8 +39,8 @@ export function orderActions(o){
     else run.push({kind:'restore',param:'',label:'استرجاع الطلب',icon:'arrows-clockwise',style:'secondary',note:'optional'});
   }
   if(s==='delivered'){
-    if(app)blocked.push({label:'تسجيل مرتجع',reason:'مرتجع طلبات المسوّقة ينتظر اعتماد قواعده المالية.'});
-    else run.push({kind:'return',param:'',label:'تسجيل مرتجع',icon:'arrow-left',style:'secondary',note:'optional'});
+    // A return of an app order also reverses every profit share it credited (server ledger).
+    run.push({kind:'return',param:'',label:'تسجيل مرتجع',icon:'arrow-left',style:'secondary',note:app?'required':'optional'});
   }
   run.push({kind:'note',param:'',label:'ملاحظة الإدارة',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
@@ -64,6 +64,9 @@ export function attention(d){
   if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${number(pricing)} طلب تعديل سعر بانتظار قرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
   if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${number(gaps.length)} مناطق تحتاج ربطاً`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
   if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:`${number(pending.length)} طلب انضمام`,description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
+  const e=d.earnings||{},negative=e.negative||[],requests=e.withdrawals||[];
+  if(negative.length)items.push({id:'negative',icon:'warning-circle',tone:'red',title:`${number(negative.length)} رصيد سالب`,description:negative.slice(0,2).map(n=>`${n.name}: ${number(n.balance)} ل.س${n.cause?.reason?' — '+n.cause.reason:''}`).join('، '),route:'rewards',filter:'negative',label:'مراجعة الأرصدة'});
+  if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${number(requests.length)} طلب سحب بانتظار قرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'rewards',filter:'withdrawals',label:'مراجعة الطلبات'});
   if(!d.settings)items.push({id:'limits',icon:'sliders-horizontal',tone:'amber',title:'حدود ربح المشرفة غير محددة',description:'تحديد الحدين مطلوب قبل نشر كتالوج التطبيق.',route:'settings',label:'تحديد الحدود'});
   if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'ابدأ بخريطة التوصيل',description:'أضف المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
   return items;

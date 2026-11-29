@@ -242,27 +242,41 @@ window.supabase={createClient:()=>({
   await form.locator('[name=phone]').fill('0911000005');await form.locator('[name=password]').fill('Journey#2026');await pick(form,'province_id',id(1));
   await submit();await form.waitFor({state:'hidden'});
   assert.equal(Number((await sql("select count(*)::int c from marketer_memberships m join auth.users u on u.id=m.auth_user_id where u.email='0911000005@sales.naturecare.local'"))[0].c),0,'no team, so no membership yet');
-  await page.getByText('مسوّقة بلا فريق').first().waitFor();
-  const placeButton=page.locator('[data-action="edit"][data-value^="staff-team:"]').first();
+  await page.getByRole('tab',{name:/المسوّقات/}).click();
+  await page.locator('#page tbody tr',{hasText:'مسوّقة بلا فريق'}).waitFor();
+  const placeButton=page.locator('#page tbody tr',{hasText:'مسوّقة بلا فريق'}).locator('[data-action="edit"][data-value^="staff-team:"]');
   await placeButton.click();form=sheet.locator('#editor');
   await form.locator('[name=team_id]').selectOption({label:'فريق ثان'});
   await submit();await form.waitFor({state:'hidden'});
   assert.equal((await sql("select m.status from marketer_memberships m join auth.users u on u.id=m.auth_user_id where u.email='0911000005@sales.naturecare.local'"))[0].status,'pending');
 
   // 6d) The pages show what was created.
-  const staffText=await page.locator('main').innerText();
-  for(const name of ['مديرة مبيعات','مشرفة الفريق','مسوّقة الاختبار','مسوّقة بلا فريق','مشرفة ثانية'])assert.ok(staffText.includes(name),'the staff list shows '+name);
+  const tabText=async(tab,name)=>{await page.getByRole('tab',{name:tab}).click();await page.locator('#page tbody tr',{hasText:name}).first().waitFor();return page.locator('main').innerText();};
+  let staffText=await tabText(/المسوّقات/,'مسوّقة الاختبار');
+  for(const name of ['مسوّقة الاختبار','مسوّقة بلا فريق','TEAM2026','SECOND2026'])assert.ok(staffText.includes(name),'the marketers list shows '+name);
+  staffText=await tabText(/المشرفات/,'مشرفة الفريق');
+  for(const name of ['مشرفة الفريق','مشرفة ثانية','0911000002'])assert.ok(staffText.includes(name),'the supervisors list shows '+name);
+  staffText=await tabText(/مديرات المبيعات/,'مديرة مبيعات');
+  assert.ok(staffText.includes('0911000001'),'the managers list shows the phone');
   await page.goto(origin+'/console#teams');
   await page.getByText('فريق الاختبار').first().waitFor();
   await page.getByText('TEAM2026').first().waitFor();
   const teamsText=await page.locator('main').innerText();
   assert.ok(teamsText.includes('TEAM2026')&&teamsText.includes('فريق ثان'),'the teams page shows both teams and their codes');
+  assert.ok(teamsText.includes('مشرفة الفريق')&&teamsText.includes('مديرة مبيعات'),'each team row names its supervisor and sales manager');
+  const supervisorFilter=page.locator('[data-teams-filter="supervisor"]');
+  await supervisorFilter.locator('option',{hasText:'مشرفة ثانية'}).waitFor({state:'attached'});
+  await supervisorFilter.selectOption({label:'مشرفة ثانية (1)'});
+  await page.locator('#page .teams-table tbody tr',{hasText:'فريق ثان'}).waitFor();
+  await page.locator('#page .teams-table tbody tr',{hasText:'TEAM2026'}).waitFor({state:'detached'});
+  assert.equal(await page.locator('#page .teams-table tbody tr').count(),1,'the supervisor filter runs on the server');
 
   // 6d') Access recovery from the console: reason required, a one-time password shown once, nothing stored.
   await page.goto(origin+'/console#staff');
-  await page.getByText('مسوّقة الاختبار').first().waitFor();
-  const row=page.locator('.list-row',{hasText:'مسوّقة الاختبار'}).first();
-  await row.locator('[data-action="staff-recover"]').click();
+  await page.getByRole('tab',{name:/المسوّقات/}).click();
+  const row=page.locator('#page tbody tr',{hasText:'مسوّقة الاختبار'}).first();
+  await row.waitFor();await row.locator('[data-action="user-details"]').first().click();
+  await sheet.locator('[data-action="staff-recover"]').click();
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await page.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
   await page.locator('#prompt-note').fill('فقدت الهاتف، طلب عبر المشرفة');

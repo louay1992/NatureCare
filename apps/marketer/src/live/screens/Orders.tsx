@@ -174,7 +174,7 @@ function Timeline({ order }: { order: Order }) {
           </View>
           <View style={{ flex: 1 }}>
             <Txt style={{ fontFamily: n === events.length - 1 ? "ArabicBold" : "Arabic" }}>
-              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : statuses[e.status] || e.status}
+              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة" : statuses[e.status] || e.status}
             </Txt>
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>

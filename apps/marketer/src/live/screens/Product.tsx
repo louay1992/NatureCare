@@ -122,11 +122,12 @@ export function QuickProduct({ product, current, save, hideAmounts, remembered, 
   );
 }
 
-export function ProductScreen({ product, current, save, hideAmounts, remembered, remember, category, favorite, toggleFavorite, related, open }: SalesProps & {
+export function ProductScreen({ product, current, save, hideAmounts, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open }: SalesProps & {
   category?: string;
   favorite: boolean;
   toggleFavorite: () => void;
-  related: Product[];
+  related: { complements: Product[]; alternatives: Product[] };
+  sameCategory: Product[];
   open: (product: Product) => void;
 }) {
   const styles = useStyles();
@@ -146,6 +147,8 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
           <View style={styles.flex}>
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
             <Txt kind="title" accessibilityRole="header">{product.name}</Txt>
+            {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
+            {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
           <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite} />
         </View>
@@ -176,10 +179,22 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
             )}
           </View>
         )}
-        {related.length > 0 && (
-          <View style={styles.related}>
-            <Txt kind="heading" accessibilityRole="header">من نفس الصنف</Txt>
-            {related.map((item) => (
+        {[[ "طريقة الاستخدام", product.usage ], [ "المكوّنات", product.ingredients ]].map(([label, content]) => !!content &&
+          <View key={label} style={styles.description}>
+            <Txt kind="heading">{label}</Txt>
+            <Txt tone="soft">{content}</Txt>
+          </View>
+        )}
+        {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
+        {[
+          { title: "منتجات مكملة", items: related.complements },
+          { title: "بدائل", items: related.alternatives },
+          { title: "من نفس الصنف", items: sameCategory.filter((item) =>
+            ![...related.complements, ...related.alternatives].some((existing) => existing.id === item.id)) },
+        ].map(({ title, items }) => items.length > 0 && (
+          <View key={title} style={styles.related}>
+            <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+            {items.map((item) => (
               <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item)} style={styles.quickTitle}>
                 <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
                 <View style={styles.flex}>
@@ -189,7 +204,7 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
               </Pressable>
             ))}
           </View>
-        )}
+        ))}
       </ScrollView>
       {!!purchase.error && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.error}</Txt>}
       <View style={styles.action}>

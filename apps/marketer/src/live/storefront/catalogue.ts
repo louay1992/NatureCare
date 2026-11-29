@@ -24,7 +24,7 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
-    const haystack = fold(product.name + " " + (product.description ?? ""));
+    const haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? [])].filter(Boolean).join(" "));
     return terms.every((term) => haystack.includes(term));
   }
   const matching = catalog.products.filter((product) =>
