@@ -52,7 +52,9 @@ npm start            # تطوير
 
 ## بناء Android
 
-يبني [مسار البناء](../../.github/workflows/marketer-apk.yml) مرشح APK عند كل دمج في `main`، موقّعاً بمفتاح التصحيح. يعيد [فحص التثبيت](../../.github/workflows/marketer-android-install.yml) تثبيته على Android 11 و15. التوقيع بشهادة الإصدار يتم خارج المستودع، ثم `apksigner verify` وتسجيل البصمة.
+يبني [مسار البناء](../../.github/workflows/marketer-apk.yml) مرشح APK عند كل دمج في `main`، موقّعاً بمفتاح التصحيح. يثبّته [مسار التحقق](../../.github/workflows/marketer-android-install.yml) على Android 11 و15 ويسجّل بصمته ورقم بنائه ومرجع مصدره.
+
+يقبل [مسار التوقيع المحمي](../../.github/workflows/marketer-release.yml) رقم تشغيل البناء ويطابق ملفه مع نتيجتي التثبيت. بعد التوقيع والتحقق من الشهادة، يختبر ترقية آخر إصدار مسوّقة منشور على Android قبل النشر. يمكن تحديد وسم ذلك الإصدار صراحةً، أو اختيار مسودة قديمة عند الحاجة.
 
 يدوياً: Node 24 وJava 21، ثم `npx expo prebuild --platform android --no-install` و`./gradlew :app:assembleRelease` داخل `android/`.
 

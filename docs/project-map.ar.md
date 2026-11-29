@@ -16,7 +16,7 @@
 
 | البيئة | المعرّف أو العنوان | ملاحظة |
 | --- | --- | --- |
-| قاعدة التشغيل | Supabase `kppfaheorfkpifihjcpw` (eu-central-1) | سجل ترحيلاتها مطابق لملفات `supabase/migrations/` (51 ملفًا) |
+| قاعدة التشغيل | Supabase `kppfaheorfkpifihjcpw` (eu-central-1) | تُطابق ترحيلاتها مع ملفات `supabase/migrations/` بعد النشر |
 | قاعدة التدريب | Netlify Database عبر `/api/training` | مستقلة تمامًا عن التشغيل |
 | الويب | Netlify، مشروع `naturecare-operations` | يبني `dist/` من `main` |
 | مشروع Supabase الآخر «الإدارة وكابتن التوصيل» (`jabapvnmfdflysxfxwwf`) | — | **ليس جزءًا من NatureCare ولا يُستخدم. لا يُلمس.** |
@@ -41,7 +41,7 @@
 | دخول الموظفات | `staff-access.html` | ويب |
 | الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، 2.1.2 |
 | الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب، وجسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
-| المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، 1.0.2 (بناء 10002). التوقيع بشهادة الإصدار خارج المستودع |
+| المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.1.0](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.1.0) (بناء 10100) |
 
 ## الخادم
 
@@ -70,6 +70,7 @@
 | `marketer-check.yml` | عند أي طلب دمج يمس تطبيق المسوّقة: أنواع وlint واختبارات وتجميع أندرويد |
 | `marketer-apk.yml` | عند الدمج في `main` بتغيير في التطبيق: بناء مرشح الـAPK (يوقَّع خارج الاتصال)، ويُلغى البناء الأقدم عند وصول أحدث |
 | `marketer-android-install.yml` | بعد نجاح البناء: تثبيت المرشح على Android 11 و15 والتحقق من رقم البناء وظهور شاشة الدخول |
+| `marketer-release.yml` | التوقيع بعد مطابقة بصمة المرشح مع نتيجتي التثبيت، ثم اختبار الترقية فوق الإصدار المنشور |
 | `backup.yml`, `owner-operations.yml` | النسخ الاحتياطي وعمليات المالك |
 | `verify-subscription-production.yml` | عند الدمج في `main`: يطابق قاعدة الإنتاج المنشورة مع مصدر GitHub (إنفاذ الاشتراك) |
 
