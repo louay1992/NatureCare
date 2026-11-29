@@ -681,7 +681,8 @@ async function saveEditor(form){
    else if(activeEditor.kind==='user-edit'){const [role,uid]=activeEditor.id.split('~');await backend.userUpdate(role,uid,{name:data.name.trim(),province_id:data.province_id||null});}
    else if(activeEditor.kind==='captain-password'){if(data.password!==data.confirm)throw Error('كلمتا المرور غير متطابقتين.');await backend.captainPassword(activeEditor.id,data.password);}
    else if(activeEditor.kind==='earn-adjust')await backend.earningsAdjust(activeEditor.createId,activeEditor.id,data.kind,Number(data.amount),data.reason);
-   else if(activeEditor.kind==='earn-settings')await backend.earningsSettings({enabled:form.elements.enabled.checked,min:Number(data.min),note:data.note,manager_rate:Number(data.manager_rate),deputy_rate:Number(data.deputy_rate)});
+   else if(activeEditor.kind==='earn-settings')await backend.earningsSettings({enabled:form.elements.enabled.checked,min:Number(data.min),note:data.note,manager_rate:Number(data.manager_rate),deputy_rate:Number(data.deputy_rate),fee:Number(data.fee)});
+   else if(activeEditor.kind==='earn-assign')await backend.earningsAssign(activeEditor.id,data.captain_id||null);
    else if(activeEditor.kind==='payment')await backend.rpc('receive_captain_payment',{
     p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()
    });
