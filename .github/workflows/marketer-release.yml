@@ -17,8 +17,8 @@ on:
         description: Run id of "Build connected marketer APK" on main whose candidate to sign
         required: true
         type: string
-      previous_apk_url:
-        description: Optional HTTPS link to the previous signed release (1.0.1) to test the upgrade over it
+      previous_draft:
+        description: Name of a DRAFT release in this repository holding the previous signed APK (e.g. marketer-1.0.1-private)
         required: false
         type: string
       publish:
@@ -130,11 +130,17 @@ jobs:
     needs: sign
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: write   # reading a draft release needs write access; nothing is written
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: NatureCare-Marketer-${{ needs.sign.outputs.version }}-signed
           path: signed
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Start Android emulator
         run: |
           set -euo pipefail
@@ -149,12 +155,17 @@ jobs:
           for i in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
       - name: Install over the previous release (when given), else a clean install
         env:
-          PREVIOUS: ${{ inputs.previous_apk_url }}
+          PREVIOUS: ${{ inputs.previous_draft }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           new=$(ls signed/NatureCare-Marketer-*.apk | grep -v source)
           if [[ -n "$PREVIOUS" ]]; then
-            curl -fsSL "$PREVIOUS" -o previous.apk
+            # The previous APK stays private in a draft release; drafts are not public and are never published here.
+            asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.draft and .name == \"$PREVIOUS\") | .assets[] | select(.name | endswith(\".apk\")) | .id][0]")
+            test -n "$asset" && test "$asset" != null || { echo "::error::No draft release named $PREVIOUS with an APK"; exit 1; }
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > previous.apk
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs previous.apk | grep -m1 'certificate SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
             adb install previous.apk
             before=$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*')
             adb shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null; sleep 5
