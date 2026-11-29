@@ -5,6 +5,8 @@ More than one coding agent works on this repository (Claude and ChatGPT). Before
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.
 3. `docs/agent-handoff.ar.md`: what the other agent did recently, what touched production, and what is left.
+4. `docs/naturecare-apps-design-reference.ar.md`: the owner's unified design and development reference for all apps
+   (ideas, flows, acceptance scenarios, open decisions). Check it before designing a screen or a flow.
 
 Always, for every change you merge or publish (not only when asked):
 
