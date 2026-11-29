@@ -216,6 +216,11 @@ async function loadAudit(){
 let catalogueRead=0,studioTimer,studioFiles=new Map(),studioMode='card';
 async function loadCatalogue(){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';if(state.route==='catalogue')render();
+ void backend.read('marketer_programme_settings','id').then(()=>true,()=>false).then(available=>{
+  if(read!==catalogueRead||snapshot!==generation||c.programme===available)return;
+  c.programme=available;
+  if(state.route==='catalogue'&&!c.loading)paintCatalogue();
+ });
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation)c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=e.message||'تعذر تحميل الكتالوج.';}
  finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();}}
@@ -1027,7 +1032,7 @@ document.addEventListener('click',async e=>{
    manageAppLogos({sheet,backend,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;
  }
- if(a==='sales-programme'&&state.user&&!busy){
+ if(a==='sales-programme'&&state.user&&state.catalogue.programme&&!busy){
    editor=null;dirty=false;closePopovers();
    manageSalesProgramme({sheet,backend,data:state.data,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;

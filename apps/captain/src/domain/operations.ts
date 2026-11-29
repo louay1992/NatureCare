@@ -1,0 +1,137 @@
+// Pure rules for the captain 3.x operations: restored orders, private sales, line edits and cash withdrawals.
+// The server stays the authority; these helpers only shape what the screens show before a request is sent.
+import type { CatalogProduct, Order, Withdrawal } from "./types";
+
+export const PRIVATE_SOURCE = "captain_sale";
+const open = ["assigned", "in_delivery", "no_answer", "closed", "other"];
+
+export function isPrivate(order: Pick<Order, "order_source">) {
+  return order.order_source === PRIVATE_SOURCE;
+}
+export function isRestored(order: Pick<Order, "restored_at" | "status">) {
+  return Boolean(order.restored_at) && (order.status === "assigned" || order.status === "new");
+}
+/** Open private sales, newest first: the "my private orders" section shows only while this list is not empty. */
+export function privateOpen(orders: Order[]) {
+  return orders
+    .filter((o) => isPrivate(o) && !["delivered", "cancelled", "returned"].includes(o.status))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+export function canHandOff(order: Order) {
+  return open.includes(order.status) && !isPrivate(order);
+}
+export function canEditItems(order: Order) {
+  return open.includes(order.status) && !isPrivate(order);
+}
+export function canRestore(order: Order) {
+  return order.status === "cancelled" && !isPrivate(order);
+}
+
+/** Ceiling of the captain's own profit on one unit: like a marketer without a team margin. */
+export function privateMaxProfit(p: Pick<CatalogProduct, "admin_price" | "profit_cap">) {
+  if (p.profit_cap == null) return 0;
+  return Math.trunc(Number(p.admin_price) * Number(p.profit_cap)) / 100;
+}
+
+export interface CartLine {
+  product: CatalogProduct;
+  qty: number;
+  profit: number;
+}
+export function cartProblem(lines: CartLine[], withProfit: boolean): string | null {
+  if (!lines.length) return "أضف منتجًا واحدًا على الأقل";
+  for (const l of lines) {
+    if (!Number.isInteger(l.qty) || l.qty < 1) return `راجع كمية ${l.product.name}`;
+    if (l.qty > l.product.available) return `المتاح من ${l.product.name} ${l.product.available} فقط`;
+    if (l.product.max_order_qty && l.qty > l.product.max_order_qty)
+      return `الحد الأعلى لـ ${l.product.name} في الطلب ${l.product.max_order_qty}`;
+    const profit = withProfit ? l.profit : 0;
+    if (!Number.isFinite(profit) || profit < 0 || Math.round(profit * 100) !== profit * 100)
+      return `راجع ربح ${l.product.name}`;
+    if (profit > privateMaxProfit(l.product)) return `ربحك يتجاوز سقف ${l.product.name}`;
+  }
+  return null;
+}
+export function cartTotals(lines: CartLine[], withProfit: boolean) {
+  let total = 0,
+    owed = 0,
+    profit = 0,
+    pieces = 0;
+  for (const l of lines) {
+    const gain = withProfit ? l.profit : 0;
+    total += (Number(l.product.admin_price) + gain) * l.qty;
+    owed += Number(l.product.admin_price) * l.qty;
+    profit += gain * l.qty;
+    pieces += l.qty;
+  }
+  return { total, owed, profit, pieces };
+}
+export function cartPayload(lines: CartLine[], withProfit: boolean) {
+  return lines
+    .map((l) => ({ product_id: l.product.id, qty: l.qty, profit: withProfit ? l.profit : 0 }))
+    .sort((a, b) => a.product_id.localeCompare(b.product_id));
+}
+
+/** What one added unit costs the customer on this order, or null when it waits for the marketer's approval. */
+export function addedUnitPrice(order: Order, p: CatalogProduct): number | null {
+  if (order.order_source !== "marketer_app") return Number(p.admin_price);
+  if (!p.marketer) return null;
+  return p.marketer.saved_profit == null ? null : Number(p.marketer.price) + Number(p.marketer.saved_profit);
+}
+
+export interface EditLine {
+  product_id: string;
+  name: string;
+  qty: number;
+  unit_price: number | null;
+  existing: boolean;
+}
+export function editLines(order: Order): EditLine[] {
+  const byProduct = new Map<string, EditLine>();
+  for (const i of order.order_items) {
+    const key = i.product_id || i.id;
+    const prev = byProduct.get(key);
+    if (prev) prev.qty += Number(i.qty);
+    else
+      byProduct.set(key, {
+        product_id: key,
+        name: i.products?.name || "منتج",
+        qty: Number(i.qty),
+        unit_price: Number(i.unit_price),
+        existing: true,
+      });
+  }
+  return [...byProduct.values()];
+}
+export function editSummary(order: Order, draft: EditLine[]) {
+  const before = new Map(editLines(order).map((l) => [l.product_id, l]));
+  const changes: string[] = [];
+  let pending = 0;
+  for (const l of draft) {
+    const b = before.get(l.product_id);
+    if (!b) {
+      changes.push(`+ ${l.name} ×${l.qty}`);
+      if (l.unit_price == null) pending += 1;
+    } else if (b.qty !== l.qty) changes.push(`${l.name} ${b.qty}←${l.qty}`);
+  }
+  for (const b of before.values()) if (!draft.some((l) => l.product_id === b.product_id)) changes.push(`− ${b.name} ×${b.qty}`);
+  const known = draft.reduce((sum, l) => sum + (l.unit_price == null ? 0 : l.unit_price * l.qty), 0);
+  return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) };
+}
+export function editProblem(draft: EditLine[]): string | null {
+  if (!draft.length) return "لإزالة كل المنتجات استخدم إلغاء الطلب";
+  if (draft.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 10000)) return "الكمية يجب أن تكون عددًا صحيحًا";
+  return null;
+}
+
+/** Custody must cover the full amount (the net paid plus the captain's fee). */
+export function withdrawalCheck(w: Pick<Withdrawal, "amount">, custody: number) {
+  const missing = Math.max(0, Number(w.amount) - Number(custody || 0));
+  return { allowed: missing === 0, missing };
+}
+export const withdrawalStages = {
+  in_progress: "في الطريق",
+  no_answer: "لم تردّ",
+  closed: "هاتفها مغلق",
+  other: "ملاحظة",
+} as const;

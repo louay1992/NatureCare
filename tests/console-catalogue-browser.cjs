@@ -22,10 +22,17 @@ const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{sum
   {id:WINTER,name:'حملة الشتاء',description:'',kind:'campaign',cover_url:null,position:1,active:true,starts_at:'2026-12-01T00:00:00Z',ends_at:'2026-12-31T00:00:00Z',status:'scheduled',product_ids:[]}],
  tags:['ترطيب','تنظيف']};
 window.homeCards=[{id:uuid(900),name:'عرض الصيف',description:'',image_url:'https://assets.example/summer.jpg',target_type:'none',target_value:'',position:0,published:true}];window.upserts=[];
+window.programmeInstalled=false;
 window.appLogos=[{id:uuid(950),app:'marketer',name:'الشعار الدائم',image_url:'https://cdn.example/logo.png',starts_at:null,ends_at:null,published:true,created_at:'2026-11-01T00:00:00Z'}];
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:table=>{const rows=table==='marketer_home_cards'?window.homeCards:table==='app_brand_logos'?window.appLogos:[];const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err),upsert:async row=>{window.upserts.push([table,row]);return {error:null};}};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ from:table=>{
+  const rows=table==='marketer_home_cards'?window.homeCards:table==='app_brand_logos'?window.appLogos:[];
+  const error=table==='marketer_programme_settings'&&!window.programmeInstalled?{message:'Schema cache does not contain the programme table'}:null;
+  const q={then:(ok,err)=>Promise.resolve({data:rows,error}).then(ok,err),upsert:async row=>{window.upserts.push([table,row]);return {error:null};}};
+  for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;
+  return q;
+ },
  storage:{from:()=>({upload:async()=>{uploads++;return {error:null};},getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
@@ -35,6 +42,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_products')return answer(catalogue.products);
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_catalogue')return answer(JSON.parse(JSON.stringify(catalogue)));
+  if(name==='admin_marketer_programme')return answer({claims:[],cards:[{card_id:uuid(900),opens:10,clicks:3}],devices:[]});
   if(name==='admin_products_bulk'){const skipped=args.p_action==='publish'?catalogue.products.filter(x=>args.p_ids.includes(x.id)&&x.issues.length).map(x=>({id:x.id,name:x.name,issues:x.issues})):[];
     return answer({done:args.p_ids.filter(id=>!skipped.some(s=>s.id===id)),skipped});}
   if(name==='admin_product_history')return answer([{at:'2026-11-29T09:00:00Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:['price','summary'],collection:null},{at:'2026-11-28T09:00:00Z',kind:'product_collection_items',action:'INSERT',actor:'admin@example.test',fields:[],collection:'اختيارات الإدارة'}]);
@@ -169,7 +177,9 @@ window.supabase={createClient:()=>({
   await page.getByRole('tab',{name:/الأصناف/}).click();
   await rows.filter({hasText:'العناية بالبشرة'}).waitFor();
   // 5) The marketer app's home cards open from the catalogue bar (on any tab) and save in the format the app reads.
-  await open('cat-apps');await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
+  await open('cat-apps');
+  assert.equal(await page.getByRole('button',{name:'برامج المسوّقات'}).count(),0);
+  await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
   await sheet.getByText('عرض الصيف').waitFor();
   const hf=sheet.locator('#home-card-editor');
   await hf.locator('[name=name]').fill('تابعي طلباتك');
@@ -221,7 +231,22 @@ window.supabase={createClient:()=>({
   assert.match(await sheet.locator('.detail-block').first().textContent(),/أيقونة الهاتف:\s*رمضان/);
   await sheet.getByRole('tab',{name:'تطبيق الكابتن'}).click();
   assert.equal(await sheet.locator('[name=launcher_icon]').count(),0,'the captain app ships no occasion icons yet');
+
+  // The programme becomes available after the new schema is installed.
+  await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
+  await page.evaluate(()=>{window.programmeInstalled=true;});
+  await page.locator('.nav-item[href="/console#home"]').click();
+  await page.locator('.nav-item[href="/console#catalogue"]').click();
+  await page.locator('[data-action="sales-programme"]').waitFor({state:'attached'});
+  await open('cat-apps');await page.getByRole('button',{name:'برامج المسوّقات'}).click();
+  const settings=sheet.locator('[data-programme-form="settings"]');
+  await settings.locator('[name=days]').fill('90');
+  await settings.getByRole('button',{name:'حفظ الصلاحية'}).click();
+  await sheet.getByText('تم حفظ العملية.').waitFor();
+  assert.deepEqual((await page.evaluate(()=>window.upserts)).pop(),['marketer_programme_settings',{id:true,validity_days:90}]);
+  await sheet.getByRole('button',{name:'الإعلانات',exact:true}).click();
+  await sheet.getByText('10 فتح · 3 نقرة').waitFor();
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories, app home cards, app logos.');
+  console.log('Console catalogue passed: filters, studio, media, collections, categories, home cards, logos and programme availability, settings and ad counts.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

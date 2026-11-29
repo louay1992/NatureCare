@@ -35,6 +35,10 @@ OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','p
 
 # In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).
 OPTIONAL_RESTORE |= {'app_brand_logos'}
+# Keep the programme with its current private points and cash ledger during a
+# console restore. Rewinding offers alone could reset stock already redeemed.
+OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals'}
+POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses']
 
 
 def connection():
@@ -201,7 +205,7 @@ def prepare_data(production, stage, root, dump):
     with production.cursor() as cur:
         cur.execute("select tablename from pg_tables where schemaname='public' order by tablename")
         tables = {row[0] for row in cur.fetchall()}
-        if tables - OPTIONAL_RESTORE != BUSINESS | PRESERVE | EPHEMERAL:
+        if tables - OPTIONAL_RESTORE - OPTIONAL_PRESERVE != BUSINESS | PRESERVE | EPHEMERAL:
             raise bk.BackupError('SCHEMA_INCOMPATIBLE')
         business = sorted(BUSINESS | (tables & OPTIONAL_RESTORE))
         cur.execute("select table_schema,table_name,column_name,is_generated from information_schema.columns where table_schema='public' order by ordinal_position")
@@ -333,7 +337,8 @@ def apply_data(production, stage, business, copies):
         cur.execute("""select ns.nspname,c.relname,rns.nspname,r.relname,k.conkey,k.confkey,c.oid,r.oid,k.conname
             from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace ns on ns.oid=c.relnamespace
             join pg_class r on r.oid=k.confrelid join pg_namespace rns on rns.oid=r.relnamespace
-            where k.contype='f' and ns.nspname in ('public','auth','owner_private','storage')""")
+            where k.contype='f' and (ns.nspname in ('public','auth','owner_private','storage')
+                or (ns.nspname='naturecare_private' and c.relname=any(%s)))""", (POINT_LEDGER_TABLES,))
         constraints = cur.fetchall()
         for schema, table, refschema, reftable, keys, refs, oid, refoid, _ in constraints:
             def attnames(rel, nums):

@@ -238,12 +238,14 @@ export function StatusBadge({
 export function Card({
   children,
   style,
+  testID,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
   const { s } = useTheme();
-  return <View style={[s.card, style]}>{children}</View>;
+  return <View testID={testID} style={[s.card, style]}>{children}</View>;
 }
 export function Hero({
   label,

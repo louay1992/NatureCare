@@ -72,7 +72,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
 
   show(heading + '<div class="sheet-body"><p role="status">جارٍ تحميل البطاقات…</p></div>');
   sheet.addEventListener("close", () => lifecycle.abort(), { once: true, signal });
-  void Promise.all([backend.read(table, "*", "position,id"), backend.rpc("admin_marketer_programme").then(() => true, () => false)]).then(([rows, canSchedule]) => {
+  void Promise.all([backend.read(table, "*", "position,id"), backend.read("marketer_programme_settings", "id").then(() => true, () => false)]).then(([rows, canSchedule]) => {
     if (current()) { cards = rows; scheduled = canSchedule; render(); }
   }).catch(() => {
     if (current()) sheet.innerHTML = heading + '<div class="sheet-body"><p role="alert">تعذّر جلب البطاقات. أعد فتح القسم بعد تحديث اللوحة.</p></div>';

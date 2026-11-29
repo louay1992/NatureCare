@@ -50,6 +50,8 @@ class OperationsTest(unittest.TestCase):
             with db.cursor() as cur:
                 cur.execute("select to_regclass('public.order_submissions') is not null")
                 ledger = cur.fetchone()[0]
+                cur.execute("select to_regclass('public.marketer_programme_settings') is not null")
+                programme = cur.fetchone()[0]
                 cur.execute("""update products set name='Newer product',price=200;
                     update product_categories set name='Newer category';
                     update delivery_provinces set name='Newer province';
@@ -72,6 +74,8 @@ class OperationsTest(unittest.TestCase):
                     cur.execute("""insert into order_submissions(actor_id,request_id,fingerprint,order_id)
                         select '00000000-0000-4000-8000-000000000902','00000000-0000-4000-8000-000000000932',decode('02','hex'),id
                         from orders where order_no=25""")
+                if programme:
+                    cur.execute('update marketer_programme_settings set validity_days=90 where id')
             db.commit()
 
             self.assertEqual(len(op.prepare_data(db,stage,root,root/'database.dump')),2)
@@ -218,6 +222,9 @@ class OperationsTest(unittest.TestCase):
                     cur.execute('select active,email,phone from captains where id=(select captain_id from orders)');self.assertEqual(cur.fetchone(),(False,None,None))
                     cur.execute("select active,email from captains where name='Snapshot current captain'");self.assertEqual(cur.fetchone(),(False,'current-captain@example.test'))
                     cur.execute('select count(*) from captain_payments');self.assertEqual(cur.fetchone()[0],1)
+                    if programme:
+                        cur.execute('select validity_days from marketer_programme_settings where id')
+                        self.assertEqual(cur.fetchone()[0],90,'restore must preserve the current points validity policy')
                     if ledger:
                         cur.execute('select count(*),count(order_id) from order_submissions')
                         self.assertEqual(cur.fetchone(),(2,0),'retired request identifiers must remain consumed')

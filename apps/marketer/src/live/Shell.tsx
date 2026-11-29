@@ -397,11 +397,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
           browse={browse} />}
         <View style={{ flex: 1, display: tab === "products" && !top && browsingProducts ? "flex" : "none" }}>
-          {tab === "products" && !top && browsingProducts && <View style={styles.toast}>
-            <Button small title="التصنيفات" variant="ghost" onPress={() => setBrowsingProducts(false)} />
-          </View>}
           <CatalogScreen key={catalogueVisit} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
-            quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} hideAmounts={prefs.hideAmounts}
+            quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} openCategories={() => setBrowsingProducts(false)} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </View>

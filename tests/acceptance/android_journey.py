@@ -304,7 +304,7 @@ def _():
     return {}
 
 
-@step("connection drops at send: no duplicate; after reconnecting the same send is confirmed once")
+@step("connection drops at send: the queued order is sent once automatically after reconnecting")
 def _():
     owner = psql("select id from auth.users where email='%s@sales.naturecare.local'" % NEW_PHONE)
     sh("svc wifi disable")
@@ -316,12 +316,8 @@ def _():
     sent_offline = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
     sh("svc wifi enable")
     sh("svc data enable")
-    time.sleep(6)
-    if visible("تأكيد الإرسال والتحقق", timeout=6):
-        tap("تأكيد الإرسال والتحقق")
-    else:
-        tap("تأكيد وإرسال الطلب")
-    find("استلم النظام طلبك", timeout=40)
+    assert sent_offline == 0, "the emulator must be offline when the order is queued"
+    find("استلم النظام طلبك", timeout=65)
     shot("10-order-sent")
     total = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
     assert total == 1, "exactly one order, found %d" % total

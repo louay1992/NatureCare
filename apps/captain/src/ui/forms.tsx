@@ -13,6 +13,7 @@ import {
   whatsapp,
 } from "../domain/model";
 import type { Order, Status, Snapshot, OrderEvent } from "../domain/types";
+import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { api } from "../services/api";
 export function Confirm({
   message,
@@ -262,6 +263,10 @@ export function OrderDetails({
   snapshot,
   onStatus,
   onPrice,
+  onEdit,
+  onHandoff,
+  onWithdrawHandoff,
+  onWithdrawEdit,
   readonly,
   onError,
 }: {
@@ -269,6 +274,10 @@ export function OrderDetails({
   snapshot: Snapshot;
   onStatus: () => void;
   onPrice: (mode: "request" | "direct") => void;
+  onEdit?: () => void;
+  onHandoff?: () => void;
+  onWithdrawHandoff?: (id: string) => void;
+  onWithdrawEdit?: (id: string) => void;
   readonly: boolean;
   onError: (s: string) => void;
 }) {
@@ -282,7 +291,9 @@ export function OrderDetails({
       (p) => p.order_id === o.id && p.status === "pending",
     ),
     last = snapshot.prices.find((p) => p.order_id === o.id),
-    status = statuses[o.status];
+    status = statuses[o.status],
+    handoff = snapshot.workbench?.outgoing.find((h) => h.order_id === o.id && h.status === "pending"),
+    edit = snapshot.workbench?.edits.find((e) => e.order_id === o.id);
   const load = () => {
     setShow(true);
     if (readonly) {
@@ -305,7 +316,7 @@ export function OrderDetails({
           #{o.order_no} — {o.customer_name}
         </Text>
         <Text style={{ color: status.color, fontWeight: "700" }}>
-          {status.label}
+          {isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label}
         </Text>
       </View>
       <Text style={s.muted}>
@@ -430,6 +441,25 @@ export function OrderDetails({
           {last.admin_note && <Text>{last.admin_note}</Text>}
         </View>
       )}
+      {handoff && (
+        <View style={s.notice} testID="handoff-pending">
+          <Text style={{ fontWeight: "700" }}>بانتظار قبول {handoff.to} للإسناد</Text>
+          <Text style={s.muted}>يبقى الطلب معك حتى يقبله. {handoff.note || ""}</Text>
+          {onWithdrawHandoff && (
+            <Button label="سحب الإسناد" outline icon="undo" disabled={readonly} onPress={() => onWithdrawHandoff(handoff.id)} />
+          )}
+        </View>
+      )}
+      {edit && (
+        <View style={s.notice} testID="edit-pending">
+          <Text style={{ fontWeight: "700" }}>بانتظار تسعير المسوّقة</Text>
+          <Text>{edit.items.map((i) => i.name + " ×" + i.qty).join("، ")}</Text>
+          <Text style={s.muted}>يبقى الإجمالي الحالي مرجع التسليم حتى قرارها.</Text>
+          {onWithdrawEdit && (
+            <Button label="سحب طلب التسعير" outline icon="undo" disabled={readonly} onPress={() => onWithdrawEdit(edit.id)} />
+          )}
+        </View>
+      )}
       <Button
         label={show ? "إعادة تحميل سجل الطلب" : "سجل الطلب"}
         outline
@@ -478,9 +508,15 @@ export function OrderDetails({
             disabled={readonly}
             onPress={onStatus}
           />
+          {onEdit && canEditItems(o) && (
+            <Button label="تعديل المنتجات" icon="edit" outline disabled={readonly} onPress={onEdit} testID="edit-items" />
+          )}
+          {onHandoff && canHandOff(o) && !handoff && (
+            <Button label="إسناد لكابتن آخر" icon="swap" outline disabled={readonly} onPress={onHandoff} testID="handoff" />
+          )}
           {o.order_source === "marketer_app" && (
             <Text style={s.muted}>
-              أسعار طلب المسوّقة مثبتة. لتصحيحها تواصل مع الإدارة.
+              أسعار منتجات المسوّقة مثبتة. المنتج المضاف يُسعَّر بربحها المحفوظ أو ينتظر موافقتها.
             </Text>
           )}
           {!pending && o.order_source !== "marketer_app" && (

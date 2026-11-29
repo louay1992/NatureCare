@@ -33,6 +33,7 @@ export function Dashboard({
   onBasket,
   onOrder,
   refreshControl,
+  top,
 }: {
   data: Snapshot;
   remaining: number;
@@ -43,11 +44,14 @@ export function Dashboard({
   onBasket: () => void;
   onOrder: (o: Order) => void;
   refreshControl?: ScrollViewProps["refreshControl"];
+  top?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
-  const assigned = data.orders.filter((o) => o.status === "assigned");
-  const enRoute = data.orders.filter((o) => o.status === "in_delivery");
-  const followup = data.orders.filter((o) =>
+  // Private sales have their own section in the orders tab.
+  const work = data.orders.filter((o) => o.order_source !== "captain_sale");
+  const assigned = work.filter((o) => o.status === "assigned");
+  const enRoute = work.filter((o) => o.status === "in_delivery");
+  const followup = work.filter((o) =>
     followupStatuses.includes(o.status),
   );
   const nextOrder =
@@ -88,6 +92,7 @@ export function Dashboard({
           لوحة اليوم
         </Text>
       </View>
+      {top}
       <Card
         style={{
           backgroundColor: colors.navy,
