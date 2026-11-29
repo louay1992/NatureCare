@@ -46,7 +46,12 @@ const server = http.createServer((q, r) => {
   r.writeHead(200, { "content-type": t }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined });
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, locale: "ar" });
+  const ctx = await browser.newContext({
+    viewport: { width: Number(process.env.VIEWPORT_WIDTH || 390), height: Number(process.env.VIEWPORT_HEIGHT || 800) },
+    reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference",
+    deviceScaleFactor: 2,
+    locale: "ar",
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -285,6 +290,7 @@ const server = http.createServer((q, r) => {
   assert.equal(new Set(submissionIds).size, 1);
   await page.click('[role=tab]:has-text("حسابي")');
   await page.waitForSelector("text=أرباحي");
+  await page.getByText("سعر الزبون من – إلى", { exact: true }).filter({ visible: true }).waitFor();
   await shot("08-account");
   await page.getByRole("button", { name: "تفضيلات العرض", exact: true }).click();
   assert.ok(await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).isChecked());
