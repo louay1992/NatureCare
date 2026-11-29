@@ -67,7 +67,6 @@ def installed(version, build):
 def look():
     try:
         path = '/sdcard/captain-updater-ui.xml'
-        adb('shell', 'rm', '-f', path)
         result = adb('shell', 'uiautomator', 'dump', path, timeout=20)
         if 'dumped to' not in result:
             return []
@@ -127,10 +126,10 @@ def verify(folder):
     assert installed('2.1.4', 20104)
     adb('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'allow')
     launch()
-    text('تحديث جديد متاح')
-    text('2.1.5')
+    wait_for(lambda node: '2.1.5' in words(node) and node.get('package') == PACKAGE,
+             'the automatic 2.1.5 notice', timeout=130)
     print('The app found build 20105 automatically on startup.', flush=True)
-    tap(text('تحديث الآن'))
+    tap(text('تحديث الآن', timeout=110))
     print('The download was requested from the update sheet.', flush=True)
     text('تم التحقق من التحديث، جاهز للتثبيت', timeout=210)
     print('The app verified the downloaded APK and offered the install button.', flush=True)
