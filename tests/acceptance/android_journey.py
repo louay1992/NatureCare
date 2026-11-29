@@ -92,7 +92,7 @@ def find(text, exact=False, timeout=25):
                 clipped = True
         if clipped:
             hide_keyboard()
-            adb("shell", "input swipe 50 1450 50 750 300", check=False)
+            adb("shell", "input swipe 95 1450 95 750 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -125,7 +125,7 @@ def find_input(field_label, timeout=25):
             if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
                 return n
         hide_keyboard()
-        adb("shell", "input swipe 50 1450 50 850 300", check=False)
+        adb("shell", "input swipe 95 1450 95 850 300", check=False)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)
 
@@ -155,7 +155,7 @@ def scroll_to(text, tries=8):
     for _ in range(tries):
         if visible(text, timeout=2):
             return
-        adb("shell", "input swipe 50 1450 50 600 300", check=False)
+        adb("shell", "input swipe 95 1450 95 600 300", check=False)
     find(text, timeout=3)
 
 
@@ -319,10 +319,11 @@ def _():
 def _():
     cap = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/set_order_status", {"p_order": state["order"], "p_status": "in_delivery", "p_note": None}, cap)
-    scroll_to("تحديث الحالة")
-    tap("تحديث الحالة")
-    find("قيد التوصيل", timeout=30)
-    adb("shell", "input swipe 540 700 540 1700 300", check=False)
+    # The app refreshes by itself (and on pull); the new status must appear without restarting it.
+    find("قيد التوصيل", timeout=45)
+    if not visible("مراحل الطلب", timeout=2):
+        tap("طلب ")
+    scroll_to("مراحل الطلب")
     shot("11-order-in-delivery")
     return {"reserved": psql("select coalesce(sum(qty),0) from stock_reservations where order_id='%s'" % state["order"])}
 
