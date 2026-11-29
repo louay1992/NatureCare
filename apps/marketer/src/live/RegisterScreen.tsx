@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
 import { Banner, Button, Card, Chip, Field, Txt } from "../design/kit";
@@ -26,6 +26,14 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
     service.provinces().then((p) => active && setProvinces(p)).catch(() => active && setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
     return () => { active = false; };
   }, []);
+  // Android back returns to sign-in instead of leaving the app.
+  useEffect(() => {
+    const h = BackHandler.addEventListener("hardwareBackPress", () => {
+      onBack();
+      return true;
+    });
+    return () => h.remove();
+  }, [onBack]);
   const problems = touched ? registerProblems(f) : {};
   const set = (k: keyof RegisterForm) => (v: string) => { setF((x) => ({ ...x, [k]: v })); setError(""); };
   async function submit() {

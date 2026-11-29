@@ -198,6 +198,10 @@ def _():
 def _():
     tap("مسوّقة جديدة؟ أنشئي حساباً")
     find("إنشاء حساب مسوّقة")
+    sh("input keyevent KEYCODE_BACK")
+    find("تسجيل الدخول")
+    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    find("إنشاء حساب مسوّقة")
     type_into("الاسم الكامل", "Device Marketer")
     type_into("رقم الموبايل", NEW_PHONE)
     hide_keyboard()
