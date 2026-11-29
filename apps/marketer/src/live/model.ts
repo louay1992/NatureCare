@@ -14,8 +14,17 @@ export type Product = {
   max_profit: number;
   max_order_qty: number | null;
   marketer_points?: number;
-  media: { kind: string; url: string; alt?: string; frames?: string[] }[];
+  summary?: string;
+  usage?: string;
+  ingredients?: string;
+  warnings?: string;
+  tags?: string[];
+  complements?: string[];
+  alternatives?: string[];
+  media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null }[];
 };
+// A marketing collection chosen by the administration (its picks or a campaign in its window).
+export type Collection = { id: string; name: string; description?: string; kind: "curated" | "campaign"; cover?: string | null; ends_at?: string | null; product_ids: string[] };
 export type Place = {
   id: string;
   name: string;
@@ -24,6 +33,7 @@ export type Place = {
 };
 export type Catalog = {
   products: Product[];
+  collections?: Collection[];
   categories: Place[];
   provinces: Place[];
   areas: Place[];
@@ -169,4 +179,18 @@ export function withdrawalProblem(raw: string, s: Pick<Statement, "balance" | "s
   if (v < Number(s.settings.min)) return "أقل مبلغ للسحب " + s.settings.min + ".";
   if (v > Number(s.balance)) return "المبلغ أكبر من رصيدك المتاح.";
   return "";
+}
+
+// Products of a collection in the administration's order, only those still in the catalogue.
+export function collectionProducts(catalog: Catalog, id: string): Product[] {
+  const c = (catalog.collections ?? []).find((x) => x.id === id);
+  if (!c) return [];
+  const byId = new Map(catalog.products.map((p) => [p.id, p]));
+  return c.product_ids.map((pid) => byId.get(pid)).filter((p): p is Product => !!p);
+}
+// The administration's related products for one product, in their order, only those on sale.
+export function relatedOf(catalog: Catalog, p: Product): { complements: Product[]; alternatives: Product[] } {
+  const byId = new Map(catalog.products.map((x) => [x.id, x]));
+  const pick = (ids?: string[]) => (ids ?? []).filter((id) => id !== p.id).map((id) => byId.get(id)).filter((x): x is Product => !!x);
+  return { complements: pick(p.complements), alternatives: pick(p.alternatives) };
 }

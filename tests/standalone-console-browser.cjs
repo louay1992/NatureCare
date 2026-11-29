@@ -66,20 +66,27 @@ window.supabase={createClient:()=>({
        await route.fulfill({json:body.action==='team-directory'?{accounts,teams}:{id:body.id}});
      });
      await page.locator('.sidebar a[href="/console#catalogue"]').click();
-     await page.getByRole('button',{name:'صنف جديد',exact:true}).click();
+     await page.getByRole('tab',{name:/الأصناف/}).click();
+     await page.getByRole('button',{name:'صنف جديد',exact:true}).first().click();
      const form=page.locator('#editor');
      await form.locator('[name=name]').fill('العناية بالبشرة');
      await form.locator('[name=position]').fill('4');
      await form.locator('[name=active]').uncheck();
-     const picture={name:'rose.png',mimeType:'image/png',buffer:Buffer.from([1,2,3])};
+     const picture={name:'rose.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')};
      await form.locator('[name=category_file]').setInputFiles(picture);
      await form.locator('[type=submit]').click();
      await form.waitFor({state:'hidden'});
      const category=await page.evaluate(()=>window.lastWrite.args.p_data);
      assert.equal(category.active,false);assert.equal(category.position,'4');assert.match(category.image_url,/assets\.example/);
-     await page.getByRole('button',{name:'منتج جديد',exact:true}).click();
-     for(const [key,value] of Object.entries({name:'ورد',description:'ماء ورد',price:'100',price_usd:'3.5',cost:'40',cost_usd:'2',max_order_qty:'3',marketer_points:'5',supervisor_points:'2'}))
+     await page.getByRole('tab',{name:/المنتجات/}).click();
+     await page.getByRole('button',{name:'منتج جديد',exact:true}).first().click();
+     const studioTab=name=>form.getByRole('tab',{name}).click();
+     await form.locator('[name=name]').fill('ورد');
+     await studioTab('المحتوى');await form.locator('[name=description]').fill('ماء ورد');
+     await studioTab('التسعير والحدود');
+     for(const [key,value] of Object.entries({price:'100',price_usd:'3.5',cost:'40',cost_usd:'2',max_order_qty:'3',marketer_points:'5',supervisor_points:'2'}))
        await form.locator('[name='+key+']').fill(value);
+     await studioTab('الوسائط');
      await form.getByRole('button',{name:'إضافة وسيط'}).click();
      await form.locator('[name=media_file]').setInputFiles(picture);
      await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
@@ -87,6 +94,8 @@ window.supabase={createClient:()=>({
      assert.equal(write.name,'commerce_save_product');assert.equal(write.args.p_create,true);
      assert.equal(write.args.p_data.description,'ماء ورد');assert.equal(write.args.p_data.max_order_qty,'3');
      assert.match(write.args.p_data.media[0].url,/assets\.example/);
+     assert.match(write.args.p_data.media[0].thumb_url,/assets\.example/,'a thumbnail is made and uploaded with the image');
+     assert.deepEqual([write.args.p_data.media[0].mime,write.args.p_data.media[0].width],['image/png',1]);
      await page.locator('.sidebar a[href="/console#teams"]').click();
      await page.getByRole('button',{name:'فريق جديد',exact:true}).click();
      const teamForm=page.locator('#editor');

@@ -58,7 +58,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#orders');
   const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
   const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-actions').waitFor();};
-  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&!/^(working_orders|admin_order_directory|admin_order_details)$/.test(c[0])).map(c=>[c[0],c[1]]));
+  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&!/^(working_orders|admin_order_directory|admin_order_details|admin_order_trace)$/.test(c[0])).map(c=>[c[0],c[1]]));
 
   // 1) Status change records the chosen status and refreshes the visible state.
   await open('o1');

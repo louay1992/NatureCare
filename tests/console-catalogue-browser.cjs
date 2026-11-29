@@ -1,0 +1,172 @@
+// Drives the real console catalogue centre against a synthetic server: the products workspace (status counts,
+// filters, table and cards), bulk actions with a preview of what will be skipped, the product studio (tabs,
+// readiness with fix links, live phone preview, media library with real-type checks and thumbnails, content, tags,
+// collections and related products), the product history, marketing collections and categories.
+const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const fixture=`
+const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
+window.calls=[];let uploads=0;
+const answer=data=>Promise.resolve({data,error:null});
+const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const SKIN=uuid(900),HAIR=uuid(901),PICKS=uuid(61),WINTER=uuid(62);
+const media=(url,role='')=>({id:'m'+url,kind:'image',url:'https://cdn.example/'+url+'.webp',thumb_url:'https://cdn.example/'+url+'-t.webp',alt:'',role,position:0,frames:[],width:800,height:800,bytes:80000,mime:'image/webp',shared:0});
+const p=(n,name,extra)=>({id:uuid(n),name,category_id:SKIN,category:'العناية بالبشرة',price:100,price_usd:1,cost:40,cost_usd:0.4,manual_prices:false,max_order_qty:5,marketer_profit_cap:20,marketer_points:0,supervisor_points:0,
+  sales_unit:'قطعة',active:true,app_published:true,archived_at:null,summary:'ملخص',description:'',usage:'',ingredients:'',warnings:'',tags:['ترطيب'],updated_at:'2026-11-29T08:00:00Z',created_at:'2026-11-01T08:00:00Z',
+  media:[media(name,'card')],collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:12,reserved:2},sold_30d:7,...extra});
+const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{summary:'',media:[],issues:['cover','content'],status:'published_issues',stock:{on_hand:3,reserved:0}}),
+  p(3,'صابون',{app_published:false,status:'draft',issues:['profit_cap'],marketer_profit_cap:null,tags:['تنظيف'],category_id:HAIR,category:'العناية بالشعر'}),
+  p(4,'قديم',{app_published:false,archived_at:'2026-11-20T00:00:00Z',status:'archived',issues:['archived'],stock:{on_hand:0,reserved:0}})],
+ collections:[{id:PICKS,name:'اختيارات الإدارة',description:'',kind:'curated',cover_url:null,position:0,active:true,starts_at:null,ends_at:null,status:'active',product_ids:[uuid(1)]},
+  {id:WINTER,name:'حملة الشتاء',description:'',kind:'campaign',cover_url:null,position:1,active:true,starts_at:'2026-12-01T00:00:00Z',ends_at:'2026-12-31T00:00:00Z',status:'scheduled',product_ids:[]}],
+ tags:['ترطيب','تنظيف']};
+window.supabase={createClient:()=>({
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ from:table=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ storage:{from:()=>({upload:async()=>{uploads++;return {error:null};},getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
+ rpc:(name,args)=>{
+  window.calls.push([name,args]);
+  if(name==='my_access')return answer({role:'full',perms:[]});
+  if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
+  if(name==='commerce_admin_data')return answer({categories:[{id:SKIN,name:'العناية بالبشرة',active:true,position:0},{id:HAIR,name:'العناية بالشعر',active:true,position:1}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
+  if(name==='admin_products')return answer(catalogue.products);
+  if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+  if(name==='admin_catalogue')return answer(JSON.parse(JSON.stringify(catalogue)));
+  if(name==='admin_products_bulk'){const skipped=args.p_action==='publish'?catalogue.products.filter(x=>args.p_ids.includes(x.id)&&x.issues.length).map(x=>({id:x.id,name:x.name,issues:x.issues})):[];
+    return answer({done:args.p_ids.filter(id=>!skipped.some(s=>s.id===id)),skipped});}
+  if(name==='admin_product_history')return answer([{at:'2026-11-29T09:00:00Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:['price','summary'],collection:null},{at:'2026-11-28T09:00:00Z',kind:'product_collection_items',action:'INSERT',actor:'admin@example.test',fields:[],collection:'اختيارات الإدارة'}]);
+  if(name==='commerce_save_product'){window.saved=args;return answer(args.p_id);}
+  if(name==='admin_save_collection'){window.savedCollection=args;return answer(args.p_id);}
+  if(name==='admin_delete_collection')return answer(null);
+  return answer([]);
+ },
+ channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
+})};`;
+(async()=>{
+ const root=path.resolve('dist');
+ const server=http.createServer(async(req,res)=>{
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  const file=path.join(root,pathname==='/console'?'/console.html':pathname);
+  try{const bytes=await fs.readFile(file);res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html; charset=utf-8');res.end(bytes);}
+  catch{res.statusCode=404;res.end('not found');}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:900}});
+  const errors=[];
+  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
+  await context.route('https://cdn.example/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(PNG,'base64')}));
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  const sheet=page.locator('#sheet'),rows=page.locator('#page .catalogue-table tbody tr'),confirm=page.locator('#confirm');
+  const lastCall=name=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).pop()?.[1],name);
+  const open=name=>page.locator(`[data-popover="${name}"] > summary`).click();
+
+  // 1) The workspace: thumbnails, readiness, status, stock; counts; filters; cards.
+  await page.goto(origin+'/console#catalogue');
+  await rows.filter({hasText:'ورد'}).waitFor();
+  assert.equal(await rows.count(),4);
+  assert.equal(await rows.filter({hasText:'ورد'}).locator('.thumb-cell img').count(),1);
+  assert.ok((await rows.filter({hasText:'زيت'}).textContent()).includes('2 ناقص'));
+  assert.match(await rows.filter({hasText:'زيت'}).locator('.readiness').getAttribute('title'),/صورة غلاف، ملخص أو وصف/);
+  assert.equal(await rows.filter({hasText:'زيت'}).locator('.status-pill').textContent(),'منشور مع نواقص');
+  assert.ok((await rows.filter({hasText:'ورد'}).textContent()).includes('10'),'available = on hand minus reserved');
+  assert.equal(await page.locator('[data-popover="cat-status"] > summary .attn').textContent(),'1','published with gaps shows on the closed button');
+  await open('cat-status');await page.locator('[data-action="cat-status"][data-value="draft"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
+  await page.locator('[data-action="cat-status"][data-value=""]').click();await page.keyboard.press('Escape');
+  await page.locator('[data-cat-filter="search"]').fill('تنظيف');
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
+  await page.locator('[data-cat-filter="search"]').fill('');
+  await open('cat-filters');await page.locator('[data-cat-filter="issue"]').selectOption('cover');
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
+  await page.locator('[data-action="cat-filters-reset"]').click();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'بطاقات'}).click();
+  await page.locator('#page .product-card').first().waitFor();assert.equal(await page.locator('#page .product-card').count(),4);
+  await page.getByRole('button',{name:'جدول'}).click();await rows.first().waitFor();
+
+  // 2) Bulk: publishing previews what will be skipped; the result lists the reasons.
+  await page.locator('[data-select-product="00000000-0000-4000-8000-000000000002"]').check();
+  await page.locator('[data-select-product="00000000-0000-4000-8000-000000000003"]').check();
+  await page.locator('.bulk-bar').getByText('2 محدد').waitFor();
+  await page.locator('.bulk-bar').getByRole('button',{name:'نشر'}).click();
+  assert.match(await confirm.textContent(),/سيُنشر 0 ويُتخطى 2 لنواقص/);
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.getByText('منتجات لم تُنشر').waitFor();
+  assert.deepEqual(await lastCall('admin_products_bulk'),{p_ids:['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'],p_action:'publish',p_value:null});
+  assert.ok((await sheet.textContent()).includes('سقف إضافة المسوّقة'));
+  await sheet.getByRole('button',{name:'إغلاق'}).first().click();
+  await page.locator('[data-select-product="00000000-0000-4000-8000-000000000001"]').check();
+  await page.locator('[data-cat-bulk="add_collection"]').selectOption({label:'حملة الشتاء'});
+  assert.match(await confirm.textContent(),/إضافة إلى مجموعة 1 منتج · حملة الشتاء/);
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_products_bulk').length===2);
+  assert.deepEqual((await lastCall('admin_products_bulk')).p_value,'00000000-0000-4000-8000-000000000062');
+
+  // 3) Studio: readiness with fix links, live phone preview, content, media library, relations; one save.
+  await rows.filter({hasText:'زيت'}).locator('td').nth(3).click();
+  const form=sheet.locator('form.product-studio');await form.waitFor();
+  await form.getByRole('tab',{name:/العرض والنشر/}).click();
+  await form.locator('#readiness').getByText('2 نقاط قبل النشر الكامل').waitFor();
+  await form.locator('#readiness li',{hasText:'ملخص أو وصف'}).getByRole('button',{name:'إصلاح'}).click();
+  assert.equal(await form.locator('[name=summary]').evaluate(el=>el===document.activeElement),true,'the fix link opens the content tab on the right field');
+  await form.locator('[name=summary]').fill('زيت أرغان للشعر والبشرة');
+  await form.locator('[name=usage]').fill('قطرات على الشعر الرطب');
+  await page.waitForFunction(()=>document.querySelector('#readiness-count')?.textContent==='1');
+  const preview=sheet.locator('#phone-preview');
+  assert.ok((await preview.textContent()).includes('زيت أرغان للشعر والبشرة'));
+  assert.match(await preview.textContent(),/105.*–.*115/,'the price range a marketer sees: product price plus 5% to 15%');
+  await sheet.getByRole('button',{name:'التفاصيل'}).click();
+  await preview.getByText('قطرات على الشعر الرطب').waitFor();
+  await form.getByRole('tab',{name:'الأساسيات'}).click();
+  await form.locator('[name=tags]').fill('ترطيب، شعر');
+  await form.locator('[name=collection_ids][value="00000000-0000-4000-8000-000000000061"]').check();
+  await form.getByRole('tab',{name:'الوسائط'}).click();
+  const png=n=>({name:n+'.png',mimeType:'image/png',buffer:Buffer.from(PNG,'base64')});
+  await form.locator('#media-multi').setInputFiles([png('a'),png('b'),{name:'fake.png',mimeType:'image/png',buffer:Buffer.from([1,2,3,4])}]);
+  await form.locator('.studio-media').nth(1).waitFor();
+  assert.equal(await form.locator('.studio-media').count(),2,'a file that is not really an image is refused');
+  assert.match(await form.locator('#media-progress').textContent(),/fake\.png ليس صورة/);
+  assert.equal(await form.locator('.studio-media').first().locator('[name=media_role]').inputValue(),'card','the first image becomes the card cover');
+  await page.waitForFunction(()=>!document.querySelector('#readiness-count')||document.querySelector('#readiness-count').hidden);
+  assert.equal(await preview.locator('img').count()>0,true,'the preview shows the new cover before upload');
+  await form.getByRole('tab',{name:'العلاقات'}).click();
+  await form.locator('[name=complement_ids]').selectOption(['00000000-0000-4000-8000-000000000001']);
+  await form.getByRole('tab',{name:'السجل'}).click();
+  await form.locator('#product-history').getByText('admin@example.test').first().waitFor();
+  assert.ok((await form.locator('#product-history').textContent()).includes('السعر، الملخص'));
+  await form.locator('button[type=submit]').click();await form.waitFor({state:'hidden'});
+  const saved=await page.evaluate(()=>window.saved);
+  assert.equal(saved.p_create,false);
+  const d=saved.p_data;
+  assert.deepEqual([d.summary,d.usage,d.tags,d.collections,d.complements,d.alternatives,d.archived],['زيت أرغان للشعر والبشرة','قطرات على الشعر الرطب',['ترطيب','شعر'],['00000000-0000-4000-8000-000000000061'],['00000000-0000-4000-8000-000000000001'],[],false]);
+  assert.equal(d.media.length,2);
+  assert.deepEqual(d.media.map(m=>[m.role,m.mime,m.width]),[['card','image/png',1],['','image/png',1]]);
+  assert.ok(d.media.every(m=>/^https:\/\/assets\.example\//.test(m.url)&&/^https:\/\/assets\.example\//.test(m.thumb_url)),'each image and its thumbnail are uploaded');
+  assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='commerce_save_product').length),1);
+
+  // 4) Collections: status, a new campaign with ordered products, delete.
+  await page.getByRole('tab',{name:/المجموعات التسويقية/}).click();
+  await rows.filter({hasText:'حملة الشتاء'}).locator('.status-pill',{hasText:'مجدولة'}).waitFor();
+  await page.getByRole('button',{name:'مجموعة جديدة'}).first().click();
+  const cf=sheet.locator('#editor');
+  await cf.locator('[name=name]').fill('عروض العيد');await cf.locator('[name=kind]').selectOption('campaign');
+  await cf.locator('[name=starts_at]').fill('2026-12-20T09:00');await cf.locator('[name=ends_at]').fill('2026-12-27T21:00');
+  await cf.locator('#col-add').selectOption({label:'ورد'});await cf.locator('#col-add').selectOption({label:'صابون'});
+  await cf.locator('.col-item',{hasText:'صابون'}).getByRole('button',{name:'أعلى'}).click();
+  await cf.locator('[name=active]').check();
+  await cf.locator('button[type=submit]').click();await cf.waitFor({state:'hidden'});
+  const col=(await page.evaluate(()=>window.savedCollection)).p_data;
+  assert.deepEqual([col.name,col.kind,col.active,col.product_ids],['عروض العيد','campaign',true,['00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001']]);
+  assert.ok(col.starts_at.endsWith('Z')&&new Date(col.ends_at)>new Date(col.starts_at));
+  await rows.filter({hasText:'حملة الشتاء'}).getByRole('button',{name:'حذف'}).click();
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_delete_collection'));
+  await page.getByRole('tab',{name:/الأصناف/}).click();
+  await rows.filter({hasText:'العناية بالبشرة'}).waitFor();
+  assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
+  console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories.');
+ }finally{await browser?.close();server.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

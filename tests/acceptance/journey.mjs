@@ -240,6 +240,27 @@ try {
     return { order: no, delivered: Number(delivered.total) };
   });
 
+  await step("catalogue, attention and search: a collection reaches the app, the home lists actions, one search finds the order", async () => {
+    const collection = randomUUID();
+    await rpc(ids.admin, "admin_save_collection", { p_id: collection, p_data: { name: "اختيارات الإدارة", kind: "curated", active: true, product_ids: [ids.product] } });
+    const cat = await rpc(ids.admin, "admin_catalogue");
+    const product = cat.products.find((p) => p.id === ids.product);
+    assert.ok(product && Array.isArray(product.issues) && product.status, "the product with its readiness and status");
+    assert.ok(cat.collections.some((c) => c.id === collection && c.status === "active"));
+    const app = await rpc(ids.marketer, "commerce_catalog");
+    assert.ok((app.collections || []).some((c) => c.id === collection && c.product_ids.includes(ids.product)), "the marketer app receives the collection");
+    const attention = await rpc(ids.admin, "admin_attention");
+    assert.ok(Array.isArray(attention.items));
+    const no = (await sql("select order_no from public.orders where id=$1", [ids.order]))[0].order_no;
+    const found = await rpc(ids.admin, "admin_search", { p_query: String(no) });
+    assert.ok(found.orders.some((o) => o.id === ids.order));
+    const trace = await rpc(ids.admin, "admin_order_trace", { p_order: ids.order });
+    assert.ok(trace.entries.some((e) => e.type === "stock") && trace.collection.counted === true, "stock moved and collection position");
+    const audit = await rpc(ids.admin, "admin_audit", { p_filters: { kind: "product_collections" }, p_limit: 10, p_offset: 0 });
+    assert.ok(audit.rows.some((r) => r.name === "اختيارات الإدارة"));
+    return { collection, attention: attention.items.length };
+  });
+
   await step("users: the administration sees each kind of user, a page at a time, with balances and the captain account", async () => {
     const marketers = await rpc(ids.admin, "admin_user_directory", { p_role: "marketer", p_search: null, p_limit: 50, p_offset: 0 });
     const mine = marketers.rows.find((r) => r.user_id === ids.marketerUser);

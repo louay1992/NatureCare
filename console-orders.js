@@ -181,6 +181,21 @@ export function orderSections(o,d,x){
  const notes=(full||o).note||(full||o).captain_note?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الإدارة:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}</section>`:'';
  const requests=full?.price_requests?.length?`<section class="detail-block"><h3>طلبات تعديل السعر</h3>${full.price_requests.map(r=>`<div class="line-item"><div><b>${M(r.old_total)} ← ${M(r.new_total)}</b><small>${E(r.reason||'')} · ${date(r.at)}</small></div>${badge(r.status==='pending'?'بانتظار القرار':r.status==='approved'?'معتمد':'مرفوض',r.status==='pending'?'amber':r.status==='approved'?'green':'red')}</div>`).join('')}</section>`:'';
  const ledger=full?.ledger?.length?`<section class="detail-block"><h3>حركات الأرصدة من هذا الطلب</h3>${full.ledger.map(l=>`<div class="line-item"><div><b>${E(l.name)}</b><small>${E(ROLE[l.role]||l.role||'')} · ${E(KIND[l.kind]||l.kind)} · ${date(l.at)}</small></div><b class="amount" dir="ltr">${M(l.amount)}</b></div>`).join('')}</section>`:'';
+ const trace=full?.trace;
+ if(trace&&Array.isArray(trace.entries)){
+  const STOCK={sale:'بيع',return:'مرتجع',restock:'إعادة للمخزون',adjust:'تعديل'},icons={status:'check',stock:'warehouse',ledger:'wallet',price:'note-pencil'};
+  const line=e=>{
+   if(e.type==='stock')return [`${Number(e.qty)<0?'خروج':'دخول'} ${N(Math.abs(e.qty))} × ${e.product||'منتج'} ${Number(e.qty)<0?'من':'إلى'} ${e.warehouse||'المستودع'}`,STOCK[e.kind]||e.kind||''];
+   if(e.type==='ledger')return [`${Number(e.amount)<0?'عكس':'ربح'} ${e.person||''} (${ROLE[e.role]||e.role||''})`,`${KIND[e.kind]||e.kind}`];
+   if(e.type==='price')return [e.status==='requested'?`طلب تعديل السعر ${M(e.old_total)} ← ${M(e.new_total)}`:e.status==='approved'?'اعتُمد تعديل السعر':'رُفض تعديل السعر',''];
+   return [(STATUS_META[e.status]||[e.status])[0]||'تحديث',''];
+  };
+  const c=trace.collection||{};
+  const facts=`<div class="trace-facts"><span>${icon('warehouse')} ${trace.reserved?.length?'محجوز الآن: '+E(trace.reserved.map(r=>r.product+' × '+r.qty+' في '+r.warehouse).join('، ')):'لا مخزون محجوز الآن'}</span>
+   <span>${icon('credit-card')} ${c.counted?'محتسب على الكابتن '+E(c.captain||'')+' بمبلغ '+M(c.owed||0)+' · مستحقه الكلي '+M(c.captain_due||0):'لم يُحتسب على الكابتن بعد (غير مسلّم)'}</span></div>`;
+  const log=`<section class="detail-block trace-block"><h3>تتبع الأثر</h3><p class="muted">كل إجراء على الطلب وأثره على المخزون والأرصدة، بالترتيب الزمني. التحصيل من الكابتن مستقل عن التسليم.</p>${facts}<ol class="trace-list">${trace.entries.map(e=>{const [title,sub]=line(e);return `<li class="trace-${e.type}"><span class="activity-dot">${icon(icons[e.type]||'check')}</span><div><b>${E(title)}</b>${e.type==='ledger'?` <b class="amount" dir="ltr">${M(e.amount)}</b>`:''}${sub?`<small>${E(sub)}</small>`:''}${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at)}${e.by?' · '+E(e.by):''}</small></div></li>`;}).join('')}</ol></section>`;
+  return {customer,exec,team,money,notes,requests,ledger:'',log};
+ }
  const events=(full?full.events:x?.events);
  const log=`<section class="detail-block"><h3>سجل الطلب</h3>${events?events.map(e=>`<div class="event-row"><span class="activity-dot">${icon('check')}</span><div><b>${E((STATUS_META[e.status]||[e.status])[0]||'تحديث')}</b>${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at||e.created_at)}${e.by?' · '+E(e.by):''}</small></div></div>`).join('')||'<p>لا توجد أحداث مسجلة.</p>':'<p>جارٍ قراءة السجل…</p>'}</section>`;
  return {customer,exec,team,money,notes,requests,ledger,log};

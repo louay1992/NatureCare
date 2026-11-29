@@ -10,6 +10,7 @@ import { useSales } from "./sales";
 import { CartButton } from "./parts";
 import { push as notifications } from "./push";
 import type { Catalog, Order, Product, Profile } from "./model";
+import { relatedOf } from "./model";
 import { HomeScreen } from "./screens/Home";
 import { CatalogScreen } from "./screens/Catalog";
 import { ProductScreen } from "./screens/Product";
@@ -137,7 +138,7 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
         </View>
         {top && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
-            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
+            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts} related={relatedOf(catalog, product)} open={openProduct}
               save={(line) => { if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً."); sales.upsert(line); setLayers([{ k: "cart" }]); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "cart" && <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} browse={() => go("products")} checkout={() => push({ k: "checkout" })} />}
             {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} />}

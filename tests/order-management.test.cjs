@@ -178,12 +178,58 @@ test('orders management: filters, details, change marketer, reassign, cancellati
    assert.equal(Number((await one('select admin_order_export($1::jsonb,$2)',[JSON.stringify({}),1])).orders.length),1);
   });
 
+  await t.test('trace: every action on the order in one timeline, stock and shares included; collection stays separate',async()=>{
+   await as('admin');
+   const tr=await one('select admin_order_trace($1)',[o2]);
+   const types=new Set(tr.entries.map(e=>e.type));
+   assert.ok(types.has('status')&&types.has('stock')&&types.has('ledger'),[...types].join());
+   const moved=tr.entries.filter(e=>e.type==='stock');
+   assert.deepEqual(moved.map(m=>[m.warehouse,m.product,Number(m.qty)]).sort(),[['W2','Oil',-3],['W2','Rose',-1]],'stock left the warehouse of the captain who delivered');
+   assert.ok(tr.entries.some(e=>e.type==='status'&&/أعاد الإداري إسناد الطلب/.test(e.note||'')));
+   assert.ok(tr.entries.filter(e=>e.type==='ledger').every(e=>e.person&&Number(e.amount)>0));
+   for(let i=1;i<tr.entries.length;i++)assert.ok(tr.entries[i-1].at<=tr.entries[i].at,'chronological');
+   assert.deepEqual([tr.collection.captain,tr.collection.counted,tr.reserved.length],['Nour',true,0]);
+   assert.ok(Number(tr.collection.captain_due)>0,'the captain owes the delivered order until the collection receipt');
+   const cancelled=await one('select admin_order_trace($1)',[o3]);assert.equal(cancelled.collection.counted,false);
+  });
+
+  await t.test('attention: what needs the administration, with counts, amounts, age and the filtered view',async()=>{
+   await db.exec('reset role');
+   const lonely=await one("insert into delivery_areas(province_id,name,delivery_fee) values($1,'Kafar Souseh',5) returning id",[province]);
+   await as('admin');
+   const q=await one('select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[province,lonely,JSON.stringify([{product_id:id(1),qty:1}])]);
+   const waiting=await one('select commerce_admin_submit_direct_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(35),q.revision,province,lonely,JSON.stringify(customer('Eyad','0933555555')),JSON.stringify([{product_id:id(1),qty:1}])]);
+   await db.exec('reset role');
+   await db.query("update orders set status_at=now()-interval '3 days' where id=$1",[waiting]);
+   await db.query("update stock set qty=1 where product_id=$1",[id(4)]);
+   await as('admin');
+   const items=(await one('select admin_attention()')).items,byId=Object.fromEntries(items.map(i=>[i.id,i]));
+   assert.equal(Number(byId.waiting.count),1);assert.deepEqual(byId.waiting.filter,{statuses:['waiting']});
+   assert.equal(Number(byId.stale.count),1);assert.deepEqual(byId.stale.filter,{stale:true});
+   assert.ok(byId.low_stock.names.includes('Oil'),'Oil is published with almost no stock left');
+   assert.ok(Number(byId.not_ready.count)>=1&&byId.not_ready.route==='catalogue','published products missing a cover');
+   assert.ok(Number(byId.captain_due.amount)>0);
+   assert.ok(!byId.withdrawals&&!byId.negative,'nothing listed that needs no action');
+  });
+
+  await t.test('search: one query across orders, products, people and teams',async()=>{
+   await as('admin');
+   let r=await one('select admin_search($1)',[String(await no(o1))]);assert.equal(r.orders[0].id,o1);
+   r=await one('select admin_search($1)',['0933222222']);assert.equal(r.orders[0].id,o2);
+   r=await one('select admin_search($1)',['Ros']);assert.deepEqual(r.products.map(p=>p.name),['Rose']);
+   r=await one('select admin_search($1)',['Rana']);assert.ok(r.people.some(p=>p.role==='marketer'&&p.name==='Rana'));
+   r=await one('select admin_search($1)',['Sami']);assert.ok(r.people.some(p=>p.role==='captain'));
+   r=await one('select admin_search($1)',['TEAMB']);assert.deepEqual(r.teams.map(t=>t.code),['TEAMB2026']);
+   r=await one('select admin_search($1)',['x']);assert.deepEqual([r.orders.length,r.products.length],[0,0],'one letter is too short');
+  });
+
   await t.test('only the full administration reads or changes orders here',async()=>{
    for(const role of ['Mira','cap1','supA']){
     await as(role);
     await assert.rejects(one("select admin_order_directory('{}'::jsonb)"),/الإدارة/);
     await assert.rejects(one('select admin_order_details($1)',[o1]),/الإدارة/);
     await assert.rejects(one('select admin_order_reassign($1,$2,$3)',[o1,id(2),'محاولة']),/الإدارة/);
+    await assert.rejects(one('select admin_attention()'),/الإدارة/);await assert.rejects(one('select admin_search($1)',['Rose']),/الإدارة/);await assert.rejects(one('select admin_order_trace($1)',[o1]),/الإدارة/);
    }
    await db.exec('reset role;set role anon');await assert.rejects(db.query("select admin_order_directory('{}'::jsonb)"),/permission denied/);
    await db.exec('reset role');

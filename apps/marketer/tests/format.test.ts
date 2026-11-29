@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatDate, formatMoney, formatPhone, formatQty } from "../src/design/format.ts";
-import { localPhone } from "../src/live/model.ts";
+import { collectionProducts, localPhone, relatedOf } from "../src/live/model.ts";
 
 test("money uses Latin digits, grouping and the currency suffix", () => {
   assert.equal(formatMoney(1234567), "1,234,567 ل.س");
@@ -48,4 +48,14 @@ test("a withdrawal follows the console rules and never exceeds the balance", () 
   assert.match(withdrawalProblem("1.234", s), /صحيحاً/);
   assert.match(withdrawalProblem("50", { ...s, settings: { ...s.settings, enabled: false } }), /غير مفعّل/);
   assert.match(withdrawalProblem("5", { ...s, balance: -3 }), /أقل مبلغ|أكبر/);
+});
+
+test("collections keep the administration's order and only products still in the catalogue", () => {
+  const p = (id: string) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 0, max_order_qty: null, media: [] });
+  const catalog = { products: [p("a"), p("b"), p("c")], categories: [], provinces: [], areas: [], collections: [{ id: "x", name: "اختيارات", kind: "curated" as const, product_ids: ["c", "gone", "a"] }] };
+  assert.deepEqual(collectionProducts(catalog, "x").map((q) => q.id), ["c", "a"]);
+  assert.deepEqual(collectionProducts(catalog, "missing"), []);
+  const withRel = { ...p("a"), complements: ["b", "a", "gone"], alternatives: ["c"] };
+  const r = relatedOf(catalog, withRel);
+  assert.deepEqual([r.complements.map((q) => q.id), r.alternatives.map((q) => q.id)], [["b"], ["c"]], "never itself or a product that left the catalogue");
 });

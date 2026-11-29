@@ -31,6 +31,13 @@ export class ConsoleBackend {
   }
   // User management at scale: one page of one kind of user at a time, searched on the server.
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
+  catalogue(){return this.rpc('admin_catalogue');}
+  attention(){return this.rpc('admin_attention');}
+  audit(filters,offset){return this.rpc('admin_audit',{p_filters:filters,p_limit:50,p_offset:offset});}
+  search(q){return this.rpc('admin_search',{p_query:q});}
+  orderTrace(id){return this.rpc('admin_order_trace',{p_order:id});}
+  productHistory(id){return this.rpc('admin_product_history',{p_product:id});}
+  productsBulk(ids,action,value){return this.rpc('admin_products_bulk',{p_ids:ids,p_action:action,p_value:value});}
   orders(filters,offset,limit=50){return this.rpc('admin_order_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   orderFull(id){return this.rpc('admin_order_details',{p_order:id});}
   orderExport(filters){return this.rpc('admin_order_export',{p_filters:filters,p_limit:5000});}

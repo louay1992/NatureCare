@@ -8,7 +8,9 @@ import { timing } from "../design/motion";
 import { statuses, type Product } from "./model";
 
 export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
+// The card cover comes first from the server; lists use its small thumbnail when there is one.
 export const coverOf = (p: Product) => p.media.find((m) => m.kind === "image" && safeUrl(m.url))?.url;
+export const thumbOf = (p: Product) => { const m = p.media.find((x) => x.kind === "image" && safeUrl(x.url)); return m ? (safeUrl(m.thumb) ? m.thumb : m.url) : undefined; };
 
 const statusTone: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
   new: "warning", assigned: "info", in_delivery: "info", no_answer: "warning", closed: "warning", other: "warning",

@@ -16,7 +16,7 @@ const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
 files.push('console-inventory.js','console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
-  'mobile-number.js','staff-fields.js', 'staff-access.html','staff-access.js','console-forms.js', 'console-order-create.js', 'console-views.js', 'console-users.js', 'console-teams.js', 'console-orders.js', 'console-practice.js', 'console-training.html',
+  'mobile-number.js','staff-fields.js', 'staff-access.html','staff-access.js','console-forms.js', 'console-order-create.js', 'console-views.js', 'console-users.js', 'console-teams.js', 'console-orders.js', 'console-catalogue.js', 'console-home.js', 'console-practice.js', 'console-training.html',
   'console-training.js', 'console-training.css');
 for (const name of fs.readdirSync(path.join(root, 'console-assets'))) files.push('console-assets/' + name);
 for (const name of fs.readdirSync(path.join(root, 'icons'))) if (name.endsWith('.png')) files.push('icons/' + name);

@@ -1,18 +1,36 @@
 import React, { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
 import { digits, lineFor, type Item, type Product } from "../model";
-import { Photo, Stepper, safeUrl } from "../parts";
+import { Photo, Stepper, safeUrl, thumbOf } from "../parts";
 
 function Film({ url }: { url: string }) {
   const player = useVideoPlayer(url);
   return <VideoView player={player} nativeControls style={{ height: 210, width: "100%", borderRadius: 14 }} />;
 }
 
-export function ProductScreen({ product: p, current, save, hideAmounts }: { product: Product; current?: Item; save: (i: Item) => void; hideAmounts: boolean }) {
+function Related({ title, items, open }: { title: string; items: Product[]; open?: (p: Product) => void }) {
+  if (!items.length || !open) return null;
+  return (
+    <Card>
+      <Txt kind="heading">{title}</Txt>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm }}>
+        {items.map((r) => (
+          <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.name}، ${formatMoney(r.price)}`} onPress={() => open(r)} style={{ width: 132, gap: 4 }}>
+            <Photo uri={thumbOf(r)} label={r.name} height={96} />
+            <Txt kind="small" numberOfLines={2}>{r.name}</Txt>
+            <Txt kind="caption" tone="brand">{formatMoney(r.price)}</Txt>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </Card>
+  );
+}
+
+export function ProductScreen({ product: p, current, save, hideAmounts, related, open }: { product: Product; current?: Item; save: (i: Item) => void; hideAmounts: boolean; related?: { complements: Product[]; alternatives: Product[] }; open?: (p: Product) => void }) {
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [profit, setProfit] = useState(String(current?.profit ?? 0));
   const [error, setError] = useState("");
@@ -32,11 +50,18 @@ export function ProductScreen({ product: p, current, save, hideAmounts }: { prod
       {videos.map((m, i) => <Film key={i} url={m.url} />)}
       <Card>
         <Txt kind="title">{p.name}</Txt>
-        {!!p.description && <Txt tone="soft">{p.description}</Txt>}
+        {!!p.summary && <Txt tone="soft">{p.summary}</Txt>}
+        {!!p.tags?.length && <Txt kind="caption" tone="faint">{p.tags.join(" · ")}</Txt>}
         <Row label="سعر القطعة (قبل ربحك)" value={formatMoney(p.price)} strong />
         <Row label="أعلى ربح للقطعة" value={formatMoney(p.max_profit)} tone="soft" />
         {p.max_order_qty != null && <Row label="الحد الأعلى للطلب" value={`${p.max_order_qty} قطعة`} tone="soft" />}
       </Card>
+      {[["التفاصيل", p.description], ["طريقة الاستخدام", p.usage], ["المكونات", p.ingredients]].filter(([, t]) => !!t).map(([title, t]) => (
+        <Card key={title}><Txt kind="heading">{title}</Txt><Txt tone="soft">{t}</Txt></Card>
+      ))}
+      {!!p.warnings && <Banner tone="warning" message={p.warnings} />}
+      <Related title="منتجات مكملة" items={related?.complements ?? []} open={open} />
+      <Related title="بدائل" items={related?.alternatives ?? []} open={open} />
       <Card>
         <Txt kind="heading">الكمية</Txt>
         <View style={{ alignSelf: "flex-end" }}><Stepper label="الكمية" value={qty} min={1} max={max} onChange={setQty} /></View>
