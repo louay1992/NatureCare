@@ -10,6 +10,10 @@ More than one coding agent works on this repository (Claude and ChatGPT). Before
 5. `docs/ui-ux-reference-adoption.ar.md`: which design references each app already follows and the spec of each
    component still to build. The owner made these references binding for all UI work.
 
+To watch a reference video the owner sends (Facebook reel, Instagram, YouTube, TikTok), run
+`python3 scripts/watch-video.py <url> --out <scratch dir>` (needs `pip install yt-dlp` and ffmpeg). It writes contact
+sheets of frames and the caption. Plain page fetches of Facebook only return an error page.
+
 Always, for every change you merge or publish (not only when asked):
 
 - Add an entry at the top of `docs/agent-handoff.ar.md`:
