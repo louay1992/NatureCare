@@ -19,6 +19,10 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 let submitted = 0;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
+let ledger = { balance: 20, held: 0, settings: { enabled: true, min: 5, note: "يُصرف نقداً عبر المشرفة" }, withdrawals: [],
+  entries: [{ id: 2, kind: "admin_deduction", role: null, amount: -3, order_no: null, reason: "تأخر تسليم العهدة", at: new Date().toISOString() },
+            { id: 1, kind: "order_profit", role: "marketer", amount: 23, order_no: 101, reason: "تسليم طلب رقم 101", at: new Date().toISOString() }] };
+let withdrawals = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
@@ -50,6 +54,13 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : "ليلى حسن", role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders")) return j(orders);
+    if (u.pathname.endsWith("/earnings_my_statement")) return j(ledger);
+    if (u.pathname.endsWith("/earnings_request_withdrawal")) {
+      const b = JSON.parse(r.request().postData()); withdrawals.push(b);
+      ledger = { ...ledger, balance: ledger.balance - b.p_amount, held: b.p_amount, withdrawals: [{ id: b.p_id, amount: b.p_amount, status: "pending", requested_at: new Date().toISOString(), decided_at: null, note: null }],
+        entries: [{ id: 3, kind: "withdrawal", role: null, amount: -b.p_amount, order_no: null, reason: "طلب سحب", at: new Date().toISOString() }, ...ledger.entries] };
+      return j(ledger);
+    }
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
     if (u.pathname.endsWith("/commerce_submit_order")) { submitted++; orders = [{ ...orders[0], id: "o2", order_no: 102, status: "new", customer_name: "سلمى", assignment_reason: "لا يوجد كابتن للمنطقة" }, ...orders]; return j("o2"); }
@@ -135,6 +146,18 @@ const server = http.createServer((q, r) => {
   assert.equal(submitted, 1);
   await page.click('[role=tab]:has-text("حسابي")');
   await page.waitForSelector("text=أرباحي");
+  await page.waitForSelector("text=الرصيد المتاح");
+  await page.waitForSelector("text=تأخر تسليم العهدة");
+  await page.fill('input[aria-label="المبلغ (ل.س)"]', "50");
+  await page.click('[aria-label="إرسال طلب السحب"]');
+  await page.waitForSelector("text=المبلغ أكبر من رصيدك المتاح");
+  assert.equal(withdrawals.length, 0, "a withdrawal beyond the balance never leaves the phone");
+  await page.fill('input[aria-label="المبلغ (ل.س)"]', "15");
+  await page.click('[aria-label="إرسال طلب السحب"]');
+  await page.waitForSelector("text=وصل طلب السحب للإدارة");
+  assert.equal(withdrawals.length, 1); assert.equal(withdrawals[0].p_amount, 15); assert.match(withdrawals[0].p_id, /^[0-9a-f-]{36}$/);
+  await page.waitForSelector("text=قيد السحب");
+  await page.waitForTimeout(300);
   await shot("08-account");
   console.log("page errors:", errors.length ? errors : "none");
   await browser.close(); server.close();

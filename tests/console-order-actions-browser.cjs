@@ -20,6 +20,7 @@ window.supabase={createClient:()=>({
   window.calls.push([name,args]);
   const find=id=>orders.find(o=>o.id===args.p_order);
   if(name==='working_orders')return answer(orders);
+  if(name==='admin_order_directory')return answer({total:orders.length,amount:0,offset:0,limit:50,rows:orders,facets:{all:orders.length}});
   if(name==='my_access')return answer({role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]});
@@ -33,6 +34,7 @@ window.supabase={createClient:()=>({
    find().status='cancelled';return answer(null);
   }
   if(name==='deliver_order'){find().status='delivered';return answer(null);}
+  if(name==='return_order'){find().status='returned';return answer(null);}
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
@@ -56,7 +58,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#orders');
   const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
   const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-actions').waitFor();};
-  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&c[0]!=='working_orders').map(c=>[c[0],c[1]]));
+  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&!/^(working_orders|admin_order_directory|admin_order_details|admin_order_trace)$/.test(c[0])).map(c=>[c[0],c[1]]));
 
   // 1) Status change records the chosen status and refreshes the visible state.
   await open('o1');
@@ -84,7 +86,15 @@ window.supabase={createClient:()=>({
   await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();
   assert.deepEqual((await calls()).pop(),['deliver_order',{p_order:'o1',p_note:null}]);
   assert.equal(await sheet.getByRole('button',{name:'إلغاء الطلب'}).count(),0,'a delivered order cannot be cancelled');
-  assert.match(await sheet.locator('.order-actions').textContent(),/تسجيل مرتجع غير متاح/,'blocked return explains why');
+  // A delivered marketer order can be returned; the reason is required and the profit reversal is explained.
+  await sheet.getByRole('button',{name:'تسجيل مرتجع'}).click();
+  assert.match(await confirm.textContent(),/تُعكس كامل حصص أرباحه/);
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await confirm.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
+  await confirm.locator('#prompt-note').fill('الزبون رفض المنتج');
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('.detail-status').getByText('مرتجع').waitFor();
+  assert.deepEqual((await calls()).pop(),['return_order',{p_order:'o1',p_restock:true,p_note:'الزبون رفض المنتج'}]);
   assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
 
   // 4) A server refusal is shown inside the open sheet, not behind the modal, and leaves the order unchanged.
@@ -102,11 +112,11 @@ window.supabase={createClient:()=>({
   await confirm.locator('[data-action="confirm-no"]').click();
   assert.equal((await calls()).length,beforeCancel);
 
-  // 6) A delivered order from the marketer app offers no return button.
+  // 6) A delivered order from the marketer app now offers the return (approved settlement path).
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o3');
-  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع'}).count(),0);
+  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع'}).count(),1);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console order actions passed: status, note requirement, delivery, refusal handling and blocked returns.');
+  console.log('Console order actions passed: status, note requirement, delivery, refusal handling and returns with profit reversal.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
