@@ -159,16 +159,15 @@ export function IncomingHandoffs({
             {h.pieces} قطعة: {h.items.map((i) => i.name + " ×" + i.qty).join("، ")}
           </Text>
           {!!h.note && <Text style={{ color: colors.primary }}>«{h.note}»</Text>}
+          <Button
+            label="قبول الطلب"
+            icon="check"
+            accent
+            disabled={busy}
+            testID={"handoff-accept-" + h.id}
+            onPress={() => onDecide(h, true)}
+          />
           <View style={s.row}>
-            <Button
-              style={{ flex: 1 }}
-              label="قبول الطلب"
-              icon="check"
-              accent
-              disabled={busy}
-              testID={"handoff-accept-" + h.id}
-              onPress={() => onDecide(h, true)}
-            />
             <Button style={{ flex: 1 }} label="رفض" outline disabled={busy} onPress={() => onDecide(h, false)} />
             {!!h.from_phone && (
               <Pressable

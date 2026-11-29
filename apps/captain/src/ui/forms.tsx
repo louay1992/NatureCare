@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, TextInput, Pressable, Linking, Share } from "react-native";
-import { Text, Button, Icon, Card, useTheme } from "./primitives";
+import { Text, Button, Icon, Card, useTheme, toneColors } from "./primitives";
 import {
   date,
   money,
@@ -106,14 +106,14 @@ export function StatusForm({
                 s.chip,
                 {
                   borderWidth: k === chosen ? 2 : 1,
-                  borderColor: k === chosen ? statuses[k].color : colors.border,
+                  borderColor: k === chosen ? toneColors(colors, statuses[k].tone).ink : colors.border,
                   width: "48%",
                   borderRadius: 14,
                   minHeight: 54,
                 },
               ]}
             >
-              <Icon name={statuses[k].icon} color={statuses[k].color} />
+              <Icon name={statuses[k].icon} color={toneColors(colors, statuses[k].tone).ink} />
               <Text style={{ fontSize: 14, fontWeight: "700" }}>
                 {k === "delivered" ? "تم التسليم" : statuses[k].label}
               </Text>
@@ -315,7 +315,7 @@ export function OrderDetails({
         <Text style={{ fontWeight: "700", fontSize: 19, flex: 1 }}>
           #{o.order_no} — {o.customer_name}
         </Text>
-        <Text style={{ color: status.color, fontWeight: "700" }}>
+        <Text style={{ color: toneColors(colors, status.tone).ink, fontWeight: "700" }}>
           {isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label}
         </Text>
       </View>
@@ -478,7 +478,7 @@ export function OrderDetails({
                 key={e.id || i}
                 style={{
                   borderRightWidth: 2,
-                  borderColor: statuses[e.status]?.color || colors.primary,
+                  borderColor: statuses[e.status] ? toneColors(colors, statuses[e.status].tone).ink : colors.primary,
                   paddingRight: 10,
                 }}
               >

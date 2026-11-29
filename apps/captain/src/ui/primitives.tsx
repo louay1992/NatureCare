@@ -89,6 +89,9 @@ export function Text({ style, ...props }: TextProps) {
   const flat = StyleSheet.flatten(style),
     scale = prefs.font === "large" ? 1.15 : 1;
   const fontSize = (flat?.fontSize || 16) * scale;
+  // NatureCare Arabic (Noto Sans Arabic): the bold face is its own family, so no synthetic weight is added on top.
+  const weight = String(flat?.fontWeight ?? (StyleSheet.flatten(s.text) as { fontWeight?: string }).fontWeight ?? "400");
+  const bold = ["600", "700", "800", "900", "bold"].includes(weight);
   return (
     <NativeText
       {...props}
@@ -97,9 +100,11 @@ export function Text({ style, ...props }: TextProps) {
         style,
         {
           fontSize,
-          lineHeight:
-            (flat?.lineHeight || Math.max(24, (flat?.fontSize || 16) * 1.4)) *
-            scale,
+          fontFamily: flat?.fontFamily || (bold ? "ArabicBold" : "Arabic"),
+          fontWeight: "normal",
+          // Noto Sans Arabic glyphs are about 1.67em tall: a shorter line clips them on Android and spills
+          // outside their box. Every line is at least 1.7 times the font size.
+          lineHeight: Math.max(flat?.lineHeight || 0, (flat?.fontSize || 16) * 1.7) * scale,
         },
       ]}
     />
@@ -124,6 +129,20 @@ export function Icon({
     />
   );
 }
+export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
+export function toneColors(colors: Palette, tone: Tone) {
+  return tone === "info"
+    ? { ink: colors.info, fill: colors.infoFill }
+    : tone === "success"
+      ? { ink: colors.green, fill: colors.successFill }
+      : tone === "warning"
+        ? { ink: colors.warning, fill: colors.warningFill }
+        : tone === "danger"
+          ? { ink: colors.red, fill: colors.dangerFill }
+          : { ink: colors.muted, fill: colors.soft };
+}
+/** Primary button (Motion UI "button" + Dqnamo Tactile): 52 high pill, 17 label as verb + object, a darker 3px
+ *  edge under the face that compresses to 1px while pressed, and a 97% press with a spring back. */
 export function Button({
   label,
   onPress,
@@ -150,8 +169,11 @@ export function Button({
     color ||
     (outline ? colors.primary : accent ? colors.accent : colors.action);
   const ink = outline ? fill : accent ? colors.onAccent : "#fff";
-  const v = useAnimatedValue(1);
+  const edge = outline ? "transparent" : accent ? "#A9833D" : color ? "rgba(0,0,0,0.28)" : colors.navy;
+  const v = useAnimatedValue(1),
+    sink = useAnimatedValue(0);
   const motion = useMotion();
+  const native = Platform.OS !== "web";
   return (
     <Animated.View
       style={[{ minWidth: 0, flexShrink: 1, transform: [{ scale: v }] }, style]}
@@ -164,48 +186,59 @@ export function Button({
         accessibilityState={{ disabled }}
         onPress={onPress}
         onPressIn={() => {
-          if (motion)
-            Animated.spring(v, {
-              toValue: 0.96,
-              useNativeDriver: Platform.OS !== "web",
-            }).start();
+          if (!motion) return;
+          Animated.parallel([
+            Animated.spring(v, { toValue: 0.97, useNativeDriver: native, speed: 40, bounciness: 0 }),
+            Animated.timing(sink, { toValue: 2, duration: 90, useNativeDriver: native }),
+          ]).start();
         }}
         onPressOut={() =>
-          Animated.spring(v, {
-            toValue: 1,
-            useNativeDriver: Platform.OS !== "web",
-          }).start()
+          Animated.parallel([
+            Animated.spring(v, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 8 }),
+            Animated.timing(sink, { toValue: 0, duration: 140, useNativeDriver: native }),
+          ]).start()
         }
         style={[
-          s.button,
-          {
-            backgroundColor: outline ? colors.soft : fill,
-            borderColor: outline ? colors.border : fill,
-            borderWidth: outline ? 1 : 0,
-          },
+          { borderRadius: 26, backgroundColor: outline ? "transparent" : edge, paddingBottom: outline ? 0 : 3 },
           disabled && { opacity: 0.45 },
         ]}
       >
-        {icon && (
-          <View style={{ flexShrink: 0 }}>
-            <Icon name={icon} color={ink} size={20} />
-          </View>
-        )}
-        <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
+        <Animated.View
+          style={[
+            s.button,
+            {
+              backgroundColor: outline ? colors.soft : fill,
+              borderColor: outline ? colors.border : fill,
+              borderWidth: outline ? 1 : 0,
+              transform: [{ translateY: sink }],
+            },
+          ]}
+        >
+          {icon && (
+            <View style={{ flexShrink: 0 }}>
+              <Icon name={icon} color={ink} size={20} />
+            </View>
+          )}
+          <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
+        </Animated.View>
       </Pressable>
     </Animated.View>
   );
 }
+/** Status badge (Design Motion): the state's name, its icon, a 12% tint; 22 high, 12 text. */
 export function StatusBadge({
   label,
   color,
+  tone,
   icon,
 }: {
   label: string;
-  color: string;
+  color?: string;
+  tone?: Tone;
   icon?: string;
 }) {
   const { colors, s } = useTheme();
+  const t = tone ? toneColors(colors, tone) : { ink: color || colors.primary, fill: (color || colors.primary) + "1F" };
   return (
     <View
       style={[
@@ -213,25 +246,101 @@ export function StatusBadge({
         {
           alignSelf: "flex-end",
           flexShrink: 1,
-          backgroundColor: color + "14",
-          borderRadius: 8,
-          paddingHorizontal: 8,
-          paddingVertical: 4,
+          backgroundColor: t.fill,
+          borderRadius: 11,
+          paddingHorizontal: 9,
+          minHeight: 24,
           gap: 4,
         },
       ]}
     >
-      {icon && <Icon name={icon} size={14} color={color} />}
+      {icon && <Icon name={icon} size={14} color={t.ink} />}
       <Text
         style={{
           fontSize: 12,
-          lineHeight: 18,
+          lineHeight: 20,
           fontWeight: "700",
-          color: colors.text,
+          color: t.ink,
         }}
       >
         {label}
       </Text>
+    </View>
+  );
+}
+/** Compact back control at the top of a sub-page (replaces full-width "back" buttons). */
+export function BackBar({ label, onPress, title }: { label: string; onPress: () => void; title?: string }) {
+  const { colors, s } = useTheme();
+  return (
+    <View style={[s.row, { gap: 10 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconButton} hitSlop={4}>
+        <View style={{ transform: [{ rotate: "180deg" }] }}>
+          <Icon name="chev" size={20} color={colors.text} />
+        </View>
+      </Pressable>
+      {!!title && (
+        <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>
+          {title}
+        </Text>
+      )}
+    </View>
+  );
+}
+/** Segmented tabs with a sliding indicator (Motion UI 7A, Code & Chill 25). */
+export function SegmentTabs<K extends string>({
+  items,
+  value,
+  onChange,
+}: {
+  items: { key: K; label: string; badge?: number }[];
+  value: K;
+  onChange: (k: K) => void;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const [width, setWidth] = useState(0);
+  const pos = useAnimatedValue(0);
+  const index = Math.max(0, items.findIndex((i) => i.key === value));
+  const slot = width / Math.max(1, items.length);
+  useEffect(() => {
+    const to = slot * (items.length - 1 - index);
+    if (motion) Animated.spring(pos, { toValue: to, damping: 24, stiffness: 230, useNativeDriver: Platform.OS !== "web" }).start();
+    else pos.setValue(to);
+  }, [slot, index, items.length, motion, pos]);
+  return (
+    <View
+      accessibilityRole="tablist"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width - 8)}
+      style={{ flexDirection: "row-reverse", backgroundColor: colors.soft, borderRadius: 18, padding: 4 }}
+    >
+      {width > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 14, backgroundColor: colors.card, transform: [{ translateX: pos }] }}
+        />
+      )}
+      {items.map((i) => {
+        const on = i.key === value;
+        return (
+          <Pressable
+            key={i.key}
+            accessibilityRole="tab"
+            accessibilityLabel={i.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(i.key)}
+            style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: 6 }]}
+          >
+            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? colors.primary : colors.muted }}>
+              {i.label}
+            </Text>
+            {!!i.badge && (
+              <View style={{ minWidth: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent }}>
+                <Text style={{ fontSize: 11, lineHeight: 18, color: colors.onAccent, textAlign: "center" }}>{i.badge}</Text>
+              </View>
+            )}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -541,11 +650,13 @@ export function Sheet({
     </View>
   );
 }
+// Type scale 1.25 (Design Motion): 16 body, 20 heading, 25 page title, 31 display; labels 12-13. Two weights.
+// Spacing on an 8-point grid; cards 24 radius outside, 16 inside (nested radius = outer - padding).
 const createStyles = (colors: Palette) =>
   StyleSheet.create({
     text: {
       fontSize: 16,
-      lineHeight: 24,
+      lineHeight: 25,
       color: colors.text,
       textAlign: "right",
       writingDirection: "rtl",
@@ -555,29 +666,29 @@ const createStyles = (colors: Palette) =>
     row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
     card: {
       backgroundColor: colors.card,
-      borderRadius: 16,
+      borderRadius: 20,
       padding: 16,
       borderWidth: 1,
       borderColor: colors.border,
       shadowColor: colors.navy,
-      shadowOpacity: 0.06,
-      shadowOffset: { width: 0, height: 4 },
-      shadowRadius: 12,
-      elevation: 1,
+      shadowOpacity: colors.dark ? 0 : 0.07,
+      shadowOffset: { width: 0, height: 6 },
+      shadowRadius: 16,
+      elevation: colors.dark ? 0 : 2,
     },
     button: {
-      minHeight: 48,
-      paddingHorizontal: 12,
+      minHeight: 52,
+      paddingHorizontal: 24,
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 26,
       flexDirection: "row-reverse",
       alignItems: "center",
       justifyContent: "center",
-      gap: 7,
+      gap: 10,
     },
     buttonText: {
-      fontSize: 14,
-      lineHeight: 20,
+      fontSize: 17,
+      lineHeight: 25,
       fontWeight: "700",
       textAlign: "center",
       flexShrink: 1,
@@ -591,30 +702,31 @@ const createStyles = (colors: Palette) =>
     },
     input: {
       backgroundColor: colors.card,
-      borderColor: colors.border,
-      borderWidth: 1.5,
+      borderColor: colors.field,
+      borderWidth: 1,
       borderRadius: 14,
-      minHeight: 48,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      minHeight: 56,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
       fontSize: 16,
+      fontFamily: "Arabic",
       textAlign: "right",
       color: colors.text,
     },
-    muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-    heading: { fontSize: 20, lineHeight: 28, fontWeight: "700" },
-    pageTitle: { fontSize: 26, lineHeight: 36, fontWeight: "700" },
+    muted: { color: colors.muted, fontSize: 13, lineHeight: 21 },
+    heading: { fontSize: 20, lineHeight: 30, fontWeight: "700" },
+    pageTitle: { fontSize: 25, lineHeight: 36, fontWeight: "700" },
     sheet: {
       backgroundColor: colors.card,
       borderRadius: 24,
       overflow: "hidden",
-      shadowColor: "#0f172a",
+      shadowColor: "#08201a",
       shadowRadius: 25,
-      shadowOpacity: 0.2,
+      shadowOpacity: 0.22,
       elevation: 20,
     },
     sheetHeading: {
-      padding: 14,
+      padding: 16,
       borderBottomWidth: 1,
       borderColor: colors.border,
       flexDirection: "row-reverse",
@@ -622,27 +734,32 @@ const createStyles = (colors: Palette) =>
       gap: 10,
     },
     iconButton: {
-      width: 44,
-      height: 44,
+      width: 48,
+      height: 48,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 13,
-      backgroundColor: colors.soft,
+      borderRadius: 16,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     chip: {
       minHeight: 44,
       paddingVertical: 8,
-      paddingHorizontal: 12,
-      borderRadius: 12,
+      paddingHorizontal: 14,
+      borderRadius: 22,
       backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
       flexDirection: "row-reverse",
       alignItems: "center",
       gap: 8,
     },
-    content: { padding: 16, gap: 16, paddingBottom: 32 },
+    content: { padding: 16, gap: 16, paddingBottom: 40 },
     notice: {
-      borderRadius: 13,
+      borderRadius: 14,
       padding: 12,
+      gap: 4,
       backgroundColor: colors.warningFill,
       borderWidth: 1,
       borderColor: colors.border,

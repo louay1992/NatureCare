@@ -7,7 +7,7 @@ import {
   Switch,
   type ScrollViewProps,
 } from "react-native";
-import { Text, Button, Card, Hero, Icon, Empty, useTheme } from "./primitives";
+import { Text, Button, Card, Hero, Icon, Empty, BackBar, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
 import type { Snapshot, Statement } from "../domain/types";
 import { themeIds, type Preferences } from "../domain/preferences";
@@ -21,6 +21,7 @@ export function AccountScreen({
   refreshControl,
   onLedger,
   onStock,
+  footer,
 }: {
   data: Snapshot;
   hideBalance?: boolean;
@@ -28,11 +29,11 @@ export function AccountScreen({
   refreshControl?: ScrollViewProps["refreshControl"];
   onLedger: (key: "orders" | "pay" | "fees") => void;
   onStock: () => void;
+  footer?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
   const b = data.balance,
-    currency = data.settings.currency || "",
-    units = data.stock.reduce((n, i) => n + Math.max(0, Number(i.qty)), 0);
+    currency = data.settings.currency || "";
   return (
     <ScrollView
       refreshControl={refreshControl}
@@ -119,27 +120,13 @@ export function AccountScreen({
           </Pressable>
         ))}
       </Card>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="جرد المستودع"
-        onPress={onStock}
-        style={[s.card, s.row]}
-      >
-        <Icon name="store" size={32} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: "700" }}>جرد المستودع</Text>
-          <Text style={s.muted}>
-            {data.stock.length} صنف · {units} قطعة
-          </Text>
-        </View>
-        <Text>‹</Text>
-      </Pressable>
+      <WeekBars orders={data.orders} />
       <Card>
         <Text style={{ fontWeight: "700", marginBottom: 10 }}>
           الدفعات المسددة
         </Text>
         {data.payments.length ? (
-          data.payments.map((p) => (
+          data.payments.slice(0, 5).map((p) => (
             <View
               key={p.id}
               style={[
@@ -167,19 +154,55 @@ export function AccountScreen({
           <Empty title="لا توجد دفعات بعد" />
         )}
       </Card>
+      {footer}
     </ScrollView>
   );
 }
+/** Deliveries per day this week (Code & Chill sales board): today in gold, every value also as text. */
+export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
+  const { colors, s } = useTheme();
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus" }).format(d);
+  const today = new Date();
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today.getTime() - (6 - i) * 86400000);
+    return { key: day(d), label: new Intl.DateTimeFormat("ar-SY", { weekday: "short", timeZone: "Asia/Damascus" }).format(d) };
+  });
+  const counts = Object.fromEntries(days.map((d) => [d.key, 0]));
+  for (const o of orders) if (o.status === "delivered" && o.delivered_at) {
+    const k = day(new Date(o.delivered_at));
+    if (k in counts) counts[k] += 1;
+  }
+  const top = Math.max(1, ...Object.values(counts));
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        <Text style={{ fontWeight: "700" }}>تسليماتك هذا الأسبوع</Text>
+        <Text style={s.muted}>{total} طلب</Text>
+      </View>
+      <View style={{ flexDirection: "row-reverse", alignItems: "flex-end", gap: 8, height: 120 }} accessibilityLabel={days.map((d) => `${d.label}: ${counts[d.key]}`).join("، ")}>
+        {days.map((d, i) => {
+          // Right to left in time, as Arabic reads: the oldest day on the right, today on the left.
+          const isToday = i === days.length - 1;
+          return (
+            <View key={d.key} style={{ flex: 1, alignItems: "center", gap: 4 }}>
+              <Text style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{counts[d.key]}</Text>
+              <View style={{ width: "100%", maxWidth: 28, height: Math.max(4, (counts[d.key] / top) * 72), borderRadius: 8, backgroundColor: isToday ? colors.accent : colors.soft }} />
+              <Text numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, color: isToday ? colors.text : colors.muted, fontWeight: isToday ? "700" : "400" }}>{d.label}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </Card>
+  );
+}
+
 export function StockScreen({
   data,
-  onBack,
-  onInvoices,
-  onTransfers,
+  header,
 }: {
   data: Snapshot;
-  onBack: () => void;
-  onInvoices: () => void;
-  onTransfers: () => void;
+  header?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
@@ -201,17 +224,7 @@ export function StockScreen({
     );
   return (
     <ScrollView contentContainerStyle={s.content}>
-      <Button outline label="رجوع إلى حسابي" onPress={onBack} />
-      {data.captain.warehouse_id&&<Button
-        label="فواتير المنتجات"
-        icon="store"
-        onPress={onInvoices}
-      />}
-      {data.captain.warehouse_id&&<Button
-        label="المناقلات الواردة"
-        icon="box"
-        onPress={onTransfers}
-      />}
+      {header}
       <Hero
         label="إجمالي القطع معي"
         value={String(
@@ -426,7 +439,7 @@ export function LedgerScreen({
     currency = data.settings.currency || "";
   return (
     <ScrollView contentContainerStyle={s.content}>
-      <Button label="رجوع إلى حسابي" outline onPress={onBack} />
+      <BackBar label="رجوع إلى حسابي" onPress={onBack} />
       <Hero
         label={"مجموع " + title}
         value={money(total, currency)}
@@ -510,7 +523,7 @@ export function PreferencesScreen({
   onChange,
   onBack,
   onReset,
-  backLabel = "رجوع إلى المزيد",
+  backLabel = "رجوع إلى حسابي",
 }: {
   value: Preferences;
   onChange: (p: Partial<Preferences>) => void;
@@ -551,8 +564,7 @@ export function PreferencesScreen({
   );
   return (
     <ScrollView contentContainerStyle={s.content}>
-      <Button outline label={backLabel} onPress={onBack} />
-      <Text style={s.heading}>تفضيلات الكابتن</Text>
+      <BackBar label={backLabel} onPress={onBack} title="تفضيلات الكابتن" />
       <Card style={{ gap: 10 }}>
         <Text accessibilityRole="header" style={s.heading}>
           مظهر التطبيق

@@ -35,6 +35,8 @@ import {
 import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
 import * as Updates from "expo-updates";
+import * as SplashScreen from "expo-splash-screen";
+import { useFonts } from "expo-font";
 import {
   Text,
   Button,
@@ -44,6 +46,8 @@ import {
   Sheet,
   Motion,
   UiContext,
+  BackBar,
+  SegmentTabs,
   RtlStrip,
   useSystemReducedMotion,
   themes,
@@ -124,13 +128,15 @@ interface Confirmation {
   delivery?: Order;
   work: () => Promise<void> | void;
 }
+// Four tabs and the raised "+" in the middle: today, orders, + private sale, stock, account.
 const tabs = [
-  ["home", "الرئيسية", "home"],
-  ["orders", "طلباتي", "box"],
+  ["home", "اليوم", "home"],
+  ["orders", "الطلبات", "box"],
   ["sale", "بيع خاص", "plus"],
+  ["stock", "المخزون", "store"],
   ["account", "حسابي", "wallet"],
-  ["more", "المزيد", "store"],
 ] as const;
+const primaryFilters: OrderFilter[] = ["assigned", "in_delivery", "followup", "delivered"];
 const filters: { key: OrderFilter; label: string }[] = [
   ...statusFilters
     .slice(0, 2)
@@ -157,7 +163,7 @@ function AppContent() {
   const { release } = updates;
   const path = usePathname();
   const route = path.slice(1);
-  const screen: Screen = (
+  const screen: Screen = route === "more" ? "account" : (
     [
       "orders",
       "account",
@@ -201,7 +207,9 @@ function AppContent() {
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
     [landing, setLanding] = useState<{ id: string; from: Rect | null } | null>(null),
-    [saleBack, setSaleBack] = useState<Screen>("home");
+    [saleBack, setSaleBack] = useState<Screen>("home"),
+    [showMoreFilters, setShowMoreFilters] = useState(false);
+  const lastUnread = useRef(0);
   const cartAnchor = useRef<View | null>(null),
     saleRequest = useRef(randomUUID());
   const dismissUpdate = useCallback(() => {
@@ -225,9 +233,9 @@ function AppContent() {
       ? screen
       : screen === "withdrawals"
         ? "orders"
-        : ["account", "ledger", "stock", "stock-invoices", "stock-transfers", "profits"].includes(screen)
-          ? "account"
-          : "more";
+        : ["stock", "stock-invoices", "stock-transfers"].includes(screen)
+          ? "stock"
+          : "account";
   const index = tabs.length - 1 - tabs.findIndex(([id]) => id === active);
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
@@ -263,7 +271,7 @@ function AppContent() {
       ? rows.length
       : rows.reduce((sum, row) => sum + row.quantity, 0);
   const show = (text: string, error = false) => setToast({ text, error });
-  const [preferencesBack, setPreferencesBack] = useState<Screen>("more");
+  const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const navigate = (to: Screen) => {
     if (to === "sale" && screen === "sale") {
@@ -303,26 +311,22 @@ function AppContent() {
   }, [screen, index, navWidth, motion, navPos, transition]);
   useEffect(() => {
     shake.setValue(0);
-    if (!unread || !motion || overlay?.kind === "notifications") return;
-    const ring = () => {
-      if (AppState.currentState !== "active") return;
-      Animated.sequence(
-        [1, -1, 0.75, 0].map((toValue) =>
-          Animated.timing(shake, {
-            toValue,
-            duration: 85,
-            useNativeDriver: Platform.OS !== "web",
-            isInteraction: false,
-          }),
-        ),
-      ).start();
-    };
-    ring();
-    const timer = setInterval(ring, 8000);
-    return () => {
-      clearInterval(timer);
-      shake.stopAnimation();
-    };
+    // The bell swings once when a new notification arrives (Motion UI 6: ±24°, settles in 760 ms), not on a loop.
+    const previous = lastUnread.current;
+    lastUnread.current = unread;
+    if (!unread || unread <= previous || !motion || overlay?.kind === "notifications") return;
+    if (AppState.currentState !== "active") return;
+    Animated.sequence(
+      [1, -0.8, 0.55, -0.3, 0.1, 0].map((toValue) =>
+        Animated.timing(shake, {
+          toValue,
+          duration: 126,
+          useNativeDriver: Platform.OS !== "web",
+          isInteraction: false,
+        }),
+      ),
+    ).start();
+    return () => shake.stopAnimation();
   }, [unread, motion, shake, overlay?.kind]);
   const resetAccountUi = useEffectEvent(() => {
     setOverlay(null);
@@ -374,7 +378,7 @@ function AppContent() {
         setScreen("account");
         return true;
       }
-      if (["stock", "ledger"].includes(screen)) {
+      if (screen === "ledger") {
         setScreen("account");
         return true;
       }
@@ -391,7 +395,7 @@ function AppContent() {
         return true;
       }
       if (screen === "settings") {
-        setScreen("more");
+        setScreen("account");
         return true;
       }
       if (screen !== "home") {
@@ -723,6 +727,20 @@ function AppContent() {
   const salesLoad = useCallback((days: number) => api.salesSummary(days), []);
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit);
+  const stockHeader = (
+    <View style={{ gap: 12 }}>
+      <Text accessibilityRole="header" style={s.pageTitle}>المخزون</Text>
+      <SegmentTabs
+        items={[
+          { key: "stock" as const, label: "الجرد" },
+          { key: "stock-transfers" as const, label: "المناقلات الواردة" },
+          { key: "stock-invoices" as const, label: "فواتير المنتجات" },
+        ]}
+        value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"}
+        onChange={(k) => navigate(k)}
+      />
+    </View>
+  );
   let page: React.ReactNode = null;
   if (data) {
     if (screen === "home") {
@@ -742,6 +760,7 @@ function AppContent() {
           onAccount={() => navigate("account")}
           onBasket={openBasket}
           onOrder={(order) => setOverlay({ kind: "details", order })}
+          onAction={(order, to) => changeStatus(order, to)}
           top={
             <>
               <IncomingHandoffs
@@ -787,7 +806,7 @@ function AppContent() {
               />
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text accessibilityRole="header" style={s.pageTitle}>
-                  طلباتي
+                  الطلبات
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -795,15 +814,15 @@ function AppContent() {
                   onPress={() => navigate("preferences")}
                   style={s.iconButton}
                 >
-                  <Icon name="sparkle" size={20} />
+                  <Icon name="sliders" size={20} />
                 </Pressable>
               </View>
               <RtlStrip contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
-                {filters
-                  .filter(
-                    ({ key }) =>
-                      key !== "returned" || filter === key || counts.returned,
-                  )
+                {/* Choice overload: four common states first, the rest behind «المزيد» (Motion UI laws). */}
+                {[
+                  ...filters.filter(({ key }) => primaryFilters.includes(key) || (showMoreFilters && !primaryFilters.includes(key) && (key !== "returned" || filter === key || counts.returned))),
+                ]
+                  .sort((a, b) => Number(!primaryFilters.includes(a.key)) - Number(!primaryFilters.includes(b.key)))
                   .map(({ key: k, label }) => (
                     <Pressable
                       key={k}
@@ -854,6 +873,18 @@ function AppContent() {
                       </Text>
                     </Pressable>
                   ))}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="المزيد من الحالات"
+                  accessibilityState={{ expanded: showMoreFilters }}
+                  onPress={() => setShowMoreFilters(!showMoreFilters)}
+                  style={[s.chip, { backgroundColor: !primaryFilters.includes(filter) ? colors.soft : colors.card }]}
+                >
+                  <Text style={{ fontWeight: "700", fontSize: 14 }}>{showMoreFilters ? "أقل" : "المزيد"}</Text>
+                  <View style={{ transform: [{ rotate: showMoreFilters ? "-90deg" : "90deg" }] }}>
+                    <Icon name="chev" size={14} color={colors.muted} />
+                  </View>
+                </Pressable>
               </RtlStrip>
               <View
                 style={[
@@ -1010,31 +1041,53 @@ function AppContent() {
             navigate("ledger");
           }}
           onStock={() => navigate("stock")}
+          footer={
+            <View style={{ gap: 12 }}>
+              {menu(
+                data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض",
+                "cash",
+                () => navigate("withdrawals"),
+              )}
+              {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
+              {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
+              {menu("الإعدادات", "lock", () => navigate("settings"))}
+              <Card style={s.row}>
+                <Image source={require("../../assets/captain-192.png")} style={{ width: 48, height: 48, borderRadius: 14 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
+                  <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
+                </View>
+              </Card>
+              <Text style={[s.muted, { textAlign: "center" }]}>
+                NatureCare · {appVersion}
+                {config.preview ? " · معاينة" : ""}
+              </Text>
+            </View>
+          }
         />
       );
     else if (screen === "stock")
-      page = <StockScreen data={data} onBack={() => navigate("account")}
-        onInvoices={()=>navigate("stock-invoices")} onTransfers={()=>navigate("stock-transfers")} />;
+      page = <StockScreen data={data} header={stockHeader} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
         owner={data.owner}
         warehouse={data.captain.warehouse_id}
         readonly={model.readonly}
-        back={()=>navigate("stock")}
+        header={stockHeader}
       /> : <View style={s.content}>
+        {stockHeader}
         <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
-        <Button label="رجوع إلى المخزون" outline onPress={()=>navigate("stock")} />
       </View>;
     else if (screen === "stock-transfers")
       page = data.captain.warehouse_id ? <StockTransfers
         key={data.owner+":"+data.captain.warehouse_id}
         readonly={model.readonly}
-        back={()=>navigate("stock")}
+        header={stockHeader}
         onStockChanged={()=>{void model.refresh();}}
       /> : <View style={s.content}>
+        {stockHeader}
         <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
-        <Button label="رجوع إلى المخزون" outline onPress={()=>navigate("stock")} />
       </View>;
     else if (screen === "ledger")
       page = (
@@ -1056,12 +1109,12 @@ function AppContent() {
           onBack={() => navigate(preferencesBack)}
           backLabel={
             preferencesBack === "home"
-              ? "رجوع إلى الرئيسية"
+              ? "رجوع إلى اليوم"
               : preferencesBack === "orders"
-                ? "رجوع إلى طلباتي"
+                ? "رجوع إلى الطلبات"
                 : preferencesBack === "settings"
                   ? "رجوع إلى الإعدادات"
-                  : "رجوع إلى المزيد"
+                  : "رجوع إلى حسابي"
           }
           onReset={() =>
             setConfirmation({
@@ -1074,50 +1127,10 @@ function AppContent() {
           }
         />
       );
-    else if (screen === "more")
-      page = (
-        <ScrollView contentContainerStyle={s.content}>
-          <Text style={s.heading}>المزيد</Text>
-          <Card style={s.row}>
-            <Image
-              source={require("../../assets/captain-192.png")}
-              style={{ width: 64, height: 64, borderRadius: 18 }}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 20, fontWeight: "700" }}>
-                {data.captain.name}
-              </Text>
-              <Text style={s.muted}>{business}</Text>
-              <Text style={s.muted}>
-                {data.captain.phone || data.captain.email}
-              </Text>
-            </View>
-          </Card>
-          {menu(
-            data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض",
-            "cash",
-            () => navigate("withdrawals"),
-          )}
-          {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
-          {menu("جرد المستودع", "store", () => navigate("stock"))}
-          {menu("حسابي وكشوفي", "wallet", () => navigate("account"))}
-          {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-          {menu("الإعدادات", "lock", () => navigate("settings"))}
-          <Text style={[s.muted, { textAlign: "center" }]}>
-            NatureCare · {appVersion}
-            {config.preview ? " · معاينة" : ""}
-          </Text>
-        </ScrollView>
-      );
     else if (screen === "settings")
       page = (
         <ScrollView contentContainerStyle={s.content}>
-          <Button
-            label="رجوع إلى المزيد"
-            outline
-            onPress={() => navigate("more")}
-          />
-          <Text style={s.heading}>الإعدادات</Text>
+          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="الإعدادات" />
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإشعارات وفحص الاتصال", "bell", () => {
             navigate("diagnostics");
@@ -1138,12 +1151,7 @@ function AppContent() {
     else if (screen === "diagnostics")
       page = (
         <ScrollView contentContainerStyle={s.content}>
-          <Button
-            label="رجوع إلى الإعدادات"
-            outline
-            onPress={() => navigate("settings")}
-          />
-          <Text style={s.heading}>الإشعارات وفحص الاتصال</Text>
+          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigate("settings")} title="الإشعارات وفحص الاتصال" />
           <Card style={{ gap: 12 }}>
             <Text>
               الإشعارات تربط بهذا الحساب والجهاز، وتفتح الطلب المرتبط بها.
@@ -1192,7 +1200,7 @@ function AppContent() {
     else if (screen === "updates")
       page = (
         <ScrollView contentContainerStyle={s.content}>
-          <Button label="رجوع" outline onPress={() => navigate(updatesBack)} />
+          <BackBar label="رجوع" onPress={() => navigate(updatesBack)} />
           <Text style={s.heading}>تحديث التطبيق</Text>
           <Card style={{ gap: 12 }}>
             <Text>الإصدار الحالي: {appVersion}</Text>
@@ -1490,33 +1498,31 @@ function AppContent() {
                 overlay || confirmation || updatePrompt,
               )}
             >
-              <LinearGradient
-                colors={[colors.navy, colors.navy]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+              <View
                 style={{
-                  paddingHorizontal: 14,
-                  paddingTop: 12,
-                  paddingBottom: 14,
-                  borderBottomLeftRadius: 22,
-                  borderBottomRightRadius: 22,
+                  paddingHorizontal: 16,
+                  paddingTop: 10,
+                  paddingBottom: 6,
+                  width: "100%",
+                  maxWidth: 760,
+                  alignSelf: "center",
                 }}
               >
                 <View style={s.row}>
                   <Image
                     source={require("../../assets/captain-192.png")}
                     accessibilityLabel="NatureCare كابتن التوصيل"
-                    style={{ width: 44, height: 44, borderRadius: 12 }}
+                    style={{ width: 40, height: 40, borderRadius: 12 }}
                   />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text
-                      style={{ fontSize: 17, fontWeight: "700", color: "#fff" }}
+                      style={{ fontSize: 16, fontWeight: "700", color: colors.text }}
                       numberOfLines={1}
                     >
                       {data.captain.name}
                     </Text>
                     <Text
-                      style={{ fontSize: 12, color: colors.headerText }}
+                      style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}
                       numberOfLines={1}
                     >
                       {business}
@@ -1534,10 +1540,7 @@ function AppContent() {
                       }}
                       testID="notifications-button"
                       onPress={openBell}
-                      style={[
-                        s.iconButton,
-                        { backgroundColor: "rgba(255,255,255,.16)" },
-                      ]}
+                      style={s.iconButton}
                     >
                       <Animated.View
                         testID="bell-indicator"
@@ -1546,13 +1549,13 @@ function AppContent() {
                             {
                               rotate: shake.interpolate({
                                 inputRange: [-1, 1],
-                                outputRange: ["-12deg", "12deg"],
+                                outputRange: ["-24deg", "24deg"],
                               }),
                             },
                           ],
                         }}
                       >
-                        <Icon name="bell" color="#fff" />
+                        <Icon name="bell" color={colors.text} />
                       </Animated.View>
                       {unread > 0 && (
                         <View
@@ -1589,19 +1592,16 @@ function AppContent() {
                     onPress={() => void refreshData()}
                     disabled={refreshing}
                     accessibilityState={{ busy: refreshing }}
-                    style={[
-                      s.iconButton,
-                      { backgroundColor: "rgba(255,255,255,.16)" },
-                    ]}
+                    style={s.iconButton}
                   >
                     {refreshing ? (
-                      <ActivityIndicator color="#fff" />
+                      <ActivityIndicator color={colors.primary} />
                     ) : (
-                      <Icon name="refresh" color="#fff" />
+                      <Icon name="refresh" color={colors.text} />
                     )}
                   </Pressable>
                 </View>
-              </LinearGradient>
+              </View>
               {(model.readonly || model.error) && (
                 <Pressable
                   onPress={() => void refreshData()}
@@ -1906,11 +1906,21 @@ function AppContent() {
     </UiContext.Provider>
   );
 }
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function CaptainApp({
   children,
 }: {
   children?: React.ReactNode;
 }) {
+  // The NatureCare Arabic face (Noto Sans Arabic, OFL) is ready before the first frame; the splash covers the wait.
+  const [fontsReady, fontError] = useFonts({
+    Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
+    ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
+  });
+  useEffect(() => {
+    if (fontsReady || fontError) void SplashScreen.hideAsync().catch(() => {});
+  }, [fontsReady, fontError]);
+  if (!fontsReady && !fontError) return null;
   return (
     <SafeAreaProvider>
       {children}
