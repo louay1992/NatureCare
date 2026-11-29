@@ -111,7 +111,7 @@ export function AccountScreen({
               >
                 {r.label}
               </Text>
-              <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 28 }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontWeight: "700", fontSize: 20, lineHeight: 28, fontVariant: ["tabular-nums"] }}>
                 {money(r.value, currency)}
               </Text>
             </View>
@@ -164,7 +164,11 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
   const today = new Date();
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today.getTime() - (6 - i) * 86400000);
-    return { key: day(d), label: new Intl.DateTimeFormat("ar-SY", { weekday: "short", timeZone: "Asia/Damascus" }).format(d) };
+    return {
+      key: day(d),
+      label: i === 6 ? "اليوم" : new Intl.DateTimeFormat("ar-SY", { day: "numeric", timeZone: "Asia/Damascus" }).format(d),
+      name: new Intl.DateTimeFormat("ar-SY", { weekday: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(d),
+    };
   });
   const counts = Object.fromEntries(days.map((d) => [d.key, 0]));
   for (const o of orders) if (o.status === "delivered" && o.delivered_at) {
@@ -179,7 +183,7 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
         <Text style={{ fontWeight: "700" }}>تسليماتك هذا الأسبوع</Text>
         <Text style={s.muted}>{total} طلب</Text>
       </View>
-      <View style={{ flexDirection: "row-reverse", alignItems: "flex-end", gap: 8, height: 120 }} accessibilityLabel={days.map((d) => `${d.label}: ${counts[d.key]}`).join("، ")}>
+      <View style={{ flexDirection: "row-reverse", alignItems: "flex-end", gap: 8, height: 120 }} accessibilityLabel={days.map((d) => `${d.name}: ${counts[d.key]}`).join("، ")}>
         {days.map((d, i) => {
           // Right to left in time, as Arabic reads: the oldest day on the right, today on the left.
           const isToday = i === days.length - 1;

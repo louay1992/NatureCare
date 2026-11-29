@@ -105,20 +105,17 @@ export function DeliveryReceipt({
           {row("الوقت", date(at))}
         </View>
       </Animated.View>
-      <View style={s.row}>
-        <Button
-          style={{ flex: 1 }}
-          outline
-          icon="msg"
-          label="مشاركة"
-          onPress={() =>
-            void Share.share({
-              message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}\nالمبلغ المحصّل: ${money(order.total, currency)}\nالكابتن: ${captain}\n${date(at)}`,
-            }).catch(() => {})
-          }
-        />
-        <Button style={{ flex: 1 }} icon={hasNext ? "truck" : "check"} label={hasNext ? "الطلب التالي" : "تم"} testID="receipt-next" onPress={hasNext ? onNext : onClose} />
-      </View>
+      <Button icon={hasNext ? "truck" : "check"} label={hasNext ? "الطلب التالي" : "تم"} testID="receipt-next" onPress={hasNext ? onNext : onClose} />
+      <Button
+        outline
+        icon="msg"
+        label="مشاركة الإيصال"
+        onPress={() =>
+          void Share.share({
+            message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}\nالمبلغ المحصّل: ${money(order.total, currency)}\nالكابتن: ${captain}\n${date(at)}`,
+          }).catch(() => {})
+        }
+      />
     </View>
   );
 }
