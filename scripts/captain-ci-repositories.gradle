@@ -1,0 +1,19 @@
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+// Included builds resolve the Kotlin plugin before the app's repositories are read.
+beforeSettings { settings ->
+  settings.pluginManagement.repositories {
+    maven {
+      name = 'MavenCentralMirror'
+      url = java.net.URI.create(centralMirror)
+      content { includeGroupByRegex('org[.]jetbrains([.].*)?') }
+    }
+    gradlePluginPortal()
+  }
+}
+
+allprojects {
+  tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+    systemProperty 'robolectric.dependency.repo.url', centralMirror
+  }
+}
