@@ -43,7 +43,7 @@ export function orderActions(o){
     // A return of an app order also reverses every profit share it credited (server ledger).
     run.push({kind:'return',param:'',label:'تسجيل مرتجع',icon:'arrow-left',style:'secondary',note:app?'required':'optional'});
   }
-  run.push({kind:'note',param:'',label:'ملاحظة الإدارة',icon:'note-pencil',style:'secondary',note:'optional'});
+  run.push({kind:'note',param:'',label:'ملاحظة الطلب',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
 }
 // A captain's price-change request. For a marketer-app order approval takes the difference from the marketer's own

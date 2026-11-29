@@ -65,7 +65,7 @@ export function editForm(kind,id,d){
   body=field('customer_name','اسم الزبون',o.customer_name,'text','required maxlength="120"')+field('customer_phone','هاتف الزبون',o.customer_phone,'tel','required minlength="7" maxlength="24" dir="ltr"')
    +text('customer_address','العنوان',o.customer_address||'')+field('map_url','رابط الموقع (اختياري)',o.map_url||'','url','dir="ltr" maxlength="500"')
    +`<fieldset class="wide order-edit-lines"><legend>المنتجات</legend><div id="oe-lines">${(o.items||[]).map(i=>orderEditLine(d,i)).join('')}</div>${button('إضافة منتج','oe-line-add','','text','plus')}</fieldset>`
-   +text('note','ملاحظة الإدارة',o.note||'');
+   +text('note','ملاحظة الطلب (يراها الكابتن والمسوّقة)',o.note||'');
   note='يُعاد احتساب المبلغ على الخادم. سعر البنود الحالية محفوظ، والمنتج المضاف يُسعَّر بسعره الحالي'+(o.order_source==='marketer_app'?' دون ربح إضافي للمسوّقة.':'.');
  }
  if(kind==='order-captain'){

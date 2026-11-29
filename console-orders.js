@@ -51,7 +51,7 @@ export const QUICK_VIEWS=[['waiting','بانتظار الإسناد',{statuses:[
 const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['assigned','مسند'],['in_delivery','قيد التوصيل'],['followup','متابعة'],['delivered','تم التسليم'],['cancelled','ملغى'],['returned','مرتجع'],['pricing','تعديل سعر']];
 const OPTIONS={
  source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة']],
- note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الإدارة'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
+ note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
  cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['system','إلغاء تلقائي']],
  sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
 };
@@ -85,7 +85,7 @@ function productsCell(o){
 }
 function notesCell(o){
  const parts=[];
- if(o.note)parts.push(`<span class="note-pill admin" title="${E('ملاحظة الإدارة: '+o.note)}">${icon('note-pencil')}<span>${E(o.note)}</span></span>`);
+ if(o.note)parts.push(`<span class="note-pill admin" title="${E('ملاحظة الطلب: '+o.note)}">${icon('note-pencil')}<span>${E(o.note)}</span></span>`);
  if(o.captain_note)parts.push(`<span class="note-pill captain" title="${E('ملاحظة الكابتن: '+o.captain_note)}">${icon('truck')}<span>${E(o.captain_note)}</span></span>`);
  return parts.join('')||'<span class="muted">—</span>';
 }
@@ -178,7 +178,7 @@ export function orderSections(o,d,x){
  const b=full?.breakdown;
  const money=`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div><div class="line-item total"><b>المبلغ المطلوب من الزبون</b><strong>${M((full||o).total)}</strong></div>
   ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة',b.supervisor],['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة النائبة',b.deputy],['صافي الشركة من المنتجات',b.company_net]].map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
- const notes=(full||o).note||(full||o).captain_note?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الإدارة:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}</section>`:'';
+ const notes=(full||o).note||(full||o).captain_note?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الطلب:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}</section>`:'';
  const requests=full?.price_requests?.length?`<section class="detail-block"><h3>طلبات تعديل السعر</h3>${full.price_requests.map(r=>`<div class="line-item"><div><b>${M(r.old_total)} ← ${M(r.new_total)}</b><small>${E(r.reason||'')} · ${date(r.at)}</small></div>${badge(r.status==='pending'?'بانتظار القرار':r.status==='approved'?'معتمد':'مرفوض',r.status==='pending'?'amber':r.status==='approved'?'green':'red')}</div>`).join('')}</section>`:'';
  const ledger=full?.ledger?.length?`<section class="detail-block"><h3>حركات الأرصدة من هذا الطلب</h3>${full.ledger.map(l=>`<div class="line-item"><div><b>${E(l.name)}</b><small>${E(ROLE[l.role]||l.role||'')} · ${E(KIND[l.kind]||l.kind)} · ${date(l.at)}</small></div><b class="amount" dir="ltr">${M(l.amount)}</b></div>`).join('')}</section>`:'';
  const trace=full?.trace;
@@ -204,7 +204,7 @@ export function orderSections(o,d,x){
 // ---- Spreadsheet export ----
 const ORDER_COLUMNS=[['رقم الطلب',10],['تاريخ الإنشاء',20],['الحالة',14],['جهة الإلغاء',14],['الزبون',22],['هاتف الزبون',16],['العنوان',36],['المحافظة',14],['المنطقة',16],
  ['الكابتن',18],['هاتف الكابتن',16],['المستودع',18],['رقم الفريق',10],['الفريق',18],['كود الفريق',14],['المسوّقة',20],['هاتف المسوّقة',16],['المنتجات',44],['عدد القطع',10],
- ['قيمة المنتجات',14],['أجرة التوصيل',12],['المبلغ المطلوب',14],['ملاحظة الإدارة',30],['ملاحظة الكابتن',30],['المصدر',14],['تاريخ التسليم',20]];
+ ['قيمة المنتجات',14],['أجرة التوصيل',12],['المبلغ المطلوب',14],['ملاحظة الطلب',30],['ملاحظة الكابتن',30],['المصدر',14],['تاريخ التسليم',20]];
 const ITEM_COLUMNS=[['رقم الطلب',10],['المنتج',28],['الكمية',10],['سعر القطعة',14],['الإجمالي',14],['سعر المنتج',14],['حصة المشرفة',14],['ربح المسوّقة',14],['حصة المديرة',14],['حصة النائبة',14],['التكلفة',12]];
 const stamp=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Damascus',hour12:false}):'';
 function styled(book,name,columns){

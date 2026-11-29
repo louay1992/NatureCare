@@ -21,9 +21,10 @@ const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{sum
  collections:[{id:PICKS,name:'اختيارات الإدارة',description:'',kind:'curated',cover_url:null,position:0,active:true,starts_at:null,ends_at:null,status:'active',product_ids:[uuid(1)]},
   {id:WINTER,name:'حملة الشتاء',description:'',kind:'campaign',cover_url:null,position:1,active:true,starts_at:'2026-12-01T00:00:00Z',ends_at:'2026-12-31T00:00:00Z',status:'scheduled',product_ids:[]}],
  tags:['ترطيب','تنظيف']};
+window.homeCards=[{id:uuid(900),name:'عرض الصيف',description:'',image_url:'https://assets.example/summer.jpg',target_type:'none',target_value:'',position:0,published:true}];window.upserts=[];
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:table=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ from:table=>{const rows=table==='marketer_home_cards'?window.homeCards:[];const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err),upsert:async row=>{window.upserts.push([table,row]);return {error:null};}};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>{uploads++;return {error:null};},getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
@@ -166,7 +167,22 @@ window.supabase={createClient:()=>({
   await page.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_delete_collection'));
   await page.getByRole('tab',{name:/الأصناف/}).click();
   await rows.filter({hasText:'العناية بالبشرة'}).waitFor();
+  // 5) The marketer app's home cards open from the catalogue bar (on any tab) and save in the format the app reads.
+  await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
+  await sheet.getByText('عرض الصيف').waitFor();
+  const hf=sheet.locator('#home-card-editor');
+  await hf.locator('[name=name]').fill('تابعي طلباتك');
+  await hf.locator('[name=image_url]').fill('https://assets.example/orders.jpg');
+  await hf.locator('[name=target_type]').selectOption('section');
+  await hf.locator('[name=target_value]').selectOption('orders');
+  await hf.locator('[name=published]').check();
+  await hf.locator('button[type=submit]').click();
+  await sheet.getByText('حُفظت البطاقة.').waitFor();
+  const [cardTable,card]=(await page.evaluate(()=>window.upserts)).pop();
+  assert.equal(cardTable,'marketer_home_cards');
+  assert.deepEqual([card.name,card.image_url,card.target_type,card.target_value,card.published],['تابعي طلباتك','https://assets.example/orders.jpg','section','orders',true]);
+  assert.match(card.id,/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories.');
+  console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories, app home cards.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
