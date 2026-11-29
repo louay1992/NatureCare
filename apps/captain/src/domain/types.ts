@@ -38,6 +38,8 @@ export interface Order {
   captain_note?: string;
   captain_note_at?: string;
   note?: string;
+  restored_at?: string | null;
+  list_total?: number;
   order_items: Item[];
 }
 export interface Captain {
@@ -110,6 +112,8 @@ export interface Snapshot {
   prices: PriceRequest[];
   notifications: Notice[];
   subscription: Subscription;
+  workbench?: Workbench;
+  withdrawals?: WithdrawalBook;
   savedAt: number;
   tokenUntil: number;
 }
@@ -123,4 +127,108 @@ export interface OrderEvent {
   status: Status;
   note?: string;
   created_at: string;
+}
+export interface IncomingHandoff {
+  id: string;
+  order_id: string;
+  order_no: number;
+  status: Status;
+  from: string;
+  from_phone?: string;
+  note?: string | null;
+  created_at: string;
+  governorate?: string | null;
+  area?: string | null;
+  address?: string | null;
+  total: number;
+  pieces: number;
+  items: { name: string; qty: number }[];
+}
+export interface OutgoingHandoff {
+  id: string;
+  order_id: string;
+  order_no: number;
+  to: string;
+  status: "pending" | "accepted" | "rejected" | "withdrawn" | "expired";
+  outcome?: "kept" | "moved" | "plain" | null;
+  note?: string | null;
+  decision_note?: string | null;
+  created_at: string;
+  decided_at?: string | null;
+}
+export interface PendingEdit {
+  id: string;
+  order_id: string;
+  status: string;
+  created_at: string;
+  items: { product_id: string; name: string; qty: number; price: number; max_profit: number }[];
+}
+export interface Workbench {
+  incoming: IncomingHandoff[];
+  outgoing: OutgoingHandoff[];
+  edits: PendingEdit[];
+}
+export interface HandoffCandidate {
+  id: string;
+  name: string;
+  phone?: string;
+  warehouse?: string;
+  covers_area: boolean;
+  same_warehouse: boolean;
+  open_orders: number;
+}
+export interface CatalogProduct {
+  id: string;
+  name: string;
+  category?: string | null;
+  code?: string;
+  unit?: string | null;
+  image?: string | null;
+  admin_price: number;
+  max_order_qty?: number | null;
+  profit_cap?: number | null;
+  available: number;
+  marketer?: { price: number; max_profit: number; saved_profit: number | null } | null;
+}
+export interface Withdrawal {
+  id: string;
+  request_no: number;
+  name: string;
+  phone?: string | null;
+  area?: string | null;
+  amount: number;
+  fee: number;
+  net: number;
+  stage?: "in_progress" | "no_answer" | "closed" | "other" | null;
+  stage_note?: string | null;
+  requested_at: string;
+  assigned_at?: string | null;
+}
+export interface WithdrawalReceipt {
+  request_no: number;
+  name: string;
+  captain?: string;
+  amount: number;
+  fee: number;
+  net: number;
+  custody_before: number;
+  custody_after: number;
+  delivered_at: string;
+}
+export interface WithdrawalBook {
+  custody: number;
+  fees_total: number;
+  open: Withdrawal[];
+  done: (WithdrawalReceipt & { id: string; area?: string | null })[];
+}
+export interface SalesSummary {
+  days: number;
+  orders: number;
+  pieces: number;
+  revenue: number;
+  owed: number;
+  profit: number;
+  open: number;
+  products: { product_id: string; name: string; qty: number; revenue: number; profit: number }[];
+  by_day: { day: string; orders: number; profit: number }[];
 }

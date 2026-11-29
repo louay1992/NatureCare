@@ -1,0 +1,709 @@
+// Captain private sales: the "+" gallery, the cart, the "my private orders" section and "my private profits".
+// Motion follows the references: add-to-cart arc 500 ms with a badge pulse (Motion UI 6 / Opus Motion), the order
+// jumping from the cart into the new section (arc + spring settle), and a 400 ms exit when it is delivered
+// (Motion UI 3/7B); everything is instant with reduced motion.
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  FlatList,
+  Image,
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { Button, Card, Empty, Icon, StatusBadge, Text, useMotion, useTheme } from "./primitives";
+import { useAnimatedValue } from "./animation";
+import { Stepper } from "./EditItems";
+import { money, ascii, date, amount } from "../domain/model";
+import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
+import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+const native = Platform.OS !== "web";
+
+/* ---------- gallery ---------- */
+export function SaleGallery({
+  products,
+  error,
+  withProfit,
+  currency,
+  cart,
+  onAdd,
+  onRetry,
+  header,
+}: {
+  products: CatalogProduct[] | null;
+  error: string;
+  withProfit: boolean;
+  currency: string;
+  cart: CartLine[];
+  onAdd: (p: CatalogProduct, from: Rect | null) => void;
+  onRetry: () => void;
+  header?: React.ReactNode;
+}) {
+  const { colors, s } = useTheme();
+  const { width } = useWindowDimensions();
+  const [query, setQuery] = useState(""),
+    [category, setCategory] = useState<string | null>(null);
+  const categories = useMemo(() => [...new Set((products || []).map((p) => p.category).filter(Boolean) as string[])], [products]);
+  const shown = useMemo(() => {
+    const q = ascii(query.trim()).toLowerCase();
+    return (products || [])
+      .filter((p) => (!category || p.category === category) && (!q || p.name.toLowerCase().includes(q) || (p.code || "").includes(q)))
+      .sort((a, b) => Number(b.available > 0) - Number(a.available > 0) || a.name.localeCompare(b.name, "ar"));
+  }, [products, query, category]);
+  const tile = Math.floor((Math.min(width, 760) - 16 * 2 - 12) / 2);
+  const inCart = (id: string) => cart.find((l) => l.product.id === id)?.qty || 0;
+  return (
+    <FlatList
+      data={shown}
+      keyExtractor={(p) => p.id}
+      numColumns={2}
+      columnWrapperStyle={{ gap: 12, flexDirection: "row-reverse" }}
+      contentContainerStyle={[s.content, { gap: 12, paddingBottom: 140 }]}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={
+        <View style={{ gap: 12 }}>
+          {header}
+          <Text accessibilityRole="header" style={s.pageTitle}>بيع خاص</Text>
+          <Text style={s.muted}>
+            {withProfit
+              ? "اختر ما بعته من مخزونك. السعر سعر الإدارة ويمكنك إضافة ربحك ضمن سقف كل منتج."
+              : "اختر ما بعته من مخزونك بسعر الإدارة. يُنشأ الطلب باسمك ورقمك."}
+          </Text>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="ابحث عن منتج"
+            placeholderTextColor={colors.muted}
+            accessibilityLabel="ابحث عن منتج"
+            style={s.input}
+          />
+          {categories.length > 1 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
+              {[null, ...categories].map((c) => (
+                <Pressable
+                  key={c || "all"}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: category === c }}
+                  onPress={() => setCategory(c)}
+                  style={[s.chip, { minHeight: 40, backgroundColor: category === c ? colors.primary : colors.card }]}
+                >
+                  <Text style={{ fontWeight: "700", color: category === c ? "#fff" : colors.text }}>{c || "الكل"}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          {!!error && (
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: colors.red }}>{error}</Text>
+              <Button label="إعادة المحاولة" outline icon="refresh" onPress={onRetry} />
+            </View>
+          )}
+          {products === null && !error && <ActivityIndicator color={colors.primary} />}
+        </View>
+      }
+      ListEmptyComponent={products ? <Empty title="لا منتجات مطابقة" detail="جرّب اسمًا آخر أو صنفًا آخر." /> : undefined}
+      renderItem={({ item }) => (
+        <GalleryCard p={item} size={tile} withProfit={withProfit} currency={currency} count={inCart(item.id)} onAdd={onAdd} />
+      )}
+    />
+  );
+}
+
+function GalleryCard({
+  p,
+  size,
+  withProfit,
+  currency,
+  count,
+  onAdd,
+}: {
+  p: CatalogProduct;
+  size: number;
+  withProfit: boolean;
+  currency: string;
+  count: number;
+  onAdd: (p: CatalogProduct, from: Rect | null) => void;
+}) {
+  const { colors, s } = useTheme();
+  const image = useRef<any>(null);
+  const out = p.available - count <= 0;
+  const press = useAnimatedValue(1);
+  const motion = useMotion();
+  return (
+    <Animated.View style={{ width: size, transform: [{ scale: press }] }}>
+      <Pressable
+        testID={"sale-product-" + p.id}
+        accessibilityRole="button"
+        accessibilityLabel={`${p.name}، ${money(p.admin_price, currency)}، المتاح ${p.available}`}
+        accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
+        disabled={out}
+        onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
+        onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 8 }).start()}
+        onPress={() => {
+          const node = image.current as any;
+          if (node?.measureInWindow) node.measureInWindow((x: number, y: number, width: number, height: number) => onAdd(p, { x, y, width, height }));
+          else onAdd(p, null);
+        }}
+        style={[s.card, { padding: 10, gap: 6, opacity: out ? 0.55 : 1 }]}
+      >
+        <View ref={image} collapsable={false} style={{ width: "100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
+          {p.image ? (
+            <Image source={{ uri: p.image }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+          ) : (
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 32, fontWeight: "700", color: colors.primary }}>{p.name.slice(0, 1)}</Text>
+            </View>
+          )}
+          {count > 0 && (
+            <View style={{ position: "absolute", top: 8, left: 8, minWidth: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
+              <Text style={{ fontWeight: "700", color: colors.onAccent, fontSize: 13 }}>{count}</Text>
+            </View>
+          )}
+        </View>
+        <Text numberOfLines={2} style={{ fontWeight: "700", minHeight: 44 }}>{p.name}</Text>
+        <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}</Text>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available ? "كلها في السلة" : "نفد") : "المتاح " + (p.available - count)}</Text>
+          {withProfit && privateMaxProfit(p) > 0 && <Text style={[s.muted, { fontSize: 12 }]}>ربح حتى {money(privateMaxProfit(p), "")}</Text>}
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/* ---------- floating cart and the add-to-cart flight ---------- */
+export function CartButton({
+  count,
+  total,
+  currency,
+  onPress,
+  anchor,
+  bottom = 92,
+}: {
+  count: number;
+  total: number;
+  currency: string;
+  onPress: () => void;
+  anchor: React.RefObject<View | null>;
+  bottom?: number;
+}) {
+  const { colors, s } = useTheme();
+  const pulse = useAnimatedValue(1);
+  const motion = useMotion();
+  const last = useRef(count);
+  useEffect(() => {
+    if (count > last.current && motion)
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1.18, duration: 120, delay: 480, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+        Animated.spring(pulse, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 10 }),
+      ]).start();
+    last.current = count;
+  }, [count, motion, pulse]);
+  if (!count) return null;
+  return (
+    <Pressable
+      testID="sale-cart"
+      accessibilityRole="button"
+      accessibilityLabel={`السلة، ${count} قطعة، ${money(total, currency)}`}
+      onPress={onPress}
+      style={{ position: "absolute", left: 16, right: 16, bottom }}
+    >
+      <View style={[s.row, { backgroundColor: colors.navy, borderRadius: 28, minHeight: 56, paddingHorizontal: 18, gap: 10 }]}>
+        <Animated.View ref={anchor as any} collapsable={false} style={{ transform: [{ scale: pulse }] }}>
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="cart" size={20} color={colors.onAccent} />
+          </View>
+        </Animated.View>
+        <Text style={{ color: "#fff", fontWeight: "700", flex: 1 }}>السلة · {count} قطعة</Text>
+        <Text style={{ color: "#fff", fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(total, currency)}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** A thumbnail flies along an arc from where it was tapped to a target, then disappears (500 ms, scale to 0.3). */
+export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect; image?: string | null; label: string; onEnd: () => void }) {
+  const { colors } = useTheme();
+  const t = useAnimatedValue(0);
+  useEffect(() => {
+    Animated.timing(t, { toValue: 1, duration: 500, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }).start(() => onEnd());
+  }, [t, onEnd]);
+  const size = 56;
+  const sx = from.x + from.width / 2 - size / 2,
+    sy = from.y + from.height / 2 - size / 2,
+    ex = to.x + to.width / 2 - size / 2,
+    ey = to.y + to.height / 2 - size / 2;
+  const lift = Math.min(160, Math.abs(ex - sx) / 2 + 80);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: size,
+        height: size,
+        borderRadius: 16,
+        overflow: "hidden",
+        backgroundColor: colors.soft,
+        zIndex: 1000,
+        elevation: 12,
+        transform: [
+          { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [sx, ex] }) },
+          { translateY: t.interpolate({ inputRange: [0, 0.45, 1], outputRange: [sy, Math.min(sy, ey) - lift, ey] }) },
+          { scale: t.interpolate({ inputRange: [0, 0.2, 1], outputRange: [1, 1.05, 0.3] }) },
+        ],
+      }}
+    >
+      {image ? (
+        <Image source={{ uri: image }} style={{ width: size, height: size }} />
+      ) : (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontWeight: "700", color: colors.primary, fontSize: 22 }}>{label.slice(0, 1)}</Text>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+/* ---------- cart ---------- */
+export function CartForm({
+  lines,
+  withProfit,
+  currency,
+  readonly,
+  onChange,
+  onSubmit,
+}: {
+  lines: CartLine[];
+  withProfit: boolean;
+  currency: string;
+  readonly: boolean;
+  onChange: (lines: CartLine[]) => void;
+  onSubmit: (note: string) => Promise<void>;
+}) {
+  const { colors, s } = useTheme();
+  const [note, setNote] = useState(""),
+    [saving, setSaving] = useState(false),
+    [texts, setTexts] = useState<Record<string, string>>({});
+  const totals = cartTotals(lines, withProfit);
+  const problem = cartProblem(lines, withProfit);
+  const update = (id: string, patch: Partial<CartLine>) =>
+    onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
+  return (
+    <View style={{ gap: 12 }}>
+      {lines.map((l) => {
+        const max = privateMaxProfit(l.product);
+        return (
+          <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
+            <View style={s.row}>
+              <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
+              <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>
+            </View>
+            <View style={s.row}>
+              <Stepper value={l.qty} label={l.product.name} onChange={(q) => update(l.product.id, { qty: Math.min(q, l.product.available) })} />
+              <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
+            </View>
+            {withProfit && max > 0 && (
+              <View style={{ gap: 4 }}>
+                <Text style={s.muted}>ربحك للقطعة (حتى {money(max, currency)})</Text>
+                <TextInput
+                  value={texts[l.product.id] ?? (l.profit ? String(l.profit) : "")}
+                  onChangeText={(v) => {
+                    setTexts({ ...texts, [l.product.id]: v });
+                    const value = amount(v);
+                    update(l.product.id, { profit: value === null ? (v.trim() ? NaN : 0) : value });
+                  }}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={colors.muted}
+                  accessibilityLabel={"ربحك لـ " + l.product.name}
+                  testID={"cart-profit-" + l.product.id}
+                  style={s.input}
+                />
+              </View>
+            )}
+          </View>
+        );
+      })}
+      <View style={[s.notice, { gap: 4 }]}>
+        <View style={s.row}>
+          <Text style={{ flex: 1 }}>المبلغ من الزبون</Text>
+          <Text style={{ fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }} testID="cart-total">{money(totals.total, currency)}</Text>
+        </View>
+        <View style={s.row}>
+          <Text style={[s.muted, { flex: 1 }]}>عليك للإدارة (سعر الإدارة)</Text>
+          <Text style={{ fontVariant: ["tabular-nums"] }}>{money(totals.owed, currency)}</Text>
+        </View>
+        {withProfit && (
+          <View style={s.row}>
+            <Text style={[s.muted, { flex: 1 }]}>ربحك</Text>
+            <Text style={{ color: colors.green, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(totals.profit, currency)}</Text>
+          </View>
+        )}
+      </View>
+      <TextInput value={note} onChangeText={setNote} maxLength={500} placeholder="ملاحظة (اختياري)" placeholderTextColor={colors.muted} accessibilityLabel="ملاحظة الطلب" style={s.input} />
+      {!!problem && lines.length > 0 && <Text style={{ color: colors.red }}>{problem}</Text>}
+      <Button
+        label={saving ? "جارٍ إنشاء الطلب…" : "إتمام الطلب"}
+        icon="check"
+        testID="cart-submit"
+        disabled={readonly || saving || !!problem}
+        onPress={() => {
+          setSaving(true);
+          void onSubmit(note).finally(() => setSaving(false));
+        }}
+      />
+    </View>
+  );
+}
+
+/* ---------- "my private orders" section ---------- */
+export function PrivateSection({
+  orders,
+  currency,
+  landing,
+  onLanded,
+  busy,
+  onDeliver,
+  onOpen,
+}: {
+  orders: Order[];
+  currency: string;
+  /** The order that just left the cart, and where the cart was on screen. */
+  landing: { id: string; from: Rect | null } | null;
+  onLanded: () => void;
+  busy: boolean;
+  onDeliver: (o: Order) => void;
+  onOpen: (o: Order) => void;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const [rows, setRows] = useState<{ o: Order; leaving: boolean }[]>(() => orders.map((o) => ({ o, leaving: false })));
+  const [seen, setSeen] = useState(orders);
+  // Orders that left the list (delivered or cancelled) stay a moment to animate out.
+  if (seen !== orders) {
+    setSeen(orders);
+    const next = orders.map((o) => ({ o, leaving: false }));
+    for (const r of rows) if (!orders.some((o) => o.id === r.o.id)) next.push({ o: r.o, leaving: true });
+    setRows(next.sort((a, b) => Date.parse(b.o.created_at) - Date.parse(a.o.created_at)));
+  }
+  const appear = useAnimatedValue(orders.length ? 1 : 0);
+  const shownRef = useRef(orders.length > 0);
+  const live = rows.filter((r) => !r.leaving).length;
+  useEffect(() => {
+    if (live && !shownRef.current) {
+      shownRef.current = true;
+      if (motion) Animated.timing(appear, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+      else appear.setValue(1);
+    } else if (!live && shownRef.current && !rows.length) {
+      shownRef.current = false;
+      appear.setValue(0);
+    }
+  }, [live, rows.length, motion, appear]);
+  const drop = (id: string) => {
+    if (Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(300, "easeInEaseOut", "opacity"));
+    setRows((current) => current.filter((r) => r.o.id !== id));
+  };
+  if (!rows.length) return null;
+  return (
+    <Animated.View
+      testID="private-section"
+      style={{
+        gap: 10,
+        opacity: appear,
+        transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
+      }}
+    >
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        <View style={s.row}>
+          <Icon name="cart" size={20} color={colors.accent} />
+          <Text style={s.heading}>طلباتي الخاصة</Text>
+        </View>
+        <Text style={[s.muted, { fontWeight: "700" }]}>{live} طلب</Text>
+      </View>
+      {rows.map((r) => (
+        <PrivateCard
+          key={r.o.id}
+          o={r.o}
+          currency={currency}
+          leaving={r.leaving}
+          busy={busy}
+          landingFrom={landing?.id === r.o.id ? landing.from : undefined}
+          onLanded={onLanded}
+          onGone={() => drop(r.o.id)}
+          onDeliver={onDeliver}
+          onOpen={onOpen}
+        />
+      ))}
+    </Animated.View>
+  );
+}
+
+function PrivateCard({
+  o,
+  currency,
+  leaving,
+  busy,
+  landingFrom,
+  onLanded,
+  onGone,
+  onDeliver,
+  onOpen,
+}: {
+  o: Order;
+  currency: string;
+  leaving: boolean;
+  busy: boolean;
+  landingFrom?: Rect | null;
+  onLanded: () => void;
+  onGone: () => void;
+  onDeliver: (o: Order) => void;
+  onOpen: (o: Order) => void;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const box = useRef<any>(null);
+  const x = useAnimatedValue(0),
+    y = useAnimatedValue(0),
+    scale = useAnimatedValue(1),
+    fade = useAnimatedValue(landingFrom === undefined ? 1 : 0),
+    started = useRef(false);
+  const pieces = o.order_items.reduce((n, i) => n + Number(i.qty), 0);
+  const profit = o.order_items.reduce((n, i) => n + (Number(i.unit_price) - Number(i.list_price)) * Number(i.qty), 0);
+  // Jump in: from the cart's place on screen, along an arc, then a spring settle.
+  const land = () => {
+    if (landingFrom === undefined || started.current) return;
+    started.current = true;
+    const node = box.current as any;
+    if (!motion || !landingFrom || !node?.measureInWindow) {
+      fade.setValue(1);
+      onLanded();
+      return;
+    }
+    node.measureInWindow((cx: number, cy: number, w: number, h: number) => {
+      const dx = landingFrom.x + landingFrom.width / 2 - (cx + w / 2),
+        dy = landingFrom.y + landingFrom.height / 2 - (cy + h / 2);
+      x.setValue(dx);
+      y.setValue(dy);
+      scale.setValue(0.35);
+      fade.setValue(1);
+      Animated.parallel([
+        Animated.timing(x, { toValue: 0, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+        Animated.timing(y, { toValue: 0, duration: 520, easing: Easing.bezier(0.3, -0.45, 0.4, 1), useNativeDriver: native }),
+        Animated.sequence([
+          Animated.timing(scale, { toValue: 1.06, duration: 520, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+          Animated.spring(scale, { toValue: 1, useNativeDriver: native, speed: 14, bounciness: 12 }),
+        ]),
+      ]).start(() => onLanded());
+    });
+  };
+  // Leave: the delivered order checks out and folds away (400 ms), then the section closes the gap.
+  useEffect(() => {
+    if (!leaving) return;
+    if (!motion) {
+      onGone();
+      return;
+    }
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver: native }),
+      Animated.timing(scale, { toValue: 0.86, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver: native }),
+      Animated.timing(x, { toValue: -40, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver: native }),
+    ]).start(() => onGone());
+  }, [leaving, motion, fade, scale, x, onGone]);
+  return (
+    <Animated.View
+      ref={box as any}
+      collapsable={false}
+      onLayout={land}
+      style={{ zIndex: landingFrom !== undefined ? 10 : 0, opacity: fade, transform: [{ translateX: x }, { translateY: y }, { scale }] }}
+    >
+      <Pressable
+        testID={"private-order-" + o.order_no}
+        accessibilityRole="button"
+        accessibilityLabel={`طلب خاص رقم ${o.order_no}، ${pieces} قطعة، ${money(o.total, currency)}`}
+        onPress={() => onOpen(o)}
+        style={[s.card, { gap: 8, borderWidth: 1, borderColor: colors.accent }]}
+      >
+        <View style={s.row}>
+          <Text style={{ fontWeight: "700", flex: 1 }}>طلب خاص #{o.order_no}</Text>
+          <StatusBadge label={leaving ? "سُلّم" : "معك"} color={leaving ? colors.green : colors.accent} icon={leaving ? "checkc" : "cart"} />
+        </View>
+        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + " ×" + i.qty).join("، ")}</Text>
+        <View style={s.row}>
+          <Text style={[s.muted, { flex: 1 }]}>
+            {pieces} قطعة · {date(o.created_at)}
+            {profit > 0 ? " · ربحك " + money(profit, currency) : ""}
+          </Text>
+          <Text style={{ fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }}>{money(o.total, currency)}</Text>
+        </View>
+        {!leaving && (
+          <Button label="تم التسليم" icon="checkc" disabled={busy} testID={"private-deliver-" + o.order_no} onPress={() => onDeliver(o)} />
+        )}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/* ---------- "my private profits" ---------- */
+export function PrivateProfits({
+  load,
+  currency,
+  hideBalance,
+}: {
+  load: (days: number) => Promise<SalesSummary>;
+  currency: string;
+  hideBalance: boolean;
+}) {
+  const { colors, s } = useTheme();
+  const [days, setDays] = useState(30),
+    [result, setResult] = useState<{ days: number; data?: SalesSummary; error?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    load(days)
+      .then((v) => live && setResult({ days, data: v }))
+      .catch((e) => live && setResult({ days, error: e.message }));
+    return () => {
+      live = false;
+    };
+  }, [days, load]);
+  const current = result?.days === days ? result : null;
+  const data = current?.data || null,
+    error = current?.error || "";
+  const hide = (v: number) => (hideBalance ? "••••" : money(v, currency));
+  const top = Math.max(1, ...(data?.by_day || []).map((d) => Number(d.profit)));
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      <Text accessibilityRole="header" style={s.pageTitle}>أرباحي الخاصة</Text>
+      <View style={s.row}>
+        {[7, 30, 90].map((d) => (
+          <Pressable
+            key={d}
+            accessibilityRole="button"
+            accessibilityState={{ selected: days === d }}
+            onPress={() => setDays(d)}
+            style={[s.chip, { minHeight: 44, flex: 1, alignItems: "center", backgroundColor: days === d ? colors.primary : colors.card }]}
+          >
+            <Text style={{ fontWeight: "700", color: days === d ? "#fff" : colors.text }}>آخر {d} يومًا</Text>
+          </Pressable>
+        ))}
+      </View>
+      {error ? (
+        <Text style={{ color: colors.red }}>{error}</Text>
+      ) : !data ? (
+        <ActivityIndicator color={colors.primary} />
+      ) : (
+        <>
+          <Card style={{ gap: 6 }}>
+            <Text style={s.muted}>ربحك من الطلبات الخاصة المسلّمة</Text>
+            <Text style={{ fontSize: 28, lineHeight: 36, fontWeight: "700", color: colors.green, fontVariant: ["tabular-nums"] }} testID="private-profit">
+              {hide(data.profit)}
+            </Text>
+            <Text style={s.muted}>
+              {data.orders} طلب · {data.pieces} قطعة · مبيعات {hide(data.revenue)} · عليك للإدارة {hide(data.owed)}
+            </Text>
+            {data.open > 0 && <Text style={s.muted}>{data.open} طلب خاص لم يُسلَّم بعد</Text>}
+          </Card>
+          {data.by_day.length > 0 && (
+            <Card style={{ gap: 8 }}>
+              <Text style={{ fontWeight: "700" }}>الربح حسب اليوم</Text>
+              {data.by_day.slice(-14).map((d) => (
+                <View key={d.day} style={s.row} accessibilityLabel={`${d.day}: ${money(d.profit, currency)}`}>
+                  <Text style={[s.muted, { width: 86 }]}>{d.day}</Text>
+                  <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.soft, overflow: "hidden" }}>
+                    <View style={{ width: `${(Number(d.profit) / top) * 100}%`, height: 10, backgroundColor: colors.accent }} />
+                  </View>
+                  <Text style={{ width: 92, textAlign: "left", fontVariant: ["tabular-nums"] }}>{hide(Number(d.profit))}</Text>
+                </View>
+              ))}
+            </Card>
+          )}
+          {data.products.length > 0 ? (
+            <Card style={{ gap: 4 }}>
+              <Text style={{ fontWeight: "700" }}>حسب المنتج</Text>
+              {data.products.map((p) => (
+                <View key={p.product_id} style={[s.row, { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border }]}>
+                  <Text style={{ flex: 1 }}>{p.name}</Text>
+                  <Text style={s.muted}>×{p.qty}</Text>
+                  <Text style={{ fontWeight: "700", minWidth: 90, textAlign: "left", fontVariant: ["tabular-nums"] }}>{hide(Number(p.profit))}</Text>
+                </View>
+              ))}
+            </Card>
+          ) : (
+            <Empty title="لا مبيعات خاصة مسلّمة في هذه الفترة" detail="استخدم زر «+» لتسجيل ما تبيعه من مخزونك." />
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+/* ---------- the "+" in the bottom bar ---------- */
+/** Raised round button sitting in a notch of the bar (reference 22); "+" turns into "×" while the gallery is open
+ *  (Motion UI 5); press shrinks to 92% and springs back. */
+export function PlusTab({ on, label, count, onPress }: { on: boolean; label: string; count: number; onPress: () => void }) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const turn = useAnimatedValue(on ? 1 : 0),
+    press = useAnimatedValue(1);
+  useEffect(() => {
+    if (motion) Animated.spring(turn, { toValue: on ? 1 : 0, useNativeDriver: native, speed: 16, bounciness: 6 }).start();
+    else turn.setValue(on ? 1 : 0);
+  }, [on, motion, turn]);
+  return (
+    <Pressable
+      testID="tab-sale"
+      accessibilityRole="tab"
+      accessibilityLabel={on ? "إغلاق البيع الخاص" : "بيع خاص: إضافة طلب لصالحك"}
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      onPressIn={() => motion && Animated.spring(press, { toValue: 0.92, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
+      onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 10 }).start()}
+      style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", minHeight: 58 }}
+    >
+      <Animated.View
+        style={{
+          position: "absolute",
+          top: -30,
+          width: 64,
+          height: 64,
+          borderRadius: 32,
+          borderWidth: 5,
+          borderColor: colors.card,
+          backgroundColor: on ? colors.navy : colors.action,
+          alignItems: "center",
+          justifyContent: "center",
+          shadowColor: "#000",
+          shadowOpacity: 0.18,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 6,
+          transform: [{ scale: press }],
+        }}
+      >
+        <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "45deg"] }) }] }}>
+          <Icon name="plus" size={28} color="#fff" />
+        </Animated.View>
+        {count > 0 && !on && (
+          <View style={{ position: "absolute", top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 11, lineHeight: 16, fontWeight: "700", color: colors.onAccent }}>{count}</Text>
+          </View>
+        )}
+      </Animated.View>
+      <Text style={{ fontSize: 12, fontWeight: "700", color: on ? colors.primary : colors.muted }}>{label}</Text>
+    </Pressable>
+  );
+}

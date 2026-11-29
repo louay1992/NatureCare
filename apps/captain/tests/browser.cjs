@@ -111,6 +111,37 @@ const http = require("node:http");
       order_items: [{ ...base.order_items[0], id: "i2", qty: 3 }],
     },
   ];
+  const handoffOrder = {
+    ...base,
+    id: "00000000-0000-0000-0000-000000000040",
+    order_no: 1240,
+    status: "assigned",
+    customer_name: "ليلى خالد",
+    order_source: "marketer_app",
+    order_items: [{ ...base.order_items[0], id: "i40", qty: 1 }],
+    total: 35000,
+    items_total: 30000,
+  };
+  let workbench = {
+    incoming: [{ id: "h1", order_id: handoffOrder.id, order_no: 1240, status: "assigned", from: "نور", from_phone: "0944000002",
+      note: "الزبون بانتظارك بعد الخامسة", created_at: now(), governorate: "دمشق", area: "المزة", address: "شارع الجلاء",
+      total: 35000, pieces: 1, items: [{ name: "مجموعة العناية اليومية", qty: 1 }] }],
+    outgoing: [],
+    edits: [],
+  };
+  let withdrawals = {
+    custody: 150000,
+    fees_total: 0,
+    open: [{ id: "w7", request_no: 7, name: "ميرا", phone: "0900000201", area: "المزة", amount: 100000, fee: 5000, net: 95000,
+      stage: null, stage_note: null, requested_at: now(), assigned_at: now() }],
+    done: [],
+  };
+  const catalog = [
+    { id: "p1", name: "مجموعة العناية اليومية", category: "العناية", admin_price: 25000, profit_cap: 20, available: 12, max_order_qty: null,
+      marketer: { price: 27500, max_profit: 5500, saved_profit: 2500 } },
+    { id: "p3", name: "زيت الأرغان", category: "الزيوت", admin_price: 30000, profit_cap: null, available: 4, max_order_qty: null,
+      marketer: { price: 33000, max_profit: 6600, saved_profit: null } },
+  ];
   const balance = {
     balance: 50000,
     delivered_count: 8,
@@ -298,6 +329,49 @@ const http = require("node:http");
       p.endsWith("/update_order_prices")
     )
       result = {};
+    else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
+    else if (p.endsWith("/captain_withdrawals")) result = owner === "u1" ? withdrawals : { custody: 0, fees_total: 0, open: [], done: [] };
+    else if (p.endsWith("/captain_handoff_decide")) {
+      if (body.p_accept) orders = [...orders, handoffOrder];
+      workbench = { ...workbench, incoming: [] };
+      result = { id: body.p_handoff, status: body.p_accept ? "accepted" : "rejected" };
+    } else if (p.endsWith("/captain_handoff_candidates"))
+      result = [{ id: "c2", name: "نور", phone: "0944000002", warehouse: "المزة", covers_area: true, same_warehouse: false, open_orders: 3 }];
+    else if (p.endsWith("/captain_handoff_offer")) {
+      workbench = { ...workbench, outgoing: [{ id: body.p_id, order_id: body.p_order, order_no: 1240, to: "نور", status: "pending", note: body.p_note, created_at: now() }] };
+      result = { id: body.p_id, status: "pending" };
+    } else if (p.endsWith("/captain_handoff_withdraw")) {
+      workbench = { ...workbench, outgoing: workbench.outgoing.map((h) => ({ ...h, status: "withdrawn" })) };
+      result = { id: body.p_handoff, status: "withdrawn" };
+    } else if (p.endsWith("/captain_catalog")) result = { schema: 1, products: catalog };
+    else if (p.endsWith("/captain_edit_order")) {
+      const pending = body.p_items.filter((i) => i.product_id === "p3");
+      orders = orders.map((o) => (o.id === body.p_order ? { ...o, order_items: body.p_items.filter((i) => i.product_id !== "p3").map((i, n) => ({ ...base.order_items[0], id: "e" + n, product_id: i.product_id, qty: i.qty })) } : o));
+      if (pending.length) workbench = { ...workbench, edits: [{ id: "edit1", order_id: body.p_order, status: "pending", created_at: now(), items: [{ product_id: "p3", name: "زيت الأرغان", qty: pending[0].qty, price: 33000, max_profit: 6600 }] }] };
+      result = { changed: true, total: 0, request: pending.length ? "edit1" : null };
+    } else if (p.endsWith("/captain_withdraw_order_edit")) {
+      workbench = { ...workbench, edits: [] };
+      result = {};
+    } else if (p.endsWith("/captain_withdrawal_stage")) {
+      withdrawals = { ...withdrawals, open: withdrawals.open.map((w) => (w.id === body.p_id ? { ...w, stage: body.p_stage } : w)) };
+      result = {};
+    } else if (p.endsWith("/captain_deliver_withdrawal")) {
+      const w = withdrawals.open.find((x) => x.id === body.p_id);
+      const receipt = { request_no: w.request_no, name: w.name, amount: w.amount, fee: w.fee, net: w.net, custody_before: withdrawals.custody, custody_after: withdrawals.custody - w.amount, delivered_at: now() };
+      withdrawals = { custody: receipt.custody_after, fees_total: w.fee, open: [], done: [{ ...receipt, id: w.id, area: w.area }] };
+      result = receipt;
+    } else if (p.endsWith("/captain_sale_submit")) {
+      const items = body.p_items.map((i, n) => {
+        const product = catalog.find((c) => c.id === i.product_id);
+        return { id: "s" + n, product_id: i.product_id, qty: i.qty, unit_price: product.admin_price + i.profit, list_price: product.admin_price, products: { name: product.name } };
+      });
+      const total = items.reduce((sum, i) => sum + i.unit_price * i.qty, 0);
+      orders = [...orders, { ...base, id: "00000000-0000-0000-0000-000000000099", order_no: 1300, status: "in_delivery", order_source: "captain_sale",
+        customer_name: "محمد التجريبي", note: null, delivery_fee: 0, items_total: total, total, created_at: now(), order_items: items }];
+      result = { order_id: "00000000-0000-0000-0000-000000000099", order_no: 1300, total, owed: 0, profit: 0 };
+    } else if (p.endsWith("/captain_sales_summary"))
+      result = { days: body.p_days, orders: 1, pieces: 2, revenue: 55000, owed: 50000, profit: 5000, open: 0,
+        products: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 2, revenue: 55000, profit: 5000 }], by_day: [{ day: "2026-11-29", orders: 1, profit: 5000 }] };
     else if (p.endsWith("/native-device")) result = { ok: true };
     else {
       errors.push("Unexpected endpoint " + p);
@@ -545,7 +619,7 @@ const http = require("node:http");
       .getByRole("button", { name: "التفاصيل", exact: true })
       .click();
     await page
-      .getByText("أسعار طلب المسوّقة مثبتة. لتصحيحها تواصل مع الإدارة.", {
+      .getByText("أسعار منتجات المسوّقة مثبتة. المنتج المضاف يُسعَّر بربحها المحفوظ أو ينتظر موافقتها.", {
         exact: true,
       })
       .waitFor();
@@ -574,7 +648,8 @@ const http = require("node:http");
       await marketerCard
         .getByRole("button", { name: "استرجاع الطلب", exact: true })
         .count(),
-      0,
+      1,
+      "owner decision 3.1.0: a cancelled marketer order can be restored by its captain",
     );
     orders = originalOrders;
     await page
@@ -929,6 +1004,71 @@ const http = require("node:http");
       await page.getByTestId("basket-button").getAttribute("aria-label"),
       /جاهزة$/,
     );
+    // ---- Captain 3.x: hand-off, withdrawal delivery, product edit, private sale ----
+    await page.getByTestId("tab-home").click();
+    await page.getByTestId("incoming-handoffs").waitFor();
+    await page.screenshot({ path: path.join(out, "handoff-incoming.png") });
+    await page.getByTestId("handoff-accept-h1").click();
+    await page.getByTestId("incoming-handoffs").waitFor({ state: "detached" });
+    assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_decide") && c.body.p_accept === true));
+    await page.getByRole("button", { name: "طلبات القبض معك (1)", exact: true }).click();
+    await page.getByTestId("withdrawal-7").waitFor();
+    await page.getByText("95,000 ل.س", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "withdrawal.png") });
+    await page.getByTestId("withdrawal-deliver-7").click();
+    await page.getByTestId("withdrawal-hold-7").click({ delay: 3200 });
+    await page.getByTestId("withdrawal-receipt").waitFor();
+    const deliveredCash = calls.filter((c) => c.path.endsWith("/captain_deliver_withdrawal"));
+    assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net], [1, 95000]);
+    await page.screenshot({ path: path.join(out, "withdrawal-receipt.png") });
+    await page.getByTestId("tab-orders").click();
+    await page.getByRole("button", { name: "حالة جديدة", exact: true }).click();
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("edit-items").click();
+    await page.getByTestId("edit-add").click();
+    await page.getByTestId("add-p3").click();
+    await page.getByText("بانتظار تسعير المسوّقة", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "edit-items.png") });
+    await page.getByTestId("edit-save").click();
+    await page.getByText("حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة", { exact: true }).waitFor();
+    const edit = calls.find((c) => c.path.endsWith("/captain_edit_order"));
+    assert.deepEqual(edit.body.p_items.map((i) => i.product_id).sort(), ["p1", "p3"]);
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("edit-pending").waitFor();
+    await page.getByTestId("handoff").click();
+    await page.getByTestId("candidate-c2").click();
+    await page.getByTestId("handoff-send").click();
+    await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor();
+    assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_offer") && c.body.p_to === "c2"));
+    // Private sale: + opens the gallery, products fly to the cart, the order lands in "my private orders".
+    await page.getByTestId("tab-more").click();
+    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+    await page.getByTestId("pref-private-profit").click();
+    await page.getByTestId("tab-sale").click();
+    await page.getByTestId("sale-product-p1").waitFor();
+    await page.screenshot({ path: path.join(out, "sale-gallery.png") });
+    await page.getByTestId("sale-product-p1").click();
+    await page.getByTestId("sale-product-p1").click();
+    await page.getByTestId("sale-cart").click();
+    await page.getByTestId("cart-profit-p1").fill("6000");
+    await page.getByText("ربحك يتجاوز سقف مجموعة العناية اليومية", { exact: true }).waitFor();
+    await page.getByTestId("cart-profit-p1").fill("2500");
+    await page.getByTestId("cart-total").getByText("55,000 ل.س").waitFor();
+    await page.screenshot({ path: path.join(out, "sale-cart.png") });
+    await page.getByTestId("cart-submit").click();
+    await page.getByTestId("private-section").waitFor();
+    await page.getByTestId("private-order-1300").waitFor();
+    const sale = calls.find((c) => c.path.endsWith("/captain_sale_submit"));
+    assert.deepEqual(sale.body.p_items, [{ product_id: "p1", qty: 2, profit: 2500 }]);
+    await page.screenshot({ path: path.join(out, "private-section.png") });
+    await page.getByTestId("private-deliver-1300").click();
+    await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
+    await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
+    await page.getByTestId("tab-more").click();
+    await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
+    await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
+    await page.screenshot({ path: path.join(out, "private-profits.png") });
     await page.getByTestId("tab-more").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
@@ -1006,7 +1146,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);
