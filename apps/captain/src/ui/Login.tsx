@@ -29,16 +29,27 @@ export function Login({
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
     [visible, setVisible] = useState(false),
-    [keyboardOpen, setKeyboardOpen] = useState(false);
+    [keyboardOpen, setKeyboardOpen] = useState(false),
+    [focused, setFocused] = useState<"phone" | "password" | null>(null);
+  const shake = useAnimatedValue(0);
   const scroll = useRef<React.ElementRef<typeof ScrollView>>(null);
   const passwordInput = useRef<React.ElementRef<typeof TextInput>>(null);
   const insets = useSafeAreaInsets();
   const drive = useAnimatedValue(0);
   const motion = useMotion();
-  const revealForm = () =>
-    requestAnimationFrame(() =>
-      scroll.current?.scrollToEnd({ animated: motion }),
-    );
+  // Keep the focused field (not just the end of the form) above the keyboard.
+  const spots = useRef({ card: 0, inner: 0, phone: 0, password: 0 });
+  const focusedRef = useRef<"phone" | "password" | null>(null);
+  const revealForm = (target?: unknown) =>
+    requestAnimationFrame(() => {
+      // The web build lets the browser centre the focused field; native uses the measured positions.
+      const el = target as { scrollIntoView?: (o: object) => void } | undefined;
+      if (Platform.OS === "web" && el?.scrollIntoView) return el.scrollIntoView({ block: "center" });
+      const k = focusedRef.current;
+      if (!k) return scroll.current?.scrollToEnd({ animated: motion });
+      const p = spots.current;
+      scroll.current?.scrollTo({ y: Math.max(0, p.card + p.inner + p[k] - 12), animated: motion });
+    });
   const submit = () => {
     if (busy || !phone.trim() || !password) return;
     Keyboard.dismiss();
@@ -89,6 +100,11 @@ export function Login({
     a.start();
     return () => a.stop();
   }, [drive, motion]);
+  // Shake the password field when the server refuses the credentials (Motion UI 7B), unless motion is reduced.
+  useEffect(() => {
+    if (!error || !motion) return;
+    Animated.sequence([10, -10, 6, -6, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 60, useNativeDriver: Platform.OS !== "web" }))).start();
+  }, [error, motion, shake]);
   if(training)return <TrainingAccess onExit={()=>setTraining(false)} />;
   return (
     <LinearGradient colors={[colors.navy, colors.navy]} style={{ flex: 1 }}>
@@ -158,6 +174,7 @@ export function Login({
             )}
           </View>
           <View
+            onLayout={(e) => (spots.current.card = e.nativeEvent.layout.y)}
             style={{
               backgroundColor: colors.card,
               borderTopLeftRadius: 28,
@@ -168,6 +185,7 @@ export function Login({
             }}
           >
             <View
+              onLayout={(e) => (spots.current.inner = e.nativeEvent.layout.y)}
               style={{
                 width: "100%",
                 maxWidth: 420,
@@ -175,62 +193,80 @@ export function Login({
                 gap: 12,
               }}
             >
-              <View style={s.row}>
-                <Icon name="phone" color={colors.muted} />
+              {/* Motion UI "login": labels above the fields, 56px fields, 16 between and 32 before the one primary
+                  action, a 2px focus ring, and a short shake when the password is refused. */}
+              <View style={{ gap: 6 }} onLayout={(e) => (spots.current.phone = e.nativeEvent.layout.y)}>
+                <Text style={{ fontSize: 13, fontWeight: "700" }}>رقم الموبايل</Text>
                 <TextInput
                   testID="login-phone"
                   accessibilityLabel="رقم الموبايل"
                   placeholderTextColor={colors.muted}
-                  placeholder="رقم الموبايل"
+                  placeholder="09xxxxxxxx"
                   value={phone}
                   autoCapitalize="none"
                   autoComplete="username"
                   keyboardType="phone-pad"
                   onChangeText={setPhone}
-                  onFocus={revealForm}
+                  onFocus={(e) => {
+                    setFocused("phone");
+                    focusedRef.current = "phone";
+                    revealForm(e.target);
+                  }}
+                  onBlur={() => setFocused(null)}
                   returnKeyType="next"
                   submitBehavior="submit"
                   onSubmitEditing={() => passwordInput.current?.focus()}
-                  style={[s.input, { flex: 1, textAlign: "left" }]}
+                  style={[s.input, { textAlign: "left" }, focused === "phone" && { borderWidth: 2, borderColor: colors.primary }]}
                 />
               </View>
-              <View style={s.row}>
-                <Icon name="lock" color={colors.muted} />
-                <TextInput
-                  ref={passwordInput}
-                  testID="login-password"
-                  accessibilityLabel="كلمة المرور"
-                  placeholderTextColor={colors.muted}
-                  placeholder="كلمة المرور"
-                  value={password}
-                  autoComplete="current-password"
-                  secureTextEntry={!visible}
-                  onChangeText={setPassword}
-                  onFocus={revealForm}
-                  returnKeyType="go"
-                  onSubmitEditing={submit}
-                  style={[s.input, { flex: 1, textAlign: "left" }]}
-                />
-                <Pressable
-                  accessibilityLabel="إظهار كلمة المرور"
-                  onPress={() => setVisible(!visible)}
-                  style={s.iconButton}
-                >
-                  <Icon name="eye" color={colors.muted} />
-                </Pressable>
-              </View>
-              {error && <Text style={{ color: colors.red }}>{error}</Text>}
+              <Animated.View style={{ gap: 6, transform: [{ translateX: shake }] }} onLayout={(e) => (spots.current.password = e.nativeEvent.layout.y)}>
+                <Text style={{ fontSize: 13, fontWeight: "700" }}>كلمة المرور</Text>
+                <View style={[s.input, { flexDirection: "row", alignItems: "center", paddingVertical: 0, paddingHorizontal: 4, gap: 4 }, focused === "password" && { borderWidth: 2, borderColor: colors.primary }, !!error && { borderColor: colors.red }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={visible ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                    onPress={() => setVisible(!visible)}
+                    style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Icon name={visible ? "lock" : "eye"} color={colors.muted} />
+                  </Pressable>
+                  <TextInput
+                    ref={passwordInput}
+                    testID="login-password"
+                    accessibilityLabel="كلمة المرور"
+                    placeholderTextColor={colors.muted}
+                    value={password}
+                    autoComplete="current-password"
+                    secureTextEntry={!visible}
+                    onChangeText={setPassword}
+                    onFocus={(e) => {
+                      setFocused("password");
+                      focusedRef.current = "password";
+                      revealForm(e.target);
+                    }}
+                    onBlur={() => setFocused(null)}
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
+                    style={{ flex: 1, minHeight: 52, fontSize: 16, fontFamily: "Arabic", color: colors.text, textAlign: "left" }}
+                  />
+                </View>
+                {!!error && (
+                  <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>
+                    {error}
+                  </Text>
+                )}
+              </Animated.View>
+              <View style={{ height: 16 }} />
               <Button
                 testID="login-submit"
-                label={busy ? "جارٍ الدخول…" : "دخول"}
+                label={busy ? "جارٍ الدخول…" : "تسجيل الدخول"}
                 disabled={busy || !phone.trim() || !password}
                 onPress={submit}
               />
-              <Button
-                outline
-                label="تجربة تسجيل الدخول والتحقق"
-                onPress={() => setTraining(true)}
-              />
+              <Text style={[s.muted, { textAlign: "center" }]}>نسيت كلمة المرور؟ تواصل مع الإدارة لإعادة تعيينها.</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="وصول تدريبي" onPress={() => setTraining(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>وصول تدريبي</Text>
+              </Pressable>
             </View>
           </View>
         </ScrollView>
