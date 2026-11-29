@@ -76,7 +76,12 @@ def wait_for(predicate, name, timeout=80):
     deadline = time.monotonic() + timeout
     observed = set()
     while time.monotonic() < deadline:
-        for node in look():
+        nodes = look()
+        if dismiss_launcher_anr(nodes):
+            if name in ('تحديث جديد متاح', 'رقم الموبايل'):
+                launch()
+            continue
+        for node in nodes:
             if predicate(node):
                 return node
             if words(node):
@@ -92,6 +97,17 @@ def text(label, timeout=80):
 def tap(node):
     left, top, right, bottom = map(int, re.findall(r'\d+', node.attrib['bounds']))
     adb('shell', 'input', 'tap', (left + right) // 2, (top + bottom) // 2)
+
+
+def dismiss_launcher_anr(nodes):
+    system_dialog = [node for node in nodes if node.get('package') == 'android']
+    if not any(node.get('text') == "Pixel Launcher isn't responding" for node in system_dialog):
+        return False
+    close = next((node for node in system_dialog if node.get('resource-id') == 'android:id/aerr_close'), None)
+    if close is None:
+        return False
+    tap(close)
+    return True
 
 
 def launch():

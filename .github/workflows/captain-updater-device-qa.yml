@@ -32,6 +32,8 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Build both versions of the separate x86_64 QA package
         working-directory: apps/captain
         run: |
@@ -70,10 +72,10 @@ jobs:
           tree.getroot().find('application').set('{' + namespace + '}networkSecurityConfig', '@xml/captain_qa_network')
           tree.write(manifest, encoding='utf-8', xml_declaration=True)
           PY
-          (cd android && ./gradlew --init-script ../../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          (cd android && ./gradlew --init-script ../../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --build-cache --max-workers=2 -PreactNativeArchitectures=x86_64)
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/captain-qa/new.apk"
           sed -i -e 's/versionCode 20105/versionCode 20104/' -e 's/versionName "2.1.5"/versionName "2.1.4"/' android/app/build.gradle
-          (cd android && ./gradlew --init-script ../../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          (cd android && ./gradlew --init-script ../../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --build-cache --max-workers=2 -PreactNativeArchitectures=x86_64)
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/captain-qa/old.apk"
           tools="$ANDROID_HOME/build-tools/37.0.0"
           for app in old new; do
@@ -100,6 +102,7 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent 82
+          adb shell settings put secure anr_show_background 0
           adb shell settings put global animator_duration_scale 0
           nohup sudo -n python3 tests/captain-updater-device-qa.py serve "$RUNNER_TEMP/captain-qa" "$GITHUB_SHA" > "$RUNNER_TEMP/updater-feed.log" 2>&1 &
           curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 6 --cacert "$RUNNER_TEMP/captain-qa/server.crt" --connect-to 10.0.2.2:443:127.0.0.1:443 https://10.0.2.2/downloads/latest.json >/dev/null
