@@ -259,9 +259,8 @@ export function OrderCard({
                   { backgroundColor: colors.soft, borderColor: colors.border },
                 ]}
               >
-                {/* orders.note is written by the marketer for the captain (or by the administration). */}
                 <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                  ملاحظة الطلب
+                  ملاحظة الإداري
                 </Text>
                 <Text>{o.note}</Text>
               </View>
