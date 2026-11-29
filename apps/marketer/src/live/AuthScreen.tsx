@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
-import { color, radius, space } from "../design/tokens";
+import { radius, space } from "../design/tokens";
+import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
 
@@ -39,6 +40,7 @@ export function AuthScreen({
   onLogin: (phone: string, password: string) => void;
   onRegister?: () => void;
 }) {
+  const color = usePalette();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [touched, setTouched] = useState(false);
@@ -124,6 +126,7 @@ export function WaitingScreen({
   onRefresh: () => void;
   onLogout: () => void;
 }) {
+  const color = usePalette();
   const w = waiting[membership || ""] || {
     title: "حسابك غير مرتبط بفريق",
     body: "اطلبي من الإدارة أو من مشرفة الفريق ربط حسابك بفريق المبيعات.",
@@ -145,6 +148,7 @@ export function WaitingScreen({
 }
 
 export function ChangePasswordScreen({ name, onDone, onLogout }: { name: string; onDone: () => Promise<void>; onLogout: () => void }) {
+  const color = usePalette();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [touched, setTouched] = useState(false);

@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -18,7 +19,11 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
-import { color, font, radius, scale, shadow, space, touch, type TypeRole } from "./tokens";
+import { CheckCircle2, Eye, EyeOff, Send } from "lucide-react-native";
+import { MotionIcon } from "./MotionIcon";
+import { ToggleIcon } from "./StateIcon";
+import { font, radius, scale, shadow, space, touch, type TypeRole } from "./tokens";
+import { usePalette, themedStyles } from "./Theme";
 import { timing } from "./motion";
 
 // ---- Text -------------------------------------------------------------------------------------------------
@@ -34,6 +39,7 @@ export function Txt({
   style?: StyleProp<TextStyle>;
   children: React.ReactNode;
 } & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
+  const color = usePalette();
   const t = scale[kind];
   const c = {
     ink: color.ink,
@@ -69,12 +75,12 @@ export function Txt({
 
 // ---- Button -----------------------------------------------------------------------------------------------
 type Variant = "primary" | "secondary" | "ghost" | "danger";
-const look: Record<Variant, { bg: string; fg: string; border: string }> = {
+const useLook = themedStyles<Record<Variant, { bg: string; fg: string; border: string }>>((color) => ({
   primary: { bg: color.brand, fg: color.onBrand, border: color.brand },
   secondary: { bg: color.brandSoft, fg: color.brand, border: color.brandSoft },
   ghost: { bg: "transparent", fg: color.brand, border: color.lineStrong },
   danger: { bg: color.dangerSoft, fg: color.danger, border: color.dangerSoft },
-};
+}));
 export function Button({
   title,
   onPress,
@@ -84,6 +90,7 @@ export function Button({
   small = false,
   style,
   hint,
+  send = false,
 }: {
   title: string;
   onPress: () => void;
@@ -93,9 +100,21 @@ export function Button({
   small?: boolean;
   style?: StyleProp<ViewStyle>;
   hint?: string;
+  send?: boolean;
 }) {
+  const color = usePalette();
+  const look = useLook();
   const scale = useSharedValue(1);
+  const launch = useSharedValue(0);
   const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const flight = useAnimatedStyle(() => ({
+    transform: [{ translateX: -17 * launch.value }, { translateY: -9 * launch.value }, { scaleX: -1 }],
+    opacity: 1 - launch.value,
+  }));
+  const trail = useAnimatedStyle(() => ({ width: `${100 * launch.value}%`, opacity: launch.value * 0.22 }));
+  useEffect(() => {
+    if (send) launch.set(timing(loading ? 1 : 0, loading ? 360 : 140));
+  }, [send, loading, launch]);
   const l = look[variant];
   const off = disabled || loading;
   return (
@@ -115,7 +134,8 @@ export function Button({
         style={{
           minHeight: touch,
           paddingHorizontal: small ? space.md : space.lg,
-          borderRadius: radius.md,
+          borderRadius: send ? radius.pill : radius.md,
+          overflow: send ? "hidden" : "visible",
           backgroundColor: l.bg,
           borderWidth: 1,
           borderColor: l.border,
@@ -126,13 +146,15 @@ export function Button({
           opacity: disabled ? 0.45 : 1,
         }}
       >
+        {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
         {loading && <ActivityIndicator color={l.fg} size="small" />}
         <Text
           maxFontSizeMultiplier={1.5}
-          style={{ fontFamily: font.bold, fontSize: small ? 14 : 16, lineHeight: 26, color: l.fg, textAlign: "center" }}
+          style={{ fontFamily: font.bold, fontSize: small ? 14 : 16, lineHeight: 26, color: l.fg, textAlign: "center", flexShrink: 1 }}
         >
-          {title}
+          {send && loading ? "جارٍ الإرسال…" : title}
         </Text>
+        {send && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
       </Pressable>
     </Animated.View>
   );
@@ -154,6 +176,7 @@ export function Field({
   // Phone numbers and codes read left to right even inside an RTL form.
   ltr?: boolean;
 }) {
+  const color = usePalette();
   const [shown, setShown] = useState(false);
   const [focus, setFocus] = useState(false);
   return (
@@ -208,8 +231,9 @@ export function Field({
             accessibilityLabel={shown ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
             hitSlop={8}
             onPress={() => setShown((v) => !v)}
-            style={{ minHeight: touch, minWidth: touch, justifyContent: "center" }}
+            style={{ minHeight: touch, minWidth: touch, justifyContent: "center", alignItems: "center" }}
           >
+            <ToggleIcon first={Eye} second={EyeOff} active={shown} color={color.brand} size={17} />
             <Txt kind="small" tone="brand" style={{ textAlign: "center" }}>
               {shown ? "إخفاء" : "إظهار"}
             </Txt>
@@ -242,6 +266,7 @@ export function Card({
   style?: StyleProp<ViewStyle>;
   tone?: "plain" | "brand" | "gold";
 }) {
+  const color = usePalette();
   const bg = tone === "brand" ? color.brand : tone === "gold" ? color.goldSoft : color.surface;
   return (
     <View
@@ -272,6 +297,7 @@ export function Chip({
   active: boolean;
   onPress: () => void;
 }) {
+  const color = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
@@ -295,15 +321,16 @@ export function Chip({
 }
 
 type Tone = "success" | "warning" | "danger" | "info" | "neutral" | "gold";
-const tones: Record<Tone, { bg: string; fg: string }> = {
+const useTones = themedStyles<Record<Tone, { bg: string; fg: string }>>((color) => ({
   success: { bg: color.successSoft, fg: color.success },
   warning: { bg: color.warningSoft, fg: color.warning },
   danger: { bg: color.dangerSoft, fg: color.danger },
   info: { bg: color.infoSoft, fg: color.info },
   neutral: { bg: color.surfaceAlt, fg: color.inkSoft },
   gold: { bg: color.goldSoft, fg: color.goldInk },
-};
+}));
 export function Badge({ title, tone = "neutral" }: { title: string; tone?: Tone }) {
+  const tones = useTones();
   const t = tones[tone];
   return (
     <View style={{ alignSelf: "flex-end", backgroundColor: t.bg, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 2 }}>
@@ -323,6 +350,7 @@ export function Banner({
   tone?: Tone;
   action?: { title: string; onPress: () => void };
 }) {
+  const tones = useTones();
   const t = tones[tone];
   return (
     <Animated.View
@@ -331,9 +359,12 @@ export function Banner({
       accessibilityLiveRegion="polite"
       style={{ backgroundColor: t.bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}
     >
-      <Text style={{ fontFamily: font.regular, fontSize: 14, lineHeight: 24, color: t.fg, textAlign: "right", writingDirection: "rtl" }}>
-        {message}
-      </Text>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+        {tone === "success" && <MotionIcon icon={CheckCircle2} size={19} color={t.fg} selected />}
+        <Text style={{ flex: 1, fontFamily: font.regular, fontSize: 14, lineHeight: 24, color: t.fg, textAlign: "right", writingDirection: "rtl" }}>
+          {message}
+        </Text>
+      </View>
       {action && <Button small variant="ghost" title={action.title} onPress={action.onPress} />}
     </Animated.View>
   );
@@ -370,5 +401,6 @@ export function Row({ label, value, strong = false, tone = "ink" }: { label: str
 }
 
 export function Skeleton({ height = 96 }: { height?: number }) {
+  const color = usePalette();
   return <View style={{ height, borderRadius: radius.lg, backgroundColor: color.surfaceAlt }} />;
 }

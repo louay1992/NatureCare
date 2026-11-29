@@ -30,7 +30,7 @@ BUSINESS = {'captains','captain_payments','carriers','carrier_payments','custome
 EPHEMERAL = {'op_guard'}
 OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','product_categories','product_media',
     'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
-    'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations'}
+    'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'}
 
 
 def connection():
@@ -307,6 +307,17 @@ def apply_data(production, stage, business, copies):
                 and not exists(select 1 from auth.users u where u.id=m.decided_by)''')
             cur.execute('''update public.marketers k set active=a.marketer_active from restore_member_access a
                 where k.id=a.marketer_id''')
+            cur.execute("select to_regclass('naturecare_private.marketer_home_preferences') is not null")
+            if cur.fetchone()[0]:
+                cur.execute('''delete from naturecare_private.marketer_home_preferences p
+                    where not exists(select 1 from public.marketer_memberships m
+                    join restore_member_access a on a.id=m.id and a.auth_user_id=m.auth_user_id
+                    where m.id=p.membership_id)''')
+                cur.execute('''delete from naturecare_private.marketer_saved_profits p
+                    where not exists(select 1 from public.marketer_memberships m
+                    join restore_member_access a on a.id=m.id and a.auth_user_id=m.auth_user_id
+                    where m.id=p.membership_id)
+                    or not exists(select 1 from public.products d where d.id=p.product_id)''')
         cur.execute("set local session_replication_role='origin'")
         # Validate foreign keys skipped during the bulk copy.
         cur.execute("""select ns.nspname,c.relname,rns.nspname,r.relname,k.conkey,k.confkey,c.oid,r.oid,k.conname

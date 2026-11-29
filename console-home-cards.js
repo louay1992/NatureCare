@@ -1,0 +1,139 @@
+import { escapeHTML as E } from "./console-model.js";
+import { sheetHead } from "./console-forms.js";
+import { badge, icon } from "./console-views.js";
+
+const table = "marketer_home_cards";
+const kinds = [
+  ["none", "بطاقة عرض فقط"], ["product", "منتج"], ["category", "صنف"],
+  ["section", "قسم داخل التطبيق"], ["web", "موقع ويب"],
+];
+const sections = [
+  { id: "products", name: "المنتجات" }, { id: "orders", name: "طلباتي" },
+  { id: "account", name: "حسابي" }, { id: "cart", name: "السلة" },
+];
+const option = (id, name, chosen) => `<option value="${E(id)}"${id === chosen ? " selected" : ""}>${E(name)}</option>`;
+function https(value) {
+  if (!value || value.length > 2048 || !value.startsWith("https://") || /[\s\\]/.test(value)) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && /^[a-z0-9.-]+$/i.test(url.hostname) && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
+
+function targetField(type, value, data) {
+  if (type === "none") return "";
+  if (type === "web") return `<label class="field"><span>رابط الموقع</span><input required name="target_value" type="url" dir="ltr" maxlength="2048" placeholder="https://" value="${E(value)}"></label>`;
+  const options = type === "product" ? data.products.filter((item) => item.active && item.app_published) :
+    type === "category" ? data.categories.filter((item) => item.active) : sections;
+  return `<label class="field"><span>الوجهة</span><select name="target_value" required><option value="">اختر الوجهة</option>
+    ${options.map((item) => option(item.id, item.name, value)).join("")}</select></label>`;
+}
+
+function editor(card, data) {
+  return `<form id="home-card-editor" class="form-grid">
+    <label class="field"><span>عنوان البطاقة</span><input name="name" required maxlength="72" value="${E(card.name)}"></label>
+    <label class="field"><span>ترتيب العرض</span><input name="position" type="number" min="0" max="999" required value="${E(card.position ?? 0)}"></label>
+    <label class="field wide"><span>وصف قصير</span><textarea name="description" rows="2" maxlength="140">${E(card.description)}</textarea></label>
+    <label class="field"><span>صورة الإعلان</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>
+    <label class="field"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(card.image_url)}" placeholder="https://"></label>
+    <label class="field"><span>نوع الوجهة</span><select name="target_type">${kinds.map(([id, name]) => option(id, name, card.target_type || "none")).join("")}</select></label>
+    <div data-home-card-target>${targetField(card.target_type || "none", card.target_value || "", data)}</div>
+    <label class="check-field wide"><input type="checkbox" name="published"${card.published ? " checked" : ""}><span>نشر البطاقة في رئيسية المسوّقة</span></label>
+    <div class="form-error wide" role="alert" data-home-card-error></div>
+    <div class="button-row wide"><button type="submit" class="button primary">حفظ البطاقة</button></div>
+  </form>`;
+}
+
+export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, setBusy }) {
+  const lifecycle = new AbortController();
+  const { signal } = lifecycle;
+  let cards = [], selected = { id: crypto.randomUUID() }, saving = false;
+  const heading = sheetHead("إعلانات التطبيقات", "البطاقات المنشورة تظهر في رئيسية تطبيق المسوّقة حسب ترتيب العرض.");
+  const current = () => sheet.open && !signal.aborted;
+
+  function render() {
+    const rows = cards.map((card) => `<div class="list-row">
+      <div class="grow"><strong>${E(card.name)}</strong><small>ترتيب العرض ${card.position}</small></div>
+      ${badge(card.published ? "منشورة" : "مسودة", card.published ? "green" : "gray")}
+      <button class="button secondary" type="button" data-home-card-edit="${E(card.id)}">تعديل</button>
+    </div>`).join("");
+    sheet.innerHTML = heading + `<div class="sheet-body">
+      <section class="detail-block"><div class="panel-head"><h3>بطاقات رئيسية المسوّقة</h3>
+      <button class="button secondary" type="button" data-home-card-new>${icon("plus")} بطاقة جديدة</button></div>
+      <div class="list">${rows || "<p>لا توجد بطاقات بعد.</p>"}</div></section>
+      <section class="detail-block"><h3>${selected.name ? "تعديل البطاقة" : "بطاقة جديدة"}</h3>${editor(selected, data)}</section>
+    </div>`;
+  }
+
+  show(heading + '<div class="sheet-body"><p role="status">جارٍ تحميل البطاقات…</p></div>');
+  sheet.addEventListener("close", () => lifecycle.abort(), { once: true, signal });
+  void backend.read(table, "*", "position,id").then((rows) => {
+    if (current()) { cards = rows; render(); }
+  }).catch(() => {
+    if (current()) sheet.innerHTML = heading + '<div class="sheet-body"><p role="alert">تعذّر جلب البطاقات. أعد فتح القسم بعد تحديث اللوحة.</p></div>';
+  });
+  sheet.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-home-card-new], [data-home-card-edit]");
+    if (!button || saving) return;
+    selected = cards.find((card) => card.id === button.dataset.homeCardEdit) || { id: crypto.randomUUID() };
+    setDirty(false);
+    render();
+    sheet.querySelector("#home-card-editor [name=name]")?.focus();
+  }, { signal });
+  sheet.addEventListener("input", (event) => {
+    if (event.target.closest("#home-card-editor")) setDirty(true);
+  }, { signal });
+  sheet.addEventListener("change", (event) => {
+    if (event.target.matches("#home-card-editor [name=target_type]")) {
+      event.target.form.querySelector("[data-home-card-target]").innerHTML = targetField(event.target.value, "", data);
+      setDirty(true);
+    }
+  }, { signal });
+  sheet.addEventListener("submit", async (event) => {
+    if (event.target.id !== "home-card-editor") return;
+    event.preventDefault();
+    if (saving) return;
+    const form = event.target, fields = new FormData(form);
+    const save = form.querySelector("button[type=submit]");
+    const error = form.querySelector("[data-home-card-error]");
+    error.textContent = "";
+    saving = true;
+    setBusy(true);
+    save.disabled = true;
+    try {
+      const name = String(fields.get("name") || "").trim();
+      const type = String(fields.get("target_type") || "none");
+      const target = String(fields.get("target_value") || "").trim();
+      const destination = type === "web" ? https(target) : target;
+      const file = fields.get("image_file");
+      let image = https(String(fields.get("image_url") || "").trim());
+      if (!name || type !== "none" && !destination) throw Error("أدخلي عنواناً صالحاً واختاري وجهة البطاقة.");
+      if (!image && !file?.size) throw Error("اختاري صورة إعلان أو رابط صورة يبدأ بـ HTTPS.");
+      if (file?.size) {
+        if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) throw Error("اختاري صورة JPG أو PNG أو WebP أو AVIF.");
+        image = await backend.uploadMedia(file);
+        form.elements.image_url.value = image;
+        form.elements.image_file.value = "";
+      }
+      const row = {
+        id: selected.id, name, description: String(fields.get("description") || "").trim(),
+        image_url: image, target_type: type, target_value: destination, position: Number(fields.get("position")),
+        published: fields.has("published"),
+      };
+      const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
+      if (writeError) throw Error("تعذّر حفظ البطاقة. تحققي من الرابط والوجهة وحاولي مجدداً.");
+      if (!current()) return;
+      cards = [...cards.filter((card) => card.id !== row.id), row].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+      selected = row;
+      setDirty(false);
+      render();
+      sheet.querySelector("[data-home-card-error]").textContent = "حُفظت البطاقة.";
+    } catch (problem) {
+      if (current()) error.textContent = problem.message;
+    } finally {
+      saving = false;
+      if (current()) setBusy(false);
+      save.disabled = false;
+    }
+  }, { signal });
+}

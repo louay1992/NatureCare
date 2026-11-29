@@ -44,12 +44,16 @@ export type Order = {
   status: string;
   customer_name: string;
   customer_address: string;
+  customer_note?: string | null;
   customer_phone: string;
   created_at: string;
+  delivered_at?: string | null;
+  status_at?: string | null;
+  items_total?: number;
   delivery_fee: number;
   total: number;
   assignment_reason: string | null;
-  items: { name: string; qty: number; unit_price: number; profit: number }[];
+  items: { name: string; qty: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
   // Discounts approved by the administration, taken from this order's profit (absent on an older server).
   adjustments?: { amount: number; reason: string; decided_at: string }[];
 };

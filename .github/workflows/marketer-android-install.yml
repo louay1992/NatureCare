@@ -1,4 +1,5 @@
 name: Check connected marketer APK on Android
+run-name: Check connected marketer APK from build ${{ github.event.workflow_run.id || inputs.run_id }}
 # Installs the candidate APK built by "Build connected marketer APK" on Android 11 and Android 15 emulators,
 # checks that the installed build number is the candidate's, and that the real sign-in screen renders.
 on:
@@ -97,6 +98,11 @@ jobs:
             if grep -q 'تسجيل الدخول' "$RUNNER_TEMP/signin.xml" && grep -q 'رقم الموبايل' "$RUNNER_TEMP/signin.xml"; then
               adb shell pidof "$pkg"
               echo 'Connected marketer sign-in rendered on Android.'
+              mkdir -p installation
+              jq -n --arg build_run "$SOURCE_RUN" --arg commit "$(cat candidate/SOURCE_COMMIT.txt)" \
+                --arg sha256 "$(cut -d' ' -f1 candidate/SHA256SUMS)" --argjson version_code "$installed" \
+                --argjson api "${{ matrix.api }}" \
+                '{$build_run, $commit, $sha256, $version_code, $api}' > installation/result.json
               {
                 echo "### Android ${{ matrix.api }}: sign-in rendered"
                 echo "- candidate build $expected, source $(cat candidate/SOURCE_COMMIT.txt)"
@@ -113,6 +119,12 @@ jobs:
           adb logcat -d -b crash | tail -110 || true
           adb logcat -d | grep -E 'ReactNativeJS|FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|Exception.*starting|net.naturecare.marketer|dlopen failed' | tail -150 || true
           exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketer-install-android-${{ matrix.api }}
+          path: installation/result.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Keep a screenshot, the screen dump and the logs of a failed check
         if: failure()
         run: |

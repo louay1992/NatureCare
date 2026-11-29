@@ -3,12 +3,14 @@ import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, View } from "r
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
 import { Banner, Button, Card, Chip, Field, Txt } from "../design/kit";
-import { color, space } from "../design/tokens";
+import { space } from "../design/tokens";
+import { usePalette } from "../design/Theme";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { service, ServerError } from "./api";
 import { Brand } from "./AuthScreen";
 
 export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; onRegistered: (phone: string, password: string) => Promise<void> }) {
+  const color = usePalette();
   const [f, setF] = useState<RegisterForm>({ name: "", phone: "", province: "", password: "", confirm: "", code: "" });
   const [touched, setTouched] = useState(false);
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
@@ -80,7 +82,7 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
             <Field label="تأكيد كلمة المرور" password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
             <Field label="كود الفريق" ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
             {!!error && <Banner tone="danger" message={error} />}
-            <Button title="إنشاء الحساب" loading={busy} onPress={() => void submit()} />
+            <Button send title="إنشاء الحساب" loading={busy} onPress={() => void submit()} />
             <Button variant="ghost" small title="لديّ حساب — تسجيل الدخول" onPress={onBack} />
           </Card>
         </Animated.View>

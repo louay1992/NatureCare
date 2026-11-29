@@ -13,6 +13,7 @@ import { type Catalog, type Profile, type Order } from "./model";
 import { Banner } from "../design/kit";
 import { color } from "../design/tokens";
 import { Shell } from "./Shell";
+import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { push } from "./push";
 import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
@@ -188,13 +189,16 @@ function Home() {
       />
     );
   return (
-    <AuthScreen
-      onRegister={() => setRegistering(true)}
-      busy={busy}
-      error={error}
-      environment={server.label}
-      onLogin={(p, pw) => void login(p, pw)}
-    />
+    <View style={{ flex: 1 }}>
+      <UpdateNotice />
+      <AuthScreen
+        onRegister={() => setRegistering(true)}
+        busy={busy}
+        error={error}
+        environment={server.label}
+        onLogin={(p, pw) => void login(p, pw)}
+      />
+    </View>
   );
 }
 export default function App() {
@@ -204,9 +208,9 @@ export default function App() {
   });
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#fbf6ea" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: color.ivory, direction: "ltr" }}>
         <StatusBar style="dark" />
-        {loaded || fontError ? <Home /> : <ActivityIndicator color={color.brand} />}
+        {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <ActivityIndicator color={color.brand} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );

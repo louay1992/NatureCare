@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Catalog, Order, Product } from "../src/live/model.ts";
+import { catalogueResults, defaultFilters, priceBound } from "../src/live/storefront/catalogue.ts";
+import { productMedia, sphereRatio, wrapFrame } from "../src/live/storefront/media.ts";
+import { newerRelease } from "../src/live/updates/releases.ts";
+import { readHomeCards } from "../src/live/storefront/homeCards.ts";
+import { deliveredCustomers, deliveredPoints, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
+import { decodeHomeLayout, deliveredSales } from "../src/live/storefront/personalHome.ts";
+import { walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
+
+const catalogue: Catalog = {
+  categories: [],
+  provinces: [],
+  areas: [],
+  products: [
+    { id: "cream", name: "كِريم عناية", category_id: "face", description: "فيتامين أ", price: 45000, max_profit: 5000, max_order_qty: 2, media: [] },
+    { id: "shampoo", name: "شامبو بالأعشاب", category_id: "hair", description: "عناية للشعر", price: 30000, max_profit: 15000, max_order_qty: null, media: [] },
+    { id: "serum", name: "سيروم", category_id: "face", description: "فيتامين سي", price: 80000, max_profit: 5000, max_order_qty: 4, media: [] },
+  ],
+};
+const favorites = new Set(["cream", "shampoo"]);
+
+test("catalogue search folds Arabic spelling and combines price/category/favorites without changing admin order", () => {
+  const search = (category: string, query: string, filters = defaultFilters, sort: "default" | "low" = "default") =>
+    catalogueResults(catalogue, category, query, filters, sort, favorites).map(({ id }) => id);
+  assert.deepEqual(search("", "الاعشاب عنايه"), ["shampoo"]);
+  assert.deepEqual(search("face", "", { onlyFavorites: true, minimum: 45000, maximum: 45000 }), ["cream"]);
+  assert.deepEqual(search("", "", defaultFilters, "low"), ["shampoo", "cream", "serum"]);
+  assert.deepEqual(search("", ""), ["cream", "shampoo", "serum"]);
+  assert.equal(priceBound("٥٠٠٠٠٫٢٥"), 50000.25);
+  assert.equal(priceBound(""), undefined);
+  assert.throws(() => priceBound("5e4"));
+});
+
+test("a spin uses the supplied sequence and the gallery rejects unusable media", () => {
+  const frames = Array.from({ length: 8 }, (_, i) => `https://assets.example/${i}.jpg`);
+  const product: Pick<Product, "media"> = {
+    media: [
+      { kind: "image", url: "https://assets.example/cover.jpg" },
+      { kind: "spin360", url: "", frames },
+      { kind: "spin360", url: "", frames: [frames[0]] },
+      { kind: "panorama", url: "https://assets.example/sphere.jpg" },
+      { kind: "video", url: "http://assets.example/film.mp4" },
+    ],
+  };
+  assert.deepEqual(productMedia(product).map(({ kind }) => kind), ["image", "spin360", "panorama"]);
+  assert.equal(wrapFrame(-1, frames.length), 7);
+  assert.equal(wrapFrame(8, frames.length), 0);
+  assert.equal(sphereRatio(4096, 2048), true);
+  assert.equal(sphereRatio(4096, 1200), false);
+});
+
+test("published slide data keeps valid links and skips unsafe links or duplicate cards", () => {
+  const card = { id: "00000000-0000-4000-8000-000000000001", name: "عناية",
+    image_url: "https://assets.example/card.jpg", target_type: "section", target_value: "cart" };
+  const other = "00000000-0000-4000-8000-000000000002";
+  const readable = readHomeCards([card, card, { ...card, id: other, target_type: "web", target_value: "https://user@other.example" },
+    { ...card, id: other, image_url: "http://assets.example/card.jpg" }]);
+  assert.deepEqual(readable.map((entry) => entry.destination), [{ type: "section", value: "cart" }]);
+});
+
+test("status dates govern sorting and a customer's own delivery unlocks the full history", () => {
+  const first: Order = { id: "a", order_no: 1, status: "delivered", customer_phone: "0933000001",
+    customer_name: "عميلة", customer_address: "عنوان", items_total: 100, total: 110, delivery_fee: 10,
+    created_at: "2026-11-01T08:00:00Z", delivered_at: "2026-11-06T08:00:00Z", status_at: "2026-11-06T08:00:00Z",
+    assignment_reason: null, items: [{ name: "كريم", qty: 2, unit_price: 50, profit: 8, points_per_unit: 3 }],
+  };
+  const cancelled = { ...first, id: "b", order_no: 2, status: "cancelled", customer_phone: "+963933000001",
+    created_at: "2026-11-03T08:00:00Z", delivered_at: null, status_at: "2026-11-04T08:00:00Z" };
+  const pending = { ...first, id: "c", order_no: 3, status: "new", customer_phone: "0933000002", delivered_at: null };
+  assert.equal(orderMoment(cancelled).date, cancelled.status_at);
+  assert.deepEqual(recentOrders([cancelled, first]).map(({ id }) => id), ["a", "b"]);
+  assert.equal(deliveredPoints(first), 6);
+  assert.equal(deliveredPoints(cancelled), undefined);
+  assert.equal(profitRate(first), 16);
+  assert.deepEqual(deliveredCustomers([pending, cancelled, first]).map(({ phone, orders }) =>
+    [phone, orders.map(({ id }) => id)]), [["0933000001", ["a", "b"]]]);
+  const sales = deliveredSales([pending, cancelled, { ...first, delivered_at: "2026-11-06T21:15:00Z" }], new Date("2026-11-07T14:00:00Z"));
+  assert.deepEqual(sales.days[6], { key: "2026-11-07", orders: 1, sales: 100 });
+  assert.equal(sales.deliveredThisMonth, 1);
+});
+
+test("wallet filters use confirmed payment status without counting a hold twice", () => {
+  const statement: WalletStatement = {
+    balance: -7, held: 10, settings: { enabled: true, min: 1, note: "" },
+    entries: [{ id: 1, kind: "withdrawal", amount: -10, at: "2026-11-01T12:00Z" },
+      { id: 2, kind: "deposit", amount: 4, at: "2026-11-01T13:00Z" }],
+    withdrawals: [{ id: "one", amount: 10, status: "pending", requested_at: "2026-11-01T12:00Z" }],
+  };
+  assert.deepEqual(walletRecords(statement, "withdrawals").map((entry) => [entry.amount, entry.state]), [[10, "قيد المراجعة"]]);
+  assert.equal(walletRecords(statement, "deposits")[0].amount, 4);
+  assert.deepEqual(decodeHomeLayout({ cards: ["goal", "unknown", "goal", "orders"], goal: 6 }), { cards: ["goal", "orders"], goal: 6 });
+});
+
+function release(version: string) {
+  const filename = `NatureCare-Marketer-${version}.apk`;
+  return {
+    tag_name: `marketer-v${version}`,
+    draft: false,
+    prerelease: false,
+    assets: [{
+      name: filename,
+      state: "uploaded",
+      size: 93_000_000,
+      browser_download_url: `https://github.com/louay1992/NatureCare/releases/download/marketer-v${version}/${filename}`,
+      digest: "sha256:" + "f".repeat(64),
+    }],
+  };
+}
+
+test("APK updater chooses the newest complete public marketer release and never downgrades", () => {
+  const wrong = release("1.5.0");
+  wrong.assets[0].browser_download_url = "https://elsewhere.example/app.apk";
+  const corrupt = release("1.6.0");
+  corrupt.assets[0].digest = "md5:5";
+  const releases = [wrong, corrupt, release("1.3.2"), release("1.2.0"), { ...release("1.4.0"), draft: true },
+    { ...release("2.0.0"), prerelease: true }, { ...release("3.0.0"), tag_name: "captain-v3.0.0" }, release("1.100.1")];
+  assert.deepEqual(newerRelease(releases, 10100), { version: "1.3.2", code: 10302, size: 93_000_000, sha256: "f".repeat(64) });
+  assert.equal(newerRelease(releases, 10302), null);
+  assert.throws(() => newerRelease({ message: "rate limited" }, 10100));
+});

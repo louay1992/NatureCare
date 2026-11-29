@@ -1,42 +1,160 @@
 import React from "react";
-import { ScrollView, View } from "react-native";
-import { Button, Card, Row, Txt } from "../../design/kit";
-import { space } from "../../design/tokens";
+import { Image } from "expo-image";
+import { ArrowLeft, ListChecks, Package, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Txt } from "../../design/kit";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
-import { orderProfit, type Order, type Profile } from "../model";
-import { StatusBadge, needsFollowUp } from "../parts";
+import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
+import { coverOf, StatusBadge, needsFollowUp } from "../parts";
+import { Categories } from "../storefront/cards";
+import { IconButton, rtlRow } from "../storefront/controls";
+import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
+import type { HomeDestination } from "../storefront/homeCards";
+import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
+import type { HomeLayout } from "../storefront/personalHome";
 
-export function HomeScreen({ profile, orders, cartCount, hideAmounts, startOrder, openOrder, goOrders }: { profile: Profile; orders: Order[]; cartCount: number; hideAmounts: boolean; startOrder: () => void; openOrder: (id: string) => void; goOrders: () => void }) {
-  const follow = orders.filter((o) => needsFollowUp(o.status));
-  const today = new Date().toDateString();
-  const todays = orders.filter((o) => new Date(o.created_at).toDateString() === today && !["cancelled", "returned"].includes(o.status));
-  const todayProfit = todays.reduce((a, o) => a + orderProfit(o).profit, 0);
+function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
   return (
-    <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
-      <Card tone="brand">
-        <Txt kind="title" tone="onBrand">أهلاً {profile.name.split(" ")[0]}</Txt>
-        <Txt tone="onBrand">{profile.team}</Txt>
-        <Button title={cartCount ? `أكملي طلبك (${cartCount})` : "ابدئي طلباً جديداً"} variant="secondary" onPress={startOrder} />
-      </Card>
-      <Card>
-        <Txt kind="heading">اليوم</Txt>
-        <Row label="طلبات أُرسلت اليوم" value={String(todays.length)} />
-        <Row label="ربح متوقع منها" value={hideAmounts ? "••••" : formatMoney(todayProfit)} tone="success" />
-      </Card>
-      <Card>
-        <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-          <Txt kind="heading">طلبات تحتاج متابعتك</Txt>
-          <Txt tone="gold" style={{ fontFamily: "ArabicBold" }}>{follow.length}</Txt>
-        </View>
-        {follow.length === 0 && <Txt tone="soft">لا توجد طلبات تنتظر متابعتك الآن.</Txt>}
-        {follow.slice(0, 4).map((o) => (
-          <View key={o.id} style={{ gap: space.xs }}>
-            <Button variant="ghost" title={`طلب ${o.order_no} · ${o.customer_name}`} onPress={() => openOrder(o.id)} />
-            <StatusBadge status={o.status} />
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
+      <Txt kind="small" tone="brand" style={styles.bold}>{label}</Txt>
+      <ArrowLeft size={15} color={color.brand} />
+    </Pressable>
+  );
+}
+
+export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, customize, openWallet }: {
+  profile: Profile;
+  catalog: Catalog;
+  orders: Order[];
+  cartCount: number;
+  hideAmounts: boolean;
+  startOrder: () => void;
+  browse: (category: string) => void;
+  openProduct: (product: Product) => void;
+  openOrder: (id: string) => void;
+  goOrders: () => void;
+  active: boolean;
+  revised: number;
+  openPromotion: (destination: HomeDestination) => void;
+  homeLayout: HomeLayout;
+  customize: () => void;
+  openWallet: () => void;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const follow = orders.filter((order) => needsFollowUp(order.status));
+  const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
+  const today = day.format(new Date());
+  const todays = orders.filter((order) => {
+    const date = Date.parse(order.created_at);
+    return Number.isFinite(date) && day.format(date) === today;
+  });
+  const todayProfit = todays
+    .filter((order) => !["cancelled", "returned"].includes(order.status))
+    .reduce((total, order) => total + orderProfit(order).profit, 0);
+  return (
+    <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+      <View style={styles.customize}>
+        <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={customize} />
+      </View>
+      <WelcomeCarousel profile={profile} catalog={catalog} cartCount={cartCount} active={active}
+        revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout}
+        renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
+          revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
+
+      {todays.length > 0 && (
+        <View style={styles.daily}>
+          <View style={styles.metric}>
+            <View style={styles.metricLabel}><Package size={16} color={color.brand} /><Txt kind="small" tone="soft">طلبات اليوم</Txt></View>
+            <Txt kind="title">{todays.length}</Txt>
           </View>
-        ))}
-        {follow.length > 0 && <Button small variant="secondary" title="كل الطلبات" onPress={goOrders} />}
-      </Card>
+          <View style={styles.divider} />
+          <View style={styles.metric}>
+            <View style={styles.metricLabel}><ShoppingBag size={16} color={color.brand} /><Txt kind="small" tone="soft">ربح متوقّع اليوم</Txt></View>
+            <Txt kind="heading" tone="brand" numberOfLines={1}>{hideAmounts ? "••••" : formatMoney(todayProfit)}</Txt>
+          </View>
+        </View>
+      )}
+
+      {catalog.categories.length > 0 && (
+        <View style={styles.categoryArea}>
+          <View style={[styles.titleLine, styles.categoryTitle]}>
+            <Txt kind="title" accessibilityRole="header">تسوّقي حسب الصنف</Txt>
+          </View>
+          <Categories places={catalog.categories} select={browse} includeAll={false} />
+        </View>
+      )}
+
+      {catalog.products.length > 0 && (
+        <View>
+          <View style={styles.titleLine}>
+            <Txt kind="title" accessibilityRole="header">من الكتالوج</Txt>
+            <HomeLink label="عرض الكل" onPress={() => browse("")} />
+          </View>
+          <ScrollView horizontal style={styles.rtlScroll} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false}>
+            {catalog.products.slice(0, 8).map((product) => {
+              const uri = coverOf(product);
+              return (
+                <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={product.name} onPress={() => openProduct(product)}
+                  style={({ pressed }) => [styles.railProduct, pressed && styles.pressed]}>
+                  <View style={styles.railImage}>
+                    {uri ? (
+                      <Image source={uri} contentFit="contain" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
+                    ) : <Package size={24} strokeWidth={1.2} color={color.inkFaint} />}
+                  </View>
+                  <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
+                  <Txt kind="small" tone="brand" style={styles.bold}>{formatMoney(product.price)}</Txt>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {follow.length > 0 && (
+        <View>
+          <View style={styles.titleLine}>
+            <View style={styles.metricLabel}><ListChecks size={20} color={color.brand} /><Txt kind="heading" accessibilityRole="header">بحاجة لمتابعتك</Txt></View>
+            <HomeLink label="الطلبات" onPress={goOrders} />
+          </View>
+          <View style={styles.followList}>
+            {follow.slice(0, 3).map((order) => (
+              <Pressable key={order.id} style={styles.followRow} accessibilityRole="button" onPress={() => openOrder(order.id)}>
+                <View style={styles.metric}>
+                  <Txt kind="small" style={styles.bold}>طلب {order.order_no}</Txt>
+                  <Txt kind="caption" tone="soft" numberOfLines={1}>{order.customer_name}</Txt>
+                </View>
+                <StatusBadge status={order.status} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
     </ScrollView>
   );
 }
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
+  customize: { alignSelf: "flex-start", marginBottom: -space.sm },
+  bold: { fontFamily: font.bold },
+  pressed: { opacity: 0.78 },
+  daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, paddingVertical: space.md },
+  metric: { flex: 1, paddingHorizontal: space.md, gap: 1 },
+  metricLabel: { ...rtlRow, gap: 6 },
+  divider: { width: 1, backgroundColor: color.line },
+  titleLine: { ...rtlRow, justifyContent: "space-between", gap: space.sm, minHeight: touch },
+  categoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
+  categoryTitle: { paddingHorizontal: space.lg },
+  link: { ...rtlRow, gap: space.xs, minHeight: touch, paddingHorizontal: space.xs },
+  rtlScroll: { direction: "rtl", marginHorizontal: -space.lg },
+  productRail: { gap: space.sm, paddingHorizontal: space.lg },
+  railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.lg, padding: space.sm, gap: space.xs },
+  railImage: { width: "100%", height: 98, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  followList: { backgroundColor: color.surface, borderRadius: radius.lg, borderColor: color.line, borderWidth: 1 },
+  followRow: { ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
+}));

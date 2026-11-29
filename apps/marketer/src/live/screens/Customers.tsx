@@ -1,0 +1,81 @@
+import React, { useMemo, useState } from "react";
+import { ChevronLeft, UserRound } from "lucide-react-native";
+import { FlashList } from "@shopify/flash-list";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Empty, Field, Txt } from "../../design/kit";
+import { formatDate, formatPhone, isolateLtr } from "../../design/format";
+import { radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
+import { localPhone, type Order } from "../model";
+import { deliveredCustomers } from "../storefront/orderHistory";
+import { fold } from "../storefront/catalogue";
+import { rtlRow } from "../storefront/controls";
+import { OrderCard } from "./Orders";
+
+export function CustomersScreen({ orders, details, openCustomer, openOrder, hideAmounts }: {
+  orders: Order[];
+  details?: string;
+  openCustomer: (phone: string) => void;
+  openOrder: (id: string) => void;
+  hideAmounts: boolean;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const [query, setQuery] = useState("");
+  const customers = useMemo(() => deliveredCustomers(orders), [orders]);
+  const customer = details ? customers.find(({ phone }) => phone === details) : undefined;
+  const matching = customers.filter(({ name, phone }) => fold(name).includes(fold(query)) || phone.includes(localPhone(query)));
+  if (details) {
+    if (!customer) return <Empty title="الزبون غير متاح" />;
+    return (
+      <FlashList data={customer.orders} keyExtractor={(order) => order.id}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View style={styles.detail}>
+            <View style={styles.profile}>
+              <View style={styles.avatar}><UserRound size={25} color={color.brand} /></View>
+              <View style={styles.flex}>
+                <Txt kind="title" tone="onBrand">{customer.name}</Txt>
+                <Txt tone="onBrand">{isolateLtr(formatPhone(customer.phone))}</Txt>
+              </View>
+            </View>
+            {!!customer.address && <Txt kind="small" tone="onBrand">{customer.address}</Txt>}
+            <Txt kind="small" tone="onBrand">{customer.delivered} طلبات مسلّمة من {customer.orders.length}</Txt>
+          </View>
+        }
+        renderItem={({ item }) => <OrderCard order={item} hideAmounts={hideAmounts} open={() => openOrder(item.id)} />} />
+    );
+  }
+  return (
+    <View style={styles.flex}>
+      <View style={styles.search}>
+        <Field label="بحث عن زبون" value={query} onChangeText={setQuery} placeholder="الاسم أو رقم الموبايل" />
+      </View>
+      <FlashList data={matching} keyExtractor={(item) => item.phone}
+        contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={<Empty title={customers.length ? "لا يوجد زبائن مطابقون" : "لا يوجد زبائن بعد"} body="تظهر هنا قائمة الزبائن الذين استلموا طلباً منكِ." />}
+        renderItem={({ item }) => (
+          <Pressable accessibilityRole="button" accessibilityLabel={`طلبات ${item.name}`} style={styles.customer} onPress={() => openCustomer(item.phone)}>
+            <View style={styles.avatar}><UserRound size={22} color={color.brand} /></View>
+            <View style={styles.flex}>
+              <Txt kind="heading" numberOfLines={2}>{item.name}</Txt>
+              <Txt kind="caption" tone="soft">{isolateLtr(formatPhone(item.phone))} · {item.delivered} مسلّمة</Txt>
+              {!!item.lastDelivery && <Txt kind="caption" tone="soft">آخر تسليم {formatDate(item.lastDelivery)}</Txt>}
+            </View>
+            <ChevronLeft size={17} color={color.brand} />
+          </Pressable>
+        )} />
+    </View>
+  );
+}
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  search: { paddingHorizontal: space.lg, paddingBottom: space.md },
+  list: { paddingHorizontal: space.lg, paddingBottom: space.lg },
+  profile: { ...rtlRow, gap: space.md },
+  detail: { padding: space.lg, gap: space.md, backgroundColor: color.brandDeep, borderRadius: radius.xl, marginBottom: space.sm },
+  avatar: { width: touch, height: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
+  customer: { ...rtlRow, minHeight: touch + 15, gap: space.md, padding: space.md, backgroundColor: color.surface,
+    borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, marginBottom: space.sm },
+}));

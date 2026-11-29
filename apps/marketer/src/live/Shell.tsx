@@ -1,33 +1,79 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, BackHandler, Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Image } from "expo-image";
+import { AppState, BackHandler, StyleSheet, View } from "react-native";
+import { ChevronRight, ShoppingBag } from "lucide-react-native";
+import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { Banner, Button, Txt } from "../design/kit";
-import { color, space, touch } from "../design/tokens";
+import { radius, shadow, space } from "../design/tokens";
+import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { vault } from "./vault";
 import { useSales } from "./sales";
-import { CartButton } from "./parts";
+import { CartButton, needsFollowUp } from "./parts";
 import { push as notifications } from "./push";
-import type { Catalog, Order, Product, Profile } from "./model";
-import { relatedOf } from "./model";
+import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
 import { CatalogScreen } from "./screens/Catalog";
-import { ProductScreen } from "./screens/Product";
+import { ProductScreen, QuickProduct } from "./screens/Product";
 import { CartScreen, CheckoutScreen } from "./screens/Cart";
 import { OrderDetail, OrdersScreen } from "./screens/Orders";
 import { AccountScreen } from "./screens/Account";
+import { AccountSettings } from "./screens/AccountSettings";
+import { CustomersScreen } from "./screens/Customers";
+import { homePreferences, savedProfits, saveProductProfit, type SavedProfits } from "./account";
+import { HomeCardSettings } from "./storefront/PersonalHomeCards";
+import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
+import { WalletScreen } from "./screens/Wallet";
+import { Appearance } from "./screens/Appearance";
+import { readThemeName, type ThemeName } from "../design/palettes";
 
-type Tab = "home" | "products" | "orders" | "account";
-type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string };
-const tabs: [Tab, string][] = [["home", "الرئيسية"], ["products", "المنتجات"], ["orders", "طلباتي"], ["account", "حسابي"]];
-type Prefs = { favorites: string[]; hideAmounts: boolean };
+import { defaultDisplay, sorts, type CatalogueDisplay } from "./storefront/catalogue";
+import { IconButton, rtlRow } from "./storefront/controls";
+import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
+import type { HomeDestination } from "./storefront/homeCards";
+import { UpdateNotice } from "./updates/Updates";
 
-export function Shell({ owner, profile, catalog, orders, reload, logout }: { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => void }) {
-  const insets = useSafeAreaInsets();
+type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
+  { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet" };
+type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay };
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => void };
+
+export function Shell(props: ShellProps) {
+  const key = "appearance." + props.owner;
+  const [theme, setTheme] = useState<ThemeName>("nature");
+  const [preview, setPreview] = useState<ThemeName>();
+  useEffect(() => {
+    let active = true;
+    void vault.get(key).then((saved) => { if (active) setTheme(readThemeName(saved)); }).catch(() => {});
+    return () => { active = false; };
+  }, [key]);
+  async function save(name: ThemeName) {
+    await vault.set(key, name);
+    setTheme(name);
+    setPreview(undefined);
+  }
+  return <ThemeProvider value={preview ?? theme}>
+    <Workspace {...props} theme={theme} previewTheme={setPreview} saveTheme={save} />
+  </ThemeProvider>;
+}
+
+function Workspace({ owner, profile, catalog, orders, reload, logout, theme, previewTheme, saveTheme }: ShellProps & {
+  theme: ThemeName; previewTheme: (name?: ThemeName) => void; saveTheme: (name: ThemeName) => Promise<void>;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
   const sales = useSales(owner);
   const [tab, setTab] = useState<Tab>("home");
   const [layers, setLayers] = useState<Layer[]>([]);
+  const [category, setCategory] = useState("");
+  const [catalogueVisit, setCatalogueVisit] = useState(0);
+  const [emptyCartHint, setEmptyCartHint] = useState(false);
+  const [quick, setQuick] = useState<Product | null>(null);
+  const [added, setAdded] = useState("");
+  const [profits, setProfits] = useState<SavedProfits>({});
+  const [personal, setPersonal] = useState(defaultHomeLayout);
+  const [personalOpen, setPersonalOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,17 +82,76 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
   const [stale, setStale] = useState(false);
   const locked = useRef(false);
   const mounted = useRef(true);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefKey = "prefs." + owner;
   const top = layers[layers.length - 1];
   const push = (l: Layer) => setLayers((ls) => [...ls, l]);
   const pop = useCallback(() => setLayers((ls) => ls.slice(0, -1)), []);
-  const go = (t: Tab) => { setTab(t); setLayers([]); setError(""); setNotice(""); };
+  const go = (t: Tab) => { setTab(t); setLayers([]); setError(""); setNotice(""); setEmptyCartHint(false); };
+  const browse = (id: string) => { setCategory(id); go("products"); };
+  const openCheckout = () => {
+    setError("");
+    setLayers((ls) => ls[ls.length - 1]?.k === "checkout" ? ls : [...ls, { k: "checkout" }]);
+  };
+  function newOrder() {
+    if (!sales.ready || locked.current) return;
+    if (sales.pending) {
+      openCheckout();
+      return;
+    }
+    if (sales.cart.length) {
+      const unavailable = sales.cart.some((item) => !catalog.products.some((product) => product.id === item.product_id));
+      if (unavailable) {
+        if (top?.k !== "cart") push({ k: "cart" });
+      } else {
+        openCheckout();
+      }
+      return;
+    }
+    browse("");
+    setCatalogueVisit((visit) => visit + 1);
+    setAdded("");
+    setEmptyCartHint(true);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setEmptyCartHint(false), 5500);
+  }
+  useEffect(() => () => clearTimeout(hintTimer.current), []);
+  useEffect(() => {
+    let current = true;
+    void savedProfits().then((saved) => {
+      if (current) setProfits(saved);
+    }).catch(() => {});
+    void homePreferences().then((saved) => {
+      if (current) setPersonal(saved);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [owner]);
+  async function rememberProfit(product: string, amount: number | null) {
+    await saveProductProfit(product, amount);
+    if (!mounted.current) return;
+    setProfits((previous) => {
+      const next = { ...previous };
+      if (amount == null) delete next[product];
+      else next[product] = amount;
+      return next;
+    });
+  }
 
   useEffect(() => {
     mounted.current = true;
-    vault.get<Prefs>(prefKey).then((p) => p && mounted.current && setPrefs({ favorites: p.favorites ?? [], hideAmounts: !!p.hideAmounts })).catch(() => {});
+    vault.get<Prefs>(prefKey).then((p) => p && mounted.current && setPrefs({
+      favorites: Array.isArray(p.favorites) ? p.favorites : [],
+      hideAmounts: !!p.hideAmounts,
+      catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
+        sorts.some(({ key }) => key === p.catalogue?.sort) ? p.catalogue : defaultDisplay,
+    })).catch(() => {});
     return () => { mounted.current = false; };
   }, [prefKey]);
+  useEffect(() => {
+    if (!added) return;
+    const timeout = setTimeout(() => setAdded(""), 4500);
+    return () => clearTimeout(timeout);
+  }, [added]);
   const savePrefs = (next: Prefs) => { setPrefs(next); void vault.set(prefKey, next).catch(() => {}); };
   const refresh = useCallback(async () => {
     try { await reload(); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
@@ -99,64 +204,139 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
-  const title = top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : tabs.find((t) => t[0] === tab)![1];
+  const title = top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? "رصيدي المالي" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
+  const saveItem = (line: Item) => {
+    if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً.");
+    sales.upsert(line);
+    setEmptyCartHint(false);
+  };
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   const openProduct = (p: Product) => push({ k: "product", id: p.id });
+  function openPromotion(destination: HomeDestination) {
+    if (destination.type === "product") {
+      const item = catalog.products.find((candidate) => candidate.id === destination.value);
+      if (item) openProduct(item);
+    } else if (destination.type === "category" || (destination.type === "section" && destination.value === "products")) {
+      setCatalogueVisit((visit) => visit + 1);
+      browse(destination.type === "category" ? destination.value : "");
+    } else if (destination.type === "section") {
+      if (destination.value === "cart") push({ k: "cart" });
+      else go(destination.value);
+    }
+  }
   const toggleFav = (id: string) => savePrefs({ ...prefs, favorites: prefs.favorites.includes(id) ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] });
 
   return (
     <View style={{ flex: 1, backgroundColor: color.ivory }}>
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm }}>
-        <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-          {layers.length > 0 && (
-            <Pressable accessibilityRole="button" accessibilityLabel="رجوع" onPress={pop} style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
-              <Txt kind="title" tone="brand" style={{ textAlign: "center" }}>›</Txt>
-            </Pressable>
-          )}
-          <Txt kind="title" numberOfLines={1} style={{ flexShrink: 1 }} accessibilityRole="header">{title}</Txt>
+      <View style={styles.header}>
+        <View style={styles.headerTitle}>
+          {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
+          {!top && tab === "home" ? (
+            <>
+              <Image source={require("../../assets/marketer-icon.png")} contentFit="contain" style={styles.brandIcon} />
+              <View style={styles.flex}>
+                <Txt kind="heading" accessibilityRole="header" style={styles.brandName} numberOfLines={1}>NatureCare</Txt>
+                <Txt kind="caption" tone="soft">المسوّقة</Txt>
+              </View>
+            </>
+          ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
-        {top?.k !== "cart" && top?.k !== "checkout" && <CartButton count={sales.cart.length} onPress={() => push({ k: "cart" })} />}
+        {top?.k !== "cart" && top?.k !== "checkout" && <CartButton count={cartCount} onPress={() => push({ k: "cart" })} />}
       </View>
+      {!top && tab === "home" && <UpdateNotice />}
       {stale && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لا يوجد اتصال بالنظام. المعروض آخر نسخة محمّلة." action={{ title: "إعادة المحاولة", onPress: () => void run(refresh) }} /></View>}
       {!!notice && (!top || top.k === "order") && <View style={{ paddingHorizontal: space.md }}><Banner tone="info" message={notice} /></View>}
-      {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: () => push({ k: "checkout" }) }} /></View>}
+      {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
       <View style={{ flex: 1 }}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
-          <HomeScreen profile={profile} orders={orders} cartCount={sales.cart.length} hideAmounts={prefs.hideAmounts}
-            startOrder={() => (sales.cart.length ? push({ k: "cart" }) : go("products"))} openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
+          <HomeScreen profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts}
+            active={tab === "home" && !top} revised={updatedAt} openPromotion={openPromotion}
+            homeLayout={personal} customize={() => setPersonalOpen(true)} openWallet={() => push({ k: "wallet" })}
+            startOrder={() => (cartCount ? push({ k: "cart" }) : browse(""))} browse={browse} openProduct={openProduct} openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top ? "flex" : "none" }}>
-          <CatalogScreen catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct} offline={stale} onRetry={() => void run(refresh)} />
+          <CatalogScreen key={catalogueVisit} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+            quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} hideAmounts={prefs.hideAmounts} display={prefs.catalogue ?? defaultDisplay}
+            setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </View>
         <View style={{ flex: 1, display: tab === "orders" && !top ? "flex" : "none" }}>
-          <OrdersScreen orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} />
+          <OrdersScreen orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} />
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
-          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })} onRefresh={() => void run(refresh)} onLogout={logout} busy={busy} version={version} />
+          {!top && tab === "account" && <UpdateNotice settings />}
+          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })} onRefresh={() => void run(refresh)} onLogout={logout} busy={busy} version={version}
+            openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
+            openWallet={() => push({ k: "wallet" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)} />
         </View>
         {top && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
-            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts} related={relatedOf(catalog, product)} open={openProduct}
-              save={(line) => { if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً."); sales.upsert(line); setLayers([{ k: "cart" }]); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
-            {top.k === "cart" && <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} browse={() => go("products")} checkout={() => push({ k: "checkout" })} />}
+            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
+              remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
+              category={catalog.categories.find((place) => place.id === product.category_id)?.name}
+              favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)}
+              related={relatedOf(catalog, product)}
+              sameCategory={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
+              open={openProduct}
+              save={(line) => { saveItem(line); push({ k: "cart" }); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
+            {top.k === "settings" && <AccountSettings profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
+            {top.k === "wallet" && <WalletScreen owner={owner} hidden={prefs.hideAmounts} onChange={() => setUpdatedAt(Date.now())} />}
+            {top.k === "customers" && <CustomersScreen orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
+              openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
+            {top.k === "cart" && <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} browse={() => go("products")} checkout={openCheckout} />}
             {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} />}
             {top.k === "order" && (order ? <OrderDetail order={order} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>
         )}
+        {emptyCartHint && !top && tab === "products" && (
+          <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite"
+            entering={FadeInUp.duration(210).reduceMotion(ReduceMotion.System)}
+            exiting={FadeOutDown.duration(150).reduceMotion(ReduceMotion.System)} style={styles.cartHint}>
+            <ShoppingBag size={18} color={color.brand} />
+            <Txt kind="small" tone="brand" style={styles.flex}>سلة المنتجات فارغة. اختاري المنتجات للطلب.</Txt>
+          </Animated.View>
+        )}
       </View>
-      <View accessibilityRole="tablist" style={{ flexDirection: "row-reverse", backgroundColor: color.surface, borderTopWidth: 1, borderColor: color.line, paddingBottom: insets.bottom, paddingTop: 4, paddingHorizontal: 4 }}>
-        {tabs.map(([k, t]) => (
-          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k && !top }} disabled={busy} onPress={() => go(k)}
-            style={{ flex: 1, minHeight: touch + 4, justifyContent: "center", alignItems: "center", borderRadius: 14, backgroundColor: tab === k && !top ? color.brandSoft : "transparent" }}>
-            <Txt kind="small" tone={tab === k && !top ? "brand" : "soft"} style={{ textAlign: "center", fontFamily: tab === k && !top ? "ArabicBold" : "Arabic" }}>{t}</Txt>
-            {k === "orders" && orders.some((o) => ["new", "no_answer", "closed", "other"].includes(o.status)) && (
-              <View accessibilityLabel="طلبات تحتاج متابعة" style={{ position: "absolute", top: 6, right: "30%", width: 9, height: 9, borderRadius: 5, backgroundColor: color.gold }} />
-            )}
-          </Pressable>
-        ))}
-      </View>
+      {!!added && !top && tab === "products" && (
+        <Animated.View entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.toast}>
+          <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
+        </Animated.View>
+      )}
+      {top?.k !== "product" && top?.k !== "checkout" && (
+        <BottomNav selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
+          attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
+      )}
+      {quick && (
+        <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}
+          current={sales.cart.find((item) => item.product_id === quick.id)}
+          hideAmounts={prefs.hideAmounts} remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
+          close={() => setQuick(null)}
+          save={(line) => {
+            if (!catalog.products.some((item) => item.id === quick.id)) throw Error("لم يعد هذا المنتج متاحاً في الكتالوج.");
+            saveItem(line);
+            setAdded(quick.name);
+            setQuick(null);
+          }} />
+      )}
+      {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
+        onSaved={(settings: HomeLayout) => { setPersonal(settings); setPersonalOpen(false); }} />}
+      {appearanceOpen && <Appearance current={theme} preview={previewTheme}
+        close={() => { previewTheme(undefined); setAppearanceOpen(false); }}
+        save={async (name) => { await saveTheme(name); setAppearanceOpen(false); }} />}
     </View>
   );
 }
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
+  headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
+  brandIcon: { width: 45, height: 45, borderRadius: 14, backgroundColor: color.brand },
+  brandName: { fontFamily: "sans-serif", fontWeight: "700", lineHeight: 22, letterSpacing: -0.5, writingDirection: "ltr" },
+  cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
+    backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
+    gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  toast: { paddingHorizontal: space.md, paddingVertical: space.xs },
+}));

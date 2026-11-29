@@ -106,6 +106,27 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(items(4))]),/الحد الأعلى/);
    assert.equal(catalog.products[0].cost,undefined);assert.equal(catalog.products[0].admin_price,undefined);
   });
+  await t.test('published cards are visible to an approved marketer and her saved profit stays private',async()=>{
+   await as('admin');
+   await db.query(`insert into marketer_home_cards(id,name,image_url,target_type,target_value,published)
+     values($1,'Published','https://images.example/banner.jpg','product',$2,true),
+           ($3,'Draft','https://images.example/draft.jpg','none','',false)`,[id(85),id(1),id(86)]);
+   await assert.rejects(db.query("update marketer_home_cards set target_type='web',target_value='http://example.com' where id=$1",[id(85)]));
+   await as('marketer');
+   const feed=await db.query('select id,target_value from marketer_home_card_feed()');
+   assert.deepEqual(feed.rows,[{id:id(85),target_value:id(1)}]);
+   assert.equal(Number(await one('select count(*) from marketer_home_cards')),0);
+   const saveProfit=amount=>one('select marketer_save_profit($1,$2)',[id(1),amount]);
+   await saveProfit(0);
+   assert.deepEqual(await one('select marketer_profit_preferences()'),{[id(1)]:0});
+   await assert.rejects(saveProfit(23),/سقف/);
+   await as('other');
+   assert.equal((await db.query('select id from marketer_home_card_feed()')).rows.length,0);
+   await assert.rejects(one('select marketer_profit_preferences()'),/عضوية/);
+   await as('marketer');
+   await saveProfit(null);
+   assert.deepEqual(await one('select marketer_profit_preferences()'),{});
+  });
   await t.test('quote rejects tampering, changed prices and wrong province, accepts exact retries once',async()=>{
    await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[id(55),area,JSON.stringify(items(2))]),/المحافظة/);
    await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify([{product_id:id(1),qty:1,profit:30}])]),/السقف/);
@@ -151,6 +172,14 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    const results=await one('select commerce_sales_results()');
    assert.equal(results.margins[0].margin,180);assert.equal(results.margins[0].margin_usd,7.5);
    assert.deepEqual(results.rewards.map(r=>[r.role,r.points]),[['marketer',15],['supervisor',6]]);
+   await as('marketer');
+   const [history]=await one('select marketer_order_history()');
+   assert.equal(history.id,order);
+   assert.equal(history.status,'delivered');
+   assert.ok(history.delivered_at);
+   assert.equal(history.items[0].points_per_unit*history.items[0].qty,15);
+   await as('other');
+   await assert.rejects(one('select marketer_order_history()'),/عضوية/);
   });
   await t.test('captain receipts settle the ledger exactly once and require a full administrator',async()=>{
    const receive=(key,amount)=>one('select receive_captain_payment($1,$2,$3,$4)',[key,id(2),amount,'Receipt']);

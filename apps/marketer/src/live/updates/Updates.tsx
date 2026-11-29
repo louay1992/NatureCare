@@ -1,0 +1,193 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { requireOptionalNativeModule } from "expo";
+import { ArrowDownToLine, ArrowUpCircle } from "lucide-react-native";
+import { AppState, Platform, Pressable, StyleSheet, Switch, View } from "react-native";
+import { Button, Txt } from "../../design/kit";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
+import { Sheet, rtlRow } from "../storefront/controls";
+import { checkRelease, type MarketerRelease } from "./releases";
+
+type Installer = {
+  addListener(event: "downloadProgress", listener: (event: { fraction: number }) => void): { remove(): void };
+  installedVersion(): Promise<number | null>;
+  unmeteredWifi(): Promise<boolean>;
+  download(version: string, code: number, size: number, sha256: string, wifiOnly: boolean): Promise<boolean>;
+  canInstall(): Promise<boolean>;
+  openInstallSettings(): Promise<void>;
+  install(version: string, code: number, size: number, sha256: string): Promise<void>;
+};
+const installer = Platform.OS === "android" && !__DEV__ ? requireOptionalNativeModule<Installer>("MarketerUpdater") : null;
+const wifiPreference = "marketer-updater.wifi";
+const checkInterval = 6 * 60 * 60 * 1000;
+type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error";
+type UpdateControls = { enabled: boolean; phase: Phase; offer: MarketerRelease | null; open: () => void };
+const Updates = createContext<UpdateControls>({ enabled: false, phase: "idle", offer: null, open: () => {} });
+
+export function UpdateProvider({ children, production }: { children: React.ReactNode; production: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const module = production ? installer : null;
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [offer, setOffer] = useState<MarketerRelease | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
+  const [autoWifi, setAutoWifi] = useState(true);
+  const installed = useRef<number | null>(null);
+  const prepared = useRef<MarketerRelease | null>(null);
+  const busy = useRef(false);
+  const wifi = useRef(true);
+  const lastCheck = useRef(0);
+
+  const stage = useCallback(async (item: MarketerRelease, wifiOnly: boolean) => {
+    if (!module) return;
+    setError("");
+    setPhase("downloading");
+    setProgress(0);
+    try {
+      await module.download(item.version, item.code, item.size, item.sha256, wifiOnly);
+      prepared.current = item;
+      setPhase("ready");
+    } catch {
+      prepared.current = null;
+      setPhase("available");
+      setError(wifiOnly ? "توقّف التنزيل التلقائي. يمكنك المحاولة من هنا." : "تعذّر تنزيل ملف صالح للتثبيت. تحقّقي من الاتصال والمساحة المتاحة.");
+    }
+  }, [module]);
+
+  const check = useCallback(async (manual = false) => {
+    const current = installed.current;
+    if (!module || current == null || busy.current || (!manual && Date.now() - lastCheck.current < checkInterval)) return;
+    lastCheck.current = Date.now();
+    busy.current = true;
+    setError("");
+    setPhase("checking");
+    try {
+      const next = await checkRelease(current);
+      setOffer(next);
+      if (!next) setPhase("current");
+      else if (prepared.current?.code === next.code && prepared.current.sha256 === next.sha256) setPhase("ready");
+      else {
+        setPhase("available");
+        if (wifi.current && (await module.unmeteredWifi().catch(() => false))) await stage(next, true);
+      }
+    } catch {
+      setPhase("error");
+      setError("تعذّر التحقق من التحديث. حاولي مجدداً عند توفّر الاتصال.");
+    } finally {
+      busy.current = false;
+    }
+  }, [module, stage]);
+
+  useEffect(() => {
+    if (!module) return;
+    let alive = true;
+    void Promise.all([module.installedVersion(), AsyncStorage.getItem(wifiPreference).catch(() => null)])
+      .then(([code, preference]) => {
+        if (!alive || code == null) return;
+        installed.current = code;
+        wifi.current = preference !== "off";
+        setAutoWifi(wifi.current);
+        setEnabled(true);
+        void check();
+      }).catch(() => {});
+    const resume = AppState.addEventListener("change", (state) => { if (state === "active") void check(); });
+    const download = module.addListener("downloadProgress", ({ fraction }) => setProgress(fraction));
+    return () => { alive = false; resume.remove(); download.remove(); };
+  }, [check, module]);
+
+  async function download() {
+    if (!offer || busy.current) return;
+    busy.current = true;
+    try { await stage(offer, false); } finally { busy.current = false; }
+  }
+
+  async function install() {
+    if (!module || !offer || busy.current) return;
+    setError("");
+    busy.current = true;
+    try {
+      if (!(await module.canInstall())) {
+        setError("اسمحي بالتثبيت من تطبيق NatureCare في إعدادات أندرويد، ثم عودي واضغطي «تثبيت التحديث».");
+        await module.openInstallSettings();
+        return;
+      }
+      await module.install(offer.version, offer.code, offer.size, offer.sha256);
+    } catch {
+      prepared.current = null;
+      setPhase("available");
+      setError("تعذّر فتح المثبّت. نزّلي التحديث مجدداً.");
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  function setPreference(value: boolean) {
+    wifi.current = value;
+    setAutoWifi(value);
+    void AsyncStorage.setItem(wifiPreference, value ? "on" : "off").catch(() => {
+      setError("تعذّر حفظ تفضيل التنزيل على هذا الجهاز.");
+    });
+  }
+
+  return (
+    <Updates.Provider value={{ enabled, phase, offer, open: () => setOpen(true) }}>
+      {children}
+      {enabled && open && (
+        <Sheet title="تحديثات التطبيق" onClose={() => setOpen(false)}>
+          <View style={styles.setting}>
+            <View style={styles.flex}>
+              <Txt kind="heading">تنزيل تلقائي على Wi-Fi</Txt>
+              <Txt kind="small" tone="soft">على شبكة غير محدودة. يبدأ التثبيت بعد تأكيدك.</Txt>
+            </View>
+            <Switch accessibilityLabel="تنزيل تلقائي على Wi-Fi" value={autoWifi} onValueChange={setPreference} trackColor={{ true: color.brand }} />
+          </View>
+          {!!offer && phase !== "current" && <Txt kind="heading">الإصدار {offer.version} · {Math.ceil(offer.size / (1024 * 1024))} م.ب</Txt>}
+          {phase === "checking" && <Txt tone="soft" accessibilityLiveRegion="polite">جارٍ التحقق من التحديث…</Txt>}
+          {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">التطبيق محدّث.</Txt>}
+          {phase === "downloading" && (
+            <View>
+              <Txt kind="small" tone="brand">تنزيل التحديث · {Math.round(progress * 100)}%</Txt>
+              <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={styles.bar}>
+                <View style={[styles.progress, { width: `${Math.round(progress * 100)}%` }]} />
+              </View>
+            </View>
+          )}
+          {!!error && <Txt tone="warning" kind="small" accessibilityLiveRegion="polite">{error}</Txt>}
+          {phase === "available" && <Button title="تنزيل التحديث" onPress={() => void download()} />}
+          {phase === "ready" && <Button title="تثبيت التحديث" onPress={() => void install()} />}
+          {phase !== "downloading" && phase !== "checking" &&
+            <Button title="التحقق الآن" variant="ghost" onPress={() => void check(true)} />}
+        </Sheet>
+      )}
+    </Updates.Provider>
+  );
+}
+
+export function UpdateNotice({ settings = false }: { settings?: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const updates = useContext(Updates);
+  if (!updates.enabled || (!settings && !["available", "ready", "downloading"].includes(updates.phase))) return null;
+  const ready = updates.phase === "ready";
+  const label = settings ? "تحديثات التطبيق" : ready ? "التحديث جاهز للتثبيت" :
+    updates.phase === "downloading" ? "جارٍ تنزيل التحديث" : `تحديث ${updates.offer?.version ?? ""} متاح`;
+  return (
+    <Pressable accessibilityRole="button" onPress={updates.open} style={styles.notice}>
+      {ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
+      <Txt kind="small" tone="brand" style={styles.noticeText}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  flex: { flex: 1 },
+  setting: { ...rtlRow, justifyContent: "space-between", gap: space.md, backgroundColor: color.ivory, padding: space.md, borderRadius: radius.md },
+  bar: { height: 7, backgroundColor: color.brandSoft, borderRadius: radius.pill, overflow: "hidden" },
+  progress: { backgroundColor: color.brand, height: "100%" },
+  notice: { ...rtlRow, gap: space.sm, minHeight: touch, paddingHorizontal: space.md, marginHorizontal: space.lg, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: color.brandSoft },
+  noticeText: { fontFamily: font.bold },
+}));

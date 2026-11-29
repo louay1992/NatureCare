@@ -14,11 +14,15 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Run id of "Build connected marketer APK" on main whose candidate to sign
+        description: Successful main build run ID after its Android 11 and 15 installation checks pass
         required: true
         type: string
       previous_draft:
-        description: Previous signed APK to upgrade from - a DRAFT release name (e.g. marketer-1.0.1-private) or a published release tag (e.g. marketer-v1.1.0)
+        description: Name of a DRAFT release in this repository holding the previous signed APK (e.g. marketer-1.0.1-private)
+        required: false
+        type: string
+      previous_release_tag:
+        description: Published marketer release to upgrade from. Defaults to the newest published marketer release.
         required: false
         type: string
       publish:
@@ -41,6 +45,23 @@ jobs:
     timeout-minutes: 60
     environment: marketer-release
     steps:
+      - name: Identify a successful main build with successful Android installation checks
+        id: tested
+        env:
+          BUILD_RUN: ${{ inputs.build_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+          commit=$(jq -er 'select(.head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/marketer-apk.yml") | .head_sha' <<< "$build")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          checks=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/marketer-android-install.yml/runs?branch=main&status=success&per_page=100")
+          install_run=$(jq -er --arg title "Check connected marketer APK from build $BUILD_RUN" \
+            '[.workflow_runs[] | select(.display_title == $title) | .id][0]' <<< "$checks")
+          [[ "$install_run" =~ ^[0-9]+$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "install_run=$install_run" >> "$GITHUB_OUTPUT"
       - name: Retrieve the tested candidate
         uses: actions/download-artifact@v4
         with:
@@ -49,14 +70,33 @@ jobs:
           path: candidate
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
+      - name: Retrieve the Android 11 and 15 installation results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: marketer-install-android-*
+          path: tested
+          run-id: ${{ steps.tested.outputs.install_run }}
+          github-token: ${{ github.token }}
       - name: Verify the candidate and read its identity
         id: id
+        env:
+          BUILD_RUN: ${{ inputs.build_run }}
+          BUILT_COMMIT: ${{ steps.tested.outputs.commit }}
         run: |
           set -euo pipefail
+          test "$(find candidate -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
           (cd candidate && sha256sum -c SHA256SUMS)
           commit=$(cat candidate/SOURCE_COMMIT.txt)
+          test "$commit" = "$BUILT_COMMIT"
           read -r name code version < <(sed -nE "s/^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'.*/\1 \2 \3/p" candidate/badging.txt)
           test "$name" = "$PACKAGE"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          digest=$(sha256sum candidate/*.apk | cut -d' ' -f1)
+          for api in 30 35; do
+            jq -e --arg build "$BUILD_RUN" --arg commit "$commit" --arg digest "$digest" --argjson code "$code" --argjson api "$api" \
+              '.build_run == $build and .commit == $commit and .sha256 == $digest and .version_code == $code and .api == $api' \
+              "tested/marketer-install-android-$api/result.json" >/dev/null
+          done
           echo "commit=$commit" >> "$GITHUB_OUTPUT"; echo "code=$code" >> "$GITHUB_OUTPUT"; echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Candidate $name $version ($code) from $commit"
       - uses: actions/checkout@v4
@@ -131,7 +171,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
-      contents: write   # reading a draft release needs write access; nothing is written
+      contents: write   # reading an explicitly selected legacy draft needs write access
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -153,29 +193,47 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd up -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &
           timeout 180 adb wait-for-device
           for i in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
-      - name: Install over the previous release (when given), else a clean install
+      - name: Upgrade from the previously signed APK
         env:
-          PREVIOUS: ${{ inputs.previous_draft }}
+          PREVIOUS_DRAFT: ${{ inputs.previous_draft }}
+          PREVIOUS_TAG: ${{ inputs.previous_release_tag }}
+          NEW_CODE: ${{ needs.sign.outputs.code }}
+          NEW_VERSION: ${{ needs.sign.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          new=$(ls signed/NatureCare-Marketer-*.apk | grep -v source)
-          if [[ -n "$PREVIOUS" ]]; then
-            # The previous APK is a draft release (private, never published here) or an earlier published release, by tag.
-            asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select((.draft and .name == \"$PREVIOUS\") or (.draft == false and .tag_name == \"$PREVIOUS\")) | .assets[] | select(.name | endswith(\".apk\")) | .id][0]")
-            test -n "$asset" && test "$asset" != null || { echo "::error::No draft release named $PREVIOUS and no published release tagged $PREVIOUS with an APK"; exit 1; }
+          new="signed/NatureCare-Marketer-$NEW_VERSION.apk"
+          test -f "$new"
+          [[ -z "$PREVIOUS_DRAFT" || -z "$PREVIOUS_TAG" ]]
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          if [[ -n "$PREVIOUS_DRAFT" ]]; then
+            asset=$(jq -er --arg name "$PREVIOUS_DRAFT" \
+              '[.[] | select(.draft and .name == $name) | .assets[] | select(.name | endswith(".apk")) | .id]
+                | select(length == 1) | .[0]' <<< "$releases")
             gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > previous.apk
-            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs previous.apk | grep -m1 'certificate SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
-            adb install previous.apk
-            before=$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*')
-            adb shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null; sleep 5
-            adb install -r "$new"   # fails with INSTALL_FAILED_UPDATE_INCOMPATIBLE if the signing key differs
-            after=$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*')
-            echo "### Upgrade: $before -> $after (same signing key accepted)" >> "$GITHUB_STEP_SUMMARY"
           else
-            adb install "$new"
-            echo "### Clean install only (no previous APK link given)" >> "$GITHUB_STEP_SUMMARY"
+            published=$(jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^marketer-v[0-9]+\\.[0-9]+\\.[0-9]+$"))' <<< "$releases")
+            latest=$(sort -V <<< "$published" | tail -n 1)
+            tag=${PREVIOUS_TAG:-$latest}
+            test -n "$tag"
+            test "$tag" = "$latest"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "NatureCare-Marketer-${tag#marketer-v}.apk" --output previous.apk
           fi
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$tools/apksigner" verify --print-certs previous.apk > previous-signature.txt
+          cert=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}' previous-signature.txt)
+          test "$cert" = "$APPROVED_CERT_SHA256"
+          "$tools/aapt2" dump badging previous.apk > previous-badging.txt
+          read -r pkg previous_code < <(sed -nE "s/^package: name='([^']+)' versionCode='([0-9]+)'.*/\1 \2/p" previous-badging.txt)
+          test "$pkg" = "$PACKAGE"
+          test "$previous_code" -lt "$NEW_CODE"
+          adb install previous.apk
+          adb shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null
+          sleep 5
+          adb install -r "$new"
+          after=$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)
+          test "$after" = "$NEW_CODE"
+          echo "### Upgrade: $previous_code -> $after (same signing key accepted)" >> "$GITHUB_STEP_SUMMARY"
           adb shell am start -W -n "$PACKAGE/.MainActivity"
           for i in $(seq 1 30); do
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
-import { color, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
+import { usePalette } from "../../design/Theme";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, lineFor, type Catalog, type Item, type Place } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
@@ -92,6 +93,7 @@ function Pick({ title, values, current, onChange }: { title: string; values: Pla
 }
 
 export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void> }) {
+  const color = usePalette();
   const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
   const [fieldError, setFieldError] = useState("");
   const c = sales.customer;
@@ -157,7 +159,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
               </>
             )
           )}
-          <Button title={sales.pending ? "تأكيد الإرسال والتحقق" : "تأكيد وإرسال الطلب"} loading={busy} disabled={!sales.ready || (!q && !sales.pending)} onPress={() => void confirm()} />
+          <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : "تأكيد وإرسال الطلب"} loading={busy} disabled={!sales.ready || (!q && !sales.pending)} onPress={() => void confirm()} />
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStep(2); }} />}
         </Card>
       )}

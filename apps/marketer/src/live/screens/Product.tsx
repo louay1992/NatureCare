@@ -1,82 +1,244 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { useVideoPlayer, VideoView } from "expo-video";
-import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
-import { space } from "../../design/tokens";
+import { Heart } from "lucide-react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Banner, Button, Field, Row, Txt } from "../../design/kit";
+import { font, radius, space, touch } from "../../design/tokens";
+import { themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
-import { digits, lineFor, type Item, type Product } from "../model";
-import { Photo, Stepper, safeUrl, thumbOf } from "../parts";
+import { lineFor, type Item, type Product } from "../model";
+import { Photo, Stepper, coverOf } from "../parts";
+import { IconButton, Sheet, rtlRow } from "../storefront/controls";
+import { Gallery } from "../storefront/Gallery";
 
-function Film({ url }: { url: string }) {
-  const player = useVideoPlayer(url);
-  return <VideoView player={player} nativeControls style={{ height: 210, width: "100%", borderRadius: 14 }} />;
+function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item) => void) {
+  const [qty, setQty] = useState(current?.qty ?? 1);
+  const [entered, setProfit] = useState<string>();
+  const profit = entered ?? String(current?.profit ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
+  const [error, setError] = useState("");
+  let line: Item | undefined;
+  try { line = lineFor(product, String(qty), profit); } catch { /* The input may be incomplete. */ }
+  function submit() {
+    try {
+      save(lineFor(product, String(qty), profit));
+      Keyboard.dismiss();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return {
+    qty, profit, line, error, submit,
+    setQty: (value: number) => { setQty(value); setError(""); },
+    setProfit: (value: string) => { setProfit(value); setError(""); },
+  };
 }
 
-function Related({ title, items, open }: { title: string; items: Product[]; open?: (p: Product) => void }) {
-  if (!items.length || !open) return null;
+type Purchase = ReturnType<typeof usePurchase>;
+type SalesProps = {
+  product: Product;
+  current?: Item;
+  save: (item: Item) => void;
+  hideAmounts: boolean;
+  remembered?: number;
+  remember: (amount: number | null) => Promise<void>;
+};
+
+function ProfitPreference({ purchase, remembered, remember, max }: {
+  purchase: Purchase;
+  remembered?: number;
+  remember: (amount: number | null) => Promise<void>;
+  max: number;
+}) {
+  const styles = useStyles();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const amount = purchase.line?.profit;
+  const refreshRequired = remembered != null && remembered > max;
+  async function save(amount: number | null) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try { await remember(amount); }
+    catch (problem) { setError((problem as Error).message); }
+    finally { setBusy(false); }
+  }
   return (
-    <Card>
-      <Txt kind="heading">{title}</Txt>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm }}>
-        {items.map((r) => (
-          <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.name}، ${formatMoney(r.price)}`} onPress={() => open(r)} style={{ width: 132, gap: 4 }}>
-            <Photo uri={thumbOf(r)} label={r.name} height={96} />
-            <Txt kind="small" numberOfLines={2}>{r.name}</Txt>
-            <Txt kind="caption" tone="brand">{formatMoney(r.price)}</Txt>
-          </Pressable>
-        ))}
-      </ScrollView>
-    </Card>
+    <View style={styles.preference}>
+      <Txt kind="caption" tone={refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>
+        {refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة."}
+      </Txt>
+      {amount != null && amount !== remembered && (
+        <Button small variant="secondary" title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
+          loading={busy} onPress={() => void save(amount)} />
+      )}
+      {remembered != null && <Button small variant="ghost" title="إلغاء حفظ الربح" disabled={busy} onPress={() => void save(null)} />}
+      {!!error && <Banner tone="danger" message={error} />}
+    </View>
   );
 }
 
-export function ProductScreen({ product: p, current, save, hideAmounts, related, open }: { product: Product; current?: Item; save: (i: Item) => void; hideAmounts: boolean; related?: { complements: Product[]; alternatives: Product[] }; open?: (p: Product) => void }) {
-  const [qty, setQty] = useState(current?.qty ?? 1);
-  const [profit, setProfit] = useState(String(current?.profit ?? 0));
-  const [error, setError] = useState("");
-  const max = p.max_order_qty ?? 10000;
-  const x = Number(digits(profit));
-  const valid = Number.isFinite(x) && x >= 0;
-  const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
-  const images = p.media.flatMap((m) => (m.kind === "spin360" ? (m.frames ?? []).slice(0, 1) : m.kind === "image" ? [m.url] : [])).filter(safeUrl).slice(0, 6);
-  const videos = p.media.filter((m) => m.kind === "video" && safeUrl(m.url));
+function Terms({ product, hideAmounts, purchase, remembered, remember }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"] }) {
+  const styles = useStyles();
+  const max = product.max_order_qty ?? 10000;
+  const newProfit = purchase.line?.profit;
+  const qty = purchase.qty;
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.md, gap: space.md }}>
-      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm }}>
-        {(images.length ? images : [undefined]).map((u, i) => (
-          <View key={i} style={{ width: 320 }}><Photo uri={u} label={p.name} height={260} /></View>
-        ))}
-      </ScrollView>
-      {videos.map((m, i) => <Film key={i} url={m.url} />)}
-      <Card>
-        <Txt kind="title">{p.name}</Txt>
-        {!!p.summary && <Txt tone="soft">{p.summary}</Txt>}
-        {!!p.tags?.length && <Txt kind="caption" tone="faint">{p.tags.join(" · ")}</Txt>}
-        <Row label="سعر القطعة (قبل ربحك)" value={formatMoney(p.price)} strong />
-        <Row label="أعلى ربح للقطعة" value={formatMoney(p.max_profit)} tone="soft" />
-        {p.max_order_qty != null && <Row label="الحد الأعلى للطلب" value={`${p.max_order_qty} قطعة`} tone="soft" />}
-      </Card>
-      <Card>
-        <Txt kind="heading">الكمية</Txt>
-        <View style={{ alignSelf: "flex-end" }}><Stepper label="الكمية" value={qty} min={1} max={max} onChange={setQty} /></View>
-        <Field label="ربحك لكل قطعة (ل.س)" value={profit} onChangeText={(v) => { setProfit(v); setError(""); }} keyboardType="decimal-pad" ltr hint={`الحد الأعلى ${formatMoney(p.max_profit)}`} error={error} />
-        {valid && (
-          <View style={{ gap: space.xs }}>
-            <Row label="سعر الزبون للقطعة" value={formatMoney(p.price + x)} />
-            <Row label="إجمالي الزبون لهذا المنتج" value={formatMoney((p.price + x) * qty)} />
-            <Row label="ربحك الكلي (تقدير)" value={hide(x * qty)} tone="success" strong />
+    <>
+      <View style={styles.quantity}>
+        <View style={styles.flex}>
+          <Txt kind="heading">الكمية</Txt>
+          {product.max_order_qty != null && <Txt kind="caption" tone="soft">حتى {max} لكل طلب</Txt>}
+        </View>
+        <Stepper label="الكمية" value={qty} min={1} max={max} onChange={purchase.setQty} />
+      </View>
+      <Field label="ربحك لكل قطعة (ل.س)" value={purchase.profit} onChangeText={purchase.setProfit}
+        keyboardType="decimal-pad" ltr hint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`} error={purchase.error} />
+      <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} />
+      {newProfit !== undefined && (
+        <View style={styles.estimate}>
+          <Row label="سعر الزبون للقطعة" value={formatMoney(product.price + newProfit)} />
+          <Row label="ربحك الكلي (تقدير)" value={hideAmounts ? "••••" : formatMoney(newProfit * qty)} tone="success" strong />
+          {newProfit === 0 && !hideAmounts && <Txt kind="caption" tone="soft">عند صفر ربح يبقى سعر الزبون بسعر الأساس.</Txt>}
+        </View>
+      )}
+    </>
+  );
+}
+
+export function QuickProduct({ product, current, save, hideAmounts, remembered, remember, close }: SalesProps & { close: () => void }) {
+  const styles = useStyles();
+  const purchase = usePurchase(product, current, remembered, save);
+  return (
+    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close}>
+      <View style={styles.quickTitle}>
+        <View style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
+        <View style={styles.flex}>
+          <Txt kind="heading" numberOfLines={2}>{product.name}</Txt>
+          <Txt kind="small" tone="brand">سعر الأساس {formatMoney(product.price)}</Txt>
+        </View>
+      </View>
+      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
+      <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={purchase.submit} />
+    </Sheet>
+  );
+}
+
+export function ProductScreen({ product, current, save, hideAmounts, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open }: SalesProps & {
+  category?: string;
+  favorite: boolean;
+  toggleFavorite: () => void;
+  related: { complements: Product[]; alternatives: Product[] };
+  sameCategory: Product[];
+  open: (product: Product) => void;
+}) {
+  const styles = useStyles();
+  const purchase = usePurchase(product, current, remembered, save);
+  const [expanded, setExpanded] = useState(false);
+  const [longDescription, setLongDescription] = useState(false);
+  const { width } = useWindowDimensions();
+  const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
+  const base = product.description?.trim();
+  const total = purchase.line ? (product.price + purchase.line.profit) * purchase.line.qty : undefined;
+
+  return (
+    <View style={styles.page}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Gallery product={product} height={height} />
+        <View style={styles.productTitle}>
+          <View style={styles.flex}>
+            {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
+            <Txt kind="title" accessibilityRole="header">{product.name}</Txt>
+            {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
+            {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
+          </View>
+          <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite} />
+        </View>
+        <View style={styles.priceBar}>
+          <View style={styles.flex}>
+            <Txt kind="caption" tone="soft">سعر الأساس للقطعة</Txt>
+            <Txt kind="title" tone="brand">{formatMoney(product.price)}</Txt>
+          </View>
+          {!hideAmounts && <View style={styles.profitChip}>
+            <Txt kind="caption" tone="success">ربح القطعة حتى</Txt>
+            <Txt kind="body" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
+          </View>}
+        </View>
+        <View style={styles.purchase}>
+          <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
+          <Txt kind="caption" tone="soft">تُحسب أجرة التوصيل عند مراجعة الطلب.</Txt>
+        </View>
+        {!!base && (
+          <View style={styles.description}>
+            <Txt kind="heading" accessibilityRole="header">عن المنتج</Txt>
+            <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
+              if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
+            }}>{base}</Txt>
+            {(longDescription || base.length > 110) && (
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.more}>
+                <Txt tone="brand" kind="small" style={styles.bold}>{expanded ? "عرض أقل" : "عرض المزيد"}</Txt>
+              </Pressable>
+            )}
           </View>
         )}
-        <Banner tone="info" message="السعر النهائي وأجرة التوصيل يؤكدهما النظام عند مراجعة الطلب." />
-        <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={() => { try { save(lineFor(p, String(qty), profit)); } catch (e) { setError((e as Error).message); } }} />
-      </Card>
-      {/* Selling comes first; the product's details and the administration's related products follow. */}
-      {[["التفاصيل", p.description], ["طريقة الاستخدام", p.usage], ["المكونات", p.ingredients]].filter(([, t]) => !!t).map(([title, t]) => (
-        <Card key={title}><Txt kind="heading">{title}</Txt><Txt tone="soft">{t}</Txt></Card>
-      ))}
-      {!!p.warnings && <Banner tone="warning" message={p.warnings} />}
-      <Related title="منتجات مكملة" items={related?.complements ?? []} open={open} />
-      <Related title="بدائل" items={related?.alternatives ?? []} open={open} />
-    </ScrollView>
+        {[[ "طريقة الاستخدام", product.usage ], [ "المكوّنات", product.ingredients ]].map(([label, content]) => !!content &&
+          <View key={label} style={styles.description}>
+            <Txt kind="heading">{label}</Txt>
+            <Txt tone="soft">{content}</Txt>
+          </View>
+        )}
+        {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
+        {[
+          { title: "منتجات مكملة", items: related.complements },
+          { title: "بدائل", items: related.alternatives },
+          { title: "من نفس الصنف", items: sameCategory.filter((item) =>
+            ![...related.complements, ...related.alternatives].some((existing) => existing.id === item.id)) },
+        ].map(({ title, items }) => items.length > 0 && (
+          <View key={title} style={styles.related}>
+            <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+            {items.map((item) => (
+              <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item)} style={styles.quickTitle}>
+                <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
+                <View style={styles.flex}>
+                  <Txt kind="small" style={styles.bold} numberOfLines={2}>{item.name}</Txt>
+                  <Txt kind="caption" tone="brand">{formatMoney(item.price)}</Txt>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ))}
+      </ScrollView>
+      {!!purchase.error && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.error}</Txt>}
+      <View style={styles.action}>
+        <View style={styles.actionTotal}>
+          <Txt kind="caption" tone="soft">إجمالي الزبون</Txt>
+          <Txt kind="heading" tone="brand">{total == null ? "—" : formatMoney(total)}</Txt>
+        </View>
+        <View style={styles.actionButton}>
+          <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={purchase.submit} />
+        </View>
+      </View>
+    </View>
   );
 }
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  flex: { flex: 1 },
+  page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
+  preference: { gap: space.sm },
+  content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
+  productTitle: { ...rtlRow, gap: space.sm },
+  priceBar: { ...rtlRow, gap: space.sm },
+  bold: { fontFamily: font.bold },
+  profitChip: { backgroundColor: color.successSoft, padding: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, flexShrink: 1 },
+  purchase: { borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, backgroundColor: color.surface, gap: space.md },
+  quantity: { ...rtlRow, justifyContent: "space-between", gap: space.md },
+  estimate: { backgroundColor: color.brandSoft, borderRadius: radius.md, padding: space.md, gap: space.xs },
+  description: { borderTopWidth: 1, borderColor: color.line, gap: space.xs, paddingTop: space.md },
+  more: { minHeight: touch, alignSelf: "flex-end", justifyContent: "center" },
+  related: { gap: space.sm },
+  quickTitle: { ...rtlRow, gap: space.md, padding: space.sm, backgroundColor: color.ivory, borderRadius: radius.md },
+  quickImage: { width: 64 },
+  error: { paddingHorizontal: space.lg, paddingVertical: space.xs, backgroundColor: color.dangerSoft },
+  action: { ...rtlRow, padding: space.md, paddingHorizontal: space.lg, gap: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  actionTotal: { flex: 1 },
+  actionButton: { flex: 1.15 },
+}));
