@@ -14,6 +14,7 @@ import type {
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
+import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
 export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
   auth: {
     storage: authStorage,
@@ -37,6 +38,19 @@ function unwrap<T>(result: { data: T | null; error: any }): T {
   return result.data as T;
 }
 export const api = {
+  async stockTransfers(offset: number) {
+    return unwrap<{ rows: TransferRow[]; total: number }>(
+      await client.rpc("stock_transfer_page", { p_offset: offset }),
+    );
+  },
+  async stockTransfer(id: string) {
+    return unwrap<TransferDetails>(await client.rpc("stock_transfer_details", { p_id: id }));
+  },
+  async receiveStockTransfer(id: string, request: string, revision: number, payload: ReturnType<typeof receiptPayload>) {
+    return unwrap<{id:string;revision:number}>(await client.rpc("stock_transfer_action", {
+      p_id:id,p_request:request,p_revision:revision,p_action:"receive",p_payload:payload,
+    }));
+  },
   async inventoryInvoiceProducts(search: string) {
     return unwrap<InvoiceProduct[]>(await client.rpc("inventory_invoice_products", { p_search: search }));
   },

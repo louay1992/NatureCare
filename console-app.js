@@ -1,6 +1,7 @@
 import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-inventory.js';
 import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE} from './console-stock.js';
 import {editStockInvoice,drawInvoiceDetails} from './console-invoice-editor.js';
+import {blankTransfers,drawTransfer} from './console-transfers.js';
 import {practice,accountForm} from './console-practice.js';
 import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
@@ -19,12 +20,12 @@ const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), comma
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-console-auth'}});
 const authGate=new DeliverySession('naturecare-console-auth');
 const backend=new ConsoleBackend(client);
-const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices()};
+const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers()};
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){++generation;state.attention=null;state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){++generation;state.attention=null;state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -677,13 +678,14 @@ function openSearch(){if(!state.user)return;searchQuery='';command.innerHTML=`<h
 function appearance(){editor=null;dirty=false;const p={accent:document.documentElement.dataset.accent||'forest',text:document.documentElement.dataset.type||'normal',density:state.compact?'compact':'comfortable'};openSheet(sheetHead('مظهر يناسب أسلوب عملك','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+`<form id="appearance-form"><div class="sheet-body"><div class="appearance-preview"><span class="brand-mark">${icon('leaf')}</span><h3>مساحة أوضح للعمل</h3><p>تستمر الهوية في جميع شاشات اللوحة.</p></div><fieldset class="preference-group"><legend>لون الهوية</legend>${[['forest','أخضر NatureCare'],['olive','زيتوني هادئ'],['slate','رمادي عميق']].map(([v,l])=>`<label class="preference-option ${v}"><input type="radio" name="accent" value="${v}" ${p.accent===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>حجم النص</legend>${[['normal','قياسي'],['large','أكبر للقراءة']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="text" value="${v}" ${p.text===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>كثافة العرض</legend>${[['comfortable','مسافات مريحة'],['compact','عرض مضغوط']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="density" value="${v}" ${p.density===v?'checked':''}>${l}</label>`).join('')}</fieldset><p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);}
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}}
 let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null;
-const inventoryRoute=()=>state.route==='stock'||state.route==='invoices';
+const inventoryRoute=()=>['stock','invoices','transfers'].includes(state.route);
+const transferRoute=()=>state.route==='transfers'||(state.route==='stock'&&state.stock.tab==='transfers');
 const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.stock.tab==='invoices');
 const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
 
 function paintInventory() {
  const active=document.activeElement;
- const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field'].find(a=>active?.hasAttribute(a));
+ const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field','data-transfer-field'].find(a=>active?.hasAttribute(a));
  const previous=attr&&active.getAttribute(attr);
  const from=active?.selectionStart,to=active?.selectionEnd;
  const position=$('page')?.querySelector('.stock-data');
@@ -701,9 +703,10 @@ function paintInventory() {
 async function loadInventory({overview=false,quiet=false}={}) {
  if(!state.user||!inventoryRoute())return;
  const revision=++stockRevision,session=generation,route=state.route;
- const stock=state.stock,inv=state.invoices;
- const invoices=invoiceRoute(),warehouse=route==='stock'?stock.warehouse:inv.warehouse;
- const target=invoices?inv:stock;
+ const stock=state.stock,inv=state.invoices,transfers=state.transfers;
+ const invoices=invoiceRoute(),transferList=transferRoute();
+ const target=transferList?transfers:invoices?inv:stock;
+ const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
  target.loading=true;
  if(!quiet){target.error='';paintInventory();}
@@ -713,7 +716,11 @@ async function loadInventory({overview=false,quiet=false}={}) {
    if(!current())return;
    stock.warehouses=list;
   }
-  if(invoices){
+  if(transferList){
+   const params={p_warehouse:warehouse||null,p_status:transfers.status,p_offset:transfers.offset};
+   const page=await inventoryPage('stock_transfer_page',params,transfers,'offset',current);
+   if(current())transfers.page=page;
+  }else if(invoices){
    const params={p_warehouse:warehouse||null,p_search:inv.search,p_status:inv.status,p_offset:inv.offset};
    const page=await inventoryPage('inventory_invoice_page',params,inv,'offset',current);
    if(current())inv.page=page;
@@ -754,6 +761,7 @@ async function exportInventoryRows(stock) {
 }
 
 function selectInventoryWarehouse(id) {
+ state.transfers.offset=0;state.transfers.page=null;
  Object.assign(state.stock,{warehouse:id,tab:'inventory',search:'',category:'',availability:'all',sort:'name',
   offset:0,movementOffset:0,page:null,movements:null,error:''});
  void loadInventory();
@@ -808,17 +816,51 @@ async function showStockInvoice(id) {
  }
 }
 
+function transferModal(record=null,warehouse='') {
+ const session=generation;
+ let modal;
+ drawTransfer({sheet,data:state.data,rpc:(name,args)=>backend.rpc(name,args),
+  show:html=>{openSheet(html);modal=modalGeneration;},verify:verifyAccess,
+  dirty:value=>{if(session===generation)dirty=value;},lock:value=>{if(session===generation)busy=value;},
+  isCurrent:()=>session===generation&&modal===modalGeneration&&sheet.open,
+  openDetails:showStockTransfer,
+  onSaved:async id=>{
+   notify('حُفظت المناقلة على الخادم.');
+   await Promise.all([showStockTransfer(id),loadInventory({overview:true})]);
+  }},record,warehouse);
+}
+
+async function showStockTransfer(id) {
+ const session=generation;
+ editor=null;dirty=false;
+ openSheet(sheetHead('تفاصيل المناقلة')+'<p class="padded" role="status">جارٍ تحميل المناقلة…</p>');
+ const modal=modalGeneration;
+ try{
+  const record=await backend.rpc('stock_transfer_details',{p_id:id});
+  if(session===generation&&modal===modalGeneration&&sheet.open)transferModal(record);
+ }catch(e){
+  if(session===generation&&modal===modalGeneration&&sheet.open){
+   sheet.innerHTML=sheetHead('تعذّر تحميل المناقلة')+`<div class="sheet-body"><p role="alert">${E(e.message)}</p>
+    ${button('إعادة المحاولة','transfer-view',id)}</div>`;
+  }
+ }
+}
+
 async function inventoryClick(action,value) {
- const stock=state.stock,inv=state.invoices;
+ const stock=state.stock,inv=state.invoices,transfers=state.transfers;
  const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
  switch(action){
   case 'inventory-warehouse': selectInventoryWarehouse(value);return;
   case 'inventory-tab':
-   if(!['inventory','movements','invoices'].includes(value))return;
-   stock.tab=value;stock.error='';inv.page=null;inv.offset=0;
+   if(!['inventory','movements','invoices','transfers'].includes(value))return;
+   stock.tab=value;stock.error='';inv.page=null;inv.offset=0;transfers.page=null;transfers.offset=0;
    break;
   case 'inventory-page': stock.offset=Math.max(0,stock.offset+delta);stock.page=null;break;
   case 'inventory-move-page': stock.movementOffset=Math.max(0,stock.movementOffset+delta);stock.movements=null;break;
+  case 'transfer-page': transfers.offset=Math.max(0,transfers.offset+delta);transfers.page=null;break;
+  case 'transfer-new': if(!busy&&!state.error){editor=null;dirty=false;transferModal(null,value);}return;
+  case 'transfer-view': if(!busy)return showStockTransfer(value);return;
+  case 'transfer-retry': return loadInventory({overview:true});
   case 'invoice-page': inv.offset=Math.max(0,inv.offset+delta);inv.page=null;break;
   case 'inventory-product': return showProductMovements(value);
   case 'inventory-product-page':
@@ -836,9 +878,9 @@ async function inventoryClick(action,value) {
 }
 
 document.addEventListener('change',e=>{
- const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField;
+ const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField||input.dataset.transferField;
  if(!key||!inventoryRoute())return;
- const model=input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
+ const model=input.hasAttribute('data-transfer-field')?state.transfers:input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
  model[key]=input.value;
  model.offset=0;
  model.page=null;
@@ -923,7 +965,7 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
- if(a.startsWith('inventory-')||a.startsWith('invoice-'))return inventoryClick(a,v);
+ if(a.startsWith('inventory-')||a.startsWith('invoice-')||a.startsWith('transfer-'))return inventoryClick(a,v);
  if(a==='export-inventory')return inventoryFile(v);
  if(a==='select-inventory')return $('inventory-file')?.click();
  if(a==='new-area'){await edit('area');return;}

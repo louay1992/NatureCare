@@ -51,6 +51,14 @@ const http = require("node:http");
     received_on:"2026-11-29",status:"approved",lines:1,decision_note:"",submitted_by_admin:true,
     items:[{product_id:"p2",name:"منتج الإدارة",qty:3}],
   }];
+  const transfer = {
+    id:"transfer-42",transfer_no:42,source_name:"المستودع الرئيسي",destination_name:"المزة",captain_name:"محمد التجريبي",
+    status:"in_transit",shipping_reference:"SHIP-42",revision:3,note:"",dispatched_by:"الإدارة",
+    dispatched_at:new Date().toISOString(),events:[],
+    items:[{product_id:"p1",name:"مجموعة العناية اليومية",shipped:100,remaining:100,received:0,damaged:0,missing:0,excess:0,returned:0,written_off:0}],
+  };
+  const committedReceipts=new Set();
+  let loseReceiptResponse=true;
   let owner = "u1",
     allowed = true,
     networkDown = false,
@@ -197,6 +205,25 @@ const http = require("node:http");
         },
         { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
       ];
+    else if (p.endsWith("/stock_transfer_page")) {
+      const i=transfer.items[0];
+      result={rows:[{...transfer,remaining:i.remaining,differences:i.damaged+i.missing+i.excess}],total:1};
+    } else if (p.endsWith("/stock_transfer_details")) result=transfer;
+    else if (p.endsWith("/stock_transfer_action")) {
+      assert.equal(body.p_action,"receive");
+      if(!committedReceipts.has(body.p_request)){
+        assert.equal(body.p_revision,transfer.revision);
+        committedReceipts.add(body.p_request);
+        const submitted=body.p_payload.items[0],i=transfer.items[0];
+        for(const key of ["received","damaged","missing","excess"])i[key]+=submitted[key];
+        i.remaining-=submitted.received+submitted.damaged+submitted.missing;
+        transfer.status="partial";
+        transfer.revision++;
+        transfer.events.unshift({revision:transfer.revision,action:"receive",actor:"محمد التجريبي",date:now(),payload:body.p_payload});
+      }
+      if(loseReceiptResponse){loseReceiptResponse=false;return route.abort("failed");}
+      result={id:transfer.id,revision:transfer.revision,status:transfer.status};
+    }
     else if (p.endsWith("/inventory_invoice_page"))
       result = {rows:invoices,total:invoices.length};
     else if (p.endsWith("/inventory_invoice_products"))
@@ -356,6 +383,34 @@ const http = require("node:http");
     await invoiceForm.getByText("مجموعة العناية اليومية",{exact:true}).waitFor();
     await invoiceForm.getByText("أرسلتها أنت",{exact:true}).waitFor();
     await invoiceForm.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await invoiceForm.waitFor({state:"hidden"});
+    await invoiceScreen.getByRole("button",{name:"رجوع إلى المخزون",exact:true}).click();
+    await page.getByRole("button",{name:"المناقلات الواردة",exact:true}).click();
+    const transferScreen=page.getByTestId("stock-transfers-screen");
+    await transferScreen.getByRole("button",{name:"تفاصيل مناقلة 42",exact:true}).click();
+    const transferSheet=page.getByTestId("sheet-panel");
+    const receive=transferSheet.getByRole("button",{name:"تأكيد الاستلام",exact:true});
+    await transferSheet.getByRole("button",{name:"تسجيل الاستلام",exact:true}).click();
+    await transferSheet.getByLabel("سليم مجموعة العناية اليومية",{exact:true}).fill("٦٥");
+    await receive.click();
+    await transferSheet.getByRole("alert").waitFor();
+    await receive.click();
+    await transferSheet.getByText(/سليم 65 · في الطريق 35/).waitFor();
+    const receipts=calls.filter(c=>c.path.endsWith("/stock_transfer_action"));
+    assert.equal(receipts.length,2);
+    assert.equal(receipts[0].body.p_request,receipts[1].body.p_request);
+    await transferSheet.getByRole("button",{name:"تسجيل الاستلام",exact:true}).click();
+    await transferSheet.getByLabel("سليم مجموعة العناية اليومية",{exact:true}).fill("٣١");
+    await transferSheet.getByLabel("تالف مجموعة العناية اليومية",{exact:true}).fill("٢");
+    await transferSheet.getByLabel("ناقص مجموعة العناية اليومية",{exact:true}).fill("٢");
+    await receive.click();
+    await transferSheet.getByText("أدخل سبب فرق الاستلام.",{exact:true}).waitFor();
+    await transferSheet.getByLabel("سبب الفرق أو ملاحظة الاستلام",{exact:true}).fill("قطعتان تالفتان وقطعتان ناقصتان");
+    await receive.click();
+    await transferSheet.getByText(/سليم 96 · في الطريق 0/).waitFor();
+    assert.equal(committedReceipts.size,2);
+    await transferSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await transferSheet.waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
     await home.waitFor();
     await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
@@ -485,6 +540,7 @@ const http = require("node:http");
     await marketerCard
       .getByRole("button", { name: "توسيع الطلب", exact: true })
       .click();
+    await marketerCard.getByText("ملاحظة الطلب", {exact:true}).waitFor();
     await marketerCard
       .getByRole("button", { name: "التفاصيل", exact: true })
       .click();
@@ -950,7 +1006,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);
