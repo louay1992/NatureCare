@@ -1,0 +1,65 @@
+import React, { useState } from "react";
+import { ChevronDown, Sparkles } from "lucide-react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Chip, Field, Txt } from "../../design/kit";
+import { usePalette, themedStyles } from "../../design/Theme";
+import { formatMoney } from "../../design/format";
+import { font, radius, space, touch } from "../../design/tokens";
+import type { Product } from "../model";
+import { profitChoices } from "./pricing";
+import { rtlRow } from "./controls";
+
+export function ProfitInput({ product, value, onChange, amount, problem, remembered, hideAmounts, autoFocus }: {
+  product: Product;
+  value: string;
+  onChange: (value: string) => void;
+  amount?: number;
+  problem: string;
+  remembered?: number;
+  hideAmounts: boolean;
+  autoFocus?: boolean;
+}) {
+  const colors = usePalette();
+  const styles = useStyles();
+  const [expanded, setExpanded] = useState(false);
+  const [selected, setSelected] = useState("");
+  const choices = profitChoices(product.max_profit, remembered);
+  return (
+    <View style={styles.group}>
+      <Field label="ربحك لكل قطعة (ل.س)" value={value} onChangeText={(text) => { setSelected(""); onChange(text); }} ltr
+        keyboardType="decimal-pad" maxLength={26} autoFocus={autoFocus}
+        hint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`}
+        error={value.trim() ? problem : undefined} />
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+        style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
+        <Sparkles size={16} color={colors.brand} aria-hidden />
+        <Txt kind="small" tone="brand" style={styles.label}>ساعدني بالاختيار</Txt>
+        <ChevronDown size={16} color={colors.brand} aria-hidden style={expanded && styles.open} />
+      </Pressable>
+      {expanded && (
+        <>
+          <View style={styles.choices}>
+            {choices.map((choice) => (
+              <Chip key={choice.key} title={choice.label} disabled={choice.disabled}
+                active={selected === choice.key && amount === choice.amount && !choice.disabled}
+                onPress={() => { setSelected(choice.key); onChange(String(choice.amount)); }} />
+            ))}
+          </View>
+          {remembered != null && remembered > product.max_profit && (
+            <Txt kind="caption" tone="warning">ربحك المحفوظ أعلى من السقف الحالي.</Txt>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  group: { gap: space.sm },
+  toggle: { ...rtlRow, alignSelf: "flex-end", minHeight: touch, gap: space.sm, paddingHorizontal: space.md,
+    backgroundColor: color.brandSoft, borderRadius: radius.md },
+  label: { fontFamily: font.bold },
+  pressed: { opacity: 0.72 },
+  open: { transform: [{ rotate: "180deg" }] },
+  choices: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
+}));

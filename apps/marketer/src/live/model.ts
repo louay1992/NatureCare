@@ -103,18 +103,17 @@ export function localPhone(s: string) {
     .replace(/^(?:\+963|00963|963|(?=9\d{8}$))/, "0");
 }
 export function lineFor(product: Product, qty: string, profit: string): Item {
-  const q = Number(digits(qty)),
-    x = Number(digits(profit));
+  const q = Number(digits(qty));
   if (!Number.isInteger(q) || q < 1 || q > (product.max_order_qty ?? 10000))
     throw Error("راجعي الكمية المسموحة لهذا المنتج.");
-  if (
-    !Number.isFinite(x) ||
-    x < 0 ||
-    x > product.max_profit ||
-    Math.abs(x * 100 - Math.round(x * 100)) > 0.00001
-  )
-    throw Error("راجعي مبلغ الربح للقطعة والسقف المسموح.");
-  return { product_id: product.id, qty: q, profit: x };
+  const amount = digits(profit.trim()).replaceAll("٬", ",");
+  if (!amount) throw Error("أدخلي مبلغ الربح، أو اختاري بلا ربح.");
+  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?|\.\d{1,2})$/.test(amount))
+    throw Error("أدخلي مبلغ ربح صالحاً بخانتين عشريتين على الأكثر.");
+  const value = Number(amount.replaceAll(",", ""));
+  if (!Number.isFinite(value) || value > product.max_profit)
+    throw Error("مبلغ الربح يتجاوز السقف المسموح لهذا المنتج.");
+  return { product_id: product.id, qty: q, profit: value };
 }
 export function checkoutCustomer(c: Customer) {
   const phone = localPhone(c.phone);
@@ -134,7 +133,7 @@ export function checkoutCustomer(c: Customer) {
 export const money = (n: number) =>
   Number(n).toLocaleString("ar-SY", { maximumFractionDigits: 2 }) + " ل.س";
 
-const cents = (n: number) => Math.round(n * 100) / 100;
+export const cents = (n: number) => Math.round(n * 100) / 100;
 // The profit of one order as the marketer should see it: what remains, what was taken, and what it was before.
 export function orderProfit(o: Pick<Order, "items" | "adjustments">) {
   const profit = cents(o.items.reduce((a, i) => a + i.profit * i.qty, 0));

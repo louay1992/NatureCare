@@ -41,20 +41,21 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   );
 }
 
-export function Sheet({ title, children, onClose }: {
+export function Sheet({ title, children, onClose, busy = false }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
+  busy?: boolean;
 }) {
   const styles = useStyles();
   return (
-    <Modal animationType="none" transparent onRequestClose={onClose}>
+    <Modal animationType="none" transparent onRequestClose={() => { if (!busy) onClose(); }}>
       <View style={styles.scrim} accessibilityViewIsModal>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy} onPress={onClose} />
         <SafeAreaView edges={["bottom"]} style={styles.sheet}>
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
-            <IconButton icon={X} label="إغلاق" onPress={onClose} />
+            <IconButton icon={X} label="إغلاق" disabled={busy} onPress={onClose} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
             {children}

@@ -19,7 +19,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
-import { CheckCircle2, Eye, EyeOff, Send } from "lucide-react-native";
+import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-native";
 import { MotionIcon } from "./MotionIcon";
 import { ToggleIcon } from "./StateIcon";
 import { font, radius, scale, shadow, space, touch, type TypeRole } from "./tokens";
@@ -135,7 +135,8 @@ export function Button({
         style={{
           minHeight: touch,
           paddingHorizontal: small ? space.md : space.lg,
-          borderRadius: send ? radius.pill : radius.md,
+          paddingVertical: space.xs,
+          borderRadius: variant === "primary" || send ? radius.pill : radius.md,
           overflow: send ? "hidden" : "visible",
           backgroundColor: l.bg,
           borderWidth: 1,
@@ -151,7 +152,7 @@ export function Button({
         {loading && <ActivityIndicator color={l.fg} size="small" />}
         <Text
           maxFontSizeMultiplier={1.5}
-          style={{ fontFamily: font.bold, fontSize: small ? 14 : 16, lineHeight: 26, color: l.fg, textAlign: "center", flexShrink: 1 }}
+          style={{ fontFamily: font.bold, fontSize: small ? 14 : 17, lineHeight: 26, color: l.fg, textAlign: "center", flexShrink: 1 }}
         >
           {send && loading ? "جارٍ الإرسال…" : title}
         </Text>
@@ -243,7 +244,7 @@ export function Field({
       </View>
       {!!error && (
         <Animated.View entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}>
-          <Txt kind="small" tone="danger" accessibilityLiveRegion="polite">
+          <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
             {error}
           </Txt>
         </Animated.View>
@@ -292,19 +293,24 @@ export function Card({
 export function Chip({
   title,
   active,
+  disabled = false,
+  radio = false,
   onPress,
 }: {
   title: string;
   active: boolean;
+  disabled?: boolean;
+  radio?: boolean;
   onPress: () => void;
 }) {
   const color = usePalette();
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      accessibilityRole={radio ? "radio" : "button"}
+      accessibilityState={radio ? { checked: active, disabled } : { selected: active, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={{
+      style={({ pressed }) => ({
         minHeight: touch,
         paddingHorizontal: space.lg,
         borderRadius: radius.pill,
@@ -312,7 +318,8 @@ export function Chip({
         backgroundColor: active ? color.brand : color.surface,
         borderWidth: 1,
         borderColor: active ? color.brand : color.lineStrong,
-      }}
+        opacity: disabled ? 0.5 : pressed ? 0.75 : 1,
+      })}
     >
       <Txt kind="small" tone={active ? "onBrand" : "ink"} style={{ textAlign: "center", fontFamily: font.bold }}>
         {title}
@@ -330,12 +337,14 @@ const useTones = themedStyles<Record<Tone, { bg: string; fg: string }>>((color) 
   neutral: { bg: color.surfaceAlt, fg: color.inkSoft },
   gold: { bg: color.goldSoft, fg: color.goldInk },
 }));
-export function Badge({ title, tone = "neutral" }: { title: string; tone?: Tone }) {
+export function Badge({ title, tone = "neutral", icon: Icon }: { title: string; tone?: Tone; icon?: LucideIcon }) {
   const tones = useTones();
   const t = tones[tone];
   return (
-    <View style={{ alignSelf: "flex-end", backgroundColor: t.bg, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 2 }}>
-      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: font.bold, fontSize: 12, lineHeight: 20, color: t.fg }}>
+    <View style={{ alignSelf: "flex-end", maxWidth: "100%", flexDirection: "row-reverse", alignItems: "center", gap: space.xs,
+      backgroundColor: t.bg, borderRadius: radius.pill, paddingHorizontal: Icon ? space.sm : space.md, paddingVertical: 2 }}>
+      {Icon && <Icon size={13} color={t.fg} aria-hidden />}
+      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: font.bold, fontSize: 12, lineHeight: 18, color: t.fg, flexShrink: 1, textAlign: "right" }}>
         {title}
       </Text>
     </View>
@@ -394,7 +403,7 @@ export function Row({ label, value, strong = false, tone = "ink" }: { label: str
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
         {label}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: "rtl" }}>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: "rtl", flexShrink: 1 }}>
         {value}
       </Txt>
     </View>

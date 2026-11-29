@@ -149,12 +149,13 @@ function Home() {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw error;
     } catch (e) {
-      fail(loginError((e as Error).message));
+      throw Error(loginError((e as Error).message));
     }
   }
+  const leaveGate = () => { void logout().catch((problem: Error) => fail(problem.message)); };
   if (!authReady) return <ActivityIndicator color={color.brand} />;
   if (session && snapshot?.profile.must_change_password)
-    return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={() => void logout()} />;
+    return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
   if (session && snapshot?.profile.membership === "approved")
     return (
       <View style={{ flex: 1 }}>
@@ -164,7 +165,7 @@ function Home() {
           owner={session.user.id}
           {...snapshot}
           reload={reload}
-          logout={() => void logout()}
+          logout={logout}
         />
       </View>
     );
@@ -178,7 +179,7 @@ function Home() {
         busy={!snapshot && !error}
         error={error}
         onRefresh={() => void reload().catch(() => {})}
-        onLogout={() => void logout()}
+        onLogout={leaveGate}
       />
     );
   if (registering)

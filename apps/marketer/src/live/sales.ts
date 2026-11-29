@@ -44,25 +44,42 @@ export function useSales(owner: string) {
     };
   }, [sendKey, draftKey]);
 
+  const saveDraft = useCallback((draft: Draft) => {
+    const write = saves.current.then(() => vault.set(draftKey, draft));
+    saves.current = write.catch(() => {});
+    return write;
+  }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    saves.current = saves.current
-      .catch(() => {})
-      .then(() => vault.set(draftKey, { cart, customer, province, area }))
-      .catch(() => {
-        if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
-      });
-  }, [ready, pending, cart, customer, province, area, draftKey]);
+    void saveDraft({ cart, customer, province, area }).then(() => {
+      if (mounted.current) setStorageError("");
+    }).catch(() => {
+      if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
+    });
+  }, [ready, pending, cart, customer, province, area, saveDraft]);
+
+  async function flushDraft() {
+    if (!ready || pending) {
+      await saves.current;
+      return;
+    }
+    await saveDraft({ cart, customer, province, area });
+  }
 
   const changeCart = useCallback((next: Item[]) => {
     setCart(next);
     setQuote(null);
   }, []);
-  const upsert = useCallback(
-    (line: Item) => changeCart([...cart.filter((i) => i.product_id !== line.product_id), line]),
-    [cart, changeCart],
-  );
-  const remove = useCallback((id: string) => changeCart(cart.filter((i) => i.product_id !== id)), [cart, changeCart]);
+  const upsert = useCallback((line: Item) => {
+    setCart((items) => items.some((item) => item.product_id === line.product_id)
+      ? items.map((item) => item.product_id === line.product_id ? line : item)
+      : [...items, line]);
+    setQuote(null);
+  }, []);
+  const remove = useCallback((id: string) => {
+    setCart((items) => items.filter((item) => item.product_id !== id));
+    setQuote(null);
+  }, []);
   const setPlace = (p: string, a: string) => {
     setProvince(p);
     setArea(a);
@@ -122,6 +139,6 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { cart, customer, province, area, quote, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote, review, send };
+  return { cart, customer, province, area, quote, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote, review, send, flushDraft };
 }
 export type Sales = ReturnType<typeof useSales>;
