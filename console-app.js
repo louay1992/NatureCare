@@ -46,7 +46,7 @@ async function boot(){
    state.route=routeFromHash();root.innerHTML=shell(state);await refresh();
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user)return;const page=$('page');if(page)page.innerHTML=renderPage(state);document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;const homeLink=document.querySelector('.nav-item[href="#home"]');if(homeLink){homeLink.querySelector('b')?.remove();const count=attention(state.data).length;if(state.loaded&&count)homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');}const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function render(){if(!state.user)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page)page.innerHTML=renderPage(state);document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;const homeLink=document.querySelector('.nav-item[href="#home"]');if(homeLink){homeLink.querySelector('b')?.remove();const count=attention(state.data).length;if(state.loaded&&count)homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');}const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
 async function refresh(){
  if(state.loading||!state.user)return;const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
  const directory=state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):null;
@@ -71,6 +71,21 @@ async function loadTeamDirectories(data){
 function navigate(route,filters={}){if(!state.user)return;if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded','false');history.replaceState(null,'','#'+route);render();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){void loadTeams();void loadTeamOptions();}$('main')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 // ---- Orders: one page at a time with integrated filters, all on the server ----
 let ordersRead=0,ordersTimer,importer=null,memberTimer,memberRead=0;
+// Popovers (statuses, filters, quick views, export/import): one open at a time, kept open across list refreshes.
+function closePopovers(){state.orders.popover=null;for(const d of document.querySelectorAll('details.popover[open]'))d.open=false;}
+document.addEventListener('toggle',e=>{
+ const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.isConnected||!d.matches('details.popover[data-popover]'))return;
+ const name=d.dataset.popover;
+ if(d.open){state.orders.popover=name;for(const other of document.querySelectorAll('details.popover[open]'))if(other!==d)other.open=false;}
+ else if(state.orders.popover===name)state.orders.popover=null;
+},true);
+document.addEventListener('click',e=>{for(const d of document.querySelectorAll('details.popover[open]'))if(!d.contains(e.target)){d.open=false;if(state.orders.popover===d.dataset.popover)state.orders.popover=null;}});
+// Before anything inside an open popover changes the list, record it as open from the page itself (the toggle event
+// is asynchronous and may arrive after the list has already been redrawn).
+for(const type of ['click','change','input'])document.addEventListener(type,e=>{const open=document.querySelector('#page details.popover[open]');if(open&&open.contains(e.target))state.orders.popover=open.dataset.popover;},true);
+// A click anywhere on an order row opens it (the order number stays the keyboard entry point).
+document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-order]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;if(getSelection()?.toString())return;void showOrder(row.dataset.rowOrder);});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]');if(d){d.open=false;state.orders.popover=null;d.querySelector('summary')?.focus();}});
 async function searchMembers(q,box){
  if(!box)return;const read=++memberRead;
  if(q.length<2){box.innerHTML='<p class="muted">اكتب حرفين على الأقل.</p>';return;}
@@ -612,7 +627,7 @@ async function inventoryFile(id,file){
 }
 document.addEventListener('change',e=>{
  if(e.target.id==='orders-import-file'&&e.target.files?.[0]){void readImportFile(e.target.files[0]);return;}
- if(e.target.matches('[data-order-filter]')&&(e.target.tagName==='SELECT'||e.target.type==='date')){const k=e.target.dataset.orderFilter,v=e.target.value,next={[k]:v};if(k==='from'||k==='to')next.date='custom';if(k==='province')next.area='';if(k==='date'&&v!=='custom'){next.from='';next.to='';}if(k==='date'&&v==='custom')state.orders.advanced=true;setOrderFilters(next);return;}
+ if(e.target.matches('[data-order-filter]')&&(e.target.tagName==='SELECT'||e.target.type==='date')){const k=e.target.dataset.orderFilter,v=e.target.value,next={[k]:v};if(k==='from'||k==='to')next.date='custom';if(k==='province')next.area='';if(k==='date'&&v!=='custom'){next.from='';next.to='';}if(k==='date'&&v==='custom')state.orders.popover='filters';setOrderFilters(next);return;}
  if(e.target.matches('[data-teams-filter]')){state.teams.filters[e.target.dataset.teamsFilter]=e.target.value;state.teams.offset=0;void loadTeams();return;}
  if(e.target.id==='inventory-file'&&e.target.files[0]){
   const file=e.target.files[0];e.target.value='';
@@ -651,14 +666,13 @@ document.addEventListener('click',async e=>{
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
  if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='order-status'){const cur=new Set(state.orders.filters.statuses);if(v==='all')cur.clear();else cur.has(v)?cur.delete(v):cur.add(v);setOrderFilters({statuses:[...cur]});}
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
- if(a==='order-view'){const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
- if(a==='order-advanced'){state.orders.advanced=!state.orders.advanced;paintOrders();}
+ if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
  if(a==='orders-page'){state.orders.offset=Math.max(0,state.orders.offset+(v==='next'?ORDER_PAGE:-ORDER_PAGE));await loadOrders();}
  if(a==='orders-reload')await loadOrders();
- if(a==='orders-export')await exportOrders();
- if(a==='orders-import')openImport();
+ if(a==='orders-export'){closePopovers();await exportOrders();}
+ if(a==='orders-import'){closePopovers();openImport();}
  if(a==='orders-template'){try{download(await buildImportTemplate(await excelLibrary(),state.data),'قالب-استيراد-الطلبات.xlsx');}catch(e){notify(e.message);}}
  if(a==='orders-import-run')await runImport();
  if(a==='oe-line-add'){dirty=true;$('oe-lines').insertAdjacentHTML('beforeend',orderEditLine(state.data,null));$('oe-lines').lastElementChild.querySelector('select')?.focus();}

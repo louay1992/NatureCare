@@ -17,6 +17,7 @@ const orders=[
  {...base,id:'o2',order_no:102,status:'cancelled',cancelled_by:'admin',customer_name:'بسمة',customer_phone:'0933222222',captain_id:C1,captain:'سامي',team_no:7,team:'فريق الشام',marketer:'ميرا',total:105,items_total:100,items_count:1,products:[{name:'ورد',qty:1}]},
  {...base,id:'o3',order_no:103,status:'new',order_source:'operations',customer_name:'شادي',customer_phone:'0933333333',captain_id:null,total:55,items_total:50,items_count:1,products:[{name:'زيت',qty:1}]}
 ];
+window.__orders=orders;
 const details={...orders[0],map_url:'https://maps.example/1',area_fee:5,area_captain:'سامي',warehouse:'مستودع المزة',reserved:false,member_status:'approved',
  supervisor:{name:'سلمى',phone:'0911000001'},manager:{name:'هدى',phone:'0911000002'},deputy:null,
  items:[{id:'i1',product_id:OIL,name:'زيت',qty:3,unit_price:60,list_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_price:55,marketer_profit:5,cost:20,manager_share:1,deputy_share:0},
@@ -82,27 +83,36 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#orders');
   await rows.filter({hasText:'#101'}).waitFor();
   const r1=rows.filter({hasText:'#101'});
-  for(const text of ['عادل','0933111111','زيت','× 3','+2','6 قطعة','سامي','0944000001','#7','ميرا'])assert.ok((await r1.textContent()).includes(text),text);
-  assert.match(await r1.locator('.products-cell').getAttribute('title'),/زيت × 3، ورد × 2، صابون × 1/,'every product on hover without widening the row');
+  for(const text of ['عادل','0933111111','زيت','× 3','+2','سامي','0944000001','#7','ميرا'])assert.ok((await r1.textContent()).includes(text),text);
+  assert.match(await r1.locator('.products-cell').getAttribute('title'),/زيت × 3، ورد × 2، صابون × 1 · 6 قطعة/,'every product and the piece count on hover, without widening the row');
   assert.equal(await r1.locator('.status-pill.s-assigned').count(),1);
   assert.equal(await r1.locator('.note-pill.admin').count(),1);assert.equal(await r1.locator('.note-pill.captain').count(),1);
   assert.equal(await r1.locator('.note-pill b').count(),0,'notes are text, never markup');
   assert.ok((await r1.textContent()).includes('متأخر'));
-  assert.ok((await rows.filter({hasText:'#102'}).locator('.flag.admin-cancel').textContent()).includes('ألغته الإدارة'));
+  assert.equal(await rows.filter({hasText:'#102'}).locator('.status-pill.s-cancelled').textContent(),'ألغته الإدارة','a cancellation by the administration is its own label');
   assert.ok((await rows.filter({hasText:'#103'}).textContent()).includes('بانتظار كابتن'));
   assert.equal(await rows.filter({hasText:'#103'}).locator('.status-pill.s-waiting').count(),1);
-  assert.ok((await page.locator('.order-facets').textContent()).includes('بانتظار الإسناد 1'));
+  assert.equal(await page.locator('.order-facets .facet-waiting b').textContent(),'1');
+  assert.equal(await page.locator('[data-popover="status"] > summary .attn').textContent(),'1','orders waiting for a captain show on the closed status button');
+  // The compact page: no large heading, one toolbar line; statuses, filters, views and Excel are popovers, closed by default.
+  assert.equal(await page.locator('#page .page-heading').count(),0);
+  assert.equal(await page.locator('details.popover[open]').count(),0);
 
   // 2) Filters go to the server, show as removable chips, and survive a reload.
+  const openPopover=name=>page.locator(`[data-popover="${name}"] > summary`).click();
+  await openPopover('status');
   await page.locator('.order-facets [data-value="waiting"]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .orders-table tbody tr').length===1);
   assert.deepEqual((await lastFilters()).statuses,['waiting']);
   await page.locator('.order-facets [data-value="cancelled"]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .orders-table tbody tr').length===2);
   assert.deepEqual((await lastFilters()).statuses,['waiting','cancelled'],'several statuses at once');
+  assert.equal(await page.locator('details.popover[data-popover="status"][open]').count(),1,'the status popover stays open while choosing');
   await page.locator('.order-facets [data-value="all"]').click();
   await rows.filter({hasText:'#101'}).waitFor();
-  await page.getByRole('button',{name:/فلاتر متقدمة/}).click();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('details.popover[open]').count(),0,'Escape closes it');
+  await openPopover('filters');
   await page.locator('[data-order-filter="captain"]').selectOption('none');
   await page.waitForFunction(()=>document.querySelectorAll('#page .orders-table tbody tr').length===1);
   await page.locator('[data-order-filter="supervisor"]').selectOption({label:'سلمى'});
@@ -126,6 +136,7 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
   await page.waitForFunction(()=>Object.keys(window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters).length===0);
   assert.equal(await page.locator('.filter-chip').count(),0);
+  await openPopover('views');
   await page.locator('[data-action="order-view"][data-value="stale"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.stale===true);
   await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
@@ -181,12 +192,15 @@ window.supabase={createClient:()=>({
   await sheet.locator('.detail-status .flag.admin-cancel').waitFor();
   assert.equal(await sheet.getByRole('button',{name:'تعديل الطلب'}).count(),0);
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
-  await rows.filter({hasText:'#101'}).locator('.flag.admin-cancel').waitFor();
+  await rows.filter({hasText:'#101'}).locator('.status-pill',{hasText:'ألغته الإدارة'}).waitFor();
 
   // 8) Export with the current filters: orders, lines and the filters used.
+  await openPopover('status');
   await page.locator('.order-facets [data-value="cancelled"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.statuses?.[0]==='cancelled');
-  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'تصدير Excel'}).click()]);
+  await openPopover('more');
+  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/تصدير Excel/}).click()]);
+  assert.equal(await page.locator('details.popover[open]').count(),0,'the menu closes after choosing');
   assert.deepEqual((await lastCall('admin_order_export')).p_filters,{statuses:['cancelled']});
   const exported=path.join(tmp,'export.xlsx');await download.saveAs(exported);
   const book=new ExcelJS.Workbook();await book.xlsx.readFile(exported);
@@ -196,10 +210,12 @@ window.supabase={createClient:()=>({
   assert.ok(String(sheet1.getRow(2).values.join('|')).includes('زيت × 3، ورد × 2، صابون × 1'));
   assert.equal(book.getWorksheet('البنود').getCell(2,2).value,'زيت');
   assert.ok(book.getWorksheet('الفلاتر').getColumn(2).values.includes('ملغى'),'the file says which filters produced it');
-  await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click().catch(()=>{});
+  await openPopover('status');
   await page.locator('.order-facets [data-value="all"]').click();
+  await page.keyboard.press('Escape');
 
   // 9) Import: the template, a preview with checks, then server-priced orders that are never created twice.
+  await openPopover('more');
   await page.getByRole('button',{name:'استيراد Excel'}).click();
   const [template]=await Promise.all([page.waitForEvent('download'),sheet.getByRole('button',{name:'تنزيل القالب'}).click()]);
   const tpl=path.join(tmp,'template.xlsx');await template.saveAs(tpl);
@@ -225,12 +241,20 @@ window.supabase={createClient:()=>({
   assert.deepEqual([submits[1][1].p_member,submits[1][1].p_customer.phone,submits[1][1].p_items[0].profit],['00000000-0000-4000-8000-000000000031','0933200200',1.5]);
   // The same file again: the same request ids, so the server returns the orders already created.
   await sheet.getByRole('button',{name:'تم'}).click();
+  await openPopover('more');
   await page.getByRole('button',{name:'استيراد Excel'}).click();
   await sheet.locator('#orders-import-file').setInputFiles(filled);
   await sheet.getByRole('button',{name:'استيراد 2 طلب'}).click();
   await sheet.getByText('انتهى الاستيراد: 2 طلب').waitFor();
   const again=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])).map(c=>c[1].p_request));
   assert.deepEqual(again.slice(2),again.slice(0,2),'importing the same file never creates the orders twice');
+  // 10) Density: at least 12 orders on a 1366×768 laptop screen without scrolling.
+  await sheet.getByRole('button',{name:'تم'}).click();
+  await page.evaluate(()=>{for(let i=0;i<20;i++)window.__orders.push({...window.__orders[i%3],id:'x'+i,order_no:300+i});});
+  await page.setViewportSize({width:1366,height:768});
+  await page.getByRole('button',{name:'تحديث البيانات'}).click();await rows.nth(15).waitFor();
+  const visible=await page.evaluate(()=>[...document.querySelectorAll('#page .orders-table tbody tr')].filter(r=>r.getBoundingClientRect().bottom<=innerHeight).length);
+  assert.ok(visible>=12,'orders visible at 1366×768: '+visible);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console orders passed: rich rows, server filters and chips, full view, edit, reassign, marketer change, cancel, export and import.');
  }finally{await browser?.close();server.close();await fs.rm(tmp,{recursive:true,force:true});}

@@ -70,7 +70,7 @@ window.supabase={createClient:()=>({
   // 1) The home page says how many requests wait, and the link opens exactly those orders.
   await page.getByText('4 طلب تعديل سعر بانتظار قرار').waitFor();
   await page.locator('[data-action="attention"][data-value="pricing"]').click();
-  await page.locator('.order-facets .facet-pricing[aria-pressed="true"]').filter({hasText:'4'}).waitFor();
+  await page.locator('.order-facets .facet-pricing[aria-pressed="true"]').filter({hasText:'4'}).waitFor({state:'attached'});
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.statuses),['pricing'],'the home link opens the pricing view on the server');
   const shown=new Set(await page.locator('[data-action="order"]').evaluateAll(els=>els.map(e=>e.dataset.value)));
   assert.deepEqual([...shown].sort(),['o1','o2','o3','o5'],'only orders with a pending request are listed');
