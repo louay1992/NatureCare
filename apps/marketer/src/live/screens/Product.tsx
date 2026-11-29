@@ -56,12 +56,6 @@ export function ProductScreen({ product: p, current, save, hideAmounts, related,
         <Row label="أعلى ربح للقطعة" value={formatMoney(p.max_profit)} tone="soft" />
         {p.max_order_qty != null && <Row label="الحد الأعلى للطلب" value={`${p.max_order_qty} قطعة`} tone="soft" />}
       </Card>
-      {[["التفاصيل", p.description], ["طريقة الاستخدام", p.usage], ["المكونات", p.ingredients]].filter(([, t]) => !!t).map(([title, t]) => (
-        <Card key={title}><Txt kind="heading">{title}</Txt><Txt tone="soft">{t}</Txt></Card>
-      ))}
-      {!!p.warnings && <Banner tone="warning" message={p.warnings} />}
-      <Related title="منتجات مكملة" items={related?.complements ?? []} open={open} />
-      <Related title="بدائل" items={related?.alternatives ?? []} open={open} />
       <Card>
         <Txt kind="heading">الكمية</Txt>
         <View style={{ alignSelf: "flex-end" }}><Stepper label="الكمية" value={qty} min={1} max={max} onChange={setQty} /></View>
@@ -76,6 +70,13 @@ export function ProductScreen({ product: p, current, save, hideAmounts, related,
         <Banner tone="info" message="السعر النهائي وأجرة التوصيل يؤكدهما النظام عند مراجعة الطلب." />
         <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={() => { try { save(lineFor(p, String(qty), profit)); } catch (e) { setError((e as Error).message); } }} />
       </Card>
+      {/* Selling comes first; the product's details and the administration's related products follow. */}
+      {[["التفاصيل", p.description], ["طريقة الاستخدام", p.usage], ["المكونات", p.ingredients]].filter(([, t]) => !!t).map(([title, t]) => (
+        <Card key={title}><Txt kind="heading">{title}</Txt><Txt tone="soft">{t}</Txt></Card>
+      ))}
+      {!!p.warnings && <Banner tone="warning" message={p.warnings} />}
+      <Related title="منتجات مكملة" items={related?.complements ?? []} open={open} />
+      <Related title="بدائل" items={related?.alternatives ?? []} open={open} />
     </ScrollView>
   );
 }

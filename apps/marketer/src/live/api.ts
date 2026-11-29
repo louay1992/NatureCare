@@ -31,11 +31,21 @@ export class ServerError extends Error {
     super(message);
   }
 }
+// A request never waits forever: on Android a connection that died while the network dropped can otherwise hang.
+const REQUEST_TIMEOUT_MS = 15000;
 async function rpc<T>(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
-  const { data, error, status } = await client.rpc(name, args);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let result;
+  try {
+    result = await client.rpc(name, args).abortSignal(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+  const { data, error, status } = result;
   if (error) {
     const transient =
       !status || status >= 500 || status === 408 || status === 429;
@@ -86,6 +96,14 @@ export const service = {
       p_area: area,
       p_items: items,
     }),
-  submit: (payload: Submission) =>
-    rpc<string>("commerce_submit_order", payload),
+  // The same request id makes a repeat safe: the server returns the order it already created. One immediate retry
+  // after a connection failure (timeout, dropped network) confirms the send without a second tap.
+  submit: async (payload: Submission) => {
+    try {
+      return await rpc<string>("commerce_submit_order", payload);
+    } catch (e) {
+      if (!(e instanceof ServerError) || e.definitive) throw e;
+      return rpc<string>("commerce_submit_order", payload);
+    }
+  },
 };
