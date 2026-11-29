@@ -1,0 +1,112 @@
+name: Captain in-app update on Android
+on:
+  push:
+    branches: ['qa/captain-2.1.5-updater']
+    paths: ['.github/workflows/captain-updater-device-qa.yml', 'tests/captain-updater-device-qa.py']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'louay1992/NatureCare'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      CAPTAIN_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/captain/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build both versions of the separate x86_64 QA package
+        working-directory: apps/captain
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/captain-qa"
+          openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj '/CN=10.0.2.2' -addext 'subjectAltName=IP:10.0.2.2' \
+            -keyout "$RUNNER_TEMP/captain-qa/server.key" -out "$RUNNER_TEMP/captain-qa/server.crt" 2>/dev/null
+          node <<'JS'
+          const fs = require('node:fs');
+          if (process.env.CAPTAIN_PREVIEW !== '1') throw Error('Only the separate QA package may trust the runner certificate');
+          function replace(path, from, to) {
+            const current = fs.readFileSync(path, 'utf8');
+            if (!current.includes(from)) throw Error('Expected QA entry point changed: ' + path);
+            fs.writeFileSync(path, current.replace(from, to));
+          }
+          replace('app.config.js', 'const delivery = scope.DELIVERY_CONFIG;', 'const delivery = {...scope.DELIVERY_CONFIG, appOrigin: "https://10.0.2.2", supabaseUrl: "https://10.0.2.2", supabaseAnonKey: "sb_publishable_captain_qa"};');
+          replace('app.config.js', '        preview,', '        preview: false,');
+          replace('src/domain/updates.ts', 'r.packageName !== "net.naturecare.delivery.captain"', 'r.packageName !== "net.naturecare.delivery.captain.preview"');
+          replace('src/services/updates.ts', '    "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",', '');
+          JS
+          npm ci
+          npm run prebuild:android
+          mkdir -p android/app/src/main/res/{raw,xml}
+          cp "$RUNNER_TEMP/captain-qa/server.crt" android/app/src/main/res/raw/captain_qa_certificate.crt
+          cat > android/app/src/main/res/xml/captain_qa_network.xml <<'XML'
+          <network-security-config><base-config><trust-anchors><certificates src="system"/><certificates src="@raw/captain_qa_certificate"/></trust-anchors></base-config></network-security-config>
+          XML
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(manifest)
+          namespace = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', namespace)
+          tree.getroot().find('application').set('{' + namespace + '}networkSecurityConfig', '@xml/captain_qa_network')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+          (cd android && ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/captain-qa/new.apk"
+          sed -i -e 's/versionCode 20105/versionCode 20104/' -e 's/versionName "2.1.5"/versionName "2.1.4"/' android/app/build.gradle
+          (cd android && ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/captain-qa/old.apk"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          for app in old new; do
+            "$tools/aapt2" dump badging "$RUNNER_TEMP/captain-qa/$app.apk" > "$RUNNER_TEMP/captain-qa/$app.txt"
+          done
+          grep -q "name='net.naturecare.delivery.captain.preview' versionCode='20104' versionName='2.1.4'" "$RUNNER_TEMP/captain-qa/old.txt"
+          grep -q "name='net.naturecare.delivery.captain.preview' versionCode='20105' versionName='2.1.5'" "$RUNNER_TEMP/captain-qa/new.txt"
+      - name: Boot Android 15 and start the loopback HTTPS feed
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/unified-qa-user" ANDROID_AVD_HOME="$RUNNER_TEMP/unified-qa-user/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          echo no | "$manager/avdmanager" create avd --name captain-updater --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-updater -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/updater-emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 80); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put global animator_duration_scale 0
+          nohup sudo -n python3 tests/captain-updater-device-qa.py serve "$RUNNER_TEMP/captain-qa" "$GITHUB_SHA" > "$RUNNER_TEMP/updater-feed.log" 2>&1 &
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 6 --cacert "$RUNNER_TEMP/captain-qa/server.crt" --connect-to 10.0.2.2:443:127.0.0.1:443 https://10.0.2.2/downloads/latest.json >/dev/null
+      - name: Discover, download, validate and install from inside the app
+        run: python3 tests/captain-updater-device-qa.py verify "$RUNNER_TEMP/captain-qa"
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          tail -30 "$RUNNER_TEMP/updater-feed.log" || true
+          adb logcat -d -s AndroidRuntime ReactNativeJS || true
