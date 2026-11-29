@@ -31,6 +31,9 @@ export class ConsoleBackend {
   }
   // User management at scale: one page of one kind of user at a time, searched on the server.
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
+  teams(filters,offset,limit=50){return this.rpc('admin_team_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
+  teamFilters(){return this.rpc('admin_team_filters');}
+  teamDetails(id){return this.rpc('admin_team_details',{p_team:id});}
   userDetails(role,id){return this.rpc('admin_user_details',{p_role:role,p_id:id});}
   userUpdate(role,id,data){return this.rpc('admin_user_update',{p_role:role,p_id:id,p_data:data});}
   async captainPassword(captain,password){

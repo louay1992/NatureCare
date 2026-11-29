@@ -17,6 +17,8 @@ window.supabase={createClient:()=>({
     const query={order:()=>query,range:async()=>({data:[{id:dual.auth_user_id,name:dual.name,phone:dual.phone,role:'captain'}]})};
     return query;
   }
+  if(name==='admin_team_directory')return Promise.resolve({data:{total:0,offset:0,limit:50,rows:[],summary:{teams:0,active:0,approved:0,pending:0}},error:null});
+  if(name==='admin_team_filters')return Promise.resolve({data:{supervisors:[],managers:[],deputies:[]},error:null});
   if(name==='admin_user_directory'){
    const rows=args.p_role==='captain'?[{id:captain.id,user_id:null,name:captain.name,phone:null,active:true,linked:false,warehouse:null,province:null,areas:0,due:100,delivered:1,collections:null},
      {id:dual.id,user_id:dual.auth_user_id,name:dual.name,phone:dual.phone,active:true,linked:true,warehouse:'مستودع دمشق',province:'دمشق',areas:2,due:0,delivered:0,collections:null}]:[];
@@ -94,7 +96,7 @@ window.supabase={createClient:()=>({
      await teamForm.getByLabel('حساب مديرة المبيعات').selectOption('practice:'+accounts[1].id);
      assert.equal(await teamForm.locator('input[type=email],input[name=default_margin]').count(),0);
      await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
-     const card=page.locator('.team-card').filter({hasText:'فريق الاختبار'});
+     const card=page.locator('#page tr.practice-team').filter({hasText:'فريق الاختبار'});
      await card.waitFor();
      assert.equal(teams[0].deputy_id,null);
      await card.getByRole('button',{name:'إعداد الفريق'}).click();

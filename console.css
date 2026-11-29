@@ -38,3 +38,5 @@ html{overflow-x:clip}.order-cards{display:none}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pager .button-row{display:flex;gap:8px}
 .detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;margin:12px 0 20px}.detail-line{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--line)}.detail-line dt{font-size:10px;color:var(--muted)}.detail-line dd{margin:0;font-size:13px;color:var(--ink)}
 .user-details h3{margin:20px 0 8px;font-size:14px}@media (max-width:640px){.detail-grid{grid-template-columns:1fr}}
+.teams-table td{padding:10px 16px;vertical-align:middle}.teams-table .row-actions{display:flex;gap:4px;justify-content:flex-end;white-space:nowrap}.teams-table .row-actions .button{min-height:32px;font-size:11px;padding:4px 8px}
+.toolbar-end.filters{flex-wrap:wrap;gap:8px}.muted{color:var(--muted)}

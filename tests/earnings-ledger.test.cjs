@@ -228,5 +228,41 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    await assert.rejects(db.query("select admin_user_directory('marketer')"),/permission denied/);
    await db.exec('reset role');
   });
+  await t.test('teams directory: 2000 teams, a page at a time, with number, code and leaders, filtered by each leader',async()=>{
+   await db.exec('reset role');
+   const sup2=userId('sup2@sales.test');await seedAccount(db,'sup2@sales.test');
+   await db.query("insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone) values($1,$2,$3,'supervisor','مشرفة ثانية','0911000099')",[sup2,id(91),who('admin').uid]);
+   await db.query(`insert into sales_teams(name,join_code,supervisor_auth_id,manager_id,deputy_id,default_margin)
+     select 'فريق '||lpad(g::text,4,'0'),'BULK'||lpad(g::text,4,'0'),case when g%2=0 then $1::uuid else $2::uuid end,
+       case when g%3=0 then $3::uuid end,case when g%5=0 then $4::uuid end,10 from generate_series(1,1999) g`,
+     [who('supervisor').uid,sup2,who('manager').uid,who('deputy').uid]);
+   const dir=async(f={},limit=50,offset=0)=>{await as('admin');return one('select admin_team_directory($1::jsonb,$2,$3)',[JSON.stringify(f),limit,offset]);};
+   let d=await dir();
+   assert.deepEqual([Number(d.total),d.rows.length,Number(d.summary.teams)],[2000,50,2000]);
+   const first=d.rows[0];
+   assert.deepEqual([Number(first.team_no),first.name,first.code,first.supervisor,first.manager,first.deputy,Number(first.marketers)],[1,'Earn team','EARN2026','مشرفة','مديرة','نائبة',251],'the oldest team keeps number 1');
+   assert.equal((await dir({},50,1950)).rows.length,50);
+   assert.equal(Number((await dir({},50,1950)).rows.at(-1).team_no),2000);
+   // Filters by supervisor, manager and deputy, alone and together; 'none' finds teams with no one in that role.
+   assert.equal(Number((await dir({supervisor:sup2})).total),1000);
+   assert.equal(Number((await dir({manager:who('manager').uid})).total),1+666);
+   assert.equal(Number((await dir({deputy:who('deputy').uid})).total),1+399);
+   assert.equal(Number((await dir({deputy:'none'})).total),2000-400);
+   assert.equal(Number((await dir({supervisor:who('supervisor').uid,manager:who('manager').uid,deputy:who('deputy').uid})).total),1+66,'all three filters at once (multiples of 30, plus the first team)');
+   // Search by name, code or number; status.
+   assert.equal((await dir({search:'BULK0042'})).rows[0].name,'فريق 0042');
+   assert.equal((await dir({search:'43'})).rows.some(r=>Number(r.team_no)===43),true,'the team number is searchable');
+   await db.exec('reset role');await db.query("update sales_teams set active=false where join_code='BULK0007'");
+   assert.equal(Number((await dir({status:'inactive'})).total),1);
+   await assert.rejects(dir({manager:'x;drop'}),/فلتر/);
+   // Filter choices list each leader with the number of teams they lead.
+   await as('admin');const f=await one('select admin_team_filters()');
+   assert.deepEqual(f.supervisors.map(s=>[s.name,Number(s.teams)]).sort((a,b)=>a[0].length-b[0].length),[['مشرفة',1000],['مشرفة ثانية',1000]]);
+   assert.deepEqual(f.deputies.map(s=>Number(s.teams)),[400]);
+   const details=await one('select admin_team_details($1)',[team]);
+   assert.deepEqual([details.code,details.supervisor.phone,details.manager.name,Number(details.members.approved),Number(details.orders.returned)],['EARN2026','0911000081','مديرة',251,1]);
+   for(const role of ['marketer','supervisor']){await as(role);await assert.rejects(one("select admin_team_directory('{}'::jsonb)"),/الإدارة/);}
+   await db.exec('reset role');
+  });
  }finally{await db.close();}
 });

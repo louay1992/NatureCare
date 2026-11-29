@@ -57,7 +57,7 @@ export function staffRoleFields(role,d) {
   return fields;
 }
 export function supervisorTeamFields(team,d) {
-  if (!team) return '<label class="field">اسم الفريق الجديد<input name="team_name" maxlength="120" required></label><label class="field">كود انضمام المسوّقات<input name="team_code" dir="ltr" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" required></label>'+select('manager_id','مديرة المبيعات',(d.leaders||[]).filter(a=>a.role==='manager'),'اختر حساب المديرة')+select('deputy_id','نائبة مديرة المبيعات (اختياري)',(d.leaders||[]).filter(a=>a.role==='deputy'),'بدون نائبة',false);
+  if (!team) return '<label class="field">اسم الفريق الجديد<input name="team_name" maxlength="120" required></label><label class="field">كود انضمام المسوّقات<input name="team_code" dir="ltr" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" required></label>'+select('manager_id','مديرة المبيعات',(d.teamDirectories?.live?.accounts||d.leaders||[]).filter(a=>a.role==='manager'),'اختر حساب المديرة')+select('deputy_id','نائبة مديرة المبيعات (اختياري)',(d.teamDirectories?.live?.accounts||d.leaders||[]).filter(a=>a.role==='deputy'),'بدون نائبة',false);
   if (!team.supervisor_email) return '';
   return `<label class="check-field"><input type="checkbox" required name="previous" value="${E(team.supervisor_email)}">نقل إشراف هذا الفريق من ${E(team.supervisor_email)} إلى الحساب الجديد</label>`;
 }

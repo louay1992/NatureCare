@@ -57,6 +57,7 @@ jobs:
       - run: node tests/console-order-actions-browser.cjs
       - run: node tests/console-earnings-browser.cjs
       - run: node tests/console-users-browser.cjs
+      - run: node tests/console-teams-browser.cjs
       - run: node tests/console-order-create-browser.cjs
       - run: node tests/console-price-requests-browser.cjs
       - run: node tests/staff-flow-e2e-browser.cjs
