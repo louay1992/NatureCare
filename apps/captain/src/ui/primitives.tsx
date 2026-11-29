@@ -344,6 +344,51 @@ export function SegmentTabs<K extends string>({
     </View>
   );
 }
+/** Copy with feedback (Motion UI 3): the icon turns into a check and "تم النسخ" shows for a moment. */
+export function CopyButton({ value, label }: { value: string; label: string }) {
+  const { colors, s } = useTheme();
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(false), 1600);
+    return () => clearTimeout(t);
+  }, [done]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={done ? "تم النسخ" : "نسخ " + label}
+      onPress={() => {
+        void import("expo-clipboard").then((c) => c.setStringAsync(value)).then(() => setDone(true)).catch(() => {});
+      }}
+      style={[s.row, { minHeight: 44, minWidth: 44, paddingHorizontal: 10, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: done ? colors.successFill : colors.soft }]}
+    >
+      <Icon name={done ? "check" : "copy"} size={18} color={done ? colors.green : colors.primary} />
+      {done && <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.green }}>تم النسخ</Text>}
+    </Pressable>
+  );
+}
+/** A section that opens and closes; the chevron turns 180° (Motion UI 4). */
+export function Accordion({ title, children, initiallyOpen = false, testID }: { title: string; children: React.ReactNode; initiallyOpen?: boolean; testID?: string }) {
+  const { colors, s } = useTheme();
+  const [open, setOpen] = useState(initiallyOpen);
+  const turn = useAnimatedValue(initiallyOpen ? 1 : 0);
+  const motion = useMotion();
+  useEffect(() => {
+    if (motion) Animated.timing(turn, { toValue: open ? 1 : 0, duration: 220, useNativeDriver: Platform.OS !== "web" }).start();
+    else turn.setValue(open ? 1 : 0);
+  }, [open, motion, turn]);
+  return (
+    <View style={[s.card, { padding: 0 }]} testID={testID}>
+      <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, paddingHorizontal: 16, justifyContent: "space-between" }]}>
+        <Text style={{ fontWeight: "700", flex: 1 }}>{title}</Text>
+        <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["90deg", "-90deg"] }) }] }}>
+          <Icon name="chev" size={16} color={colors.muted} />
+        </Animated.View>
+      </Pressable>
+      {open && <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 8 }}>{children}</View>}
+    </View>
+  );
+}
 export function Card({
   children,
   style,

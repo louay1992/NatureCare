@@ -72,6 +72,7 @@ import { ApkUpdate } from "./ApkUpdate";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
 import { WithdrawalsScreen } from "./Withdrawals";
+import { DeliveryReceipt } from "./Receipt";
 import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, PlusTab, type Rect } from "./PrivateSale";
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
 import { randomUUID } from "expo-crypto";
@@ -119,7 +120,8 @@ type Overlay =
   | { kind: "notifications"; anchor?: Anchor }
   | { kind: "basket" }
   | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined }
-  | { kind: "cart" };
+  | { kind: "cart" }
+  | { kind: "receipt"; order: Order; priceMode?: undefined };
 interface Confirmation {
   title: string;
   message: string;
@@ -512,6 +514,8 @@ function AppContent() {
             }),
           }),
         );
+        if (status === "delivered")
+          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: new Date().toISOString() } });
       } finally {
         setChangingOrder(null);
       }
@@ -724,6 +728,10 @@ function AppContent() {
       show((e as Error).message, true);
     }
   };
+  const nextAfter = (done: Order) =>
+    work
+      .filter((o) => o.id !== done.id && ["in_delivery", "assigned"].includes(o.status))
+      .sort((a, b) => Number(b.status === "in_delivery") - Number(a.status === "in_delivery") || Date.parse(a.created_at) - Date.parse(b.created_at))[0];
   const salesLoad = useCallback((days: number) => api.salesSummary(days), []);
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit);
@@ -1284,6 +1292,8 @@ function AppContent() {
                     ? `تعديل منتجات الطلب #${overlay.order.order_no}`
                     : overlay.kind === "cart"
                       ? "سلة البيع الخاص"
+                      : overlay.kind === "receipt"
+                        ? "إيصال التسليم"
                       : overlay.kind === "status"
                   ? "تغيير حالة الطلب"
                   : overlay.priceMode === "direct"
@@ -1353,6 +1363,18 @@ function AppContent() {
             currency={currency}
             readonly={model.readonly}
             onSave={(items, note) => saveEdit(overlay.order, items, note)}
+          />
+        ) : overlay.kind === "receipt" ? (
+          <DeliveryReceipt
+            order={overlay.order}
+            currency={currency}
+            captain={data.captain.name}
+            hasNext={Boolean(nextAfter(overlay.order))}
+            onNext={() => {
+              const n = nextAfter(overlay.order);
+              setOverlay(n ? { kind: "details", order: n } : null);
+            }}
+            onClose={() => setOverlay(null)}
           />
         ) : overlay.kind === "cart" ? (
           <CartForm

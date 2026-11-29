@@ -1,0 +1,124 @@
+// After a delivery: a success mark (circle then check, 470 ms, Motion UI 1) and a ticket-shaped receipt that drops in
+// (Dqnamo Receipt Printer + Ticket + Stamp, 700 ms on the phone). Both appear only after the server confirmed.
+import React, { useEffect } from "react";
+import { Animated, Easing, Platform, Share, View } from "react-native";
+import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
+import { useAnimatedValue } from "./animation";
+import { date, money } from "../domain/model";
+import type { Order } from "../domain/types";
+
+const native = Platform.OS !== "web";
+
+export function SuccessCheck({ size = 72 }: { size?: number }) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const ring = useAnimatedValue(motion ? 0 : 1),
+    tick = useAnimatedValue(motion ? 0 : 1);
+  useEffect(() => {
+    if (!motion) return;
+    Animated.sequence([
+      Animated.timing(ring, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+      Animated.spring(tick, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 10 }),
+    ]).start();
+  }, [motion, ring, tick]);
+  return (
+    <Animated.View
+      accessibilityLabel="تم بنجاح"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: colors.successFill,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: ring,
+        transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
+      }}
+    >
+      <Animated.View style={{ opacity: tick, transform: [{ scale: tick.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
+        <View style={{ width: size * 0.62, height: size * 0.62, borderRadius: size, backgroundColor: colors.green, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="check" size={size * 0.36} color="#fff" />
+        </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+export function DeliveryReceipt({
+  order,
+  currency,
+  captain,
+  onNext,
+  onClose,
+  hasNext,
+}: {
+  order: Order;
+  currency: string;
+  captain: string;
+  onNext: () => void;
+  onClose: () => void;
+  hasNext: boolean;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const drop = useAnimatedValue(motion ? 0 : 1);
+  useEffect(() => {
+    if (motion) Animated.timing(drop, { toValue: 1, duration: 700, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [motion, drop]);
+  const at = order.delivered_at || new Date().toISOString();
+  const row = (label: string, value: string, strong = false) => (
+    <View style={[s.row, { justifyContent: "space-between" }]}>
+      <Text style={s.muted}>{label}</Text>
+      <Text style={{ fontWeight: strong ? "700" : "400", fontSize: strong ? 20 : 16, fontVariant: ["tabular-nums"] }}>{value}</Text>
+    </View>
+  );
+  const notch = (side: "left" | "right") => (
+    <View style={{ position: "absolute", top: "58%", [side]: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.card }} />
+  );
+  return (
+    <View style={{ gap: 16, alignItems: "stretch" }} testID="delivery-receipt">
+      <View style={{ alignItems: "center", gap: 8 }}>
+        <SuccessCheck />
+        <Text accessibilityRole="header" style={s.heading}>
+          تم التسليم
+        </Text>
+      </View>
+      <Animated.View
+        style={{
+          opacity: drop,
+          transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
+        }}
+      >
+        <View style={{ backgroundColor: colors.bg, borderRadius: 20, padding: 18, gap: 10, overflow: "hidden" }}>
+          {notch("left")}
+          {notch("right")}
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={{ fontWeight: "700" }}>إيصال الطلب #{order.order_no}</Text>
+            <View style={{ borderWidth: 2, borderColor: colors.green, borderRadius: 10, paddingHorizontal: 10, transform: [{ rotate: "-8deg" }] }}>
+              <Text style={{ color: colors.green, fontWeight: "700", fontSize: 13 }}>تم التسليم</Text>
+            </View>
+          </View>
+          <Text style={s.muted}>{order.customer_name}</Text>
+          <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.field, marginVertical: 4 }} />
+          {row("المبلغ المحصّل", money(order.total, currency), true)}
+          {Number(order.delivery_fee) > 0 && row("أجرتك", money(order.delivery_fee, currency))}
+          {row("الوقت", date(at))}
+        </View>
+      </Animated.View>
+      <View style={s.row}>
+        <Button
+          style={{ flex: 1 }}
+          outline
+          icon="msg"
+          label="مشاركة"
+          onPress={() =>
+            void Share.share({
+              message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}\nالمبلغ المحصّل: ${money(order.total, currency)}\nالكابتن: ${captain}\n${date(at)}`,
+            }).catch(() => {})
+          }
+        />
+        <Button style={{ flex: 1 }} icon={hasNext ? "truck" : "check"} label={hasNext ? "الطلب التالي" : "تم"} testID="receipt-next" onPress={hasNext ? onNext : onClose} />
+      </View>
+    </View>
+  );
+}

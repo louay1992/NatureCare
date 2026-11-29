@@ -986,6 +986,10 @@ const http = require("node:http");
       1,
       "completed hold submits exactly once",
     );
+    await page.getByTestId("delivery-receipt").waitFor();
+    await page.screenshot({ path: path.join(out, "delivery-receipt.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("delivery-receipt").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true })
@@ -1064,6 +1068,8 @@ const http = require("node:http");
     await page.getByTestId("private-deliver-1300").click();
     await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
     await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
+    await page.getByTestId("delivery-receipt").waitFor();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
     await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
