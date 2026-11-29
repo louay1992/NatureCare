@@ -5,7 +5,9 @@ import {
   View,
 } from "react-native";
 import { useFonts } from "expo-font";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { Chrome } from "../design/Chrome";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
@@ -17,6 +19,7 @@ import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { push } from "./push";
 import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 const empty: Catalog = {
   categories: [],
@@ -205,12 +208,21 @@ export default function App() {
   const [loaded, fontError] = useFonts({
     Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
     ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
+    Wordmark: require("../../assets/fonts/PlayfairDisplay-Bold.ttf"),
   });
+  // The splash (logo on forest green) stays until the fonts are ready, so the first frame is the real screen.
+  useEffect(() => {
+    if (loaded || fontError) void SplashScreen.hideAsync().catch(() => undefined);
+  }, [loaded, fontError]);
+  const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false });
+  const report = useCallback((page: string, dark: boolean) => setChrome((c) => (c.page === page && c.dark === dark ? c : { page, dark })), []);
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: color.ivory, direction: "ltr" }}>
-        <StatusBar style="dark" />
-        {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <ActivityIndicator color={color.brand} />}
+      <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
+        <StatusBar style={chrome.dark ? "light" : "dark"} />
+        <Chrome.Provider value={report}>
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <ActivityIndicator color={color.brand} />}
+        </Chrome.Provider>
       </SafeAreaView>
     </SafeAreaProvider>
   );

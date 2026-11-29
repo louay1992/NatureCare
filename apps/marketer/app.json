@@ -2,13 +2,13 @@
   "expo": {
     "name": "مسوّقة NatureCare",
     "slug": "naturecare-marketer",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "scheme": "naturecare-marketer",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "net.naturecare.marketer",
-      "versionCode": 10201,
+      "versionCode": 10202,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "blockedPermissions": [
@@ -16,7 +16,11 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/marketer-adaptive-foreground.png",
+        "backgroundImage": "./assets/marketer-adaptive-background.png"
+      }
     },
     "ios": {
       "bundleIdentifier": "net.naturecare.marketer",
@@ -29,12 +33,23 @@
       "expo-secure-store",
       "expo-image",
       [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#063B1D",
+          "image": "./assets/marketer-splash.png",
+          "imageWidth": 156,
+          "resizeMode": "contain"
+        }
+      ],
+      [
         "expo-notifications",
         {
-          "color": "#104840",
+          "icon": "./assets/marketer-notification.png",
+          "color": "#0F4A2B",
           "defaultChannel": "order_updates"
         }
-      ]
+      ],
+      "./plugins/occasion-icons.js"
     ],
     "web": {
       "bundler": "metro",

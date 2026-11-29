@@ -272,7 +272,7 @@ def _():
     shot("06-product")
     scroll_to("أضيفي إلى السلة")
     tap("أضيفي إلى السلة", exact=True)
-    find("متابعة إلى بيانات الطلب")
+    find("إتمام الطلب")
     shot("07-cart")
     tap("إنشاء طلب جديد", exact=True)
     type_into("اسم الزبون", "Device Customer")

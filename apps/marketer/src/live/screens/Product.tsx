@@ -4,7 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View 
 import { Banner, Button, Field, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles } from "../../design/Theme";
-import { formatMoney } from "../../design/format";
+import { formatMoney, formatAmount } from "../../design/format";
 import { lineFor, type Item, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
@@ -97,7 +97,7 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
         <View style={styles.estimate}>
           <Row label="سعر الزبون للقطعة" value={formatMoney(product.price + newProfit)} />
           <Row label="ربحك الكلي (تقدير)" value={hideAmounts ? "••••" : formatMoney(newProfit * qty)} tone="success" strong />
-          {newProfit === 0 && !hideAmounts && <Txt kind="caption" tone="soft">عند صفر ربح يبقى سعر الزبون بسعر الأساس.</Txt>}
+          {newProfit === 0 && !hideAmounts && <Txt kind="caption" tone="soft">عند صفر ربح يدفع الزبون سعر القطعة فقط.</Txt>}
         </View>
       )}
     </>
@@ -113,7 +113,7 @@ export function QuickProduct({ product, current, save, hideAmounts, remembered, 
         <View style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
         <View style={styles.flex}>
           <Txt kind="heading" numberOfLines={2}>{product.name}</Txt>
-          <Txt kind="small" tone="brand">سعر الأساس {formatMoney(product.price)}</Txt>
+          <Txt kind="small" tone="brand">سعر القطعة {formatMoney(product.price)}{hideAmounts ? "" : ` · + ربحك حتى ${formatMoney(product.max_profit)}`}</Txt>
         </View>
       </View>
       <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
@@ -154,11 +154,12 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
         </View>
         <View style={styles.priceBar}>
           <View style={styles.flex}>
-            <Txt kind="caption" tone="soft">سعر الأساس للقطعة</Txt>
-            <Txt kind="title" tone="brand">{formatMoney(product.price)}</Txt>
+            {/* Same wording as the catalogue card: the piece price, then what she can add on top. */}
+            <Txt kind="caption" tone="soft">سعر القطعة قبل ربحك</Txt>
+            <Txt kind="title" tone="brand">{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></Txt>
           </View>
           {!hideAmounts && <View style={styles.profitChip}>
-            <Txt kind="caption" tone="success">ربح القطعة حتى</Txt>
+            <Txt kind="caption" tone="success">+ ربحك حتى</Txt>
             <Txt kind="body" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
           </View>}
         </View>

@@ -123,7 +123,7 @@ class ContextBoundary extends React.Component<{ fallback: React.ReactNode; child
 function PanoramaFallback({ onFlat }: { onFlat: () => void }) {
   return (
     <View style={styles.center}>
-      <Txt tone="onBrand">تعذّر فتح العرض الكروي</Txt>
+      <Txt tone="onHero">تعذّر فتح العرض الكروي</Txt>
       <Button title="عرض الصورة المسطّحة" variant="secondary" onPress={onFlat} />
     </View>
   );
@@ -190,7 +190,7 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
   return (
     <View style={styles.fill}>
       <GLView style={styles.fill} onContextCreate={(gl) => { void load(gl); }} msaaSamples={0} />
-      {status === "loading" && <View style={styles.center}><ActivityIndicator color={color.onBrand} accessibilityLabel="تحميل البانوراما" /></View>}
+      {status === "loading" && <View style={styles.center}><ActivityIndicator color={color.onHero} accessibilityLabel="تحميل البانوراما" /></View>}
       {status === "fallback" && <PanoramaFallback onFlat={onFlat} />}
       {status === "ready" && (
         <>

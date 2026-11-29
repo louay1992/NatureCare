@@ -1,6 +1,7 @@
 import React from "react";
+import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { ArrowLeft, ListChecks, Package, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
+import { ArrowLeft, ListChecks, Package, ShoppingBag } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -9,7 +10,8 @@ import { formatMoney } from "../../design/format";
 import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { Categories } from "../storefront/cards";
-import { IconButton, rtlRow } from "../storefront/controls";
+import { rtlRow } from "../storefront/controls";
+import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
 import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
@@ -26,7 +28,7 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, customize, openWallet }: {
+export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet }: {
   profile: Profile;
   catalog: Catalog;
   orders: Order[];
@@ -41,7 +43,6 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
   revised: number;
   openPromotion: (destination: HomeDestination) => void;
   homeLayout: HomeLayout;
-  customize: () => void;
   openWallet: () => void;
 }) {
   const color = usePalette();
@@ -58,9 +59,6 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
     .reduce((total, order) => total + orderProfit(order).profit, 0);
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-      <View style={styles.customize}>
-        <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={customize} />
-      </View>
       <WelcomeCarousel profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout}
         renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
@@ -80,6 +78,28 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
         </View>
       )}
 
+      {/* What needs her action comes before browsing. */}
+      {follow.length > 0 && (
+        <View>
+          <View style={styles.titleLine}>
+            <View style={styles.metricLabel}><ListChecks size={20} color={color.brand} /><Txt kind="heading" accessibilityRole="header">بحاجة لمتابعتك</Txt></View>
+            <HomeLink label="الطلبات" onPress={goOrders} />
+          </View>
+          <View style={styles.followList}>
+            {follow.slice(0, 3).map((order) => (
+              <Pressable key={order.id} style={styles.followRow} accessibilityRole="button" onPress={() => openOrder(order.id)}>
+                {/* The status sits under the name, so the name keeps its width next to the call buttons. */}
+                <View style={[styles.metric, styles.followText]}>
+                  <Txt kind="small" style={styles.bold} numberOfLines={1}>طلب {order.order_no} · {order.customer_name}</Txt>
+                  <StatusBadge status={order.status} />
+                </View>
+                {/* A follow-up usually means calling her: the buttons are on the row itself. */}
+                <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
       {catalog.categories.length > 0 && (
         <View style={styles.categoryArea}>
           <View style={[styles.titleLine, styles.categoryTitle]}>
@@ -103,8 +123,9 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
                   style={({ pressed }) => [styles.railProduct, pressed && styles.pressed]}>
                   <View style={styles.railImage}>
                     {uri ? (
-                      <Image source={uri} contentFit="contain" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
+                      <Image source={uri} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
                     ) : <Package size={24} strokeWidth={1.2} color={color.inkFaint} />}
+                    <NightDim />
                   </View>
                   <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
                   <Txt kind="small" tone="brand" style={styles.bold}>{formatMoney(product.price)}</Txt>
@@ -115,32 +136,12 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
         </View>
       )}
 
-      {follow.length > 0 && (
-        <View>
-          <View style={styles.titleLine}>
-            <View style={styles.metricLabel}><ListChecks size={20} color={color.brand} /><Txt kind="heading" accessibilityRole="header">بحاجة لمتابعتك</Txt></View>
-            <HomeLink label="الطلبات" onPress={goOrders} />
-          </View>
-          <View style={styles.followList}>
-            {follow.slice(0, 3).map((order) => (
-              <Pressable key={order.id} style={styles.followRow} accessibilityRole="button" onPress={() => openOrder(order.id)}>
-                <View style={styles.metric}>
-                  <Txt kind="small" style={styles.bold}>طلب {order.order_no}</Txt>
-                  <Txt kind="caption" tone="soft" numberOfLines={1}>{order.customer_name}</Txt>
-                </View>
-                <StatusBadge status={order.status} />
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
     </ScrollView>
   );
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
-  customize: { alignSelf: "flex-start", marginBottom: -space.sm },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
   daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, paddingVertical: space.md },
@@ -154,7 +155,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   rtlScroll: { direction: "rtl", marginHorizontal: -space.lg },
   productRail: { gap: space.sm, paddingHorizontal: space.lg },
   railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.lg, padding: space.sm, gap: space.xs },
-  railImage: { width: "100%", height: 98, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  railImage: { width: "100%", aspectRatio: 1.2, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   followList: { backgroundColor: color.surface, borderRadius: radius.lg, borderColor: color.line, borderWidth: 1 },
   followRow: { ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
+  followText: { alignItems: "flex-end", gap: space.xs },
 }));

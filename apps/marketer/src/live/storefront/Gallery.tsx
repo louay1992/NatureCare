@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { NightDim } from "../../design/NightDim";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
@@ -37,6 +38,7 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
           <Image key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
             cachePolicy="memory-disk" transition={120} recyclingKey={url}
             onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
+          <NightDim />
           {status === "ready" && onOpen && <Pressable style={StyleSheet.absoluteFill}
             accessibilityRole="button" accessibilityLabel={`تكبير صورة ${label}`} onPress={onOpen} />}
         </>
@@ -113,7 +115,7 @@ function Zoomable({ url, label, flat, slide }: { url: string; label: string; fla
         <Picture url={url} label={label} />
       </View>
       <View pointerEvents="box-only" style={StyleSheet.absoluteFill} {...gestures.panHandlers} />
-      {flat && <Txt kind="caption" tone="onBrand" style={styles.overlayLabel}>عرض مسطّح</Txt>}
+      {flat && <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>عرض مسطّح</Txt>}
       <View style={styles.toolbar}>
         <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={view.scale >= 4} onPress={() => update(view.scale * 1.5, view.x, view.y)} />
         <IconButton dark icon={ZoomOut} label="تصغير الصورة" disabled={view.scale <= 1} onPress={() => update(view.scale / 1.5, view.x, view.y)} />
@@ -156,12 +158,12 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
         recyclingKey={uri} allowDownscaling onLoad={() => setShown(uri)} onError={() => setFailed(uri)}
         style={[StyleSheet.absoluteFill, { opacity: shown === uri ? 1 : 0 }]} />
       <View style={StyleSheet.absoluteFill} {...drag.panHandlers} />
-      <Txt kind="caption" tone="onBrand" style={styles.overlayLabel}>اسحبي لتدوير المنتج · {frame + 1}/{frames.length}</Txt>
+      <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>اسحبي لتدوير المنتج · {frame + 1}/{frames.length}</Txt>
       {shown !== uri && (
         <View style={styles.state} pointerEvents="box-none">
           {failed === uri
             ? <Button small title="إعادة تحميل زاوية المنتج" onPress={() => { setFailed(""); setRetry(retry + 1); }} />
-            : <ActivityIndicator color={color.onBrand} accessibilityLabel="تحميل زاوية المنتج" />}
+            : <ActivityIndicator color={color.onHero} accessibilityLabel="تحميل زاوية المنتج" />}
         </View>
       )}
       <View style={styles.toolbar}>
@@ -196,7 +198,7 @@ function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
     <View style={styles.fill}>
       <VideoView player={player} nativeControls allowsPictureInPicture={false} surfaceType="textureView"
         contentFit="contain" style={styles.fill} />
-      {status === "loading" && <View pointerEvents="none" style={styles.state}><ActivityIndicator color={color.onBrand} accessibilityLabel="تحميل الفيديو" /></View>}
+      {status === "loading" && <View pointerEvents="none" style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="تحميل الفيديو" /></View>}
       {status === "error" && <View style={styles.state}><Button title="إعادة تحميل الفيديو" variant="secondary" onPress={retry} /></View>}
     </View>
   );
@@ -212,8 +214,8 @@ function Film({ url, cover }: { url: string; cover?: string }) {
     <View style={styles.fill}>
       {cover && <Image source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
       <Pressable style={styles.state} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)}>
-        <View style={styles.play}><Play color={color.onBrand} size={21} fill={color.onBrand} /></View>
-        <Txt kind="small" tone="onBrand" style={styles.playLabel}>تشغيل الفيديو</Txt>
+        <View style={styles.play}><Play color={color.onHero} size={21} fill={color.onHero} /></View>
+        <Txt kind="small" tone="onHero" style={styles.playLabel}>تشغيل الفيديو</Txt>
       </Pressable>
     </View>
   );
@@ -258,7 +260,7 @@ export function Gallery({ product, height }: { product: Product; height: number 
             {entry.kind !== "image" && (
               <Pressable style={styles.overlayCenter} accessibilityRole="button" accessibilityLabel={`فتح ${mediaInfo[entry.kind].label}`}
                 onPress={() => setFull(true)}>
-                <View style={styles.play}><PreviewIcon size={23} color={color.onBrand} /></View>
+                <View style={styles.play}><PreviewIcon size={23} color={color.onHero} /></View>
               </Pressable>
             )}
             <View style={styles.stageTools} pointerEvents="box-none">
@@ -291,8 +293,8 @@ export function Gallery({ product, height }: { product: Product; height: number 
             <StatusBar style="light" />
             <View style={styles.fullHeader}>
               <View style={styles.fill}>
-                <Txt kind="heading" tone="onBrand" numberOfLines={1}>{product.name}</Txt>
-                <Txt kind="caption" tone="onBrand">{mediaInfo[entry.kind].label} · {index + 1} من {media.length}</Txt>
+                <Txt kind="heading" tone="onHero" numberOfLines={1}>{product.name}</Txt>
+                <Txt kind="caption" tone="onHero">{mediaInfo[entry.kind].label} · {index + 1} من {media.length}</Txt>
               </View>
               <IconButton dark icon={X} label="إغلاق معرض الوسائط" onPress={() => setFull(false)} />
             </View>
@@ -315,7 +317,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   stage: { backgroundColor: color.surfaceAlt, borderRadius: radius.xl, overflow: "hidden" },
   state: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: space.sm },
   overlayCenter: { position: "absolute", top: "50%", left: "50%", marginTop: -26, marginLeft: -26 },
-  play: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.brandDeep, alignItems: "center", justifyContent: "center" },
+  play: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.heroFrom, alignItems: "center", justifyContent: "center" },
   playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill },
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
   stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between" },
@@ -324,7 +326,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   thumbActive: { backgroundColor: color.brandSoft, borderColor: color.brand },
   thumbImage: { width: 27, height: 27, borderRadius: 6, backgroundColor: color.surfaceAlt },
   bold: { fontFamily: font.bold },
-  full: { flex: 1, backgroundColor: color.brandDeep },
+  full: { flex: 1, backgroundColor: color.heroFrom },
   fullHeader: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
   overlayLabel: { position: "absolute", right: space.sm, top: space.sm, backgroundColor: color.scrim, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill },
   zoomSurface: { flex: 1, overflow: "hidden" },

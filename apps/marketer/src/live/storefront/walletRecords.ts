@@ -25,12 +25,13 @@ export type WalletStatement = {
   entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string }[];
   withdrawals: { id: string; amount: number; status: string; requested_at: string; decided_at?: string | null; note?: string | null }[];
 };
-export type WalletRecord = { id: string; family: LedgerKind; label: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string };
+export type WalletRecord = { id: string; family: LedgerKind; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string };
 
 export function walletRecords(statement: WalletStatement, filter: WalletFilter): WalletRecord[] {
   const ledger = statement.entries.filter((e) => e.kind !== "withdrawal").map((e): WalletRecord => {
     const [family, label] = entries[e.kind] ?? ["other", "حركة رصيد"];
-    return { id: String(e.id), family, label: e.order_no ? `${label} · طلب ${e.order_no}` : label,
+    // The order number is its own line: inside the title it wrapped mid-reference on narrow phones.
+    return { id: String(e.id), family, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
       amount: e.amount, at: e.at, detail: e.reason };
   });
   const requests: WalletRecord[] = statement.withdrawals.map((w) => ({

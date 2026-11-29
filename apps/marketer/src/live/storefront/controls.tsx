@@ -21,7 +21,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const ink = dark ? color.onBrand : selected ? color.brand : color.ink;
+  const ink = dark ? color.onHero : selected ? color.brand : color.ink;
   return (
     <Pressable
       accessibilityRole="button"

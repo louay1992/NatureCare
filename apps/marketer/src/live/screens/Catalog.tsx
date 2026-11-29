@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { Grid2X2, List, Search, SlidersHorizontal, X } from "lucide-react-native";
+import { Grid2X2, List, Search, SlidersHorizontal, Sparkles, X } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -43,7 +43,7 @@ function Filters({ filters, display, close, apply }: {
         <Chip title="قائمة" active={draft.view === "list"} onPress={() => setDraft({ ...draft, view: "list" })} />
         <Chip title="المفضلة فقط" active={onlyFavorites} onPress={() => setOnlyFavorites(!onlyFavorites)} />
       </View>
-      <Txt kind="heading">نطاق سعر الأساس (ل.س)</Txt>
+      <Txt kind="heading">نطاق سعر القطعة (ل.س)</Txt>
       <View style={styles.bounds}>
         <View style={styles.flex}><Field label="من" value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" ltr /></View>
         <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={setMaximum} keyboardType="decimal-pad" ltr /></View>
@@ -108,16 +108,22 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         </View>
         <IconButton icon={SlidersHorizontal} label={active ? `الفلاتر والترتيب، ${active} مفعّلة` : "الفلاتر والترتيب"}
           selected={active > 0} onPress={() => setChoosing(true)} />
+        <IconButton icon={display.view === "grid" ? List : Grid2X2} label={display.view === "grid" ? "عرض القائمة" : "عرض الشبكة"}
+          onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })} />
       </View>
+      {/* One row: "all", the marketing collections (gold, with a mark), then the categories. */}
       <View>
-        <Categories places={catalog.categories} selected={category} select={setCategory} />
+        <Categories places={catalog.categories} selected={category} select={setCategory} lead={catalog.collections?.map((item) => {
+          const chosen = current?.id === item.id;
+          return (
+            <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={`مجموعة ${item.name}`}
+              onPress={() => setCollection(chosen ? "" : item.id)} style={({ pressed }) => [styles.collection, chosen && styles.collectionActive, pressed && styles.pressed]}>
+              <Sparkles size={15} color={chosen ? color.onBrand : color.warning} />
+              <Txt kind="small" tone={chosen ? "onBrand" : "ink"} style={styles.bold} numberOfLines={1}>{item.name}</Txt>
+            </Pressable>
+          );
+        })} />
       </View>
-      {!!catalog.collections?.length && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.collections} contentContainerStyle={styles.options} accessibilityLabel="المجموعات">
-          {catalog.collections.map((item) => <Chip key={item.id} title={item.name} active={current?.id === item.id}
-            onPress={() => setCollection(current?.id === item.id ? "" : item.id)} />)}
-        </ScrollView>
-      )}
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
@@ -127,9 +133,6 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           </Pressable>
         )}
         {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={styles.sortInfo}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
-        <View style={styles.flex} />
-        <IconButton icon={display.view === "grid" ? List : Grid2X2} label={display.view === "grid" ? "عرض القائمة" : "عرض الشبكة"}
-          onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })} />
       </View>
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
         keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
@@ -155,13 +158,16 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
-  collections: { direction: "rtl", flexGrow: 0, paddingHorizontal: space.lg },
+  collection: { ...rtlRow, minHeight: touch, gap: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.goldSoft },
+  collectionActive: { backgroundColor: color.brand },
+  bold: { fontFamily: font.bold },
+  pressed: { opacity: 0.78 },
   collectionDescription: { paddingHorizontal: space.lg, marginTop: space.xs },
   flex: { flex: 1 },
   searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.md },
-  searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.line, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
+  searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.fieldLine, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
   searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", paddingHorizontal: space.xs },
-  resultsBar: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.xs },
+  resultsBar: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xs, minHeight: 32 },
   sortInfo: { minHeight: touch, justifyContent: "center", flexShrink: 1 },
   list: { paddingHorizontal: space.md, paddingBottom: space.lg },
   gridRow: { ...rtlRow, alignItems: "stretch" },

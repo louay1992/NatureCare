@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatDate, formatMoney, formatPhone, formatQty } from "../src/design/format.ts";
+import { formatAmount, formatDate, formatDay, formatMoney, formatPhone, formatQty } from "../src/design/format.ts";
 import { collectionProducts, localPhone, relatedOf } from "../src/live/model.ts";
 
 test("money uses Latin digits, grouping and the currency suffix", () => {
   assert.equal(formatMoney(1234567), "1,234,567 ل.س");
   assert.equal(formatMoney(1500.5), "1,500.5 ل.س");
   assert.equal(formatMoney(0), "0 ل.س");
-  assert.equal(formatMoney(-2500), "-2,500 ل.س");
+  assert.equal(formatMoney(-2500), "\u202A-2,500\u202C ل.س", "the minus stays before the digits in an Arabic line");
   assert.equal(formatMoney(Number.NaN), "—");
 });
 test("quantities and phones", () => {
@@ -58,4 +58,12 @@ test("collections keep the administration's order and only products still in the
   const withRel = { ...p("a"), complements: ["b", "a", "gone"], alternatives: ["c"] };
   const r = relatedOf(catalog, withRel);
   assert.deepEqual([r.complements.map((q) => q.id), r.alternatives.map((q) => q.id)], [["b"], ["c"]], "never itself or a product that left the catalogue");
+});
+
+test("amount and day helpers used by one-line rows", () => {
+  assert.equal(formatAmount(45000), "45,000");
+  assert.equal(formatAmount(-1500), "\u202A-1,500\u202C");
+  assert.equal(formatAmount(Number.NaN), "—");
+  assert.match(formatDay("2026-11-27T10:00:00Z"), /^2026\/11\/27$/);
+  assert.equal(formatDay("not a date"), "");
 });

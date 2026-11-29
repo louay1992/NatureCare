@@ -43,3 +43,28 @@ test("each theme keeps the main text, surfaces, and accent controls at 4.5:1 or 
   }
   assert.equal(readThemeName("unavailable"), "nature");
 });
+
+test("each theme draws text fields with a boundary of 3:1 or higher on cards and on the page", () => {
+  for (const name of themeNames) {
+    const p = schemes[name].palette;
+    assert.ok(contrast(p.fieldLine, p.surface) >= 3, name + " field on a card " + contrast(p.fieldLine, p.surface).toFixed(2));
+    assert.ok(contrast(p.fieldLine, p.ivory) >= 3, name + " field on the page " + contrast(p.fieldLine, p.ivory).toFixed(2));
+  }
+  const kit = readFileSync(new URL("../src/design/kit.tsx", import.meta.url), "utf8");
+  assert.match(kit, /: color\.fieldLine,/, "text fields use the field boundary colour");
+});
+
+test("hero surfaces keep light text at 4.5:1 in every theme; light themes are unchanged by the hero tokens", () => {
+  for (const name of themeNames) {
+    const p = schemes[name].palette;
+    for (const bg of [p.heroFrom, p.heroTo]) assert.ok(contrast(p.onHero, bg) >= 4.5, name + " text on hero " + contrast(p.onHero, bg).toFixed(2));
+    assert.ok(contrast(p.heroMuted, p.heroFrom) >= 4.5, name + " bottom bar labels");
+    if (name !== "night") {
+      assert.deepEqual([p.heroFrom, p.heroTo, p.heroMuted, p.onHero], [p.brandDeep, p.brand, p.brandSoft, p.onBrand], name + " looks as before");
+    }
+  }
+  const night = schemes.night.palette;
+  assert.ok(contrast(night.ink, night.surface) >= 7, "night body text");
+  assert.ok(contrast(night.brand, night.surface) >= 4.5, "night prices and links");
+});
+

@@ -101,18 +101,18 @@ export function PersonalHomeCard({ card, layout, orders, hidden, revised, openOr
   const color = usePalette();
   const styles = useStyles();
   return (
-    <LinearGradient colors={[color.brandDeep, color.brand]} style={styles.card}>
+    <LinearGradient colors={[color.heroFrom, color.heroTo]} style={styles.card}>
       <View style={styles.top}>
         <View style={styles.icon}><MotionIcon icon={icons[card]} size={21} color={color.goldSoft} /></View>
-        <Txt kind="title" tone="onBrand" accessibilityRole="header" style={styles.heading}>{homeCardTitles[card]}</Txt>
+        <Txt kind="title" tone="onHero" accessibilityRole="header" style={styles.heading}>{homeCardTitles[card]}</Txt>
       </View>
       {card === "orders" && (
-        orders.length === 0 ? <Txt kind="small" tone="onBrand">ستظهر طلباتك هنا عند تسجيلها.</Txt> :
+        orders.length === 0 ? <Txt kind="small" tone="onHero">ستظهر طلباتك هنا عند تسجيلها.</Txt> :
           orders.slice(0, 3).map((order) => (
             <Pressable key={order.id} accessibilityRole="button" accessibilityLabel={`فتح طلب ${order.order_no}`}
               onPress={() => openOrder(order.id)} style={({ pressed }) => [styles.order, pressed && styles.pressed]}>
               {({ pressed }) => <>
-                <Txt kind="small" tone="onBrand" style={styles.heading}>طلب {order.order_no}</Txt>
+                <Txt kind="small" tone="onHero" style={styles.heading}>طلب {order.order_no}</Txt>
                 <StatusBadge status={order.status} />
                 <MotionIcon icon={ArrowLeft} size={15} color={color.goldSoft} pressed={pressed} />
               </>}
@@ -136,18 +136,18 @@ function SalesSnapshot({ goalOnly, goal, orders, revised, hidden }: {
   const [selected, setSelected] = useState(6);
   const { deliveredThisMonth, days } = statistics;
   if (goalOnly) {
-    if (goal == null) return <Txt kind="small" tone="onBrand">حدّدي هدفك من إعدادات البطاقات.</Txt>;
+    if (goal == null) return <Txt kind="small" tone="onHero">حدّدي هدفك من إعدادات البطاقات.</Txt>;
     const rate = Math.round(100 * deliveredThisMonth / goal);
     return (
       <>
         <View style={styles.top}>
-          <Txt kind="display" tone="onBrand" style={styles.heading}>{rate}%</Txt>
-          <Txt kind="small" tone="onBrand">{deliveredThisMonth} من {goal} طلباً مسلّماً</Txt>
+          <Txt kind="display" tone="onHero" style={styles.heading}>{rate}%</Txt>
+          <Txt kind="small" tone="onHero">{deliveredThisMonth} من {goal} طلباً مسلّماً</Txt>
         </View>
         <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: goal, now: Math.min(goal, deliveredThisMonth) }} style={styles.progress}>
           <Animated.View entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)} style={[styles.progressFill, { width: `${Math.min(100, rate)}%` }]} />
         </View>
-        <Txt kind="caption" tone="onBrand">الطلبات المُسلّمة خلال الشهر الحالي</Txt>
+        <Txt kind="caption" tone="onHero">الطلبات المُسلّمة خلال الشهر الحالي</Txt>
       </>
     );
   }
@@ -156,8 +156,8 @@ function SalesSnapshot({ goalOnly, goal, orders, revised, hidden }: {
   return (
     <>
       <Animated.View key={item.key} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={styles.top}>
-        <Txt kind="heading" tone="onBrand" style={styles.heading}>{item.orders} طلبات مسلّمة</Txt>
-        <Txt kind="small" tone="onBrand">{hidden ? "••••" : formatMoney(item.sales)}</Txt>
+        <Txt kind="heading" tone="onHero" style={styles.heading}>{item.orders} طلبات مسلّمة</Txt>
+        <Txt kind="small" tone="onHero">{hidden ? "••••" : formatMoney(item.sales)}</Txt>
       </Animated.View>
       <View style={styles.chart}>
         {days.map((day, index) => (
@@ -165,7 +165,7 @@ function SalesSnapshot({ goalOnly, goal, orders, revised, hidden }: {
             accessibilityState={{ selected: selected === index }} onPress={() => setSelected(index)} style={styles.barSlot}>
             <View style={[styles.bar, { height: 5 + 36 * day.orders / max, backgroundColor: selected === index ? color.goldSoft : color.brandSoft,
               opacity: selected === index ? 1 : 0.56 }]} />
-            <Txt kind="caption" tone="onBrand" numberOfLines={1}>{dayLabel.format(new Date(day.key + "T12:00:00Z"))}</Txt>
+            <Txt kind="caption" tone="onHero" numberOfLines={1}>{dayLabel.format(new Date(day.key + "T12:00:00Z"))}</Txt>
           </Pressable>
         ))}
       </View>
@@ -191,11 +191,11 @@ function BalanceSnapshot({ hidden, revised, open }: { hidden: boolean; revised: 
   }, [revised]);
   return (
     <>
-      {balance == null ? <Txt kind="small" tone="onBrand">{status}</Txt> :
-        <Txt kind="display" tone="onBrand">{hidden ? "••••" : formatMoney(balance)}</Txt>}
+      {balance == null ? <Txt kind="small" tone="onHero">{status}</Txt> :
+        <Txt kind="display" tone="onHero">{hidden ? "••••" : formatMoney(balance)}</Txt>}
       <Pressable accessibilityRole="button" onPress={open} style={styles.walletLink}>
         {({ pressed }) => <>
-          <Txt kind="small" tone="onBrand" style={styles.bold}>عرض كشف الحركات</Txt>
+          <Txt kind="small" tone="onHero" style={styles.bold}>عرض كشف الحركات</Txt>
           <MotionIcon icon={ArrowLeft} size={17} color={color.goldSoft} pressed={pressed} />
         </>}
       </Pressable>
