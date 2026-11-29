@@ -128,6 +128,8 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
   return (
     <View style={styles.hero}>
+      {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
+      <LinearGradient colors={[color.brandDeep, color.brand]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
         <Animated.View style={dragStyle}>
         {slide.personal ? renderPersonal(slide.personal) : <Pressable
@@ -141,7 +143,6 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
           onPress={runAction}
           style={({ pressed }) => [styles.slide, pressed && styles.pressed]}
         >
-          <LinearGradient colors={[color.brandDeep, color.brand]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
           {slide.banner && slide.image && (
             <>
               <Image source={slide.image} accessibilityLabel={slide.title} contentFit="cover" cachePolicy="memory-disk"
@@ -168,7 +169,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
           {!slide.banner && !!slide.image && (
             <View style={styles.art} accessible={false}>
               <View style={styles.halo} />
-              <Image source={slide.image} contentFit="contain" cachePolicy="memory-disk"
+              <Image source={slide.image} contentFit="cover" cachePolicy="memory-disk"
                 transition={reduced ? 0 : 150} recyclingKey={slide.image} style={styles.cover} />
             </View>
           )}
@@ -205,9 +206,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   pressed: { opacity: 0.78 },
   description: { maxWidth: 282, alignSelf: "flex-end" },
   art: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
-  halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", bottom: "-21%" },
-  cover: { width: "100%", height: "84%", maxHeight: 164, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.08)" },
-  controls: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.sm, paddingVertical: space.xs },
+  halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", top: "-38%" },
+  cover: { width: "100%", aspectRatio: 1, maxHeight: 140, borderRadius: radius.lg },
+  controls: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.sm, paddingBottom: space.xs, marginTop: -space.sm },
   arrows: { ...rtlRow, gap: space.xs },
   pips: { flexDirection: "row-reverse", flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
   pip: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(229,238,229,0.45)" },

@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { Box, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
-import { formatMoney } from "../../design/format";
+import { formatAmount, formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Place, Product } from "../model";
@@ -55,11 +55,27 @@ function TileImage({ uri, name, compact }: { uri?: string; name: string; compact
     <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
       {uri && !failure ? (
         <Image source={uri} accessibilityLabel={name} recyclingKey={uri}
-          cachePolicy="memory-disk" contentFit="contain" allowDownscaling
+          cachePolicy="memory-disk" contentFit="cover" allowDownscaling
           transition={120} onError={() => fail(true)} style={StyleSheet.absoluteFill} />
       ) : (
         <Box size={26} strokeWidth={1.3} color={color.inkFaint} />
       )}
+    </View>
+  );
+}
+
+// Price and profit in two lines: the base amount (currency drawn smaller), then what she can add on top.
+function TilePrice({ product, hideAmounts, remembered, compact }: { product: Product; hideAmounts: boolean; remembered?: number; compact: boolean }) {
+  const styles = useStyles();
+  const stale = remembered != null && remembered > product.max_profit;
+  return (
+    <View style={styles.price}>
+      <Txt kind={compact ? "body" : "heading"} tone="brand" numberOfLines={1} style={styles.bold}>
+        {formatAmount(product.price)}<Txt kind="caption" tone="brand"> ل.س</Txt>
+      </Txt>
+      <Txt kind="caption" tone={stale ? "warning" : "success"} numberOfLines={1}>
+        {hideAmounts ? "+ ربح ••••" : stale ? "راجعي الربح المحفوظ" : remembered != null ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(product.max_profit)}`}
+      </Txt>
     </View>
   );
 }
@@ -79,25 +95,38 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const styles = useStyles();
   const uri = thumbOf(product);
   const media = new Set(product.media.map((entry) => entry.kind));
+  const favoriteButton = <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
+    selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)} />;
+  if (compact) {
+    // A dense row: about seven products per screen instead of two.
+    return (
+      <View style={[styles.tile, styles.row]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={product.name} onPress={() => open(product)}
+          style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
+          <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact />
+          <View style={styles.rowCopy}>
+            <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
+            <TilePrice product={product} hideAmounts={hideAmounts} remembered={remembered} compact />
+          </View>
+        </Pressable>
+        <View style={styles.rowActions}>
+          {favoriteButton}
+          <IconButton icon={PackagePlus} label={`إضافة سريعة: ${product.name}`} selected={inCart} onPress={() => quickAdd(product)} />
+        </View>
+      </View>
+    );
+  }
   return (
-    <View style={[styles.tile, compact && styles.tileCompact]}>
+    <View style={styles.tile}>
       <Pressable accessibilityRole="button" accessibilityLabel={product.name} onPress={() => open(product)}
-        style={({ pressed }) => [styles.tileOpen, compact && styles.tileOpenCompact, pressed && styles.pressed]}>
-        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={compact} />
-        <View style={[styles.tileCopy, compact && styles.tileCopyCompact]}>
-          <Txt kind="body" numberOfLines={2} style={[styles.bold, !compact && styles.name]}>{product.name}</Txt>
-          <Txt kind="small" tone="soft" numberOfLines={1}>سعر الأساس</Txt>
-          <Txt kind="heading" tone="brand" numberOfLines={1}>{formatMoney(product.price)}</Txt>
-          <Txt kind="caption" tone="success" numberOfLines={1}>ربح حتى {hideAmounts ? "••••" : formatMoney(product.max_profit)}</Txt>
-          <Txt kind="caption" tone={remembered == null ? "soft" : remembered > product.max_profit ? "warning" : "success"} numberOfLines={1}>
-            {remembered == null ? "الربح غير محدد" : remembered > product.max_profit ? "راجعي الربح المحفوظ" : "ربح محفوظ"}
-          </Txt>
+        style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
+        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} />
+        <View style={styles.tileCopy}>
+          <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
+          <TilePrice product={product} hideAmounts={hideAmounts} remembered={remembered} compact={false} />
         </View>
       </Pressable>
-      <View style={[styles.tileFavorite, compact && styles.tileFavoriteCompact]}>
-        <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
-          selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)} />
-      </View>
+      <View style={styles.tileFavorite}>{favoriteButton}</View>
       <View style={styles.tileFooter}>
         <Pressable accessibilityRole="button" accessibilityLabel={`إضافة سريعة: ${product.name}`} onPress={() => quickAdd(product)}
           style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
@@ -123,16 +152,18 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   categoryActive: { backgroundColor: color.brandSoft, borderColor: color.brand },
   categoryImage: { width: 26, height: 26, borderRadius: 13 },
   tile: { flex: 1, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, backgroundColor: color.surface, overflow: "hidden" },
-  tileCompact: { minHeight: 148 },
   tileOpen: { flex: 1, padding: space.sm, gap: space.sm },
-  tileOpenCompact: { ...rtlRow, alignItems: "flex-start", paddingHorizontal: space.md, gap: space.md },
-  tileImage: { width: "100%", aspectRatio: 1.2, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  tileImageSmall: { width: 80, height: 85, aspectRatio: undefined },
-  tileCopy: { paddingHorizontal: 3 },
-  tileCopyCompact: { flex: 1, paddingLeft: touch + space.xs },
+  // Square photo, filled edge to edge: product photos are square, so nothing is letterboxed.
+  tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  tileImageSmall: { width: 76, height: 76, aspectRatio: undefined, borderRadius: radius.sm },
+  tileCopy: { paddingHorizontal: 3, gap: 2 },
   name: { minHeight: 43, lineHeight: 21 },
+  price: { gap: 0 },
   tileFavorite: { position: "absolute", left: 9, top: 9 },
-  tileFavoriteCompact: { left: space.sm, top: space.sm },
+  row: { ...rtlRow, alignItems: "center", paddingLeft: space.xs },
+  rowOpen: { ...rtlRow, flex: 1, alignItems: "center", gap: space.md, padding: space.sm },
+  rowCopy: { flex: 1, minWidth: 0, gap: 2 },
+  rowActions: { gap: 0 },
   tileFooter: { paddingHorizontal: space.sm, ...rtlRow, justifyContent: "space-between", borderTopWidth: 1, borderColor: color.line, gap: 2 },
   quick: { ...rtlRow, minHeight: touch, flexShrink: 1, gap: space.xs },
   formats: { flexDirection: "row", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 36 },

@@ -43,3 +43,13 @@ test("each theme keeps the main text, surfaces, and accent controls at 4.5:1 or 
   }
   assert.equal(readThemeName("unavailable"), "nature");
 });
+
+test("each theme draws text fields with a boundary of 3:1 or higher on cards and on the page", () => {
+  for (const name of themeNames) {
+    const p = schemes[name].palette;
+    assert.ok(contrast(p.fieldLine, p.surface) >= 3, name + " field on a card " + contrast(p.fieldLine, p.surface).toFixed(2));
+    assert.ok(contrast(p.fieldLine, p.ivory) >= 3, name + " field on the page " + contrast(p.fieldLine, p.ivory).toFixed(2));
+  }
+  const kit = readFileSync(new URL("../src/design/kit.tsx", import.meta.url), "utf8");
+  assert.match(kit, /: color\.fieldLine,/, "text fields use the field boundary colour");
+});

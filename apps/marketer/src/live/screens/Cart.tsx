@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
+import { Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
-import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatAmount, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, lineFor, type Catalog, type Item, type Place } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
+import { IconButton } from "../storefront/controls";
 import type { Sales } from "../sales";
 
 export function CartScreen({ sales, catalog, hideAmounts, browse, checkout }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; browse: () => void; checkout: () => void }) {
+  const color = usePalette();
   const [undo, setUndo] = useState<Item | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -20,7 +23,9 @@ export function CartScreen({ sales, catalog, hideAmounts, browse, checkout }: { 
   if (sales.pending) return <PendingCard sales={sales} />;
   if (!lines.length && !undo)
     return <Empty title="سلّتك فارغة" body="اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة." action={{ title: "تصفّح المنتجات", onPress: browse }} />;
+  const remove = (i: Item) => { sales.remove(i.product_id); setUndo(i); clearTimeout(timer.current); timer.current = setTimeout(() => setUndo(null), 6000); };
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
       {!!undo && (
         <Banner tone="info" message="أُزيل المنتج من السلة." action={{ title: "تراجع", onPress: () => { sales.upsert(undo); setUndo(null); clearTimeout(timer.current); } }} />
@@ -32,8 +37,10 @@ export function CartScreen({ sales, catalog, hideAmounts, browse, checkout }: { 
             <View style={{ width: 72 }}>{p && <Photo uri={coverOf(p)} label={p.name} height={72} />}</View>
             <View style={{ flex: 1 }}>
               <Txt kind="heading">{p?.name || "منتج خارج الكتالوج"}</Txt>
-              {p && <Txt tone="soft" kind="small">{formatMoney(p.price)} + ربح {hide(i.profit)}</Txt>}
+              {p && <Txt tone="soft" kind="small">{formatAmount(p.price)} + ربح {hide(i.profit)}</Txt>}
             </View>
+            {/* A small icon (with undo) instead of a full-width red button under every product. */}
+            <IconButton icon={Trash2} label={`إزالة ${p?.name || "المنتج"} من السلة`} onPress={() => remove(i)} />
           </View>
           {p && (
             <>
@@ -44,17 +51,27 @@ export function CartScreen({ sales, catalog, hideAmounts, browse, checkout }: { 
               <ProfitEdit item={i} product={p} onSave={sales.upsert} />
             </>
           )}
-          <Button small variant="danger" title="إزالة" onPress={() => { sales.remove(i.product_id); setUndo(i); clearTimeout(timer.current); timer.current = setTimeout(() => setUndo(null), 6000); }} />
         </Card>
       ))}
       <Card>
         <Row label="قيمة المنتجات (تقدير)" value={formatMoney(estimate)} />
         <Row label="ربحك المتوقع" value={hide(profit)} tone="success" />
         <Txt kind="caption" tone="faint">أجرة التوصيل والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
-        <Button title="متابعة إلى بيانات الطلب" disabled={!!stale || !lines.length} onPress={checkout} />
         <Button variant="ghost" title="إضافة منتج آخر" onPress={browse} />
       </Card>
     </ScrollView>
+    {/* The next step stays in reach however many products are in the cart (same bar as the product page). */}
+    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md, padding: space.md, paddingHorizontal: space.lg,
+      borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface }}>
+      <View style={{ flex: 1 }}>
+        <Txt kind="caption" tone="soft">قيمة المنتجات</Txt>
+        <Txt kind="heading" tone="brand" numberOfLines={1}>{formatMoney(estimate)}</Txt>
+      </View>
+      <View style={{ flex: 1.4 }}>
+        <Button title="إتمام الطلب" disabled={!!stale || !lines.length} onPress={checkout} />
+      </View>
+    </View>
+    </View>
   );
 }
 

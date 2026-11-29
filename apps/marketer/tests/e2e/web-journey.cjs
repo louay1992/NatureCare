@@ -188,7 +188,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
   await page.click('[aria-label="أضيفي إلى السلة"]');
-  await page.waitForSelector("text=متابعة إلى بيانات الطلب");
+  await page.waitForSelector("text=إتمام الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
   await newOrder.click();
   await page.getByRole("heading", { name: "إتمام الطلب", exact: true }).waitFor();

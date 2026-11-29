@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
-import { ChevronRight, ShoppingBag } from "lucide-react-native";
+import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { Banner, Button, Txt } from "../design/kit";
@@ -242,6 +242,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
             </>
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
+        {/* Customising the home cards sits in the header, not in a row of its own above the cards. */}
+        {!top && tab === "home" && <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={() => setPersonalOpen(true)} />}
         {top?.k !== "cart" && top?.k !== "checkout" && <CartButton count={cartCount} onPress={() => push({ k: "cart" })} />}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
@@ -254,7 +256,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
           <HomeScreen profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts}
             active={tab === "home" && !top} revised={updatedAt} openPromotion={openPromotion}
-            homeLayout={personal} customize={() => setPersonalOpen(true)} openWallet={() => push({ k: "wallet" })}
+            homeLayout={personal} openWallet={() => push({ k: "wallet" })}
             startOrder={() => (cartCount ? push({ k: "cart" }) : browse(""))} browse={browse} openProduct={openProduct} openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top ? "flex" : "none" }}>

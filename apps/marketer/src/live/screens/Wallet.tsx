@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Empty, Field, Row, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
-import { formatDate, formatMoney } from "../../design/format";
+import { formatDate, formatMoney, formatDay } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { askForWithdrawal, loadWallet } from "../account";
@@ -90,13 +90,13 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
           }
           ListEmptyComponent={statement && !loading ? <Empty title="لا توجد حركات" body="ستظهر الحركات المسجّلة في هذه الفئة هنا." /> : undefined}
           renderItem={({ item }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.label} onPress={() => setSelected(item)}
+            <Pressable accessibilityRole="button" accessibilityLabel={item.reference ? `${item.label}، ${item.reference}` : item.label} onPress={() => setSelected(item)}
               style={({ pressed }) => [styles.record, pressed && styles.pressed]}>
               {({ pressed }) => <>
                 <View style={styles.recordIcon}><MotionIcon icon={flowIcons[item.family]} color={color.brand} size={20} pressed={pressed} /></View>
                 <View style={styles.recordText}>
-                  <Txt kind="small" style={styles.bold}>{item.label}</Txt>
-                  <Txt kind="caption" tone="soft">{item.state ?? formatDate(item.at)}</Txt>
+                  <Txt kind="small" style={styles.bold} numberOfLines={1}>{item.label}</Txt>
+                  <Txt kind="caption" tone="soft" numberOfLines={1}>{[item.reference, item.state ?? (item.reference ? formatDay(item.at) : formatDate(item.at))].filter(Boolean).join(" · ")}</Txt>
                 </View>
                 <Txt kind="small" tone={item.state ? "brand" : item.amount < 0 ? "danger" : "success"} style={styles.bold}>{money(item.amount)}</Txt>
                 <ChevronLeft size={17} color={color.inkSoft} />
@@ -107,6 +107,7 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
       </Animated.View>
       {selected && <Sheet title={selected.label} onClose={() => setSelected(null)}>
         <Row label="المبلغ" value={money(selected.amount)} strong />
+        {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
         {!!selected.state && <Row label="الحالة" value={selected.state} />}
         {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
         {selected.at !== selected.requested && <Row label={selected.state ? "تاريخ القرار" : "تاريخ الحركة"} value={formatDate(selected.at)} />}

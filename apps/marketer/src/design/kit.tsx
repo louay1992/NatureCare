@@ -191,7 +191,7 @@ export function Field({
           minHeight: touch + 4,
           borderRadius: radius.md,
           borderWidth: focus || error ? 2 : 1,
-          borderColor: error ? color.danger : focus ? color.brand : color.lineStrong,
+          borderColor: error ? color.danger : focus ? color.brand : color.fieldLine,
           backgroundColor: color.surface,
           paddingHorizontal: space.md,
         }}

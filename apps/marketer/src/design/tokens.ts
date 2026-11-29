@@ -13,6 +13,8 @@ export const color = {
   surfaceAlt: "#edf0e7",
   line: "#e2e7dc",
   lineStrong: "#c6cfc1",
+  // Boundary of text fields and other inputs: at least 3:1 against surface and ivory (WCAG 1.4.11).
+  fieldLine: "#809475",
   ink: "#17302a",
   inkSoft: "#4d625b",
   inkFaint: "#5f6e68",
