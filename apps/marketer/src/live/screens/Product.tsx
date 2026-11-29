@@ -1,34 +1,36 @@
 import React, { useState } from "react";
 import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Banner, Button, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
-import { lineFor, type Item, type Product } from "../model";
+import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import { Gallery } from "../storefront/Gallery";
+import { ProfitInput } from "../storefront/ProfitInput";
+import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
 
 function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item) => void) {
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [entered, setProfit] = useState<string>();
   const profit = entered ?? String(current?.profit ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
-  const [error, setError] = useState("");
-  let line: Item | undefined;
-  try { line = lineFor(product, String(qty), profit); } catch { /* The input may be incomplete. */ }
+  const [submitError, setSubmitError] = useState("");
+  const preview = purchasePreview(product, qty, profit);
   function submit() {
+    if (!preview.line) return;
     try {
-      save(lineFor(product, String(qty), profit));
+      save(preview.line);
       Keyboard.dismiss();
     } catch (e) {
-      setError((e as Error).message);
+      setSubmitError((e as Error).message);
     }
   }
   return {
-    qty, profit, line, error, submit,
-    setQty: (value: number) => { setQty(value); setError(""); },
-    setProfit: (value: string) => { setProfit(value); setError(""); },
+    qty, profit, preview, submitError, submit,
+    setQty: (value: number) => { setQty(value); setSubmitError(""); },
+    setProfit: (value: string) => { setProfit(value); setSubmitError(""); },
   };
 }
 
@@ -38,6 +40,7 @@ type SalesProps = {
   current?: Item;
   save: (item: Item) => void;
   hideAmounts: boolean;
+  priceDisplay: PriceDisplay;
   remembered?: number;
   remember: (amount: number | null) => Promise<void>;
 };
@@ -51,7 +54,7 @@ function ProfitPreference({ purchase, remembered, remember, max }: {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const amount = purchase.line?.profit;
+  const amount = purchase.preview.line?.profit;
   const refreshRequired = remembered != null && remembered > max;
   async function save(amount: number | null) {
     if (busy) return;
@@ -79,32 +82,31 @@ function ProfitPreference({ purchase, remembered, remember, max }: {
 function Terms({ product, hideAmounts, purchase, remembered, remember }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"] }) {
   const styles = useStyles();
   const max = product.max_order_qty ?? 10000;
-  const newProfit = purchase.line?.profit;
-  const qty = purchase.qty;
+  const { line, unit, problem } = purchase.preview;
+  const quantityInvalid = purchase.qty > max;
   return (
     <>
       <View style={styles.quantity}>
         <View style={styles.flex}>
           <Txt kind="heading">الكمية</Txt>
           {product.max_order_qty != null && <Txt kind="caption" tone="soft">حتى {max} لكل طلب</Txt>}
+          {quantityInvalid && <Txt kind="caption" tone="danger">خفّضي الكمية إلى الحد الحالي للطلب.</Txt>}
         </View>
-        <Stepper label="الكمية" value={qty} min={1} max={max} onChange={purchase.setQty} />
+        <Stepper label="الكمية" value={purchase.qty} min={1} max={max} onChange={purchase.setQty} />
       </View>
-      <Field label="ربحك لكل قطعة (ل.س)" value={purchase.profit} onChangeText={purchase.setProfit}
-        keyboardType="decimal-pad" ltr hint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`} error={purchase.error} />
+      <ProfitInput product={product} value={purchase.profit} onChange={purchase.setProfit}
+        amount={line?.profit} problem={quantityInvalid ? "" : problem} remembered={remembered} hideAmounts={hideAmounts} />
+      <View style={styles.estimate}>
+        <Row label="سعر الزبون للقطعة" value={unit == null ? "—" : formatMoney(unit)} />
+        <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney(line.profit * line.qty)}
+          tone="success" strong />
+      </View>
       <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} />
-      {newProfit !== undefined && (
-        <View style={styles.estimate}>
-          <Row label="سعر الزبون للقطعة" value={formatMoney(product.price + newProfit)} />
-          <Row label="ربحك الكلي (تقدير)" value={hideAmounts ? "••••" : formatMoney(newProfit * qty)} tone="success" strong />
-          {newProfit === 0 && !hideAmounts && <Txt kind="caption" tone="soft">عند صفر ربح يدفع الزبون سعر القطعة فقط.</Txt>}
-        </View>
-      )}
     </>
   );
 }
 
-export function QuickProduct({ product, current, save, hideAmounts, remembered, remember, close }: SalesProps & { close: () => void }) {
+export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close }: SalesProps & { close: () => void }) {
   const styles = useStyles();
   const purchase = usePurchase(product, current, remembered, save);
   return (
@@ -113,16 +115,20 @@ export function QuickProduct({ product, current, save, hideAmounts, remembered, 
         <View style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
         <View style={styles.flex}>
           <Txt kind="heading" numberOfLines={2}>{product.name}</Txt>
-          <Txt kind="small" tone="brand">سعر القطعة {formatMoney(product.price)}{hideAmounts ? "" : ` · + ربحك حتى ${formatMoney(product.max_profit)}`}</Txt>
+          <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
+            ? `سعر الزبون ${customerPriceRange(product)}`
+            : `سعر القطعة ${formatMoney(product.price)}`}</Txt>
         </View>
       </View>
       <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
-      <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={purchase.submit} />
+      <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
+      {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
+      <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} disabled={!purchase.preview.line} onPress={purchase.submit} />
     </Sheet>
   );
 }
 
-export function ProductScreen({ product, current, save, hideAmounts, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open }: SalesProps & {
+export function ProductScreen({ product, current, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open }: SalesProps & {
   category?: string;
   favorite: boolean;
   toggleFavorite: () => void;
@@ -134,10 +140,12 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
   const purchase = usePurchase(product, current, remembered, save);
   const [expanded, setExpanded] = useState(false);
   const [longDescription, setLongDescription] = useState(false);
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
   const base = product.description?.trim();
-  const total = purchase.line ? (product.price + purchase.line.profit) * purchase.line.qty : undefined;
+  const total = purchase.preview.total;
+  const showRange = priceDisplay === "customer" && !hideAmounts;
+  const stackedAction = width < 360 || fontScale > 1.25;
 
   return (
     <View style={styles.page}>
@@ -154,11 +162,11 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
         </View>
         <View style={styles.priceBar}>
           <View style={styles.flex}>
-            {/* Same wording as the catalogue card: the piece price, then what she can add on top. */}
-            <Txt kind="caption" tone="soft">سعر القطعة قبل ربحك</Txt>
-            <Txt kind="title" tone="brand">{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></Txt>
+            <Txt kind="caption" tone="soft">{showRange ? "سعر الزبون للقطعة" : "سعر القطعة قبل ربحك"}</Txt>
+            <Txt kind="title" tone="brand">{showRange ? customerPriceRange(product)
+              : <>{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></>}</Txt>
           </View>
-          {!hideAmounts && <View style={styles.profitChip}>
+          {!showRange && !hideAmounts && <View style={styles.profitChip}>
             <Txt kind="caption" tone="success">+ ربحك حتى</Txt>
             <Txt kind="body" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
           </View>}
@@ -207,14 +215,14 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
           </View>
         ))}
       </ScrollView>
-      {!!purchase.error && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.error}</Txt>}
-      <View style={styles.action}>
-        <View style={styles.actionTotal}>
+      {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
+      <View style={[styles.action, stackedAction && styles.stackedAction]}>
+        <View style={!stackedAction && styles.actionTotal}>
           <Txt kind="caption" tone="soft">إجمالي الزبون</Txt>
           <Txt kind="heading" tone="brand">{total == null ? "—" : formatMoney(total)}</Txt>
         </View>
-        <View style={styles.actionButton}>
-          <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={purchase.submit} />
+        <View style={!stackedAction && styles.actionButton}>
+          <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} disabled={!purchase.preview.line} onPress={purchase.submit} />
         </View>
       </View>
     </View>
@@ -240,6 +248,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   quickImage: { width: 64 },
   error: { paddingHorizontal: space.lg, paddingVertical: space.xs, backgroundColor: color.dangerSoft },
   action: { ...rtlRow, padding: space.md, paddingHorizontal: space.lg, gap: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  stackedAction: { flexDirection: "column", alignItems: "stretch", gap: space.xs },
   actionTotal: { flex: 1 },
   actionButton: { flex: 1.15 },
 }));

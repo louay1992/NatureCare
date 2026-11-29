@@ -2,8 +2,8 @@ import React from "react";
 import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { ShoppingBag } from "lucide-react-native";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { CircleAlert, CircleCheck, Clock3, Package, ShoppingBag } from "lucide-react-native";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { Badge, Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
 import { usePalette } from "../design/Theme";
@@ -20,12 +20,14 @@ export function thumbOf(product: Product) {
   return safeUrl(cover?.thumb) ? cover.thumb : coverOf(product);
 }
 
-const statusTone: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
-  new: "warning", assigned: "info", in_delivery: "info", no_answer: "warning", closed: "warning", other: "warning",
+const statusTone: Record<string, "success" | "warning" | "danger" | "neutral"> = {
+  new: "warning", assigned: "neutral", in_delivery: "neutral", no_answer: "warning", closed: "warning", other: "warning",
   delivered: "success", cancelled: "danger", returned: "danger",
 };
+const statusIcon = { success: CircleCheck, warning: Clock3, danger: CircleAlert, neutral: Package };
 export function StatusBadge({ status }: { status: string }) {
-  return <Badge title={statuses[status] || status} tone={statusTone[status] || "neutral"} />;
+  const tone = statusTone[status] ?? "neutral";
+  return <Badge title={statuses[status] || status} tone={tone} icon={statusIcon[tone]} />;
 }
 // Statuses that need the marketer's attention (the captain could not finish, or nobody picked the order up yet).
 export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);
@@ -50,9 +52,11 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={name + " " + label}
+      accessibilityState={{ disabled: off }}
       disabled={off}
       onPress={() => onChange(to)}
-      style={{ width: touch, height: touch, borderRadius: radius.md, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", opacity: off ? 0.4 : 1 }}
+      style={({ pressed }) => ({ width: touch, height: touch, borderRadius: radius.md, backgroundColor: color.brandSoft,
+        alignItems: "center", justifyContent: "center", opacity: off ? 0.4 : pressed ? 0.75 : 1 })}
     >
       <Txt kind="title" tone="brand" style={{ textAlign: "center", lineHeight: 30 }}>{title}</Txt>
     </Pressable>
@@ -64,7 +68,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
       style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
       {btn("+", Math.min(max, value + 1), value >= max, "زيادة")}
       <Txt kind="heading" style={{ minWidth: 36, textAlign: "center", writingDirection: "ltr" }}>{value}</Txt>
-      {btn("−", Math.max(min, value - 1), value <= min, "إنقاص")}
+      {btn("−", Math.max(min, Math.min(max, value - 1)), value <= min, "إنقاص")}
     </View>
   );
 }
@@ -72,15 +76,18 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
 // Cart entry in the header: the count pops when it changes (not when reduced motion is on).
 export function CartButton({ count, onPress }: { count: number; onPress: () => void }) {
   const color = usePalette();
+  const reduced = useReducedMotion();
   const pop = useSharedValue(1);
   const prev = React.useRef(count);
   React.useEffect(() => {
     if (prev.current !== count) {
-      pop.set(1.35);
-      pop.set(timing(1, 260));
+      if (!reduced) {
+        pop.set(1.35);
+        pop.set(timing(1, 260));
+      }
       prev.current = count;
     }
-  }, [count, pop]);
+  }, [count, pop, reduced]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}

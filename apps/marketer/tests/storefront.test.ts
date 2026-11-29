@@ -8,6 +8,8 @@ import { readHomeCards } from "../src/live/storefront/homeCards.ts";
 import { deliveredCustomers, deliveredPoints, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
 import { decodeHomeLayout, deliveredSales } from "../src/live/storefront/personalHome.ts";
 import { walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
+import { customerPriceRange, profitChoices, purchasePreview } from "../src/live/storefront/pricing.ts";
+import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 
 const catalogue: Catalog = {
   categories: [],
@@ -20,6 +22,35 @@ const catalogue: Catalog = {
   ],
 };
 const favorites = new Set(["cream", "shampoo"]);
+
+test("the customer preview counts quantity, treats zero as saved and rejects incomplete or out-of-range profit", () => {
+  const product = catalogue.products[0];
+  assert.deepEqual(purchasePreview(product, 2, "٠"), {
+    line: { product_id: "cream", qty: 2, profit: 0 }, unit: 45000, total: 90000, problem: "",
+  });
+  assert.equal(purchasePreview(product, 1, "۲٬۵۰۰٫۲۵").total, 47500.25);
+  assert.equal(purchasePreview(product, 2, "5000").total, 100000);
+  for (const value of ["", "  ", "5e3", "0x10", "٤٫١٢٣", "0.", "-1", "٥٠٠٠٫٠١", "5,00"]) {
+    const quote = purchasePreview(product, 1, value);
+    assert.equal(quote.total, undefined, value);
+    assert.ok(quote.problem, value);
+  }
+  assert.match(purchasePreview(product, 3, "2500").problem, /الكمية/);
+  assert.equal(customerPriceRange(product), "\u202A45,000 – 50,000\u202C ل.س");
+  assert.equal(customerPriceRange({ ...product, max_profit: 0 }), "45,000 ل.س");
+  assert.deepEqual(profitChoices(5000, 0).map(({ amount }) => amount), [0, 2500, 5000, 0]);
+  assert.equal(profitChoices(5000, 5001).find((choice) => choice.key === "saved")?.disabled, true);
+  assert.equal(profitChoices(1.01)[1].amount, 0.51);
+  assert.equal(profitChoices(0.29)[1].amount, 0.15);
+});
+
+test("stored storefront settings preserve the old defaults and decode each saved choice", () => {
+  assert.deepEqual(readStorefrontOptions(), { priceDisplay: "piece", accountLayout: "profile", pausePromotions: false });
+  assert.deepEqual(readStorefrontOptions({ priceDisplay: "customer", pausePromotions: true }),
+    { priceDisplay: "customer", accountLayout: "profile", pausePromotions: true });
+  assert.deepEqual(readStorefrontOptions({ accountLayout: "shortcuts" }),
+    { priceDisplay: "piece", accountLayout: "shortcuts", pausePromotions: false });
+});
 
 test("catalogue search folds Arabic spelling and combines price/category/favorites without changing admin order", () => {
   const search = (category: string, query: string, filters = defaultFilters, sort: "default" | "low" = "default") =>

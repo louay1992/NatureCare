@@ -1,7 +1,7 @@
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
+import { Box, Check, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
 import { formatAmount, formatMoney } from "../../design/format";
@@ -11,6 +11,7 @@ import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
 import { categoryCover } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
+import { customerPriceRange, type PriceDisplay } from "./pricing";
 
 export const mediaInfo = {
   image: { label: "صورة", icon: ImageIcon },
@@ -70,9 +71,21 @@ function TileImage({ uri, name, compact }: { uri?: string; name: string; compact
 }
 
 // Price and profit in two lines: the base amount (currency drawn smaller), then what she can add on top.
-function TilePrice({ product, hideAmounts, remembered, compact }: { product: Product; hideAmounts: boolean; remembered?: number; compact: boolean }) {
+export function ProductPrice({ product, hideAmounts, remembered, compact, display }: {
+  product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay;
+}) {
   const styles = useStyles();
   const stale = remembered != null && remembered > product.max_profit;
+  if (display === "customer" && !hideAmounts) {
+    return (
+      <View style={styles.price}>
+        <Txt kind="small" tone="brand" style={styles.bold}>سعر الزبون {customerPriceRange(product)}</Txt>
+        {remembered != null && <Txt kind="caption" tone={stale ? "warning" : "success"}>
+          {stale ? "راجعي الربح المحفوظ" : `ربحك المحفوظ ${formatMoney(remembered)}`}
+        </Txt>}
+      </View>
+    );
+  }
   return (
     <View style={styles.price}>
       <Txt kind={compact ? "body" : "heading"} tone="brand" numberOfLines={1} style={styles.bold}>
@@ -85,12 +98,13 @@ function TilePrice({ product, hideAmounts, remembered, compact }: { product: Pro
   );
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, remembered, open, toggleFavorite, quickAdd }: {
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd }: {
   product: Product;
   compact: boolean;
   favorite: boolean;
   inCart: boolean;
   hideAmounts: boolean;
+  display: PriceDisplay;
   remembered?: number;
   open: (product: Product) => void;
   toggleFavorite: (id: string) => void;
@@ -100,6 +114,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const styles = useStyles();
   const uri = thumbOf(product);
   const media = new Set(product.media.map((entry) => entry.kind));
+  const QuickIcon = inCart ? Check : PackagePlus;
+  const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   const favoriteButton = <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
     selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)} />;
   if (compact) {
@@ -111,12 +127,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact />
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
-            <TilePrice product={product} hideAmounts={hideAmounts} remembered={remembered} compact />
+            <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
           </View>
         </Pressable>
         <View style={styles.rowActions}>
           {favoriteButton}
-          <IconButton icon={PackagePlus} label={`إضافة سريعة: ${product.name}`} selected={inCart} onPress={() => quickAdd(product)} />
+          <IconButton icon={QuickIcon} label={quickLabel} selected={inCart} onPress={() => quickAdd(product)} />
         </View>
       </View>
     );
@@ -128,14 +144,14 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} />
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
-          <TilePrice product={product} hideAmounts={hideAmounts} remembered={remembered} compact={false} />
+          <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>
       <View style={styles.tileFavorite}>{favoriteButton}</View>
       <View style={styles.tileFooter}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`إضافة سريعة: ${product.name}`} onPress={() => quickAdd(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)}
           style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
-          <PackagePlus size={16} color={color.brand} />
+          <QuickIcon size={16} color={color.brand} aria-hidden />
           <Txt kind="caption" tone="brand" style={styles.bold}>{inCart ? "تعديل السلة" : "إضافة سريعة"}</Txt>
         </Pressable>
         {media.size > 0 && (

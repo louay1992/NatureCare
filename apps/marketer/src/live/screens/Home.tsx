@@ -9,13 +9,14 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
-import { Categories } from "../storefront/cards";
+import { Categories, ProductPrice } from "../storefront/cards";
 import { rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
 import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
+import type { PriceDisplay } from "../storefront/pricing";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   const color = usePalette();
@@ -28,12 +29,15 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet }: {
+export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions }: {
   profile: Profile;
   catalog: Catalog;
   orders: Order[];
   cartCount: number;
   hideAmounts: boolean;
+  priceDisplay: PriceDisplay;
+  profits: Record<string, number>;
+  pausePromotions: boolean;
   startOrder: () => void;
   browse: (category: string) => void;
   openProduct: (product: Product) => void;
@@ -59,8 +63,33 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
     .reduce((total, order) => total + orderProfit(order).profit, 0);
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+      {follow.length > 0 && (
+        <View>
+          <View style={styles.titleLine}>
+            <View style={styles.followTitle}>
+              <ListChecks size={20} color={color.brand} aria-hidden />
+              <Txt kind="heading" accessibilityRole="header" style={styles.flex}>بحاجة لمتابعتك</Txt>
+              <Txt kind="small" tone="brand" style={styles.count} accessibilityLabel={`${follow.length} طلبات بحاجة لمتابعتك`}>{follow.length}</Txt>
+            </View>
+            <HomeLink label="الطلبات" onPress={goOrders} />
+          </View>
+          <View style={styles.followList}>
+            {follow.slice(0, 2).map((order) => (
+              <View key={order.id} style={styles.followRow}>
+                <Pressable style={({ pressed }) => [styles.followText, pressed && styles.pressed]}
+                  accessibilityRole="button" accessibilityLabel={`فتح طلب ${order.order_no}، ${order.customer_name}`}
+                  onPress={() => openOrder(order.id)}>
+                  <Txt kind="small" style={styles.bold} numberOfLines={2}>طلب {order.order_no} · {order.customer_name}</Txt>
+                  <StatusBadge status={order.status} />
+                </Pressable>
+                <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
       <WelcomeCarousel profile={profile} catalog={catalog} cartCount={cartCount} active={active}
-        revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout}
+        revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
         renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
           revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
 
@@ -78,28 +107,6 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
         </View>
       )}
 
-      {/* What needs her action comes before browsing. */}
-      {follow.length > 0 && (
-        <View>
-          <View style={styles.titleLine}>
-            <View style={styles.metricLabel}><ListChecks size={20} color={color.brand} /><Txt kind="heading" accessibilityRole="header">بحاجة لمتابعتك</Txt></View>
-            <HomeLink label="الطلبات" onPress={goOrders} />
-          </View>
-          <View style={styles.followList}>
-            {follow.slice(0, 3).map((order) => (
-              <Pressable key={order.id} style={styles.followRow} accessibilityRole="button" onPress={() => openOrder(order.id)}>
-                {/* The status sits under the name, so the name keeps its width next to the call buttons. */}
-                <View style={[styles.metric, styles.followText]}>
-                  <Txt kind="small" style={styles.bold} numberOfLines={1}>طلب {order.order_no} · {order.customer_name}</Txt>
-                  <StatusBadge status={order.status} />
-                </View>
-                {/* A follow-up usually means calling her: the buttons are on the row itself. */}
-                <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
       {catalog.categories.length > 0 && (
         <View style={styles.categoryArea}>
           <View style={[styles.titleLine, styles.categoryTitle]}>
@@ -128,7 +135,7 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
                     <NightDim />
                   </View>
                   <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
-                  <Txt kind="small" tone="brand" style={styles.bold}>{formatMoney(product.price)}</Txt>
+                  <ProductPrice product={product} hideAmounts={hideAmounts} remembered={profits[product.id]} display={priceDisplay} compact />
                 </Pressable>
               );
             })}
@@ -142,6 +149,7 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
+  flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
   daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, paddingVertical: space.md },
@@ -157,6 +165,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.lg, padding: space.sm, gap: space.xs },
   railImage: { width: "100%", aspectRatio: 1.2, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   followList: { backgroundColor: color.surface, borderRadius: radius.lg, borderColor: color.line, borderWidth: 1 },
+  followTitle: { ...rtlRow, gap: space.sm, flex: 1, minWidth: 0 },
+  count: { fontFamily: font.bold, backgroundColor: color.brandSoft, borderRadius: radius.pill, minWidth: 28, paddingHorizontal: space.sm, textAlign: "center" },
   followRow: { ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
-  followText: { alignItems: "flex-end", gap: space.xs },
+  followText: { flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "flex-end", gap: space.xs },
 }));

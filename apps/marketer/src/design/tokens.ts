@@ -43,12 +43,12 @@ export const color = {
 export const font = { regular: "Arabic", bold: "ArabicBold", wordmark: "Wordmark" } as const;
 // Sizes are scaled by the system font setting; line heights keep Arabic diacritics from clipping.
 export const scale = {
-  display: { size: 28, line: 44, weight: "bold" },
-  title: { size: 21, line: 34, weight: "bold" },
-  heading: { size: 17, line: 28, weight: "bold" },
-  body: { size: 15, line: 26, weight: "regular" },
-  small: { size: 13, line: 22, weight: "regular" },
-  caption: { size: 12, line: 20, weight: "regular" },
+  display: { size: 31, line: 45, weight: "bold" },
+  title: { size: 25, line: 36, weight: "bold" },
+  heading: { size: 20, line: 30, weight: "bold" },
+  body: { size: 16, line: 25, weight: "regular" },
+  small: { size: 13, line: 21, weight: "regular" },
+  caption: { size: 13, line: 21, weight: "regular" },
 } as const;
 export type TypeRole = keyof typeof scale;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
