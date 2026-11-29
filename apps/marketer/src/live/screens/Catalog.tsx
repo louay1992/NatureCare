@@ -1,95 +1,156 @@
-import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { FlashList } from "@shopify/flash-list";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
-import { Banner, Card, Chip, Empty, Field, Txt } from "../../design/kit";
-import { color, radius, space } from "../../design/tokens";
-import { formatMoney } from "../../design/format";
-import { digits, type Catalog, type Item, type Product } from "../model";
-import { Photo, coverOf } from "../parts";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { Grid2X2, List, Search, SlidersHorizontal, X } from "lucide-react-native";
+import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
+import { color, font, radius, space, touch } from "../../design/tokens";
+import type { Catalog, Item, Product } from "../model";
+import { Categories, ProductTile } from "../storefront/cards";
+import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
+import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 
-type Sort = "default" | "low" | "high" | "name";
-const sorts: [Sort, string][] = [["default", "الافتراضي"], ["low", "الأقل سعراً"], ["high", "الأعلى سعراً"], ["name", "الاسم"]];
-// Arabic search ignores diacritics, tatweel and the common alef/ya/ta-marbuta spellings.
-export const fold = (s: string) =>
-  digits(s).toLowerCase().replace(/[ً-ٰٟـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").trim();
-
-function ProductCard({ p, inCart, favorite, grid, onOpen, onFavorite }: { p: Product; inCart: boolean; favorite: boolean; grid: boolean; onOpen: () => void; onFavorite: () => void }) {
+function Filters({ filters, display, close, apply }: {
+  filters: CatalogueFilters;
+  display: CatalogueDisplay;
+  close: () => void;
+  apply: (filters: CatalogueFilters, display: CatalogueDisplay) => void;
+}) {
+  const [draft, setDraft] = useState(display);
+  const [onlyFavorites, setOnlyFavorites] = useState(filters.onlyFavorites);
+  const [minimum, setMinimum] = useState(filters.minimum?.toString() ?? "");
+  const [maximum, setMaximum] = useState(filters.maximum?.toString() ?? "");
+  const [error, setError] = useState("");
+  function submit() {
+    try {
+      const low = priceBound(minimum), high = priceBound(maximum);
+      if (low != null && high != null && low > high) throw Error("الحد الأدنى أكبر من الحد الأعلى.");
+      apply({ onlyFavorites, minimum: low, maximum: high }, draft);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   return (
-    <View style={{ padding: space.xs }}>
-      <Card style={{ padding: space.sm, gap: space.xs }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${p.name}، ${formatMoney(p.price)}`} onPress={onOpen} style={{ gap: space.xs, flexDirection: grid ? "column" : "row-reverse", alignItems: grid ? "stretch" : "center" }}>
-          <View style={grid ? undefined : { width: 96 }}>
-            <Photo uri={coverOf(p)} label={p.name} height={grid ? 130 : 96} />
+    <Sheet title="تصفية وترتيب المنتجات" onClose={close}>
+      <Txt kind="heading">ترتيب العرض</Txt>
+      <View style={styles.options}>
+        {sorts.map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
+      </View>
+      <Txt kind="heading">عرض المنتجات</Txt>
+      <View style={styles.options}>
+        <Chip title="شبكة" active={draft.view === "grid"} onPress={() => setDraft({ ...draft, view: "grid" })} />
+        <Chip title="قائمة" active={draft.view === "list"} onPress={() => setDraft({ ...draft, view: "list" })} />
+        <Chip title="المفضلة فقط" active={onlyFavorites} onPress={() => setOnlyFavorites(!onlyFavorites)} />
+      </View>
+      <Txt kind="heading">نطاق سعر الأساس (ل.س)</Txt>
+      <View style={styles.bounds}>
+        <View style={styles.flex}><Field label="من" value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" ltr /></View>
+        <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={setMaximum} keyboardType="decimal-pad" ltr /></View>
+      </View>
+      {!!error && <Txt tone="danger" accessibilityRole="alert">{error}</Txt>}
+      <Button title="عرض النتائج" onPress={submit} />
+      <Button title="إعادة الضبط" variant="ghost" onPress={() => apply(defaultFilters, defaultDisplay)} />
+    </Sheet>
+  );
+}
+
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, display, setDisplay, hideAmounts, onRetry }: {
+  catalog: Catalog;
+  cart: Item[];
+  favorites: string[];
+  toggleFavorite: (id: string) => void;
+  open: (p: Product) => void;
+  quickAdd: (p: Product) => void;
+  category: string;
+  setCategory: (id: string) => void;
+  display: CatalogueDisplay;
+  setDisplay: (value: CatalogueDisplay) => void;
+  hideAmounts: boolean;
+  onRetry: () => void;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const [query, setQuery] = useState("");
+  const search = useDeferredValue(query);
+  const [filters, setFilters] = useState(defaultFilters);
+  const [choosing, setChoosing] = useState(false);
+  const listRef = useRef<FlashListRef<Product[]>>(null);
+  const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
+  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
+  const inCart = useMemo(() => new Set(cart.map((i) => i.product_id)), [cart]);
+  const items = useMemo(() => catalogueResults(catalog, category, search, filters, display.sort, favoriteIds), [catalog, category, search, filters, display.sort, favoriteIds]);
+  const rows = useMemo(() => {
+    const result: Product[][] = [];
+    for (let index = 0; index < items.length; index += columns) {
+      result.push(items.slice(index, index + columns));
+    }
+    return result;
+  }, [columns, items]);
+  const active = filterCount(filters);
+  const hasFilters = Boolean(query || active || category);
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, filters, display.sort]);
+  const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); };
+
+  return (
+    <View style={styles.flex}>
+      <View style={styles.searchArea}>
+        <View style={styles.searchBox}>
+          <Search size={20} color={color.inkSoft} />
+          <TextInput accessibilityLabel="بحث" placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} returnKeyType="search"
+            placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
+          {Boolean(query) && <IconButton icon={X} label="مسح البحث" onPress={() => setQuery("")} />}
+        </View>
+        <IconButton icon={SlidersHorizontal} label={active ? `الفلاتر والترتيب، ${active} مفعّلة` : "الفلاتر والترتيب"}
+          selected={active > 0} onPress={() => setChoosing(true)} />
+      </View>
+      <View>
+        <Categories places={catalog.categories} selected={category} select={setCategory} />
+      </View>
+      <View style={styles.resultsBar}>
+        <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
+        {(active > 0 || display.sort !== "default") && (
+          <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={styles.sortInfo}>
+            <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === display.sort)?.label}</Txt>
+          </Pressable>
+        )}
+        {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={styles.sortInfo}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
+        <View style={styles.flex} />
+        <IconButton icon={display.view === "grid" ? List : Grid2X2} label={display.view === "grid" ? "عرض القائمة" : "عرض الشبكة"}
+          onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })} />
+      </View>
+      <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
+        keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
+            action={hasFilters ? { title: "عرض كل المنتجات", onPress: reset } : { title: "تحديث الكتالوج", onPress: onRetry }} />
+        }
+        renderItem={({ item: row }) => (
+          <View style={styles.gridRow}>
+            {row.map((item) => (
+              <View key={item.id} style={styles.cell}>
+                <ProductTile product={item} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
+                  hideAmounts={hideAmounts} open={open} toggleFavorite={toggleFavorite} quickAdd={quickAdd} />
+              </View>
+            ))}
+            {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt kind="heading" numberOfLines={2}>{p.name}</Txt>
-            <Txt tone="brand" style={{ fontFamily: "ArabicBold" }}>{formatMoney(p.price)}</Txt>
-            <Txt kind="caption" tone="faint">أعلى ربح للقطعة {formatMoney(p.max_profit)}</Txt>
-            {inCart && <Txt kind="caption" tone="gold">في السلة</Txt>}
-          </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: favorite }} accessibilityLabel={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} onPress={onFavorite}
-          style={{ position: "absolute", top: space.sm, left: space.sm, width: 48, height: 48, borderRadius: radius.pill, backgroundColor: color.ivory, alignItems: "center", justifyContent: "center" }}>
-          <Txt tone={favorite ? "gold" : "faint"} kind="title" style={{ textAlign: "center", lineHeight: 28 }}>{favorite ? "★" : "☆"}</Txt>
-        </Pressable>
-      </Card>
+        )} />
+      {choosing && <Filters filters={filters} display={display} close={() => setChoosing(false)}
+        apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setChoosing(false); }} />}
     </View>
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, offline, onRetry }: { catalog: Catalog; cart: Item[]; favorites: string[]; toggleFavorite: (id: string) => void; open: (p: Product) => void; offline: boolean; onRetry: () => void }) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [sort, setSort] = useState<Sort>("default");
-  const [grid, setGrid] = useState(true);
-  const [onlyFav, setOnlyFav] = useState(false);
-  const list = useMemo(() => {
-    const q = fold(query);
-    const out = catalog.products.filter((p) => (!category || p.category_id === category) && (!onlyFav || favorites.includes(p.id)) && (!q || fold(p.name).includes(q) || fold(p.description || "").includes(q)));
-    if (sort === "low") out.sort((a, b) => a.price - b.price);
-    else if (sort === "high") out.sort((a, b) => b.price - a.price);
-    else if (sort === "name") out.sort((a, b) => a.name.localeCompare(b.name, "ar"));
-    return out;
-  }, [catalog.products, category, query, sort, onlyFav, favorites]);
-  const inCart = useMemo(() => new Set(cart.map((i) => i.product_id)), [cart]);
-  const filtering = !!query || !!category || onlyFav;
-  return (
-    <FlashList
-      key={grid ? "grid" : "list"}
-      data={list}
-      numColumns={grid ? 2 : 1}
-      keyExtractor={(p) => p.id}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: space.md }}
-      ListHeaderComponent={
-        <View style={{ gap: space.md, paddingBottom: space.sm }}>
-          {offline && <Banner tone="warning" message="تعذّر تحديث الكتالوج. تظهر آخر نسخة محمّلة." action={{ title: "إعادة المحاولة", onPress: onRetry }} />}
-          <Field label="بحث" value={query} onChangeText={setQuery} placeholder="اسم المنتج أو وصفه" returnKeyType="search" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm }}>
-            <Chip title="الكل" active={!category} onPress={() => setCategory("")} />
-            {catalog.categories.map((c) => <Chip key={c.id} title={c.name} active={category === c.id} onPress={() => setCategory(category === c.id ? "" : c.id)} />)}
-          </ScrollView>
-          <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "center" }}>
-            <Chip title={"الترتيب: " + sorts.find((x) => x[0] === sort)![1]} active={sort !== "default"} onPress={() => setSort(sorts[(sorts.findIndex((x) => x[0] === sort) + 1) % sorts.length][0])} />
-            <Chip title="★ المفضلة" active={onlyFav} onPress={() => setOnlyFav((v) => !v)} />
-            <Chip title={grid ? "قائمة" : "شبكة"} active={false} onPress={() => setGrid((v) => !v)} />
-          </View>
-          <Txt kind="small" tone="faint">{list.length} منتج</Txt>
-        </View>
-      }
-      ListEmptyComponent={
-        <Empty
-          title={filtering ? "لا توجد منتجات مطابقة" : "لا توجد منتجات منشورة لفريقك حالياً"}
-          body={filtering ? "جرّبي كلمة أخرى أو أزيلي الفلتر." : "تظهر المنتجات هنا عندما تنشرها الإدارة لفريقك."}
-          action={filtering ? { title: "مسح الفلاتر", onPress: () => { setQuery(""); setCategory(""); setOnlyFav(false); } } : undefined}
-        />
-      }
-      renderItem={({ item, index }) => (
-        <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 30).duration(200).reduceMotion(ReduceMotion.System)}>
-          <ProductCard p={item} grid={grid} inCart={inCart.has(item.id)} favorite={favorites.includes(item.id)} onOpen={() => open(item)} onFavorite={() => toggleFavorite(item.id)} />
-        </Animated.View>
-      )}
-    />
-  );
-}
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.md },
+  searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.line, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
+  searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", paddingHorizontal: space.xs },
+  resultsBar: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.xs },
+  sortInfo: { minHeight: touch, justifyContent: "center", flexShrink: 1 },
+  list: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  gridRow: { ...rtlRow, alignItems: "stretch" },
+  cell: { flex: 1, minWidth: 0, padding: space.xs },
+  options: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
+  bounds: { ...rtlRow, alignItems: "flex-start", gap: space.md },
+});
+
+export { fold } from "../storefront/catalogue";
