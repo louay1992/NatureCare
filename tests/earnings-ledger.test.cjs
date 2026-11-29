@@ -61,9 +61,7 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    assert.equal(await balance('marketer'),0,'nothing is due before delivery');
    await deliver(first);
    assert.deepEqual([await balance('marketer'),await balance('supervisor'),await balance('manager'),await balance('deputy')],[20,20,4,2]);
-   // The same order cannot be credited again, even by the explicit booking action.
-   await as('admin');await one('select earnings_book_delivered($1)',[first]);
-   assert.equal(await balance('marketer'),20);
+   // The same order cannot be credited again: a repeated delivery is refused.
    await as('captain');await assert.rejects(one('select deliver_order($1,null)',[first]),/جاهز/);
    const s=await mine('marketer');
    assert.equal(s.entries.length,1);assert.equal(s.entries[0].kind,'order_profit');assert.equal(Number(s.entries[0].order_no)>0,true);
@@ -126,6 +124,7 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    assert.ok(alerts.every(a=>/مرتجع/.test(a.body)&&/-/.test(a.body)),JSON.stringify(alerts));
    await as('admin');const o=await one('select earnings_admin_overview()');
    assert.deepEqual(o.negative.map(n=>[n.name,Number(n.balance),n.cause.kind]).sort(),[['Mira',-3,'order_return'],['مشرفة',-8,'order_return']]);
+   assert.deepEqual([o.negative.map(n=>n.role).sort(),Number(o.totals.people),Number(o.totals.held)],[['marketer','supervisor'],4,0],'totals come from the ledger, not a list of everyone');
    // The return can only happen once; a non-delivered order cannot be returned.
    await assert.rejects(one('select return_order($1,true,null)',[first]),/المُسلَّمة/);
    assert.equal(await balance('marketer'),-3);
@@ -140,6 +139,21 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    const second=await placeOrder(id(32));await deliver(second);
    assert.deepEqual([await balance('marketer'),await balance('supervisor'),await balance('deputy')],[17,12,0],'-3+20, -8+20, -2+2');
    await as('admin');assert.equal((await one('select earnings_admin_overview()')).negative.length,0);
+  });
+
+  await t.test('a new manager/deputy rate applies to new orders only; pending orders keep the rate they were placed with',async()=>{
+   const [manager0,deputy0]=[await balance('manager'),await balance('deputy')];
+   const pending=await placeOrder(id(33));
+   await as('admin');await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({manager_rate:5,deputy_rate:3})]);
+   assert.deepEqual([Number((await one('select earnings_admin_overview()')).settings.manager_rate),Number((await one('select earnings_admin_overview()')).settings.deputy_rate)],[5,3]);
+   const fresh=await placeOrder(id(34));
+   await deliver(pending);
+   assert.deepEqual([await balance('manager')-manager0,await balance('deputy')-deputy0],[4,2],'the pending order keeps 2% and 1% of the price (100 x 2 units)');
+   await deliver(fresh);
+   assert.deepEqual([await balance('manager')-manager0,await balance('deputy')-deputy0],[14,8],'the new order uses 5% and 3%');
+   await db.exec('reset role');
+   const shares=(await db.query('select s.manager_share::numeric m,s.deputy_share::numeric d from order_price_snapshots s join order_items i on i.id=s.item_id where i.order_id=any($1::uuid[]) order by s.manager_share',[[pending,fresh]])).rows.map(r=>[Number(r.m),Number(r.d)]);
+   assert.deepEqual(shares,[[2,1],[5,3]],'each order line keeps the per-unit share it was saved with');
   });
 
   await t.test('the statement is the ledger: sums match, keys are unique, rows cannot be changed',async()=>{
@@ -157,6 +171,61 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
     await db.exec('reset role;set role '+role);
     await assert.rejects(db.query('select * from naturecare_private.ledger_entries'),/permission denied/);
    }
+   await db.exec('reset role');
+  });
+  await t.test('user directory: one paginated list per kind of user with balances, teams, captain account and areas',async()=>{
+   await db.exec('reset role');
+   await db.query(`insert into marketer_memberships(team_id,name,phone,province_id,status)
+     select $1,'مسوّقة '||lpad(g::text,4,'0'),'0955'||lpad(g::text,6,'0'),$2,'approved' from generate_series(1,250) g`,[team,province]);
+   const dir=async(role,search=null,limit=50,offset=0)=>{await as('admin');return one('select admin_user_directory($1,$2,$3,$4)',[role,search,limit,offset]);};
+   let d=await dir('marketer');
+   assert.deepEqual([d.total,d.rows.length,d.counts.marketer,d.counts.captain,d.counts.supervisor,d.counts.manager,d.counts.deputy],[251,50,251,1,1,1,1]);
+   const page6=await dir('marketer',null,50,250);assert.equal(page6.rows.length,1,'the last page holds the remainder');
+   assert.equal(Number((await dir('marketer',null,500)).limit),100,'a page never exceeds 100 rows');
+   d=await dir('marketer','0900000201');
+   assert.equal(d.total,1);const mira=d.rows[0];
+   await db.exec('reset role');
+   assert.deepEqual([mira.name,mira.team,mira.team_code,mira.supervisor,mira.province,Number(mira.balance)],
+     ['Mira','Earn team','EARN2026','مشرفة','Damascus',Number(await one('select naturecare_private.ledger_balance($1)',[who('marketer').uid]))]);
+   assert.equal((await dir('marketer','100%')).total,0,'search text is literal, never a pattern');
+   // A marketer account created without a team is listed too, so it can be assigned.
+   await db.exec('reset role');await seedAccount(db,'lina@sales.test');
+   await db.query("insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone,province_id) values($1,$2,$3,'marketer','Lina','0933000777',$4)",[userId('lina@sales.test'),id(90),who('admin').uid,province]);
+   d=await dir('marketer','lina');
+   assert.deepEqual([d.total,d.rows[0].status,d.rows[0].team,d.counts.marketer],[1,'no_team',null,252]);
+   await as('admin');assert.equal((await one("select admin_user_details('marketer',$1)",[userId('lina@sales.test')])).status,'no_team');
+   d=await dir('captain');const cap=d.rows[0];
+   assert.deepEqual([cap.name,cap.warehouse,Number(cap.areas),cap.linked,cap.collections],['Captain','Main',1,true,null]);
+   assert.ok(Number(cap.delivered)>0&&Number(cap.due)>0,'the captain owes the delivered sales');
+   for(const role of ['supervisor','manager','deputy']){
+    d=await dir(role);assert.equal(d.rows.length,1,role);
+    assert.equal(d.rows[0].teams,'Earn team · EARN2026');assert.equal(Number(d.rows[0].marketers),251,role+' sees the team marketers');
+   }
+   await as('admin');
+   const capDetails=await one("select admin_user_details('captain',$1)",[id(2)]);
+   assert.deepEqual(capDetails.areas.map(a=>[a.name,a.province,Number(a.fee)]),[['Mazza','Damascus',7]]);
+   assert.equal(capDetails.warehouse.name,'Main');assert.equal(Number(capDetails.account.due),Number(cap.due));
+   const md=await one("select admin_user_details('marketer',$1)",[member]);
+   assert.deepEqual([md.team.code,md.team.manager,md.team.deputy,Number(md.orders.delivered)>0,Number(md.orders.returned)],['EARN2026','مديرة','نائبة',true,1]);
+   const sd=await one("select admin_user_details('supervisor',$1)",[who('supervisor').uid]);
+   assert.deepEqual([sd.phone,sd.teams[0].code,Number(sd.teams[0].marketers)],['0911000081','EARN2026',251]);
+   // Edits: name and province for sales accounts, the name for a captain; audited; the phone stays the sign-in identity.
+   await one("select admin_user_update('marketer',$1,$2::jsonb)",[member,JSON.stringify({name:'Mira Haddad'})]);
+   await one("select admin_user_update('captain',$1,$2::jsonb)",[id(2),JSON.stringify({name:'Captain Sami'})]);
+   await assert.rejects(one("select admin_user_update('manager',$1,$2::jsonb)",[who('manager').uid,JSON.stringify({name:' '})]),/الاسم/);
+   await db.exec('reset role');
+   assert.equal(await one('select name from naturecare_private.staff_accounts where user_id=$1',[who('marketer').uid]),'Mira Haddad');
+   assert.equal(await one("select raw_user_meta_data->>'name' from auth.users where id=$1",[who('marketer').uid]),'Mira Haddad');
+   assert.equal(await one('select name from captains where id=$1',[id(2)]),'Captain Sami');
+   assert.equal(Number(await one("select count(*) from commerce_audit_log where entity_kind in ('user_marketer','user_captain')")),2);
+   // Only the full administration can read or change the directory.
+   for(const role of ['marketer','supervisor']){
+    await as(role);
+    await assert.rejects(one("select admin_user_directory('marketer')"),/الإدارة/);
+    await assert.rejects(one("select admin_user_details('captain',$1)",[id(2)]),/الإدارة/);
+   }
+   await db.exec('reset role;set role anon');
+   await assert.rejects(db.query("select admin_user_directory('marketer')"),/permission denied/);
    await db.exec('reset role');
   });
  }finally{await db.close();}

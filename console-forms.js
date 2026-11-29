@@ -58,6 +58,21 @@ export function editForm(kind,id,d){
   }).join('')+(!d.areas.length?'<p>أضف منطقة من خريطة التوصيل لتظهر هنا.</p>':'')+'</section>';
  }
  if(kind==='category'){r=d.categories.find(x=>x.id===id)||{active:true};title=id?'تعديل الصنف':'صنف جديد';body=field('name','اسم الصنف',r.name,'text','required maxlength="120"')+field('position','ترتيب العرض',r.position??0,'number','required min="0" step="1"')+text('description','وصف الصنف',r.description)+chooseFile('category_file','اختيار صورة الصنف',imageTypes)+field('image_url','رابط صورة الصنف',r.image_url,'url','placeholder="https://…"')+check('active','الصنف فعال',r.active);}
+ if(kind==='captain-password'){
+  const c=d.captains.find(x=>x.id===id)||d.userEdit||{};
+  title='كلمة مرور جديدة · '+(c.name||'الكابتن');
+  body=field('password','كلمة المرور الجديدة','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"')
+   +field('confirm','أعد كتابة كلمة المرور','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"');
+  note='يدخل الكابتن برقم موبايله وهذه الكلمة. سلّمها له مباشرة؛ لا تُحفظ في اللوحة.';
+ }
+ if(kind==='user-edit'){
+  const u=d.userEdit||{},role=u.role;
+  title='تعديل '+(u.name||'المستخدم');
+  body=field('name','الاسم',u.name,'text','required minlength="2" maxlength="120"')
+   +(role==='captain'?'':choice('province_id','المحافظة',d.provinces.filter(p=>p.active),u.province_id||'','بدون تغيير'))
+   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول ولا يُعدَّل من هنا.</p>`;
+  note=role==='captain'?'المناطق وكلمة المرور من أزرارها في التفاصيل. يُسجَّل التعديل في سجل العمليات.':'يُحدَّث الاسم في التطبيقات والفرق، ويُسجَّل التعديل في سجل العمليات.';
+ }
  if(kind==='earn-adjust'){
   const person=(d.earnings?.people||[]).find(x=>x.id===id)||{};
   title='حسم أو مكافأة: '+(person.name||'');

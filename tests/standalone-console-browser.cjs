@@ -17,6 +17,11 @@ window.supabase={createClient:()=>({
     const query={order:()=>query,range:async()=>({data:[{id:dual.auth_user_id,name:dual.name,phone:dual.phone,role:'captain'}]})};
     return query;
   }
+  if(name==='admin_user_directory'){
+   const rows=args.p_role==='captain'?[{id:captain.id,user_id:null,name:captain.name,phone:null,active:true,linked:false,warehouse:null,province:null,areas:0,due:100,delivered:1,collections:null},
+     {id:dual.id,user_id:dual.auth_user_id,name:dual.name,phone:dual.phone,active:true,linked:true,warehouse:'مستودع دمشق',province:'دمشق',areas:2,due:0,delivered:0,collections:null}]:[];
+   return Promise.resolve({data:{role:args.p_role,total:rows.length,offset:0,limit:50,rows,counts:{captain:2,marketer:0,supervisor:0,manager:0,deputy:0}},error:null});
+  }
   if(name==='receive_captain_payment'){
    if(args.p_captain!==captain.id||args.p_amount!=='40'||!args.p_id)throw Error('Unexpected receipt');
    payments.push({id:args.p_id,captain_id:captain.id,amount:40,note:args.p_note,created_at:new Date().toISOString()});
@@ -105,14 +110,16 @@ window.supabase={createClient:()=>({
      await page.getByRole('button',{name:'تأكيد استلام الدفعة'}).click();
      await captainRow.getByText('60 ل.س',{exact:true}).waitFor();
      await page.locator('.list-row').getByText(/دفعة اختبار/).waitFor();
-     assert.equal(await page.locator('#page').getByText('أرصدة فريق المبيعات').count(),0);
+     assert.equal(await page.locator('#page').getByText('أرصدة الأشخاص').count(),0);
      await page.locator('.sidebar a[href="/console#rewards"]').click();
      await page.getByRole('heading',{name:'قواعد السحب والحصص'}).waitFor();
-     await page.getByRole('heading',{name:'أرصدة فريق المبيعات'}).waitFor();
+     await page.getByRole('heading',{name:'أرصدة الأشخاص'}).waitFor();
      await page.locator('.sidebar a[href="/console#staff"]').click();
-     const directory=page.locator('#page .list-row');
-     await directory.getByRole('heading',{name:'كابتن الاختبار',exact:true}).waitFor();
-     assert.equal(await directory.getByRole('heading',{name:'كابتن مسجّل',exact:true}).count(),1);
+     const directory=page.locator('#page tbody tr');
+     await directory.filter({hasText:'كابتن الاختبار'}).waitFor();
+     assert.equal(await directory.filter({hasText:'كابتن مسجّل'}).count(),1);
+     assert.ok((await directory.filter({hasText:'كابتن مسجّل'}).textContent()).includes('مستودع دمشق'),'captains are listed with their warehouse');
+     const trainingTab=page.getByRole('tab',{name:/حسابات التدريب/});
      for(const accountRole of ['marketer','supervisor']){
        await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
        await form.locator('[name=role]').selectOption(accountRole);
@@ -122,19 +129,21 @@ window.supabase={createClient:()=>({
        if(accountRole==='marketer')assert.equal(await form.locator('[name=captain]').count(),0);
        else{await form.locator('[name=previous_supervisor]').check();await form.locator('[name=margin]').fill('4.5');}
        await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
-       const row=directory.filter({has:page.getByRole('heading',{name:'حساب '+accountRole,exact:true})});
+       await trainingTab.click();
+       const row=directory.filter({hasText:'حساب '+accountRole});
        await row.waitFor();assert.equal(await row.getByRole('link',{name:'دخول الحساب'}).getAttribute('href'),'/console/practice');
        assert.equal(await row.getByRole('button',{name:'تحديد الفريق'}).count(),0);
        assert.equal(created.at(-1).phone,'0934567890');assert.equal(created.at(-1).captain,undefined);assert.equal(created.at(-1).team_id,teams[0].id);assert.equal(created.at(-1).role,accountRole);
      }
-     await page.reload();await directory.getByText('حساب marketer',{exact:true}).waitFor();
-     await directory.getByText('حساب supervisor',{exact:true}).waitFor();
+     await page.reload();await trainingTab.click();await directory.filter({hasText:'حساب marketer'}).waitFor();
+     await directory.filter({hasText:'حساب supervisor'}).waitFor();
      directoryOffline=true;
      await page.getByRole('button',{name:'تحديث البيانات'}).click();
-     await page.getByRole('alert').filter({hasText:'تعذر تحميل حسابات الفرق'}).waitFor();
-     await directory.getByText('كابتن الاختبار',{exact:true}).waitFor();
-     directoryOffline=false;await page.getByRole('button',{name:'إعادة المحاولة'}).click();
-     await directory.getByText('حساب marketer',{exact:true}).waitFor();
+     await page.getByRole('alert').filter({hasText:'تعذر تحميل حسابات التدريب'}).waitFor();
+     await page.getByRole('tab',{name:/كباتن التوصيل/}).click();
+     await directory.filter({hasText:'كابتن الاختبار'}).waitFor();
+     directoryOffline=false;await trainingTab.click();
+     await directory.filter({hasText:'حساب marketer'}).waitFor();
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));

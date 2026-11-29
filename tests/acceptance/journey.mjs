@@ -222,6 +222,20 @@ try {
     return { marketer: m.balance, supervisor: s.balance };
   });
 
+  await step("users: the administration sees each kind of user, a page at a time, with balances and the captain account", async () => {
+    const marketers = await rpc(ids.admin, "admin_user_directory", { p_role: "marketer", p_search: null, p_limit: 50, p_offset: 0 });
+    const mine = marketers.rows.find((r) => r.user_id === ids.marketerUser);
+    assert.ok(mine, "the marketer is listed");
+    assert.equal(Number(mine.balance), 20);
+    assert.ok(mine.team && mine.team_code, "with the team name and code");
+    const captains = await rpc(ids.admin, "admin_user_directory", { p_role: "captain", p_search: null, p_limit: 50, p_offset: 0 });
+    assert.ok(captains.rows.length >= 1 && captains.rows.every((r) => "due" in r && "areas" in r && "warehouse" in r));
+    const details = await rpc(ids.admin, "admin_user_details", { p_role: "captain", p_id: captains.rows[0].id });
+    assert.ok(Array.isArray(details.areas) && details.account);
+    await rpcFails(ids.marketer, "admin_user_directory", { p_role: "marketer", p_search: null, p_limit: 50, p_offset: 0 }, /الإدارة/);
+    return { marketers: marketers.total, captains: captains.total };
+  });
+
   await step("timeline and notifications: statuses only, no notes, owner targeted, lock-screen text safe", async () => {
     const events = await rpc(ids.marketer, "commerce_my_order_events", { p_order: ids.order });
     assert.ok(events.every((e) => Object.keys(e).sort().join() === "at,kind,status"));

@@ -2,7 +2,9 @@
 --
 --  * Profit is due when the order is delivered, from the shares saved on each order line at the time of the order:
 --    marketer = qty x marketer_profit; supervisor = qty x (marketer_price - admin_price);
---    sales manager and deputy = qty x their saved per-unit share (the rate is set by the administration, 0 until set).
+--    sales manager and deputy = qty x their saved per-unit share: a percentage, set by the administration, of the
+--    product price set in the console before any additions (the supervisor margin and the marketer profit). The share
+--    is saved when the order is placed, so a later change of the rate never changes existing or pending orders.
 --  * Returning a delivered order reverses exactly what that order credited, to every person it credited.
 --  * Deductions and rewards from the administration (reason required); the company funds its rewards.
 --  * A supervisor's reward to a marketer of her team moves money from her balance to the marketer's, never more than
@@ -282,26 +284,24 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'يلزم حساب الإدارة الكامل'; end if;
   return jsonb_build_object(
-    'people', coalesce((select jsonb_agg(p order by p.balance, p.name) from (
-      select a.user_id id, a.name, a.phone, a.role, naturecare_private.ledger_balance(a.user_id) balance,
-        coalesce((select sum(amount) from naturecare_private.withdrawals w where w.user_id = a.user_id and w.status = 'pending'), 0) held,
-        (select max(created_at) from naturecare_private.ledger_entries e where e.user_id = a.user_id) last_at
-      from naturecare_private.staff_accounts a where a.role <> 'captain') p), '[]'::jsonb),
+    'totals', (select jsonb_build_object('positive', coalesce(sum(greatest(b.total, 0)), 0), 'people', count(*),
+        'held', (select coalesce(sum(amount), 0) from naturecare_private.withdrawals where status = 'pending'))
+      from (select sum(amount) total from naturecare_private.ledger_entries group by user_id) b),
     'negative', coalesce((select jsonb_agg(n order by n.balance) from (
-      select a.user_id id, a.name, a.role, naturecare_private.ledger_balance(a.user_id) balance,
+      select b.user_id id, naturecare_private.person_name(b.user_id) name,
+        coalesce((select a.role from naturecare_private.staff_accounts a where a.user_id = b.user_id),
+          (select e.role from naturecare_private.ledger_entries e where e.user_id = b.user_id and e.role is not null order by e.id desc limit 1)) role,
+        b.total balance,
         (select jsonb_build_object('kind', e.kind, 'amount', e.amount, 'reason', e.reason, 'at', e.created_at)
-          from naturecare_private.ledger_entries e where e.user_id = a.user_id and e.amount < 0 and e.kind in ('order_return', 'admin_deduction')
+          from naturecare_private.ledger_entries e where e.user_id = b.user_id and e.amount < 0 and e.kind in ('order_return', 'admin_deduction')
           order by e.created_at desc, e.id desc limit 1) cause
-      from naturecare_private.staff_accounts a where naturecare_private.ledger_balance(a.user_id) < 0) n), '[]'::jsonb),
+      from (select user_id, sum(amount) total from naturecare_private.ledger_entries group by user_id having sum(amount) < 0) b) n), '[]'::jsonb),
     'withdrawals', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'user_id', w.user_id, 'name', naturecare_private.person_name(w.user_id),
         'amount', w.amount, 'requested_at', w.requested_at, 'balance', naturecare_private.ledger_balance(w.user_id)) order by w.requested_at)
       from naturecare_private.withdrawals w where w.status = 'pending'), '[]'::jsonb),
     'settings', (select jsonb_build_object('enabled', coalesce(s.withdrawals_enabled, false), 'min', coalesce(s.withdrawal_min, 0),
         'note', coalesce(s.withdrawal_note, ''), 'manager_rate', coalesce(s.manager_rate, 0), 'deputy_rate', coalesce(s.deputy_rate, 0))
-      from (select 1) x left join public.commerce_settings s on s.id),
-    'unbooked', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'order_no', o.order_no, 'delivered_at', o.delivered_at) order by o.order_no)
-      from public.orders o where o.order_source = 'marketer_app' and o.status = 'delivered'
-      and not exists (select 1 from naturecare_private.ledger_entries e where e.order_id = o.id)), '[]'::jsonb));
+      from (select 1) x left join public.commerce_settings s on s.id));
 end $$;
 
 create function public.earnings_admin_statement(p_user uuid) returns jsonb
@@ -319,7 +319,10 @@ begin
   if p_id is null or p_kind not in ('deduction', 'reward') then raise exception 'طلب غير صالح'; end if;
   if p_amount is null or p_amount <= 0 or round(p_amount, 2) <> p_amount then raise exception 'اكتب مبلغاً صحيحاً'; end if;
   if length(note) not between 3 and 300 then raise exception 'اكتب السبب (3 أحرف على الأقل)'; end if;
-  if not exists (select 1 from naturecare_private.staff_accounts where user_id = p_user and role <> 'captain') then raise exception 'اختر حساباً من فريق المبيعات'; end if;
+  if not (exists (select 1 from naturecare_private.staff_accounts where user_id = p_user and role <> 'captain')
+    or exists (select 1 from public.marketer_memberships where auth_user_id = p_user)
+    or exists (select 1 from public.sales_teams where p_user in (supervisor_auth_id, manager_id, deputy_id)))
+  then raise exception 'اختر حساباً من فريق المبيعات'; end if;
   perform naturecare_private.ledger_add(p_user, null, case p_kind when 'deduction' then 'admin_deduction' else 'admin_reward' end,
     case p_kind when 'deduction' then -p_amount else p_amount end, null, p_id, note, me, 'adjust:' || p_id);
 end $$;
@@ -356,25 +359,11 @@ begin
   where id;
 end $$;
 
--- Orders delivered before the ledger existed are credited only when the administration asks for it (idempotent).
-create function public.earnings_book_delivered(p_order uuid) returns void
-language plpgsql security definer set search_path = '' as $$
-declare o public.orders; r record;
-begin
-  if not public.is_admin() then raise exception 'يلزم حساب الإدارة الكامل'; end if;
-  select * into o from public.orders where id = p_order and order_source = 'marketer_app' and status = 'delivered' for update;
-  if not found then raise exception 'الطلب ليس طلب مسوّقة مسلَّماً'; end if;
-  for r in select * from naturecare_private.order_shares(o.id) order by user_id, role loop
-    perform naturecare_private.ledger_add(r.user_id, r.role, 'order_profit', r.amount, o.id, null,
-      'تسليم طلب رقم ' || o.order_no, public.current_business_auth_id(), 'deliver:' || o.id || ':' || r.role || ':' || r.user_id);
-  end loop;
-end $$;
-
 revoke all on function public.earnings_my_statement(), public.earnings_request_withdrawal(uuid, numeric),
   public.earnings_team_reward(uuid, uuid, numeric, text), public.earnings_admin_overview(), public.earnings_admin_statement(uuid),
   public.earnings_admin_adjust(uuid, uuid, text, numeric, text), public.earnings_admin_withdrawal(uuid, boolean, text),
-  public.earnings_save_settings(jsonb), public.earnings_book_delivered(uuid) from public, anon;
+  public.earnings_save_settings(jsonb) from public, anon;
 grant execute on function public.earnings_my_statement(), public.earnings_request_withdrawal(uuid, numeric),
   public.earnings_team_reward(uuid, uuid, numeric, text), public.earnings_admin_overview(), public.earnings_admin_statement(uuid),
   public.earnings_admin_adjust(uuid, uuid, text, numeric, text), public.earnings_admin_withdrawal(uuid, boolean, text),
-  public.earnings_save_settings(jsonb), public.earnings_book_delivered(uuid) to authenticated;
+  public.earnings_save_settings(jsonb) to authenticated;
