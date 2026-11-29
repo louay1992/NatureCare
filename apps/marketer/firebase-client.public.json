@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "688378510819",
+    "project_id": "naturecare-a7173",
+    "storage_bucket": "naturecare-a7173.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:688378510819:android:e52cf842fc5949dcddb4d6",
+        "android_client_info": {
+          "package_name": "net.naturecare.marketer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBa4mN5kVkA3cjgIgUuKSEri362VRdAj0U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+
