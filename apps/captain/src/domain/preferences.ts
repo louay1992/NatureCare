@@ -16,7 +16,7 @@ const options = {
 type ChoiceKey = keyof typeof options;
 export type Preferences = {
   [K in ChoiceKey]: (typeof options)[K][number];
-} & { haptics: boolean; hideBalance: boolean; autoDownload: boolean };
+} & { haptics: boolean; hideBalance: boolean; autoDownload: boolean; privateProfit: boolean };
 
 export const defaults: Preferences = {
   theme: "cedar",
@@ -32,6 +32,7 @@ export const defaults: Preferences = {
   hideBalance: false,
   basketSide: "left",
   autoDownload: true,
+  privateProfit: false,
 };
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -49,7 +50,7 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["haptics", "hideBalance", "autoDownload"] as const) {
+  for (const key of ["haptics", "hideBalance", "autoDownload", "privateProfit"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }

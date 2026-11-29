@@ -27,5 +27,13 @@
   "cash": "<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/><path d=\"M6 12h.01M18 12h.01\"/>",
   "sparkle": "<path d=\"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z\"/>",
   "hourglass": "<path d=\"M6 2h12M6 22h12M7 2v4a5 5 0 002 4 5 5 0 01-2 4v4M17 2v4a5 5 0 01-2 4 5 5 0 002 4v4\"/>",
-  "home": "<path d=\"M3 10l9-7 9 7v10a1 1 0 01-1 1H4a1 1 0 01-1-1z M9 21v-7h6v7\"/>"
+  "home": "<path d=\"M3 10l9-7 9 7v10a1 1 0 01-1 1H4a1 1 0 01-1-1z M9 21v-7h6v7\"/>",
+  "plus": "<path d=\"M12 5v14M5 12h14\"/>",
+  "minus": "<path d=\"M5 12h14\"/>",
+  "swap": "<path d=\"M7 7h11l-3-3M17 17H6l3 3\"/>",
+  "cart": "<path d=\"M3 4h2l2.4 11.2a2 2 0 002 1.6h7.7a2 2 0 002-1.5L21 8H6.2\"/><circle cx=\"10\" cy=\"20\" r=\"1.2\"/><circle cx=\"17\" cy=\"20\" r=\"1.2\"/>",
+  "user": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21a8 8 0 0116 0\"/>",
+  "edit": "<path d=\"M4 20h4l10.5-10.5a2.1 2.1 0 00-4-4L4 16v4z\"/><path d=\"M13.5 6.5l4 4\"/>",
+  "receipt": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3z\"/><path d=\"M9 8h6M9 12h6\"/>",
+  "chart": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>"
 }

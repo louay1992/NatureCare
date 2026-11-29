@@ -32,36 +32,6 @@ export function DeliveryConfirm({
   error: string;
 }) {
   const { colors, s } = useTheme();
-  const progress = useAnimatedValue(0);
-  const holding = useRef(false);
-  const holdSeconds =
-    prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") {
-        holding.current = false;
-        progress.stopAnimation();
-        progress.setValue(0);
-      }
-    });
-    return () => {
-      subscription.remove();
-      progress.stopAnimation();
-    };
-  }, [progress]);
-  const commit = () => {
-    if (pending) return;
-    holding.current = false;
-    progress.stopAnimation();
-    progress.setValue(1);
-    if (prefs.haptics && Platform.OS !== "web")
-      void Haptics.selectionAsync().catch(() => {});
-    onConfirm();
-  };
-  const holdLabel =
-    holdSeconds === 2
-      ? "اضغط مطوّلًا لثانيتين"
-      : "اضغط مطوّلًا " + holdSeconds.toLocaleString("ar-SY") + " ثوانٍ";
   return (
     <View style={{ gap: 12 }}>
       <Card style={{ backgroundColor: colors.soft, gap: 8 }}>
@@ -85,79 +55,143 @@ export function DeliveryConfirm({
           {error}
         </Text>
       )}
-      {holdSeconds ? (
-        <Pressable
-          testID="confirm-delivery-hold"
-          accessibilityRole="button"
-          accessibilityLabel="تأكيد التسليم بالضغط المطوّل"
-          accessibilityHint={holdLabel}
-          accessibilityState={{ disabled: pending, busy: pending }}
-          accessibilityActions={[{ name: "activate", label: "تأكيد التسليم" }]}
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === "activate") commit();
-          }}
-          disabled={pending}
-          delayLongPress={holdSeconds * 1000}
-          pressRetentionOffset={0}
-          onPressIn={() => {
-            holding.current = true;
-            progress.setValue(0);
-            Animated.timing(progress, {
-              toValue: 1,
-              duration: holdSeconds * 1000,
-              easing: Easing.linear,
-              useNativeDriver: Platform.OS !== "web",
-              isInteraction: false,
-            }).start();
-          }}
-          onLongPress={() => {
-            if (holding.current && AppState.currentState === "active") commit();
-          }}
-          onPress={(event) => {
-            if (Platform.OS === "web" && "key" in event.nativeEvent) commit();
-          }}
-          onPressOut={() => {
-            if (!holding.current) return;
-            holding.current = false;
-            progress.stopAnimation();
-            progress.setValue(0);
-          }}
-          style={[
-            s.button,
-            {
-              backgroundColor: colors.action,
-              minHeight: 58,
-              overflow: "hidden",
-            },
-          ]}
-        >
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              right: 0,
-              backgroundColor: "rgba(255,255,255,.23)",
-              transformOrigin: "right center",
-              transform: [{ scaleX: progress }],
-            }}
-          />
-          <Icon name="checkc" color="#fff" size={20} />
-          <Text style={[s.buttonText, { color: "#fff" }]}>
-            {pending ? "جارٍ تسجيل التسليم…" : holdLabel}
-          </Text>
-        </Pressable>
-      ) : (
-        <Button
-          label={pending ? "جارٍ تسجيل التسليم…" : "تأكيد التسليم"}
-          icon="checkc"
-          onPress={commit}
-          disabled={pending}
-        />
-      )}
+      <HoldToConfirm
+        prefs={prefs}
+        pending={pending}
+        onConfirm={onConfirm}
+        action="تأكيد التسليم"
+        pendingLabel="جارٍ تسجيل التسليم…"
+        testID="confirm-delivery-hold"
+      />
       <Button label="إلغاء" outline onPress={onCancel} disabled={pending} />
     </View>
+  );
+}
+
+/** A deliberate confirmation: hold for the captain's chosen 2/3/5 seconds, or a plain button when he chose "tap".
+ *  TalkBack and keyboards confirm with the accessibility action. */
+export function HoldToConfirm({
+  prefs,
+  pending,
+  onConfirm,
+  action,
+  pendingLabel,
+  disabled = false,
+  testID,
+}: {
+  prefs: Preferences;
+  pending: boolean;
+  onConfirm: () => void;
+  action: string;
+  pendingLabel: string;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  const { colors, s } = useTheme();
+  const progress = useAnimatedValue(0);
+  const holding = useRef(false);
+  const holdSeconds =
+    prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        holding.current = false;
+        progress.stopAnimation();
+        progress.setValue(0);
+      }
+    });
+    return () => {
+      subscription.remove();
+      progress.stopAnimation();
+    };
+  }, [progress]);
+  const off = pending || disabled;
+  const commit = () => {
+    if (off) return;
+    holding.current = false;
+    progress.stopAnimation();
+    progress.setValue(1);
+    if (prefs.haptics && Platform.OS !== "web")
+      void Haptics.selectionAsync().catch(() => {});
+    onConfirm();
+  };
+  const holdLabel =
+    holdSeconds === 2
+      ? "اضغط مطوّلًا لثانيتين"
+      : "اضغط مطوّلًا " + holdSeconds.toLocaleString("ar-SY") + " ثوانٍ";
+  if (!holdSeconds)
+    return (
+      <Button
+        label={pending ? pendingLabel : action}
+        icon="checkc"
+        onPress={commit}
+        disabled={off}
+        testID={testID}
+      />
+    );
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={action + " بالضغط المطوّل"}
+      accessibilityHint={holdLabel}
+      accessibilityState={{ disabled: off, busy: pending }}
+      accessibilityActions={[{ name: "activate", label: action }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "activate") commit();
+      }}
+      disabled={off}
+      delayLongPress={holdSeconds * 1000}
+      pressRetentionOffset={0}
+      onPressIn={() => {
+        holding.current = true;
+        progress.setValue(0);
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: holdSeconds * 1000,
+          easing: Easing.linear,
+          useNativeDriver: Platform.OS !== "web",
+          isInteraction: false,
+        }).start();
+      }}
+      onLongPress={() => {
+        if (holding.current && AppState.currentState === "active") commit();
+      }}
+      onPress={(event) => {
+        if (Platform.OS === "web" && "key" in event.nativeEvent) commit();
+      }}
+      onPressOut={() => {
+        if (!holding.current) return;
+        holding.current = false;
+        progress.stopAnimation();
+        progress.setValue(0);
+      }}
+      style={[
+        s.button,
+        {
+          backgroundColor: off && !pending ? colors.muted : colors.action,
+          minHeight: 58,
+          overflow: "hidden",
+        },
+      ]}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          right: 0,
+          backgroundColor: "rgba(255,255,255,.23)",
+          transformOrigin: "right center",
+          transform: [{ scaleX: progress }],
+        }}
+      />
+      <Icon name="checkc" color="#fff" size={20} />
+      <Text style={[s.buttonText, { color: "#fff" }]}>
+        {pending ? pendingLabel : holdLabel}
+      </Text>
+    </Pressable>
   );
 }

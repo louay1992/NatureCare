@@ -76,12 +76,12 @@ test("search crosses status chips while empty search respects the selected statu
   );
   assert.equal(filterOrders([a, b], "in_delivery", "٢٠")[0]?.id, "b");
 });
-test("marketer orders require stock allocation before delivery and admin review before reopening", () => {
+test("marketer orders require stock allocation before delivery and can be restored by their captain (3.1.0)", () => {
   const marketer = order({
     order_source: "marketer_app",
     fulfillment_warehouse_id: null,
   });
-  assert.equal(orderActionAllowed(marketer, "assigned"), false);
+  assert.equal(orderActionAllowed(marketer, "assigned"), true, "owner decision: restored from cancellation");
   assert.equal(orderActionAllowed(marketer, "delivered"), false);
   assert.equal(orderActionAllowed(marketer, "in_delivery"), true);
   assert.equal(

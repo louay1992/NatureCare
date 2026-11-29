@@ -668,6 +668,24 @@ export function PreferencesScreen({
           </View>
         ))}
       </Card>
+      <Card style={{ gap: 6 }}>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text style={{ flex: 1, fontWeight: "700" }}>إضافة ربحي على طلبات البيع الخاصة</Text>
+          <Switch
+            testID="pref-private-profit"
+            accessibilityLabel="إضافة ربحي على طلبات البيع الخاصة"
+            value={value.privateProfit}
+            onValueChange={(v) => onChange({ privateProfit: v })}
+            trackColor={{ true: colors.action, false: colors.border }}
+            thumbColor={value.privateProfit ? colors.action : colors.card}
+          />
+        </View>
+        <Text style={s.muted}>
+          {value.privateProfit
+            ? "تكتب ربحك لكل منتج ضمن سقفه عند البيع من زر «+»، ويحفظه التطبيق في «أرباحي الخاصة»."
+            : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح."}
+        </Text>
+      </Card>
       <Button
         label="إعادة التفضيلات للقيم الافتراضية"
         outline

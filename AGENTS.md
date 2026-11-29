@@ -5,6 +5,22 @@ More than one coding agent works on this repository (Claude and ChatGPT). Before
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.
 3. `docs/agent-handoff.ar.md`: what the other agent did recently, what touched production, and what is left.
+4. `docs/naturecare-apps-design-reference.ar.md`: the owner's unified design and development reference for all apps
+   (ideas, flows, acceptance scenarios, open decisions). Check it before designing a screen or a flow.
+5. `docs/ui-ux-reference-adoption.ar.md`: which design references each app already follows and the spec of each
+   component still to build. The owner made these references binding for all UI work.
+6. `docs/naturecare-development-plan.ar.md`: the owner's development plan (v7). Section 8 holds the motion specs
+   taken from the reference videos.
+7. `docs/master-work-plan.ar.md`: the agreed order of design, fixes and development for the marketer app, the
+   captain app and the console.
+
+For every UI change, use the UI UX Pro Max skill installed in `.claude/skills/ui-ux-pro-max` (owner's decision):
+query it (`python3 .claude/skills/ui-ux-pro-max/scripts/search.py "<topic>" --domain ux`, or `--stack react-native`)
+and pass its pre-delivery checklist (`references/pro-rules.md`). Keep NatureCare's palette and fonts.
+
+To watch a reference video the owner sends (Facebook reel, Instagram, YouTube, TikTok), run
+`python3 scripts/watch-video.py <url> --out <scratch dir>` (needs `pip install yt-dlp` and ffmpeg). It writes contact
+sheets of frames and the caption. Plain page fetches of Facebook only return an error page.
 
 Always, for every change you merge or publish (not only when asked):
 

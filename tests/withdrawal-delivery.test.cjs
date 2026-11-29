@@ -1,0 +1,117 @@
+// Captain 3.2.0 on the real migration chain: a withdrawal request keeps the fee of its day, goes to the captain of
+// the chosen area, and is delivered only when the captain's custody covers the full amount; his custody then drops
+// by the full amount (net paid plus his fee). Office payment, reassignment, return and rejection keep working.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
+
+test('withdrawal delivery by the captain: fee snapshot, area captain, custody rule, receipt',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const emails={admin:'wd-admin@test',sup:'wd-sup@test',cap1:'wd-cap1@test',cap2:'wd-cap2@test'};
+ const managed={};
+ const who=role=>managed[role]||{email:emails[role],uid:userId(emails[role])};
+ const as=async role=>{const w=who(role);await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(w.email,w.uid)]);};
+ const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
+ const raw=async(q,a)=>{await db.exec('reset role');return (await db.query(q,a)).rows;};
+ const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
+ const custody=async cap=>Number((await raw('select balance from captain_balances where captain_id=$1',[cap]))[0].balance);
+ let province,area,team;
+ try{
+  await bootstrap(db);for(const e of Object.values(emails))await seedAccount(db,e);
+  await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
+   insert into warehouses(id,name) values('${id(3)}','W1'),('${id(5)}','W2');
+   insert into captains(id,name,phone,email,warehouse_id,auth_user_id,delivery_fee) values
+    ('${id(2)}','Sami','0944000001','${emails.cap1}','${id(3)}','${userId(emails.cap1)}',0),
+    ('${id(6)}','Nour','0944000002','${emails.cap2}','${id(5)}','${userId(emails.cap2)}',0);
+   insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone) values
+    ('${userId(emails.sup)}','${id(81)}','${userId(emails.admin)}','supervisor','Salma','0911000081');`);
+  await as('admin');
+  province=await save('province',null,{name:'Damascus'});await save('limits',null,{min:5,max:15});
+  area=await save('area',null,{name:'Mazza',province_id:province,delivery_fee:7});
+  await one('select save_captain_areas($1,$2,$3)',[id(2),[area],[]]);
+  team=await save('team',null,{name:'Team A',join_code:'TEAMA2026',supervisor_email:emails.sup,default_margin:10});
+  const prepared=await one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',[id(20),'marketer','Mira','0900000201',province,team,null,[],null,null,null,null,null,null]);
+  await db.exec('reset role');
+  await db.query('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)',[id(120),prepared.email,{nc_staff_request:id(20),sales_role:'marketer'}]);
+  await seedSession(db,id(120));managed.Mira={email:prepared.email,uid:id(120)};
+  const member=await one('select id from marketer_memberships where auth_user_id=$1',[id(120)]);
+  await as('sup');await one('select commerce_decide_member($1,true)',[member]);
+  await as('admin');
+  await one('select earnings_admin_adjust($1,$2,$3,$4,$5)',[id(900),id(120),'reward',300000,'رصيد اختبار']);
+  await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({enabled:true,min:1000,fee:5000})]);
+
+  await t.test('a request keeps the fee of its day and goes to the captain of the chosen area',async()=>{
+   await as('Mira');let s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100000,area]);
+   const w=s.withdrawals[0];
+   assert.deepEqual([Number(w.amount),Number(w.fee),Number(w.net),w.captain,w.area,w.stage],[100000,5000,95000,'Sami','Mazza',null]);
+   assert.deepEqual([Number(s.balance),Number(s.held),Number(s.settings.fee)],[200000,100000,5000]);
+   assert.equal(s.last_area.name,'Mazza','the app can suggest her last area');
+   assert.equal((await raw(`select count(*)::int n from notifications where captain_id='${id(2)}' and kind='withdrawal'`))[0].n,1);
+   s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100000,area]);assert.equal(s.withdrawals.length,1,'a lost reply does not double the request');
+   await as('admin');await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({fee:7000})]);
+   await as('Mira');await assert.rejects(one('select earnings_request_withdrawal($1,$2,$3)',[id(402),7000,area]),/يتجاوز أجرة/);
+   s=await one('select earnings_request_withdrawal($1,$2)',[id(403),20000]);
+   const old=s.withdrawals.find(x=>x.id===id(401)),fresh=s.withdrawals.find(x=>x.id===id(403));
+   assert.equal(Number(old.fee),5000,'a fee change never touches earlier requests');
+   assert.deepEqual([Number(fresh.fee),fresh.captain,fresh.area],[7000,null,null],'an older app without an area waits for the administration');
+  });
+
+  await t.test('the administration sees fee, net, area and captain, and assigns a waiting request',async()=>{
+   await as('admin');const o=await one('select earnings_admin_overview()');
+   const w=o.withdrawals.find(x=>x.id===id(401));
+   assert.deepEqual([Number(w.fee),Number(w.net),w.area,w.captain],[5000,95000,'Mazza','Sami']);assert.ok(Number(w.request_no)>0);
+   assert.equal(Number(o.settings.fee),7000);assert.deepEqual(o.captains.map(c=>c.name),['Nour','Sami']);
+   await one('select earnings_admin_assign_withdrawal($1,$2)',[id(403),id(6)]);
+   await as('cap2');const mine=await one('select captain_withdrawals()');
+   assert.deepEqual(mine.open.map(x=>[Number(x.net),x.name,x.phone]),[[13000,'Mira','0900000201']]);
+  });
+
+  await t.test('no delivery without custody for the full amount; the note says what is missing',async()=>{
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ينقصك 100000/);
+   await db.exec(`reset role;insert into orders(customer_name,customer_phone,captain_id,status,items_total,list_total,owed_amount,delivery_fee,total,delivered_at)
+    values('Shop','0933000000','${id(2)}','delivered',97000,97000,97000,0,97000,now())`);
+   assert.equal(await custody(id(2)),97000);
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ينقصك 3000/,'95,000 in hand is not enough: the full 100,000 is needed');
+   await db.exec(`reset role;insert into orders(customer_name,customer_phone,captain_id,status,items_total,list_total,owed_amount,delivery_fee,total,delivered_at)
+    values('Shop2','0933000001','${id(2)}','delivered',53000,53000,53000,0,53000,now())`);
+   await as('cap2');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ليس معك/);
+  });
+
+  await t.test('delivery: custody drops by the full amount, receipt, statement and repeat-safe',async()=>{
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),100000]),/تغيّر المبلغ/);
+   await one('select captain_withdrawal_stage($1,$2,null)',[id(401),'in_progress']);
+   const r=await one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]);
+   assert.deepEqual([Number(r.amount),Number(r.fee),Number(r.net),Number(r.custody_before),Number(r.custody_after),r.name],[100000,5000,95000,150000,50000,'Mira']);
+   assert.equal(await custody(id(2)),50000);
+   const pay=(await raw(`select kind,amount::numeric amount,withdrawal_id from captain_payments where captain_id='${id(2)}'`))[0];
+   assert.deepEqual([pay.kind,Number(pay.amount),pay.withdrawal_id],['withdrawal',100000,id(401)]);
+   assert.equal((await raw(`select count(*)::int n from notifications where captain_id='${id(2)}' and kind='payment'`))[0].n,0,'no "payment received" notice for a payout');
+   const again=await one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]);
+   assert.equal(Number(again.custody_after),50000);assert.equal(await custody(id(2)),50000,'a repeated call changes nothing');
+   const list=await one('select captain_withdrawals()');
+   assert.deepEqual([list.open.length,list.done.length,Number(list.fees_total),Number(list.custody)],[0,1,5000,50000]);
+   await as('Mira');const s=await one('select earnings_my_statement()');
+   const w=s.withdrawals.find(x=>x.id===id(401));
+   assert.deepEqual([w.status,w.captain,Number(s.held)],['paid','Sami',20000]);
+   assert.equal(Number(s.balance),180000,'nothing more leaves her balance at delivery');
+  });
+
+  await t.test('progress, return to the administration, office payment and rejection',async()=>{
+   await as('cap2');await assert.rejects(one('select captain_withdrawal_stage($1,$2,null)',[id(403),'other']),/الملاحظة/);
+   await one('select captain_withdrawal_stage($1,$2,null)',[id(403),'no_answer']);
+   await as('admin');assert.equal((await one('select earnings_admin_overview()')).withdrawals.find(x=>x.id===id(403)).stage,'no_answer');
+   await as('cap2');await assert.rejects(one('select captain_return_withdrawal($1,$2)',[id(403),'']),/سبب/);
+   await one('select captain_return_withdrawal($1,$2)',[id(403),'رقمها لا يرد']);
+   assert.equal((await one('select captain_withdrawals()')).open.length,0);
+   assert.equal((await raw("select count(*)::int n from notifications where audience='admin' and kind='withdrawal'"))[0].n,1);
+   await as('admin');let o=await one('select earnings_admin_overview()');
+   assert.deepEqual([o.withdrawals.find(x=>x.id===id(403)).captain,o.withdrawals.find(x=>x.id===id(403)).stage_note],[null,'رقمها لا يرد']);
+   await one('select earnings_admin_withdrawal($1,false,$2)',[id(403),'طلبت الإلغاء']);
+   await as('Mira');let s=await one('select earnings_my_statement()');
+   assert.deepEqual([Number(s.balance),Number(s.held)],[200000,0],'rejection releases the full amount');
+   s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(404),30000,area]);
+   await as('admin');await one('select earnings_admin_withdrawal($1,true,$2)',[id(404),'صُرف من المكتب']);
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(404),23000]),/تمت معالجة/);
+  });
+ }finally{await db.close();}
+});

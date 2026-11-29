@@ -369,7 +369,8 @@ const styles = StyleSheet.create({
   },
   header: { justifyContent: "space-between", gap: 6 },
   identity: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center" },
-  name: { fontSize: 17, lineHeight: 23, fontWeight: "700" },
+  // Arabic glyphs can overhang the line box by a few pixels; keep them inside the tappable area.
+  name: { fontSize: 17, lineHeight: 23, fontWeight: "700", paddingHorizontal: 4 },
   meta: { gap: 5, flexWrap: "wrap" },
   dot: { width: 6, height: 6, borderRadius: 3 },
   caption: { fontSize: 12, lineHeight: 18 },

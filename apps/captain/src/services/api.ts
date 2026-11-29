@@ -11,6 +11,12 @@ import type {
   Statement,
   OrderEvent,
   Status,
+  Workbench,
+  WithdrawalBook,
+  WithdrawalReceipt,
+  HandoffCandidate,
+  CatalogProduct,
+  SalesSummary,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
@@ -36,6 +42,12 @@ function unwrap<T>(result: { data: T | null; error: any }): T {
     throw Error(result.error.message || "تعذّر تنفيذ العملية");
   }
   return result.data as T;
+}
+/** Features newer than the server answer "not found": the app keeps working without them. */
+function optional<T>(result: { data: T | null; error: any }): T | undefined {
+  if (result.error && (["PGRST202", "42883", "404"].includes(String(result.error.code)) || /could not find the function/i.test(result.error.message || "")))
+    return undefined;
+  return unwrap(result);
 }
 export const api = {
   async stockTransfers(offset: number) {
@@ -129,8 +141,11 @@ export const api = {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(150),
+      client.rpc("captain_workbench"),
+      client.rpc("captain_withdrawals"),
     ]);
-    const data = rows.map(unwrap) as any[];
+    const extras = rows.slice(7) as { data: any; error: any }[];
+    const data = rows.slice(0, 7).map(unwrap) as any[];
     const orders = (data[0] || []) as Order[];
     if (
       !Array.isArray(orders) ||
@@ -150,6 +165,8 @@ export const api = {
       ),
       prices: data[5] || [],
       notifications: data[6] || [],
+      workbench: optional<Workbench>(extras[0]),
+      withdrawals: optional<WithdrawalBook>(extras[1]),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };
@@ -228,6 +245,48 @@ export const api = {
         p_note: note.trim(),
       }),
     );
+  },
+  async handoffCandidates(order: string) {
+    return unwrap<HandoffCandidate[]>(await client.rpc("captain_handoff_candidates", { p_order: order }));
+  },
+  async offerHandoff(id: string, order: string, to: string, note: string) {
+    return unwrap(await client.rpc("captain_handoff_offer", { p_id: id, p_order: order, p_to: to, p_note: note.trim() || null }));
+  },
+  async decideHandoff(id: string, accept: boolean, note = "") {
+    return unwrap(await client.rpc("captain_handoff_decide", { p_handoff: id, p_accept: accept, p_note: note.trim() || null }));
+  },
+  async withdrawHandoff(id: string) {
+    return unwrap(await client.rpc("captain_handoff_withdraw", { p_handoff: id }));
+  },
+  async catalog(order?: string) {
+    const r = unwrap<{ schema: number; products: CatalogProduct[] }>(await client.rpc("captain_catalog", { p_order: order || null }));
+    if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
+    return r.products;
+  },
+  async editOrder(order: string, items: { product_id: string; qty: number }[], note: string) {
+    return unwrap<{ changed: boolean; total: number; request: string | null }>(
+      await client.rpc("captain_edit_order", { p_order: order, p_items: items, p_note: note.trim() || null }),
+    );
+  },
+  async withdrawEdit(id: string) {
+    return unwrap(await client.rpc("captain_withdraw_order_edit", { p_request: id }));
+  },
+  async withdrawalStage(id: string, stage: string, note: string) {
+    return unwrap(await client.rpc("captain_withdrawal_stage", { p_id: id, p_stage: stage, p_note: note.trim() || null }));
+  },
+  async returnWithdrawal(id: string, reason: string) {
+    return unwrap(await client.rpc("captain_return_withdrawal", { p_id: id, p_reason: reason.trim() }));
+  },
+  async deliverWithdrawal(id: string, net: number) {
+    return unwrap<WithdrawalReceipt>(await client.rpc("captain_deliver_withdrawal", { p_id: id, p_expected_net: net }));
+  },
+  async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string) {
+    return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number }>(
+      await client.rpc("captain_sale_submit", { p_request: request, p_items: items, p_note: note.trim() || null }),
+    );
+  },
+  async salesSummary(days: number) {
+    return unwrap<SalesSummary>(await client.rpc("captain_sales_summary", { p_days: days }));
   },
   async markRead(ids: string[]) {
     return unwrap(await client.rpc("mark_notifications_read", { p_ids: ids }));

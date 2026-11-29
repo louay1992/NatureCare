@@ -20,6 +20,7 @@ import {
   Pressable,
   ScrollView,
   RefreshControl,
+  Dimensions,
   Switch,
   StyleSheet,
   TextInput,
@@ -64,6 +65,12 @@ import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ApkUpdate } from "./ApkUpdate";
+import { HandoffForm, IncomingHandoffs } from "./Handoff";
+import { EditItemsForm } from "./EditItems";
+import { WithdrawalsScreen } from "./Withdrawals";
+import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, PlusTab, type Rect } from "./PrivateSale";
+import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
+import { randomUUID } from "expo-crypto";
 import { useCaptain } from "../services/useCaptain";
 import { api } from "../services/api";
 import { push } from "../services/push";
@@ -82,7 +89,7 @@ import {
   subscriptionTitle,
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
-import type { Order, Snapshot, Status } from "../domain/types";
+import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
 type Screen =
   | "home"
   | "orders"
@@ -95,7 +102,10 @@ type Screen =
   | "settings"
   | "preferences"
   | "diagnostics"
-  | "updates";
+  | "updates"
+  | "sale"
+  | "withdrawals"
+  | "profits";
 type Overlay =
   | {
       kind: "details" | "status" | "price";
@@ -103,7 +113,9 @@ type Overlay =
       priceMode?: "request" | "direct";
     }
   | { kind: "notifications"; anchor?: Anchor }
-  | { kind: "basket" };
+  | { kind: "basket" }
+  | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined }
+  | { kind: "cart" };
 interface Confirmation {
   title: string;
   message: string;
@@ -115,6 +127,7 @@ interface Confirmation {
 const tabs = [
   ["home", "الرئيسية", "home"],
   ["orders", "طلباتي", "box"],
+  ["sale", "بيع خاص", "plus"],
   ["account", "حسابي", "wallet"],
   ["more", "المزيد", "store"],
 ] as const;
@@ -157,6 +170,9 @@ function AppContent() {
       "preferences",
       "diagnostics",
       "updates",
+      "sale",
+      "withdrawals",
+      "profits",
     ] as string[]
   ).includes(route)
     ? (route as Screen)
@@ -179,7 +195,15 @@ function AppContent() {
     [changingOrder, setChangingOrder] = useState<string | null>(null),
     [confirming, setConfirming] = useState(false),
     [basketError, setBasketError] = useState(""),
-    [dismissedUpdate, setDismissedUpdate] = useState(0);
+    [dismissedUpdate, setDismissedUpdate] = useState(0),
+    [saleProducts, setSaleProducts] = useState<CatalogProduct[] | null>(null),
+    [saleError, setSaleError] = useState(""),
+    [cart, setCart] = useState<CartLine[]>([]),
+    [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
+    [landing, setLanding] = useState<{ id: string; from: Rect | null } | null>(null),
+    [saleBack, setSaleBack] = useState<Screen>("home");
+  const cartAnchor = useRef<View | null>(null),
+    saleRequest = useRef(randomUUID());
   const dismissUpdate = useCallback(() => {
     if (release) setDismissedUpdate(release.versionCode);
   }, [release]);
@@ -197,37 +221,41 @@ function AppContent() {
     shake = useAnimatedValue(0),
     transition = useAnimatedValue(0);
   const active =
-    screen === "home" || screen === "orders"
+    screen === "home" || screen === "orders" || screen === "sale"
       ? screen
-      : ["account", "ledger", "stock", "stock-invoices", "stock-transfers"].includes(screen)
-        ? "account"
-        : "more";
+      : screen === "withdrawals"
+        ? "orders"
+        : ["account", "ledger", "stock", "stock-invoices", "stock-transfers", "profits"].includes(screen)
+          ? "account"
+          : "more";
   const index = tabs.length - 1 - tabs.findIndex(([id]) => id === active);
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
   const unread =
     data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
       .length || 0;
+  // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
+  const work = useMemo(() => (data?.orders || []).filter((o) => !isPrivate(o)), [data?.orders]);
+  const privateOrders = useMemo(() => privateOpen(data?.orders || []), [data?.orders]);
   const counts = useMemo(() => {
     const result: Partial<Record<OrderFilter, number>> = {};
-    for (const order of data?.orders || []) {
+    for (const order of work) {
       result[order.status] = (result[order.status] || 0) + 1;
       if (followupStatuses.includes(order.status))
         result.followup = (result.followup || 0) + 1;
     }
     return result;
-  }, [data?.orders]);
+  }, [work]);
   const filteredOrders = useMemo(
-    () => filterOrders(data?.orders || [], filter, query, prefs.sort),
-    [data?.orders, filter, query, prefs.sort],
+    () => filterOrders(work, filter, query, prefs.sort),
+    [work, filter, query, prefs.sort],
   );
-  const activeCount = openStatuses.reduce(
-    (sum, status) => sum + (counts[status] || 0),
-    0,
-  );
+  const activeCount =
+    openStatuses.reduce((sum, status) => sum + (counts[status] || 0), 0) +
+    privateOrders.length;
   const rows = useMemo(
-      () => (data ? pickingRows(data.orders, model.prepared) : []),
-      [data, model.prepared],
+      () => (data ? pickingRows(work, model.prepared) : []),
+      [data, work, model.prepared],
     ),
     remaining = pickingCount(rows, prefs.basketCount);
   const preparationTotal =
@@ -238,6 +266,11 @@ function AppContent() {
   const [preferencesBack, setPreferencesBack] = useState<Screen>("more");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const navigate = (to: Screen) => {
+    if (to === "sale" && screen === "sale") {
+      setScreen(saleBack);
+      return;
+    }
+    if (to === "sale") setSaleBack(screen);
     if (to === "preferences" && screen !== "preferences")
       setPreferencesBack(screen);
     if (to === "updates" && screen !== "updates") {
@@ -333,6 +366,14 @@ function AppContent() {
         setScreen("stock");
         return true;
       }
+      if (screen === "sale") {
+        setScreen(saleBack);
+        return true;
+      }
+      if (screen === "profits") {
+        setScreen("account");
+        return true;
+      }
       if (["stock", "ledger"].includes(screen)) {
         setScreen("account");
         return true;
@@ -367,6 +408,7 @@ function AppContent() {
     setScreen,
     preferencesBack,
     updatesBack,
+    saleBack,
     updatePrompt,
     dismissUpdate,
   ]);
@@ -615,6 +657,72 @@ function AppContent() {
       <Text style={{ color: "#94a3b8" }}>‹</Text>
     </Pressable>
   );
+  /* ---- captain 3.x operations ---- */
+  const loadSale = useCallback(() => {
+    setSaleError("");
+    setSaleProducts(null);
+  }, []);
+  const hasData = Boolean(data);
+  useEffect(() => {
+    if (screen !== "sale" || !hasData || saleProducts !== null || saleError || model.readonly) return;
+    let live = true;
+    api
+      .catalog()
+      .then((v) => live && setSaleProducts(v))
+      .catch((e) => live && setSaleError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [screen, hasData, saleProducts, saleError, model.readonly]);
+  const measure = (ref: React.RefObject<any>) =>
+    new Promise<Rect | null>((resolve) => {
+      const node = ref.current;
+      if (!node?.measureInWindow) return resolve(null);
+      node.measureInWindow((x: number, y: number, width: number, height: number) => resolve(width ? { x, y, width, height } : null));
+    });
+  const addToCart = async (p: CatalogProduct, from: Rect | null) => {
+    setCart((c) =>
+      c.some((l) => l.product.id === p.id)
+        ? c.map((l) => (l.product.id === p.id ? { ...l, qty: Math.min(l.qty + 1, p.available) } : l))
+        : [...c, { product: p, qty: 1, profit: 0 }],
+    );
+    if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
+    if (!motion || !from) return;
+    const window = Dimensions.get("window");
+    const origin = (await measure(root)) || { x: 0, y: 0, width: 0, height: 0 };
+    const to = (await measure(cartAnchor)) || { x: 34, y: window.height - insets.bottom - 150, width: 36, height: 36 };
+    const shift = (r: Rect) => ({ ...r, x: r.x - origin.x, y: r.y - origin.y });
+    setFlight({ from: shift(from), to: shift(to), image: p.image, label: p.name, key: Date.now() });
+  };
+  const submitSale = async (note: string) => {
+    try {
+      const from = await measure(cartAnchor);
+      const result = await model.mutate(() => api.submitSale(saleRequest.current, cartPayload(cart, prefs.privateProfit), note));
+      saleRequest.current = randomUUID();
+      setCart([]);
+      setOverlay(null);
+      setSaleProducts(null);
+      setLanding({ id: result.order_id, from });
+      setQuery("");
+      navigate("orders");
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+      show(`أُنشئ الطلب الخاص #${result.order_no}`);
+    } catch (e) {
+      show((e as Error).message, true);
+    }
+  };
+  const saveEdit = async (o: Order, items: { product_id: string; qty: number }[], note: string) => {
+    try {
+      const r = await model.mutate(() => api.editOrder(o.id, items, note));
+      setOverlay(null);
+      show(r.request ? "حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة" : r.changed ? "حُفظ تعديل المنتجات" : "لا تغييرات على المنتجات");
+    } catch (e) {
+      show((e as Error).message, true);
+    }
+  };
+  const salesLoad = useCallback((days: number) => api.salesSummary(days), []);
+  const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
+  const cartSum = cartTotals(cart, prefs.privateProfit);
   let page: React.ReactNode = null;
   if (data) {
     if (screen === "home") {
@@ -634,6 +742,20 @@ function AppContent() {
           onAccount={() => navigate("account")}
           onBasket={openBasket}
           onOrder={(order) => setOverlay({ kind: "details", order })}
+          top={
+            <>
+              <IncomingHandoffs
+                items={data.workbench?.incoming || []}
+                currency={currency}
+                busy={model.busy || model.readonly}
+                onDecide={(h, accept) =>
+                  void quiet(() => api.decideHandoff(h.id, accept), accept ? `قبلت الطلب #${h.order_no}؛ صار في طلباتك` : "رفضت الإسناد")
+                }
+              />
+              {!!data.withdrawals?.open.length &&
+                menu(`طلبات القبض معك (${data.withdrawals.open.length})`, "cash", () => navigate("withdrawals"))}
+            </>
+          }
         />
       );
     } else if (screen === "orders") {
@@ -654,6 +776,15 @@ function AppContent() {
           ItemSeparatorComponent={() => <View style={{ height: 7 }} />}
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
+              <PrivateSection
+                orders={privateOrders}
+                currency={currency}
+                landing={landing}
+                onLanded={() => setLanding(null)}
+                busy={model.busy || model.readonly || Boolean(changingOrder)}
+                onDeliver={(o) => changeStatus(o, "delivered")}
+                onOpen={(o) => setOverlay({ kind: "details", order: o })}
+              />
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text accessibilityRole="header" style={s.pageTitle}>
                   طلباتي
@@ -825,6 +956,44 @@ function AppContent() {
           }
         />
       );
+    } else if (screen === "sale") {
+      page = (
+        <SaleGallery
+          products={saleProducts}
+          error={model.readonly && saleProducts === null ? "قائمة المنتجات تحتاج اتصالًا بالخادم" : saleError}
+          withProfit={prefs.privateProfit}
+          currency={currency}
+          cart={cart}
+          onAdd={(p, from) => void addToCart(p, from)}
+          onRetry={loadSale}
+        />
+      );
+    } else if (screen === "withdrawals") {
+      page = (
+        <WithdrawalsScreen
+          book={data.withdrawals}
+          currency={currency}
+          prefs={prefs}
+          readonly={model.readonly}
+          busy={model.busy}
+          hideBalance={prefs.hideBalance}
+          refreshControl={refreshControl}
+          onStage={(w, stage, note) => run(() => api.withdrawalStage(w.id, stage, note), "حُفظت حالة طلب القبض", false)}
+          onReturn={(w, reason) => run(() => api.returnWithdrawal(w.id, reason), "أُعيد طلب القبض للإدارة", false)}
+          onDeliver={async (w) => {
+            try {
+              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net)));
+              show("سُلّم مبلغ القبض");
+              return receipt;
+            } catch (e) {
+              show((e as Error).message, true);
+              throw e;
+            }
+          }}
+        />
+      );
+    } else if (screen === "profits") {
+      page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
     } else if (screen === "account")
       page = (
         <AccountScreen
@@ -924,6 +1093,12 @@ function AppContent() {
               </Text>
             </View>
           </Card>
+          {menu(
+            data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض",
+            "cash",
+            () => navigate("withdrawals"),
+          )}
+          {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
           {menu("جرد المستودع", "store", () => navigate("stock"))}
           {menu("حسابي وكشوفي", "wallet", () => navigate("account"))}
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
@@ -1095,7 +1270,13 @@ function AppContent() {
               ? "سلة المنتجات"
               : overlay.kind === "details"
                 ? "تفاصيل الطلب"
-                : overlay.kind === "status"
+                : overlay.kind === "handoff"
+                  ? "إسناد الطلب لكابتن آخر"
+                  : overlay.kind === "edit"
+                    ? `تعديل منتجات الطلب #${overlay.order.order_no}`
+                    : overlay.kind === "cart"
+                      ? "سلة البيع الخاص"
+                      : overlay.kind === "status"
                   ? "تغيير حالة الطلب"
                   : overlay.priceMode === "direct"
                     ? "تعديل أسعار المنتجات"
@@ -1142,7 +1323,37 @@ function AppContent() {
                 priceMode: mode,
               })
             }
+            onEdit={() => setOverlay({ kind: "edit", order: overlay.order })}
+            onHandoff={() => setOverlay({ kind: "handoff", order: overlay.order })}
+            onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
+            onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}
             onError={(m) => show(m, true)}
+          />
+        ) : overlay.kind === "handoff" ? (
+          <HandoffForm
+            key={overlay.order.id}
+            order={overlay.order}
+            readonly={model.readonly}
+            onSend={async (id, to, note) => {
+              await run(() => api.offerHandoff(id, overlay.order.id, to.id, note), `أُرسل الطلب إلى ${to.name} بانتظار قبوله`).catch(() => {});
+            }}
+          />
+        ) : overlay.kind === "edit" ? (
+          <EditItemsForm
+            key={overlay.order.id}
+            order={overlay.order}
+            currency={currency}
+            readonly={model.readonly}
+            onSave={(items, note) => saveEdit(overlay.order, items, note)}
+          />
+        ) : overlay.kind === "cart" ? (
+          <CartForm
+            lines={cart}
+            withProfit={prefs.privateProfit}
+            currency={currency}
+            readonly={model.readonly}
+            onChange={setCart}
+            onSubmit={submitSale}
           />
         ) : overlay.kind === "status" ? (
           <StatusForm
@@ -1481,10 +1692,19 @@ function AppContent() {
                       width: navWidth / tabs.length,
                       borderRadius: 14,
                       backgroundColor: colors.soft,
+                      opacity: active === "sale" ? 0 : 1,
                       transform: [{ translateX: navPos }],
                     }}
                   />
-                  {tabs.map(([id, label, icon]) => (
+                  {tabs.map(([id, label, icon]) => id === "sale" ? (
+                    <PlusTab
+                      key={id}
+                      on={screen === "sale"}
+                      label={label}
+                      count={cart.reduce((n, l) => n + l.qty, 0)}
+                      onPress={() => navigate("sale")}
+                    />
+                  ) : (
                     <Pressable
                       key={id}
                       testID={"tab-" + id}
@@ -1562,6 +1782,26 @@ function AppContent() {
                   style={StyleSheet.absoluteFill}
                 />
               </Animated.View>
+            )}
+            {screen === "sale" && (
+              <CartButton
+                count={cart.reduce((n, l) => n + l.qty, 0)}
+                total={cartSum.total}
+                currency={currency}
+                anchor={cartAnchor}
+                bottom={insets.bottom + 92}
+                onPress={() => setOverlay({ kind: "cart" })}
+              />
+            )}
+            {flight && (
+              <Flight
+                key={flight.key}
+                from={flight.from}
+                to={flight.to}
+                image={flight.image}
+                label={flight.label}
+                onEnd={() => setFlight(null)}
+              />
             )}
             {screen === "orders" &&
               filter === "in_delivery" &&
