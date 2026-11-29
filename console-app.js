@@ -399,6 +399,16 @@ async function earningsStatement(user){
   sheet.innerHTML=sheetHead('كشف حساب '+st.name)+`<div class="sheet-body"><p>الرصيد: <b class="amount">${money(st.balance)}</b>${Number(st.held)?' · قيد السحب '+money(st.held):''}</p>${rows?`<div class="table-scroll"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>السبب</th><th>المبلغ</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p>لا توجد حركات بعد.</p>'}</div>`;
  }catch(e){if(modal===modalGeneration)sheet.querySelector('.padded').textContent=e.message;}
 }
+async function orderEditDecide(value){
+ const [id,verdict]=value.split(':'),approve=verdict==='approve';
+ const item=(state.attention?.items||[]).find(x=>x.id==='order_edits'),r=item?.rows?.find(x=>x.id===id);
+ if(!r||busy||state.error)return;
+ const answer=await promptAction({title:(approve?'اعتماد المنتجات المضافة دون ربح — طلب #':'رفض المنتجات المضافة — طلب #')+r.order_no,
+  description:approve?'تُضاف المنتجات بسعر المسوّقة دون ربح لها، ويُحدَّث الإجمالي والحجز. يصل إشعار للكابتن والمسوّقة.':'يبقى الطلب كما كان. يصل إشعار للكابتن والمسوّقة.',
+  label:approve?'اعتماد دون ربح':'رفض',note:'optional'});
+ if(!answer)return;
+ busy=true;try{await backend.adminDecideOrderEdit(id,approve,answer.note);notify(approve?'اعتُمدت المنتجات المضافة.':'رُفضت المنتجات المضافة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}
+}
 async function earningsWithdrawal(value){
  const [id,verdict]=value.split(':'),w=state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
  if(!w||busy||state.error)return;
@@ -1038,7 +1048,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded',String(w?.classList.contains('menu-open')));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='order-edit-decide')await orderEditDecide(v);if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}
   if(x.route==='catalogue'){if(x.filter?.status){state.catalogue.tab='products';state.catalogue.filters={...state.catalogue.filters,status:x.filter.status};}if(x.filter?.tab)state.catalogue.tab=x.filter.tab;}

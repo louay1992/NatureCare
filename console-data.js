@@ -76,6 +76,7 @@ export class ConsoleBackend {
   earningsAdjust(id,user,kind,amount,reason){return this.rpc('earnings_admin_adjust',{p_id:id,p_user:user,p_kind:kind,p_amount:amount,p_reason:reason});}
   earningsWithdrawal(id,paid,note){return this.rpc('earnings_admin_withdrawal',{p_id:id,p_paid:paid,p_note:note||null});}
   earningsSettings(data){return this.rpc('earnings_save_settings',{p_data:data});}
+  adminDecideOrderEdit(id,accept,note){return this.rpc('admin_decide_order_edit',{p_request:id,p_accept:accept,p_note:note||null});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
   earningsStatement(user){return this.rpc('earnings_admin_statement',{p_user:user});}
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}

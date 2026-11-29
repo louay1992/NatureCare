@@ -203,5 +203,24 @@ test('captain operations: restore, hand-off, edit lines and marketer approval',a
    await one('select captain_withdraw_order_edit($1)',[r3.request]);
    assert.equal((await raw(`select status from naturecare_private.order_edit_requests where id='${r3.request}'`))[0].status,'withdrawn');
   });
+  await t.test('a pending approval reaches the administration and the supervisor; the administration can decide',async()=>{
+   const o=await place(id(39),[{product_id:id(4),qty:1,profit:0}]);
+   await as('cap1');const r=await one('select captain_edit_order($1,$2::jsonb,null)',[o,JSON.stringify([{product_id:id(4),qty:1},{product_id:id(1),qty:2}])]);
+   const n=(await raw("select title,body from notifications where audience='admin' and kind='order_edit' order by created_at desc limit 1"))[0];
+   assert.match(n.title,/بانتظار تسعير المسوّقة/);assert.match(n.body,/Rose ×2/);assert.match(n.body,/Mira/);assert.match(n.body,/Salma/);
+   await as('admin');const a=await one('select admin_attention()');
+   const item=a.items.find(i=>i.id==='order_edits');
+   assert.ok(item&&Number(item.count)>=1);const row=item.rows.find(x=>x.id===r.request);
+   assert.deepEqual([row.marketer,row.supervisor,row.captain,row.items],['Mira','Salma','Sami','Rose ×2']);
+   assert.ok(a.items.length>1||a.items[0].id==='order_edits','the other attention items are kept');
+   await as('sup');const panel=await one('select commerce_team_console($1)',[team]);
+   assert.ok(panel.pricing.some(x=>x.id===r.request&&x.marketer==='Mira'&&x.phone==='0900000201'));
+   await as('cap1');await assert.rejects(one('select admin_decide_order_edit($1,true,null)',[r.request]),/غير مسموح/);
+   await as('admin');assert.equal((await one('select admin_decide_order_edit($1,true,$2)',[r.request,'لم تردّ المسوّقة'])).status,'approved');
+   assert.deepEqual(await lines(o),[['Oil',1,55],['Rose',2,110]],'approved on her behalf at her price without profit');
+   const ev=await raw('select note from order_events where order_id=$1 order by created_at desc,id desc limit 1',[o]);
+   assert.match(ev[0].note,/الإدارة نيابة عن المسوّقة/);
+   await as('admin');assert.equal((await one('select admin_attention()')).items.some(i=>i.id==='order_edits'),false);
+  });
  }finally{await db.close();}
 });

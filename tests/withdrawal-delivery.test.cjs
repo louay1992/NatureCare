@@ -45,6 +45,7 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    const w=s.withdrawals[0];
    assert.deepEqual([Number(w.amount),Number(w.fee),Number(w.net),w.captain,w.area,w.stage],[100000,5000,95000,'Sami','Mazza',null]);
    assert.deepEqual([Number(s.balance),Number(s.held),Number(s.settings.fee)],[200000,100000,5000]);
+   assert.equal(s.last_area.name,'Mazza','the app can suggest her last area');
    assert.equal((await raw(`select count(*)::int n from notifications where captain_id='${id(2)}' and kind='withdrawal'`))[0].n,1);
    s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100000,area]);assert.equal(s.withdrawals.length,1,'a lost reply does not double the request');
    await as('admin');await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({fee:7000})]);
