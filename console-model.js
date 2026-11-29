@@ -3,6 +3,7 @@ export const ROUTES = [
   ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
+  ['invoices','فواتير المنتجات','list','العمليات'],
   ['finance','التحصيل والحسابات','wallet','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
   ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
@@ -70,13 +71,6 @@ export function attention(d){
   if(!d.settings)items.push({id:'limits',icon:'sliders-horizontal',tone:'amber',title:'حدود ربح المشرفة غير محددة',description:'تحديد الحدين مطلوب قبل نشر كتالوج التطبيق.',route:'settings',label:'تحديد الحدود'});
   if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'ابدأ بخريطة التوصيل',description:'أضف المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
   return items;
-}
-export function stockRows(d){
-  const map=new Map(d.stock.map(s=>[`${s.warehouse_id}/${s.product_id}`,{...s,reserved:0}]));
-  if(Array.isArray(d.reservations)){
-    for(const r of d.reservations){const k=`${r.warehouse_id}/${r.product_id}`,existing=map.get(k)||{warehouse_id:r.warehouse_id,product_id:r.product_id,qty:0,reserved:0};map.set(k,{...existing,reserved:existing.reserved+numeric(r.qty)});}
-  }else for(const r of d.operations.reservations||[]){const k=`${r.warehouse_id}/${r.product_id}`;map.set(k,{...(map.get(k)||{...r,qty:r.on_hand}),reserved:numeric(r.reserved)});}
-  return [...map.values()].map(s=>({...s,available:numeric(s.qty)-numeric(s.reserved)}));
 }
 export function searchResults(d,q){
   if(!q.trim())return ROUTES.map(([id,title,icon])=>({type:'route',id,title,subtitle:'الانتقال إلى القسم',icon}));

@@ -58,6 +58,7 @@ import {
   PreferencesScreen,
 } from "./screens";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
+import { StockInvoices } from "./StockInvoices";
 import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
@@ -87,6 +88,7 @@ type Screen =
   | "account"
   | "more"
   | "stock"
+  | "stock-invoices"
   | "ledger"
   | "settings"
   | "preferences"
@@ -146,6 +148,7 @@ function AppContent() {
       "account",
       "more",
       "stock",
+      "stock-invoices",
       "ledger",
       "settings",
       "preferences",
@@ -193,7 +196,7 @@ function AppContent() {
   const active =
     screen === "home" || screen === "orders"
       ? screen
-      : ["account", "ledger", "stock"].includes(screen)
+      : ["account", "ledger", "stock", "stock-invoices"].includes(screen)
         ? "account"
         : "more";
   const index = tabs.length - 1 - tabs.findIndex(([id]) => id === active);
@@ -321,6 +324,10 @@ function AppContent() {
       }
       if (overlay) {
         setOverlay(null);
+        return true;
+      }
+      if (screen === "stock-invoices") {
+        setScreen("stock");
         return true;
       }
       if (["stock", "ledger"].includes(screen)) {
@@ -834,7 +841,19 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen data={data} onBack={() => navigate("account")} />;
+      page = <StockScreen data={data} onBack={() => navigate("account")}
+        onInvoices={()=>navigate("stock-invoices")} />;
+    else if (screen === "stock-invoices")
+      page = data.captain.warehouse_id ? <StockInvoices
+        key={data.owner+":"+data.captain.warehouse_id}
+        owner={data.owner}
+        warehouse={data.captain.warehouse_id}
+        readonly={model.readonly}
+        back={()=>navigate("stock")}
+      /> : <View style={s.content}>
+        <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
+        <Button label="رجوع إلى المخزون" outline onPress={()=>navigate("stock")} />
+      </View>;
     else if (screen === "ledger")
       page = (
         <LedgerScreen

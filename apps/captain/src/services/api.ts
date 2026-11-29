@@ -13,6 +13,7 @@ import type {
   Status,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
+import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
   auth: {
     storage: authStorage,
@@ -36,6 +37,20 @@ function unwrap<T>(result: { data: T | null; error: any }): T {
   return result.data as T;
 }
 export const api = {
+  async inventoryInvoiceProducts(search: string) {
+    return unwrap<InvoiceProduct[]>(await client.rpc("inventory_invoice_products", { p_search: search }));
+  },
+  async stockInvoices(offset: number) {
+    return unwrap<{ rows: StockInvoice[]; total: number }>(
+      await client.rpc("inventory_invoice_page", { p_offset: offset }),
+    );
+  },
+  async stockInvoice(id: string) {
+    return unwrap<StockInvoiceDetails>(await client.rpc("inventory_invoice_details", { p_id: id }));
+  },
+  async submitStockInvoice(payload: ReturnType<typeof invoicePayload>) {
+    return unwrap<string>(await client.rpc("inventory_submit_invoice", payload));
+  },
   async login(value: string, password: string) {
     const result = await client.auth.signInWithPassword({
       email: loginId(value),

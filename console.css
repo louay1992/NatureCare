@@ -184,3 +184,43 @@ html{overflow-x:clip}.order-cards{display:none}
 .trace-list .activity-dot{flex:none}.trace-stock .activity-dot{background:#e1f5f2;color:#0f766e}.trace-ledger .activity-dot{background:#fdf3d8;color:#7a5410}.trace-price .activity-dot{background:#f4ebfa;color:#7a3e9d}
 .action-home .attention-row small{display:block;font-size:10px;color:var(--muted);margin-top:2px}.action-home .attention-row .button{white-space:nowrap;min-height:34px;font-size:12px}
 .metric-link{border:1px solid var(--line);background:var(--surface);text-align:start;cursor:pointer;font:inherit;color:inherit}.metric-link:hover{border-color:#cfdac9}
+
+/* Inventory workspace and receipt review. */
+.warehouse-profile {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.2rem 1.5rem;margin-block-end:.8rem}
+.warehouse-profile h2 {margin:.25rem 0;font-size:clamp(1.3rem,2vw,1.75rem)}
+.warehouse-profile p {margin:0;color:var(--muted)}
+.warehouse-counts {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.warehouse-counts span {display:grid;padding:.55rem .8rem;min-width:118px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:.76rem}
+.warehouse-counts b {color:var(--ink);font-size:1.18rem}
+.inventory-tabs {margin-block-end:.85rem}
+.inventory-toolbar {display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;padding:.9rem 1rem;border-block-end:1px solid var(--line)}
+.inventory-search {flex:1 1 210px;min-width:145px}
+.inventory-toolbar .field {min-width:135px}
+.inventory-actions,.inventory-pager>div {display:flex;gap:.45rem;flex-wrap:wrap}
+.stock-data {max-height:min(57vh,620px);overflow:auto;scrollbar-gutter:stable}
+.stock-data th {position:sticky;top:0;z-index:1;background:#f8f9f5}
+.stock-data td strong+.badge {margin-inline-start:.55rem}
+.inventory-code,.inventory-note {display:block;color:var(--muted);font-size:.72rem}
+.inventory-code {text-align:start}
+.inventory-pager {display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.75rem 1rem;border-block-start:1px solid var(--line);font-size:.84rem}
+.inventory-status {padding:1rem;color:var(--ink)}
+.invoice-captain {display:grid;align-content:end;gap:.3rem;padding:.4rem .6rem;border-radius:10px;background:var(--paper)}
+.invoice-captain span {color:var(--muted);font-size:.75rem}
+.invoice-lines,.invoice-products {display:grid;gap:.35rem;margin-block-end:1rem}
+.invoice-products {max-height:210px;overflow:auto}
+.invoice-line,.invoice-product-option {display:flex;align-items:center;gap:.55rem;padding:.5rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.invoice-line>strong,.invoice-product-option>span {flex:1;overflow-wrap:anywhere;text-align:start}
+.invoice-line input {width:105px}
+.invoice-product-option small {color:var(--muted)}
+.invoice-product-option b {font-size:.76rem;color:var(--accent)}
+.invoice-detail-head {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin-block-end:1rem}
+.invoice-memo {white-space:pre-wrap;overflow-wrap:anywhere}
+.invoice-reject {padding:.65rem;border:1px solid var(--line);border-radius:10px}
+.invoice-reject summary {cursor:pointer}
+.invoice-reject form {display:grid;gap:.55rem;margin-block-start:.7rem}
+.invoice-reject button {justify-self:start}
+@media(max-width:540px) {
+ .warehouse-profile {align-items:start;flex-direction:column;padding:1rem}
+ .inventory-toolbar .field {flex:1 1 125px}
+ .stock-data table {min-width:540px}
+}
