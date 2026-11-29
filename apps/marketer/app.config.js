@@ -17,8 +17,12 @@ module.exports = ({ config }) => {
       throw Error("Firebase must be the NatureCare project with an Android app for " + config.android.package);
     firebaseConfigured = true;
   }
+  // Only an acceptance build that talks to the local stack over plain HTTP allows cleartext traffic.
+  const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
   return {
     ...config,
+    name: acceptance ? config.name + " (قبول)" : config.name,
+    plugins: [...(config.plugins || []), ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
     extra: { ...config.extra, firebaseConfigured },
   };

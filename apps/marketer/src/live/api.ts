@@ -7,6 +7,7 @@ import type { Catalog, Item, Order, OrderEvent, Profile, Quote, Submission } fro
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
   EXPO_PUBLIC_SUPABASE_KEY: process.env.EXPO_PUBLIC_SUPABASE_KEY,
+  EXPO_PUBLIC_ACCEPTANCE_LOCAL: process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL,
 });
 export const client = createClient(server.url, server.key, {
   auth: {
