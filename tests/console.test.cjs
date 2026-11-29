@@ -42,7 +42,8 @@ test('standalone menu has one internal destination per section', async () => {
   const {ROUTES, blankData} = await import('../console-model.js');
   const {shell, renderPage} = await import('../console-views.js');
   const {blankStock,blankInvoices} = await import('../console-stock.js');
-  const state = {data:blankData(),route:'home',loaded:true,filters:{},query:'',stock:blankStock(),invoices:blankInvoices()};
+  const {blankTransfers} = await import('../console-transfers.js');
+  const state = {data:blankData(),route:'home',loaded:true,filters:{},query:'',stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers()};
   const html = shell(state);
   const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
   const ids = ROUTES.map(([id]) => id);

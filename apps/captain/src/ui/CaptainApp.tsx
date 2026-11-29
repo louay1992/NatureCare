@@ -59,6 +59,7 @@ import {
 } from "./screens";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
+import { StockTransfers } from "./StockTransfers";
 import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
@@ -89,6 +90,7 @@ type Screen =
   | "more"
   | "stock"
   | "stock-invoices"
+  | "stock-transfers"
   | "ledger"
   | "settings"
   | "preferences"
@@ -149,6 +151,7 @@ function AppContent() {
       "more",
       "stock",
       "stock-invoices",
+      "stock-transfers",
       "ledger",
       "settings",
       "preferences",
@@ -196,7 +199,7 @@ function AppContent() {
   const active =
     screen === "home" || screen === "orders"
       ? screen
-      : ["account", "ledger", "stock", "stock-invoices"].includes(screen)
+      : ["account", "ledger", "stock", "stock-invoices", "stock-transfers"].includes(screen)
         ? "account"
         : "more";
   const index = tabs.length - 1 - tabs.findIndex(([id]) => id === active);
@@ -326,7 +329,7 @@ function AppContent() {
         setOverlay(null);
         return true;
       }
-      if (screen === "stock-invoices") {
+      if (screen === "stock-invoices" || screen === "stock-transfers") {
         setScreen("stock");
         return true;
       }
@@ -842,7 +845,7 @@ function AppContent() {
       );
     else if (screen === "stock")
       page = <StockScreen data={data} onBack={() => navigate("account")}
-        onInvoices={()=>navigate("stock-invoices")} />;
+        onInvoices={()=>navigate("stock-invoices")} onTransfers={()=>navigate("stock-transfers")} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
@@ -850,6 +853,16 @@ function AppContent() {
         warehouse={data.captain.warehouse_id}
         readonly={model.readonly}
         back={()=>navigate("stock")}
+      /> : <View style={s.content}>
+        <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
+        <Button label="رجوع إلى المخزون" outline onPress={()=>navigate("stock")} />
+      </View>;
+    else if (screen === "stock-transfers")
+      page = data.captain.warehouse_id ? <StockTransfers
+        key={data.owner+":"+data.captain.warehouse_id}
+        readonly={model.readonly}
+        back={()=>navigate("stock")}
+        onStockChanged={()=>{void model.refresh();}}
       /> : <View style={s.content}>
         <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
         <Button label="رجوع إلى المخزون" outline onPress={()=>navigate("stock")} />

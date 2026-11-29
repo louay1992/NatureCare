@@ -174,10 +174,12 @@ export function StockScreen({
   data,
   onBack,
   onInvoices,
+  onTransfers,
 }: {
   data: Snapshot;
   onBack: () => void;
   onInvoices: () => void;
+  onTransfers: () => void;
 }) {
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
@@ -204,6 +206,11 @@ export function StockScreen({
         label="فواتير المنتجات"
         icon="store"
         onPress={onInvoices}
+      />}
+      {data.captain.warehouse_id&&<Button
+        label="المناقلات الواردة"
+        icon="box"
+        onPress={onTransfers}
       />}
       <Hero
         label="إجمالي القطع معي"
