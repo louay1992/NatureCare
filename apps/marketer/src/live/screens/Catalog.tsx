@@ -9,6 +9,7 @@ import { collectionProducts, type Catalog, type Item, type Product } from "../mo
 import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
+import type { PriceDisplay } from "../storefront/pricing";
 
 function Filters({ filters, display, close, apply }: {
   filters: CatalogueFilters;
@@ -55,7 +56,7 @@ function Filters({ filters, display, close, apply }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, display, setDisplay, hideAmounts, profits, onRetry }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -67,6 +68,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   display: CatalogueDisplay;
   setDisplay: (value: CatalogueDisplay) => void;
   hideAmounts: boolean;
+  priceDisplay: PriceDisplay;
   profits: Record<string, number>;
   onRetry: () => void;
 }) {
@@ -145,7 +147,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {row.map((item) => (
               <View key={item.id} style={styles.cell}>
                 <ProductTile product={item} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
-                  hideAmounts={hideAmounts} remembered={profits[item.id]} open={open} toggleFavorite={toggleFavorite} quickAdd={quickAdd} />
+                  hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[item.id]} open={open}
+                  toggleFavorite={toggleFavorite} quickAdd={quickAdd} />
               </View>
             ))}
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}

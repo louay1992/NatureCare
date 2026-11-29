@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, AppState, Linking, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, AppState, Linking, PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play } from "lucide-react-native";
@@ -20,7 +20,7 @@ type Slide = { id: string; title: string; description?: string; image?: string; 
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
 
-export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal }: {
+export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions }: {
   profile: Profile;
   catalog: Catalog;
   cartCount: number;
@@ -29,6 +29,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   startOrder: () => void;
   open: (destination: HomeDestination) => void;
   layout: HomeLayout;
+  pausePromotions: boolean;
   renderPersonal: (kind: PersonalCard) => React.JSX.Element;
 }) {
   const color = usePalette();
@@ -37,8 +38,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const [selected, setSelected] = useState("welcome");
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
-  // On a phone the cards are swiped; the arrow buttons are kept for screen readers (and for the web, where
-  // there is no swipe), so the card is not crowded with controls a sighted marketer does not need.
+  // Readers can navigate with buttons without automatic changes interrupting focus.
   const [screenReader, setScreenReader] = useState(false);
   useEffect(() => {
     let active = true;
@@ -46,11 +46,11 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
     const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
     return () => { active = false; sub.remove(); };
   }, []);
-  const arrows = Platform.OS === "web" || screenReader;
   const [holding, setHolding] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
   const reduced = useReducedMotion();
+  const canPlay = !reduced && !screenReader && !pausePromotions;
   const drag = useSharedValue(0);
   const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateX: drag.value }] }));
 
@@ -105,10 +105,10 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
     if (manual) setPaused(true);
   }, [index, slides]);
   useEffect(() => {
-    if (!active || !foreground || paused || holding || reduced || personalVisible || slides.length < 2) return;
+    if (!active || !foreground || !canPlay || paused || holding || personalVisible || slides.length < 2) return;
     const timer = setTimeout(() => advance(1), dwell);
     return () => clearTimeout(timer);
-  }, [active, advance, foreground, holding, paused, reduced, personalVisible, slides.length]);
+  }, [active, advance, canPlay, foreground, holding, paused, personalVisible, slides.length]);
 
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
@@ -150,6 +150,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
           disabled={!slide.action}
           onPressIn={() => setHolding(true)}
           onPressOut={() => setHolding(false)}
+          onFocus={() => setPaused(true)}
           onPress={runAction}
           style={({ pressed }) => [styles.slide, pressed && styles.pressed]}
         >
@@ -188,15 +189,15 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
       </Animated.View>
       {slides.length > 1 && (
         <View style={styles.controls}>
-          {arrows && <View style={styles.arrows}>
+          <View style={styles.arrows}>
             <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={() => advance(-1, true)} />
             <IconButton icon={ChevronLeft} label="البطاقة التالية" dark onPress={() => advance(1, true)} />
-          </View>}
+          </View>
           <View accessible accessibilityLabel={`البطاقة ${index + 1} من ${slides.length}`} style={styles.pips}>
             {slides.length <= 6 ? slides.map((item, i) => <View key={item.id} style={[styles.pip, i === index && styles.pipActive]} />)
               : <Txt kind="caption" tone="onHero">{index + 1} من {slides.length}</Txt>}
           </View>
-          {!reduced && !personalVisible && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"}
+          {canPlay && !personalVisible && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"}
             visual={<PlaybackIcon playing={!paused} ink={color.onHero} />} dark onPress={() => setPaused(!paused)} />}
         </View>
       )}

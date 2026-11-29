@@ -135,7 +135,8 @@ def type_into(field_label, value):
     adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
     for _ in range(40):
         adb("shell", "input keyevent KEYCODE_DEL", check=False)
-    adb("shell", "input text '" + value.replace(" ", "%s").replace("'", "") + "'")
+    if value:
+        adb("shell", "input text '" + value.replace(" ", "%s").replace("'", "") + "'")
     time.sleep(0.4)
 
 
@@ -267,6 +268,15 @@ def _():
     shot("05-products")
     tap("كريم مرطّب")
     scroll_to("ربحك لكل قطعة")
+    type_into("ربحك لكل قطعة (ل.س)", "")
+    hide_keyboard()
+    assert find("أضيفي إلى السلة", exact=True).get("enabled") == "false"
+    scroll_to("ساعدني بالاختيار")
+    tap("ساعدني بالاختيار", exact=True)
+    scroll_to("بلا ربح")
+    tap("بلا ربح", exact=True)
+    assert find("أضيفي إلى السلة", exact=True).get("enabled") == "true"
+    sh("input swipe 95 600 95 1200 320")
     type_into("ربحك لكل قطعة (ل.س)", "10")
     hide_keyboard()
     shot("06-product")
@@ -274,7 +284,10 @@ def _():
     tap("أضيفي إلى السلة", exact=True)
     find("إتمام الطلب")
     shot("07-cart")
+    tap("المنتجات", exact=True)
     tap("إنشاء طلب جديد", exact=True)
+    find("إتمام الطلب", exact=True)
+    tap("إتمام الطلب", exact=True)
     type_into("اسم الزبون", "Device Customer")
     type_into("رقم موبايل الزبون", "0944000222")
     hide_keyboard()
@@ -402,6 +415,11 @@ def _():
 def _():
     tap("حسابي", exact=True)
     scroll_to("تسجيل الخروج")
+    tap("تسجيل الخروج", exact=True)
+    find("تأكيد تسجيل الخروج", exact=True)
+    tap("البقاء", exact=True)
+    tap("تسجيل الخروج", exact=True)
+    find("تأكيد تسجيل الخروج", exact=True)
     tap("تسجيل الخروج", exact=True)
     find("تسجيل الدخول", timeout=30)
     shot("16-signed-out")

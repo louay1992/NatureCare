@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, RefreshCw, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Banner, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -10,6 +10,8 @@ import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
 import { loadWallet } from "../account";
 import { rtlRow } from "../storefront/controls";
+import { priceDisplayLabels } from "../storefront/pricing";
+import type { StorefrontOptions } from "../storefront/preferences";
 
 // One settings row: icon, title, optional detail, and a chevron when it opens something.
 function SettingsRow({ icon: Icon, title, label, detail, value, onPress, danger, busy, trailing }: {
@@ -49,10 +51,11 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, customize, appearance, revised }: {
+export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, customize, appearance, revised, storefront, openStorefrontSettings }: {
   profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void;
   onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openWallet: () => void; customize: () => void; appearance: () => void; revised?: number;
+  storefront: StorefrontOptions; openStorefrontSettings: () => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -65,33 +68,39 @@ export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, on
     return () => { active = false; };
   }, [revised]);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  const shortcutsFirst = storefront.accountLayout === "shortcuts";
+  const earnings = (
+    <SettingsGroup title="أرباحي">
+      <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={wallet ? hide(wallet.balance) : undefined}
+        detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف الحركات وطلبات القبض"} onPress={openWallet} />
+      <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />
+    </SettingsGroup>
+  );
+  const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
     <ScrollView contentContainerStyle={styles.page}>
+      {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       {/* Same hero band as the balance and customer headers, in every theme. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
         <Txt kind="title" tone="onHero">{profile.name}</Txt>
         <Txt tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
       </LinearGradient>
-      <SettingsGroup title="أرباحي">
-        {/* The balance is visible here; the statement opens from the same row. */}
-        <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={wallet ? hide(wallet.balance) : undefined}
-          detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف الحركات وطلبات القبض"} onPress={openWallet} />
-        <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />
-      </SettingsGroup>
+      {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">
         <SettingsRow icon={UserRound} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
-        <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />
+        {!shortcutsFirst && customers}
       </SettingsGroup>
       <Notifications />
       <SettingsGroup title="التفضيلات">
         <SettingsRow icon={Palette} title="مظهر التطبيق" onPress={appearance} />
+        <SettingsRow icon={SlidersHorizontal} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />
         <SettingsRow icon={LayoutGrid} title="تخصيص بطاقات الرئيسية" onPress={customize} />
         <SettingsRow icon={EyeOff} title="إخفاء المبالغ والأرباح" trailing={
           <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
       <SettingsGroup>
         <SettingsRow icon={RefreshCw} title="تحديث بيانات الحساب والكتالوج" busy={busy} onPress={onRefresh} />
-        <SettingsRow icon={LogOut} title="تسجيل الخروج" danger onPress={onLogout} />
+        <SettingsRow icon={LogOut} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
     </ScrollView>

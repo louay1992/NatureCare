@@ -60,7 +60,7 @@ export function HomeCardSettings({ current, close, onSaved }: {
   }
 
   return (
-    <Sheet title="تخصيص بطاقات الرئيسية" onClose={() => { if (!busy) close(); }}>
+    <Sheet title="تخصيص بطاقات الرئيسية" busy={busy} onClose={close}>
       <Txt kind="small" tone="soft">اختاري ما يظهر مع إعلانات NatureCare ورتّبي بطاقاتك بالسهمين.</Txt>
       {ordered.map((key) => {
         const index = cards.indexOf(key);
@@ -83,6 +83,8 @@ export function HomeCardSettings({ current, close, onSaved }: {
       {cards.includes("goal") && <Field label="عدد الطلبات المسلّمة المستهدف شهرياً" value={goal} onChangeText={setGoal} ltr maxLength={5} keyboardType="number-pad" />}
       {!!error && <Banner tone="danger" message={error} />}
       <Button title="حفظ ترتيب البطاقات" loading={busy} onPress={() => void save()} />
+      <Button title="استعادة ترتيب البطاقات الافتراضي" variant="ghost" disabled={busy}
+        onPress={() => { setCards([]); setGoal(""); setError(""); }} />
     </Sheet>
   );
 }
