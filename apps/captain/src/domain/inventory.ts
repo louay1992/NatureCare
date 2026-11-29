@@ -2,12 +2,14 @@ export type InvoiceProduct = { id: string; name: string; code: string };
 export type InvoiceStatus = "pending" | "approved" | "rejected";
 export type StockInvoice = {
   id: string;
+  invoice_no?: number;
   reference: string;
   warehouse_name: string;
   source: string;
   received_on: string;
   status: InvoiceStatus;
   decision_note: string;
+  submitted_by_admin?: boolean;
   lines: number;
 };
 export type StockInvoiceDetails = StockInvoice & {

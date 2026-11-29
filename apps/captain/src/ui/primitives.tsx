@@ -59,11 +59,11 @@ export function RtlStrip(props: ScrollViewProps) {
 export const UiContext = createContext<{
   prefs: Preferences;
   motion: boolean;
-  blurTarget: React.RefObject<React.ElementRef<typeof View> | null>;
+  blurTarget: React.RefObject<React.ElementRef<typeof View> | null> | null;
 }>({
   prefs: defaults,
   motion: true,
-  blurTarget: { current: null },
+  blurTarget: null,
 });
 export function useTheme() {
   return themes[useContext(UiContext).prefs.theme];
@@ -436,13 +436,15 @@ export function Sheet({
       <Animated.View
         style={[StyleSheet.absoluteFill, { opacity: motion ? a : 1 }]}
       >
-        <BlurView
-          blurTarget={blurTarget}
-          blurMethod="dimezisBlurViewSdk31Plus"
-          intensity={24}
-          tint="dark"
-          style={StyleSheet.absoluteFill}
-        />
+        {(Platform.OS !== "android" || blurTarget) && (
+          <BlurView
+            blurTarget={blurTarget ?? undefined}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            intensity={24}
+            tint="dark"
+            style={StyleSheet.absoluteFill}
+          />
+        )}
         <Pressable
           onPress={close}
           disabled={closeDisabled}

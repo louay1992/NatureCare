@@ -28,7 +28,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
         <label class="field full"><span>${correcting?'سبب التصحيح':'الملاحظة'}</span><textarea name="note" maxlength="500" ${correcting?'required':''}></textarea></label>
       </div>
       <h3>بنود الفاتورة</h3><div class="invoice-lines" data-invoice-lines></div>
-      <label class="field"><span>إضافة منتج</span><input type="search" name="productSearch" placeholder="ابحث باسم المنتج أو رمزه" maxlength="120"></label>
+      <label class="field"><span>إضافة منتج</span><input type="search" name="productSearch" placeholder="اكتب حرفين على الأقل من الاسم أو الرمز" maxlength="120"></label>
       <div data-invoice-products class="invoice-products" aria-live="polite"></div>
       <p class="form-error" data-invoice-error role="alert"></p>
     </div><footer class="sheet-footer">${button('رجوع','close')}<button type="submit" class="button primary">مراجعة الفاتورة</button></footer></form>`);
@@ -56,20 +56,25 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       const rows = await backend.rpc('inventory_invoice_products',{p_search:search});
       if (!form.isConnected||searchVersion!==revision) return;
       imported.clear();
-      for (const row of rows) imported.set(row.id,row);
-      results.innerHTML = rows.length ? rows.map(row=>`<button class="invoice-product-option" type="button" data-add-product="${E(row.id)}"${selected.has(row.id)?' disabled':''}>
-        <span>${E(row.name)}</span><small dir="ltr">${E(row.code)}</small><b>${selected.has(row.id)?'مضاف':'إضافة'}</b></button>`).join('') : '<p class="caption">لا يوجد منتج مطابق.</p>';
+      const available=rows.filter(row=>!selected.has(row.id));
+      for (const row of available) imported.set(row.id,row);
+      results.innerHTML = available.length ? available.map(row=>`<button class="invoice-product-option" type="button" data-add-product="${E(row.id)}">
+        <span>${E(row.name)}</span><small dir="ltr">${E(row.code)}</small><b>إضافة</b></button>`).join('') : '<p class="caption">لا يوجد منتج مطابق ضمن البنود المتاحة.</p>';
     } catch (e) {
       if (form.isConnected&&searchVersion===revision) results.textContent = e.message;
     }
   }
+  function searchProducts() {
+    const query=form.elements.productSearch.value.trim(),revision=++searchVersion;
+    clearTimeout(searchTimer);
+    imported.clear();
+    results.textContent='';
+    if(query.length>=2)searchTimer=setTimeout(()=>{if(form.isConnected)void loadProducts(query,revision);},240);
+  }
   drawLines();
-  void loadProducts('',++searchVersion);
   form.addEventListener('input',e=>{
     if(e.target===form.elements.productSearch){
-      const query=e.target.value,revision=++searchVersion;
-      clearTimeout(searchTimer);
-      searchTimer=setTimeout(()=>{if(form.isConnected)void loadProducts(query,revision);},240);
+      searchProducts();
       return;
     }
     const row=e.target.closest('[data-line]');
@@ -84,8 +89,8 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       if(selected.size>=200){error.textContent='يمكن إضافة 200 منتج كحد أقصى للفاتورة الواحدة';return;}
       const row=imported.get(add.dataset.addProduct);
       selected.set(row.id,{...row,qty:'1'});
-      add.disabled=true;
-      add.lastElementChild.textContent='مضاف';
+      form.elements.productSearch.value='';
+      searchProducts();
       drawLines();
       lines.lastElementChild.querySelector('input').focus({preventScroll:true});
       dirty(true);
@@ -94,7 +99,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       selected.delete(remove.dataset.lineRemove);
       drawLines();
       form.elements.productSearch.focus({preventScroll:true});
-      void loadProducts(form.elements.productSearch.value,++searchVersion);
+      searchProducts();
       dirty(true);
     }
   });
@@ -141,7 +146,9 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
   const pending=invoice.status==='pending';
   const canCorrect=invoice.status==='approved'&&!invoice.legacy&&!invoice.corrects_id;
   const warning=pending&&invoice.items.some(item=>item.qty_after<item.reserved||item.qty_after>2147483647);
-  sheet.innerHTML=sheetHead('فاتورة '+invoice.reference,invoice.warehouse_name)+`<div class="sheet-body">
+  const invoiceHeading = 'فاتورة '+(invoice.invoice_no?'#'+invoice.invoice_no:invoice.reference);
+  const invoiceSubtitle = invoice.invoice_no?invoice.warehouse_name+' · المرجع '+invoice.reference:invoice.warehouse_name;
+  sheet.innerHTML=sheetHead(invoiceHeading,invoiceSubtitle)+`<div class="sheet-body">
     <div class="invoice-detail-head">${badge(...invoiceStates[invoice.status])}
       <span>${E(invoice.source)} · ${E(invoice.submitter_name)}</span><b dir="ltr">${E(invoice.received_on)}</b></div>
     ${invoice.corrects_reference?`<p>تصحيح الفاتورة ${E(invoice.corrects_reference)}</p>`:''}

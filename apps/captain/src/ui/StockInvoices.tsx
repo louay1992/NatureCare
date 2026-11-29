@@ -11,6 +11,10 @@ import { Button, Card, Empty, Sheet, Text, useTheme } from "./primitives";
 
 const SIZE = 50;
 const message = (e: unknown) => e instanceof Error ? e.message : "تعذر إكمال العملية. حاول مجدداً.";
+const originLabel = (invoice: StockInvoice) =>
+  invoice.submitted_by_admin ? "من الإدارة" : "أرسلتها أنت";
+const invoiceTitle = (invoice: StockInvoice) =>
+  invoice.invoice_no ? "فاتورة #" + invoice.invoice_no : "فاتورة " + invoice.reference;
 
 export function StockInvoices({ owner, warehouse, readonly, back }: {
   owner: string; warehouse: string; readonly: boolean; back: () => void;
@@ -86,11 +90,12 @@ export function StockInvoices({ owner, warehouse, readonly, back }: {
         <View style={s.row}><Text style={[s.heading,{flex:1}]}>فواتيري</Text>
           <Button label="تحديث" outline disabled={loading||opening} onPress={()=>void loaded(result?.offset)} /></View>
         {loading&&!result?<Text style={s.muted}>جارٍ تحميل الفواتير…</Text>:null}
-        {!loading&&!error&&!result?.rows.length?<Empty title="لا توجد فواتير بعد" detail="ستظهر هنا فواتيرك وقرارات اعتمادها." />:null}
+        {!loading&&!error&&!result?.rows.length?<Empty title="لا توجد فواتير بعد" detail="تظهر هنا فواتيرك وفواتير الإدارة لمستودعك." />:null}
         {result?.rows.map(row=><Card key={row.id} style={{gap:6}}>
-          <View style={s.row}><Text style={[s.heading,{flex:1}]}>{row.reference}</Text>
+          <View style={s.row}><Text style={[s.heading,{flex:1}]}>{invoiceTitle(row)}</Text>
             <Text style={{color:row.status==="approved"?colors.green:row.status==="rejected"?colors.red:colors.warning}}>{invoiceStatusLabels[row.status]}</Text></View>
-          <Text style={s.muted}>{row.warehouse_name} · {row.lines} صنف</Text>
+          <Text style={s.muted}>{originLabel(row)} · {row.warehouse_name} · {row.lines} صنف</Text>
+          {!!row.invoice_no&&<Text style={s.muted}>مرجع الفاتورة {row.reference}</Text>}
           <Text style={s.muted}>{row.source} · {row.received_on}</Text>
           {!!row.decision_note&&<Text>سبب الرفض: {row.decision_note}</Text>}
           <Button label="تفاصيل الفاتورة" outline disabled={opening} onPress={()=>void show(row.id)} />
@@ -111,8 +116,10 @@ export function StockInvoices({ owner, warehouse, readonly, back }: {
         setNotice(sent?"أُرسلت الفاتورة "+reference+" للمراجعة.":"حُفظت مسودة الفاتورة.");
         if(sent)void loaded();
       }} />}
-    {detail&&<Sheet title={"فاتورة "+detail.reference} onClose={()=>setDetail(undefined)}>
+    {detail&&<Sheet title={invoiceTitle(detail)} onClose={()=>setDetail(undefined)}>
       <Text style={s.heading}>{invoiceStatusLabels[detail.status]}</Text>
+      <Text style={s.muted}>{originLabel(detail)}</Text>
+      {!!detail.invoice_no&&<Text style={s.muted}>مرجع الفاتورة {detail.reference}</Text>}
       <Text style={s.muted}>{detail.warehouse_name} · {detail.source} · {detail.received_on}</Text>
       {detail.items.map(item=><View key={item.product_id} style={s.row}>
         <Text style={{flex:1}}>{item.name}</Text><Text>{item.qty} قطعة</Text>
@@ -137,15 +144,22 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const canSearch = !readonly && query.trim().length >= 2;
+  function changeSearch(next: string) {
+    setQuery(next);
+    setProducts([]);
+    setSearchError("");
+    setSearching(next.trim().length >= 2);
+  }
   useEffect(() => {
     let active=true;
-    if(readonly)return;
+    if(!canSearch)return;
     const t=setTimeout(async()=>{
       if(!active)return;
       setSearching(true);
       setSearchError("");
       try {
-        const rows=await api.inventoryInvoiceProducts(query);
+        const rows=await api.inventoryInvoiceProducts(query.trim());
         if(active)setProducts(rows);
       } catch(e) {
         if(active){setProducts([]);setSearchError(message(e));}
@@ -154,7 +168,7 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
       }
     },240);
     return ()=>{active=false;clearTimeout(t);};
-  },[query,readonly]);
+  },[query,canSearch]);
   const field = (key: "reference"|"source"|"receivedOn"|"note", title: string, maxLength: number) => (
     <View>
       <Text>{title}</Text>
@@ -197,14 +211,18 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
         <Button label="إزالة" outline disabled={busy}
           onPress={()=>setForm(old=>({...old,items:old.items.filter(line=>line.id!==item.id)}))}/></View>
     </Card>)}
-    <TextInput accessibilityLabel="بحث عن منتج" placeholder="ابحث باسم المنتج أو رمزه"
-      placeholderTextColor={colors.muted} style={s.input} value={query} editable={!busy&&!readonly} onChangeText={setQuery}/>
-    {searching?<Text style={s.muted}>جارٍ البحث…</Text>:null}
-    {!!searchError&&<Text accessibilityRole="alert" style={{color:colors.red}}>{searchError}</Text>}
-    {!searching&&!searchError&&!!query&&!products.length&&<Text style={s.muted}>لا يوجد منتج مطابق.</Text>}
-    {products.filter(p=>!form.items.some(item=>item.id===p.id)).map(p=><Button key={p.id}
+    <TextInput accessibilityLabel="بحث عن منتج" placeholder="اكتب حرفين من الاسم أو الرمز"
+      placeholderTextColor={colors.muted} style={s.input} value={query} maxLength={120}
+      editable={!busy&&!readonly} onChangeText={changeSearch}/>
+    {canSearch&&searching?<Text style={s.muted}>جارٍ البحث…</Text>:null}
+    {canSearch&&!!searchError&&<Text accessibilityRole="alert" style={{color:colors.red}}>{searchError}</Text>}
+    {canSearch&&!searching&&!searchError&&!products.length&&<Text style={s.muted}>لا يوجد منتج مطابق.</Text>}
+    {canSearch&&products.filter(p=>!form.items.some(item=>item.id===p.id)).map(p=><Button key={p.id}
       label={"إضافة "+p.name} outline disabled={busy||form.items.length>=200||readonly}
-      onPress={()=>setForm(old=>old.items.some(line=>line.id===p.id)?old:{...old,items:[...old.items,{...p,quantity:"1"}]})} />)}
+      onPress={()=>{
+        setForm(old=>old.items.some(line=>line.id===p.id)?old:{...old,items:[...old.items,{...p,quantity:"1"}]});
+        changeSearch("");
+      }} />)}
     {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
     <Button label="إرسال للإدارة للمراجعة" disabled={busy||readonly} onPress={()=>void save(true)} />
     <Button label="حفظ كمسودة" outline disabled={busy} onPress={()=>void save(false)} />
