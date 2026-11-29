@@ -1,0 +1,67 @@
+name: Install the published Captain APK on Android
+on:
+  push:
+    branches: [qa/captain-2.1.5-updater]
+    paths: [.github/workflows/captain-215-signed-install.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'louay1992/NatureCare'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools emulator build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Check the two published release files
+        run: |
+          set -euo pipefail
+          release='https://github.com/louay1992/NatureCare/releases/download'
+          feed='https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json'
+          content=$(curl -fsS --max-time 20 "$feed")
+          hash=$(jq -er '.apps.captain | select(.packageName=="net.naturecare.delivery.captain" and .versionCode==20105 and .versionName=="2.1.5") | .sha256' <<< "$content")
+          [[ "$hash" =~ ^[a-f0-9]{64}$ ]]
+          for version in 2.1.4 2.1.5; do
+            curl -fSsL --retry 2 --max-time 70 "$release/captain-v$version/Delivery-Captain-$version.apk" -o "$RUNNER_TEMP/captain-$version.apk"
+            verification=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/captain-$version.apk")
+            grep -Fq 'Signer #1 certificate SHA-256 digest: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62' <<< "$verification"
+          done
+          printf '%s  %s\n' 84f5d6153170f638855700c0742c8d3095fcf061eb28507e606c24ee9e5db0cd "$RUNNER_TEMP/captain-2.1.4.apk" "$hash" "$RUNNER_TEMP/captain-2.1.5.apk" | sha256sum -c -
+      - name: Boot the Android 15 package manager
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdk/sdkmanager" --install "$image" >/dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/signed-android" ANDROID_AVD_HOME="$RUNNER_TEMP/signed-android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd --name signed-captain --package "$image" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd signed-captain -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/signed-emulator.log" 2>&1 &
+          timeout 170 adb wait-for-device
+          for attempt in $(seq 1 70); do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
+      - name: Verify an in-place upgrade of the exact signed release
+        run: |
+          set -euo pipefail
+          package='net.naturecare.delivery.captain'
+          adb install --abi arm64-v8a "$RUNNER_TEMP/captain-2.1.4.apk"
+          before=$(adb shell dumpsys package "$package" | tr -d '\r')
+          grep -Eq '\bversionCode=20104\b' <<< "$before"
+          installed_at=$(awk -F= '/firstInstallTime=/{print $2; exit}' <<< "$before")
+          [[ -n "$installed_at" ]]
+          adb install -r --abi arm64-v8a "$RUNNER_TEMP/captain-2.1.5.apk"
+          after=$(adb shell dumpsys package "$package" | tr -d '\r')
+          grep -Eq '\bversionCode=20105\b' <<< "$after"
+          grep -Fq 'versionName=2.1.5' <<< "$after"
+          grep -Fq "firstInstallTime=$installed_at" <<< "$after"
+          echo 'Android 15 upgraded both original signed packages in place (20104 to 20105).' >> "$GITHUB_STEP_SUMMARY"
+      - name: Read emulator diagnostics if the upgrade fails
+        if: failure()
+        run: tail -40 "$RUNNER_TEMP/signed-emulator.log" || true
