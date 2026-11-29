@@ -45,6 +45,8 @@ import {
   UiContext,
   RtlStrip,
   useSystemReducedMotion,
+  useMotion,
+  useTheme,
   themes,
   type Anchor,
 } from "./primitives";
@@ -125,6 +127,129 @@ const filters: { key: OrderFilter; label: string }[] = [
   { key: "followup", label: "للمتابعة" },
   ...statusFilters.slice(2).map((key) => ({ key, label: statuses[key].label })),
 ];
+function UpdateBanner({
+  version,
+  updates,
+  unobscured,
+  onPress,
+}: {
+  version: string;
+  updates: ReturnType<typeof useUpdates>;
+  unobscured: boolean;
+  onPress: () => void;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const pulse = useAnimatedValue(0);
+  const { isReady, downloading, installing } = updates;
+  const actionable = !downloading && !installing;
+  useEffect(() => {
+    if (!motion || !actionable || !unobscured) return;
+    const options = {
+      useNativeDriver: Platform.OS !== "web",
+      isInteraction: false,
+    };
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { ...options, toValue: 1, duration: 850 }),
+        Animated.timing(pulse, { ...options, toValue: 0, duration: 1050 }),
+        Animated.delay(1600),
+      ]),
+    );
+    const stop = () => {
+      animation.stop();
+      pulse.setValue(0);
+    };
+    const sync = (state: string) => {
+      stop();
+      if (state === "active") {
+        animation.reset();
+        animation.start();
+      }
+    };
+    const subscription = AppState.addEventListener("change", sync);
+    if (AppState.currentState) sync(AppState.currentState);
+    return () => {
+      subscription.remove();
+      stop();
+    };
+  }, [motion, actionable, unobscured, pulse]);
+  const label = installing
+    ? "جارٍ فتح التثبيت"
+    : downloading
+      ? "جارٍ تنزيل التحديث"
+      : isReady
+        ? "جاهز للتثبيت"
+        : "تحديث متاح";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label + " · " + version}
+      accessibilityHint="يفتح تفاصيل تحديث التطبيق"
+      onPress={onPress}
+      style={[
+        s.row,
+        {
+          backgroundColor: colors.soft,
+          paddingHorizontal: 16,
+          paddingVertical: 6,
+          minHeight: 44,
+          overflow: "hidden",
+        },
+      ]}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor: colors.accent,
+            opacity: pulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 0.18],
+            }),
+          },
+        ]}
+      />
+      <View
+        style={{
+          width: 32,
+          height: 32,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            width: 27,
+            height: 27,
+            borderRadius: 14,
+            backgroundColor: colors.accent,
+            opacity: pulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 0.5],
+            }),
+            transform: [
+              {
+                scale: pulse.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.9, 1.3],
+                }),
+              },
+            ],
+          }}
+        />
+        <Icon name="refresh" size={18} />
+      </View>
+      <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
+        {label} · {version}
+      </Text>
+      <Icon name="chev" size={16} />
+    </Pressable>
+  );
+}
 function AppContent() {
   const model = useCaptain(),
     data = model.snapshot,
@@ -1414,30 +1539,12 @@ function AppContent() {
                 </Pressable>
               )}
               {release && screen !== "updates" && (
-                <Pressable
-                  accessibilityRole="button"
+                <UpdateBanner
+                  version={release.versionName}
+                  updates={updates}
+                  unobscured={!overlay && !confirmation && !updatePrompt}
                   onPress={() => navigate("updates")}
-                  style={[
-                    s.row,
-                    {
-                      backgroundColor: colors.soft,
-                      paddingHorizontal: 16,
-                      paddingVertical: 8,
-                      minHeight: 44,
-                    },
-                  ]}
-                >
-                  <Icon name="refresh" size={18} />
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
-                    {updates.isReady
-                      ? "جاهز للتثبيت · "
-                      : updates.downloading
-                        ? "جارٍ تنزيل التحديث · "
-                        : "تحديث متاح · "}
-                    {release.versionName}
-                  </Text>
-                  <Icon name="chev" size={16} />
-                </Pressable>
+                />
               )}
               <View
                 style={{
