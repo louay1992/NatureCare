@@ -4,7 +4,8 @@ import { requireOptionalNativeModule } from "expo";
 import { ArrowDownToLine, ArrowUpCircle } from "lucide-react-native";
 import { AppState, Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { Sheet, rtlRow } from "../storefront/controls";
 import { checkRelease, type MarketerRelease } from "./releases";
 
@@ -25,6 +26,8 @@ type UpdateControls = { enabled: boolean; phase: Phase; offer: MarketerRelease |
 const Updates = createContext<UpdateControls>({ enabled: false, phase: "idle", offer: null, open: () => {} });
 
 export function UpdateProvider({ children, production }: { children: React.ReactNode; production: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
   const module = production ? installer : null;
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -165,6 +168,8 @@ export function UpdateProvider({ children, production }: { children: React.React
 }
 
 export function UpdateNotice({ settings = false }: { settings?: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
   const updates = useContext(Updates);
   if (!updates.enabled || (!settings && !["available", "ready", "downloading"].includes(updates.phase))) return null;
   const ready = updates.phase === "ready";
@@ -178,11 +183,11 @@ export function UpdateNotice({ settings = false }: { settings?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   setting: { ...rtlRow, justifyContent: "space-between", gap: space.md, backgroundColor: color.ivory, padding: space.md, borderRadius: radius.md },
   bar: { height: 7, backgroundColor: color.brandSoft, borderRadius: radius.pill, overflow: "hidden" },
   progress: { backgroundColor: color.brand, height: "100%" },
   notice: { ...rtlRow, gap: space.sm, minHeight: touch, paddingHorizontal: space.md, marginHorizontal: space.lg, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: color.brandSoft },
   noticeText: { fontFamily: font.bold },
-});
+}));

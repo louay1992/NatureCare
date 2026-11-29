@@ -3,11 +3,13 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
-import { color, radius, space, touch } from "../../design/tokens";
+import { MotionIcon } from "../../design/MotionIcon";
+import { radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
-export function IconButton({ icon: Icon, label, onPress, selected, disabled, dark, filled }: {
+export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
@@ -15,7 +17,10 @@ export function IconButton({ icon: Icon, label, onPress, selected, disabled, dar
   disabled?: boolean;
   dark?: boolean;
   filled?: boolean;
+  visual?: React.ReactNode;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const ink = dark ? color.onBrand : selected ? color.brand : color.ink;
   return (
     <Pressable
@@ -30,7 +35,8 @@ export function IconButton({ icon: Icon, label, onPress, selected, disabled, dar
         (pressed || disabled) && styles.dimmed,
       ]}
     >
-      <Icon size={20} strokeWidth={1.8} color={ink} fill={filled ? ink : "none"} />
+      {({ pressed }) => visual ?? <MotionIcon icon={icon} size={20} strokeWidth={1.8} color={ink} pressed={pressed}
+        selected={selected} fill={filled ? ink : "none"} />}
     </Pressable>
   );
 }
@@ -40,6 +46,7 @@ export function Sheet({ title, children, onClose }: {
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Modal animationType="none" transparent onRequestClose={onClose}>
       <View style={styles.scrim} accessibilityViewIsModal>
@@ -58,7 +65,7 @@ export function Sheet({ title, children, onClose }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   icon: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   iconLight: { backgroundColor: color.surface },
@@ -69,4 +76,4 @@ const styles = StyleSheet.create({
   sheet: { width: "100%", maxWidth: 580, maxHeight: "90%", backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   sheetHeader: { ...rtlRow, padding: space.lg, paddingBottom: space.sm, gap: space.md },
   sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
-});
+}));

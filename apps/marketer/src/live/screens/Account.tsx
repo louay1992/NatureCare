@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { ScrollView, Switch, View } from "react-native";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
-import { color, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
+import { usePalette } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
 
-export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers }: { profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void; onRefresh: () => void; onLogout: () => void; busy: boolean; version: string; openSettings: () => void; openCustomers: () => void }) {
-  // Expected profit is the profit of orders that are still alive or delivered. It is an estimate from order prices,
-  // not a balance: the server has no ledger of payments, withdrawals or settlements yet.
-  const live = orders.filter((o) => !["cancelled", "returned"].includes(o.status));
+export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, customize, appearance }: {
+  profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void;
+  onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
+  openSettings: () => void; openCustomers: () => void; openWallet: () => void; customize: () => void; appearance: () => void;
+}) {
+  const color = usePalette();
+  const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
@@ -21,12 +25,14 @@ export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, on
       <Button variant="secondary" title="العملاء" onPress={openCustomers} />
       <Card>
         <Txt kind="heading">أرباحي</Txt>
-        <Row label="ربح متوقع من الطلبات الجارية والمسلَّمة" value={hideAmounts ? "••••" : formatMoney(expected)} tone="success" strong />
-        <Banner tone="info" message="رصيد الأرباح القابلة للسحب وكشف الحركات غير مفعّلين بعد: لا يوجد سجل مالي موثوق على الخادم. لن يُعرض رصيد إلا عندما تعتمد الإدارة قواعد الاستحقاق والسحب." />
+        <Row label="ربح متوقع من الطلبات الجارية" value={hideAmounts ? "••••" : formatMoney(expected)} tone="success" strong />
+        <Button title="الرصيد وكشف الحركات" variant="secondary" onPress={openWallet} />
       </Card>
       <Notifications />
       <Card>
         <Txt kind="heading">التفضيلات</Txt>
+        <Button title="مظهر التطبيق" variant="ghost" onPress={appearance} />
+        <Button title="تخصيص بطاقات الرئيسية" variant="ghost" onPress={customize} />
         <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", minHeight: 48 }}>
           <Txt style={{ flexShrink: 1 }}>إخفاء المبالغ والأرباح</Txt>
           <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />

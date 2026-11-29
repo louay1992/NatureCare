@@ -31,11 +31,11 @@ export class ServerError extends Error {
     super(message);
   }
 }
-async function rpc<T>(
+export async function rpc<T>(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
-  const { data, error, status } = await client.rpc(name, args);
+  const { data, error, status } = await requestRpc(name, args);
   if (error) {
     const transient =
       !status || status >= 500 || status === 408 || status === 429;
@@ -47,6 +47,15 @@ async function rpc<T>(
     );
   }
   return data as T;
+}
+export async function requestRpc(name: string, args: Record<string, unknown> = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    return await client.rpc(name, args).abortSignal(controller.signal);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string };
 // Self-registration goes through the marketer-register Edge Function; the app holds only the public key.
@@ -74,7 +83,7 @@ async function orderHistory(): Promise<Order[]> {
   const orders: Order[] = [];
   let cursor: Record<string, string> = {};
   for (;;) {
-    const { data, error, status } = await client.rpc("marketer_order_history", cursor);
+    const { data, error, status } = await requestRpc("marketer_order_history", cursor);
     if (error) {
       if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders");
       throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false);

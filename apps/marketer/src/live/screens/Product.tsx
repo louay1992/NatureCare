@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Field, Row, Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { lineFor, type Item, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
@@ -47,6 +48,7 @@ function ProfitPreference({ purchase, remembered, remember, max }: {
   remember: (amount: number | null) => Promise<void>;
   max: number;
 }) {
+  const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const amount = purchase.line?.profit;
@@ -75,6 +77,7 @@ function ProfitPreference({ purchase, remembered, remember, max }: {
 }
 
 function Terms({ product, hideAmounts, purchase, remembered, remember }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"] }) {
+  const styles = useStyles();
   const max = product.max_order_qty ?? 10000;
   const newProfit = purchase.line?.profit;
   const qty = purchase.qty;
@@ -102,6 +105,7 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
 }
 
 export function QuickProduct({ product, current, save, hideAmounts, remembered, remember, close }: SalesProps & { close: () => void }) {
+  const styles = useStyles();
   const purchase = usePurchase(product, current, remembered, save);
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close}>
@@ -125,6 +129,7 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
   related: Product[];
   open: (product: Product) => void;
 }) {
+  const styles = useStyles();
   const purchase = usePurchase(product, current, remembered, save);
   const [expanded, setExpanded] = useState(false);
   const [longDescription, setLongDescription] = useState(false);
@@ -200,7 +205,7 @@ export function ProductScreen({ product, current, save, hideAmounts, remembered,
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
   preference: { gap: space.sm },
@@ -221,4 +226,4 @@ const styles = StyleSheet.create({
   action: { ...rtlRow, padding: space.md, paddingHorizontal: space.lg, gap: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
   actionTotal: { flex: 1 },
   actionButton: { flex: 1.15 },
-});
+}));

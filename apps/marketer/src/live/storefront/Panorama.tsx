@@ -4,7 +4,8 @@ import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, ZoomIn, ZoomOut } from "lucide-react-native";
 import { ActivityIndicator, Image, PanResponder, Platform, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
-import { color, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
+import { usePalette } from "../../design/Theme";
 import { IconButton } from "./controls";
 import { clamp, sphereRatio } from "./media";
 
@@ -137,6 +138,7 @@ export function Panorama(props: PanoramaProps) {
 }
 
 function Sphere({ url, label, onFlat }: PanoramaProps) {
+  const color = usePalette();
   const [status, setStatus] = useState<"loading" | "ready" | "fallback">("loading");
   const scene = useRef<Scene | null>(null);
   const frame = useRef<number | null>(null);

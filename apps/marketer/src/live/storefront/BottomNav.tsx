@@ -6,7 +6,10 @@ import Svg, { Path } from "react-native-svg";
 import * as Haptics from "expo-haptics";
 import { Txt } from "../../design/kit";
 import { timing } from "../../design/motion";
-import { color, font, radius, shadow, space, touch } from "../../design/tokens";
+import { font, radius, shadow, space, touch } from "../../design/tokens";
+import { usePalette, useThemeName, themedStyles } from "../../design/Theme";
+import { accentInk } from "../../design/palettes";
+import { MotionIcon } from "../../design/MotionIcon";
 
 export const tabLabels = {
   home: "الرئيسية",
@@ -52,6 +55,8 @@ function NavTab({ Icon, label, active, disabled, attention, onPress }: {
   attention: boolean;
   onPress: () => void;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const lift = useSharedValue(active ? 1 : 0);
   useEffect(() => { lift.set(timing(active ? 1 : 0, 240)); }, [active, lift]);
   const iconStyle = useAnimatedStyle(() => ({
@@ -68,11 +73,13 @@ function NavTab({ Icon, label, active, disabled, attention, onPress }: {
       onPress={onPress}
       style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
     >
-      <Animated.View style={[styles.iconFrame, iconStyle]}>
-        <Icon size={21} color={active ? color.brandDeep : color.brandSoft} strokeWidth={active ? 2.25 : 1.75} />
-        {attention && <View style={styles.dot} />}
-      </Animated.View>
-      <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1.45} style={[styles.label, active && styles.activeLabel]}>{label}</Txt>
+      {({ pressed }) => <>
+        <Animated.View style={[styles.iconFrame, iconStyle]}>
+          <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.brandDeep : color.brandSoft} strokeWidth={active ? 2.25 : 1.75} />
+          {attention && <View style={styles.dot} />}
+        </Animated.View>
+        <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1.45} style={[styles.label, active && styles.activeLabel]}>{label}</Txt>
+      </>}
     </Pressable>
   );
 }
@@ -85,6 +92,9 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   select: (tab: Tab) => void;
   newOrder: () => void;
 }) {
+  const color = usePalette();
+  const inkOnAccent = accentInk(useThemeName());
+  const styles = useStyles();
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const current = tabs.findIndex((tab) => tab.key === selected);
   const cursor = useSharedValue(current >= 0 ? 3 - current : 3);
@@ -143,7 +153,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             style={[styles.action, orderDisabled && styles.pressed]}
           >
             <Animated.View style={[styles.actionCircle, actionMotion]}>
-              <Plus size={28} strokeWidth={2.35} color={color.brandDeep} />
+              <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />
             </Animated.View>
             <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1.45} style={styles.actionLabel}>طلب جديد</Txt>
           </Pressable>
@@ -153,7 +163,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   container: { alignItems: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
   dock: { width: "100%", maxWidth: 620, direction: "ltr" },
   tabRow: { flexDirection: "row-reverse", paddingTop: trayTop + 5 },
@@ -169,4 +179,4 @@ const styles = StyleSheet.create({
   action: { alignItems: "center", minHeight: touch, gap: 6 },
   actionCircle: { ...shadow.card, width: actionSize, height: actionSize, borderRadius: actionSize / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.gold, borderWidth: 1, borderColor: color.goldSoft },
   actionLabel: { textAlign: "center", fontFamily: font.bold },
-});
+}));

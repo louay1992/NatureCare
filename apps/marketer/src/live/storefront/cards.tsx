@@ -4,7 +4,8 @@ import { Box, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw }
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import type { Place, Product } from "../model";
 import { coverOf } from "../parts";
 import { categoryCover } from "./catalogue";
@@ -23,6 +24,8 @@ export function Categories({ places, selected, select, includeAll = true }: {
   select: (id: string) => void;
   includeAll?: boolean;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const items = includeAll ? [{ id: "", name: "الكل" }, ...places] : places;
   if (!items.length) return null;
   return (
@@ -45,6 +48,8 @@ export function Categories({ places, selected, select, includeAll = true }: {
 }
 
 function TileImage({ uri, name, compact }: { uri?: string; name: string; compact: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [failure, fail] = useState(false);
   return (
     <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
@@ -70,6 +75,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   toggleFavorite: (id: string) => void;
   quickAdd: (product: Product) => void;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const uri = coverOf(product);
   const media = new Set(product.media.map((entry) => entry.kind));
   return (
@@ -107,7 +114,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   );
 });
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.75 },
   rtlScroll: { direction: "rtl" },
@@ -129,4 +136,4 @@ const styles = StyleSheet.create({
   tileFooter: { paddingHorizontal: space.sm, ...rtlRow, justifyContent: "space-between", borderTopWidth: 1, borderColor: color.line, gap: 2 },
   quick: { ...rtlRow, minHeight: touch, flexShrink: 1, gap: space.xs },
   formats: { flexDirection: "row", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 36 },
-});
+}));

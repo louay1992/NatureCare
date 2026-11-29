@@ -1,22 +1,34 @@
 import { Buffer } from "buffer";
-import { client, server } from "./api";
+import { client, server, requestRpc, rpc } from "./api";
 import { createClient } from "@supabase/supabase-js";
+import { decodeHomeLayout, type HomeLayout } from "./storefront/personalHome";
+import type { WalletStatement } from "./storefront/walletRecords";
 
 export type Account = { id: string; name: string; phone: string; avatar_path: string | null };
 export type SavedProfits = Record<string, number>;
 
-async function read<T>(name: string, args: Record<string, unknown> = {}) {
-  const { data, error } = await client.rpc(name, args);
-  if (error) throw Error(error.message || "تعذّر تحديث الحساب.");
-  return data as T;
-}
-
-export const marketerAccount = () => read<Account>("marketer_account");
+export const marketerAccount = () => rpc<Account>("marketer_account");
 export const updateProfile = (name?: string, hasAvatar?: boolean) =>
-  read<Account>("marketer_update_profile", { p_name: name ?? null, p_avatar: hasAvatar ?? null });
-export const savedProfits = () => read<SavedProfits>("marketer_profit_preferences");
+  rpc<Account>("marketer_update_profile", { p_name: name ?? null, p_avatar: hasAvatar ?? null });
+export const savedProfits = () => rpc<SavedProfits>("marketer_profit_preferences");
 export const saveProductProfit = (id: string, amount: number | null) =>
-  read<null>("marketer_save_profit", { p_product: id, p_amount: amount });
+  rpc<null>("marketer_save_profit", { p_product: id, p_amount: amount });
+export const homePreferences = () => rpc<unknown>("marketer_home_preferences").then(decodeHomeLayout);
+export const saveHomePreferences = (layout: HomeLayout) =>
+  rpc<null>("marketer_save_home_preferences", { p_cards: layout.cards, p_goal: layout.goal });
+
+export async function loadWallet(): Promise<WalletStatement | null> {
+  const { data, error } = await requestRpc("earnings_my_statement");
+  if (error?.code === "PGRST202") return null;
+  if (error) throw Error("تعذّر تحميل الرصيد. حاولي مجدداً.");
+  if (!data || typeof data.balance !== "number" || !Number.isFinite(data.balance) ||
+      typeof data.held !== "number" || !Array.isArray(data.entries) || !Array.isArray(data.withdrawals)) {
+    throw Error("تعذّرت قراءة بيانات سجل الرصيد.");
+  }
+  return data as WalletStatement;
+}
+export const askForWithdrawal = (id: string, amount: number) =>
+  rpc<WalletStatement>("earnings_request_withdrawal", { p_id: id, p_amount: amount });
 
 const photos = () => client.storage.from("marketer-avatars");
 export async function avatarUrl(path: string | null) {

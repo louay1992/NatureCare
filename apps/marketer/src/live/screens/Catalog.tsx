@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "rea
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, X } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import type { Catalog, Item, Product } from "../model";
 import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
@@ -15,6 +16,7 @@ function Filters({ filters, display, close, apply }: {
   close: () => void;
   apply: (filters: CatalogueFilters, display: CatalogueDisplay) => void;
 }) {
+  const styles = useStyles();
   const [draft, setDraft] = useState(display);
   const [onlyFavorites, setOnlyFavorites] = useState(filters.onlyFavorites);
   const [minimum, setMinimum] = useState(filters.minimum?.toString() ?? "");
@@ -68,6 +70,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   profits: Record<string, number>;
   onRetry: () => void;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query);
@@ -140,7 +144,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.md },
   searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.line, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
@@ -152,6 +156,6 @@ const styles = StyleSheet.create({
   cell: { flex: 1, minWidth: 0, padding: space.xs },
   options: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   bounds: { ...rtlRow, alignItems: "flex-start", gap: space.md },
-});
+}));
 
 export { fold } from "../storefront/catalogue";

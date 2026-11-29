@@ -1,18 +1,23 @@
 import React from "react";
 import { Image } from "expo-image";
-import { ArrowLeft, ListChecks, Package, ShoppingBag } from "lucide-react-native";
+import { ArrowLeft, ListChecks, Package, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { Categories } from "../storefront/cards";
-import { rtlRow } from "../storefront/controls";
+import { IconButton, rtlRow } from "../storefront/controls";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
 import type { HomeDestination } from "../storefront/homeCards";
+import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
+import type { HomeLayout } from "../storefront/personalHome";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
       <Txt kind="small" tone="brand" style={styles.bold}>{label}</Txt>
@@ -21,7 +26,7 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion }: {
+export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, customize, openWallet }: {
   profile: Profile;
   catalog: Catalog;
   orders: Order[];
@@ -35,7 +40,12 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
   active: boolean;
   revised: number;
   openPromotion: (destination: HomeDestination) => void;
+  homeLayout: HomeLayout;
+  customize: () => void;
+  openWallet: () => void;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const follow = orders.filter((order) => needsFollowUp(order.status));
   const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
   const today = day.format(new Date());
@@ -48,8 +58,13 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
     .reduce((total, order) => total + orderProfit(order).profit, 0);
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+      <View style={styles.customize}>
+        <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={customize} />
+      </View>
       <WelcomeCarousel profile={profile} catalog={catalog} cartCount={cartCount} active={active}
-        revised={revised} startOrder={startOrder} open={openPromotion} />
+        revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout}
+        renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
+          revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
 
       {todays.length > 0 && (
         <View style={styles.daily}>
@@ -123,8 +138,9 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
+  customize: { alignSelf: "flex-start", marginBottom: -space.sm },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
   daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, paddingVertical: space.md },
@@ -141,4 +157,4 @@ const styles = StyleSheet.create({
   railImage: { width: "100%", height: 98, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   followList: { backgroundColor: color.surface, borderRadius: radius.lg, borderColor: color.line, borderWidth: 1 },
   followRow: { ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
-});
+}));

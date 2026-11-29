@@ -5,7 +5,8 @@ import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-reac
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { formatPhone } from "../../design/format";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { avatarUrl, changePassword, changePhone, marketerAccount, updateProfile, uploadAvatar, type Account } from "../account";
 import { localPhone, phoneProblem, type Profile } from "../model";
 import { Sheet, rtlRow } from "../storefront/controls";
@@ -70,6 +71,8 @@ function EditAccount({ field, account, close, saved }: {
 }
 
 export function AccountSettings({ profile, onChanged }: { profile: Profile; onChanged: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [account, setAccount] = useState<Account | null>(null);
   const [photo, setPhoto] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
@@ -159,11 +162,11 @@ export function AccountSettings({ profile, onChanged }: { profile: Profile; onCh
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   content: { padding: space.lg, gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   hero: { ...rtlRow, gap: space.lg, padding: space.lg, borderRadius: radius.xl, backgroundColor: color.brandDeep },
   avatar: { height: 72, width: 72, borderRadius: 36, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   row: { ...rtlRow, gap: space.md, minHeight: touch + 10, padding: space.md, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.md },
-});
+}));

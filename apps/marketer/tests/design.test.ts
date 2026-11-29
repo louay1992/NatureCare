@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { color, touch } from "../src/design/tokens.ts";
+import { accentInk, readThemeName, schemes, themeNames } from "../src/design/palettes.ts";
 
 // WCAG relative luminance contrast, the measure the Android accessibility guide uses.
 const lum = (hex: string) => {
@@ -30,4 +31,15 @@ test("interactive elements of the kit are at least 48dp tall", () => {
   const kit = readFileSync(new URL("../src/design/kit.tsx", import.meta.url), "utf8");
   const heights = [...kit.matchAll(/minHeight: (?:small \? (\d+) : touch|(\d+))/g)].map((m) => Number(m[1] || m[2]));
   assert.ok(heights.every((h) => h >= 48 || h === 84), "minHeights in kit.tsx: " + heights.join(","));
+});
+
+test("each theme keeps the main text, surfaces, and accent controls at 4.5:1 or higher", () => {
+  for (const name of themeNames) {
+    const p = schemes[name].palette;
+    assert.ok(contrast(p.inkSoft, p.ivory) >= 4.5, name + " text on screen");
+    assert.ok(contrast(p.brand, p.brandSoft) >= 4.5, name + " tinted control");
+    assert.ok(contrast(p.onBrand, p.brand) >= 4.5, name + " primary action");
+    assert.ok(contrast(accentInk(name), p.gold) >= 4.5, name + " accent control");
+  }
+  assert.equal(readThemeName("unavailable"), "nature");
 });

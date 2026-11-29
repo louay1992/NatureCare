@@ -8,7 +8,8 @@ import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import type { Product } from "../model";
 import { coverOf } from "../parts";
 import { mediaInfo } from "./cards";
@@ -17,6 +18,8 @@ import { clamp, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
 
 function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [retry, setRetry] = useState(0);
   return (
@@ -50,6 +53,7 @@ function touchDistance(event: GestureResponderEvent) {
 }
 
 function Zoomable({ url, label, flat, slide }: { url: string; label: string; flat?: boolean; slide: (step: number) => void }) {
+  const styles = useStyles();
   const [view, setView] = useState(centered);
   const camera = useRef(centered);
   const start = useRef(centered);
@@ -120,6 +124,8 @@ function Zoomable({ url, label, flat, slide }: { url: string; label: string; fla
 }
 
 function Spin({ frames, label, cover }: { frames: string[]; label: string; cover?: string }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [frame, setFrame] = useState(0);
   const [shown, setShown] = useState("");
   const [failed, setFailed] = useState("");
@@ -168,6 +174,8 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
 }
 
 function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
   const player = useVideoPlayer(url, (ready) => {
     ready.muted = true;
     ready.pause();
@@ -195,6 +203,8 @@ function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
 }
 
 function Film({ url, cover }: { url: string; cover?: string }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [playing, setPlaying] = useState(false);
   const [attempt, setAttempt] = useState(0);
   if (playing) return <PlayingVideo key={attempt} url={url} retry={() => setAttempt(attempt + 1)} />;
@@ -219,6 +229,8 @@ function Viewing({ media, cover, label, slide }: { media: Media; cover?: string;
 }
 
 export function Gallery({ product, height }: { product: Product; height: number }) {
+  const color = usePalette();
+  const styles = useStyles();
   const reduceMotion = useReducedMotion();
   const [selected, setSelected] = useState(0);
   const [full, setFull] = useState(false);
@@ -296,7 +308,7 @@ export function Gallery({ product, height }: { product: Product; height: number 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   gallery: { gap: space.sm },
   fill: { flex: 1 },
   rtlScroll: { direction: "rtl" },
@@ -318,4 +330,4 @@ const styles = StyleSheet.create({
   zoomSurface: { flex: 1, overflow: "hidden" },
   toolbar: { position: "absolute", bottom: space.sm, left: space.sm, right: space.sm, ...rtlRow, justifyContent: "center", gap: space.sm },
   navigation: { ...rtlRow, justifyContent: "space-between", padding: space.md },
-});
+}));

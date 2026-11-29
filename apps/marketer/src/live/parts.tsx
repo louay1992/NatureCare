@@ -4,8 +4,10 @@ import { Image } from "expo-image";
 import { ShoppingBag } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { Badge, Txt } from "../design/kit";
-import { color, radius, space, touch } from "../design/tokens";
+import { radius, space, touch } from "../design/tokens";
+import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
+import { MotionIcon } from "../design/MotionIcon";
 import { statuses, type Product } from "./model";
 
 export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
@@ -24,6 +26,7 @@ export function StatusBadge({ status }: { status: string }) {
 export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);
 
 export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
+  const color = usePalette();
   return (
     <View style={{ height, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
       {uri ? (
@@ -36,6 +39,7 @@ export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; l
 }
 
 export function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
+  const color = usePalette();
   const btn = (title: string, to: number, off: boolean, name: string) => (
     <Pressable
       accessibilityRole="button"
@@ -61,6 +65,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
 
 // Cart entry in the header: the count pops when it changes (not when reduced motion is on).
 export function CartButton({ count, onPress }: { count: number; onPress: () => void }) {
+  const color = usePalette();
   const pop = useSharedValue(1);
   const prev = React.useRef(count);
   React.useEffect(() => {
@@ -74,13 +79,15 @@ export function CartButton({ count, onPress }: { count: number; onPress: () => v
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
       style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: space.md }}>
-      <ShoppingBag size={18} strokeWidth={1.8} color={color.brand} />
-      <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>
-      {count > 0 && (
-        <Animated.View style={[style, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
-          <Txt kind="caption" tone="onBrand" style={{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }}>{count}</Txt>
-        </Animated.View>
-      )}
+      {({ pressed }) => <>
+        <MotionIcon icon={ShoppingBag} size={18} strokeWidth={1.8} color={color.brand} pressed={pressed} selected={count > 0} />
+        <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>
+        {count > 0 && (
+          <Animated.View style={[style, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
+            <Txt kind="caption" tone="onBrand" style={{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }}>{count}</Txt>
+          </Animated.View>
+        )}
+      </>}
     </Pressable>
   );
 }

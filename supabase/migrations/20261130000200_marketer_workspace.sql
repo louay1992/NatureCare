@@ -11,7 +11,41 @@ create table naturecare_private.marketer_phone_changes (
   new_phone text not null unique,
   expires_at timestamptz not null
 );
-revoke all on naturecare_private.marketer_saved_profits, naturecare_private.marketer_phone_changes from public, anon, authenticated;
+create table naturecare_private.marketer_home_preferences (
+  membership_id uuid primary key references public.marketer_memberships(id) on delete cascade,
+  cards text[] not null default '{}'
+    check (cardinality(cards)<=4 and cards <@ array['orders','sales','goal','balance']::text[]),
+  monthly_deliveries integer check (monthly_deliveries between 1 and 10000)
+);
+revoke all on naturecare_private.marketer_saved_profits, naturecare_private.marketer_phone_changes,
+  naturecare_private.marketer_home_preferences from public, anon, authenticated;
+
+create function public.marketer_home_preferences() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare member uuid := naturecare_private.member_id();
+begin
+  if member is null then raise exception 'يتطلب عضوية نشطة'; end if;
+  return coalesce((select jsonb_build_object('cards',cards,'goal',monthly_deliveries)
+    from naturecare_private.marketer_home_preferences where membership_id=member),
+    '{"cards":[],"goal":null}'::jsonb);
+end $$;
+
+create function public.marketer_save_home_preferences(p_cards text[], p_goal integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare member uuid := naturecare_private.member_id();
+begin
+  if member is null then raise exception 'يتطلب عضوية نشطة'; end if;
+  if p_cards is null or cardinality(p_cards) <> (select count(distinct k) from unnest(p_cards) k)
+  then raise exception 'راجعي اختيار البطاقات'; end if;
+  insert into naturecare_private.marketer_home_preferences(membership_id,cards,monthly_deliveries)
+  values(member,p_cards,p_goal)
+  on conflict (membership_id) do update set cards=excluded.cards, monthly_deliveries=excluded.monthly_deliveries;
+end $$;
+
+revoke all on function public.marketer_home_preferences(), public.marketer_save_home_preferences(text[],integer)
+  from public, anon;
+grant execute on function public.marketer_home_preferences(), public.marketer_save_home_preferences(text[],integer)
+  to authenticated;
 
 create function public.marketer_account()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$

@@ -3,20 +3,24 @@ import { AppState, Linking, PanResponder, Pressable, StyleSheet, View } from "re
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play } from "lucide-react-native";
-import Animated, { FadeIn, FadeInLeft, FadeInRight, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInLeft, FadeInRight, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { client } from "../api";
 import type { Catalog, Profile } from "../model";
 import { coverOf } from "../parts";
 import { IconButton, rtlRow } from "./controls";
 import { readHomeCards, type HomeCard, type HomeDestination } from "./homeCards";
+import { timing } from "../../design/motion";
+import { PlaybackIcon } from "../../design/StateIcon";
+import { homeCardTitles, type HomeLayout, type PersonalCard } from "./personalHome";
 
-type Slide = { id: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination };
+type Slide = { id: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination; personal?: PersonalCard };
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
 
-export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, startOrder, open }: {
+export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal }: {
   profile: Profile;
   catalog: Catalog;
   cartCount: number;
@@ -24,7 +28,11 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   revised: number;
   startOrder: () => void;
   open: (destination: HomeDestination) => void;
+  layout: HomeLayout;
+  renderPersonal: (kind: PersonalCard) => React.JSX.Element;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [cards, setCards] = useState(blankCards);
   const [selected, setSelected] = useState("welcome");
   const [direction, setDirection] = useState(0);
@@ -33,6 +41,8 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
   const reduced = useReducedMotion();
+  const drag = useSharedValue(0);
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateX: drag.value }] }));
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
@@ -70,12 +80,14 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
     }));
     return [
       { id: "welcome", title: greeting, image: products[0] && coverOf(products[0]), action: cartCount ? `أكملي السلة (${cartCount})` : "استكشفي المنتجات" },
+      ...layout.cards.map((personal) => ({ id: "personal:" + personal, title: homeCardTitles[personal], personal })),
       ...promos,
     ];
-  }, [cards, catalog.categories, catalog.products, cartCount, greeting]);
+  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards]);
 
   const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
   const slide: Slide = slides[index];
+  const personalVisible = !!slide.personal;
   const advance = useCallback((by: number, manual = false) => {
     if (slides.length < 2) return;
     setDirection(by);
@@ -83,21 +95,23 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
     if (manual) setPaused(true);
   }, [index, slides]);
   useEffect(() => {
-    if (!active || !foreground || paused || holding || reduced || slides.length < 2) return;
+    if (!active || !foreground || paused || holding || reduced || personalVisible || slides.length < 2) return;
     const timer = setTimeout(() => advance(1), dwell);
     return () => clearTimeout(timer);
-  }, [active, advance, foreground, holding, paused, reduced, slides.length]);
+  }, [active, advance, foreground, holding, paused, reduced, personalVisible, slides.length]);
 
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
       slides.length > 1 && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
     onPanResponderGrant: () => setHolding(true),
+    onPanResponderMove: (_, gesture) => { if (!reduced) drag.set(Math.min(42, Math.max(-42, gesture.dx * 0.28))); },
     onPanResponderRelease: (_, gesture) => {
       setHolding(false);
-      if (Math.abs(gesture.dx) > 42) advance(gesture.dx > 0 ? 1 : -1, true);
+      if (Math.abs(gesture.dx) > 42) { drag.set(0); advance(gesture.dx > 0 ? 1 : -1, true); }
+      else drag.set(timing(0, 160));
     },
-    onPanResponderTerminate: () => setHolding(false),
-  }), [advance, slides.length]);
+    onPanResponderTerminate: () => { drag.set(timing(0, 160)); setHolding(false); },
+  }), [advance, drag, reduced, slides.length]);
 
   const welcome = slide.id === "welcome";
   function runAction() {
@@ -115,7 +129,8 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   return (
     <View style={styles.hero}>
       <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
-        <Pressable
+        <Animated.View style={dragStyle}>
+        {slide.personal ? renderPersonal(slide.personal) : <Pressable
           accessible={!!slide.action}
           accessibilityRole={slide.action ? "button" : undefined}
           accessibilityLabel={slide.action}
@@ -126,7 +141,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
           onPress={runAction}
           style={({ pressed }) => [styles.slide, pressed && styles.pressed]}
         >
-          <LinearGradient colors={[color.brandDeep, color.brand, "#285a47"]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[color.brandDeep, color.brand]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
           {slide.banner && slide.image && (
             <>
               <Image source={slide.image} accessibilityLabel={slide.title} contentFit="cover" cachePolicy="memory-disk"
@@ -157,7 +172,8 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
                 transition={reduced ? 0 : 150} recyclingKey={slide.image} style={styles.cover} />
             </View>
           )}
-        </Pressable>
+        </Pressable>}
+        </Animated.View>
       </Animated.View>
       {slides.length > 1 && (
         <View style={styles.controls}>
@@ -169,14 +185,15 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
             {slides.length <= 6 ? slides.map((item, i) => <View key={item.id} style={[styles.pip, i === index && styles.pipActive]} />)
               : <Txt kind="caption" tone="onBrand">{index + 1} من {slides.length}</Txt>}
           </View>
-          {!reduced && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"} dark onPress={() => setPaused(!paused)} />}
+          {!reduced && !personalVisible && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"}
+            visual={<PlaybackIcon playing={!paused} ink={color.onBrand} />} dark onPress={() => setPaused(!paused)} />}
         </View>
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   hero: { borderRadius: 24, backgroundColor: color.brandDeep, overflow: "hidden" },
   slide: { ...rtlRow, alignItems: "stretch", minHeight: 172, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.lg, justifyContent: "center", gap: space.xs },
@@ -195,4 +212,4 @@ const styles = StyleSheet.create({
   pips: { flexDirection: "row-reverse", flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
   pip: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(229,238,229,0.45)" },
   pipActive: { width: 17, backgroundColor: color.goldSoft },
-});
+}));

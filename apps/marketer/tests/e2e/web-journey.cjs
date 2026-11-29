@@ -19,6 +19,16 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 let submitted = 0;
 let savedProfit = {};
+let homeLayout = { cards: [], goal: null };
+const statement = { balance: 120000, held: 20000, settings: { enabled: false, min: 0, note: "" }, entries: [
+  { id: 52, kind: "admin_reward", amount: 20000, at: new Date().toISOString(), reason: "تحقيق الهدف" },
+  { id: 51, kind: "order_profit", amount: 50000, at: new Date().toISOString(), order_no: 103 },
+  { id: 50, kind: "admin_deduction", amount: -10000, at: new Date().toISOString(), reason: "تسوية الحساب" },
+  { id: 49, kind: "admin_deposit", amount: 60000, at: new Date().toISOString(), reason: "إيداع مسجل" },
+], withdrawals: [
+  { id: "payment-1", status: "paid", amount: 30000, requested_at: "2026-11-15T10:00:00Z", decided_at: "2026-11-16T10:00:00Z" },
+  { id: "payment-2", status: "pending", amount: 20000, requested_at: "2026-11-17T10:00:00Z" },
+] };
 let memberName = "ليلى حسن";
 const campaign = { id: "11111111-1111-4111-8111-111111111111", name: "عناية مختارة", description: "اختاري من الكتالوج", image_url: img, target_type: "section", target_value: "products" };
 orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ريم القبّاني", customer_phone: "0933100199",
@@ -55,6 +65,13 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
     if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : memberName, role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/marketer_home_card_feed")) return j([campaign]);
+    if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
+    if (u.pathname.endsWith("/marketer_save_home_preferences")) {
+      const {p_cards, p_goal} = JSON.parse(r.request().postData());
+      homeLayout = { cards: p_cards, goal: p_goal };
+      return j(null);
+    }
+    if (u.pathname.endsWith("/earnings_my_statement")) return j(statement);
     if (u.pathname.endsWith("/marketer_profit_preferences")) return j(savedProfit);
     if (u.pathname.endsWith("/marketer_save_profit")) {
       const {p_product, p_amount} = JSON.parse(r.request().postData());
@@ -127,6 +144,18 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "افتحي الإعلان", exact: true }).click();
   await page.getByRole("heading", { name: "المنتجات", exact: true }).waitFor();
   await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  await page.getByRole("button", { name: "تخصيص بطاقات الرئيسية", exact: true }).click();
+  await page.getByRole("switch", { name: "هدفي الشهري", exact: true }).click();
+  await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).click();
+  await page.getByRole("button", { name: "رفع بطاقة آخر طلباتي", exact: true }).click();
+  await page.getByRole("textbox", { name: "عدد الطلبات المسلّمة المستهدف شهرياً" }).fill("5");
+  await page.getByRole("button", { name: "حفظ ترتيب البطاقات", exact: true }).click();
+  await page.getByRole("heading", { name: "تخصيص بطاقات الرئيسية", exact: true }).waitFor({ state: "hidden" });
+  assert.deepEqual(homeLayout, { cards: ["orders", "goal"], goal: 5 });
+  await page.getByRole("button", { name: "البطاقة السابقة", exact: true }).click();
+  await page.getByRole("heading", { name: "هدفي الشهري", exact: true }).waitFor();
+  await page.getByText("20%", { exact: true }).waitFor();
+  await shot("02b-personal-goal");
   await newOrder.click();
   await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
@@ -168,6 +197,23 @@ const server = http.createServer((q, r) => {
   await page.click('[role=tab]:has-text("حسابي")');
   await page.waitForSelector("text=أرباحي");
   await shot("08-account");
+  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).click();
+  await page.getByText("معاينة وردي وسماوي", { exact: true }).waitFor();
+  await shot("08b-appearance");
+  await page.getByRole("button", { name: "اعتماد المظهر", exact: true }).click();
+  await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
+  await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
+  await shot("08c-wallet");
+  await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
+  await page.getByText("تم الصرف", { exact: true }).waitFor();
+  await page.getByText("قيد المراجعة", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "الإيداعات", exact: true }).click();
+  await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).click();
+  await page.getByText("إيداع مسجل", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "العملاء", exact: true }).click();
   await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
   await page.getByRole("button", { name: "طلب 103، ريم القبّاني", exact: true }).click();

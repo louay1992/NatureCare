@@ -148,10 +148,11 @@ try {
     const cards = [
       { name: "بطاقة منشورة للقبول", image_url: "https://images.example/cream.png",
         target_type: "product", target_value: ids.product, published: true },
-      { name: "بطاقة مسودة للقبول", image_url: "https://images.example/draft.png", published: false },
+      { name: "بطاقة مسودة للقبول", image_url: "https://images.example/draft.png",
+        target_type: "none", target_value: "", published: false },
     ];
     const added = await http("/rest/v1/marketer_home_cards", { token: ids.admin, body: cards });
-    assert.equal(added.status, 201);
+    assert.equal(added.status, 201, JSON.stringify(added.data));
     const shown = await rpc(ids.marketer, "marketer_home_card_feed");
     assert.equal(shown.length, 1);
     assert.equal(shown[0].target_value, ids.product);
@@ -159,6 +160,9 @@ try {
     await rpc(ids.marketer, "marketer_save_profit", { p_product: ids.product, p_amount: 10 });
     assert.equal((await rpc(ids.marketer, "marketer_profit_preferences"))[ids.product], 10);
     await rpcFails(ids.marketer, "marketer_save_profit", { p_product: ids.product, p_amount: 999 }, /سقف/);
+    await rpc(ids.marketer, "marketer_save_home_preferences", { p_cards: ["goal","orders"], p_goal: 24 });
+    assert.deepEqual(await rpc(ids.marketer, "marketer_home_preferences"), { cards: ["goal","orders"], goal: 24 });
+    await rpcFails(ids.marketer, "marketer_save_home_preferences", { p_cards: ["goal","goal"], p_goal: 24 }, /البطاقات/);
     return { published: shown.length, privateProfit: true };
   });
 
@@ -168,13 +172,13 @@ try {
     const updated = await rpc(ids.marketer, "marketer_update_profile", { p_name: name, p_avatar: false });
     assert.equal(updated.name, name);
     assert.equal((await rpc(ids.marketer, "staff_my_profile")).name, name);
-    const wrong = await fn("marketer-change-phone", { phone: "0933000999", password: "wrong-acceptance" }, { token: ids.marketer });
+    const wrong = await fn("marketer-change-phone", { phone: "0933000998", password: "wrong-acceptance" }, { token: ids.marketer });
     assert.equal(wrong.status, 401);
-    const changed = await fn("marketer-change-phone", { phone: "0933000999", password: P }, { token: ids.marketer });
+    const changed = await fn("marketer-change-phone", { phone: "0933000998", password: P }, { token: ids.marketer });
     assert.deepEqual([changed.status, changed.data], [200, { changed: true }]);
-    const changedSession = await login("0933000999@sales.naturecare.local", P);
+    const changedSession = await login("0933000998@sales.naturecare.local", P);
     assert.equal(changedSession.user.id, ids.marketerUser);
-    assert.equal((await rpc(changedSession.access_token, "marketer_account")).phone, "0933000999");
+    assert.equal((await rpc(changedSession.access_token, "marketer_account")).phone, "0933000998");
     const disabledAlias = await http("/auth/v1/token?grant_type=password", { body: { email: original.phone + "@sales.naturecare.local", password: P } });
     assert.equal(disabledAlias.status, 400);
     const restored = await fn("marketer-change-phone", { phone: original.phone, password: P }, { token: changedSession.access_token });

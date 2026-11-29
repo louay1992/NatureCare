@@ -5,7 +5,8 @@ import { ChevronRight, ShoppingBag } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { Banner, Button, Txt } from "../design/kit";
-import { color, radius, shadow, space } from "../design/tokens";
+import { radius, shadow, space } from "../design/tokens";
+import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { vault } from "./vault";
 import { useSales } from "./sales";
 import { CartButton, needsFollowUp } from "./parts";
@@ -19,7 +20,12 @@ import { OrderDetail, OrdersScreen } from "./screens/Orders";
 import { AccountScreen } from "./screens/Account";
 import { AccountSettings } from "./screens/AccountSettings";
 import { CustomersScreen } from "./screens/Customers";
-import { savedProfits, saveProductProfit, type SavedProfits } from "./account";
+import { homePreferences, savedProfits, saveProductProfit, type SavedProfits } from "./account";
+import { HomeCardSettings } from "./storefront/PersonalHomeCards";
+import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
+import { WalletScreen } from "./screens/Wallet";
+import { Appearance } from "./screens/Appearance";
+import { readThemeName, type ThemeName } from "../design/palettes";
 
 import { defaultDisplay, sorts, type CatalogueDisplay } from "./storefront/catalogue";
 import { IconButton, rtlRow } from "./storefront/controls";
@@ -28,10 +34,34 @@ import type { HomeDestination } from "./storefront/homeCards";
 import { UpdateNotice } from "./updates/Updates";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "settings" } | { k: "customers"; details?: string };
+  { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay };
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => void };
 
-export function Shell({ owner, profile, catalog, orders, reload, logout }: { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => void }) {
+export function Shell(props: ShellProps) {
+  const key = "appearance." + props.owner;
+  const [theme, setTheme] = useState<ThemeName>("nature");
+  const [preview, setPreview] = useState<ThemeName>();
+  useEffect(() => {
+    let active = true;
+    void vault.get(key).then((saved) => { if (active) setTheme(readThemeName(saved)); }).catch(() => {});
+    return () => { active = false; };
+  }, [key]);
+  async function save(name: ThemeName) {
+    await vault.set(key, name);
+    setTheme(name);
+    setPreview(undefined);
+  }
+  return <ThemeProvider value={preview ?? theme}>
+    <Workspace {...props} theme={theme} previewTheme={setPreview} saveTheme={save} />
+  </ThemeProvider>;
+}
+
+function Workspace({ owner, profile, catalog, orders, reload, logout, theme, previewTheme, saveTheme }: ShellProps & {
+  theme: ThemeName; previewTheme: (name?: ThemeName) => void; saveTheme: (name: ThemeName) => Promise<void>;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
   const sales = useSales(owner);
   const [tab, setTab] = useState<Tab>("home");
   const [layers, setLayers] = useState<Layer[]>([]);
@@ -41,6 +71,9 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
   const [quick, setQuick] = useState<Product | null>(null);
   const [added, setAdded] = useState("");
   const [profits, setProfits] = useState<SavedProfits>({});
+  const [personal, setPersonal] = useState(defaultHomeLayout);
+  const [personalOpen, setPersonalOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -87,6 +120,9 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
     let current = true;
     void savedProfits().then((saved) => {
       if (current) setProfits(saved);
+    }).catch(() => {});
+    void homePreferences().then((saved) => {
+      if (current) setPersonal(saved);
     }).catch(() => {});
     return () => { current = false; };
   }, [owner]);
@@ -168,7 +204,7 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
-  const title = top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? "رصيدي المالي" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   const saveItem = (line: Item) => {
     if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً.");
@@ -218,6 +254,7 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
           <HomeScreen profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts}
             active={tab === "home" && !top} revised={updatedAt} openPromotion={openPromotion}
+            homeLayout={personal} customize={() => setPersonalOpen(true)} openWallet={() => push({ k: "wallet" })}
             startOrder={() => (cartCount ? push({ k: "cart" }) : browse(""))} browse={browse} openProduct={openProduct} openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top ? "flex" : "none" }}>
@@ -230,7 +267,9 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
-          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })} onRefresh={() => void run(refresh)} onLogout={logout} busy={busy} version={version} openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })} />
+          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })} onRefresh={() => void run(refresh)} onLogout={logout} busy={busy} version={version}
+            openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
+            openWallet={() => push({ k: "wallet" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)} />
         </View>
         {top && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
@@ -242,6 +281,7 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
               open={openProduct}
               save={(line) => { saveItem(line); push({ k: "cart" }); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "settings" && <AccountSettings profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
+            {top.k === "wallet" && <WalletScreen owner={owner} hidden={prefs.hideAmounts} onChange={() => setUpdatedAt(Date.now())} />}
             {top.k === "customers" && <CustomersScreen orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} browse={() => go("products")} checkout={openCheckout} />}
@@ -279,11 +319,16 @@ export function Shell({ owner, profile, catalog, orders, reload, logout }: { own
             setQuick(null);
           }} />
       )}
+      {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
+        onSaved={(settings: HomeLayout) => { setPersonal(settings); setPersonalOpen(false); }} />}
+      {appearanceOpen && <Appearance current={theme} preview={previewTheme}
+        close={() => { previewTheme(undefined); setAppearanceOpen(false); }}
+        save={async (name) => { await saveTheme(name); setAppearanceOpen(false); }} />}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
   headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
@@ -293,4 +338,4 @@ const styles = StyleSheet.create({
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   toast: { paddingHorizontal: space.md, paddingVertical: space.xs },
-});
+}));

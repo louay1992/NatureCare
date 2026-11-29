@@ -4,7 +4,8 @@ import { FlashList } from "@shopify/flash-list";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Empty, Field, Txt } from "../../design/kit";
 import { formatDate, formatPhone, isolateLtr } from "../../design/format";
-import { color, radius, space, touch } from "../../design/tokens";
+import { radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { localPhone, type Order } from "../model";
 import { deliveredCustomers } from "../storefront/orderHistory";
 import { fold } from "../storefront/catalogue";
@@ -18,6 +19,8 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, hide
   openOrder: (id: string) => void;
   hideAmounts: boolean;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const [query, setQuery] = useState("");
   const customers = useMemo(() => deliveredCustomers(orders), [orders]);
   const customer = details ? customers.find(({ phone }) => phone === details) : undefined;
@@ -66,7 +69,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, hide
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   search: { paddingHorizontal: space.lg, paddingBottom: space.md },
   list: { paddingHorizontal: space.lg, paddingBottom: space.lg },
@@ -75,4 +78,4 @@ const styles = StyleSheet.create({
   avatar: { width: touch, height: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   customer: { ...rtlRow, minHeight: touch + 15, gap: space.md, padding: space.md, backgroundColor: color.surface,
     borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, marginBottom: space.sm },
-});
+}));

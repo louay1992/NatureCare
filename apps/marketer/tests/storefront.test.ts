@@ -6,6 +6,8 @@ import { productMedia, sphereRatio, wrapFrame } from "../src/live/storefront/med
 import { newerRelease } from "../src/live/updates/releases.ts";
 import { readHomeCards } from "../src/live/storefront/homeCards.ts";
 import { deliveredCustomers, deliveredPoints, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
+import { decodeHomeLayout, deliveredSales } from "../src/live/storefront/personalHome.ts";
+import { walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
 
 const catalogue: Catalog = {
   categories: [],
@@ -74,6 +76,21 @@ test("status dates govern sorting and a customer's own delivery unlocks the full
   assert.equal(profitRate(first), 16);
   assert.deepEqual(deliveredCustomers([pending, cancelled, first]).map(({ phone, orders }) =>
     [phone, orders.map(({ id }) => id)]), [["0933000001", ["a", "b"]]]);
+  const sales = deliveredSales([pending, cancelled, { ...first, delivered_at: "2026-11-06T21:15:00Z" }], new Date("2026-11-07T14:00:00Z"));
+  assert.deepEqual(sales.days[6], { key: "2026-11-07", orders: 1, sales: 100 });
+  assert.equal(sales.deliveredThisMonth, 1);
+});
+
+test("wallet filters use confirmed payment status without counting a hold twice", () => {
+  const statement: WalletStatement = {
+    balance: -7, held: 10, settings: { enabled: true, min: 1, note: "" },
+    entries: [{ id: 1, kind: "withdrawal", amount: -10, at: "2026-11-01T12:00Z" },
+      { id: 2, kind: "deposit", amount: 4, at: "2026-11-01T13:00Z" }],
+    withdrawals: [{ id: "one", amount: 10, status: "pending", requested_at: "2026-11-01T12:00Z" }],
+  };
+  assert.deepEqual(walletRecords(statement, "withdrawals").map((entry) => [entry.amount, entry.state]), [[10, "قيد المراجعة"]]);
+  assert.equal(walletRecords(statement, "deposits")[0].amount, 4);
+  assert.deepEqual(decodeHomeLayout({ cards: ["goal", "unknown", "goal", "orders"], goal: 6 }), { cards: ["goal", "orders"], goal: 6 });
 });
 
 function release(version: string) {

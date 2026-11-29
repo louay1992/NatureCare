@@ -4,7 +4,8 @@ import { FlashList } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, RotateCcw, Truck, UsersRound, XCircle } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
-import { color, font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { digits, orderProfit, statuses, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
@@ -27,6 +28,8 @@ export function OrderCard({ order, hideAmounts, open }: {
   hideAmounts: boolean;
   open: () => void;
 }) {
+  const color = usePalette();
+  const orderStyles = useOrderStyles();
   const moment = orderMoment(order);
   const points = deliveredPoints(order);
   const ended = order.status === "cancelled" || order.status === "returned";
@@ -77,6 +80,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   hideAmounts: boolean;
   openCustomers: () => void;
 }) {
+  const color = usePalette();
+  const orderStyles = useOrderStyles();
   const [group, setGroup] = useState("all");
   const [query, setQuery] = useState("");
   const counts = useMemo(() => Object.fromEntries(groups.map(({ key, matches }) => [key, orders.filter((o) => matches(o.status)).length])), [orders]);
@@ -121,7 +126,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   );
 }
 
-const orderStyles = StyleSheet.create({
+const useOrderStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   row: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
   record: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg,
@@ -141,9 +146,10 @@ const orderStyles = StyleSheet.create({
   records: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   updated: { marginVertical: space.sm },
   line: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: space.xs },
-});
+}));
 
 function Timeline({ order }: { order: Order }) {
+  const color = usePalette();
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
   const [failed, setFailed] = useState(false);
   // Reloaded whenever the order's status changes (after a refresh or a notification).
@@ -179,6 +185,7 @@ function Timeline({ order }: { order: Order }) {
 }
 
 export function OrderDetail({ order: o, hideAmounts, onRefresh, busy }: { order: Order; hideAmounts: boolean; onRefresh: () => void; busy: boolean }) {
+  const orderStyles = useOrderStyles();
   const pr = orderProfit(o);
   const moment = orderMoment(o);
   const points = deliveredPoints(o);

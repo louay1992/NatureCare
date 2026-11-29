@@ -1,0 +1,223 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, Target, Wallet } from "lucide-react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import { MotionIcon } from "../../design/MotionIcon";
+import { Banner, Button, Field, Txt } from "../../design/kit";
+import { formatMoney } from "../../design/format";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
+import { loadWallet, saveHomePreferences } from "../account";
+import { digits, type Order } from "../model";
+import { StatusBadge } from "../parts";
+import { IconButton, rtlRow, Sheet } from "./controls";
+import { deliveredSales, homeCardTitles, personalCards, type HomeLayout, type PersonalCard } from "./personalHome";
+
+const icons = { orders: ClipboardList, sales: ChartNoAxesColumnIncreasing, goal: Target, balance: Wallet };
+const dayLabel = new Intl.DateTimeFormat("ar-SY", { timeZone: "UTC", weekday: "short" });
+
+export function HomeCardSettings({ current, close, onSaved }: {
+  current: HomeLayout;
+  close: () => void;
+  onSaved: (value: HomeLayout) => void;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const [cards, setCards] = useState(current.cards);
+  const [goal, setGoal] = useState(current.goal?.toString() ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ordered = [...cards, ...personalCards.filter((card) => !cards.includes(card))];
+
+  function move(index: number, by: number) {
+    const next = [...cards];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    setCards(next);
+  }
+  async function save() {
+    const number = digits(goal.trim());
+    const target = number ? Number(number) : null;
+    if (target != null && (!/^\d+$/.test(number) || target < 1 || target > 10000)) {
+      setError("الهدف الشهري عدد صحيح بين 1 و10,000 طلب.");
+      return;
+    }
+    if (cards.includes("goal") && target == null) {
+      setError("حدّدي عدد الطلبات المسلّمة المستهدف شهرياً.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    const next = { cards, goal: target };
+    try {
+      await saveHomePreferences(next);
+      onSaved(next);
+    } catch {
+      setError("تعذّر حفظ بطاقاتك. تحقّقي من الاتصال وحاولي من جديد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="تخصيص بطاقات الرئيسية" onClose={() => { if (!busy) close(); }}>
+      <Txt kind="small" tone="soft">اختاري ما يظهر مع إعلانات NatureCare ورتّبي بطاقاتك بالسهمين.</Txt>
+      {ordered.map((key) => {
+        const index = cards.indexOf(key);
+        const title = homeCardTitles[key];
+        return (
+          <View key={key} style={styles.setting}>
+            <Switch accessibilityLabel={title} disabled={busy} value={index >= 0}
+              onValueChange={(enabled) => setCards((previous) => enabled ? [...previous, key] : previous.filter((card) => card !== key))}
+              trackColor={{ true: color.brand, false: color.lineStrong }} />
+            <Txt kind="small" style={styles.settingText}>{title}</Txt>
+            {index >= 0 && (
+              <View style={styles.actions}>
+                <IconButton icon={ArrowUp} label={`رفع بطاقة ${title}`} disabled={busy || index === 0} onPress={() => move(index, -1)} />
+                <IconButton icon={ArrowDown} label={`خفض بطاقة ${title}`} disabled={busy || index === cards.length - 1} onPress={() => move(index, 1)} />
+              </View>
+            )}
+          </View>
+        );
+      })}
+      {cards.includes("goal") && <Field label="عدد الطلبات المسلّمة المستهدف شهرياً" value={goal} onChangeText={setGoal} ltr maxLength={5} keyboardType="number-pad" />}
+      {!!error && <Banner tone="danger" message={error} />}
+      <Button title="حفظ ترتيب البطاقات" loading={busy} onPress={() => void save()} />
+    </Sheet>
+  );
+}
+
+type PersonalProps = {
+  card: PersonalCard;
+  layout: HomeLayout;
+  orders: Order[];
+  hidden: boolean;
+  revised: number;
+  openOrder: (id: string) => void;
+  openWallet: () => void;
+};
+
+export function PersonalHomeCard({ card, layout, orders, hidden, revised, openOrder, openWallet }: PersonalProps) {
+  const color = usePalette();
+  const styles = useStyles();
+  return (
+    <LinearGradient colors={[color.brandDeep, color.brand]} style={styles.card}>
+      <View style={styles.top}>
+        <View style={styles.icon}><MotionIcon icon={icons[card]} size={21} color={color.goldSoft} /></View>
+        <Txt kind="title" tone="onBrand" accessibilityRole="header" style={styles.heading}>{homeCardTitles[card]}</Txt>
+      </View>
+      {card === "orders" && (
+        orders.length === 0 ? <Txt kind="small" tone="onBrand">ستظهر طلباتك هنا عند تسجيلها.</Txt> :
+          orders.slice(0, 3).map((order) => (
+            <Pressable key={order.id} accessibilityRole="button" accessibilityLabel={`فتح طلب ${order.order_no}`}
+              onPress={() => openOrder(order.id)} style={({ pressed }) => [styles.order, pressed && styles.pressed]}>
+              {({ pressed }) => <>
+                <Txt kind="small" tone="onBrand" style={styles.heading}>طلب {order.order_no}</Txt>
+                <StatusBadge status={order.status} />
+                <MotionIcon icon={ArrowLeft} size={15} color={color.goldSoft} pressed={pressed} />
+              </>}
+            </Pressable>
+          ))
+      )}
+      {(card === "goal" || card === "sales") && (
+        <SalesSnapshot goalOnly={card === "goal"} goal={layout.goal} orders={orders} revised={revised} hidden={hidden} />
+      )}
+      {card === "balance" && <BalanceSnapshot hidden={hidden} revised={revised} open={openWallet} />}
+    </LinearGradient>
+  );
+}
+
+function SalesSnapshot({ goalOnly, goal, orders, revised, hidden }: {
+  goalOnly: boolean; goal: number | null; orders: Order[]; revised: number; hidden: boolean;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const statistics = useMemo(() => deliveredSales(orders, new Date(revised)), [orders, revised]);
+  const [selected, setSelected] = useState(6);
+  const { deliveredThisMonth, days } = statistics;
+  if (goalOnly) {
+    if (goal == null) return <Txt kind="small" tone="onBrand">حدّدي هدفك من إعدادات البطاقات.</Txt>;
+    const rate = Math.round(100 * deliveredThisMonth / goal);
+    return (
+      <>
+        <View style={styles.top}>
+          <Txt kind="display" tone="onBrand" style={styles.heading}>{rate}%</Txt>
+          <Txt kind="small" tone="onBrand">{deliveredThisMonth} من {goal} طلباً مسلّماً</Txt>
+        </View>
+        <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: goal, now: Math.min(goal, deliveredThisMonth) }} style={styles.progress}>
+          <Animated.View entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)} style={[styles.progressFill, { width: `${Math.min(100, rate)}%` }]} />
+        </View>
+        <Txt kind="caption" tone="onBrand">الطلبات المُسلّمة خلال الشهر الحالي</Txt>
+      </>
+    );
+  }
+  const max = Math.max(1, ...days.map((day) => day.orders));
+  const item = days[selected];
+  return (
+    <>
+      <Animated.View key={item.key} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={styles.top}>
+        <Txt kind="heading" tone="onBrand" style={styles.heading}>{item.orders} طلبات مسلّمة</Txt>
+        <Txt kind="small" tone="onBrand">{hidden ? "••••" : formatMoney(item.sales)}</Txt>
+      </Animated.View>
+      <View style={styles.chart}>
+        {days.map((day, index) => (
+          <Pressable key={day.key} accessibilityRole="button" accessibilityLabel={`${day.key}، ${day.orders} طلبات مسلّمة`}
+            accessibilityState={{ selected: selected === index }} onPress={() => setSelected(index)} style={styles.barSlot}>
+            <View style={[styles.bar, { height: 5 + 36 * day.orders / max, backgroundColor: selected === index ? color.goldSoft : color.brandSoft,
+              opacity: selected === index ? 1 : 0.56 }]} />
+            <Txt kind="caption" tone="onBrand" numberOfLines={1}>{dayLabel.format(new Date(day.key + "T12:00:00Z"))}</Txt>
+          </Pressable>
+        ))}
+      </View>
+    </>
+  );
+}
+
+function BalanceSnapshot({ hidden, revised, open }: { hidden: boolean; revised: number; open: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const [balance, setBalance] = useState<number | null>(null);
+  const [status, setStatus] = useState("جارٍ تحميل الرصيد…");
+  useEffect(() => {
+    let current = true;
+    void loadWallet().then((statement) => {
+      if (!current) return;
+      setBalance(statement?.balance ?? null);
+      if (!statement) setStatus("بانتظار تفعيل السجل المالي.");
+    }).catch(() => {
+      if (current) { setBalance(null); setStatus("تعذّر تحميل الرصيد."); }
+    });
+    return () => { current = false; };
+  }, [revised]);
+  return (
+    <>
+      {balance == null ? <Txt kind="small" tone="onBrand">{status}</Txt> :
+        <Txt kind="display" tone="onBrand">{hidden ? "••••" : formatMoney(balance)}</Txt>}
+      <Pressable accessibilityRole="button" onPress={open} style={styles.walletLink}>
+        {({ pressed }) => <>
+          <Txt kind="small" tone="onBrand" style={styles.bold}>عرض كشف الحركات</Txt>
+          <MotionIcon icon={ArrowLeft} size={17} color={color.goldSoft} pressed={pressed} />
+        </>}
+      </Pressable>
+    </>
+  );
+}
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  card: { padding: space.lg, minHeight: 172, gap: space.sm, overflow: "hidden" },
+  top: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
+  icon: { height: 40, width: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.13)" },
+  heading: { flex: 1, minWidth: 0 },
+  bold: { fontFamily: font.bold },
+  order: { ...rtlRow, gap: space.xs, backgroundColor: "rgba(255,255,255,0.09)", borderRadius: radius.sm, paddingHorizontal: space.sm, minHeight: touch },
+  pressed: { opacity: 0.75 },
+  progress: { height: 9, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.22)", alignItems: "flex-end", overflow: "hidden" },
+  progressFill: { height: 9, borderRadius: radius.pill, backgroundColor: color.goldSoft },
+  chart: { ...rtlRow, alignItems: "flex-end", justifyContent: "space-between" },
+  barSlot: { flex: 1, minHeight: 56, paddingTop: space.xs, alignItems: "center", justifyContent: "flex-end", gap: 3 },
+  bar: { width: "60%", maxWidth: 21, borderRadius: radius.pill },
+  walletLink: { ...rtlRow, gap: space.xs, minHeight: touch },
+  setting: { ...rtlRow, minHeight: touch, gap: space.xs, borderBottomWidth: 1, borderColor: color.line },
+  settingText: { flex: 1, minWidth: 0 },
+  actions: { ...rtlRow },
+}));
