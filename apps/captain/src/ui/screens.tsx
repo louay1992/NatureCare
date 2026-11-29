@@ -6,7 +6,7 @@ import {
   TextInput,
   type ScrollViewProps,
 } from "react-native";
-import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, useTheme } from "./primitives";
+import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
 import type { Snapshot, Statement } from "../domain/types";
 import { themeIds, type Preferences } from "../domain/preferences";
@@ -111,7 +111,7 @@ export function AccountScreen({
               >
                 {r.label}
               </Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontWeight: "700", fontSize: 20, lineHeight: 28, fontVariant: ["tabular-nums"] }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontWeight: "700", fontSize: fitFont(money(r.value, currency), 20), fontVariant: ["tabular-nums"] }}>
                 {money(r.value, currency)}
               </Text>
             </View>

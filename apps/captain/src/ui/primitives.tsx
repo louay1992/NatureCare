@@ -83,6 +83,13 @@ export function useSystemReducedMotion() {
   }, []);
   return system;
 }
+// Amounts never wrap (the currency is joined by a no-break space) and an ellipsis would hide digits, so long amounts get a
+// smaller size up front. adjustsFontSizeToFit stays as a second guard where the platform supports it (not on the web).
+export function fitFont(text: string, base: number) {
+  const n = text.length;
+  return Math.round(base * (n <= 13 ? 1 : n <= 17 ? 0.85 : n <= 21 ? 0.72 : 0.6));
+}
+
 export function Text({ style, ...props }: TextProps) {
   const { prefs } = useContext(UiContext);
   const { s } = useTheme();
@@ -506,7 +513,7 @@ export function Hero({
           adjustsFontSizeToFit
           minimumFontScale={0.6}
           style={{
-            fontSize: value.length > 16 ? 22 : 30,
+            fontSize: fitFont(value, 30),
             fontWeight: "700",
             color: "#fff",
           }}

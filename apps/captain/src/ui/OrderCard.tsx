@@ -6,7 +6,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
-import { Text, Icon, Button, useTheme, UiContext, Motion, toneColors } from "./primitives";
+import { Text, Icon, Button, useTheme, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
   date,
@@ -192,7 +192,7 @@ export function OrderCard({
           <Text style={[styles.caption, { color: colors.muted }]}>
             {isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
           </Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text }]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(o.total, currency), 20) }]}>
             {money(o.total, currency)}
           </Text>
         </View>
