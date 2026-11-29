@@ -1,0 +1,29 @@
+// app.json stays the single source of the app's identity (name, package, version, build number).
+// This file only adds Firebase for push notifications when the public client file for THIS package exists.
+// Register an Android app "net.naturecare.marketer" in the existing Firebase project (naturecare-a7173) and save
+// its google-services.json as firebase-client.public.json next to this file (it holds no secret).
+const fs = require("node:fs");
+const path = require("node:path");
+
+module.exports = ({ config }) => {
+  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, "firebase-client.public.json");
+  let firebaseConfigured = false;
+  if (fs.existsSync(google)) {
+    const firebase = JSON.parse(fs.readFileSync(google, "utf8"));
+    if (
+      firebase.project_info?.project_id !== "naturecare-a7173" ||
+      !firebase.client?.some((c) => c.client_info?.android_client_info?.package_name === config.android.package)
+    )
+      throw Error("Firebase must be the NatureCare project with an Android app for " + config.android.package);
+    firebaseConfigured = true;
+  }
+  // Only an acceptance build that talks to the local stack over plain HTTP allows cleartext traffic.
+  const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
+  return {
+    ...config,
+    name: acceptance ? config.name + " (قبول)" : config.name,
+    plugins: [...(config.plugins || []), ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
+    android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
+    extra: { ...config.extra, firebaseConfigured },
+  };
+};

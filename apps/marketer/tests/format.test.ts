@@ -23,3 +23,12 @@ test("date is a fixed Latin format", () => {
   assert.match(formatDate("2026-11-28T10:05:00Z"), /^2026\/11\/28 · \d\d:\d\d$/);
   assert.equal(formatDate("not a date"), "");
 });
+
+import { registerProblems } from "../src/live/model.ts";
+test("registration form checks every field before calling the server", () => {
+  const ok = { name: "سلمى محمد", phone: "٠٩٣٣ ٠٠٠ ١١١", province: "p1", password: "Secret-pass1", confirm: "Secret-pass1", code: "dam2026" };
+  assert.deepEqual(registerProblems(ok), {});
+  const bad = registerProblems({ name: " ", phone: "123", province: "", password: "short", confirm: "", code: "x" });
+  assert.deepEqual(Object.keys(bad).sort(), ["code", "name", "password", "phone", "province"]);
+  assert.ok(registerProblems({ ...ok, confirm: "other-pass" }).confirm);
+});

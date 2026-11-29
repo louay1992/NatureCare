@@ -1,6 +1,6 @@
 {
   "name": "@naturecare/marketer",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "lint": "eslint src",
-    "export:web": "expo export --platform web --output-dir dist && node scripts/static-routes.cjs",
+    "export:web": "expo export --platform web --output-dir dist",
     "export:android": "expo export --platform android --output-dir out/android",
     "e2e": "expo export --platform web --output-dir out/web && node tests/e2e/web-journey.cjs out/web out/shots"
   },
@@ -21,15 +21,13 @@
     "buffer": "^6.0.3",
     "expo": "~58.1.0",
     "expo-asset": "~58.0.21",
-    "expo-blur": "~58.0.6",
+    "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
-    "expo-gl": "~58.0.4",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
-    "expo-linear-gradient": "~58.0.4",
-    "expo-router": "~58.0.33",
+    "expo-notifications": "~58.1.10",
     "expo-secure-store": "~58.0.3",
     "expo-status-bar": "~58.0.5",
     "expo-video": "~58.0.14",
@@ -38,8 +36,6 @@
     "react-native": "0.88.1",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "~4.30.1",
-    "react-native-svg": "15.16.0",
     "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0"

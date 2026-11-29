@@ -98,6 +98,27 @@ function orderActionText(o,act){
  if(act.kind==='return')return ['تسجيل مرتجع للطلب #'+o.order_no,'يُسجَّل الطلب مرتجعاً. اختر هل تعود البضاعة إلى جرد المستودع.','تسجيل المرتجع'];
  return ['ملاحظة الإدارة للطلب #'+o.order_no,'تُحفظ على الطلب وتُسجَّل في سجله. اترك الحقل فارغاً لحذف الملاحظة.','حفظ الملاحظة'];
 }
+// Administrator-assisted access recovery. The temporary password appears once in this sheet and is never stored.
+async function recoverAccess(userId){
+ const a=state.data.staff.find(x=>x.id===userId&&x.canRecover);
+ if(!a||busy)return;
+ const answer=await promptAction({title:'استعادة وصول '+a.name,
+  description:'يُنشئ النظام كلمة مرور مؤقتة لمرة واحدة ويُخرج الحساب من كل الأجهزة. سلّمها للشخص مباشرة؛ سيُطلب منه اختيار كلمة جديدة عند الدخول. يُسجَّل الطلب وسببه واسمك في سجل التدقيق.',
+  label:'إنشاء كلمة مؤقتة',note:'required'});
+ if(!answer)return;
+ if(answer.note.length<5)return notify('اكتب سبب الاستعادة بوضوح (5 أحرف على الأقل).');
+ const snapshot=generation;busy=true;
+ try{
+  if(!await verifyAccess()||snapshot!==generation)return;
+  const result=await backend.recoverAccess(crypto.randomUUID(),a.id,answer.note);
+  if(snapshot!==generation)return;
+  editor=null;dirty=false;
+  openSheet(sheetHead('كلمة المرور المؤقتة')+'<div class="sheet-body"><p>للحساب: <b>'+E(a.name)+'</b> · <bdi>'+E(a.phone||'')+'</bdi></p>'+
+   '<p class="temp-password" dir="ltr" style="font:700 1.6rem/1.4 ui-monospace,monospace;letter-spacing:.06em;text-align:center;padding:16px;border:1px dashed currentColor;border-radius:12px">'+E(result.password)+'</p>'+
+   '<p>تظهر هذه الكلمة الآن فقط ولا تُحفظ في أي مكان. سلّمها لصاحبة الحساب مباشرة، وستختار كلمة جديدة عند أول دخول.</p>'+
+   '<div class="button-row">'+button('نسخ','copy-temp',result.password,'secondary')+button('تم التسليم','close','','primary')+'</div></div>');
+ }catch(e){notify(e.message);}finally{busy=false;}
+}
 const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
 async function priceDecide(value){
  const [requestId,verdict]=value.split(':'),r=state.data.priceRequests.find(x=>x.id===requestId),o=r&&state.data.orders.find(x=>x.id===r.order_id),decision=o&&priceDecision(o,r);
@@ -437,7 +458,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded',String(w?.classList.contains('menu-open')));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='order')await showOrder(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});

@@ -112,3 +112,14 @@ test("the order profit shows what remains, what was taken and what it was before
     before: 0,
   });
 });
+
+test("a local acceptance stack is accepted only by an explicitly flagged acceptance build", () => {
+  const local = { EXPO_PUBLIC_SUPABASE_URL: "http://10.0.2.2:54321", EXPO_PUBLIC_SUPABASE_KEY: "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH" };
+  assert.throws(() => resolveServer(local), "without the flag an http address is refused");
+  const s = resolveServer({ ...local, EXPO_PUBLIC_ACCEPTANCE_LOCAL: "1" });
+  assert.equal(s.production, false);
+  assert.match(s.label, /قبول/);
+  assert.notEqual(s.sessionKey, resolveServer({}).sessionKey, "never reuses the production session");
+  assert.throws(() => resolveServer({ ...local, EXPO_PUBLIC_SUPABASE_URL: "http://evil.example:54321", EXPO_PUBLIC_ACCEPTANCE_LOCAL: "1" }));
+  assert.throws(() => resolveServer({ ...local, EXPO_PUBLIC_SUPABASE_KEY: "sb_secret_x0123456789012345678901", EXPO_PUBLIC_ACCEPTANCE_LOCAL: "1" }));
+});

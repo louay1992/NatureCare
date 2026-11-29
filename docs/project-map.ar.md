@@ -46,7 +46,7 @@
 ## الخادم
 
 - قاعدة PostgreSQL مع أمان الصفوف (RLS) ودوال RPC: كل منطق الأسعار والحجز والتسليم والتحصيل والصلاحيات هنا. العميل لا يقرر شيئًا.
-- Edge Functions في `supabase/functions/`: `admin-set-password`, `native-device`, `owner-invite-admin`, `owner-manage-admin`, `send-push`, `staff-create`, `webpage-text`.
+- Edge Functions في `supabase/functions/`: `admin-set-password`, `native-device` (أجهزة الكابتن والإدارة والمسوّقة)، `owner-invite-admin`, `owner-manage-admin`, `marketer-register` (تسجيل مسوّقة ذاتياً من التطبيق، عام بلا جلسة), `send-push`, `staff-create`, `staff-recover-access` (استعادة وصول بمساعدة الإدارة بكلمة مؤقتة لمرة واحدة), `webpage-text`.
 
 ## مسارات التحقق (CI)
 

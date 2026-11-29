@@ -49,6 +49,8 @@ export type Profile = {
   team: string | null;
   membership: string | null;
   province: string | null;
+  // Set after an administrator-assisted recovery until she picks her own password (absent on an older server).
+  must_change_password?: boolean;
 };
 export type Quote = {
   revision: string;
@@ -127,3 +129,22 @@ export function orderProfit(o: Pick<Order, "items" | "adjustments">) {
   );
   return { profit, discount, before: cents(profit + discount) };
 }
+
+export function phoneProblem(raw: string) {
+  return /^09\d{8}$/.test(localPhone(raw)) ? "" : "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.";
+}
+export type RegisterForm = { name: string; phone: string; province: string; password: string; confirm: string; code: string };
+// Field checks the app makes before calling the server; the server repeats all of them.
+export function registerProblems(f: RegisterForm): Partial<Record<keyof RegisterForm, string>> {
+  const out: Partial<Record<keyof RegisterForm, string>> = {};
+  if (f.name.trim().replace(/\s+/g, " ").length < 2) out.name = "اكتبي الاسم الكامل.";
+  const p = phoneProblem(f.phone);
+  if (p) out.phone = p;
+  if (!f.province) out.province = "اختاري محافظتك.";
+  if (f.password.length < 8) out.password = "كلمة المرور 8 أحرف على الأقل.";
+  else if (f.confirm !== f.password) out.confirm = "كلمتا المرور غير متطابقتين.";
+  if (!/^[A-Za-z0-9]{6,24}$/.test(f.code.trim())) out.code = "كود الفريق من 6 إلى 24 حرفاً أو رقماً، تأخذينه من مشرفتك.";
+  return out;
+}
+
+export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" };

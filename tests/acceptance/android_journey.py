@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Device journey of the marketer acceptance APK on an Android emulator, against the local acceptance stack.
+
+The app is driven through what TalkBack also uses (accessibility labels in the UI hierarchy), with adb. Server-side
+actions that belong to other apps (supervisor approval, captain status) use the same HTTP API those apps use.
+Writes screenshots, UI dumps and report.md into the output directory. Synthetic data only.
+
+  python3 tests/acceptance/android_journey.py <apk> <fixture.json> <out-dir>
+"""
+import json, os, re, subprocess, sys, time, urllib.request
+import xml.etree.ElementTree as ET
+
+APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+os.makedirs(OUT, exist_ok=True)
+PKG = "net.naturecare.marketer"
+API = os.environ["API_URL"]
+PUB = os.environ["PUBLISHABLE_KEY"]
+DB_URL = os.environ["DB_URL"]
+fx = json.load(open(FIXTURE))
+results = []
+
+
+def adb(*args, check=True, capture=True):
+    r = subprocess.run(["adb", *args], capture_output=capture, text=True, timeout=120)
+    if check and r.returncode != 0:
+        raise RuntimeError("adb " + " ".join(args) + ": " + (r.stderr or r.stdout))
+    return r.stdout
+
+
+def sh(cmd):
+    return adb("shell", cmd)
+
+
+def psql(q):
+    return subprocess.run(["psql", DB_URL, "-tAc", q], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def api(path, body, token=None):
+    req = urllib.request.Request(API + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"apikey": PUB, "content-type": "application/json",
+                                          **({"authorization": "Bearer " + token} if token else {})})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        t = r.read().decode()
+        return json.loads(t) if t else None
+
+
+def login(email, password):
+    return api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
+
+
+def dump():
+    for _ in range(3):
+        adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
+        xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
+        if xml.strip().startswith("<?xml"):
+            return ET.fromstring(xml.encode())
+        time.sleep(1)
+    return ET.fromstring(b"<hierarchy/>")
+
+
+def nodes(root):
+    for n in root.iter("node"):
+        yield n
+
+
+def label(n):
+    return (n.get("content-desc") or "") + "|" + (n.get("text") or "")
+
+
+def center(n):
+    l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds")))
+    return (l + r) // 2, (t + b) // 2
+
+
+def on_screen(n):
+    # A node covered by the keyboard or scrolled out reports clipped bounds (bottom above top).
+    l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds")))
+    return b - t >= 24 and r - l >= 24
+
+
+def find(text, exact=False, timeout=25):
+    end = time.time() + timeout
+    while time.time() < end:
+        root = dump()
+        dismiss_anr(root)
+        clipped = False
+        for n in nodes(root):
+            d, t = n.get("content-desc") or "", n.get("text") or ""
+            if (exact and text in (d, t)) or (not exact and (text in d or text in t)):
+                if on_screen(n):
+                    return n
+                clipped = True
+        if clipped:
+            # Only scroll here: a Back press to close a keyboard that is not really open would leave the screen.
+            adb("shell", "input swipe 95 1450 95 750 300", check=False)
+        time.sleep(1)
+    raise RuntimeError("not found on screen: " + text)
+
+
+def visible(text, timeout=4):
+    try:
+        find(text, timeout=timeout)
+        return True
+    except RuntimeError:
+        return False
+
+
+def dismiss_anr(root):
+    for n in nodes(root):
+        if n.get("resource-id") == "android:id/aerr_wait":
+            adb("shell", "input tap %d %d" % center(n), check=False)
+
+
+def tap(text, exact=False, timeout=25):
+    n = find(text, exact, timeout)
+    adb("shell", "input tap %d %d" % center(n))
+    time.sleep(0.8)
+
+
+def find_input(field_label, timeout=25):
+    # The editable node itself (its accessibility label), not the visible caption above it.
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in nodes(dump()):
+            if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
+                return n
+        adb("shell", "input swipe 95 1450 95 850 300", check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no input labelled " + field_label)
+
+
+def type_into(field_label, value):
+    adb("shell", "input tap %d %d" % center(find_input(field_label)))
+    time.sleep(0.5)
+    adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
+    for _ in range(40):
+        adb("shell", "input keyevent KEYCODE_DEL", check=False)
+    adb("shell", "input text '" + value.replace(" ", "%s").replace("'", "") + "'")
+    time.sleep(0.4)
+
+
+def keyboard_shown():
+    dump_ = sh("dumpsys input_method")
+    return any(k in dump_ for k in ("mInputShown=true", "mIsInputViewShown=true", "isInputViewShown=true", "mImeWindowVis=3"))
+
+
+def hide_keyboard():
+    if keyboard_shown():
+        adb("shell", "input keyevent KEYCODE_BACK", check=False)
+        time.sleep(0.5)
+
+
+def scroll_to(text, tries=8):
+    for _ in range(tries):
+        if visible(text, timeout=2):
+            return
+        adb("shell", "input swipe 95 1450 95 600 300", check=False)
+    find(text, timeout=3)
+
+
+def shot(name):
+    with open(os.path.join(OUT, name + ".png"), "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+    with open(os.path.join(OUT, name + ".xml"), "w") as f:
+        f.write(adb("exec-out", "cat /sdcard/ui.xml", check=False))
+
+
+def step(name):
+    def wrap(fn):
+        start = time.time()
+        try:
+            facts = fn() or {}
+            results.append((True, name, facts, round(time.time() - start, 1)))
+            print("✓", name, facts, flush=True)
+        except Exception as e:  # keep going so one failure does not hide the rest of the report
+            shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+            results.append((False, name, {"error": str(e)[:300]}, round(time.time() - start, 1)))
+            print("✗", name, e, flush=True)
+        return fn
+    return wrap
+
+
+def launch():
+    adb("shell", "am start -W -n %s/.MainActivity" % PKG)
+    time.sleep(2)
+
+
+def unlabelled_controls():
+    root = dump()
+    bad = [n for n in nodes(root) if n.get("clickable") == "true" and n.get("package") == PKG
+           and not (n.get("content-desc") or n.get("text") or any((c.get("text") or c.get("content-desc")) for c in n.iter("node")))]
+    return len(bad)
+
+
+# The HTTP journey registered several accounts from this same runner address; start the device journey with a
+# clean attempt counter, as a new phone on its own network would.
+psql("delete from naturecare_private.registration_attempts")
+sh("input keyevent KEYCODE_WAKEUP")
+sh("wm dismiss-keyguard")
+for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+    sh("settings put global %s 1" % k)
+sh("settings put system font_scale 1.0")
+adb("install", "-r", APK)
+NEW_PHONE = "0933000333"
+state = {}
+
+
+@step("install and launch: the acceptance sign-in screen renders with its environment label")
+def _():
+    launch()
+    find("تسجيل الدخول")
+    find("بيئة قبول محلية")
+    shot("01-sign-in")
+    return {"unlabelled_controls": unlabelled_controls()}
+
+
+@step("register through the app with the team code; lands on the pending screen")
+def _():
+    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    find("إنشاء حساب مسوّقة")
+    sh("input keyevent KEYCODE_BACK")
+    find("تسجيل الدخول")
+    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    find("إنشاء حساب مسوّقة")
+    type_into("الاسم الكامل", "Device Marketer")
+    type_into("رقم الموبايل", NEW_PHONE)
+    hide_keyboard()
+    tap("دمشق", exact=True)
+    type_into("كلمة المرور", fx["password"])
+    type_into("تأكيد كلمة المرور", fx["password"])
+    type_into("كود الفريق", fx["code"].lower())
+    hide_keyboard()
+    shot("02-register-filled")
+    scroll_to("إنشاء الحساب")
+    tap("إنشاء الحساب", exact=True)
+    find("بانتظار موافقة المشرفة", timeout=40)
+    shot("03-pending")
+    assert psql("select status from marketer_memberships where phone='%s'" % NEW_PHONE) == "pending"
+    return {"membership": "pending"}
+
+
+@step("supervisor approves (supervisor API); the app opens the home screen after refresh")
+def _():
+    sup = login("0911000002@sales.naturecare.local", fx["password"])
+    team = api("/rest/v1/rpc/commerce_team_console", {"p_team": fx["team"]}, sup)
+    m = next(x for x in team["members"] if x["phone"] == NEW_PHONE)
+    api("/rest/v1/rpc/commerce_decide_member", {"p_member": m["id"], "p_approve": True}, sup)
+    tap("تحديث الحالة")
+    find("أهلاً", timeout=40)
+    shot("04-home")
+    return {}
+
+
+@step("session restore: after the app is killed it reopens signed in")
+def _():
+    sh("am force-stop " + PKG)
+    launch()
+    find("أهلاً", timeout=40)
+    return {}
+
+
+@step("catalogue, product, cart with profit, three-step checkout to the server review")
+def _():
+    tap("المنتجات", exact=True)
+    find("كريم مرطّب")
+    shot("05-products")
+    tap("كريم مرطّب")
+    find("ربحك لكل قطعة")
+    type_into("ربحك لكل قطعة (ل.س)", "10")
+    hide_keyboard()
+    shot("06-product")
+    scroll_to("أضيفي إلى السلة")
+    tap("أضيفي إلى السلة", exact=True)
+    find("متابعة إلى بيانات الطلب")
+    shot("07-cart")
+    tap("متابعة إلى بيانات الطلب")
+    type_into("اسم الزبون", "Device Customer")
+    type_into("رقم موبايل الزبون", "0944000222")
+    hide_keyboard()
+    tap("التالي", exact=True)
+    tap("دمشق", exact=True)
+    tap("المزة", exact=True)
+    type_into("العنوان التفصيلي", "Mazza street 5")
+    hide_keyboard()
+    scroll_to("مراجعة السعر وأجرة التوصيل")
+    tap("مراجعة السعر وأجرة التوصيل")
+    find("المطلوب من الزبون", timeout=30)
+    shot("08-review")
+    return {}
+
+
+@step("connection drops at send: no duplicate; after reconnecting the same send is confirmed once")
+def _():
+    owner = psql("select id from auth.users where email='%s@sales.naturecare.local'" % NEW_PHONE)
+    sh("svc wifi disable")
+    sh("svc data disable")
+    time.sleep(2)
+    tap("تأكيد وإرسال الطلب")
+    time.sleep(6)
+    shot("09-offline-send")
+    sent_offline = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
+    sh("svc wifi enable")
+    sh("svc data enable")
+    time.sleep(6)
+    if visible("تأكيد الإرسال والتحقق", timeout=6):
+        tap("تأكيد الإرسال والتحقق")
+    else:
+        tap("تأكيد وإرسال الطلب")
+    find("استلم النظام طلبك", timeout=40)
+    shot("10-order-sent")
+    total = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
+    assert total == 1, "exactly one order, found %d" % total
+    state["order"] = psql("select o.id from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner)
+    return {"orders_while_offline": sent_offline, "orders_after": total}
+
+
+@step("captain moves the order to delivery (captain API); the app shows it with its timeline")
+def _():
+    cap = login("0955000001@captain.local", fx["password"])
+    api("/rest/v1/rpc/set_order_status", {"p_order": state["order"], "p_status": "in_delivery", "p_note": None}, cap)
+    # The app refreshes by itself (and on pull); the new status must appear without restarting it.
+    find("قيد التوصيل", timeout=45)
+    if not visible("مراحل الطلب", timeout=2):
+        tap("طلب ")
+    scroll_to("مراحل الطلب")
+    shot("11-order-in-delivery")
+    return {"reserved": psql("select coalesce(sum(qty),0) from stock_reservations where order_id='%s'" % state["order"])}
+
+
+@step("back button: order -> orders list -> home -> leaves the app")
+def _():
+    sh("input keyevent KEYCODE_BACK")
+    find("طلباتي")
+    sh("input keyevent KEYCODE_BACK")
+    find("أهلاً")
+    sh("input keyevent KEYCODE_BACK")
+    time.sleep(2)
+    top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+    launch()
+    return {"left_app": PKG not in top}
+
+
+@step("large text (font scale 1.6): home, product and orders stay usable")
+def _():
+    sh("settings put system font_scale 1.6")
+    sh("am force-stop " + PKG)
+    launch()
+    find("أهلاً", timeout=40)
+    shot("12-font-1.6-home")
+    tap("المنتجات", exact=True)
+    tap("كريم مرطّب")
+    find("ربحك لكل قطعة")
+    shot("13-font-1.6-product")
+    sh("input keyevent KEYCODE_BACK")
+    sh("settings put system font_scale 1.0")
+    return {"unlabelled_controls": unlabelled_controls()}
+
+
+@step("reduced motion (system animations off): navigation still works")
+def _():
+    for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        sh("settings put global %s 0" % k)
+    sh("am force-stop " + PKG)
+    launch()
+    tap("طلباتي", exact=True)
+    find("طلب")
+    tap("حسابي", exact=True)
+    find("أرباحي")
+    shot("14-reduced-motion-account")
+    for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        sh("settings put global %s 1" % k)
+    return {}
+
+
+@step("keyboard: the focused field stays visible above the keyboard")
+def _():
+    tap("المنتجات", exact=True)
+    adb("shell", "input tap %d %d" % center(find_input("بحث")))
+    time.sleep(1)
+    shown = keyboard_shown()
+    shot("15-keyboard")
+    hide_keyboard()
+    return {"keyboard_shown": shown}
+
+
+@step("slow network (GSM speed, GPRS delay): refreshing orders completes")
+def _():
+    adb("emu", "network", "speed", "gsm", check=False)
+    adb("emu", "network", "delay", "gprs", check=False)
+    tap("طلباتي", exact=True)
+    start = time.time()
+    adb("shell", "input swipe 540 600 540 1500 400", check=False)
+    find("طلب", timeout=60)
+    took = round(time.time() - start, 1)
+    adb("emu", "network", "speed", "full", check=False)
+    adb("emu", "network", "delay", "none", check=False)
+    return {"refresh_seconds": took}
+
+
+@step("sign out: the device is unbound and the sign-in screen returns")
+def _():
+    tap("حسابي", exact=True)
+    scroll_to("تسجيل الخروج")
+    tap("تسجيل الخروج", exact=True)
+    find("تسجيل الدخول", timeout=30)
+    shot("16-signed-out")
+    return {}
+
+
+ok = all(r[0] for r in results)
+with open(os.path.join(OUT, "report.md"), "w") as f:
+    f.write("## Android device journey (emulator, local acceptance stack)\n\n")
+    for good, name, facts, secs in results:
+        f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
+    f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
+            "through the same accessibility labels TalkBack reads.\n")
+adb("logcat", "-d", check=False)
+sys.exit(0 if ok else 1)

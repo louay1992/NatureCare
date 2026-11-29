@@ -15,9 +15,17 @@ const SESSION_KEY = "naturecare-marketer-session";
 export function resolveServer(env: {
   EXPO_PUBLIC_SUPABASE_URL?: string;
   EXPO_PUBLIC_SUPABASE_KEY?: string;
+  EXPO_PUBLIC_ACCEPTANCE_LOCAL?: string;
 }): Server {
   const url = env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
   const key = env.EXPO_PUBLIC_SUPABASE_KEY?.trim();
+  // An isolated acceptance stack started by the Supabase CLI on the build machine (reached from the Android
+  // emulator at 10.0.2.2). Only an explicitly flagged acceptance build accepts it; a release build never does.
+  if (env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1") {
+    if (!url || !/^http:\/\/(10\.0\.2\.2|127\.0\.0\.1|localhost):54321$/.test(url) || !key || !/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(key))
+      throw Error("بيئة القبول المحلية تحتاج عنوان المحاكي ومفتاحها العام.");
+    return { url, key, production: false, label: "بيئة قبول محلية — بيانات اختبار فقط", sessionKey: SESSION_KEY + "-local-acceptance" };
+  }
   if (!url && !key)
     return {
       ...PRODUCTION,

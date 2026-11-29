@@ -15,7 +15,7 @@ export const color = {
   lineStrong: "#c9bfa6",
   ink: "#17302a",
   inkSoft: "#4d625b",
-  inkFaint: "#6f7f78",
+  inkFaint: "#5f6e68",
   onBrand: "#fffaf0",
   success: "#1f7a4d",
   successSoft: "#dff2e6",

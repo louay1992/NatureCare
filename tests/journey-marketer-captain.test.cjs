@@ -86,6 +86,14 @@ test('a marketer order reaches the right captain, reserves and leaves stock once
    note('order',{id:order,no:orderNo,captain:id(2),total:247});
   });
 
+  await t.test('the owner of the order, and only she, gets lock-screen-safe status notifications on her bound device',async()=>{
+   await db.exec(`reset role;insert into push_config values('fn_url','https://test.invalid'),('push_secret','synthetic-only') on conflict(key) do update set value=excluded.value`);
+   const bind=(inst,user)=>db.query("select native_device_action($1::uuid,'marketer',$2,'bind',$4,$3)",[inst,'a'.repeat(64),user,'fcm-token-'+inst]);
+   await bind(id(61),managed.marketer.uid);await bind(id(62),managed.rival.uid);
+   assert.deepEqual((await db.query('select installation_id from marketer_push_targets($1)',[managed.marketer.uid])).rows.map(r=>r.installation_id),[id(61)]);
+   await db.exec('delete from net.calls');
+  });
+
   await t.test('in delivery reserves stock for the captain, delivery moves it out once, and the statement follows',async()=>{
    await as('admin');const before=await stock(id(3));assert.deepEqual(before,{onHand:10,reserved:0,available:10});
    await as('captain');
@@ -106,6 +114,33 @@ test('a marketer order reaches the right captain, reserves and leaves stock once
    assert.equal(statement.orders.filter(o=>o.id===order).length,1);assert.equal(Number(statement.orders[0].owed_amount),240,'the captain owes the items; the fee stays with the captain');
    note('stock',{before:JSON.stringify(before),reserved:JSON.stringify(reserved),after:JSON.stringify(after)});
    note('statement',{balance:JSON.stringify(statement.balance)});
+  });
+
+  await t.test('the marketer reads her order timeline (statuses and times, no internal notes) and was notified of each step',async()=>{
+   await db.exec('reset role');
+   const calls=(await db.query("select payload from net.calls where payload ? 'marketer_user' order by id")).rows.map(r=>r.payload);
+   assert.deepEqual(calls.map(c=>c.body),['قيد التوصيل','تم التسليم']);
+   for(const c of calls){
+    assert.equal(c.marketer_user,managed.marketer.uid,'only the owner is targeted');assert.equal(c.order_id,order);
+    const text=JSON.stringify(c);
+    for(const secret of [customer.name,customer.phone,customer.address])assert.ok(!text.includes(secret),'no customer data in the notification');
+   }
+   await as('marketer');
+   const events=await one('select commerce_my_order_events($1)',[order]);
+   const seq=events.map(e=>e.status);
+   assert.ok(seq.indexOf('assigned')<seq.indexOf('in_delivery')&&seq.indexOf('in_delivery')<seq.indexOf('delivered'),'events are in order: '+seq);
+   assert.equal(events[0].kind,'created');
+   assert.ok(events.every(e=>Object.keys(e).sort().join()==='at,kind,status'),'only status, time and kind leave the server');
+   assert.equal(events.at(-1).status,'delivered');
+   await as('rival');await assert.rejects(one('select commerce_my_order_events($1)',[order]),/غير موجود/,'another marketer cannot read it');
+   // A suspended membership stops notifications even with a bound device.
+   await db.exec(`reset role;update marketer_memberships set status='suspended' where auth_user_id='${managed.rival.uid}'`);
+   assert.equal((await db.query('select * from marketer_push_targets($1)',[managed.rival.uid])).rows.length,0);
+   await db.exec(`update marketer_memberships set status='approved' where auth_user_id='${managed.rival.uid}'`);
+   // Signing out unbinds the device: no target remains.
+   await db.query("select native_device_action($1,'marketer',$2,'unbind')",[id(62),'a'.repeat(64)]);
+   assert.equal((await db.query('select * from marketer_push_targets($1)',[managed.rival.uid])).rows.length,0);
+   note('notifications',{sent:calls.length,owner_only:true,timeline_events:events.length});
   });
 
   await t.test('the collection receipt settles the captain balance exactly once',async()=>{

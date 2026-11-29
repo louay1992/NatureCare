@@ -53,7 +53,7 @@ export class ConsoleBackend {
       return [];
     });
     const live=new Map();
-    for(const a of managed)live.set(a.id,{...a,canAssign:a.role==='marketer'&&!a.team_id,entry:a.role==='captain'?'/captain':'/staff-access.html'});
+    for(const a of managed)live.set(a.id,{...a,canAssign:a.role==='marketer'&&!a.team_id,canRecover:a.role!=='captain',entry:a.role==='captain'?'/captain':'/staff-access.html'});
     for(const c of captains){
       const key=c.auth_user_id||'captain:'+c.id;
       const existing=live.get(key);
@@ -79,6 +79,16 @@ export class ConsoleBackend {
       throw Error(detail?.error||'تعذر إنشاء الحساب. تحقق من الاتصال ثم أعد المحاولة.');
     }
     if(!result.data?.created)throw Error('تعذر التحقق من إنشاء الحساب.');
+  }
+  // Administrator-assisted access recovery: the server returns a one-time password once; nothing is stored.
+  async recoverAccess(request,user,reason){
+    const result=await this.client.functions.invoke('staff-recover-access',{body:{request,user_id:user,reason}});
+    if(result.error){
+      const detail=await result.error.context?.json?.().catch(()=>null);
+      throw Error(detail?.error||'تعذر إكمال الاستعادة. تحقق من الاتصال ثم أعد المحاولة.');
+    }
+    if(!result.data?.password)throw Error('تعذر التحقق من الاستعادة.');
+    return result.data;
   }
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}
   saveProduct(id,create,data){

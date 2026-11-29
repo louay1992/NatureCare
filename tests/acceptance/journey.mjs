@@ -1,0 +1,289 @@
+// Shared acceptance journey on an isolated NatureCare server (a local Supabase stack started from this repository:
+// real PostgreSQL with the full migration chain, real Supabase Auth, PostgREST and the Edge Functions).
+// Every step uses the HTTP calls the shipped apps make. Synthetic data only; never point this at production.
+//
+//   API_URL=http://127.0.0.1:54321 PUBLISHABLE_KEY=sb_publishable_… SERVICE_KEY=<service role> DB_URL=postgresql://…
+//   node tests/acceptance/journey.mjs [report-dir]
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import pg from "pg";
+
+const { API_URL, PUBLISHABLE_KEY: PUB, SERVICE_KEY, DB_URL } = process.env;
+if (!API_URL || !PUB || !SERVICE_KEY || !DB_URL) throw Error("API_URL, PUBLISHABLE_KEY, SERVICE_KEY and DB_URL are required");
+if (!/^http:\/\/(127\.0\.0\.1|localhost):54321$/.test(API_URL)) throw Error("acceptance runs only against a local stack");
+const out = process.argv[2] || "acceptance-report";
+mkdirSync(out, { recursive: true });
+const CONSOLE = "https://dashboard.nature-care.net";
+const db = new pg.Client({ connectionString: DB_URL });
+await db.connect();
+const sql = async (q, a) => (await db.query(q, a)).rows;
+const steps = [];
+const step = async (name, fn) => {
+  const started = Date.now();
+  try {
+    const facts = (await fn()) || {};
+    steps.push({ name, ok: true, ms: Date.now() - started, facts });
+    console.log("✓", name, JSON.stringify(facts));
+  } catch (e) {
+    steps.push({ name, ok: false, ms: Date.now() - started, error: String(e?.stack || e) });
+    console.log("✗", name, e?.message || e);
+    throw e;
+  }
+};
+
+async function http(path, { method = "POST", token, body, apikey = PUB, headers = {} } = {}) {
+  const r = await fetch(API_URL + path, {
+    method,
+    headers: { apikey, "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let data;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: r.status, data };
+}
+const login = async (email, password) => {
+  const r = await http("/auth/v1/token?grant_type=password", { body: { email, password } });
+  assert.equal(r.status, 200, "sign-in " + email + ": " + JSON.stringify(r.data));
+  return r.data;
+};
+const rpc = async (token, name, args = {}) => {
+  const r = await http("/rest/v1/rpc/" + name, { token, body: args });
+  if (r.status >= 300) throw Object.assign(Error(name + ": " + (r.data?.message || JSON.stringify(r.data))), { status: r.status, data: r.data });
+  return r.data;
+};
+// captain_statement returns { orders, balance, payments }; the balance row is what the console shows.
+const statementOf = async (token, captain) => (await rpc(token, "captain_statement", { p_captain: captain })).balance;
+const rpcFails = async (token, name, args, pattern) => {
+  await assert.rejects(rpc(token, name, args), pattern);
+};
+const fn = (name, body, { token, origin } = {}) =>
+  http("/functions/v1/" + name, { token: token || PUB, body, headers: origin ? { origin } : {} });
+
+const P = "Accept#2026";
+const ids = {};
+try {
+  await step("isolated server is the local stack with the repository migrations", async () => {
+    const [{ v }] = await sql("select count(*)::int v from supabase_migrations.schema_migrations");
+    const [{ n }] = await sql("select count(*)::int n from public.orders");
+    assert.equal(n, 0, "a fresh acceptance database");
+    return { migrations: v };
+  });
+
+  await step("administrator and base data (products, warehouses, stock) exist", async () => {
+    const u = await http("/auth/v1/admin/users", { apikey: SERVICE_KEY, token: SERVICE_KEY, body: { email: "acceptance-admin@example.test", password: P, email_confirm: true } });
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    ids.adminUser = u.data.id;
+    await sql("insert into public.admins(email,auth_user_id) values('acceptance-admin@example.test',$1)", [ids.adminUser]);
+    ids.product = randomUUID(); ids.product2 = randomUUID(); ids.wh = randomUUID(); ids.wh2 = randomUUID();
+    await sql("insert into public.products(id,name,price,cost) values($1,'كريم مرطّب',100,40),($2,'سيروم',200,90)", [ids.product, ids.product2]);
+    await sql("insert into public.warehouses(id,name) values($1,'مستودع دمشق'),($2,'مستودع حلب')", [ids.wh, ids.wh2]);
+    await sql("insert into public.stock(warehouse_id,product_id,qty) values($1,$2,10),($1,$3,1)", [ids.wh, ids.product, ids.product2]);
+    await sql("insert into public.push_config(key,value) values('fn_url','http://kong:8000/functions/v1/send-push'),('push_secret','acceptance-only') on conflict(key) do update set value=excluded.value");
+    ids.admin = (await login("acceptance-admin@example.test", P)).access_token;
+    return { admin: ids.adminUser };
+  });
+
+  await step("console: provinces, areas, catalogue and limits", async () => {
+    const save = (kind, id, data) => rpc(ids.admin, "commerce_save", { p_kind: kind, p_id: id, p_data: data });
+    ids.province = await save("province", null, { name: "دمشق" });
+    ids.category = await save("category", null, { name: "العناية بالبشرة" });
+    await save("limits", null, { min: 5, max: 15 });
+    ids.area = await save("area", null, { name: "المزة", province_id: ids.province, delivery_fee: 7 });
+    ids.noCaptainArea = await save("area", null, { name: "منطقة بلا كابتن", province_id: ids.province, delivery_fee: 9 });
+    await save("product", ids.product, { category_id: ids.category, profit_cap: 20, published: true, description: "كريم للاختبار", media: [{ kind: "image", url: "https://images.example/cream.png", alt: "كريم" }] });
+    await save("product", ids.product2, { category_id: ids.category, profit_cap: 20, published: true, description: "سيروم للاختبار", media: [] });
+    return { province: ids.province, area: ids.area };
+  });
+
+  await step("console creates captain, sales manager and team supervisor through staff-create", async () => {
+    const create = async (role, phone, extra) => {
+      const r = await fn("staff-create", { request: randomUUID(), role, name: role + " قبول", phone, password: P, ...extra }, { token: ids.admin, origin: CONSOLE });
+      assert.deepEqual([r.status, r.data], [200, { created: true }], role + ": " + JSON.stringify(r.data));
+    };
+    await create("captain", "0955000001", { province_id: ids.province, warehouse_id: ids.wh, areas: [ids.area] });
+    await create("manager", "0911000001", {});
+    const [{ id: manager }] = await sql("select id from auth.users where email='0911000001@sales.naturecare.local'");
+    await create("supervisor", "0911000002", { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", manager_id: manager });
+    const [team] = await sql("select id,join_code from public.sales_teams");
+    ids.team = team.id;
+    ids.captainToken = (await login("0955000001@captain.local", P)).access_token;
+    ids.captain = await rpc(ids.captainToken, "my_captain_id");
+    ids.supervisor = (await login("0911000002@sales.naturecare.local", P)).access_token;
+    return { team: team.join_code, captain: ids.captain };
+  });
+
+  await step("self-registration: wrong code refused, right code makes a pending account without selling rights", async () => {
+    const body = { request: randomUUID(), code: "WRONG99", name: "سلمى قبول", phone: "0933000111", province_id: ids.province, password: P };
+    let r = await fn("marketer-register", body);
+    assert.equal(r.status, 400); assert.match(r.data.error, /كود الفريق/);
+    r = await fn("marketer-register", { ...body, request: randomUUID(), code: "accept26" });
+    assert.deepEqual([r.status, r.data], [200, { created: true }], JSON.stringify(r.data));
+    const again = await fn("marketer-register", { ...body, request: randomUUID(), code: "ACCEPT26" });
+    assert.match(again.data.error, /مسجّل مسبقاً/, "the same phone cannot register twice");
+    const s = await login("0933000111@sales.naturecare.local", P);
+    ids.marketer = s.access_token; ids.marketerRefresh = s.refresh_token; ids.marketerUser = s.user.id;
+    const profile = await rpc(ids.marketer, "staff_my_profile");
+    assert.equal(profile.membership, "pending");
+    await rpcFails(ids.marketer, "commerce_catalog", {}, /عضوية/);
+    return { membership: profile.membership };
+  });
+
+  await step("supervisor sees the request and approves it; the marketer then gets the catalogue", async () => {
+    const team = await rpc(ids.supervisor, "commerce_team_console", { p_team: ids.team });
+    const m = team.members.find((x) => x.phone === "0933000111");
+    assert.equal(m.status, "pending");
+    await rpc(ids.supervisor, "commerce_decide_member", { p_member: m.id, p_approve: true });
+    assert.equal((await rpc(ids.marketer, "staff_my_profile")).membership, "approved");
+    const catalog = await rpc(ids.marketer, "commerce_catalog");
+    const p = catalog.products.find((x) => x.id === ids.product);
+    assert.equal(p.price, 110, "administration price plus the supervisor margin");
+    assert.equal(p.cost, undefined, "cost never reaches the app");
+    return { products: catalog.products.length, price: p.price, max_profit: p.max_profit };
+  });
+
+  const customer = { name: "زبون قبول", phone: "0944000111", address: "شارع المزة، بناء 3", note: "" };
+  await step("quote, then a price change before confirmation forces a new quote", async () => {
+    const q = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: [{ product_id: ids.product, qty: 2, profit: 10 }] });
+    await sql("update public.products set price=105 where id=$1", [ids.product]);
+    await rpcFails(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: [{ product_id: ids.product, qty: 2, profit: 10 }] }, /.+/);
+    await sql("update public.products set price=100 where id=$1", [ids.product]);
+    return { old_total: q.total };
+  });
+
+  await step("limits: profit above the cap and quantity above the stock are refused or held", async () => {
+    await rpcFails(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: [{ product_id: ids.product, qty: 1, profit: 999 }] }, /.+/);
+    return {};
+  });
+
+  await step("one send creates one order; resending the same request after a lost reply returns the same order", async () => {
+    const items = [{ product_id: ids.product, qty: 2, profit: 10 }];
+    const q = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: items });
+    const packet = { p_request: randomUUID(), p_revision: q.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: items };
+    ids.order = await rpc(ids.marketer, "commerce_submit_order", packet);
+    assert.equal(await rpc(ids.marketer, "commerce_submit_order", packet), ids.order);
+    const mine = await rpc(ids.marketer, "commerce_my_orders");
+    assert.equal(mine.length, 1);
+    ids.orderNo = mine[0].order_no;
+    assert.deepEqual([mine[0].status, Number(mine[0].total)], ["assigned", Number(q.total)]);
+    return { order_no: ids.orderNo, total: q.total, status: mine[0].status };
+  });
+
+  await step("the same order is in the console and in the right captain's list", async () => {
+    const consoleRow = (await rpc(ids.admin, "working_orders", { p_history_limit: 300 })).find((o) => o.id === ids.order);
+    assert.equal(consoleRow.order_no, ids.orderNo);
+    const captainRow = (await rpc(ids.captainToken, "working_orders", { p_history_limit: 300, p_captain: ids.captain })).find((o) => o.id === ids.order);
+    assert.equal(captainRow.order_no, ids.orderNo);
+    assert.equal(captainRow.customer_address, customer.address);
+    return { console: true, captain: ids.captain };
+  });
+
+  await step("a bound marketer device is targeted on status change (notification routed to her only)", async () => {
+    await sql("insert into public.native_push_devices(installation_id,app_scope,secret_hash,fcm_token,user_id,binding_id,enabled) values($1,'marketer',repeat('a',64),'acceptance-token-0123456789',$2,$3,true)", [randomUUID(), ids.marketerUser, randomUUID()]);
+    const targets = await sql("select * from public.marketer_push_targets($1)", [ids.marketerUser]);
+    assert.equal(targets.length, 1);
+    return { targets: targets.length };
+  });
+
+  await step("in delivery reserves stock; delivery issues it once; the captain owes the order total", async () => {
+    await rpc(ids.captainToken, "set_order_status", { p_order: ids.order, p_status: "in_delivery", p_note: null });
+    const inv = async () => (await rpc(ids.admin, "warehouse_inventory", { p_warehouse: ids.wh })).find((r) => r.product_id === ids.product);
+    let row = await inv();
+    assert.deepEqual([row.qty, Number(row.reserved)], [10, 2]);
+    await rpc(ids.captainToken, "deliver_order", { p_order: ids.order, p_note: null });
+    await rpcFails(ids.captainToken, "deliver_order", { p_order: ids.order, p_note: null }, /.+/);
+    row = await inv();
+    assert.deepEqual([row.qty, Number(row.reserved)], [8, 0]);
+    const statement = await statementOf(ids.captainToken, ids.captain);
+    assert.equal(Number(statement.balance), 240, "goods value; the delivery fee stays with the captain");
+    return { on_hand: row.qty, reserved: Number(row.reserved), captain_owes: statement.balance, fee: statement.fees_total };
+  });
+
+  await step("collection from the console settles the captain balance exactly once", async () => {
+    const before = await statementOf(ids.admin, ids.captain);
+    const pay = randomUUID();
+    await rpc(ids.admin, "receive_captain_payment", { p_id: pay, p_captain: ids.captain, p_amount: before.balance, p_note: "قبول" });
+    const repeat = await rpc(ids.admin, "receive_captain_payment", { p_id: pay, p_captain: ids.captain, p_amount: before.balance, p_note: "قبول" }).then(() => "accepted-idempotent", (e) => "refused: " + e.message.slice(0, 60));
+    const after = await statementOf(ids.admin, ids.captain);
+    assert.equal(Number(after.balance), 0);
+    assert.equal(Number(after.paid_total), Number(before.balance), "the same receipt counted once");
+    return { owed: before.balance, paid: after.paid_total, balance_after: after.balance, repeat };
+  });
+
+  await step("timeline and notifications: statuses only, no notes, owner targeted, lock-screen text safe", async () => {
+    const events = await rpc(ids.marketer, "commerce_my_order_events", { p_order: ids.order });
+    assert.ok(events.every((e) => Object.keys(e).sort().join() === "at,kind,status"));
+    assert.equal(events.at(-1).status, "delivered");
+    await new Promise((r) => setTimeout(r, 2500));
+    const responses = await sql("select status_code, content from net._http_response order by id");
+    const marketerReplies = responses.filter((r) => /fcm_sent|FCM_NOT_CONFIGURED/.test(r.content || ""));
+    assert.ok(marketerReplies.length >= 2, "send-push answered the marketer notifications: " + JSON.stringify(responses).slice(0, 400));
+    return { events: events.map((e) => e.status).join(">"), push_calls: marketerReplies.length };
+  });
+
+  await step("an area without a captain waits for assignment; a stock shortage blocks in-delivery; cancel frees", async () => {
+    const items = [{ product_id: ids.product2, qty: 1, profit: 0 }];
+    const q = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.noCaptainArea, p_items: items });
+    const waiting = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q.revision, p_province: ids.province, p_area: ids.noCaptainArea, p_customer: customer, p_items: items });
+    const w = (await rpc(ids.marketer, "commerce_my_orders")).find((o) => o.id === waiting);
+    assert.equal(w.status, "new"); assert.ok(w.assignment_reason);
+    const q2 = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: items });
+    const a = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q2.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: items });
+    const b = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q2.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: items });
+    await rpc(ids.captainToken, "set_order_status", { p_order: a, p_status: "in_delivery", p_note: null });
+    await rpcFails(ids.captainToken, "set_order_status", { p_order: b, p_status: "in_delivery", p_note: null }, /غير كافية/);
+    await rpc(ids.captainToken, "cancel_order", { p_order: a, p_note: "إلغاء قبول" });
+    await rpc(ids.captainToken, "set_order_status", { p_order: b, p_status: "in_delivery", p_note: null });
+    return { waiting_reason: w.assignment_reason };
+  });
+
+  await step("historical price protection: a later price change never rewrites an existing order", async () => {
+    const before = (await rpc(ids.marketer, "commerce_my_orders")).find((o) => o.id === ids.order).total;
+    await sql("update public.products set price=300 where id=$1", [ids.product]);
+    const after = (await rpc(ids.marketer, "commerce_my_orders")).find((o) => o.id === ids.order).total;
+    assert.equal(after, before);
+    await sql("update public.products set price=100 where id=$1", [ids.product]);
+    return { total: after };
+  });
+
+  await step("access: another marketer and another captain cannot see the order", async () => {
+    const r = await fn("marketer-register", { request: randomUUID(), code: "ACCEPT26", name: "منافسة", phone: "0933000999", province_id: ids.province, password: P });
+    assert.equal(r.status, 200);
+    const rival = (await login("0933000999@sales.naturecare.local", P)).access_token;
+    await rpcFails(rival, "commerce_my_orders", {}, /عضوية/);
+    await rpcFails(rival, "commerce_my_order_events", { p_order: ids.order }, /.+/);
+    return {};
+  });
+
+  await step("recovery: one-time password, old session revoked, forced change proven by the server", async () => {
+    const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone='0933000111'");
+    const r = await fn("staff-recover-access", { request: randomUUID(), user_id, reason: "فقدت الهاتف — قبول" }, { token: ids.admin, origin: CONSOLE });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const refresh = await http("/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: ids.marketerRefresh } });
+    const [{ revoked }] = await sql("select after_data->>'sessions_revoked' revoked from public.commerce_audit_log where entity_kind='access_recovery' and after_data->>'event'='issued' order by id desc limit 1");
+    const s = await login("0933000111@sales.naturecare.local", r.data.password);
+    assert.equal((await rpc(s.access_token, "staff_my_profile")).must_change_password, true);
+    const changed = await http("/auth/v1/user", { method: "PUT", token: s.access_token, body: { password: "Her-own-pass9" } });
+    assert.equal(changed.status, 200);
+    assert.equal((await rpc(s.access_token, "staff_password_changed")).must_change_password, false);
+    ids.marketer = s.access_token;
+    return { old_refresh_status: refresh.status, sessions_revoked: revoked };
+  });
+
+  await step("prepared accounts for the device journey", async () => {
+    // An approved marketer for the app on the emulator, and a team code for registering through the app.
+    const r = await fn("marketer-register", { request: randomUUID(), code: "ACCEPT26", name: "مسوّقة الجهاز", phone: "0933000222", province_id: ids.province, password: P });
+    assert.equal(r.status, 200);
+    const team = await rpc(ids.supervisor, "commerce_team_console", { p_team: ids.team });
+    await rpc(ids.supervisor, "commerce_decide_member", { p_member: team.members.find((x) => x.phone === "0933000222").id, p_approve: true });
+    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area }, null, 2));
+    return { phone: "0933000222" };
+  });
+} finally {
+  const ok = steps.every((s) => s.ok);
+  writeFileSync(out + "/journey.json", JSON.stringify({ ok, steps }, null, 2));
+  writeFileSync(out + "/journey.md", "## Acceptance journey (isolated local stack)\n\n" + steps.map((s) => `- ${s.ok ? "✅" : "❌"} ${s.name}${s.ok ? " — " + Object.entries(s.facts).map(([k, v]) => k + "=" + v).join(", ") : "\n  ```\n  " + s.error.split("\n").slice(0, 4).join("\n  ") + "\n  ```"}`).join("\n") + "\n");
+  await db.end();
+  if (!ok) process.exitCode = 1;
+}

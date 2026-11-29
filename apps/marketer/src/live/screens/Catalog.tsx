@@ -30,7 +30,7 @@ function ProductCard({ p, inCart, favorite, grid, onOpen, onFavorite }: { p: Pro
           </View>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: favorite }} accessibilityLabel={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} onPress={onFavorite}
-          style={{ position: "absolute", top: space.sm, left: space.sm, width: 40, height: 40, borderRadius: radius.pill, backgroundColor: color.ivory, alignItems: "center", justifyContent: "center" }}>
+          style={{ position: "absolute", top: space.sm, left: space.sm, width: 48, height: 48, borderRadius: radius.pill, backgroundColor: color.ivory, alignItems: "center", justifyContent: "center" }}>
           <Txt tone={favorite ? "gold" : "faint"} kind="title" style={{ textAlign: "center", lineHeight: 28 }}>{favorite ? "★" : "☆"}</Txt>
         </Pressable>
       </Card>

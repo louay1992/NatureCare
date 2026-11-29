@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
 import { color, space } from "../../design/tokens";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { digits, orderProfit, statuses, type Order } from "../model";
+import { digits, orderProfit, statuses, type Order, type OrderEvent } from "../model";
+import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { fold } from "./Catalog";
 
@@ -61,6 +62,38 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   );
 }
 
+function Timeline({ order }: { order: Order }) {
+  const [events, setEvents] = useState<OrderEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  // Reloaded whenever the order's status changes (after a refresh or a notification).
+  useEffect(() => {
+    let active = true;
+    service.orderEvents(order.id).then((e) => active && (setEvents(e), setFailed(false))).catch(() => active && setFailed(true));
+    return () => { active = false; };
+  }, [order.id, order.status]);
+  return (
+    <Card>
+      <Txt kind="heading">مراحل الطلب</Txt>
+      {failed && !events && <Txt tone="faint" kind="small">تعذّر تحميل المراحل. حدّثي الصفحة.</Txt>}
+      {!events && !failed && <Txt tone="faint" kind="small">جارٍ التحميل…</Txt>}
+      {events?.map((e, n) => (
+        <View key={n} style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "flex-start" }}>
+          <View style={{ alignItems: "center", width: 14, paddingTop: 8 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: n === events.length - 1 ? color.brand : color.lineStrong }} />
+            {n < events.length - 1 && <View style={{ width: 2, height: 30, backgroundColor: color.line }} />}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt style={{ fontFamily: n === events.length - 1 ? "ArabicBold" : "Arabic" }}>
+              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : statuses[e.status] || e.status}
+            </Txt>
+            <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
+          </View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
 export function OrderDetail({ order: o, hideAmounts, onRefresh, busy }: { order: Order; hideAmounts: boolean; onRefresh: () => void; busy: boolean }) {
   const pr = orderProfit(o);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
@@ -76,6 +109,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy }: { order:
         <Txt>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
         <Txt tone="soft">{o.customer_address}</Txt>
       </Card>
+      <Timeline order={o} />
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={formatMoney(i.unit_price * i.qty)} />)}

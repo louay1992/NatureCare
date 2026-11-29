@@ -13,7 +13,9 @@ import { type Catalog, type Profile, type Order } from "./model";
 import { Banner } from "../design/kit";
 import { color } from "../design/tokens";
 import { Shell } from "./Shell";
-import { AuthScreen, WaitingScreen } from "./AuthScreen";
+import { push } from "./push";
+import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
+import { RegisterScreen } from "./RegisterScreen";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 const empty: Catalog = {
   categories: [],
@@ -32,6 +34,7 @@ function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [registering, setRegistering] = useState(false);
   const [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
   const owner = useRef(""),
@@ -137,6 +140,8 @@ function Home() {
   }
   async function logout() {
     try {
+      // Stop notifications for this account on this phone before the session ends.
+      await push.disable();
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw error;
     } catch (e) {
@@ -144,6 +149,8 @@ function Home() {
     }
   }
   if (!authReady) return <ActivityIndicator color={color.brand} />;
+  if (session && snapshot?.profile.must_change_password)
+    return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={() => void logout()} />;
   if (session && snapshot?.profile.membership === "approved")
     return (
       <View style={{ flex: 1 }}>
@@ -170,8 +177,19 @@ function Home() {
         onLogout={() => void logout()}
       />
     );
+  if (registering)
+    return (
+      <RegisterScreen
+        onBack={() => setRegistering(false)}
+        onRegistered={async (p, pw) => {
+          setRegistering(false);
+          await login(p, pw);
+        }}
+      />
+    );
   return (
     <AuthScreen
+      onRegister={() => setRegistering(true)}
       busy={busy}
       error={error}
       environment={server.label}

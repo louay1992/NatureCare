@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { color, touch } from "../src/design/tokens.ts";
+
+// WCAG relative luminance contrast, the measure the Android accessibility guide uses.
+const lum = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+
+test("every text colour pair used by the kit reaches 4.5:1 (small text, Android accessibility guide)", () => {
+  const pairs: [string, string, string][] = [
+    ["ink on ivory", color.ink, color.ivory], ["soft on ivory", color.inkSoft, color.ivory], ["faint on ivory", color.inkFaint, color.ivory],
+    ["faint on surface", color.inkFaint, color.surface], ["brand on surface", color.brand, color.surface], ["brand on brandSoft", color.brand, color.brandSoft],
+    ["onBrand on brand", color.onBrand, color.brand], ["goldInk on goldSoft", color.goldInk, color.goldSoft], ["goldInk on surface", color.goldInk, color.surface],
+    ["success on successSoft", color.success, color.successSoft], ["success on surface", color.success, color.surface], ["warning on warningSoft", color.warning, color.warningSoft],
+    ["danger on dangerSoft", color.danger, color.dangerSoft], ["danger on surface", color.danger, color.surface], ["info on infoSoft", color.info, color.infoSoft],
+  ];
+  const weak = pairs.filter(([, a, b]) => contrast(a, b) < 4.5).map(([n, a, b]) => `${n} ${contrast(a, b).toFixed(2)}`);
+  assert.deepEqual(weak, []);
+});
+
+test("interactive elements of the kit are at least 48dp tall", () => {
+  assert.ok(touch >= 48);
+  const kit = readFileSync(new URL("../src/design/kit.tsx", import.meta.url), "utf8");
+  const heights = [...kit.matchAll(/minHeight: (?:small \? (\d+) : touch|(\d+))/g)].map((m) => Number(m[1] || m[2]));
+  assert.ok(heights.every((h) => h >= 48 || h === 84), "minHeights in kit.tsx: " + heights.join(","));
+});
