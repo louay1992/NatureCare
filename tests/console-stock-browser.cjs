@@ -15,7 +15,8 @@ const fixture=`
  const mainWarehouse={id:'main',name:'المستودع الرئيسي',is_main:true};
  const transfers=[];
  const invoices=[{id:'cap1',invoice_no:101,warehouse_id:'w1',warehouse_name:warehouse.name,reference:'CAP-101',source:'المورد',received_on:'2026-11-28',
-   submitter_name:'كابتن المزة',status:'pending',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
+   submitter_name:'كابتن المزة',status:'pending',created_at:'2026-11-29T08:00:00Z',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
+ window.showCaptainInvoice=false;
  const session={user:{id:'u1',email:'qa@example.test'},access_token:'fixture'};
  const answer=data=>Promise.resolve({data,error:null});
  window.calls=[];
@@ -29,6 +30,10 @@ const fixture=`
    if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
    if(name==='commerce_admin_data')return answer({categories:[{id:'c1',name:'عناية'}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]});
    if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+   if(name==='admin_pending_inventory_invoices'){
+    const pending=window.showCaptainInvoice?invoices.filter(i=>i.status==='pending'&&!i.submitted_by_admin):[];
+    return answer({total:pending.length,rows:pending.slice(args.p_offset,args.p_offset+3)});
+   }
    if(name==='admin_inventory_warehouses')return answer([warehouse]);
    if(name==='admin_inventory_page'){
     const rows=catalog.filter(p=>p.name.includes(args.p_search)||p.code.includes(args.p_search)),offset=args.p_offset||0;
@@ -80,7 +85,7 @@ const fixture=`
     .map(p=>({id:p.product_id,name:p.name,code:p.code})));
    if(name==='inventory_submit_invoice'){
     invoices.unshift({id:args.p_id,invoice_no:102,warehouse_id:args.p_warehouse,warehouse_name:warehouse.name,reference:args.p_reference,source:args.p_source,
-      received_on:args.p_received_on,submitter_name:'الإدارة',status:'pending',lines:args.p_items.length,
+      received_on:args.p_received_on,submitter_name:'الإدارة',submitted_by_admin:true,status:'pending',lines:args.p_items.length,
       items:args.p_items.map(line=>({...line,name:catalog.find(p=>p.product_id===line.product_id).name}))});
     return answer(args.p_id);
    }
@@ -152,13 +157,22 @@ const fixture=`
   assert.equal(rows.rowCount,2);
   assert.equal(rows.getCell('D2').value,'منتج 521');
 
-  await main.getByRole('button',{name:'الفواتير',exact:true}).click();
-  await main.getByText('#101',{exact:true}).waitFor();
-  await main.getByRole('button',{name:'عرض الفاتورة'}).click();
+  await page.locator('.nav-item[href$="#home"]').click();
+  const queue=main.getByRole('region',{name:'بحاجة لاعتمادك'});
+  assert.equal(await queue.count(),0);
+  await page.evaluate(()=>{window.showCaptainInvoice=true;});
+  await queue.getByText('#101',{exact:true}).waitFor({timeout:22000});
+  assert.ok((await queue.textContent()).includes('كابتن المزة · مستودع المزة'));
+  await queue.getByRole('button',{name:'مراجعة الفاتورة'}).click();
+  await sheet.getByRole('heading',{name:'فاتورة #101',exact:true}).waitFor();
   await sheet.getByRole('button',{name:'اعتماد المخزون'}).click();
   await sheet.getByText('معتمدة',{exact:true}).waitFor();
   assert.deepEqual((await last('admin_decide_inventory_invoice')).p_expected,{p521:521});
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).last().click();
+  await queue.waitFor({state:'hidden'});
+  await page.locator('.nav-item[href$="#stock"]').click();
+  await main.getByRole('button',{name:'الفواتير',exact:true}).click();
+  await main.getByText('#101',{exact:true}).waitFor();
   await main.getByRole('button',{name:'إضافة فاتورة'}).click();
   const form=sheet.locator('#inventory-invoice-form');
   assert.equal(await form.locator('[name=warehouse]').inputValue(),'w1');
@@ -225,7 +239,7 @@ const fixture=`
   await main.getByLabel('الحالة',{exact:true}).selectOption('ready');
   await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Warehouse browser: paginated inventory, Excel, invoices, dispatch, partial receipt and difference settlement.');
+  console.log('Warehouse browser: paginated inventory, Excel, dashboard approval queue, invoices, dispatch, partial receipt and difference settlement.');
  }finally{
   await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
  }

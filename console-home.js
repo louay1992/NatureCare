@@ -29,10 +29,38 @@ function row(x){
  const m=ATTENTION[x.id];
  return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E(['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '))}</small></div>${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</article>`;
 }
+export const PENDING_INVOICE_PAGE_SIZE=3;
+const drawnInvoicePanels=new WeakMap();
+function pendingInvoicesPanel(pending){
+ if(!pending?.total&&!pending?.error)return '';
+ const rows=(pending.rows||[]).map(invoice=>`<article class="attention-row tone-amber"><span class="round-icon amber">${icon('list')}</span>
+  <div><h3>فاتورة <bdi dir="ltr">#${E(invoice.invoice_no)}</bdi></h3><p>${E(invoice.submitter_name)} · ${E(invoice.warehouse_name)}</p><small>${E(ago(invoice.created_at))}</small></div>
+  ${button('مراجعة الفاتورة','invoice-view',invoice.id,'secondary','arrow-left')}</article>`).join('');
+ const offset=pending.offset||0;
+ const pager=pending.total>PENDING_INVOICE_PAGE_SIZE?`<div class="inventory-pager"><span>${N(offset+1)}–${N(Math.min(offset+PENDING_INVOICE_PAGE_SIZE,pending.total))} من ${N(pending.total)}</span><div>
+  <button type="button" class="button secondary" data-action="invoice-review-page" data-value="previous"${offset<=0?' disabled':''}>السابق</button>
+  <button type="button" class="button secondary" data-action="invoice-review-page" data-value="next"${offset+PENDING_INVOICE_PAGE_SIZE>=pending.total?' disabled':''}>التالي</button></div></div>`:'';
+ return `<section class="panel invoice-approval-panel" aria-label="بحاجة لاعتمادك">${panelHead('بحاجة لاعتمادك',pending.total?N(pending.total)+' فاتورة أرسلها الكباتن':'')}
+  ${pending.error?'<p class="padded" role="status">تعذّر تحديث الفواتير المعلّقة.</p>':''}<div class="attention-list">${rows}</div>${pager}</section>`;
+}
+export function paintPendingInvoices(pending,force=false){
+ const slot=document.querySelector('[data-pending-invoices-slot]');
+ const active=document.activeElement;
+ if(!slot||(!force&&slot.contains(active)))return;
+ const content=pendingInvoicesPanel(pending);
+ if(drawnInvoicePanels.get(slot)===content)return;
+ const pager=slot.contains(active)&&active.dataset.action==='invoice-review-page'?active.dataset.value:null;
+ slot.innerHTML=content;
+ drawnInvoicePanels.set(slot,content);
+ if(pager){
+  const buttons=[...slot.querySelectorAll('button[data-action="invoice-review-page"]:not(:disabled)')];
+  (buttons.find(b=>b.dataset.value===pager)||buttons[0]||slot.querySelector('button'))?.focus({preventScroll:true});
+ }
+}
 export function homePage(s){
  const d=s.data,items=attentionItems(s),open=d.orders.filter(o=>!['delivered','cancelled','returned'].includes(o.status)),ready=d.areas.filter(a=>areaReady(a,d)).length;
  const metric=(label,value,detail,i,route)=>`<button type="button" class="metric metric-link" data-action="route" data-value="${route}"><div class="metric-top"><span>${E(label)}</span><span class="metric-icon">${icon(i)}</span></div><strong>${E(value)}</strong><small>${E(detail)}</small></button>`;
- return `<section class="panel attention-panel action-home">${panelHead('يحتاج تدخلك','كل بند بعدده أو مبلغه ومنذ متى ينتظر، وزر يفتح السجلات نفسها بالفلتر.',badge(N(items.length)+' بند',items.length?'amber':'green'))}
+ return `<div data-pending-invoices-slot>${pendingInvoicesPanel(s.pendingInvoices)}</div><section class="panel attention-panel action-home">${panelHead('يحتاج تدخلك','كل بند بعدده أو مبلغه ومنذ متى ينتظر، وزر يفتح السجلات نفسها بالفلتر.',badge(N(items.length)+' بند',items.length?'amber':'green'))}
   <div class="attention-list">${items.map(row).join('')||empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></section>
  <section class="metrics" aria-label="ملخص العمل">${metric('طلبات مفتوحة',N(open.length),'ضمن جميع الطلبات الجارية','package','orders')}${metric('منتجات التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),`${N(d.products.length)} منتج في الكتالوج`,'leaf','catalogue')}${metric('فرق المبيعات',N(d.teams.filter(t=>t.active).length),`${N(d.memberships.filter(m=>m.status==='approved').length)} عضوية معتمدة`,'users-three','teams')}${metric('مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,`${N(d.provinces.length)} محافظة مسجلة`,'map-pin','coverage')}</section>
  <section class="panel journey-panel">${panelHead('الطلب في طريقه','توزيع الطلبات المفتوحة؛ كل مرحلة تفتح طلباتها.')}${[['جديد / بانتظار الإسناد',open.filter(o=>o.status==='new').length,'new'],['مسند للكابتن',open.filter(o=>o.status==='assigned').length,'assigned'],['قيد التوصيل',open.filter(o=>o.status==='in_delivery').length,'in_delivery'],['متابعة أخرى',open.filter(o=>!['new','assigned','in_delivery'].includes(o.status)).length,'followup']].map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.length?n/open.length:0})"></i></span></button>`).join('')}<div class="info-note">${icon('shield-check')} الإسناد والحجز والتسليم والتحصيل مراحل مستقلة؛ أثر كل إجراء في «تتبع الأثر» داخل الطلب.</div></section>`;

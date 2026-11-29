@@ -11,7 +11,7 @@ import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE} from './console-users.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
-import {attentionItems,blankAudit} from './console-home.js';
+import {attentionItems,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES} from './console-catalogue.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importRequestId,importSheet} from './console-orders.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
@@ -21,12 +21,12 @@ const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), comma
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-console-auth'}});
 const authGate=new DeliverySession('naturecare-console-auth');
 const backend=new ConsoleBackend(client);
-const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers()};
+const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null};
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){++generation;state.attention=null;state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){++generation;state.attention=null;state.pendingInvoices=null;state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -53,10 +53,42 @@ async function boot(){
    state.route=routeFromHash();root.innerHTML=shell(state);await refresh();
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page)page.innerHTML=renderPage(state);document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;const homeLink=document.querySelector('.nav-item[href$="#home"]');if(homeLink){homeLink.querySelector('b')?.remove();const count=attentionItems(state).length;if(state.loaded&&count)homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');}const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function render(){if(!state.user)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page)page.innerHTML=renderPage(state);document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function paintHomeBadge(){
+ const homeLink=document.querySelector('.nav-item[href$="#home"]');
+ if(!homeLink)return;
+ const count=attentionItems(state).length+Number(Boolean(state.pendingInvoices?.total));
+ const marker=homeLink.querySelector('b');
+ if(!state.loaded||!count){marker?.remove();return;}
+ if(marker)marker.textContent=String(count);
+ else homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');
+}
+let pendingInvoiceRequest=0,pendingInvoiceReading=false;
+async function loadPendingCaptainInvoices({force=false,offset=state.pendingInvoices?.offset||0}={}){
+ if(!state.user||(!force&&pendingInvoiceReading))return;
+ const session=generation,request=++pendingInvoiceRequest;
+ let pending;
+ pendingInvoiceReading=true;
+ try{
+  let result=await backend.pendingCaptainInvoices(offset);
+  if(offset>0&&result?.total<=offset){
+   offset=Math.max(0,Math.floor((result.total-1)/PENDING_INVOICE_PAGE_SIZE)*PENDING_INVOICE_PAGE_SIZE);
+   result=await backend.pendingCaptainInvoices(offset);
+  }
+  if(!Number.isSafeInteger(result?.total)||result.total<0||!Array.isArray(result.rows))throw Error();
+  pending={...result,offset};
+ }catch{pending={...state.pendingInvoices,error:true};}
+ finally{if(request===pendingInvoiceRequest)pendingInvoiceReading=false;}
+ if(session!==generation||request!==pendingInvoiceRequest)return;
+ const countChanged=Boolean(pending.total)!==Boolean(state.pendingInvoices?.total);
+ state.pendingInvoices=pending;
+ if(countChanged)paintHomeBadge();
+ if(state.route==='home')paintPendingInvoices(pending,force);
+}
 async function refresh(){
  if(state.loading||!state.user)return;const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
  const directory=state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():null;
+ void loadPendingCaptainInvoices({force:true});
  try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attention=await backend.attention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(inventoryRoute())await loadInventory({overview:true});}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
  finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
@@ -810,7 +842,7 @@ async function showStockInvoice(id) {
    onDecision:async (invoiceId,approved)=>{
     if(session!==generation)return;
     notify(approved?'اعتمدت الفاتورة وحُدّث المخزون.':'تم رفض الفاتورة.');
-    await Promise.all([showStockInvoice(invoiceId),loadInventory({overview:true})]);
+    await Promise.all([showStockInvoice(invoiceId),loadInventory({overview:true}),loadPendingCaptainInvoices({force:true})]);
    }});
  }catch(e){
   if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تعذّر تحميل الفاتورة')+`<p class="padded" role="alert">${E(e.message)}</p>`;
@@ -867,7 +899,9 @@ async function inventoryClick(action,value) {
   case 'inventory-product-page':
    if(productMovements)return showProductMovements(productMovements.id,Math.max(0,productMovements.offset+delta));
    return;
-  case 'invoice-view': return showStockInvoice(value);
+  case 'invoice-view': if(!busy)return showStockInvoice(value);return;
+  case 'invoice-review-page':
+   return loadPendingCaptainInvoices({force:true,offset:Math.max(0,(state.pendingInvoices?.offset||0)+(value==='next'?1:-1)*PENDING_INVOICE_PAGE_SIZE)});
   case 'invoice-new': return createInvoice(value);
   case 'invoice-correct':
    if(shownInvoice?.id===value)return createInvoice(shownInvoice.warehouse_id,shownInvoice);
@@ -900,8 +934,9 @@ document.addEventListener('input',e=>{
  stockTimer=setTimeout(()=>{if(session===generation&&route===state.route)void loadInventory();},240);
 });
 setInterval(()=>{
- if(!inventoryRoute()||!state.user||document.hidden||busy||state.loading||sheet.open||command.open||document.activeElement?.matches('input,select'))return;
- void loadInventory({overview:true,quiet:true});
+ if(!state.user||document.hidden||busy||state.loading||sheet.open||command.open||document.activeElement?.matches('input,select'))return;
+ if(state.route==='home')void loadPendingCaptainInvoices();
+ if(inventoryRoute())void loadInventory({overview:true,quiet:true});
 },15000);
 async function inventoryFile(id,file){
  if(!inWarehouse(id)||busy||state.error)return;
