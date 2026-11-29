@@ -91,7 +91,7 @@ def find(text, exact=False, timeout=25):
                     return n
                 clipped = True
         if clipped:
-            hide_keyboard()
+            # Only scroll here: a Back press to close a keyboard that is not really open would leave the screen.
             adb("shell", "input swipe 95 1450 95 750 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
@@ -124,7 +124,6 @@ def find_input(field_label, timeout=25):
         for n in nodes(dump()):
             if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
                 return n
-        hide_keyboard()
         adb("shell", "input swipe 95 1450 95 850 300", check=False)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)
