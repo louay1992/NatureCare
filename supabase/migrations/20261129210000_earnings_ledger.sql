@@ -162,21 +162,30 @@ create trigger nc_order_earnings after update of status on public.orders
   for each row when (new.order_source = 'marketer_app') execute function naturecare_private.order_earnings();
 
 -- Returns of delivered app orders are now an approved settlement path (stock comes back through return_order).
+-- Two administration paths set a transaction-local override for one order: 'member:<id>' (admin_order_change_marketer
+-- may move the order to another marketer before delivery) and 'reassign:<id>' (admin_order_reassign may hand the
+-- order to any active captain after releasing its reservation). Clients cannot set it; every other guard stays.
 create or replace function naturecare_private.marketer_order_transition() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare wh uuid; need record; held bigint; available bigint;
+  override text := coalesce(current_setting('naturecare.order_override', true), '');
+  moving boolean; reassigning boolean;
 begin
  if old.order_source<>'marketer_app' then return new; end if;
- if old.fulfillment_warehouse_id is not null and new.fulfillment_warehouse_id is distinct from old.fulfillment_warehouse_id then raise exception 'مصدر المخزون التاريخي محفوظ'; end if;
+ moving := override = 'member:' || old.id::text;
+ reassigning := override = 'reassign:' || old.id::text;
+ if old.fulfillment_warehouse_id is not null and new.fulfillment_warehouse_id is distinct from old.fulfillment_warehouse_id
+  and not (reassigning and new.fulfillment_warehouse_id is null) then raise exception 'مصدر المخزون التاريخي محفوظ'; end if;
  if old.status in ('delivered','cancelled','returned') and new.status is distinct from old.status
   and not (old.status='delivered' and new.status='returned') then raise exception 'الطلب مغلق؛ استخدم مسار تسوية معتمد'; end if;
- if row(new.order_source,new.membership_id,new.province_id,new.area_id,new.marketer_id,new.governorate,new.delivery_fee)
- is distinct from row(old.order_source,old.membership_id,old.province_id,old.area_id,old.marketer_id,old.governorate,old.delivery_fee) then
+ if row(new.order_source,new.province_id,new.area_id,new.governorate,new.delivery_fee)
+ is distinct from row(old.order_source,old.province_id,old.area_id,old.governorate,old.delivery_fee)
+ or (not moving and row(new.membership_id,new.marketer_id) is distinct from row(old.membership_id,old.marketer_id)) then
   raise exception 'بيانات الطلب المالية والتغطية محفوظة؛ استخدم مسار تعديل متوافق'; end if;
  if new.status='returned' and old.status<>'returned' and old.status<>'delivered' then raise exception 'يمكن إرجاع الطلبات المُسلَّمة فقط'; end if;
  if exists(select 1 from public.stock_reservations where order_id=old.id) and (new.captain_id is distinct from old.captain_id or new.status='assigned' and old.status<>'assigned') then
   raise exception 'لا يمكن نقل طلب بعد حجز مخزونه'; end if;
- if new.captain_id is distinct from old.captain_id and new.captain_id is not null and not exists(select 1 from public.delivery_areas a
+ if new.captain_id is distinct from old.captain_id and new.captain_id is not null and not reassigning and not exists(select 1 from public.delivery_areas a
   join public.captains c on c.id=a.captain_id and c.active join public.warehouses w on w.id=c.warehouse_id where a.id=old.area_id and c.id=new.captain_id) then
   raise exception 'الكابتن لا يطابق تغطية المنطقة الحالية'; end if;
  if new.status='in_delivery' and not exists(select 1 from public.stock_reservations where order_id=old.id) then

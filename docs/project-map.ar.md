@@ -49,6 +49,7 @@
 - أرصدة فريق المبيعات: كشف حساب غير قابل للتعديل لكل شخص (`naturecare_private.ledger_entries`). الاستحقاق عند التسليم من الحصص المحفوظة، والمرتجع يعكسها، والسحب والمكافآت والحسومات بمفاتيح فريدة. القواعد في `docs/marketer-financial-decisions.ar.md`.
 - إدارة المستخدمين (`console-users.js`، `admin_user_directory`/`admin_user_details`/`admin_user_update`): قائمة مضغوطة لكل نوع مستخدم تُحمَّل من الخادم صفحة صفحة (50) مع بحث على الخادم، وتفاصيل كاملة لكل شخص.
 - الفرق (`console-teams.js`، `admin_team_directory`/`admin_team_filters`/`admin_team_details`، العمود `sales_teams.team_no`): قائمة فرق مرقّمة تُحمَّل صفحة صفحة مع فلاتر المشرفة ومديرة المبيعات والنائبة.
+- الطلبات (`console-orders.js`، `admin_order_directory`/`admin_order_details`/`admin_order_change_marketer`/`admin_order_reassign`/`admin_order_export`، العمود `orders.cancelled_by`): قائمة من الخادم بفلاتر متكاملة وعدّادات، تفاصيل كاملة، تعديل وتغيير مسوّقة وإسناد قبل التسليم، وتصدير واستيراد Excel. القواعد في `docs/orders-management.ar.md`.
 - Edge Functions في `supabase/functions/`: `admin-set-password`, `native-device` (أجهزة الكابتن والإدارة والمسوّقة)، `owner-invite-admin`, `owner-manage-admin`, `marketer-register` (تسجيل مسوّقة ذاتياً من التطبيق، عام بلا جلسة), `send-push`, `staff-create`, `staff-recover-access` (استعادة وصول بمساعدة الإدارة بكلمة مؤقتة لمرة واحدة), `webpage-text`.
 
 ## مسارات التحقق (CI)

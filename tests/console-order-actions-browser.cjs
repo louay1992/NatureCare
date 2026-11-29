@@ -20,6 +20,7 @@ window.supabase={createClient:()=>({
   window.calls.push([name,args]);
   const find=id=>orders.find(o=>o.id===args.p_order);
   if(name==='working_orders')return answer(orders);
+  if(name==='admin_order_directory')return answer({total:orders.length,amount:0,offset:0,limit:50,rows:orders,facets:{all:orders.length}});
   if(name==='my_access')return answer({role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]});
@@ -57,7 +58,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#orders');
   const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
   const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-actions').waitFor();};
-  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&c[0]!=='working_orders').map(c=>[c[0],c[1]]));
+  const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&!/^(working_orders|admin_order_directory|admin_order_details)$/.test(c[0])).map(c=>[c[0],c[1]]));
 
   // 1) Status change records the chosen status and refreshes the visible state.
   await open('o1');

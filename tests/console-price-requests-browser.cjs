@@ -27,6 +27,11 @@ window.supabase={createClient:()=>({
  rpc:(name,args)=>{
   window.calls.push([name,args]);
   if(name==='working_orders')return answer(orders);
+  if(name==='admin_order_directory'){
+   const pending=new Set(requests.filter(r=>r.status==='pending').map(r=>r.order_id)),pricing=(args.p_filters.statuses||[]).includes('pricing');
+   const rows=orders.filter(o=>!pricing||pending.has(o.id)).map(o=>({...o,pricing:pending.has(o.id)}));
+   return answer({total:rows.length,amount:0,offset:0,limit:50,rows,facets:{all:orders.length,pricing:pending.size}});
+  }
   if(name==='my_access')return answer({role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:'p',name:'محافظة',active:true}],areas:[],audit:[],teams:[],memberships:[],media:[]});
@@ -65,7 +70,8 @@ window.supabase={createClient:()=>({
   // 1) The home page says how many requests wait, and the link opens exactly those orders.
   await page.getByText('4 طلب تعديل سعر بانتظار قرار').waitFor();
   await page.locator('[data-action="attention"][data-value="pricing"]').click();
-  await page.locator('.segmented').getByRole('button',{name:/تعديل سعر \(4\)/}).waitFor();
+  await page.locator('.order-facets .facet-pricing[aria-pressed="true"]').filter({hasText:'4'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.statuses),['pricing'],'the home link opens the pricing view on the server');
   const shown=new Set(await page.locator('[data-action="order"]').evaluateAll(els=>els.map(e=>e.dataset.value)));
   assert.deepEqual([...shown].sort(),['o1','o2','o3','o5'],'only orders with a pending request are listed');
 

@@ -31,6 +31,9 @@ export class ConsoleBackend {
   }
   // User management at scale: one page of one kind of user at a time, searched on the server.
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
+  orders(filters,offset,limit=50){return this.rpc('admin_order_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
+  orderFull(id){return this.rpc('admin_order_details',{p_order:id});}
+  orderExport(filters){return this.rpc('admin_order_export',{p_filters:filters,p_limit:5000});}
   teams(filters,offset,limit=50){return this.rpc('admin_team_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   teamFilters(){return this.rpc('admin_team_filters');}
   teamDetails(id){return this.rpc('admin_team_details',{p_team:id});}

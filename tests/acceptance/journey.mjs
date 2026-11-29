@@ -222,6 +222,24 @@ try {
     return { marketer: m.balance, supervisor: s.balance };
   });
 
+  await step("orders: the administration finds the order by number with its team, captain, products and shares", async () => {
+    const no = (await sql("select order_no from public.orders where id=$1", [ids.order]))[0].order_no;
+    const list = await rpc(ids.admin, "admin_order_directory", { p_filters: { search: String(no) }, p_limit: 50, p_offset: 0 });
+    const row = list.rows.find((r) => r.id === ids.order);
+    assert.ok(row, "found by its number");
+    assert.ok(row.team_no && row.captain && row.products.length >= 1 && row.customer_phone);
+    assert.equal(row.status, "delivered");
+    const delivered = await rpc(ids.admin, "admin_order_directory", { p_filters: { statuses: ["delivered"], source: "marketer_app" }, p_limit: 50, p_offset: 0 });
+    assert.ok(delivered.rows.some((r) => r.id === ids.order) && Number(delivered.facets.delivered) >= 1);
+    const full = await rpc(ids.admin, "admin_order_details", { p_order: ids.order });
+    assert.equal(Number(full.breakdown.marketer), 20, "the marketer profit saved on the lines");
+    assert.ok(full.events.length >= 2 && full.ledger.length >= 2, "the log and the ledger rows of this order");
+    const file = await rpc(ids.admin, "admin_order_export", { p_filters: { statuses: ["delivered"] }, p_limit: 100 });
+    assert.ok(file.orders.some((o) => o.id === ids.order) && file.items.length >= 1);
+    await rpcFails(ids.marketer, "admin_order_directory", { p_filters: {}, p_limit: 50, p_offset: 0 }, /الإدارة/);
+    return { order: no, delivered: Number(delivered.total) };
+  });
+
   await step("users: the administration sees each kind of user, a page at a time, with balances and the captain account", async () => {
     const marketers = await rpc(ids.admin, "admin_user_directory", { p_role: "marketer", p_search: null, p_limit: 50, p_offset: 0 });
     const mine = marketers.rows.find((r) => r.user_id === ids.marketerUser);

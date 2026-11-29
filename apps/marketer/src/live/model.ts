@@ -147,7 +147,7 @@ export function registerProblems(f: RegisterForm): Partial<Record<keyof Register
   return out;
 }
 
-export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" };
+export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" | "admin_cancel" };
 
 // The person's earnings ledger as the server keeps it (balance already excludes withdrawals in progress).
 export type LedgerEntry = { id: number; kind: string; role: string | null; amount: number; order_no: number | null; reason: string | null; at: string };
