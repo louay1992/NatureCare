@@ -59,12 +59,13 @@ function TileImage({ uri, name, compact }: { uri?: string; name: string; compact
   );
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, open, toggleFavorite, quickAdd }: {
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, remembered, open, toggleFavorite, quickAdd }: {
   product: Product;
   compact: boolean;
   favorite: boolean;
   inCart: boolean;
   hideAmounts: boolean;
+  remembered?: number;
   open: (product: Product) => void;
   toggleFavorite: (id: string) => void;
   quickAdd: (product: Product) => void;
@@ -81,6 +82,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <Txt kind="small" tone="soft" numberOfLines={1}>سعر الأساس</Txt>
           <Txt kind="heading" tone="brand" numberOfLines={1}>{formatMoney(product.price)}</Txt>
           <Txt kind="caption" tone="success" numberOfLines={1}>ربح حتى {hideAmounts ? "••••" : formatMoney(product.max_profit)}</Txt>
+          <Txt kind="caption" tone={remembered == null ? "soft" : remembered > product.max_profit ? "warning" : "success"} numberOfLines={1}>
+            {remembered == null ? "الربح غير محدد" : remembered > product.max_profit ? "راجعي الربح المحفوظ" : "ربح محفوظ"}
+          </Txt>
         </View>
       </Pressable>
       <View style={[styles.tileFavorite, compact && styles.tileFavoriteCompact]}>

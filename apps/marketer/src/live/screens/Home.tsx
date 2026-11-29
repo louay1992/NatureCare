@@ -1,7 +1,6 @@
 import React from "react";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
-import { ArrowLeft, Leaf, ListChecks, Package, ShoppingBag } from "lucide-react-native";
+import { ArrowLeft, ListChecks, Package, ShoppingBag } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
 import { color, font, radius, space, touch } from "../../design/tokens";
@@ -10,6 +9,8 @@ import { orderProfit, type Catalog, type Order, type Product, type Profile } fro
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { Categories } from "../storefront/cards";
 import { rtlRow } from "../storefront/controls";
+import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
+import type { HomeDestination } from "../storefront/homeCards";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   return (
@@ -20,7 +21,7 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders }: {
+export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion }: {
   profile: Profile;
   catalog: Catalog;
   orders: Order[];
@@ -31,6 +32,9 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
   openProduct: (product: Product) => void;
   openOrder: (id: string) => void;
   goOrders: () => void;
+  active: boolean;
+  revised: number;
+  openPromotion: (destination: HomeDestination) => void;
 }) {
   const follow = orders.filter((order) => needsFollowUp(order.status));
   const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
@@ -42,33 +46,10 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
   const todayProfit = todays
     .filter((order) => !["cancelled", "returned"].includes(order.status))
     .reduce((total, order) => total + orderProfit(order).profit, 0);
-  const featured = catalog.products.find(coverOf);
-  const featuredCover = featured && coverOf(featured);
-  const firstName = profile.name.trim().split(/\s+/)[0];
-
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-      <View style={styles.hero}>
-        <LinearGradient colors={[color.brandDeep, color.brand, "#285a47"]} start={{ x: 0.96, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-        <View style={styles.heroCopy}>
-          <View style={styles.heroGreeting}>
-            <Leaf color={color.gold} size={16} />
-            <Txt kind="caption" tone="onBrand" numberOfLines={1} style={styles.heroNote}>{profile.team || "NatureCare"}</Txt>
-          </View>
-          <Txt kind="display" tone="onBrand" accessibilityRole="header" numberOfLines={2}>أهلاً {firstName || "بكِ"}</Txt>
-          <Pressable accessibilityRole="button" onPress={startOrder} style={({ pressed }) => [styles.heroAction, pressed && styles.pressed]}>
-            <Txt kind="small" tone="brand" style={styles.bold}>{cartCount ? `أكملي السلة (${cartCount})` : "استكشفي المنتجات"}</Txt>
-            <ArrowLeft size={17} color={color.brand} />
-          </Pressable>
-        </View>
-        {!!featuredCover && (
-          <View accessible={false} style={styles.heroArt}>
-            <View style={styles.halo} />
-            <Image source={featuredCover} contentFit="contain" cachePolicy="memory-disk" transition={140}
-              recyclingKey={featuredCover} style={styles.featuredCover} />
-          </View>
-        )}
-      </View>
+      <WelcomeCarousel profile={profile} catalog={catalog} cartCount={cartCount} active={active}
+        revised={revised} startOrder={startOrder} open={openPromotion} />
 
       {todays.length > 0 && (
         <View style={styles.daily}>
@@ -145,14 +126,6 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
   bold: { fontFamily: font.bold },
-  hero: { ...rtlRow, alignItems: "stretch", minHeight: 168, borderRadius: 24, backgroundColor: color.brandDeep, overflow: "hidden" },
-  heroCopy: { flex: 1, padding: space.lg, paddingVertical: 18, justifyContent: "center", gap: space.xs },
-  heroGreeting: { ...rtlRow, gap: space.xs },
-  heroNote: { flexShrink: 1, color: "#d9e5cd" },
-  heroAction: { ...rtlRow, alignSelf: "flex-end", justifyContent: "center", gap: space.sm, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.onBrand, paddingHorizontal: space.md, marginTop: 6 },
-  heroArt: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
-  halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", bottom: "-21%" },
-  featuredCover: { width: "100%", height: "82%", maxHeight: 168, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.08)" },
   pressed: { opacity: 0.78 },
   daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, paddingVertical: space.md },
   metric: { flex: 1, paddingHorizontal: space.md, gap: 1 },

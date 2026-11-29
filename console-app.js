@@ -2,6 +2,7 @@ import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-invent
 import {practice,accountForm} from './console-practice.js';
 import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
+import {manageMarketerHomeCards} from './console-home-cards.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet} from './console-forms.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
@@ -441,6 +442,11 @@ document.addEventListener('click',async e=>{
   dirty=true;return;
  }
  if(a==='manage-practice'){await managePractice();return;}
+ if(a==='marketer-home-cards'&&state.user&&!busy){
+   editor=null;dirty=false;
+   manageMarketerHomeCards({sheet,backend,data:state.data,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
+   return;
+ }
  if(a==='recover'){
    const email=document.querySelector('#login-form [name=email]');
    if(!email || !email.reportValidity())return;

@@ -1,0 +1,169 @@
+import React, { useEffect, useState } from "react";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
+import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Banner, Button, Field, Txt } from "../../design/kit";
+import { formatPhone } from "../../design/format";
+import { color, font, radius, space, touch } from "../../design/tokens";
+import { avatarUrl, changePassword, changePhone, marketerAccount, updateProfile, uploadAvatar, type Account } from "../account";
+import { localPhone, phoneProblem, type Profile } from "../model";
+import { Sheet, rtlRow } from "../storefront/controls";
+
+type Edit = "name" | "phone" | "password";
+const headings = { name: "تعديل الاسم", phone: "تغيير رقم الموبايل", password: "تغيير كلمة المرور" } as const;
+
+function EditAccount({ field, account, close, saved }: {
+  field: Edit;
+  account: Account;
+  close: () => void;
+  saved: (account: Account, message: string) => void;
+}) {
+  const [value, setValue] = useState(field === "name" ? account.name : "");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (field === "name") {
+        if (value.trim().length < 2) throw Error("اكتبي الاسم الكامل.");
+        const profile = await updateProfile(value);
+        saved(profile, "حُفظ الاسم.");
+      } else if (field === "phone") {
+        if (phoneProblem(value)) throw Error(phoneProblem(value));
+        if (!password) throw Error("اكتبي كلمة المرور الحالية.");
+        const phone = localPhone(value);
+        await changePhone(phone, password);
+        saved({ ...account, phone }, "تغيّر رقم الدخول. استخدمي الرقم الجديد عند تسجيل الدخول.");
+      } else {
+        if (!password || value.length < 8) throw Error("اكتبي كلمة المرور الحالية وكلمة جديدة من 8 أحرف على الأقل.");
+        if (value !== confirm) throw Error("كلمتا المرور غير متطابقتين.");
+        if (value === password) throw Error("اختاري كلمة مرور مختلفة.");
+        await changePassword(password, value);
+        saved(account, "تغيّرت كلمة المرور.");
+      }
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={headings[field]} onClose={() => { if (!busy) close(); }}>
+      {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={password} onChangeText={setPassword} maxLength={256} />}
+      {field === "name" && <Field label="الاسم الكامل" value={value} onChangeText={setValue} maxLength={120} />}
+      {field === "phone" && <Field label="رقم الموبايل الجديد" value={value} onChangeText={setValue} keyboardType="phone-pad" maxLength={24} ltr />}
+      {field === "password" && (
+        <>
+          <Field label="كلمة المرور الجديدة" ltr password value={value} onChangeText={setValue} maxLength={256} />
+          <Field label="تأكيد كلمة المرور" ltr password value={confirm} onChangeText={setConfirm} maxLength={256} />
+        </>
+      )}
+      {!!error && <Banner tone="danger" message={error} />}
+      <Button title="حفظ التغيير" loading={busy} onPress={() => void submit()} />
+    </Sheet>
+  );
+}
+
+export function AccountSettings({ profile, onChanged }: { profile: Profile; onChanged: () => void }) {
+  const [account, setAccount] = useState<Account | null>(null);
+  const [photo, setPhoto] = useState<string>();
+  const [edit, setEdit] = useState<Edit>();
+  const [target, setTarget] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const details = await marketerAccount();
+        if (!active) return;
+        setAccount(details);
+        const url = await avatarUrl(details.avatar_path);
+        if (active) setPhoto(url);
+      } catch {
+        if (active) setError("تعذّر تحميل بيانات الملف الشخصي.");
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [target]);
+
+  async function choosePhoto() {
+    if (!account || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7, base64: true });
+      if (result.canceled) return;
+      const picked = result.assets[0];
+      if (!picked?.base64) throw Error("تعذّرت قراءة الصورة.");
+      await uploadAvatar(account.id, picked.base64);
+      const updated = await updateProfile(undefined, true);
+      const url = await avatarUrl(updated.avatar_path).catch(() => undefined);
+      setAccount(updated);
+      setPhoto(url);
+      setMessage("حُفظت الصورة الشخصية.");
+      onChanged();
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const actions = [
+    { key: "name", Icon: PencilLine, value: account?.name || profile.name },
+    { key: "phone", Icon: Smartphone, value: account?.phone ? formatPhone(account.phone) : "" },
+    { key: "password", Icon: KeyRound, value: "" },
+  ] as const;
+
+  return (
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={styles.hero}>
+        <View style={styles.avatar}>
+          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" /> : <UserRound size={37} color={color.brand} />}
+        </View>
+        <View style={styles.flex}>
+          <Txt kind="title" tone="onBrand">{account?.name || profile.name}</Txt>
+          <Txt kind="caption" tone="onBrand">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
+        </View>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" disabled={!account || busy}
+        onPress={() => void choosePhoto()} style={styles.row}>
+        <Camera size={21} color={color.brand} />
+        <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : "الصورة الشخصية"}</Txt>
+      </Pressable>
+      {actions.map(({ key, Icon, value }) => (
+        <Pressable key={key} accessibilityRole="button" accessibilityLabel={headings[key]}
+          disabled={!account || busy} onPress={() => { setMessage(""); setEdit(key); }} style={styles.row}>
+          <Icon size={21} color={color.brand} />
+          <View style={styles.flex}>
+            <Txt style={styles.bold}>{headings[key]}</Txt>
+            {!!value && <Txt kind="caption" tone="soft">{value}</Txt>}
+          </View>
+        </Pressable>
+      ))}
+      {!!message && <Banner tone="success" message={message} />}
+      {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث الحساب", onPress: () => { setError(""); setTarget((count) => count + 1); } }} />}
+      {account && edit && (
+        <EditAccount key={edit} field={edit} account={account} close={() => setEdit(undefined)}
+          saved={(updated, feedback) => { setAccount(updated); setMessage(feedback); setEdit(undefined); onChanged(); }} />
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: space.lg, gap: space.md },
+  flex: { flex: 1, minWidth: 0 },
+  bold: { fontFamily: font.bold },
+  hero: { ...rtlRow, gap: space.lg, padding: space.lg, borderRadius: radius.xl, backgroundColor: color.brandDeep },
+  avatar: { height: 72, width: 72, borderRadius: 36, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  row: { ...rtlRow, gap: space.md, minHeight: touch + 10, padding: space.md, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.md },
+});

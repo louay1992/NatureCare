@@ -144,6 +144,47 @@ try {
   });
 
   const customer = { name: "زبون قبول", phone: "0944000111", address: "شارع المزة، بناء 3", note: "" };
+  await step("marketer homepage campaigns and private saved profits read from the same server", async () => {
+    const cards = [
+      { name: "بطاقة منشورة للقبول", image_url: "https://images.example/cream.png",
+        target_type: "product", target_value: ids.product, published: true },
+      { name: "بطاقة مسودة للقبول", image_url: "https://images.example/draft.png", published: false },
+    ];
+    const added = await http("/rest/v1/marketer_home_cards", { token: ids.admin, body: cards });
+    assert.equal(added.status, 201);
+    const shown = await rpc(ids.marketer, "marketer_home_card_feed");
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0].target_value, ids.product);
+    assert.deepEqual(await rpc(ids.captainToken, "marketer_home_card_feed"), []);
+    await rpc(ids.marketer, "marketer_save_profit", { p_product: ids.product, p_amount: 10 });
+    assert.equal((await rpc(ids.marketer, "marketer_profit_preferences"))[ids.product], 10);
+    await rpcFails(ids.marketer, "marketer_save_profit", { p_product: ids.product, p_amount: 999 }, /سقف/);
+    return { published: shown.length, privateProfit: true };
+  });
+
+  await step("name changes are reflected in staff and mobile login changes atomically with reauthentication", async () => {
+    const original = await rpc(ids.marketer, "marketer_account");
+    const name = "مسوّقة قبول محدّثة";
+    const updated = await rpc(ids.marketer, "marketer_update_profile", { p_name: name, p_avatar: false });
+    assert.equal(updated.name, name);
+    assert.equal((await rpc(ids.marketer, "staff_my_profile")).name, name);
+    const wrong = await fn("marketer-change-phone", { phone: "0933000999", password: "wrong-acceptance" }, { token: ids.marketer });
+    assert.equal(wrong.status, 401);
+    const changed = await fn("marketer-change-phone", { phone: "0933000999", password: P }, { token: ids.marketer });
+    assert.deepEqual([changed.status, changed.data], [200, { changed: true }]);
+    const changedSession = await login("0933000999@sales.naturecare.local", P);
+    assert.equal(changedSession.user.id, ids.marketerUser);
+    assert.equal((await rpc(changedSession.access_token, "marketer_account")).phone, "0933000999");
+    const disabledAlias = await http("/auth/v1/token?grant_type=password", { body: { email: original.phone + "@sales.naturecare.local", password: P } });
+    assert.equal(disabledAlias.status, 400);
+    const restored = await fn("marketer-change-phone", { phone: original.phone, password: P }, { token: changedSession.access_token });
+    assert.equal(restored.status, 200);
+    const session = await login(original.phone + "@sales.naturecare.local", P);
+    ids.marketer = session.access_token;
+    ids.marketerRefresh = session.refresh_token;
+    return { nameSynced: true, newLogin: true, originalIdentity: true };
+  });
+
   await step("quote, then a price change before confirmation forces a new quote", async () => {
     const q = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: [{ product_id: ids.product, qty: 2, profit: 10 }] });
     await sql("update public.products set price=105 where id=$1", [ids.product]);
@@ -192,6 +233,10 @@ try {
     let row = await inv();
     assert.deepEqual([row.qty, Number(row.reserved)], [10, 2]);
     await rpc(ids.captainToken, "deliver_order", { p_order: ids.order, p_note: null });
+    const history = (await rpc(ids.marketer, "marketer_order_history")).find((order) => order.id === ids.order);
+    assert.equal(history.status, "delivered");
+    assert.ok(history.delivered_at);
+    assert.equal(history.items[0].points_per_unit, 0);
     await rpcFails(ids.captainToken, "deliver_order", { p_order: ids.order, p_note: null }, /.+/);
     row = await inv();
     assert.deepEqual([row.qty, Number(row.reserved)], [8, 0]);

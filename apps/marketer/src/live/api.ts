@@ -70,13 +70,33 @@ async function changePassword(password: string): Promise<boolean> {
   const state = await rpc<{ must_change_password: boolean }>("staff_password_changed");
   return !state.must_change_password;
 }
+async function orderHistory(): Promise<Order[]> {
+  const orders: Order[] = [];
+  let cursor: Record<string, string> = {};
+  for (;;) {
+    const { data, error, status } = await client.rpc("marketer_order_history", cursor);
+    if (error) {
+      if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders");
+      throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false);
+    }
+    if (!Array.isArray(data)) return orders;
+    const page: Order[] = data;
+    orders.push(...page);
+    if (page.length < 100) return orders;
+    const last = page[page.length - 1];
+    if (last.created_at === cursor.p_before && last.id === cursor.p_id) {
+      throw new ServerError("تعذّر إكمال قراءة سجل الطلبات.", false);
+    }
+    cursor = { p_before: last.created_at, p_id: last.id };
+  }
+}
 export const service = {
   register,
   changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: () => rpc<Profile | null>("staff_my_profile"),
   catalog: () => rpc<Catalog>("commerce_catalog"),
-  orders: () => rpc<Order[]>("commerce_my_orders"),
+  orders: orderHistory,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
   quote: (province: string, area: string, items: Item[]) =>
     rpc<Quote>("commerce_quote_order", {

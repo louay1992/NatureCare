@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Catalog, Product } from "../src/live/model.ts";
+import type { Catalog, Order, Product } from "../src/live/model.ts";
 import { catalogueResults, defaultFilters, priceBound } from "../src/live/storefront/catalogue.ts";
 import { productMedia, sphereRatio, wrapFrame } from "../src/live/storefront/media.ts";
 import { newerRelease } from "../src/live/updates/releases.ts";
+import { readHomeCards } from "../src/live/storefront/homeCards.ts";
+import { deliveredCustomers, deliveredPoints, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
 
 const catalogue: Catalog = {
   categories: [],
@@ -45,6 +47,33 @@ test("a spin uses the supplied sequence and the gallery rejects unusable media",
   assert.equal(wrapFrame(8, frames.length), 0);
   assert.equal(sphereRatio(4096, 2048), true);
   assert.equal(sphereRatio(4096, 1200), false);
+});
+
+test("published slide data keeps valid links and skips unsafe links or duplicate cards", () => {
+  const card = { id: "00000000-0000-4000-8000-000000000001", name: "عناية",
+    image_url: "https://assets.example/card.jpg", target_type: "section", target_value: "cart" };
+  const other = "00000000-0000-4000-8000-000000000002";
+  const readable = readHomeCards([card, card, { ...card, id: other, target_type: "web", target_value: "https://user@other.example" },
+    { ...card, id: other, image_url: "http://assets.example/card.jpg" }]);
+  assert.deepEqual(readable.map((entry) => entry.destination), [{ type: "section", value: "cart" }]);
+});
+
+test("status dates govern sorting and a customer's own delivery unlocks the full history", () => {
+  const first: Order = { id: "a", order_no: 1, status: "delivered", customer_phone: "0933000001",
+    customer_name: "عميلة", customer_address: "عنوان", items_total: 100, total: 110, delivery_fee: 10,
+    created_at: "2026-11-01T08:00:00Z", delivered_at: "2026-11-06T08:00:00Z", status_at: "2026-11-06T08:00:00Z",
+    assignment_reason: null, items: [{ name: "كريم", qty: 2, unit_price: 50, profit: 8, points_per_unit: 3 }],
+  };
+  const cancelled = { ...first, id: "b", order_no: 2, status: "cancelled", customer_phone: "+963933000001",
+    created_at: "2026-11-03T08:00:00Z", delivered_at: null, status_at: "2026-11-04T08:00:00Z" };
+  const pending = { ...first, id: "c", order_no: 3, status: "new", customer_phone: "0933000002", delivered_at: null };
+  assert.equal(orderMoment(cancelled).date, cancelled.status_at);
+  assert.deepEqual(recentOrders([cancelled, first]).map(({ id }) => id), ["a", "b"]);
+  assert.equal(deliveredPoints(first), 6);
+  assert.equal(deliveredPoints(cancelled), undefined);
+  assert.equal(profitRate(first), 16);
+  assert.deepEqual(deliveredCustomers([pending, cancelled, first]).map(({ phone, orders }) =>
+    [phone, orders.map(({ id }) => id)]), [["0933000001", ["a", "b"]]]);
 });
 
 function release(version: string) {

@@ -53,7 +53,7 @@ function Filters({ filters, display, close, apply }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, display, setDisplay, hideAmounts, onRetry }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, display, setDisplay, hideAmounts, profits, onRetry }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -65,6 +65,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   display: CatalogueDisplay;
   setDisplay: (value: CatalogueDisplay) => void;
   hideAmounts: boolean;
+  profits: Record<string, number>;
   onRetry: () => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
@@ -127,7 +128,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {row.map((item) => (
               <View key={item.id} style={styles.cell}>
                 <ProductTile product={item} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
-                  hideAmounts={hideAmounts} open={open} toggleFavorite={toggleFavorite} quickAdd={quickAdd} />
+                  hideAmounts={hideAmounts} remembered={profits[item.id]} open={open} toggleFavorite={toggleFavorite} quickAdd={quickAdd} />
               </View>
             ))}
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}

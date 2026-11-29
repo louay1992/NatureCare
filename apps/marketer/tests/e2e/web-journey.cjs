@@ -18,6 +18,12 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 let submitted = 0;
+let savedProfit = {};
+let memberName = "ليلى حسن";
+const campaign = { id: "11111111-1111-4111-8111-111111111111", name: "عناية مختارة", description: "اختاري من الكتالوج", image_url: img, target_type: "section", target_value: "products" };
+orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ريم القبّاني", customer_phone: "0933100199",
+  status: "delivered", delivered_at: new Date().toISOString(), status_at: new Date().toISOString(),
+  items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
@@ -47,9 +53,22 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/marketer_register_provinces")) return j([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
     if (u.pathname.endsWith("/auth/v1/user") && r.request().method() === "PUT") { changedTo = JSON.parse(r.request().postData()).password; return j(user); }
     if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
-    if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : "ليلى حسن", role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
+    if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : memberName, role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
+    if (u.pathname.endsWith("/marketer_home_card_feed")) return j([campaign]);
+    if (u.pathname.endsWith("/marketer_profit_preferences")) return j(savedProfit);
+    if (u.pathname.endsWith("/marketer_save_profit")) {
+      const {p_product, p_amount} = JSON.parse(r.request().postData());
+      if (p_amount === null) delete savedProfit[p_product];
+      else savedProfit[p_product] = p_amount;
+      return j(null);
+    }
+    if (u.pathname.endsWith("/marketer_account")) return j({id:"u1",name:memberName,phone:"0912345678",avatar_path:null});
+    if (u.pathname.endsWith("/marketer_update_profile")) {
+      memberName = JSON.parse(r.request().postData()).p_name;
+      return j({id:"u1",name:memberName,phone:"0912345678",avatar_path:null});
+    }
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
-    if (u.pathname.endsWith("/commerce_my_orders")) return j(orders);
+    if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
     if (u.pathname.endsWith("/commerce_submit_order")) { submitted++; orders = [{ ...orders[0], id: "o2", order_no: 102, status: "new", customer_name: "سلمى", assignment_reason: "لا يوجد كابتن للمنطقة" }, ...orders]; return j("o2"); }
@@ -102,7 +121,14 @@ const server = http.createServer((q, r) => {
   await page.waitForSelector("text=أهلاً ليلى");
   assert.equal(changedTo, "My-own-pass9");
   await shot("02-home");
-  await page.click('[role=tab]:has-text("المنتجات")');
+  const newOrder = page.getByRole("button", { name: "إنشاء طلب جديد", exact: true });
+  await page.getByRole("button", { name: "البطاقة التالية", exact: true }).click();
+  await page.getByText("عناية مختارة", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "افتحي الإعلان", exact: true }).click();
+  await page.getByRole("heading", { name: "المنتجات", exact: true }).waitFor();
+  await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  await newOrder.click();
+  await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
   await page.waitForTimeout(700); await shot("03-products");
   await page.fill('input[aria-label="بحث"] >> nth=0', "شامبو");
@@ -116,10 +142,16 @@ const server = http.createServer((q, r) => {
   await page.getByRole("alert").filter({ hasText: "راجعي مبلغ الربح" }).waitFor();
   await page.waitForTimeout(400); await shot("04-product-over-limit");
   await page.fill('input[aria-label="ربحك لكل قطعة (ل.س)"]', "5000");
+  await page.getByRole("button", { name: "حفظ الربح للمرات القادمة", exact: true }).click();
+  await page.getByText("ربح هذا المنتج محفوظ للطلبات القادمة.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
+  assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
   await page.click('[aria-label="أضيفي إلى السلة"]');
   await page.waitForSelector("text=متابعة إلى بيانات الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
-  await page.click('[aria-label="متابعة إلى بيانات الطلب"]');
+  await newOrder.click();
+  await page.getByRole("heading", { name: "إتمام الطلب", exact: true }).waitFor();
   await page.fill('input[aria-label="اسم الزبون"]', "سلمى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000111");
   await page.click('[aria-label="التالي"]');
@@ -136,6 +168,17 @@ const server = http.createServer((q, r) => {
   await page.click('[role=tab]:has-text("حسابي")');
   await page.waitForSelector("text=أرباحي");
   await shot("08-account");
+  await page.getByRole("button", { name: "العملاء", exact: true }).click();
+  await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
+  await page.getByRole("button", { name: "طلب 103، ريم القبّاني", exact: true }).click();
+  await page.getByText("النقاط المحصّلة بعد التسليم", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+  await page.getByRole("button", { name: "الملف والأمان", exact: true }).click();
+  await page.getByRole("button", { name: "تعديل الاسم", exact: true }).click();
+  await page.fill('input[aria-label="الاسم الكامل"]', "ليلى أحمد");
+  await page.getByRole("button", { name: "حفظ التغيير", exact: true }).click();
+  await page.getByText("حُفظ الاسم.", { exact: true }).waitFor();
+  await shot("09-account-settings");
   console.log("page errors:", errors.length ? errors : "none");
   await browser.close(); server.close();
   if (errors.length) process.exit(1);

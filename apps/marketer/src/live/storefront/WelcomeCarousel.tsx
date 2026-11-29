@@ -1,0 +1,198 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AppState, Linking, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play } from "lucide-react-native";
+import Animated, { FadeIn, FadeInLeft, FadeInRight, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import { Txt } from "../../design/kit";
+import { color, font, radius, space, touch } from "../../design/tokens";
+import { client } from "../api";
+import type { Catalog, Profile } from "../model";
+import { coverOf } from "../parts";
+import { IconButton, rtlRow } from "./controls";
+import { readHomeCards, type HomeCard, type HomeDestination } from "./homeCards";
+
+type Slide = { id: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination };
+const blankCards: HomeCard[] = [];
+const dwell = 6800;
+
+export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, startOrder, open }: {
+  profile: Profile;
+  catalog: Catalog;
+  cartCount: number;
+  active: boolean;
+  revised: number;
+  startOrder: () => void;
+  open: (destination: HomeDestination) => void;
+}) {
+  const [cards, setCards] = useState(blankCards);
+  const [selected, setSelected] = useState("welcome");
+  const [direction, setDirection] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [foreground, setForeground] = useState(AppState.currentState === "active");
+  const [failedLink, setFailedLink] = useState("");
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
+    return () => subscription.remove();
+  }, []);
+  useEffect(() => {
+    if (!active || !foreground) return;
+    const controller = new AbortController();
+    void client.rpc("marketer_home_card_feed").abortSignal(controller.signal).then(({ data, error }) => {
+      if (!controller.signal.aborted && !error) setCards(readHomeCards(data));
+    }).then(undefined, () => {});
+    return () => controller.abort();
+  }, [active, foreground, revised]);
+
+  const greeting = `أهلاً ${profile.name.trim().split(/\s+/)[0] || "بكِ"}`;
+  const slides = useMemo(() => {
+    const products = catalog.products.filter(coverOf).slice(0, 3);
+    const valid = cards.filter(({ destination }) => {
+      if (destination?.type === "product") return catalog.products.some((product) => product.id === destination.value);
+      if (destination?.type === "category") return catalog.categories.some((category) => category.id === destination.value);
+      return true;
+    });
+    const promos: Slide[] = valid.length ? valid.map((card) => ({
+      ...card,
+      id: "campaign:" + card.id,
+      banner: true,
+      action: card.destination?.type === "web" ? "زيارة الموقع" :
+        card.destination?.type === "product" ? "عرض المنتج" : card.destination ? "افتحي الإعلان" : undefined,
+    })) : products.map((product) => ({
+      id: "product:" + product.id,
+      title: product.name,
+      image: coverOf(product),
+      action: "عرض المنتج",
+      destination: { type: "product", value: product.id },
+    }));
+    return [
+      { id: "welcome", title: greeting, image: products[0] && coverOf(products[0]), action: cartCount ? `أكملي السلة (${cartCount})` : "استكشفي المنتجات" },
+      ...promos,
+    ];
+  }, [cards, catalog.categories, catalog.products, cartCount, greeting]);
+
+  const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
+  const slide: Slide = slides[index];
+  const advance = useCallback((by: number, manual = false) => {
+    if (slides.length < 2) return;
+    setDirection(by);
+    setSelected(slides[(index + by + slides.length) % slides.length].id);
+    if (manual) setPaused(true);
+  }, [index, slides]);
+  useEffect(() => {
+    if (!active || !foreground || paused || holding || reduced || slides.length < 2) return;
+    const timer = setTimeout(() => advance(1), dwell);
+    return () => clearTimeout(timer);
+  }, [active, advance, foreground, holding, paused, reduced, slides.length]);
+
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, gesture) =>
+      slides.length > 1 && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+    onPanResponderGrant: () => setHolding(true),
+    onPanResponderRelease: (_, gesture) => {
+      setHolding(false);
+      if (Math.abs(gesture.dx) > 42) advance(gesture.dx > 0 ? 1 : -1, true);
+    },
+    onPanResponderTerminate: () => setHolding(false),
+  }), [advance, slides.length]);
+
+  const welcome = slide.id === "welcome";
+  function runAction() {
+    if (welcome) { startOrder(); return; }
+    const destination = slide.destination;
+    if (destination?.type === "web") {
+      void Linking.openURL(destination.value).catch(() => setFailedLink(slide.id));
+    } else if (destination) {
+      open(destination);
+    }
+  }
+
+  const transition = direction > 0 ? FadeInLeft : direction < 0 ? FadeInRight : FadeIn;
+  const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
+  return (
+    <View style={styles.hero}>
+      <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
+        <Pressable
+          accessible={!!slide.action}
+          accessibilityRole={slide.action ? "button" : undefined}
+          accessibilityLabel={slide.action}
+          accessibilityHint={slide.banner ? slide.title : undefined}
+          disabled={!slide.action}
+          onPressIn={() => setHolding(true)}
+          onPressOut={() => setHolding(false)}
+          onPress={runAction}
+          style={({ pressed }) => [styles.slide, pressed && styles.pressed]}
+        >
+          <LinearGradient colors={[color.brandDeep, color.brand, "#285a47"]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+          {slide.banner && slide.image && (
+            <>
+              <Image source={slide.image} accessibilityLabel={slide.title} contentFit="cover" cachePolicy="memory-disk"
+                recyclingKey={slide.image} transition={reduced ? 0 : 180} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={["rgba(8,29,24,0.96)", "rgba(8,29,24,0.78)", "rgba(8,29,24,0.18)"]}
+                locations={[0, 0.53, 1]} start={{ x: 1, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFill} />
+            </>
+          )}
+          <View style={styles.copy}>
+            <View style={styles.eyebrow}>
+              <Leaf color={color.gold} size={16} />
+              <Txt kind="caption" tone="onBrand" numberOfLines={1} style={styles.eyebrowText}>{welcome ? profile.team || "NatureCare" : greeting}</Txt>
+            </View>
+            <Txt kind={welcome ? "display" : "title"} tone="onBrand" accessibilityRole="header" numberOfLines={2}>{slide.title}</Txt>
+            {!!slide.description && <Txt kind="small" tone="onBrand" numberOfLines={2} style={styles.description}>{slide.description}</Txt>}
+            {slide.action && (
+              <View style={styles.cta}>
+                <Txt kind="small" tone="brand" style={styles.bold}>{slide.action}</Txt>
+                <ActionIcon size={17} color={color.brand} />
+              </View>
+            )}
+            {failedLink === slide.id && <Txt kind="caption" tone="onBrand" accessibilityLiveRegion="polite">تعذّر فتح الرابط. حاولي مجدداً.</Txt>}
+          </View>
+          {!slide.banner && !!slide.image && (
+            <View style={styles.art} accessible={false}>
+              <View style={styles.halo} />
+              <Image source={slide.image} contentFit="contain" cachePolicy="memory-disk"
+                transition={reduced ? 0 : 150} recyclingKey={slide.image} style={styles.cover} />
+            </View>
+          )}
+        </Pressable>
+      </Animated.View>
+      {slides.length > 1 && (
+        <View style={styles.controls}>
+          <View style={styles.arrows}>
+            <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={() => advance(-1, true)} />
+            <IconButton icon={ChevronLeft} label="البطاقة التالية" dark onPress={() => advance(1, true)} />
+          </View>
+          <View accessible accessibilityLabel={`البطاقة ${index + 1} من ${slides.length}`} style={styles.pips}>
+            {slides.length <= 6 ? slides.map((item, i) => <View key={item.id} style={[styles.pip, i === index && styles.pipActive]} />)
+              : <Txt kind="caption" tone="onBrand">{index + 1} من {slides.length}</Txt>}
+          </View>
+          {!reduced && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"} dark onPress={() => setPaused(!paused)} />}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { borderRadius: 24, backgroundColor: color.brandDeep, overflow: "hidden" },
+  slide: { ...rtlRow, alignItems: "stretch", minHeight: 172, overflow: "hidden" },
+  copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.lg, justifyContent: "center", gap: space.xs },
+  eyebrow: { ...rtlRow, gap: space.xs },
+  eyebrowText: { flexShrink: 1, color: color.brandSoft },
+  bold: { fontFamily: font.bold },
+  cta: { ...rtlRow, alignSelf: "flex-end", justifyContent: "center", gap: space.sm, minHeight: touch,
+    borderRadius: radius.pill, backgroundColor: color.onBrand, paddingHorizontal: space.md, marginTop: space.xs },
+  pressed: { opacity: 0.78 },
+  description: { maxWidth: 282, alignSelf: "flex-end" },
+  art: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
+  halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", bottom: "-21%" },
+  cover: { width: "100%", height: "84%", maxHeight: 164, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.08)" },
+  controls: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.sm, paddingVertical: space.xs },
+  arrows: { ...rtlRow, gap: space.xs },
+  pips: { flexDirection: "row-reverse", flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
+  pip: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(229,238,229,0.45)" },
+  pipActive: { width: 17, backgroundColor: color.goldSoft },
+});

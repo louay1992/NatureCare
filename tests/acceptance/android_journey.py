@@ -261,7 +261,8 @@ def _():
 
 @step("catalogue, product, cart with profit, three-step checkout to the server review")
 def _():
-    tap("المنتجات", exact=True)
+    tap("إنشاء طلب جديد", exact=True)
+    find("سلة المنتجات فارغة", timeout=4)
     find("كريم مرطّب")
     shot("05-products")
     tap("كريم مرطّب")
@@ -273,7 +274,7 @@ def _():
     tap("أضيفي إلى السلة", exact=True)
     find("متابعة إلى بيانات الطلب")
     shot("07-cart")
-    tap("متابعة إلى بيانات الطلب")
+    tap("إنشاء طلب جديد", exact=True)
     type_into("اسم الزبون", "Device Customer")
     type_into("رقم موبايل الزبون", "0944000222")
     hide_keyboard()

@@ -6,7 +6,7 @@ import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
 
-export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version }: { profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void; onRefresh: () => void; onLogout: () => void; busy: boolean; version: string }) {
+export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers }: { profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void; onRefresh: () => void; onLogout: () => void; busy: boolean; version: string; openSettings: () => void; openCustomers: () => void }) {
   // Expected profit is the profit of orders that are still alive or delivered. It is an estimate from order prices,
   // not a balance: the server has no ledger of payments, withdrawals or settlements yet.
   const live = orders.filter((o) => !["cancelled", "returned"].includes(o.status));
@@ -17,6 +17,8 @@ export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, on
         <Txt kind="title" tone="onBrand">{profile.name}</Txt>
         <Txt tone="onBrand">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
       </Card>
+      <Button variant="secondary" title="الملف والأمان" onPress={openSettings} />
+      <Button variant="secondary" title="العملاء" onPress={openCustomers} />
       <Card>
         <Txt kind="heading">أرباحي</Txt>
         <Row label="ربح متوقع من الطلبات الجارية والمسلَّمة" value={hideAmounts ? "••••" : formatMoney(expected)} tone="success" strong />
@@ -46,11 +48,12 @@ function Notifications() {
     push.status().then((s) => active && setState(s)).catch(() => {});
     return () => { active = false; };
   }, []);
-  const enable = async () => {
+  const toggle = async () => {
     setBusy(true);
     setError("");
     try {
-      await push.enable();
+      if (state?.bound) await push.disable();
+      else await push.enable();
       setState(await push.status());
     } catch (e) {
       setError((e as Error).message);
@@ -65,9 +68,9 @@ function Notifications() {
       {!state ? null : !state.configured ? (
         <Banner tone="info" message="الإشعارات غير مهيأة في هذا الإصدار. ستُفعَّل في تحديث قادم." />
       ) : state.bound ? (
-        <Banner tone="success" message="الإشعارات مفعّلة على هذا الهاتف." />
+        <Button variant="secondary" title="إيقاف الإشعارات على هذا الهاتف" loading={busy} onPress={() => void toggle()} />
       ) : (
-        <Button variant="secondary" title="تفعيل الإشعارات" loading={busy} onPress={() => void enable()} />
+        <Button variant="secondary" title="تفعيل الإشعارات" loading={busy} onPress={() => void toggle()} />
       )}
       {!!error && <Banner tone="danger" message={error} />}
     </Card>

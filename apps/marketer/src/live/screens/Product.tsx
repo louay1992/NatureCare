@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Button, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Field, Row, Txt } from "../../design/kit";
 import { color, font, radius, space, touch } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
 import { lineFor, type Item, type Product } from "../model";
@@ -9,9 +9,10 @@ import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import { Gallery } from "../storefront/Gallery";
 
-function usePurchase(product: Product, current: Item | undefined, save: (item: Item) => void) {
+function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item) => void) {
   const [qty, setQty] = useState(current?.qty ?? 1);
-  const [profit, setProfit] = useState(String(current?.profit ?? 0));
+  const [entered, setProfit] = useState<string>();
+  const profit = entered ?? String(current?.profit ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
   const [error, setError] = useState("");
   let line: Item | undefined;
   try { line = lineFor(product, String(qty), profit); } catch { /* The input may be incomplete. */ }
@@ -36,9 +37,44 @@ type SalesProps = {
   current?: Item;
   save: (item: Item) => void;
   hideAmounts: boolean;
+  remembered?: number;
+  remember: (amount: number | null) => Promise<void>;
 };
 
-function Terms({ product, hideAmounts, purchase }: { product: Product; hideAmounts: boolean; purchase: Purchase }) {
+function ProfitPreference({ purchase, remembered, remember, max }: {
+  purchase: Purchase;
+  remembered?: number;
+  remember: (amount: number | null) => Promise<void>;
+  max: number;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const amount = purchase.line?.profit;
+  const refreshRequired = remembered != null && remembered > max;
+  async function save(amount: number | null) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try { await remember(amount); }
+    catch (problem) { setError((problem as Error).message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <View style={styles.preference}>
+      <Txt kind="caption" tone={refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>
+        {refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة."}
+      </Txt>
+      {amount != null && amount !== remembered && (
+        <Button small variant="secondary" title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
+          loading={busy} onPress={() => void save(amount)} />
+      )}
+      {remembered != null && <Button small variant="ghost" title="إلغاء حفظ الربح" disabled={busy} onPress={() => void save(null)} />}
+      {!!error && <Banner tone="danger" message={error} />}
+    </View>
+  );
+}
+
+function Terms({ product, hideAmounts, purchase, remembered, remember }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"] }) {
   const max = product.max_order_qty ?? 10000;
   const newProfit = purchase.line?.profit;
   const qty = purchase.qty;
@@ -53,6 +89,7 @@ function Terms({ product, hideAmounts, purchase }: { product: Product; hideAmoun
       </View>
       <Field label="ربحك لكل قطعة (ل.س)" value={purchase.profit} onChangeText={purchase.setProfit}
         keyboardType="decimal-pad" ltr hint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`} error={purchase.error} />
+      <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} />
       {newProfit !== undefined && (
         <View style={styles.estimate}>
           <Row label="سعر الزبون للقطعة" value={formatMoney(product.price + newProfit)} />
@@ -64,8 +101,8 @@ function Terms({ product, hideAmounts, purchase }: { product: Product; hideAmoun
   );
 }
 
-export function QuickProduct({ product, current, save, hideAmounts, close }: SalesProps & { close: () => void }) {
-  const purchase = usePurchase(product, current, save);
+export function QuickProduct({ product, current, save, hideAmounts, remembered, remember, close }: SalesProps & { close: () => void }) {
+  const purchase = usePurchase(product, current, remembered, save);
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close}>
       <View style={styles.quickTitle}>
@@ -75,20 +112,20 @@ export function QuickProduct({ product, current, save, hideAmounts, close }: Sal
           <Txt kind="small" tone="brand">سعر الأساس {formatMoney(product.price)}</Txt>
         </View>
       </View>
-      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} />
+      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
       <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} onPress={purchase.submit} />
     </Sheet>
   );
 }
 
-export function ProductScreen({ product, current, save, hideAmounts, category, favorite, toggleFavorite, related, open }: SalesProps & {
+export function ProductScreen({ product, current, save, hideAmounts, remembered, remember, category, favorite, toggleFavorite, related, open }: SalesProps & {
   category?: string;
   favorite: boolean;
   toggleFavorite: () => void;
   related: Product[];
   open: (product: Product) => void;
 }) {
-  const purchase = usePurchase(product, current, save);
+  const purchase = usePurchase(product, current, remembered, save);
   const [expanded, setExpanded] = useState(false);
   const [longDescription, setLongDescription] = useState(false);
   const { width } = useWindowDimensions();
@@ -118,7 +155,7 @@ export function ProductScreen({ product, current, save, hideAmounts, category, f
           </View>}
         </View>
         <View style={styles.purchase}>
-          <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} />
+          <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
           <Txt kind="caption" tone="soft">تُحسب أجرة التوصيل عند مراجعة الطلب.</Txt>
         </View>
         {!!base && (
@@ -166,6 +203,7 @@ export function ProductScreen({ product, current, save, hideAmounts, category, f
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
+  preference: { gap: space.sm },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { ...rtlRow, gap: space.sm },
   priceBar: { ...rtlRow, gap: space.sm },
