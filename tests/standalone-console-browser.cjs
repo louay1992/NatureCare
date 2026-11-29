@@ -105,10 +105,10 @@ window.supabase={createClient:()=>({
      await page.getByRole('button',{name:'تأكيد استلام الدفعة'}).click();
      await captainRow.getByText('60 ل.س',{exact:true}).waitFor();
      await page.locator('.list-row').getByText(/دفعة اختبار/).waitFor();
-     assert.equal(await page.locator('#page').getByText('مكافآت المشرفات').count(),0);
+     assert.equal(await page.locator('#page').getByText('أرصدة فريق المبيعات').count(),0);
      await page.locator('.sidebar a[href="/console#rewards"]').click();
-     await page.getByRole('heading',{name:'مكافآت المشرفات'}).waitFor();
-     await page.getByRole('heading',{name:'الخصومات الإدارية'}).waitFor();
+     await page.getByRole('heading',{name:'قواعد السحب والحصص'}).waitFor();
+     await page.getByRole('heading',{name:'أرصدة فريق المبيعات'}).waitFor();
      await page.locator('.sidebar a[href="/console#staff"]').click();
      const directory=page.locator('#page .list-row');
      await directory.getByRole('heading',{name:'كابتن الاختبار',exact:true}).waitFor();
