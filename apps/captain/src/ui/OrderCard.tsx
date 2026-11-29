@@ -262,8 +262,10 @@ const styles = StyleSheet.create({
   name: { fontSize: 20, lineHeight: 32, fontWeight: "700", paddingVertical: 2 },
   caption: { fontSize: 12, lineHeight: 20 },
   contact: { width: 48, height: 48, borderRadius: 14, justifyContent: "center", alignItems: "center" },
-  location: { gap: 6, paddingVertical: 6 },
-  largeTextLocation: { paddingVertical: 4 },
+  // Noto Sans Arabic declares 2.11em of ascent+descent against 1.7em lines, so its text box overhangs each line by ~0.2em:
+  // the padding keeps that overhang inside the touch target (owner fix 6b37617, kept through the redesign).
+  location: { gap: 6, paddingHorizontal: 3, paddingVertical: 6 },
+  largeTextLocation: { paddingHorizontal: 6, paddingVertical: 8 },
   line: { gap: 6 },
   address: { flex: 1, fontSize: 15, lineHeight: 25 },
   note: { flex: 1, fontSize: 13, lineHeight: 22 },
