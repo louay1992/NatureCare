@@ -1,0 +1,122 @@
+name: Captain transfers on Android
+on:
+  pull_request:
+    branches: [main]
+    paths: ['apps/captain/**', 'supabase/migrations/**', 'tests/captain-transfer-android.py', '.github/workflows/captain-transfer-acceptance.yml']
+permissions:
+  contents: read
+concurrency:
+  group: captain-transfer-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      SUPABASE_CLI: supabase@2.122.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/captain/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Start a disposable Supabase stack from the same source
+        run: |
+          set -euo pipefail
+          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
+          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
+          . "$RUNNER_TEMP/captain-stack.env"
+          {
+            echo "API_URL=$API_URL"
+            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+          sudo apt-get install -y postgresql-client >/dev/null
+      - name: Build a separate x86_64 acceptance APK
+        working-directory: apps/captain
+        env:
+          CAPTAIN_PREVIEW: '1'
+        run: |
+          set -euo pipefail
+          node <<'JS'
+          const fs = require('node:fs');
+          const path = 'app.config.js';
+          const file = fs.readFileSync(path, 'utf8');
+          if (process.env.CAPTAIN_PREVIEW !== '1' || !process.env.PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
+            throw Error('An isolated preview and a publishable key are required');
+          }
+          const marker = 'const delivery = scope.DELIVERY_CONFIG;';
+          if (!file.includes(marker)) throw Error('Shared configuration entry changed');
+          const delivery = 'const delivery = { ...scope.DELIVERY_CONFIG, supabaseUrl: "http://10.0.2.2:54321", supabaseAnonKey: ' + JSON.stringify(process.env.PUBLISHABLE_KEY) + ' };';
+          fs.writeFileSync(path, file.replace(marker, delivery).replace('startsWith("https://")', 'startsWith("http://10.0.2.2:")'));
+          JS
+          npm ci
+          npm run prebuild:android
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(manifest)
+          namespace = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', namespace)
+          tree.getroot().find('application').set('{' + namespace + '}usesCleartextTraffic', 'true')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+          (cd android && ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          mkdir -p ../../captain-android-report
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" > ../../captain-android-report/badging.txt
+          grep -q "name='net.naturecare.delivery.captain.preview' versionCode='20105' versionName='2.1.5'" ../../captain-android-report/badging.txt
+      - name: Start Android 15
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/captain-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/captain-android-user/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          echo no | "$manager/avdmanager" create avd --name captain-transfer --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-transfer -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 80); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Confirm two receipts and the resulting stock on the device
+        run: python3 tests/captain-transfer-android.py "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" captain-android-report
+      - name: Collect device evidence
+        if: always()
+        run: |
+          mkdir -p captain-android-report
+          cat captain-android-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          adb logcat -d -s AndroidRuntime ReactNativeJS > captain-android-report/logcat.txt 2>/dev/null || true
+          cp "$RUNNER_TEMP/captain-emulator.log" captain-android-report/emulator.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captain-transfer-device-evidence
+          path: captain-android-report/
+          retention-days: 14
