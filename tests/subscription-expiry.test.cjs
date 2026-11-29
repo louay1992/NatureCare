@@ -30,5 +30,7 @@ test('expiry stops admin, staff and captain business access; owner renewal immed
   await as('captain@test');assert.equal(await scalar('select my_captain_id()'),id(2));
   await db.exec('reset role');assert.equal((await scalar("select rolconfig from pg_roles where rolname='authenticator'")).includes('pgrst.db_pre_request=public.enforce_subscription_request'),true);
   assert.equal(Number(await scalar("select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity and c.relname not like 'subscription_%' and c.relname<>'project_subscription' and not exists(select 1 from pg_policy p where p.polrelid=c.oid and p.polname='subscription_required' and not p.polpermissive)")),0);
+  // Every business table also stops when the owner turns the runtime off (the production verification checks the same).
+  assert.deepEqual((await db.query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p') and c.relrowsecurity and c.relname not in ('subscription_owners','project_subscription','subscription_changes','subscription_admin_invites') and not exists(select 1 from pg_policy p where p.polrelid=c.oid and p.polname='owner_runtime_required' and not p.polpermissive) order by 1")).rows,[]);
  }finally{await db.close();}
 });
