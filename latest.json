@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "0f40eb02136c315150665c3003269b8f1825e4e7",
-  "generatedAt": "2026-11-29T17:26:57Z",
+  "sourceCommit": "6d22060c735c05c1a6bd136777e09af1c463fb41",
+  "generatedAt": "2026-11-29T19:56:05Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "2.1.4",
-      "versionCode": 20104,
+      "versionName": "2.1.5",
+      "versionCode": 20105,
       "minSdk": 24,
-      "size": 51793976,
-      "sha256": "84f5d6153170f638855700c0742c8d3095fcf061eb28507e606c24ee9e5db0cd",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.4/Delivery-Captain-2.1.4.apk",
+      "size": 51810360,
+      "sha256": "84096ae7feb0ee1812dacded8a289db030286561a5a5c5feaee1e58445bff2b7",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.5/Delivery-Captain-2.1.5.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "إصلاح فتح نموذج الفاتورة. تظهر فواتيرك وفواتير الإدارة بأرقام فريدة، وتُعرض المنتجات المطابقة بعد كتابة حرفين."
+      "notes": "المناقلات الواردة في جرد المستودع، وتسجيل الاستلام على دفعات، وتسمية ملاحظة الطلب."
     }
   }
 }
