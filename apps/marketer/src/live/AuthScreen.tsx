@@ -2,8 +2,8 @@ import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
-import { BrandMark } from "../design/BrandMark";
-import { space } from "../design/tokens";
+import { LiveBrandMark } from "./BrandLogo";
+import { font, space } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
@@ -12,9 +12,9 @@ import { service } from "./api";
 export function Brand({ subtitle }: { subtitle: string }) {
   return (
     <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xl }}>
-      <BrandMark size={84} label="شعار NatureCare" />
-      {/* The Arabic face has no Latin glyphs, so the wordmark uses the system sans-serif. */}
-      <Txt kind="display" tone="brand" style={{ textAlign: "center", fontFamily: undefined, fontWeight: "700", letterSpacing: 0.5, writingDirection: "ltr" }}>
+      <LiveBrandMark size={84} label="شعار NatureCare" />
+      {/* The Latin wordmark uses Playfair Display, a high-contrast serif that matches the gold bag. */}
+      <Txt kind="display" tone="brand" style={{ textAlign: "center", fontFamily: font.wordmark, fontSize: 32, lineHeight: 44, letterSpacing: 0.3, writingDirection: "ltr" }}>
         NatureCare
       </Txt>
       <Txt tone="soft" style={{ textAlign: "center" }}>

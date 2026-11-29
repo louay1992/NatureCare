@@ -22,9 +22,10 @@ const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{sum
   {id:WINTER,name:'حملة الشتاء',description:'',kind:'campaign',cover_url:null,position:1,active:true,starts_at:'2026-12-01T00:00:00Z',ends_at:'2026-12-31T00:00:00Z',status:'scheduled',product_ids:[]}],
  tags:['ترطيب','تنظيف']};
 window.homeCards=[{id:uuid(900),name:'عرض الصيف',description:'',image_url:'https://assets.example/summer.jpg',target_type:'none',target_value:'',position:0,published:true}];window.upserts=[];
+window.appLogos=[{id:uuid(950),app:'marketer',name:'الشعار الدائم',image_url:'https://cdn.example/logo.png',starts_at:null,ends_at:null,published:true,created_at:'2026-11-01T00:00:00Z'}];
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:table=>{const rows=table==='marketer_home_cards'?window.homeCards:[];const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err),upsert:async row=>{window.upserts.push([table,row]);return {error:null};}};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ from:table=>{const rows=table==='marketer_home_cards'?window.homeCards:table==='app_brand_logos'?window.appLogos:[];const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err),upsert:async row=>{window.upserts.push([table,row]);return {error:null};}};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>{uploads++;return {error:null};},getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
@@ -182,7 +183,32 @@ window.supabase={createClient:()=>({
   assert.equal(cardTable,'marketer_home_cards');
   assert.deepEqual([card.name,card.image_url,card.target_type,card.target_value,card.published],['تابعي طلباتك','https://assets.example/orders.jpg','section','orders',true]);
   assert.match(card.id,/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+  // 6) In-app logos open from the catalogue bar beside the app cards; an occasion logo is saved per app with its window in UTC.
+  await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'شعارات التطبيقات'}).click();
+  await sheet.getByText('الشعار الدائم').first().waitFor();
+  assert.ok((await sheet.textContent()).includes('ظاهر الآن'));
+  await sheet.getByRole('tab',{name:'تطبيق الكابتن'}).click();
+  await sheet.getByText('لا توجد شعارات بعد').waitFor();
+  await sheet.getByRole('tab',{name:'تطبيق المسوّقة'}).click();
+  const lf=sheet.locator('#app-logo-editor');
+  await lf.locator('[name=name]').fill('شعار العيد');
+  await lf.locator('[name=image_file]').setInputFiles({name:'eid.png',mimeType:'image/png',buffer:Buffer.from(PNG,'base64')});
+  await lf.locator('[name=starts_at]').fill('2026-12-01T00:00');
+  await lf.locator('[name=ends_at]').fill('2026-11-30T00:00');
+  await lf.locator('button[type=submit]').click();
+  await sheet.getByText('يجب أن يكون الانتهاء بعد البدء.').waitFor();
+  await lf.locator('[name=ends_at]').fill('2026-12-04T00:00');
+  await lf.locator('[name=published]').check();
+  await lf.locator('button[type=submit]').click();
+  await sheet.getByText('حُفظ الشعار. يظهر في التطبيق خلال دقائق.').waitFor();
+  const [logoTable,logo]=(await page.evaluate(()=>window.upserts)).pop();
+  assert.equal(logoTable,'app_brand_logos');
+  assert.deepEqual([logo.app,logo.name,logo.published],['marketer','شعار العيد',true]);
+  assert.match(logo.image_url,/^https:\/\/assets\.example\/[0-9a-f-]+\.png$/);
+  assert.ok(logo.starts_at.endsWith('Z')&&new Date(logo.ends_at)-new Date(logo.starts_at)===3*86400_000);
+  assert.ok((await sheet.textContent()).includes('مجدول'));
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories, app home cards.');
+  console.log('Console catalogue passed: workspace, filters, cards, bulk with skips, studio readiness and preview, media checks and thumbnails, history, collections and categories, app home cards, app logos.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

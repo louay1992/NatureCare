@@ -45,14 +45,14 @@ export const schemes = {
   },
   night: {
     label: "ليلي",
-    swatches: ["#0F1613", "#8BD0B1", "#D9B56F"],
+    swatches: ["#0F1611", "#92D4A6", "#DDB86E"],
     // Dark theme: dark surfaces, light text, and a light brand green for text, icons and filled buttons
     // (with dark ink on them). Hero surfaces stay a deep green band with light text.
-    palette: { ...color, ivory: "#0F1613", surface: "#18221E", surfaceAlt: "#212D28", line: "#2B3833", lineStrong: "#3C4B44", fieldLine: "#71877C",
-      ink: "#E8F0EB", inkSoft: "#B4C3BB", inkFaint: "#97A79F", onBrand: "#0A1D17", brand: "#8BD0B1", brandDeep: "#0F2A23", brandSoft: "#1C3A31",
-      gold: "#D9B56F", goldSoft: "#3A3020", goldInk: "#E7C988", success: "#78D6A3", successSoft: "#173A2A", warning: "#F2B860", warningSoft: "#3B2D14",
+    palette: { ...color, ivory: "#0F1611", surface: "#17221B", surfaceAlt: "#202D24", line: "#2A382F", lineStrong: "#3B4B40", fieldLine: "#70877A",
+      ink: "#E8F0EA", inkSoft: "#B4C3B8", inkFaint: "#97A79C", onBrand: "#08200F", brand: "#92D4A6", brandDeep: "#0C2A18", brandSoft: "#1B3A26",
+      gold: "#DDB86E", goldSoft: "#3A3020", goldInk: "#E7C988", success: "#78D6A3", successSoft: "#173A2A", warning: "#F2B860", warningSoft: "#3B2D14",
       danger: "#FF9580", dangerSoft: "#3E1F19", info: "#86C7E8", infoSoft: "#14303E", scrim: "rgba(0,0,0,0.6)",
-      heroFrom: "#0E2620", heroTo: "#1D4639", heroMuted: "#BFE0D0", onHero: "#EEF7F2" },
+      heroFrom: "#0A2614", heroTo: "#174428", heroMuted: "#C2E3CB", onHero: "#EEF7F0" },
   },
 } satisfies Record<string, Scheme>;
 
@@ -68,5 +68,5 @@ export const isDark = (name: ThemeName) => name === "night";
 export function accentInk(name: ThemeName) {
   if (name === "cerulean") return "#FFFFFF";
   if (name === "aubergine") return "#18111B";
-  return "#17302A";
+  return "#14301F";
 }

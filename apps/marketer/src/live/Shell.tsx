@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
-import { BrandMark } from "../design/BrandMark";
+import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
 import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { Banner, Button, Txt } from "../design/kit";
-import { radius, shadow, space } from "../design/tokens";
+import { font, radius, shadow, space } from "../design/tokens";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { useChrome } from "../design/Chrome";
 import { vault } from "./vault";
@@ -243,7 +243,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
           {!top && tab === "home" ? (
             <>
-              <BrandMark size={46} />
+              <LiveBrandMark size={46} />
               <View style={styles.flex}>
                 <Txt kind="heading" accessibilityRole="header" style={styles.brandName} numberOfLines={1}>NatureCare</Txt>
                 <Txt kind="caption" tone="soft">المسوّقة</Txt>
@@ -344,7 +344,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
   headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
-  brandName: { fontFamily: "sans-serif", fontWeight: "700", lineHeight: 22, letterSpacing: -0.5, writingDirection: "ltr" },
+  brandName: { fontFamily: font.wordmark, fontSize: 19, lineHeight: 26, letterSpacing: 0.2, writingDirection: "ltr" },
   cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },

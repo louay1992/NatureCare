@@ -33,9 +33,19 @@
       "expo-secure-store",
       "expo-image",
       [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#063B1D",
+          "image": "./assets/marketer-splash.png",
+          "imageWidth": 156,
+          "resizeMode": "contain"
+        }
+      ],
+      [
         "expo-notifications",
         {
-          "color": "#104840",
+          "icon": "./assets/marketer-notification.png",
+          "color": "#0F4A2B",
           "defaultChannel": "order_updates"
         }
       ]
