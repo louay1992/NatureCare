@@ -148,3 +148,25 @@ export function registerProblems(f: RegisterForm): Partial<Record<keyof Register
 }
 
 export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" };
+
+// The person's earnings ledger as the server keeps it (balance already excludes withdrawals in progress).
+export type LedgerEntry = { id: number; kind: string; role: string | null; amount: number; order_no: number | null; reason: string | null; at: string };
+export type Withdrawal = { id: string; amount: number; status: "pending" | "paid" | "rejected"; requested_at: string; decided_at: string | null; note: string | null };
+export type Statement = { balance: number; held: number; entries: LedgerEntry[]; withdrawals: Withdrawal[]; settings: { enabled: boolean; min: number; note: string } };
+export const entryKinds: Record<string, string> = {
+  order_profit: "ربح طلب مسلَّم", order_return: "عكس ربح طلب مرتجع", admin_deduction: "حسم من الإدارة", admin_reward: "مكافأة من الإدارة",
+  team_reward_in: "مكافأة من المشرفة", team_reward_out: "مكافأة لمسوّقة", withdrawal: "طلب سحب", withdrawal_release: "إعادة مبلغ سحب مرفوض",
+};
+export const withdrawalStates: Record<string, string> = { pending: "قيد المراجعة", paid: "تم الصرف", rejected: "مرفوض" };
+// Profit of orders that are on their way: not yet due (it becomes due on delivery).
+export function expectedProfit(orders: Pick<Order, "status" | "items" | "adjustments">[]) {
+  return orders.filter((o) => !["delivered", "cancelled", "returned"].includes(o.status)).reduce((a, o) => a + orderProfit(o).profit, 0);
+}
+export function withdrawalProblem(raw: string, s: Pick<Statement, "balance" | "settings">) {
+  const v = Number(digits(raw.trim()));
+  if (!s.settings.enabled) return "السحب غير مفعّل حالياً.";
+  if (!Number.isFinite(v) || v <= 0 || Math.round(v * 100) !== v * 100) return "اكتبي مبلغاً صحيحاً.";
+  if (v < Number(s.settings.min)) return "أقل مبلغ للسحب " + s.settings.min + ".";
+  if (v > Number(s.balance)) return "المبلغ أكبر من رصيدك المتاح.";
+  return "";
+}

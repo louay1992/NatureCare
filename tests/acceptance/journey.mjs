@@ -211,6 +211,17 @@ try {
     return { owed: before.balance, paid: after.paid_total, balance_after: after.balance, repeat };
   });
 
+  await step("earnings: delivery credited the saved shares to the marketer and the supervisor, once", async () => {
+    const m = await rpc(ids.marketer, "earnings_my_statement");
+    const s = await rpc(ids.supervisor, "earnings_my_statement");
+    assert.equal(Number(m.balance), 20, "marketer: 2 x 10");
+    assert.equal(Number(s.balance), 20, "supervisor: 2 x (110 - 100)");
+    assert.equal(m.entries.filter((e) => e.kind === "order_profit").length, 1);
+    assert.equal(m.settings.enabled, false, "withdrawals stay off until the console enables them");
+    await rpcFails(ids.marketer, "earnings_request_withdrawal", { p_id: randomUUID(), p_amount: 5 }, /غير مفعّل/);
+    return { marketer: m.balance, supervisor: s.balance };
+  });
+
   await step("timeline and notifications: statuses only, no notes, owner targeted, lock-screen text safe", async () => {
     const events = await rpc(ids.marketer, "commerce_my_order_events", { p_order: ids.order });
     assert.ok(events.every((e) => Object.keys(e).sort().join() === "at,kind,status"));

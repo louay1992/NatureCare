@@ -32,3 +32,20 @@ test("registration form checks every field before calling the server", () => {
   assert.deepEqual(Object.keys(bad).sort(), ["code", "name", "password", "phone", "province"]);
   assert.ok(registerProblems({ ...ok, confirm: "other-pass" }).confirm);
 });
+
+import { expectedProfit, withdrawalProblem } from "../src/live/model.ts";
+test("expected profit counts only orders not yet delivered", () => {
+  const line = { name: "x", qty: 2, unit_price: 110, profit: 10 };
+  const o = (status: string) => ({ status, items: [line], adjustments: [] });
+  assert.equal(expectedProfit([o("assigned"), o("in_delivery"), o("delivered"), o("returned"), o("cancelled")]), 40);
+});
+test("a withdrawal follows the console rules and never exceeds the balance", () => {
+  const s = { balance: 100, settings: { enabled: true, min: 20, note: "" } };
+  assert.equal(withdrawalProblem("50", s), "");
+  assert.equal(withdrawalProblem("٥٠", s), "", "Arabic digits are accepted");
+  assert.match(withdrawalProblem("10", s), /أقل مبلغ/);
+  assert.match(withdrawalProblem("150", s), /أكبر من رصيدك/);
+  assert.match(withdrawalProblem("1.234", s), /صحيحاً/);
+  assert.match(withdrawalProblem("50", { ...s, settings: { ...s.settings, enabled: false } }), /غير مفعّل/);
+  assert.match(withdrawalProblem("5", { ...s, balance: -3 }), /أقل مبلغ|أكبر/);
+});

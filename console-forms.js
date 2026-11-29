@@ -58,6 +58,22 @@ export function editForm(kind,id,d){
   }).join('')+(!d.areas.length?'<p>أضف منطقة من خريطة التوصيل لتظهر هنا.</p>':'')+'</section>';
  }
  if(kind==='category'){r=d.categories.find(x=>x.id===id)||{active:true};title=id?'تعديل الصنف':'صنف جديد';body=field('name','اسم الصنف',r.name,'text','required maxlength="120"')+field('position','ترتيب العرض',r.position??0,'number','required min="0" step="1"')+text('description','وصف الصنف',r.description)+chooseFile('category_file','اختيار صورة الصنف',imageTypes)+field('image_url','رابط صورة الصنف',r.image_url,'url','placeholder="https://…"')+check('active','الصنف فعال',r.active);}
+ if(kind==='earn-adjust'){
+  const person=(d.earnings?.people||[]).find(x=>x.id===id)||{};
+  title='حسم أو مكافأة: '+(person.name||'');
+  body=`<label class="field"><span>النوع</span><select name="kind" required><option value="reward">مكافأة من الإدارة (تتحملها الشركة)</option><option value="deduction">حسم إداري</option></select></label>`
+   +field('amount','المبلغ (ل.س)','','number','required min="0.01" step="0.01"')+text('reason','السبب (يظهر لصاحبة الحساب)','');
+  note='تُسجَّل الحركة في كشف حسابها مع السبب ولا تتكرر. الحسم قد يجعل الرصيد سالباً، وتغطيه أرباحها اللاحقة.';
+ }
+ if(kind==='earn-settings'){
+  const r=d.earnings?.settings||{};
+  title='إعدادات الأرصدة والسحب';
+  body=check('enabled','السحب مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للسحب (ل.س)',r.min??0,'number','required min="0" step="0.01"')
+   +text('note','تعليمات السحب (تظهر في التطبيقات)',r.note||'')
+   +field('manager_rate','حصة مديرة المبيعات (% من سعر الإدارة للقطعة)',r.manager_rate??0,'number','required min="0" max="100" step="0.01"')
+   +field('deputy_rate','حصة النائبة (% من سعر الإدارة للقطعة)',r.deputy_rate??0,'number','required min="0" max="100" step="0.01"');
+  note='تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة.';
+ }
  if(kind==='limits'){r=d.settings||{};title='حدود ربح المشرفة';body=field('min','الحد الأدنى (%)',r.supervisor_min,'number','required min="0" max="1000" step="0.01"')+field('max','الحد الأعلى (%)',r.supervisor_max,'number','required min="0" max="1000" step="0.01"');note='لا تُعدل نسب الفرق تلقائياً. النسب التي تخرج عن الحدود الجديدة تحتاج مراجعة قبل طلب جديد. الطلبات السابقة ثابتة.';}
  if(kind==='team'){
   const directories=d.teamDirectories||{};

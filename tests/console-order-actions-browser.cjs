@@ -33,6 +33,7 @@ window.supabase={createClient:()=>({
    find().status='cancelled';return answer(null);
   }
   if(name==='deliver_order'){find().status='delivered';return answer(null);}
+  if(name==='return_order'){find().status='returned';return answer(null);}
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
@@ -84,7 +85,15 @@ window.supabase={createClient:()=>({
   await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();
   assert.deepEqual((await calls()).pop(),['deliver_order',{p_order:'o1',p_note:null}]);
   assert.equal(await sheet.getByRole('button',{name:'إلغاء الطلب'}).count(),0,'a delivered order cannot be cancelled');
-  assert.match(await sheet.locator('.order-actions').textContent(),/تسجيل مرتجع غير متاح/,'blocked return explains why');
+  // A delivered marketer order can be returned; the reason is required and the profit reversal is explained.
+  await sheet.getByRole('button',{name:'تسجيل مرتجع'}).click();
+  assert.match(await confirm.textContent(),/تُعكس كامل حصص أرباحه/);
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await confirm.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
+  await confirm.locator('#prompt-note').fill('الزبون رفض المنتج');
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await sheet.locator('.detail-status').getByText('مرتجع').waitFor();
+  assert.deepEqual((await calls()).pop(),['return_order',{p_order:'o1',p_restock:true,p_note:'الزبون رفض المنتج'}]);
   assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
 
   // 4) A server refusal is shown inside the open sheet, not behind the modal, and leaves the order unchanged.
@@ -102,11 +111,11 @@ window.supabase={createClient:()=>({
   await confirm.locator('[data-action="confirm-no"]').click();
   assert.equal((await calls()).length,beforeCancel);
 
-  // 6) A delivered order from the marketer app offers no return button.
+  // 6) A delivered order from the marketer app now offers the return (approved settlement path).
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o3');
-  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع'}).count(),0);
+  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع'}).count(),1);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console order actions passed: status, note requirement, delivery, refusal handling and blocked returns.');
+  console.log('Console order actions passed: status, note requirement, delivery, refusal handling and returns with profit reversal.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

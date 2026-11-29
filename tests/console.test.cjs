@@ -74,10 +74,11 @@ test('order actions follow the server transition rules and keep blocked settleme
  assert.deepEqual(kinds(app('new')),['cancel','note'],'an unassigned order can only be cancelled or annotated; assignment has its own button');
  assert.equal(orderActions(app('other')).run.find(a=>a.param==='other')?.note,undefined,'the note status is not offered while already in it');
  assert.equal(orderActions(app('assigned')).run.find(a=>a.param==='other').note,'required');
- // Closed marketer-app orders cannot be restored or returned yet: the reason is shown instead of a button.
+ // A cancelled marketer-app order stays closed (reason shown). A delivered one can be returned with a written reason,
+ // which reverses its profit shares on the server (approved 2026-11-29).
  const cancelled=orderActions(app('cancelled')),delivered=orderActions(app('delivered'));
  assert.deepEqual(cancelled.run.map(a=>a.kind),['note']);assert.match(cancelled.blocked[0].reason,/مسار تسوية/);
- assert.deepEqual(delivered.run.map(a=>a.kind),['note']);assert.match(delivered.blocked[0].reason,/قواعد/);
+ assert.deepEqual(delivered.run.map(a=>a.kind),['return','note']);assert.equal(delivered.run[0].note,'required');assert.equal(delivered.blocked.length,0);
  // Older (non marketer-app) orders keep restore and return.
  assert.ok(kinds(legacy('cancelled')).includes('restore'));assert.ok(kinds(legacy('delivered')).includes('return'));
  assert.deepEqual(orderActions(legacy('returned')).run.map(a=>a.kind),['note']);
@@ -110,7 +111,9 @@ test('the order sheet renders actions as text-safe buttons with the order identi
  assert.ok(html.includes('data-value="11111111-1111-1111-1111-111111111111:status:in_delivery"'));
  assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;')&&!html.includes('<b>x</b>'));
  const closed=orderSheet({id:'i',order_no:8,status:'delivered',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
- assert.ok(!closed.includes(':return:')&&closed.includes('غير متاح'));
+ assert.ok(closed.includes('data-value="i:return:"'),'a delivered app order offers the return');
+ const cancelledSheet=orderSheet({id:'j',order_no:9,status:'cancelled',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
+ assert.ok(!cancelledSheet.includes(':restore:')&&cancelledSheet.includes('غير متاح'));
 });
 test('order drafts validate early, send exactly what was quoted and never trust the browser for prices',async()=>{
  const {newOrderDraft,draftPayload,orderCreateSheet,quoteView}=await import('../console-order-create.js'),{blankData}=await import('../console-model.js');
