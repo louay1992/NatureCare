@@ -182,7 +182,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .trace-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;border-inline-start:2px solid var(--line)}
 .trace-list li{display:flex;gap:10px;padding:6px 10px;position:relative}.trace-list li p{margin:2px 0;font-size:12px;color:#4b564f}.trace-list li small{display:block;font-size:10px;color:var(--muted)}
 .trace-list .activity-dot{flex:none}.trace-stock .activity-dot{background:#e1f5f2;color:#0f766e}.trace-ledger .activity-dot{background:#fdf3d8;color:#7a5410}.trace-price .activity-dot{background:#f4ebfa;color:#7a3e9d}
-.action-home .attention-row small{display:block;font-size:10px;color:var(--muted);margin-top:2px}.action-home .attention-row .button{white-space:nowrap;min-height:34px;font-size:12px}
+:is(.action-home,.invoice-approval-panel) .attention-row small{display:block;font-size:10px;color:var(--muted);margin-top:2px}:is(.action-home,.invoice-approval-panel) .attention-row .button{white-space:nowrap;min-height:34px;font-size:12px}
 .metric-link{border:1px solid var(--line);background:var(--surface);text-align:start;cursor:pointer;font:inherit;color:inherit}.metric-link:hover{border-color:#cfdac9}
 
 /* Inventory workspace and receipt review. */

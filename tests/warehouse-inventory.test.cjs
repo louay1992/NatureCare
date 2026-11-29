@@ -217,3 +217,82 @@ test('existing and new management receipts have fixed numbers and warehouse-scop
   assert.ok((await db.query("insert into stock_invoices(warehouse_id) values($1) returning invoice_no",[id(2)])).rows[0].invoice_no>management.invoice_no);
  }finally{await db.close();}
 });
+
+test('pending invoices reach the admin home and captain alerts follow the two invoice events once', async()=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const admin='invoice-alert-admin@test',sender='invoice-alert-sender@test';
+ const colleague='invoice-alert-colleague@test',other='invoice-alert-other@test',inactive='invoice-alert-inactive@test';
+ const captains=[
+  [4,sender,2,true], [5,colleague,2,true], [6,other,3,true], [7,inactive,2,false]
+ ];
+ try{
+  await bootstrap(db);
+  for(const email of [admin,...captains.map(([,email])=>email)])await seedAccount(db,email);
+  await db.exec(`insert into public.admins(email,auth_user_id) values('${admin}','${userId(admin)}');
+    insert into public.warehouses(id,name) values('${id(2)}','المزة'),('${id(3)}','القصاع');
+    insert into public.products(id,name,price) values('${id(10)}','صابون',1);
+    insert into public.stock(warehouse_id,product_id,qty) values('${id(2)}','${id(10)}',10);
+    insert into public.push_config(key,value) values('fn_url','https://push.example.test'),('push_secret','fixture')
+      on conflict(key) do update set value=excluded.value;`);
+  for(const [captain,email,warehouse,active] of captains){
+   await db.query('insert into public.captains(id,name,email,warehouse_id,auth_user_id,active) values($1,$2,$2,$3,$4,$5)',
+    [id(captain),email,id(warehouse),userId(email),active]);
+   await db.query(`insert into public.native_push_devices(installation_id,app_scope,secret_hash,fcm_token,user_id,captain_id,binding_id,enabled)
+    values($1,'captain',repeat('a',64),$2,$3,$4,$5,true)`,[id(captain+100),email,userId(email),id(captain),id(captain+200)]);
+  }
+  const as=email=>db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);
+  const one=async(sql,params)=> (await db.query('select '+sql+' as result',params)).rows[0].result;
+  const submit=(number,warehouse)=>one("inventory_submit_invoice($1,$2,$3,'المورد',current_date,'',$4::jsonb)",
+    [id(number),id(warehouse),'Invoice-'+number,JSON.stringify([{product_id:id(10),qty:2}])]);
+  const review=(number,approve,expected)=>one("admin_decide_inventory_invoice($1,$2,'قرار تجريبي',$3::jsonb)",
+    [id(number),approve,JSON.stringify(expected)]);
+  const pending=(offset=0)=>one('admin_pending_inventory_invoices($1)',[offset]);
+  const notices=async()=> (await db.query("select kind,title from public.notifications where kind in ('invoice_added','invoice_approved') order by created_at")).rows;
+  await db.exec('set role authenticated');
+  await as(sender);
+  await submit(20,2);
+  await submit(20,2);
+  await submit(21,2);
+  await submit(22,2);
+  assert.deepEqual(await notices(),[]);
+  await assert.rejects(pending(),/الإدارة الكامل/);
+  await assert.rejects(review(20,true,{[id(10)]:10}),/غير مسموح/);
+  assert.equal(await one('(select qty from stock where warehouse_id=$1 and product_id=$2)',[id(2),id(10)]),10);
+
+  await as(other);
+  await submit(23,3);
+  await as(admin);
+  const first=await pending(),last=await pending(3);
+  assert.equal(first.total,4);
+  assert.deepEqual(first.rows.map(row=>row.id),[id(20),id(21),id(22)]);
+  assert.deepEqual(last.rows.map(row=>row.id),[id(23)]);
+  assert.equal(first.rows[0].submitter_name,sender);
+  assert.equal(first.rows[0].warehouse_name,'المزة');
+  assert.ok(first.rows[0].invoice_no>0);
+  await submit(24,2);
+  await submit(24,2);
+  const management=await one('inventory_invoice_details($1)',[id(24)]);
+  assert.equal((await pending()).total,4,'management entries stay out of the incoming captain queue');
+
+  await assert.rejects(review(20,true,{[id(10)]:9}),/تغيّر المخزون/);
+  await review(20,true,{[id(10)]:10});
+  await review(20,true,{[id(10)]:10});
+  await review(21,false,null);
+  await review(24,true,{[id(10)]:12});
+  assert.equal((await pending()).total,2);
+  assert.deepEqual((await pending()).rows.map(row=>row.id),[id(22),id(23)]);
+
+  const added={kind:'invoice_added',title:'أضافت الإدارة فاتورة #'+management.invoice_no};
+  const approved={kind:'invoice_approved',title:'اعتمدت الإدارة فاتورة #'+first.rows[0].invoice_no};
+  await as(sender);
+  assert.deepEqual(await notices(),[added,approved]);
+  await as(colleague);
+  assert.deepEqual(await notices(),[added]);
+  await as(other);
+  assert.deepEqual(await notices(),[]);
+  await db.exec('reset role');
+  const {rows}=await db.query("select payload->>'captain_id' as recipient,payload->>'title' as title from net.calls order by id");
+  assert.deepEqual(rows.map(row=>[row.recipient,row.title]).sort(),
+    [[id(4),added.title],[id(5),added.title],[id(4),approved.title]].sort());
+ }finally{await db.close();}
+});
