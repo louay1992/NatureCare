@@ -109,7 +109,7 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           nohup sudo -n python3 tests/captain-updater-device-qa.py serve "$RUNNER_TEMP/captain-qa" "$GITHUB_SHA" > "$RUNNER_TEMP/updater-feed.log" 2>&1 &
           curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 6 --cacert "$RUNNER_TEMP/captain-qa/server.crt" --connect-to 10.0.2.2:443:127.0.0.1:443 https://10.0.2.2/downloads/latest.json >/dev/null
-      - name: Discover, download, validate and install from inside the app
+      - name: Discover, validate, install and reopen the APK from inside the app
         run: python3 tests/captain-updater-device-qa.py verify "$RUNNER_TEMP/captain-qa"
       - name: Collect diagnostics on failure
         if: failure()
