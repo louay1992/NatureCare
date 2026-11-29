@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "112c3c946665ddfcfac13fb568f3d17c5f63b4ac",
-  "generatedAt": "2026-11-28T18:46:47.330398+00:00",
+  "sourceCommit": "0f40eb02136c315150665c3003269b8f1825e4e7",
+  "generatedAt": "2026-11-29T17:26:57Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "2.1.2",
-      "versionCode": 20102,
+      "versionName": "2.1.4",
+      "versionCode": 20104,
       "minSdk": 24,
-      "size": 51876095,
-      "sha256": "b8c4aff38c20adb8ffbf4b88d29707cccef72bdf3d72033e79a6212cfa586f99",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.2/Delivery-Captain-2.1.2.apk",
+      "size": 51793976,
+      "sha256": "84f5d6153170f638855700c0742c8d3095fcf061eb28507e606c24ee9e5db0cd",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.4/Delivery-Captain-2.1.4.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "بطاقة مختصرة تعرض العنوان وملاحظة الطلب والمبلغ وعدد القطع. الاتصال وواتساب والخريطة متاحة مباشرة، وزر الحالة بجانب إجراء التوصيل."
+      "notes": "إصلاح فتح نموذج الفاتورة. تظهر فواتيرك وفواتير الإدارة بأرقام فريدة، وتُعرض المنتجات المطابقة بعد كتابة حرفين."
     }
   }
 }
