@@ -7,6 +7,8 @@ More than one coding agent works on this repository (Claude and ChatGPT). Before
 3. `docs/agent-handoff.ar.md`: what the other agent did recently, what touched production, and what is left.
 4. `docs/naturecare-apps-design-reference.ar.md`: the owner's unified design and development reference for all apps
    (ideas, flows, acceptance scenarios, open decisions). Check it before designing a screen or a flow.
+5. `docs/ui-ux-reference-adoption.ar.md`: which design references each app already follows and the spec of each
+   component still to build. The owner made these references binding for all UI work.
 
 Always, for every change you merge or publish (not only when asked):
 
