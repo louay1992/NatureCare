@@ -1,4 +1,5 @@
 import React, { memo, useState } from "react";
+import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
 import { Box, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -18,11 +19,13 @@ export const mediaInfo = {
   panorama: { label: "بانوراما", icon: Maximize },
 } as const;
 
-export function Categories({ places, selected, select, includeAll = true }: {
+export function Categories({ places, selected, select, includeAll = true, lead }: {
   places: Place[];
   selected?: string;
   select: (id: string) => void;
   includeAll?: boolean;
+  // Extra chips placed right after "all" (the catalogue puts its marketing collections there).
+  lead?: React.ReactNode;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -30,10 +33,10 @@ export function Categories({ places, selected, select, includeAll = true }: {
   if (!items.length) return null;
   return (
     <ScrollView horizontal style={styles.rtlScroll} contentContainerStyle={styles.categoryStrip} showsHorizontalScrollIndicator={false}>
-      {items.map((place) => {
+      {items.map((place, index) => {
         const uri = categoryCover(place);
         const active = selected === place.id;
-        return (
+        const chip = (
           <Pressable key={place.id} accessibilityRole="button" accessibilityState={{ selected: active }}
             accessibilityLabel={place.name} onPress={() => select(place.id)}
             style={({ pressed }) => [styles.category, active && styles.categoryActive, pressed && styles.pressed]}>
@@ -42,6 +45,7 @@ export function Categories({ places, selected, select, includeAll = true }: {
             <Txt kind="small" tone={active ? "brand" : "ink"} style={active && styles.bold} numberOfLines={1}>{place.name}</Txt>
           </Pressable>
         );
+        return includeAll && index === 0 && lead ? <React.Fragment key="all">{chip}{lead}</React.Fragment> : chip;
       })}
     </ScrollView>
   );
@@ -60,6 +64,7 @@ function TileImage({ uri, name, compact }: { uri?: string; name: string; compact
       ) : (
         <Box size={26} strokeWidth={1.3} color={color.inkFaint} />
       )}
+      <NightDim />
     </View>
   );
 }

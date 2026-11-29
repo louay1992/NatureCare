@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
@@ -48,7 +48,7 @@ export function CartScreen({ sales, catalog, hideAmounts, browse, checkout }: { 
                 <Stepper label={p.name} value={i.qty} min={1} max={p.max_order_qty ?? 10000} onChange={(q) => sales.upsert({ ...i, qty: q })} />
                 <Txt kind="heading" tone="brand">{formatMoney((p.price + i.profit) * i.qty)}</Txt>
               </View>
-              <ProfitEdit item={i} product={p} onSave={sales.upsert} />
+              <ProfitEdit item={i} product={p} onSave={sales.upsert} hidden={hideAmounts} />
             </>
           )}
         </Card>
@@ -75,11 +75,23 @@ export function CartScreen({ sales, catalog, hideAmounts, browse, checkout }: { 
   );
 }
 
-function ProfitEdit({ item, product, onSave }: { item: Item; product: Parameters<typeof lineFor>[0]; onSave: (i: Item) => void }) {
+// A one-line summary that opens into the field: the cart card is half as tall when the profit is already set.
+function ProfitEdit({ item, product, onSave, hidden }: { item: Item; product: Parameters<typeof lineFor>[0]; onSave: (i: Item) => void; hidden?: boolean }) {
   const [v, setV] = useState(String(item.profit));
   const [err, setErr] = useState("");
+  const [open, setOpen] = useState(false);
+  if (!open && !err) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={`تعديل ربحك للقطعة، الحالي ${hidden ? "مخفي" : formatMoney(item.profit)}`} onPress={() => setOpen(true)}
+        style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", minHeight: 48, opacity: pressed ? 0.7 : 1 })}>
+        <Txt kind="small" tone="soft">ربحك للقطعة <Txt kind="small" tone="success">{hidden ? "••••" : formatMoney(item.profit)}</Txt></Txt>
+        <Txt kind="small" tone="brand" style={{ textDecorationLine: "underline" }}>تعديل</Txt>
+      </Pressable>
+    );
+  }
   return (
-    <Field label="ربحك للقطعة" ltr value={v} keyboardType="decimal-pad" error={err} onChangeText={(t) => { setV(t); try { onSave(lineFor(product, String(item.qty), t)); setErr(""); } catch (e) { setErr((e as Error).message); } }} />
+    <Field label="ربحك للقطعة" ltr value={v} keyboardType="decimal-pad" error={err} autoFocus={open} onBlur={() => { if (!err) setOpen(false); }}
+      onChangeText={(t) => { setV(t); try { onSave(lineFor(product, String(item.qty), t)); setErr(""); } catch (e) { setErr((e as Error).message); } }} />
   );
 }
 
@@ -109,7 +121,8 @@ function Pick({ title, values, current, onChange }: { title: string; values: Pla
   );
 }
 
-export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void> }) {
+type KnownCustomer = { name: string; phone: string; address?: string | null };
+export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [] }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[] }) {
   const color = usePalette();
   const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
   const [fieldError, setFieldError] = useState("");
@@ -143,6 +156,22 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
       {step === 1 && (
         <Card style={{ gap: space.md }}>
+          {/* Earlier customers from her own delivered orders: one tap fills the name, phone and address. */}
+          {(() => {
+            const typed = c.name.trim() || c.phone.trim();
+            const digitsTyped = c.phone.replace(/\D/g, "");
+            const known = customers.filter((k) => !typed || k.name.includes(c.name.trim()) || (!!digitsTyped && k.phone.includes(digitsTyped)))
+              .filter((k) => !(k.phone === c.phone.replace(/\D/g, "") && k.name === c.name.trim())).slice(0, 6);
+            return known.length > 0 && (
+              <View style={{ gap: space.sm }}>
+                <Txt kind="small" tone="soft">زبائن سابقون</Txt>
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
+                  {known.map((k) => <Chip key={k.phone} title={k.name} active={false}
+                    onPress={() => sales.editCustomer({ ...c, name: k.name, phone: k.phone, address: c.address || k.address || "" })} />)}
+                </View>
+              </View>
+            );
+          })()}
           <Field label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => set("name", v)} autoComplete="name" />
           <Field label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => set("phone", v)} autoComplete="tel" />
           <Button title="التالي" onPress={next} />

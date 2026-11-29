@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { NightDim } from "../../design/NightDim";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
@@ -37,6 +38,7 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
           <Image key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
             cachePolicy="memory-disk" transition={120} recyclingKey={url}
             onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
+          <NightDim />
           {status === "ready" && onOpen && <Pressable style={StyleSheet.absoluteFill}
             accessibilityRole="button" accessibilityLabel={`تكبير صورة ${label}`} onPress={onOpen} />}
         </>

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { deliveredCustomers } from "./storefront/orderHistory";
 import { BrandMark } from "../design/BrandMark";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
 import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
@@ -213,6 +214,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const title = top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? "رصيدي المالي" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
+  const knownCustomers = useMemo(() => deliveredCustomers(orders), [orders]);
   const saveItem = (line: Item) => {
     if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً.");
     sales.upsert(line);
@@ -295,7 +297,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
             {top.k === "customers" && <CustomersScreen orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} browse={() => go("products")} checkout={openCheckout} />}
-            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} />}
+            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} />}
             {top.k === "order" && (order ? <OrderDetail order={order} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>
         )}

@@ -1,4 +1,5 @@
 import React from "react";
+import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
 import { ArrowLeft, ListChecks, Package, ShoppingBag } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -87,11 +88,11 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
           <View style={styles.followList}>
             {follow.slice(0, 3).map((order) => (
               <Pressable key={order.id} style={styles.followRow} accessibilityRole="button" onPress={() => openOrder(order.id)}>
-                <View style={styles.metric}>
-                  <Txt kind="small" style={styles.bold}>طلب {order.order_no}</Txt>
-                  <Txt kind="caption" tone="soft" numberOfLines={1}>{order.customer_name}</Txt>
+                {/* The status sits under the name, so the name keeps its width next to the call buttons. */}
+                <View style={[styles.metric, styles.followText]}>
+                  <Txt kind="small" style={styles.bold} numberOfLines={1}>طلب {order.order_no} · {order.customer_name}</Txt>
+                  <StatusBadge status={order.status} />
                 </View>
-                <StatusBadge status={order.status} />
                 {/* A follow-up usually means calling her: the buttons are on the row itself. */}
                 <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
               </Pressable>
@@ -124,6 +125,7 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
                     {uri ? (
                       <Image source={uri} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
                     ) : <Package size={24} strokeWidth={1.2} color={color.inkFaint} />}
+                    <NightDim />
                   </View>
                   <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
                   <Txt kind="small" tone="brand" style={styles.bold}>{formatMoney(product.price)}</Txt>
@@ -156,4 +158,5 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   railImage: { width: "100%", aspectRatio: 1.2, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   followList: { backgroundColor: color.surface, borderRadius: radius.lg, borderColor: color.line, borderWidth: 1 },
   followRow: { ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
+  followText: { alignItems: "flex-end", gap: space.xs },
 }));

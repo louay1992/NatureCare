@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles, X } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
@@ -43,7 +43,7 @@ function Filters({ filters, display, close, apply }: {
         <Chip title="قائمة" active={draft.view === "list"} onPress={() => setDraft({ ...draft, view: "list" })} />
         <Chip title="المفضلة فقط" active={onlyFavorites} onPress={() => setOnlyFavorites(!onlyFavorites)} />
       </View>
-      <Txt kind="heading">نطاق سعر الأساس (ل.س)</Txt>
+      <Txt kind="heading">نطاق سعر القطعة (ل.س)</Txt>
       <View style={styles.bounds}>
         <View style={styles.flex}><Field label="من" value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" ltr /></View>
         <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={setMaximum} keyboardType="decimal-pad" ltr /></View>
@@ -111,24 +111,19 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         <IconButton icon={display.view === "grid" ? List : Grid2X2} label={display.view === "grid" ? "عرض القائمة" : "عرض الشبكة"}
           onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })} />
       </View>
+      {/* One row: "all", the marketing collections (gold, with a mark), then the categories. */}
       <View>
-        <Categories places={catalog.categories} selected={category} select={setCategory} />
+        <Categories places={catalog.categories} selected={category} select={setCategory} lead={catalog.collections?.map((item) => {
+          const chosen = current?.id === item.id;
+          return (
+            <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={`مجموعة ${item.name}`}
+              onPress={() => setCollection(chosen ? "" : item.id)} style={({ pressed }) => [styles.collection, chosen && styles.collectionActive, pressed && styles.pressed]}>
+              <Sparkles size={15} color={chosen ? color.onBrand : color.warning} />
+              <Txt kind="small" tone={chosen ? "onBrand" : "ink"} style={styles.bold} numberOfLines={1}>{item.name}</Txt>
+            </Pressable>
+          );
+        })} />
       </View>
-      {!!catalog.collections?.length && (
-        // Marketing collections look different from categories (gold, with a mark) and stay on one scrolling line.
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.collections} contentContainerStyle={styles.collectionStrip} accessibilityLabel="المجموعات">
-          {catalog.collections.map((item) => {
-            const chosen = current?.id === item.id;
-            return (
-              <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={item.name}
-                onPress={() => setCollection(chosen ? "" : item.id)} style={({ pressed }) => [styles.collection, chosen && styles.collectionActive, pressed && styles.pressed]}>
-                <Sparkles size={15} color={chosen ? color.onBrand : color.warning} />
-                <Txt kind="small" tone={chosen ? "onBrand" : "ink"} style={styles.bold} numberOfLines={1}>{item.name}</Txt>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      )}
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
@@ -163,9 +158,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
-  collections: { direction: "rtl", flexGrow: 0, marginTop: space.sm },
-  collectionStrip: { gap: space.sm, paddingHorizontal: space.lg },
-  collection: { ...rtlRow, minHeight: 40, gap: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.goldSoft },
+  collection: { ...rtlRow, minHeight: touch, gap: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.goldSoft },
   collectionActive: { backgroundColor: color.brand },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },

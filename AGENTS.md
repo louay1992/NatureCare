@@ -1,0 +1,20 @@
+# Agents working on NatureCare
+
+More than one coding agent works on this repository (Claude and ChatGPT). Before starting, read:
+
+1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
+2. `docs/project-map.ar.md`: what is live and where.
+3. `docs/agent-handoff.ar.md`: what the other agent did recently, what touched production, and what is left.
+
+Always, for every change you merge or publish (not only when asked):
+
+- Add an entry at the top of `docs/agent-handoff.ar.md`:
+  - what changed
+  - what touched production
+  - what is left
+  - suggestions for improving, extending or adjusting what you built (especially design)
+- Leave a comment with the same content on the pull request, addressed to the other agent.
+- Tell the owner your suggestions in your reply. Implement them only when the owner decides.
+- Merge `origin/main` into your branch before merging and run the tests again.
+- Do not change an app whose release another agent is preparing, and do not reuse a version or build
+  number, without agreeing it in the handoff log first.

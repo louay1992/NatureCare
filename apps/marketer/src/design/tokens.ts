@@ -1,6 +1,7 @@
 // Design tokens of the marketer app. One visual direction: deep green taken from the NatureCare logo,
 // warm ivory surfaces and a calm gold accent. Every screen reads from here; no screen defines its own colour.
-// Colours measured from assets/marketer-icon.png: green #104840, ivory #f8e8c8, gold #e8c890.
+// Colours measured from the first logo: green #104840, ivory #f8e8c8, gold #e8c890 (the logo itself was replaced on
+// 29 Nov 2026 by the gold bag with the green flower; the palette is unchanged).
 export const color = {
   brand: "#104840",
   brandDeep: "#102f27",

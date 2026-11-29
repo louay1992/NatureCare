@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AppState, Linking, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, AppState, Linking, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play } from "lucide-react-native";
@@ -37,6 +37,16 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const [selected, setSelected] = useState("welcome");
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
+  // On a phone the cards are swiped; the arrow buttons are kept for screen readers (and for the web, where
+  // there is no swipe), so the card is not crowded with controls a sighted marketer does not need.
+  const [screenReader, setScreenReader] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (active) setScreenReader(on); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
+    return () => { active = false; sub.remove(); };
+  }, []);
+  const arrows = Platform.OS === "web" || screenReader;
   const [holding, setHolding] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
@@ -178,10 +188,10 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
       </Animated.View>
       {slides.length > 1 && (
         <View style={styles.controls}>
-          <View style={styles.arrows}>
+          {arrows && <View style={styles.arrows}>
             <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={() => advance(-1, true)} />
             <IconButton icon={ChevronLeft} label="البطاقة التالية" dark onPress={() => advance(1, true)} />
-          </View>
+          </View>}
           <View accessible accessibilityLabel={`البطاقة ${index + 1} من ${slides.length}`} style={styles.pips}>
             {slides.length <= 6 ? slides.map((item, i) => <View key={item.id} style={[styles.pip, i === index && styles.pipActive]} />)
               : <Txt kind="caption" tone="onHero">{index + 1} من {slides.length}</Txt>}

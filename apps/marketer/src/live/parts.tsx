@@ -1,4 +1,5 @@
 import React from "react";
+import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { ShoppingBag } from "lucide-react-native";
@@ -38,6 +39,7 @@ export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; l
       ) : (
         <Txt tone="faint" kind="small">لا توجد صورة</Txt>
       )}
+      <NightDim />
     </View>
   );
 }

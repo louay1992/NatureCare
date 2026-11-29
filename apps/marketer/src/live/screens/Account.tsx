@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, RefreshCw, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
-import { Banner, Button, Card, Txt } from "../../design/kit";
+import { Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, RefreshCw, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Banner, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
@@ -114,6 +114,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
 }));
 
 function Notifications() {
+  const color = usePalette();
   const [state, setState] = useState<{ configured: boolean; bound: boolean; permission: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -135,18 +136,18 @@ function Notifications() {
       setBusy(false);
     }
   };
+  // A settings row with a switch, like the other preferences. The explanation stays in its detail line.
+  const detail = !state ? "جارٍ التحقق…" : !state.configured ? "غير مهيأة في هذا الإصدار"
+    : state.bound ? "مفعّلة على هذا الهاتف: رقم الطلب وحالته فقط" : "عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه";
   return (
-    <Card>
-      <Txt kind="heading">إشعارات الطلبات</Txt>
-      <Txt tone="soft" kind="small">يصلك إشعار عند تغيّر حالة طلباتك فقط. يظهر رقم الطلب وحالته، دون اسم الزبون أو رقمه.</Txt>
-      {!state ? null : !state.configured ? (
-        <Banner tone="info" message="الإشعارات غير مهيأة في هذا الإصدار. ستُفعَّل في تحديث قادم." />
-      ) : state.bound ? (
-        <Button variant="secondary" title="إيقاف الإشعارات على هذا الهاتف" loading={busy} onPress={() => void toggle()} />
-      ) : (
-        <Button variant="secondary" title="تفعيل الإشعارات" loading={busy} onPress={() => void toggle()} />
-      )}
+    <View style={{ gap: space.xs }}>
+      <SettingsGroup title="الإشعارات">
+        <SettingsRow icon={Bell} title="إشعارات الطلبات" detail={detail} busy={busy} trailing={
+          <Switch accessibilityLabel="إشعارات الطلبات" disabled={!state?.configured || busy} value={!!state?.bound}
+            onValueChange={() => void toggle()} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
+      </SettingsGroup>
       {!!error && <Banner tone="danger" message={error} />}
-    </Card>
+    </View>
   );
 }
+
