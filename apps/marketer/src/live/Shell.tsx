@@ -492,7 +492,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <Button title="إنشاء مسودة من الطلب" loading={busy} onPress={() => void applyRepeat(repeat)} />
       </Sheet>}
       {pricing && <PricingApproval key={pricing.id} request={pricing} currentTotal={orders.find((row) => row.id === pricing.order_id)?.total}
-        hidden={prefs.hideAmounts} close={() => setPricing(undefined)} onDecided={finishedPricing} />}
+        hidden={prefs.hideAmounts} close={() => setPricing(undefined)} onDecided={finishedPricing}
+        openOrder={() => { setPricing(undefined); setTab("orders"); setLayers([{ k: "order", id: pricing.order_id }]); }} />}
       {logoutOpen && <Sheet title="تأكيد تسجيل الخروج" busy={busy} onClose={closeLogout}>
         {sales.pending ? <Banner tone="warning" message="طلبك بانتظار التأكيد. يمكنك متابعة التحقق من نفس الطلب عند العودة إلى هذا الحساب." />
           : hasDraft ? <Banner tone="info" message="تُحفظ مسودة السلة على هذا الجهاز وتظهر عند العودة إلى الحساب نفسه." />

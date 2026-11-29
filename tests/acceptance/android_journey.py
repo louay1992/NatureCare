@@ -410,7 +410,28 @@ def _():
     return {"refresh_seconds": took}
 
 
-@step("captain pricing request: approve on Android and check the same row on the server")
+@step("sign out of the new account; a different marketer signs in to see only her prepared work")
+def _():
+    tap("حسابي", exact=True)
+    scroll_to("تسجيل الخروج")
+    tap("تسجيل الخروج", exact=True)
+    find("تأكيد تسجيل الخروج", exact=True)
+    tap("البقاء", exact=True)
+    tap("تسجيل الخروج", exact=True)
+    find("تأكيد تسجيل الخروج", exact=True)
+    tap("تسجيل الخروج", exact=True)
+    find("تسجيل الدخول", timeout=30)
+    shot("16-signed-out")
+    type_into("رقم الموبايل", fx["phone"])
+    type_into("كلمة المرور", fx["password"])
+    hide_keyboard()
+    scroll_to("دخول")
+    tap("دخول", exact=True)
+    find("منتجات بانتظار تسعيرك", timeout=60)
+    return {"prepared_account": True}
+
+
+@step("captain pricing request: approve on Android and open the revised order")
 def _():
     tap("الرئيسية", exact=True)
     scroll_to("مراجعة المنتجات المضافة")
@@ -424,10 +445,11 @@ def _():
     shot("17-pricing-approved")
     assert psql("select status from naturecare_private.order_edit_requests where id='%s'" % fx["pricing"]) == "approved"
     tap("رجوع إلى الطلب", exact=True)
+    scroll_to("مراحل الطلب")
     return {"approved": True}
 
 
-@step("Android pickup: select delivery area, review net and see the recorded request")
+@step("Android pickup: select area, review net, and show the receipt after captain delivery")
 def _():
     tap("حسابي", exact=True)
     scroll_to("الرصيد وكشف الحركات")
@@ -445,25 +467,25 @@ def _():
     scroll_to("إرسال طلب القبض")
     tap("إرسال طلب القبض", exact=True)
     find("استُلم طلب القبض رقم")
-    record = psql("select amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
-                  "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"])
-    assert record == "25|5|20", record
-    return {"requested": 25, "fee": 5, "net": 20}
-
-
-@step("sign out: the device is unbound and the sign-in screen returns")
-def _():
-    tap("حسابي", exact=True)
-    scroll_to("تسجيل الخروج")
-    tap("تسجيل الخروج", exact=True)
-    find("تأكيد تسجيل الخروج", exact=True)
-    tap("البقاء", exact=True)
-    tap("تسجيل الخروج", exact=True)
-    find("تأكيد تسجيل الخروج", exact=True)
-    tap("تسجيل الخروج", exact=True)
-    find("تسجيل الدخول", timeout=30)
-    shot("16-signed-out")
-    return {}
+    request, number, amount, fee, net = psql(
+        "select id,request_no,amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
+        "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"]
+    ).split("|")
+    assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
+    captain = login("0955000001@captain.local", fx["password"])
+    api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
+    receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
+    assert receipt["custody_before"] - receipt["custody_after"] == 25, receipt
+    tap("رجوع", exact=True)
+    scroll_to("الرصيد وكشف الحركات")
+    tap("الرصيد وكشف الحركات", exact=True)
+    row = "طلب قبض، طلب قبض " + number
+    scroll_to(row)
+    tap(row, exact=True)
+    find("إيصال طلب القبض رقم " + number)
+    find("صافي الاستلام")
+    shot("19-pickup-receipt")
+    return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25}
 
 
 ok = all(r[0] for r in results)

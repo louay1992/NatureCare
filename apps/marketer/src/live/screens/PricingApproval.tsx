@@ -27,8 +27,8 @@ export function PricingNotice({ request, open }: { request: PricingRequest; open
   );
 }
 
-export function PricingApproval({ request, currentTotal, hidden, close, onDecided }: {
-  request: PricingRequest; currentTotal?: number; hidden: boolean; close: () => void; onDecided: (id: string) => void;
+export function PricingApproval({ request, currentTotal, hidden, close, openOrder, onDecided }: {
+  request: PricingRequest; currentTotal?: number; hidden: boolean; close: () => void; openOrder: () => void; onDecided: (id: string) => void;
 }) {
   const color = usePalette();
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -77,7 +77,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, onDecide
         <CheckCircle2 color={color.success} size={34} />
         <Txt kind="title" tone="success" accessibilityLiveRegion="polite">{decision.status === "approved" ? "اعتُمدت الإضافات" : "سُجّل رفض الإضافات"}</Txt>
         {decision.total != null && <Row label="إجمالي الطلب المعتمد" value={money(decision.total)} strong />}
-        <Button title="رجوع إلى الطلب" onPress={close} />
+        <Button title="رجوع إلى الطلب" onPress={openOrder} />
       </Animated.View> : <>
         <Txt tone="soft">{request.customer_name}{request.captain ? ` · أضافها ${request.captain}` : ""}</Txt>
         {!!request.note && <Txt kind="small">{request.note}</Txt>}

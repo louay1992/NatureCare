@@ -375,6 +375,8 @@ const server = http.createServer((q, r) => {
   assert.deepEqual(priceDecision.p_profits, { p2: 2000 });
   await shot("10-pricing-confirmed");
   await page.getByRole("button", { name: "رجوع إلى الطلب", exact: true }).click();
+  await page.getByText("مراحل الطلب", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
   await page.getByRole("button", { name: /^الإشعارات، 1/ }).click();
   await page.getByRole("button", { name: "فتح التفاصيل", exact: true }).click();
   await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).click();
