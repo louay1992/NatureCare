@@ -44,7 +44,7 @@ jobs:
       # Expo's generated release uses its development key. This artifact has a
       # separate .preview package and cannot replace the installed captain app.
       - name: Build standalone preview APK
-        run: ./android/gradlew -p android :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./android/gradlew -p android --init-script ../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - name: Collect preview and provenance
         run: |
           mkdir -p out
@@ -94,9 +94,9 @@ jobs:
           cache-read-only: false
       - run: npm run prebuild:android
       - name: Verify native service and binding isolation
-        run: ./android/gradlew -p android :app:lintVitalRelease :captain-installer:testDebugUnitTest --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./android/gradlew -p android --init-script ../../scripts/captain-ci-repositories.gradle :app:lintVitalRelease :captain-installer:testDebugUnitTest --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - name: Build original package with native background push
-        run: ./android/gradlew -p android :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./android/gradlew -p android --init-script ../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - name: Verify and collect unsigned production candidate
         run: |
           mkdir -p out
