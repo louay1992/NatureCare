@@ -127,7 +127,7 @@ window.supabase={createClient:()=>({
   let f=await lastFilters();
   assert.deepEqual([f.captain,f.supervisor,f.team,f.note,f.min_total,f.from,f.product].map(v=>v&&v.length>20?v.slice(-2):v),['none','20','SHAM2026','admin','50','2026-11-01','11']);
   const chips=await page.locator('.filter-chip').allTextContents();
-  for(const text of ['الكابتن: بلا كابتن','المشرفة: سلمى','الفريق: SHAM2026','المنتج: زيت','الملاحظات: ملاحظة الإدارة'])assert.ok(chips.some(c=>c.includes(text)),text);
+  for(const text of ['الكابتن: بلا كابتن','المشرفة: سلمى','الفريق: SHAM2026','المنتج: زيت','الملاحظات: ملاحظة الطلب'])assert.ok(chips.some(c=>c.includes(text)),text);
   await page.reload();
   await page.locator('.filter-chip').first().waitFor();
   assert.equal((await lastFilters()).team,'SHAM2026','the filters are remembered on this browser');
