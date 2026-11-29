@@ -120,3 +120,14 @@ test("APK updater chooses the newest complete public marketer release and never 
   assert.equal(newerRelease(releases, 10302), null);
   assert.throws(() => newerRelease({ message: "rate limited" }, 10100));
 });
+
+test("contact links: a call for any number, WhatsApp only for a Syrian mobile, with an order greeting", async () => {
+  const { callLink, whatsappLink, orderMessage } = await import("../src/live/storefront/contact.ts");
+  assert.equal(callLink("0933 111 222"), "tel:0933111222");
+  assert.equal(whatsappLink("0933111222"), "https://wa.me/963933111222");
+  assert.equal(whatsappLink("+963 933 111 222"), "https://wa.me/963933111222");
+  assert.equal(whatsappLink("011 222 3333"), undefined, "a landline gets no WhatsApp link");
+  assert.equal(callLink("12"), undefined);
+  const link = whatsappLink("0933111222", orderMessage("ريم", 1205))!;
+  assert.match(decodeURIComponent(link.split("?text=")[1]), /ريم.*1205/);
+});

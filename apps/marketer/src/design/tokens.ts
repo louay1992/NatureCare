@@ -28,6 +28,13 @@ export const color = {
   info: "#1f5f7a",
   infoSoft: "#dcedf4",
   scrim: "rgba(10,30,26,0.45)",
+  // Hero surfaces (carousel, personal cards, balance, customer header, bottom bar, media viewer): a dark band
+  // with light text in every theme. In light themes they equal brandDeep/brand/brandSoft/onBrand; the night
+  // theme keeps them dark while its brand colour turns light for text on dark surfaces.
+  heroFrom: "#102f27",
+  heroTo: "#104840",
+  heroMuted: "#e5eee5",
+  onHero: "#fffaf0",
 } as const;
 export const font = { regular: "Arabic", bold: "ArabicBold" } as const;
 // Sizes are scaled by the system font setting; line heights keep Arabic diacritics from clipping.

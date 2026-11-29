@@ -133,8 +133,8 @@ export function AccountSettings({ profile, onChanged }: { profile: Profile; onCh
           {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" /> : <UserRound size={37} color={color.brand} />}
         </View>
         <View style={styles.flex}>
-          <Txt kind="title" tone="onBrand">{account?.name || profile.name}</Txt>
-          <Txt kind="caption" tone="onBrand">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
+          <Txt kind="title" tone="onHero">{account?.name || profile.name}</Txt>
+          <Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
         </View>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" disabled={!account || busy}
@@ -166,7 +166,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   content: { padding: space.lg, gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
-  hero: { ...rtlRow, gap: space.lg, padding: space.lg, borderRadius: radius.xl, backgroundColor: color.brandDeep },
+  hero: { ...rtlRow, gap: space.lg, padding: space.lg, borderRadius: radius.xl, backgroundColor: color.heroFrom },
   avatar: { height: 72, width: 72, borderRadius: 36, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   row: { ...rtlRow, gap: space.md, minHeight: touch + 10, padding: space.md, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.md },
 }));

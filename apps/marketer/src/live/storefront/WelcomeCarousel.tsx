@@ -129,7 +129,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   return (
     <View style={styles.hero}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
-      <LinearGradient colors={[color.brandDeep, color.brand]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
         <Animated.View style={dragStyle}>
         {slide.personal ? renderPersonal(slide.personal) : <Pressable
@@ -154,17 +154,17 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
           <View style={styles.copy}>
             <View style={styles.eyebrow}>
               <Leaf color={color.gold} size={16} />
-              <Txt kind="caption" tone="onBrand" numberOfLines={1} style={styles.eyebrowText}>{welcome ? profile.team || "NatureCare" : greeting}</Txt>
+              <Txt kind="caption" tone="onHero" numberOfLines={1} style={styles.eyebrowText}>{welcome ? profile.team || "NatureCare" : greeting}</Txt>
             </View>
-            <Txt kind={welcome ? "display" : "title"} tone="onBrand" accessibilityRole="header" numberOfLines={2}>{slide.title}</Txt>
-            {!!slide.description && <Txt kind="small" tone="onBrand" numberOfLines={2} style={styles.description}>{slide.description}</Txt>}
+            <Txt kind={welcome ? "display" : "title"} tone="onHero" accessibilityRole="header" numberOfLines={2}>{slide.title}</Txt>
+            {!!slide.description && <Txt kind="small" tone="onHero" numberOfLines={2} style={styles.description}>{slide.description}</Txt>}
             {slide.action && (
               <View style={styles.cta}>
-                <Txt kind="small" tone="brand" style={styles.bold}>{slide.action}</Txt>
-                <ActionIcon size={17} color={color.brand} />
+                <Txt kind="small" style={[styles.bold, { color: color.heroTo }]}>{slide.action}</Txt>
+                <ActionIcon size={17} color={color.heroTo} />
               </View>
             )}
-            {failedLink === slide.id && <Txt kind="caption" tone="onBrand" accessibilityLiveRegion="polite">تعذّر فتح الرابط. حاولي مجدداً.</Txt>}
+            {failedLink === slide.id && <Txt kind="caption" tone="onHero" accessibilityLiveRegion="polite">تعذّر فتح الرابط. حاولي مجدداً.</Txt>}
           </View>
           {!slide.banner && !!slide.image && (
             <View style={styles.art} accessible={false}>
@@ -184,10 +184,10 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
           </View>
           <View accessible accessibilityLabel={`البطاقة ${index + 1} من ${slides.length}`} style={styles.pips}>
             {slides.length <= 6 ? slides.map((item, i) => <View key={item.id} style={[styles.pip, i === index && styles.pipActive]} />)
-              : <Txt kind="caption" tone="onBrand">{index + 1} من {slides.length}</Txt>}
+              : <Txt kind="caption" tone="onHero">{index + 1} من {slides.length}</Txt>}
           </View>
           {!reduced && !personalVisible && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"}
-            visual={<PlaybackIcon playing={!paused} ink={color.onBrand} />} dark onPress={() => setPaused(!paused)} />}
+            visual={<PlaybackIcon playing={!paused} ink={color.onHero} />} dark onPress={() => setPaused(!paused)} />}
         </View>
       )}
     </View>
@@ -195,14 +195,14 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
-  hero: { borderRadius: 24, backgroundColor: color.brandDeep, overflow: "hidden" },
+  hero: { borderRadius: 24, backgroundColor: color.heroFrom, overflow: "hidden" },
   slide: { ...rtlRow, alignItems: "stretch", minHeight: 172, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.lg, justifyContent: "center", gap: space.xs },
   eyebrow: { ...rtlRow, gap: space.xs },
-  eyebrowText: { flexShrink: 1, color: color.brandSoft },
+  eyebrowText: { flexShrink: 1, color: color.heroMuted },
   bold: { fontFamily: font.bold },
   cta: { ...rtlRow, alignSelf: "flex-end", justifyContent: "center", gap: space.sm, minHeight: touch,
-    borderRadius: radius.pill, backgroundColor: color.onBrand, paddingHorizontal: space.md, marginTop: space.xs },
+    borderRadius: radius.pill, backgroundColor: color.onHero, paddingHorizontal: space.md, marginTop: space.xs },
   pressed: { opacity: 0.78 },
   description: { maxWidth: 282, alignSelf: "flex-end" },
   art: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
@@ -212,5 +212,5 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   arrows: { ...rtlRow, gap: space.xs },
   pips: { flexDirection: "row-reverse", flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
   pip: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(229,238,229,0.45)" },
-  pipActive: { width: 17, backgroundColor: color.goldSoft },
+  pipActive: { width: 17, backgroundColor: color.onHero },
 }));

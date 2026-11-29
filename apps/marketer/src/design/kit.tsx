@@ -35,7 +35,7 @@ export function Txt({
   ...rest
 }: {
   kind?: TypeRole;
-  tone?: "ink" | "soft" | "faint" | "brand" | "onBrand" | "gold" | "danger" | "success" | "warning";
+  tone?: "ink" | "soft" | "faint" | "brand" | "onBrand" | "onHero" | "gold" | "danger" | "success" | "warning";
   style?: StyleProp<TextStyle>;
   children: React.ReactNode;
 } & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
@@ -47,6 +47,7 @@ export function Txt({
     faint: color.inkFaint,
     brand: color.brand,
     onBrand: color.onBrand,
+    onHero: color.onHero,
     gold: color.goldInk,
     danger: color.danger,
     success: color.success,

@@ -6,6 +6,7 @@ import {
 } from "react-native";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
+import { Chrome } from "../design/Chrome";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
@@ -206,11 +207,15 @@ export default function App() {
     Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
     ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
   });
+  const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false });
+  const report = useCallback((page: string, dark: boolean) => setChrome((c) => (c.page === page && c.dark === dark ? c : { page, dark })), []);
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: color.ivory, direction: "ltr" }}>
-        <StatusBar style="dark" />
-        {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <ActivityIndicator color={color.brand} />}
+      <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
+        <StatusBar style={chrome.dark ? "light" : "dark"} />
+        <Chrome.Provider value={report}>
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <ActivityIndicator color={color.brand} />}
+        </Chrome.Provider>
       </SafeAreaView>
     </SafeAreaProvider>
   );

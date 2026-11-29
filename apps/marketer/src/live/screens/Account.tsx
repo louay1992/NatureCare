@@ -1,49 +1,117 @@
 import React, { useEffect, useState } from "react";
-import { ScrollView, Switch, View } from "react-native";
-import { Banner, Button, Card, Row, Txt } from "../../design/kit";
-import { space } from "../../design/tokens";
-import { usePalette } from "../../design/Theme";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, RefreshCw, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Banner, Button, Card, Txt } from "../../design/kit";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
+import { loadWallet } from "../account";
+import { rtlRow } from "../storefront/controls";
 
-export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, customize, appearance }: {
-  profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void;
-  onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
-  openSettings: () => void; openCustomers: () => void; openWallet: () => void; customize: () => void; appearance: () => void;
+// One settings row: icon, title, optional detail, and a chevron when it opens something.
+function SettingsRow({ icon: Icon, title, label, detail, value, onPress, danger, busy, trailing }: {
+  icon: LucideIcon; title: string; label?: string; detail?: string; value?: string; onPress?: () => void; danger?: boolean; busy?: boolean; trailing?: React.ReactNode;
 }) {
   const color = usePalette();
+  const styles = useStyles();
+  const tint = danger ? color.danger : color.brand;
+  const body = (
+    <>
+      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}><Icon size={19} color={tint} /></View>
+      <View style={styles.rowText}>
+        <Txt style={danger ? [styles.bold, { color: color.danger }] : styles.bold} numberOfLines={1}>{title}</Txt>
+        {!!detail && <Txt kind="caption" tone="soft" numberOfLines={2}>{detail}</Txt>}
+      </View>
+      {!!value && <Txt kind="small" tone="brand" style={styles.bold} numberOfLines={1}>{value}</Txt>}
+      {busy ? <ActivityIndicator color={color.brand} /> : trailing ?? (onPress && <ChevronLeft size={18} color={color.inkSoft} />)}
+    </>
+  );
+  if (!onPress) return <View style={styles.row} accessible accessibilityLabel={[title, value, detail].filter(Boolean).join("، ")}>{body}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ busy }} disabled={busy} onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>{body}</Pressable>
+  );
+}
+
+function SettingsGroup({ title, children }: { title?: string; children: React.ReactNode }) {
+  const styles = useStyles();
+  const rows = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={styles.group}>
+      {!!title && <Txt kind="small" tone="soft" accessibilityRole="header" style={styles.groupTitle}>{title}</Txt>}
+      <View style={styles.groupBody}>
+        {rows.map((row, i) => <View key={i} style={i > 0 && styles.separator}>{row}</View>)}
+      </View>
+    </View>
+  );
+}
+
+export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, customize, appearance, revised }: {
+  profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void;
+  onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
+  openSettings: () => void; openCustomers: () => void; openWallet: () => void; customize: () => void; appearance: () => void; revised?: number;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
+  const [wallet, setWallet] = useState<{ balance: number; held: number } | null>(null);
+  useEffect(() => {
+    let active = true;
+    loadWallet().then((s) => active && setWallet(s ? { balance: s.balance, held: s.held } : null)).catch(() => {});
+    return () => { active = false; };
+  }, [revised]);
+  const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   return (
-    <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
-      <Card tone="brand">
-        <Txt kind="title" tone="onBrand">{profile.name}</Txt>
-        <Txt tone="onBrand">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
-      </Card>
-      <Button variant="secondary" title="الملف والأمان" onPress={openSettings} />
-      <Button variant="secondary" title="العملاء" onPress={openCustomers} />
-      <Card>
-        <Txt kind="heading">أرباحي</Txt>
-        <Row label="ربح متوقع من الطلبات الجارية" value={hideAmounts ? "••••" : formatMoney(expected)} tone="success" strong />
-        <Button title="الرصيد وكشف الحركات" variant="secondary" onPress={openWallet} />
-      </Card>
+    <ScrollView contentContainerStyle={styles.page}>
+      {/* Same hero band as the balance and customer headers, in every theme. */}
+      <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
+        <Txt kind="title" tone="onHero">{profile.name}</Txt>
+        <Txt tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
+      </LinearGradient>
+      <SettingsGroup title="أرباحي">
+        {/* The balance is visible here; the statement opens from the same row. */}
+        <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={wallet ? hide(wallet.balance) : undefined}
+          detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف الحركات وطلبات القبض"} onPress={openWallet} />
+        <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />
+      </SettingsGroup>
+      <SettingsGroup title="الحساب">
+        <SettingsRow icon={UserRound} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
+        <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />
+      </SettingsGroup>
       <Notifications />
-      <Card>
-        <Txt kind="heading">التفضيلات</Txt>
-        <Button title="مظهر التطبيق" variant="ghost" onPress={appearance} />
-        <Button title="تخصيص بطاقات الرئيسية" variant="ghost" onPress={customize} />
-        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", minHeight: 48 }}>
-          <Txt style={{ flexShrink: 1 }}>إخفاء المبالغ والأرباح</Txt>
-          <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />
-        </View>
-      </Card>
-      <Button variant="secondary" title="تحديث بيانات الحساب والكتالوج" loading={busy} onPress={onRefresh} />
-      <Button variant="danger" title="تسجيل الخروج" onPress={onLogout} />
+      <SettingsGroup title="التفضيلات">
+        <SettingsRow icon={Palette} title="مظهر التطبيق" onPress={appearance} />
+        <SettingsRow icon={LayoutGrid} title="تخصيص بطاقات الرئيسية" onPress={customize} />
+        <SettingsRow icon={EyeOff} title="إخفاء المبالغ والأرباح" trailing={
+          <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow icon={RefreshCw} title="تحديث بيانات الحساب والكتالوج" busy={busy} onPress={onRefresh} />
+        <SettingsRow icon={LogOut} title="تسجيل الخروج" danger onPress={onLogout} />
+      </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
     </ScrollView>
   );
 }
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  page: { padding: space.md, gap: space.lg, paddingBottom: space.xl },
+  hero: { borderRadius: radius.xl, padding: space.lg, gap: space.xs },
+  bold: { fontFamily: font.bold },
+  pressed: { opacity: 0.75 },
+  group: { gap: space.xs },
+  groupTitle: { paddingHorizontal: space.sm },
+  groupBody: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
+  separator: { borderTopWidth: 1, borderColor: color.line },
+  row: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.md, paddingVertical: space.sm },
+  rowIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
+  rowIconDanger: { backgroundColor: color.dangerSoft },
+  rowText: { flex: 1, minWidth: 0, gap: 1 },
+}));
 
 function Notifications() {
   const [state, setState] = useState<{ configured: boolean; bound: boolean; permission: string } | null>(null);

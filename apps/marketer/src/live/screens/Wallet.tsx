@@ -57,15 +57,15 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
           contentContainerStyle={styles.page}
           ListHeaderComponent={
             <View style={styles.header}>
-              <LinearGradient colors={[color.brandDeep, color.brand]} style={styles.hero}>
+              <LinearGradient colors={[color.heroFrom, color.heroTo]} style={styles.hero}>
                 <View style={styles.titleRow}>
                   <MotionIcon icon={WalletIcon} size={23} color={color.goldSoft} />
-                  <Txt kind="small" tone="onBrand">الرصيد المتاح</Txt>
+                  <Txt kind="small" tone="onHero">الرصيد المتاح</Txt>
                 </View>
-                <Txt kind="display" tone="onBrand" accessibilityRole="header">
+                <Txt kind="display" tone="onHero" accessibilityRole="header">
                   {statement ? money(statement.balance) : loading ? "جارٍ التحميل…" : "الرصيد غير متاح"}
                 </Txt>
-                {statement && <Txt kind="small" tone="onBrand">محجوز لطلبات القبض {money(statement.held)}</Txt>}
+                {statement && <Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt>}
               </LinearGradient>
               {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} />}
               {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." />}

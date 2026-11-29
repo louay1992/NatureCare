@@ -10,6 +10,7 @@ import { orderProfit, type Catalog, type Order, type Product, type Profile } fro
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { Categories } from "../storefront/cards";
 import { rtlRow } from "../storefront/controls";
+import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
 import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
@@ -91,6 +92,8 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
                   <Txt kind="caption" tone="soft" numberOfLines={1}>{order.customer_name}</Txt>
                 </View>
                 <StatusBadge status={order.status} />
+                {/* A follow-up usually means calling her: the buttons are on the row itself. */}
+                <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
               </Pressable>
             ))}
           </View>
