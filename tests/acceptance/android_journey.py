@@ -92,7 +92,7 @@ def find(text, exact=False, timeout=25):
                 clipped = True
         if clipped:
             hide_keyboard()
-            adb("shell", "input swipe 540 1500 540 900 250", check=False)
+            adb("shell", "input swipe 50 1450 50 750 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -125,7 +125,7 @@ def find_input(field_label, timeout=25):
             if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
                 return n
         hide_keyboard()
-        adb("shell", "input swipe 540 1500 540 1000 250", check=False)
+        adb("shell", "input swipe 50 1450 50 850 300", check=False)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)
 
@@ -140,8 +140,13 @@ def type_into(field_label, value):
     time.sleep(0.4)
 
 
+def keyboard_shown():
+    dump_ = sh("dumpsys input_method")
+    return any(k in dump_ for k in ("mInputShown=true", "mIsInputViewShown=true", "isInputViewShown=true", "mImeWindowVis=3"))
+
+
 def hide_keyboard():
-    if "mInputShown=true" in sh("dumpsys input_method"):
+    if keyboard_shown():
         adb("shell", "input keyevent KEYCODE_BACK", check=False)
         time.sleep(0.5)
 
@@ -150,7 +155,7 @@ def scroll_to(text, tries=8):
     for _ in range(tries):
         if visible(text, timeout=2):
             return
-        adb("shell", "input swipe 540 1700 540 700 300", check=False)
+        adb("shell", "input swipe 50 1450 50 600 300", check=False)
     find(text, timeout=3)
 
 
@@ -369,7 +374,7 @@ def _():
     tap("المنتجات", exact=True)
     adb("shell", "input tap %d %d" % center(find_input("بحث")))
     time.sleep(1)
-    shown = "mInputShown=true" in sh("dumpsys input_method")
+    shown = keyboard_shown()
     shot("15-keyboard")
     hide_keyboard()
     return {"keyboard_shown": shown}
