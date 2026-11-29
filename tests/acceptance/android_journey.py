@@ -72,15 +72,27 @@ def center(n):
     return (l + r) // 2, (t + b) // 2
 
 
+def on_screen(n):
+    # A node covered by the keyboard or scrolled out reports clipped bounds (bottom above top).
+    l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds")))
+    return b - t >= 24 and r - l >= 24
+
+
 def find(text, exact=False, timeout=25):
     end = time.time() + timeout
     while time.time() < end:
         root = dump()
         dismiss_anr(root)
+        clipped = False
         for n in nodes(root):
             d, t = n.get("content-desc") or "", n.get("text") or ""
             if (exact and text in (d, t)) or (not exact and (text in d or text in t)):
-                return n
+                if on_screen(n):
+                    return n
+                clipped = True
+        if clipped:
+            hide_keyboard()
+            adb("shell", "input swipe 540 1500 540 900 250", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -110,9 +122,10 @@ def find_input(field_label, timeout=25):
     end = time.time() + timeout
     while time.time() < end:
         for n in nodes(dump()):
-            if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")):
+            if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
                 return n
-        adb("shell", "input swipe 540 1500 540 1100 200", check=False)
+        hide_keyboard()
+        adb("shell", "input swipe 540 1500 540 1000 250", check=False)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)
 
