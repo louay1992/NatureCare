@@ -1,5 +1,6 @@
 import { escapeHTML as E, number as N, date } from './console-model.js';
 import { badge, button, empty, icon, panelHead } from './console-views.js';
+import { transferWorkspace } from './console-transfers.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
@@ -53,7 +54,7 @@ export function movementTable(data,offset,action='inventory-move-page') {
   return `<div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>الحركة</th><th>الكمية</th><th>قبل</th><th>بعد</th><th>المصدر والتوقيت</th></tr></thead>
   <tbody>${data.rows.map(m=>`<tr><td>${E(m.name)}</td><td>${E(movementKinds[m.kind]||m.kind)}</td>
     <td><b dir="ltr">${m.qty>0?'+':''}${N(m.qty)}</b></td><td>${m.qty_before==null?'—':N(m.qty_before)}</td>
-    <td>${m.qty_after==null?'—':N(m.qty_after)}</td><td><strong>${m.inventory_invoice_id?button(m.reference||'فاتورة','invoice-view',m.inventory_invoice_id,'text'):m.order_no?'طلب '+N(m.order_no):'—'}</strong>
+    <td>${m.qty_after==null?'—':N(m.qty_after)}</td><td><strong>${m.inventory_invoice_id?button(m.reference||'فاتورة','invoice-view',m.inventory_invoice_id,'text'):m.stock_transfer_id?button('مناقلة '+N(m.transfer_no),'transfer-view',m.stock_transfer_id,'text'):m.order_no?'طلب '+N(m.order_no):'—'}</strong>
       <small class="inventory-note">${E(date(m.created_at))}${m.note?' · '+E(m.note):''}</small></td></tr>`).join('')}</tbody></table></div>
   ${stockPager(data.total,offset,action)}`;
 }
@@ -69,10 +70,11 @@ export function warehouseWorkspace(s) {
     <div class="warehouse-counts"><span><b>${w.products==null?'—':N(w.products)}</b>أصناف موجودة</span>
       <span><b>${w.low==null?'—':N(w.low)}</b>منخفض أو نافد</span></div>
   </section><nav class="segmented compact-tabs inventory-tabs" aria-label="أقسام المستودع">
-    ${[['inventory','المخزون'],['movements','الحركات'],['invoices','الفواتير']].map(([key,label])=>
+    ${[['inventory','المخزون'],['movements','الحركات'],['invoices','الفواتير'],['transfers','المناقلات']].map(([key,label])=>
       `<button type="button" class="button ${st.tab===key?'selected':'plain'}" aria-pressed="${st.tab===key}" data-action="inventory-tab" data-value="${key}">${label}</button>`).join('')}
     </nav>`;
   if (st.tab==='invoices') return header+invoiceWorkspace(s,true);
+  if (st.tab==='transfers') return header+transferWorkspace(s,true);
   if (st.tab==='movements') return header+`<section class="panel">${panelHead('سجل الحركات','اختر منتجاً من جدول المخزون للاطلاع على حركاته وحده.')}
     ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset)}</section>`;
   const action = `<div class="inventory-actions">${button('تصدير النتائج Excel','export-inventory',w.id)}${button('استيراد جرد','select-inventory',w.id)}

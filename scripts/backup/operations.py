@@ -28,9 +28,10 @@ KEY = re.compile(r"naturecare-production/(\d{4})/(\d{2})/(\d{2})/(\d{8}T\d{6}Z)-
 PRESERVE = {'admins', 'subscription_owners', 'project_subscription', 'subscription_changes', 'subscription_admin_invites', 'push_config', 'native_push_devices', 'native_push_preferences', 'push_subscriptions'}
 BUSINESS = {'captains','captain_payments','carriers','carrier_payments','customers','marketers','marketer_payments','notifications','orders','order_items','order_events','order_item_capital','price_requests','products','settings','shipment_events','stock','stock_invoices','stock_invoice_items','stock_movements','warehouses'}
 EPHEMERAL = {'op_guard'}
+TRANSFER_TABLES = {'stock_transfers', 'stock_transfer_items', 'stock_transfer_events'}
 OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','product_categories','product_media',
     'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
-    'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'}
+    'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'} | TRANSFER_TABLES
 
 # In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).
 OPTIONAL_RESTORE |= {'app_brand_logos'}
@@ -244,6 +245,12 @@ def prepare_data(production, stage, root, dump):
     if any(('public', table) not in copies for table in BUSINESS):
         # Older snapshots lacking newly introduced business tables fail closed, before maintenance.
         raise bk.BackupError('SCHEMA_INCOMPATIBLE')
+    transfer_copies = {table for table in TRANSFER_TABLES if ('public', table) in copies}
+    links = {('stock_reservations','transfer_id'), ('stock_movements','stock_transfer_id'),
+        ('stock_movements','stock_transfer_request')}
+    present_links = {(table,name) for table,name in links if name in copies.get(('public',table), [])}
+    if (transfer_copies or present_links) and (transfer_copies != TRANSFER_TABLES or present_links != links):
+        raise bk.BackupError('SCHEMA_INCOMPATIBLE')
     stage.commit()
     return business, copies
 
@@ -353,6 +360,11 @@ def apply_data(production, stage, business, copies):
                 team_current, team_called = cur.fetchone()
                 cur.execute('select coalesce(max(team_no),0) from public.sales_teams')
                 cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(team_sequence), sql.Literal(max(team_current + team_called, cur.fetchone()[0] + 1))))
+        if 'stock_transfers' in business:
+            cur.execute('select last_value,is_called from public.stock_transfers_transfer_no_seq')
+            current,called = cur.fetchone()
+            cur.execute('select coalesce(max(transfer_no),0) from public.stock_transfers')
+            cur.execute('alter sequence public.stock_transfers_transfer_no_seq restart with %s', (max(current + called,cur.fetchone()[0] + 1),))
 
 
 def storage_sync(client, manifest, entries, root):

@@ -41,7 +41,7 @@
 | لوحة الإدارة | `console.html` و`console-*.js` | ويب |
 | لوحة المالك | `owner.html` و`owner-*.js` | ويب |
 | دخول الموظفات | `staff-access.html` | ويب |
-| الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، 2.1.2 |
+| الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [2.1.5](https://github.com/louay1992/NatureCare/releases/tag/captain-v2.1.5) (بناء 20105) |
 | الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب، وجسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
 | المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.1.0](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.1.0) (بناء 10100) |
 
@@ -58,7 +58,7 @@
 
 ### المستودعات وفواتير المنتجات
 
-يعرض `console-stock.js` المخزون بالفلاتر والصفحات من الخادم وسجل الحركات المرتبط بالفاتورة. تدير اللوحة اعتماد الفواتير، ويرسل تطبيق الكابتن الفواتير من «جرد المستودع». يوضح [دليل المستودعات](inventory-operations.ar.md) الترحيل واختبارات القبول.
+يعرض `console-stock.js` المخزون بالفلاتر والصفحات من الخادم وسجل الحركات المرتبط بالفاتورة. تدير اللوحة اعتماد الفواتير، ويرسل تطبيق الكابتن الفواتير من «جرد المستودع». يوضح [دليل المستودعات](inventory-operations.ar.md) الفواتير والجرد. تعرض اللوحة «مناقلات المستودعات»، ويؤكد الكابتن الدفعات ضمن «المناقلات الواردة» في جرد المستودع. يشرح [دليل المناقلات](warehouse-transfers.ar.md) الحجز والشحن والاستلام وتسوية الفروقات.
 
 ## مرشح المسوّقة
 
@@ -73,6 +73,7 @@
 | `notifications.yml` | `npm run check`، واختبارات Node، واختبار قاعدة PostgreSQL الحقيقي، واختبارات المتصفح للوحات وإنشاء الحسابات |
 | `commerce-validation.yml` | `check` والاختبارات والبناء، واختبار معاملات متزامنة حقيقية على قاعدة اختبار فارغة |
 | `captain-native.yml` | تطبيق الكابتن: lint وأنواع واختبارات وبناء |
+| `captain-transfer-acceptance.yml` | استلام المناقلات على Android 15 بقاعدة معزولة |
 | `marketer-check.yml` | عند أي طلب دمج يمس تطبيق المسوّقة: أنواع وlint واختبارات وتجميع أندرويد |
 | `marketer-apk.yml` | عند الدمج في `main` بتغيير في التطبيق: بناء مرشح الـAPK (يوقَّع خارج الاتصال)، ويُلغى البناء الأقدم عند وصول أحدث |
 | `marketer-android-install.yml` | بعد نجاح البناء: تثبيت المرشح على Android 11 و15 والتحقق من رقم البناء وظهور شاشة الدخول |

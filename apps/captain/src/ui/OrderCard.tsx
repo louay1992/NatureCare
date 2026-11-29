@@ -260,7 +260,7 @@ export function OrderCard({
                 ]}
               >
                 <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                  ملاحظة الإداري
+                  ملاحظة الطلب
                 </Text>
                 <Text>{o.note}</Text>
               </View>

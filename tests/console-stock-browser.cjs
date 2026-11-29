@@ -12,6 +12,8 @@ const fixture=`
    category:i<500?'عناية':'تجميلي',qty:i+1,reserved:2,stock_state:'ok',available:i-1,last_movement:null
  }));
  const warehouse={id:'w1',name:'مستودع المزة',province:'دمشق',captains:'كابتن المزة',main:false,products:521,low:2};
+ const mainWarehouse={id:'main',name:'المستودع الرئيسي',is_main:true};
+ const transfers=[];
  const invoices=[{id:'cap1',invoice_no:101,warehouse_id:'w1',warehouse_name:warehouse.name,reference:'CAP-101',source:'المورد',received_on:'2026-11-28',
    submitter_name:'كابتن المزة',status:'pending',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
  const session={user:{id:'u1',email:'qa@example.test'},access_token:'fixture'};
@@ -19,7 +21,7 @@ const fixture=`
  window.calls=[];
  window.supabase={createClient:()=>({
   auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
-  from:table=>{const q={then:(ok,err)=>answer(table==='warehouses'?[warehouse]:table==='captains'?[{id:'captain',name:'كابتن المزة',active:true,warehouse_id:'w1'}]:[]).then(ok,err)};
+  from:table=>{const q={then:(ok,err)=>answer(table==='warehouses'?[warehouse,mainWarehouse]:table==='captains'?[{id:'captain',name:'كابتن المزة',active:true,warehouse_id:'w1'}]:[]).then(ok,err)};
     for(const key of ['select','order','limit','range','eq'])q[key]=()=>q;return q;},
   rpc:(name,args={})=>{
    window.calls.push([name,args]);
@@ -29,12 +31,49 @@ const fixture=`
    if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
    if(name==='admin_inventory_warehouses')return answer([warehouse]);
    if(name==='admin_inventory_page'){
-    const rows=catalog.filter(p=>p.name.includes(args.p_search)||p.code.includes(args.p_search));
-    return answer({rows:rows.slice(args.p_offset,args.p_offset+args.p_limit),total:rows.length});
+    const rows=catalog.filter(p=>p.name.includes(args.p_search)||p.code.includes(args.p_search)),offset=args.p_offset||0;
+    return answer({rows:rows.slice(offset,offset+args.p_limit),total:rows.length});
    }
    if(name==='admin_inventory_movements'){
     return answer({total:1,rows:[{id:'m1',name:'منتج 521',product_id:'p521',kind:'invoice',qty:5,qty_before:516,qty_after:521,
       inventory_invoice_id:'cap1',reference:'CAP-101',created_at:'2026-11-29T08:00:00Z'}]});
+   }
+   if(name==='stock_transfer_page'){
+    const rows=transfers.filter(t=>(!args.p_warehouse||[t.source_id,t.destination_id].includes(args.p_warehouse))&&
+      (args.p_status==='all'||args.p_status===t.status)).map(t=>({...t,remaining:t.items[0].remaining,
+        differences:t.items[0].damaged+t.items[0].missing+t.items[0].excess}));
+    return answer({total:rows.length,rows});
+   }
+   if(name==='stock_transfer_details')return answer(transfers.find(t=>t.id===args.p_id));
+   if(name==='stock_transfer_action'){
+    const v=args.p_payload;
+    let t=transfers.find(row=>row.id===args.p_id);
+    if(args.p_action==='create'){
+      t={id:args.p_id,transfer_no:71,source_id:v.source_id,destination_id:'w1',captain_id:v.captain_id,
+        source_name:mainWarehouse.name,destination_name:warehouse.name,captain_name:'كابتن المزة',note:v.note,
+        items:v.items.map(i=>({product_id:i.product_id,name:catalog.find(p=>p.product_id===i.product_id).name,requested:i.qty,
+          prepared:0,shipped:0,remaining:0,received:0,damaged:0,missing:0,excess:0,returned:0,written_off:0})),revision:0,status:'draft',events:[]};
+      transfers.push(t);
+    }
+    if(t.revision!==args.p_revision)return Promise.resolve({error:{message:'تغيّرت المناقلة'}});
+    const i=t.items[0];
+    if(args.p_action==='prepare'){t.status='ready';i.prepared=v.items[0].qty;}
+    if(args.p_action==='dispatch'){
+      t.status='in_transit';i.shipped=i.remaining=i.prepared;t.shipping_reference=v.reference;
+      t.dispatched_by='qa@example.test';t.dispatched_at='2026-11-29T10:00:00Z';
+    }
+    if(args.p_action==='receive'){
+      t.status='partial';i.received=v.items[0].received;i.damaged=v.items[0].damaged;i.missing=v.items[0].missing;
+      i.remaining=i.shipped-i.received-i.damaged-i.missing;t.last_received_by='qa@example.test';
+    }
+    if(args.p_action==='settle'){
+      i[v.bucket]-=v.qty;
+      if(v.outcome==='reverse_receipt'){i.remaining+=v.qty;t.status='partial';}
+      else{i.written_off+=v.qty;if(!i.damaged&&!i.missing)t.status='completed';}
+    }
+    t.revision++;
+    t.events.unshift({revision:t.revision,action:args.p_action,date:'2026-11-29T10:00:00Z',actor:'qa@example.test',payload:v});
+    return answer({id:t.id,revision:t.revision,status:t.status});
    }
    if(name==='inventory_invoice_page')return answer({rows:invoices.filter(i=>!args.p_warehouse||i.warehouse_id===args.p_warehouse),total:invoices.length});
    if(name==='inventory_invoice_products')return answer(catalog.filter(p=>args.p_search.length>=2&&p.name.includes(args.p_search)).slice(0,8)
@@ -141,8 +180,52 @@ const fixture=`
   await sheet.getByRole('button',{name:'اعتماد المخزون'}).click();
   await sheet.getByText('معتمدة',{exact:true}).waitFor();
   await sheet.getByText('528',{exact:true}).waitFor();
+  await sheet.getByRole('button',{name:'إغلاق',exact:true}).last().click();
+  await main.getByRole('button',{name:'المناقلات',exact:true}).click();
+  await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();
+  assert.equal((await last('stock_transfer_page')).p_warehouse,'w1');
+  await main.getByRole('button',{name:'مناقلة جديدة'}).click();
+  assert.equal(await sheet.getByLabel('الكابتن ومستودع الوجهة').inputValue(),'captain');
+  await sheet.getByRole('searchbox',{name:'البحث عن منتج'}).fill('521');
+  await sheet.getByRole('button',{name:/منتج 521/}).click();
+  await sheet.getByRole('spinbutton',{name:'كمية منتج 521'}).fill('100');
+  await sheet.getByRole('button',{name:'حفظ المسودة'}).click();
+  await sheet.getByRole('button',{name:'تجهيز وحجز الكميات'}).click();
+  await sheet.getByRole('button',{name:'تجهيز وحجز الكميات'}).click();
+  await sheet.getByRole('button',{name:'تأكيد الشحن'}).click();
+  await sheet.getByLabel('مرجع مستند الشحن').fill('SHIP-71');
+  await sheet.getByRole('button',{name:'تأكيد الشحن'}).click();
+  await sheet.getByRole('button',{name:'طباعة مستند الشحن'}).waitFor();
+  await sheet.getByRole('button',{name:'تأكيد الاستلام'}).click();
+  await sheet.getByRole('spinbutton',{name:'سليم'}).fill('96');
+  await sheet.getByRole('spinbutton',{name:'تالف'}).fill('2');
+  await sheet.getByRole('spinbutton',{name:'ناقص'}).fill('2');
+  await sheet.getByLabel('سبب الفرق أو ملاحظة الاستلام').fill('قطعتان تالفتان وقطعتان ناقصتان');
+  await sheet.getByRole('button',{name:'تأكيد الاستلام'}).click();
+  await sheet.getByText('استلام جزئي أو به فرق',{exact:true}).waitFor();
+  assert.deepEqual((await last('stock_transfer_action')).p_payload.items,[{product_id:'p521',received:96,damaged:2,missing:2,excess:0}]);
+  for(const bucket of ['damaged','missing']){
+   await sheet.getByRole('button',{name:'تسوية',exact:true}).click();
+   await sheet.getByLabel('الفرق المسجّل').selectOption(bucket);
+   await sheet.getByLabel('الإجراء',{exact:true}).selectOption('write_off');
+   await sheet.getByRole('spinbutton',{name:'الكمية',exact:true}).fill('2');
+   await sheet.getByLabel('سبب التسوية').fill('مطابقة المستودع');
+   await sheet.getByRole('button',{name:'حفظ التسوية'}).click();
+  }
+  await sheet.getByText('مكتملة',{exact:true}).waitFor();
+  await sheet.getByRole('button',{name:'تسوية',exact:true}).click();
+  await sheet.getByLabel('الإجراء',{exact:true}).selectOption('reverse_receipt');
+  await sheet.getByLabel('سبب التسوية').fill('إعادة عد قطعة');
+  await sheet.getByRole('button',{name:'حفظ التسوية'}).click();
+  await sheet.getByText('استلام جزئي أو به فرق',{exact:true}).waitFor();
+  assert.equal((await last('stock_transfer_action')).p_payload.bucket,'received');
+  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await page.getByRole('link',{name:'مناقلات المستودعات',exact:true}).click();
+  await main.getByText('SHIP-71',{exact:true}).waitFor();
+  await main.getByLabel('الحالة',{exact:true}).selectOption('ready');
+  await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Warehouse browser: 521 products, search across pages, filtered Excel, captain approval, admin invoice and movement history.');
+  console.log('Warehouse browser: paginated inventory, Excel, invoices, dispatch, partial receipt and difference settlement.');
  }finally{
   await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
  }
