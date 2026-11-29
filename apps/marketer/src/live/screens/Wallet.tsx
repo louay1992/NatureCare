@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Empty, Field, Row, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
-import { formatDate, formatMoney } from "../../design/format";
+import { formatDate, formatMoney, formatDay } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { askForWithdrawal, loadWallet } from "../account";
@@ -57,15 +57,15 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
           contentContainerStyle={styles.page}
           ListHeaderComponent={
             <View style={styles.header}>
-              <LinearGradient colors={[color.brandDeep, color.brand]} style={styles.hero}>
+              <LinearGradient colors={[color.heroFrom, color.heroTo]} style={styles.hero}>
                 <View style={styles.titleRow}>
                   <MotionIcon icon={WalletIcon} size={23} color={color.goldSoft} />
-                  <Txt kind="small" tone="onBrand">الرصيد المتاح</Txt>
+                  <Txt kind="small" tone="onHero">الرصيد المتاح</Txt>
                 </View>
-                <Txt kind="display" tone="onBrand" accessibilityRole="header">
+                <Txt kind="display" tone="onHero" accessibilityRole="header">
                   {statement ? money(statement.balance) : loading ? "جارٍ التحميل…" : "الرصيد غير متاح"}
                 </Txt>
-                {statement && <Txt kind="small" tone="onBrand">محجوز لطلبات القبض {money(statement.held)}</Txt>}
+                {statement && <Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt>}
               </LinearGradient>
               {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} />}
               {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." />}
@@ -90,13 +90,13 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
           }
           ListEmptyComponent={statement && !loading ? <Empty title="لا توجد حركات" body="ستظهر الحركات المسجّلة في هذه الفئة هنا." /> : undefined}
           renderItem={({ item }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.label} onPress={() => setSelected(item)}
+            <Pressable accessibilityRole="button" accessibilityLabel={item.reference ? `${item.label}، ${item.reference}` : item.label} onPress={() => setSelected(item)}
               style={({ pressed }) => [styles.record, pressed && styles.pressed]}>
               {({ pressed }) => <>
                 <View style={styles.recordIcon}><MotionIcon icon={flowIcons[item.family]} color={color.brand} size={20} pressed={pressed} /></View>
                 <View style={styles.recordText}>
-                  <Txt kind="small" style={styles.bold}>{item.label}</Txt>
-                  <Txt kind="caption" tone="soft">{item.state ?? formatDate(item.at)}</Txt>
+                  <Txt kind="small" style={styles.bold} numberOfLines={1}>{item.label}</Txt>
+                  <Txt kind="caption" tone="soft" numberOfLines={1}>{[item.reference, item.state ?? (item.reference ? formatDay(item.at) : formatDate(item.at))].filter(Boolean).join(" · ")}</Txt>
                 </View>
                 <Txt kind="small" tone={item.state ? "brand" : item.amount < 0 ? "danger" : "success"} style={styles.bold}>{money(item.amount)}</Txt>
                 <ChevronLeft size={17} color={color.inkSoft} />
@@ -107,6 +107,7 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
       </Animated.View>
       {selected && <Sheet title={selected.label} onClose={() => setSelected(null)}>
         <Row label="المبلغ" value={money(selected.amount)} strong />
+        {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
         {!!selected.state && <Row label="الحالة" value={selected.state} />}
         {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
         {selected.at !== selected.requested && <Row label={selected.state ? "تاريخ القرار" : "تاريخ الحركة"} value={formatDate(selected.at)} />}

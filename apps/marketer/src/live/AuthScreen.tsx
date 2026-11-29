@@ -1,20 +1,20 @@
 import React, { useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
-import { radius, space } from "../design/tokens";
+import { LiveBrandMark } from "./BrandLogo";
+import { font, space } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
 
-const logo = require("../../assets/marketer-icon.png");
 
 export function Brand({ subtitle }: { subtitle: string }) {
   return (
     <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xl }}>
-      <Image source={logo} accessibilityLabel="شعار NatureCare" style={{ width: 84, height: 84, borderRadius: radius.xl }} />
-      {/* The Arabic face has no Latin glyphs, so the wordmark uses the system sans-serif. */}
-      <Txt kind="display" tone="brand" style={{ textAlign: "center", fontFamily: undefined, fontWeight: "700", letterSpacing: 0.5, writingDirection: "ltr" }}>
+      <LiveBrandMark size={84} label="شعار NatureCare" />
+      {/* The Latin wordmark uses Playfair Display, a high-contrast serif that matches the gold bag. */}
+      <Txt kind="display" tone="brand" style={{ textAlign: "center", fontFamily: font.wordmark, fontSize: 32, lineHeight: 44, letterSpacing: 0.3, writingDirection: "ltr" }}>
         NatureCare
       </Txt>
       <Txt tone="soft" style={{ textAlign: "center" }}>
@@ -89,7 +89,11 @@ export function AuthScreen({
             {!!error && <Banner tone="danger" message={error} />}
             <Button title="دخول" loading={busy} onPress={submit} />
             {onRegister && <Button variant="secondary" title="مسوّقة جديدة؟ أنشئي حساباً" onPress={onRegister} />}
-            <Button variant="ghost" small title="نسيتِ كلمة المرور؟" onPress={() => setHelp((v) => !v)} />
+            {/* A quiet text link: the third stacked button competed with signing in and creating an account. */}
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: help }} onPress={() => setHelp((v) => !v)}
+              style={({ pressed }) => ({ alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: space.md, opacity: pressed ? 0.6 : 1 })}>
+              <Txt kind="small" tone="brand" style={{ textDecorationLine: "underline" }}>نسيتِ كلمة المرور؟</Txt>
+            </Pressable>
             {help && (
               <Banner
                 tone="info"

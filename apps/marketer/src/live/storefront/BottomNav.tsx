@@ -75,10 +75,10 @@ function NavTab({ Icon, label, active, disabled, attention, onPress }: {
     >
       {({ pressed }) => <>
         <Animated.View style={[styles.iconFrame, iconStyle]}>
-          <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.brandDeep : color.brandSoft} strokeWidth={active ? 2.25 : 1.75} />
+          <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} />
           {attention && <View style={styles.dot} />}
         </Animated.View>
-        <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1.45} style={[styles.label, active && styles.activeLabel]}>{label}</Txt>
+        <Txt kind="caption" tone="onHero" maxFontSizeMultiplier={1.45} style={[styles.label, active && styles.activeLabel]}>{label}</Txt>
       </>}
     </Pressable>
   );
@@ -126,7 +126,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
           <>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <Svg width={layout.width} height={layout.height}>
-                <Path d={trayOutline(layout.width, layout.height)} fill={color.brandDeep} />
+                <Path d={trayOutline(layout.width, layout.height)} fill={color.heroFrom} />
               </Svg>
             </View>
             <Animated.View pointerEvents="none" style={[styles.marker, marker]} />
@@ -155,7 +155,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             <Animated.View style={[styles.actionCircle, actionMotion]}>
               <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />
             </Animated.View>
-            <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1.45} style={styles.actionLabel}>طلب جديد</Txt>
+            <Txt kind="caption" tone="onHero" maxFontSizeMultiplier={1.45} style={styles.actionLabel}>طلب جديد</Txt>
           </Pressable>
         </View>
       </View>
@@ -170,10 +170,10 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   gap: { width: actionWidth },
   tab: { flex: 1, minWidth: 0, minHeight: touch + 11, alignItems: "center", paddingBottom: space.sm, gap: 1 },
   pressed: { opacity: 0.6 },
-  marker: { position: "absolute", top: trayTop + 5, left: 0, width: markerWidth, height: markerHeight, borderRadius: radius.pill, backgroundColor: color.brandSoft },
+  marker: { position: "absolute", top: trayTop + 5, left: 0, width: markerWidth, height: markerHeight, borderRadius: radius.pill, backgroundColor: color.heroMuted },
   iconFrame: { width: markerWidth, height: markerHeight, alignItems: "center", justifyContent: "center" },
-  label: { textAlign: "center", color: color.brandSoft },
-  activeLabel: { fontFamily: font.bold, color: color.onBrand },
+  label: { textAlign: "center", color: color.heroMuted },
+  activeLabel: { fontFamily: font.bold, color: color.onHero },
   dot: { position: "absolute", top: 2, right: 7, width: 7, height: 7, borderRadius: 4, backgroundColor: color.gold },
   actionSlot: { position: "absolute", top: 0, bottom: 0, left: "50%", width: actionWidth, marginLeft: -actionWidth / 2 },
   action: { alignItems: "center", minHeight: touch, gap: 6 },

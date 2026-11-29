@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Image } from "expo-image";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { deliveredCustomers } from "./storefront/orderHistory";
+import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
-import { ChevronRight, ShoppingBag } from "lucide-react-native";
+import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { Banner, Button, Txt } from "../design/kit";
-import { radius, shadow, space } from "../design/tokens";
+import { font, radius, shadow, space } from "../design/tokens";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
+import { useChrome } from "../design/Chrome";
 import { vault } from "./vault";
 import { useSales } from "./sales";
 import { CartButton, needsFollowUp } from "./parts";
@@ -25,7 +27,7 @@ import { HomeCardSettings } from "./storefront/PersonalHomeCards";
 import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
 import { WalletScreen } from "./screens/Wallet";
 import { Appearance } from "./screens/Appearance";
-import { readThemeName, type ThemeName } from "../design/palettes";
+import { isDark, readThemeName, schemes, type ThemeName } from "../design/palettes";
 
 import { defaultDisplay, sorts, type CatalogueDisplay } from "./storefront/catalogue";
 import { IconButton, rtlRow } from "./storefront/controls";
@@ -52,7 +54,13 @@ export function Shell(props: ShellProps) {
     setTheme(name);
     setPreview(undefined);
   }
-  return <ThemeProvider value={preview ?? theme}>
+  const active = preview ?? theme;
+  const chrome = useChrome();
+  useEffect(() => {
+    chrome(schemes[active].palette.ivory, isDark(active));
+    return () => chrome(schemes.nature.palette.ivory, false);
+  }, [active, chrome]);
+  return <ThemeProvider value={active}>
     <Workspace {...props} theme={theme} previewTheme={setPreview} saveTheme={save} />
   </ThemeProvider>;
 }
@@ -206,6 +214,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const title = top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? "رصيدي المالي" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
+  const knownCustomers = useMemo(() => deliveredCustomers(orders), [orders]);
   const saveItem = (line: Item) => {
     if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً.");
     sales.upsert(line);
@@ -234,7 +243,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
           {!top && tab === "home" ? (
             <>
-              <Image source={require("../../assets/marketer-icon.png")} contentFit="contain" style={styles.brandIcon} />
+              <LiveBrandMark size={46} />
               <View style={styles.flex}>
                 <Txt kind="heading" accessibilityRole="header" style={styles.brandName} numberOfLines={1}>NatureCare</Txt>
                 <Txt kind="caption" tone="soft">المسوّقة</Txt>
@@ -242,6 +251,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
             </>
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
+        {/* Customising the home cards sits in the header, not in a row of its own above the cards. */}
+        {!top && tab === "home" && <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={() => setPersonalOpen(true)} />}
         {top?.k !== "cart" && top?.k !== "checkout" && <CartButton count={cartCount} onPress={() => push({ k: "cart" })} />}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
@@ -254,7 +265,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
           <HomeScreen profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts}
             active={tab === "home" && !top} revised={updatedAt} openPromotion={openPromotion}
-            homeLayout={personal} customize={() => setPersonalOpen(true)} openWallet={() => push({ k: "wallet" })}
+            homeLayout={personal} openWallet={() => push({ k: "wallet" })}
             startOrder={() => (cartCount ? push({ k: "cart" }) : browse(""))} browse={browse} openProduct={openProduct} openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top ? "flex" : "none" }}>
@@ -269,7 +280,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
           {!top && tab === "account" && <UpdateNotice settings />}
           <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })} onRefresh={() => void run(refresh)} onLogout={logout} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
-            openWallet={() => push({ k: "wallet" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)} />
+            openWallet={() => push({ k: "wallet" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)} revised={updatedAt} />
         </View>
         {top && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
@@ -286,7 +297,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, theme, pre
             {top.k === "customers" && <CustomersScreen orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} browse={() => go("products")} checkout={openCheckout} />}
-            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} />}
+            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} />}
             {top.k === "order" && (order ? <OrderDetail order={order} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>
         )}
@@ -333,8 +344,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
   headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
-  brandIcon: { width: 45, height: 45, borderRadius: 14, backgroundColor: color.brand },
-  brandName: { fontFamily: "sans-serif", fontWeight: "700", lineHeight: 22, letterSpacing: -0.5, writingDirection: "ltr" },
+  brandName: { fontFamily: font.wordmark, fontSize: 19, lineHeight: 26, letterSpacing: 0.2, writingDirection: "ltr" },
   cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },

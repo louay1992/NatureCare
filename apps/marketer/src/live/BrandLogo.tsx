@@ -1,0 +1,86 @@
+import React, { useEffect, useReducer } from "react";
+import { AppState, Platform } from "react-native";
+import { requireOptionalNativeModule } from "expo";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { BrandMark } from "../design/BrandMark";
+import { requestRpc } from "./api";
+import { brandApp, cachedForm, iconNames, liveLogo, readBranding, wantedIcon, type Branding } from "./branding";
+
+const CACHE = "nc-marketer-brand-logo";
+const REFRESH_MS = 10 * 60_000;
+type IconModule = { current(names: string[]): string; apply(name: string, names: string[]): boolean };
+const launcher = Platform.OS === "android" && !__DEV__ ? requireOptionalNativeModule<IconModule>("MarketerIcon") : null;
+let current: Branding | undefined;
+let fetchedAt = 0;
+let flight: Promise<void> | undefined;
+const listeners = new Set<() => void>();
+
+function publish(next: Branding) {
+  const same = current && cachedForm(current) === cachedForm(next);
+  current = next;
+  if (!same) listeners.forEach((listener) => listener());
+}
+
+async function hydrate() {
+  if (current !== undefined) return;
+  try {
+    const raw = await AsyncStorage.getItem(CACHE);
+    if (current === undefined) publish(readBranding(raw ? JSON.parse(raw) : null));
+  } catch {
+    if (current === undefined) publish({ logo: null, icon: null });
+  }
+}
+
+// One request at a time, at most every ten minutes, again when the app returns to the foreground.
+function refresh() {
+  if (flight || Date.now() - fetchedAt < REFRESH_MS) return;
+  flight = (async () => {
+    await hydrate();
+    const { data, error } = await requestRpc("app_brand_logo", { p_app: brandApp });
+    if (error) return; // offline or refused: keep what is already shown
+    fetchedAt = Date.now();
+    const branding = readBranding(data);
+    publish(branding);
+    await (branding.logo || branding.icon ? AsyncStorage.setItem(CACHE, cachedForm(branding)) : AsyncStorage.removeItem(CACHE));
+  })().catch(() => undefined).finally(() => { flight = undefined; });
+}
+
+// Switching the launcher icon makes some launchers redraw or briefly restart the app, so it happens only once the
+// marketer has left the app. An ended occasion returns to the regular icon the same way, even offline.
+function applyIcon() {
+  if (!launcher || current === undefined) return;
+  try {
+    const names = [...iconNames];
+    const wanted = wantedIcon(current.icon);
+    if (launcher.current(names) !== wanted) launcher.apply(wanted, names);
+  } catch {
+    // An icon that cannot be switched leaves the current one; the app itself is unaffected.
+  }
+}
+
+let watching = false;
+function watchAppState() {
+  if (watching) return;
+  watching = true;
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") refresh();
+    if (state === "background") applyIcon();
+  });
+}
+
+export function useBrandLogo() {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    listeners.add(rerender);
+    watchAppState();
+    void hydrate();
+    refresh();
+    return () => { listeners.delete(rerender); };
+  }, []);
+  return liveLogo(current?.logo);
+}
+
+export function LiveBrandMark(props: { size?: number; label?: string }) {
+  const logo = useBrandLogo();
+  return <BrandMark {...props} uri={logo?.url} />;
+}

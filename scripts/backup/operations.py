@@ -33,6 +33,9 @@ OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','p
     'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
     'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'} | TRANSFER_TABLES
 
+# In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).
+OPTIONAL_RESTORE |= {'app_brand_logos'}
+
 
 def connection():
     host, user, password, bracketed = bk.database_connection()

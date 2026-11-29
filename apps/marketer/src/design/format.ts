@@ -11,7 +11,15 @@ const grouped = (n: number, max: number) => {
 export function formatMoney(n: number) {
   const v = Number(n);
   if (!Number.isFinite(v)) return "—";
-  return (v < 0 ? "-" : "") + grouped(v, 2) + " ل.س";
+  // In an Arabic line a bare "-" is a neutral character and lands after the digits ("2,500-"). The signed
+  // number is kept as one left-to-right run so the minus stays in front of it.
+  return (v < 0 ? isolateLtr("-" + grouped(v, 2)) : grouped(v, 2)) + " ل.س";
+}
+// The amount alone, for layouts that draw the currency in a smaller, lighter style next to it.
+export function formatAmount(n: number) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "—";
+  return v < 0 ? isolateLtr("-" + grouped(v, 2)) : grouped(v, 2);
 }
 export function formatQty(n: number) {
   return grouped(Number(n), 3);
@@ -29,5 +37,11 @@ export function formatDate(iso: string) {
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-// Keeps a number group in left-to-right order when it sits inside an Arabic sentence (phones, codes).
-export const isolateLtr = (s: string) => "\u202A" + s + "\u202C";
+// The day alone, for one-line rows that already carry a reference (the full time is in the details).
+export function formatDay(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+}
+// Keeps a number group in left-to-right order when it sits inside an Arabic sentence (phones, codes, signed amounts).
+export function isolateLtr(s: string) { return "\u202A" + s + "\u202C"; }

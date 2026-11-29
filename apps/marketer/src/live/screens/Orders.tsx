@@ -12,6 +12,7 @@ import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
+import { ContactButtons } from "../storefront/ContactButtons";
 import { deliveredPoints, orderMoment, profitRate, recentOrders } from "../storefront/orderHistory";
 
 const groups = [
@@ -202,7 +203,10 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy }: { order:
         {!!o.assignment_reason && o.status === "new" && <Banner tone="warning" message={o.assignment_reason} />}
         <Row label={moment.label} value={moment.date ? formatDate(moment.date) : "غير متاح"} tone="soft" />
         {o.status !== "new" && <Row label="إنشاء الطلب" value={formatDate(o.created_at)} tone="soft" />}
-        <Txt>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+          <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
+          <ContactButtons name={o.customer_name} phone={o.customer_phone} orderNo={o.order_no} />
+        </View>
         <Txt tone="soft">{o.customer_address}</Txt>
         {!!o.customer_note && <Row label="ملاحظة الطلب" value={o.customer_note} tone="soft" />}
       </Card>

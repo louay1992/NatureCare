@@ -10,6 +10,7 @@ import { localPhone, type Order } from "../model";
 import { deliveredCustomers } from "../storefront/orderHistory";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
+import { ContactButtons } from "../storefront/ContactButtons";
 import { OrderCard } from "./Orders";
 
 export function CustomersScreen({ orders, details, openCustomer, openOrder, hideAmounts }: {
@@ -35,12 +36,13 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, hide
             <View style={styles.profile}>
               <View style={styles.avatar}><UserRound size={25} color={color.brand} /></View>
               <View style={styles.flex}>
-                <Txt kind="title" tone="onBrand">{customer.name}</Txt>
-                <Txt tone="onBrand">{isolateLtr(formatPhone(customer.phone))}</Txt>
+                <Txt kind="title" tone="onHero">{customer.name}</Txt>
+                <Txt tone="onHero">{isolateLtr(formatPhone(customer.phone))}</Txt>
               </View>
+              <ContactButtons name={customer.name} phone={customer.phone} dark />
             </View>
-            {!!customer.address && <Txt kind="small" tone="onBrand">{customer.address}</Txt>}
-            <Txt kind="small" tone="onBrand">{customer.delivered} طلبات مسلّمة من {customer.orders.length}</Txt>
+            {!!customer.address && <Txt kind="small" tone="onHero">{customer.address}</Txt>}
+            <Txt kind="small" tone="onHero">{customer.delivered} طلبات مسلّمة من {customer.orders.length}</Txt>
           </View>
         }
         renderItem={({ item }) => <OrderCard order={item} hideAmounts={hideAmounts} open={() => openOrder(item.id)} />} />
@@ -62,6 +64,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, hide
               <Txt kind="caption" tone="soft">{isolateLtr(formatPhone(item.phone))} · {item.delivered} مسلّمة</Txt>
               {!!item.lastDelivery && <Txt kind="caption" tone="soft">آخر تسليم {formatDate(item.lastDelivery)}</Txt>}
             </View>
+            <ContactButtons name={item.name} phone={item.phone} />
             <ChevronLeft size={17} color={color.brand} />
           </Pressable>
         )} />
@@ -74,7 +77,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   search: { paddingHorizontal: space.lg, paddingBottom: space.md },
   list: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   profile: { ...rtlRow, gap: space.md },
-  detail: { padding: space.lg, gap: space.md, backgroundColor: color.brandDeep, borderRadius: radius.xl, marginBottom: space.sm },
+  detail: { padding: space.lg, gap: space.md, backgroundColor: color.heroFrom, borderRadius: radius.xl, marginBottom: space.sm },
   avatar: { width: touch, height: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   customer: { ...rtlRow, minHeight: touch + 15, gap: space.md, padding: space.md, backgroundColor: color.surface,
     borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, marginBottom: space.sm },

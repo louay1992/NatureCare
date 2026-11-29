@@ -1,21 +1,25 @@
 // Design tokens of the marketer app. One visual direction: deep green taken from the NatureCare logo,
 // warm ivory surfaces and a calm gold accent. Every screen reads from here; no screen defines its own colour.
-// Colours measured from assets/marketer-icon.png: green #104840, ivory #f8e8c8, gold #e8c890.
+// Colours follow the logo of 29 Nov 2026 (gold bag with a green flower on deep forest green): background
+// #04401b to #013015, bag gold #e8c77a, leaf #5aa51e. brand and the hero band are that forest green lifted for
+// text contrast; gold is the bag's mid-tone. (The first logo's teal green #104840 was retired with it.)
 export const color = {
-  brand: "#104840",
-  brandDeep: "#102f27",
-  brandSoft: "#e5eee5",
-  gold: "#c99a4e",
-  goldSoft: "#f6ead2",
+  brand: "#0f4a2b",
+  brandDeep: "#08341d",
+  brandSoft: "#e3efe2",
+  gold: "#d4aa5c",
+  goldSoft: "#f7ecd3",
   goldInk: "#7a5516",
   ivory: "#f7f8f3",
   surface: "#ffffff",
-  surfaceAlt: "#edf0e7",
-  line: "#e2e7dc",
-  lineStrong: "#c6cfc1",
-  ink: "#17302a",
-  inkSoft: "#4d625b",
-  inkFaint: "#5f6e68",
+  surfaceAlt: "#ecf0e5",
+  line: "#e1e7d9",
+  lineStrong: "#c4cfbd",
+  // Boundary of text fields and other inputs: at least 3:1 against surface and ivory (WCAG 1.4.11).
+  fieldLine: "#7e9473",
+  ink: "#14301f",
+  inkSoft: "#4a6253",
+  inkFaint: "#5c6f62",
   onBrand: "#fffaf0",
   success: "#1f7a4d",
   successSoft: "#dff2e6",
@@ -25,9 +29,18 @@ export const color = {
   dangerSoft: "#fbe3de",
   info: "#1f5f7a",
   infoSoft: "#dcedf4",
-  scrim: "rgba(10,30,26,0.45)",
+  scrim: "rgba(8,30,18,0.45)",
+  // Hero surfaces (carousel, personal cards, balance, customer header, bottom bar, media viewer): a dark band
+  // with light text in every theme. In light themes they equal brandDeep/brand/brandSoft/onBrand; the night
+  // theme keeps them dark while its brand colour turns light for text on dark surfaces.
+  heroFrom: "#08341d",
+  heroTo: "#0f4a2b",
+  heroMuted: "#e3efe2",
+  onHero: "#fffaf0",
 } as const;
-export const font = { regular: "Arabic", bold: "ArabicBold" } as const;
+// wordmark is Playfair Display Bold (SIL OFL, assets/fonts/LICENSE-PlayfairDisplay.txt), only for the Latin
+// "NatureCare" name; the Arabic face has no Latin glyphs.
+export const font = { regular: "Arabic", bold: "ArabicBold", wordmark: "Wordmark" } as const;
 // Sizes are scaled by the system font setting; line heights keep Arabic diacritics from clipping.
 export const scale = {
   display: { size: 28, line: 44, weight: "bold" },
@@ -43,14 +56,14 @@ export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 } as const;
 // Android elevation plus the iOS shadow, kept subtle so cards read as paper on ivory.
 export const shadow = {
   card: {
-    shadowColor: "#1c2b25",
+    shadowColor: "#1a2c21",
     shadowOpacity: 0.07,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
   raised: {
-    shadowColor: "#1c2b25",
+    shadowColor: "#1a2c21",
     shadowOpacity: 0.14,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },

@@ -36,6 +36,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
   status: "delivered", delivered_at: new Date().toISOString(), status_at: new Date().toISOString(),
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
+const brandAsks = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
@@ -49,6 +50,8 @@ const server = http.createServer((q, r) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
+  // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
+  await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
   await page.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
@@ -66,6 +69,7 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
     if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : memberName, role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/marketer_home_card_feed")) return j([campaign]);
+    if (u.pathname.endsWith("/app_brand_logo")) { brandAsks.push(JSON.parse(r.request().postData()).p_app); return j({ id: "logo-1", image_url: "https://img.test/occasion-logo.png", ends_at: null }); }
     if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
     if (u.pathname.endsWith("/marketer_save_home_preferences")) {
       const {p_cards, p_goal} = JSON.parse(r.request().postData());
@@ -148,6 +152,9 @@ const server = http.createServer((q, r) => {
   await page.click('[aria-label="حفظ ومتابعة"]');
   await page.waitForSelector("text=أهلاً ليلى");
   assert.equal(changedTo, "My-own-pass9");
+  // The logo set from the console replaces the bundled one in the header (the launcher icon is not involved).
+  assert.ok(brandAsks.length >= 1 && brandAsks.every((app) => app === "marketer"), "logo asked for the marketer app: " + brandAsks);
+  await page.waitForSelector('img[src="https://img.test/occasion-logo.png"]', { state: "attached" });
   await shot("02-home");
   const newOrder = page.getByRole("button", { name: "إنشاء طلب جديد", exact: true });
   await page.getByRole("button", { name: "البطاقة التالية", exact: true }).click();
@@ -188,7 +195,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
   await page.click('[aria-label="أضيفي إلى السلة"]');
-  await page.waitForSelector("text=متابعة إلى بيانات الطلب");
+  await page.waitForSelector("text=إتمام الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
   await newOrder.click();
   await page.getByRole("heading", { name: "إتمام الطلب", exact: true }).waitFor();

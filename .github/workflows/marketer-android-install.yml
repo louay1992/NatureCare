@@ -119,6 +119,13 @@ jobs:
           adb logcat -d -b crash | tail -110 || true
           adb logcat -d | grep -E 'ReactNativeJS|FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|Exception.*starting|net.naturecare.marketer|dlopen failed' | tail -150 || true
           exit 1
+      - name: The launcher opens the regular icon, and the occasion icons ship as disabled aliases
+        run: |
+          set -euo pipefail
+          pkg=net.naturecare.marketer
+          home=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | tail -1)
+          echo "launcher entry: $home"
+          [[ "$home" == "$pkg/.MainActivityDefault" || "$home" == "$pkg/$pkg.MainActivityDefault" ]]
       - uses: actions/upload-artifact@v4
         with:
           name: marketer-install-android-${{ matrix.api }}
