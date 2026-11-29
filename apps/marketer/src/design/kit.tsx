@@ -113,7 +113,7 @@ export function Button({
           onPress();
         }}
         style={{
-          minHeight: small ? 40 : touch,
+          minHeight: touch,
           paddingHorizontal: small ? space.md : space.lg,
           borderRadius: radius.md,
           backgroundColor: l.bg,
@@ -278,7 +278,7 @@ export function Chip({
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={{
-        minHeight: 40,
+        minHeight: touch,
         paddingHorizontal: space.lg,
         borderRadius: radius.pill,
         justifyContent: "center",
