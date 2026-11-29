@@ -142,10 +142,18 @@ def verify(folder):
             break
         time.sleep(1)
     assert installed('2.1.5', 20105), 'Package Manager did not apply the in-app signed update'
-    launch()
-    text('رقم الموبايل')
+    print('Package Manager confirmed that build 20105 replaced build 20104.', flush=True)
+    next_control = wait_for(
+        lambda node: (node.get('package') == PACKAGE and 'رقم الموبايل' in words(node))
+        or (node.get('package') != PACKAGE and node.get('class', '').endswith('Button')
+            and node.get('text', '').lower() == 'open'),
+        'installed app login or Android installer Open button',
+    )
+    if next_control.get('package') != PACKAGE:
+        tap(next_control)
+        text('رقم الموبايل')
     assert not any('تحديث جديد متاح' in words(node) for node in look())
-    print('Android accepted the in-app download, signature and in-place installation from 20104 to 20105.', flush=True)
+    print('The updated app opened on Android without offering the same version again.', flush=True)
 
 
 if __name__ == '__main__':
