@@ -8,6 +8,7 @@ import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
+import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
@@ -140,6 +141,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   const purchase = usePurchase(product, current, remembered, save);
   const [expanded, setExpanded] = useState(false);
   const [longDescription, setLongDescription] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
   const base = product.description?.trim();
@@ -175,6 +177,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
           <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
           <Txt kind="caption" tone="soft">تُحسب أجرة التوصيل عند مراجعة الطلب.</Txt>
         </View>
+        <Button title="مشاركة المنتج" variant="ghost" onPress={() => setSharing(true)} />
         {!!base && (
           <View style={styles.description}>
             <Txt kind="heading" accessibilityRole="header">عن المنتج</Txt>
@@ -215,6 +218,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
           </View>
         ))}
       </ScrollView>
+      {sharing && <ProductShare product={product} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
       <View style={[styles.action, stackedAction && styles.stackedAction]}>
         <View style={!stackedAction && styles.actionTotal}>

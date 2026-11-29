@@ -264,6 +264,7 @@ def _():
 def _():
     tap("إنشاء طلب جديد", exact=True)
     find("سلة المنتجات فارغة", timeout=4)
+    tap("كل المنتجات", exact=True)
     find("كريم مرطّب")
     shot("05-products")
     tap("كريم مرطّب")
@@ -362,6 +363,7 @@ def _():
     find("أهلاً", timeout=40)
     shot("12-font-1.6-home")
     tap("المنتجات", exact=True)
+    tap("كل المنتجات", exact=True)
     tap("كريم مرطّب")
     scroll_to("ربحك لكل قطعة")
     shot("13-font-1.6-product")
@@ -389,6 +391,7 @@ def _():
 @step("keyboard: the focused field stays visible above the keyboard")
 def _():
     tap("المنتجات", exact=True)
+    tap("كل المنتجات", exact=True)
     adb("shell", "input tap %d %d" % center(find_input("بحث")))
     time.sleep(1)
     shown = keyboard_shown()
@@ -409,6 +412,47 @@ def _():
     adb("emu", "network", "speed", "full", check=False)
     adb("emu", "network", "delay", "none", check=False)
     return {"refresh_seconds": took}
+
+
+@step("captain pricing request: approve on Android and check the same row on the server")
+def _():
+    tap("الرئيسية", exact=True)
+    scroll_to("مراجعة المنتجات المضافة")
+    tap("مراجعة المنتجات المضافة", exact=True)
+    scroll_to("ربحك لكل قطعة")
+    type_into("ربحك لكل قطعة (ل.س)", "2")
+    hide_keyboard()
+    scroll_to("اعتماد الربح والإضافات")
+    tap("اعتماد الربح والإضافات", exact=True)
+    find("اعتُمدت الإضافات")
+    shot("17-pricing-approved")
+    assert psql("select status from naturecare_private.order_edit_requests where id='%s'" % fx["pricing"]) == "approved"
+    tap("رجوع إلى الطلب", exact=True)
+    return {"approved": True}
+
+
+@step("Android pickup: select delivery area, review net and see the recorded request")
+def _():
+    tap("حسابي", exact=True)
+    scroll_to("الرصيد وكشف الحركات")
+    tap("الرصيد وكشف الحركات", exact=True)
+    scroll_to("طلب قبض جديد")
+    tap("طلب قبض جديد", exact=True)
+    scroll_to("المزة")
+    tap("المزة", exact=True)
+    scroll_to("متابعة إلى المبلغ")
+    tap("متابعة إلى المبلغ", exact=True)
+    type_into("المبلغ بالليرة السورية", "25")
+    hide_keyboard()
+    scroll_to("المبلغ الذي تستلمينه")
+    shot("18-pickup-net")
+    scroll_to("إرسال طلب القبض")
+    tap("إرسال طلب القبض", exact=True)
+    find("استُلم طلب القبض رقم")
+    record = psql("select amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
+                  "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"])
+    assert record == "25|5|20", record
+    return {"requested": 25, "fee": 5, "net": 20}
 
 
 @step("sign out: the device is unbound and the sign-in screen returns")

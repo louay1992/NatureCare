@@ -9,6 +9,7 @@ export type HomeCard = {
   description: string;
   image: string;
   destination?: HomeDestination;
+  expiresAt?: number;
 };
 
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -40,14 +41,15 @@ export function readHomeCards(input: unknown): HomeCard[] {
   const ids = new Set<string>();
   for (const row of input.slice(0, 12)) {
     if (typeof row !== "object" || row === null) continue;
-    const { id, name, description, image_url, target_type, target_value } = row as Record<string, unknown>;
+    const { id, name, description, image_url, target_type, target_value, ends_at } = row as Record<string, unknown>;
     const image = secureUrl(image_url);
     if (typeof id !== "string" || !idPattern.test(id) || ids.has(id) ||
         typeof name !== "string" || !name.trim() || name.length > 72 || !image) continue;
     const destination = readDestination(target_type, target_value);
     if (target_type !== "none" && !destination) continue;
     ids.add(id);
-    cards.push({ id, title: name.trim(), description: typeof description === "string" ? description.trim().slice(0, 140) : "", image, destination });
+    const expiresAt = typeof ends_at === "string" ? Date.parse(ends_at) : NaN;
+    cards.push({ ...(Number.isFinite(expiresAt) ? { expiresAt } : {}), id, title: name.trim(), description: typeof description === "string" ? description.trim().slice(0, 140) : "", image, destination });
   }
   return cards;
 }

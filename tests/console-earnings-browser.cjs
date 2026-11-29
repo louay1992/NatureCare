@@ -96,9 +96,10 @@ window.supabase={createClient:()=>({
   await settings.locator('[name=note]').fill('يُصرف نقداً عبر المشرفة');
   await settings.locator('[name=manager_rate]').fill('2');
   await settings.locator('[name=deputy_rate]').fill('1');
+  await settings.locator('[name=fee]').fill('5000');
   await settings.locator('button[type=submit]').click();
   await settings.waitFor({state:'hidden'});
-  assert.deepEqual(await last('earnings_save_settings'),{p_data:{enabled:true,min:5000,note:'يُصرف نقداً عبر المشرفة',manager_rate:2,deputy_rate:1}});
+  assert.deepEqual(await last('earnings_save_settings'),{p_data:{enabled:true,min:5000,note:'يُصرف نقداً عبر المشرفة',manager_rate:2,deputy_rate:1,fee:5000}},'the withdrawal delivery fee is set from the console');
   await page.locator('main').getByText('السحب مفعّل',{exact:true}).waitFor();
 
   // 6) A person's statement lists each movement with its reason, as text.

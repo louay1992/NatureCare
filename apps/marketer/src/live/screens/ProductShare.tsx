@@ -1,0 +1,123 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import * as Sharing from "expo-sharing";
+import { Directory, File } from "expo-file-system";
+import { captureRef, releaseCapture } from "react-native-view-shot";
+import { Banner, Button, Row, Txt } from "../../design/kit";
+import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { color, radius, space } from "../../design/tokens";
+import { marketerAccount, type Account } from "../account";
+import { coverOf } from "../parts";
+import { type Product } from "../model";
+import { purchasePreview } from "../storefront/pricing";
+import { ProfitInput } from "../storefront/ProfitInput";
+import { Sheet } from "../storefront/controls";
+
+export function ProductShare({ product, profit, remembered, close }: {
+  product: Product; profit: string; remembered?: number; close: () => void;
+}) {
+  const [value, setValue] = useState(profit);
+  const [account, setAccount] = useState<Account>();
+  const [imageReady, setImageReady] = useState(!coverOf(product));
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const shot = useRef<React.ComponentRef<typeof View>>(null);
+  const running = useRef(false);
+  const cover = coverOf(product);
+  const preview = purchasePreview(product, 1, value);
+  useEffect(() => {
+    let active = true;
+    void marketerAccount().then((profile) => { if (active) setAccount(profile); })
+      .catch(() => { if (active) setError("تعذّر تحميل اسمك ورقم التواصل. أعيدي المحاولة."); });
+    return () => { active = false; };
+  }, [retry]);
+
+  async function exportCard(share: boolean) {
+    if (!shot.current || !preview.line || !account?.phone || !imageReady || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    setStatus("");
+    let uri: string | undefined;
+    let handedToShareSheet = false;
+    try {
+      const filename = "NatureCare-product.png";
+      uri = await captureRef(shot.current, { format: "png", result: Platform.OS === "web" ? "data-uri" : "tmpfile" });
+      if (Platform.OS === "web") {
+        const blob = await fetch(uri).then((response) => response.blob());
+        const file = new globalThis.File([blob], filename, { type: "image/png" });
+        if (share && navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: product.name });
+        } else {
+          const url = URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setStatus("حُفظت بطاقة المنتج للتنزيل.");
+        }
+      } else if (share && await Sharing.isAvailableAsync()) {
+        handedToShareSheet = true;
+        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "مشاركة بطاقة البيع" });
+      } else {
+        const folder = await Directory.pickDirectoryAsync();
+        if (folder) {
+          const file = new File(folder, `NatureCare-${Date.now()}.png`);
+          new File(uri).copy(file);
+          setStatus("حُفظت بطاقة المنتج في المجلد المختار.");
+        }
+      }
+    } catch (problem) {
+      if ((problem as Error).name !== "AbortError" && !/cancel/i.test((problem as Error).message)) {
+        setError("تعذّر تجهيز الصورة. تأكدي من تحميلها ثم أعيدي المحاولة.");
+      }
+    } finally {
+      if (uri && Platform.OS !== "web" && !handedToShareSheet) releaseCapture(uri);
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="بطاقة مشاركة المنتج" busy={busy} onClose={close}>
+      <View collapsable={false} ref={shot} style={styles.canvas}>
+          <LinearGradient colors={["#123c33", "#1e5445"]} style={styles.hero}>
+            <Txt kind="heading" style={styles.brand}>NatureCare</Txt>
+          </LinearGradient>
+          {cover && <Image source={cover} contentFit="contain" style={styles.photo}
+            accessibilityLabel={product.name} onLoad={() => setImageReady(true)} onError={() => {
+              setError("تعذّر تحميل صورة المنتج. أعيدي فتح البطاقة بعد سَلَامة الاتصال.");
+            }} />}
+          <View style={styles.copy}>
+            <Txt kind="title" style={styles.name}>{product.name}</Txt>
+            <Txt kind="display" style={styles.cost}>{preview.unit == null ? "—" : formatMoney(preview.unit)}</Txt>
+            {account?.name && <Txt kind="small" style={styles.name}>{account.name} · {isolateLtr(formatPhone(account.phone))}</Txt>}
+          </View>
+      </View>
+      <ProfitInput product={product} value={value} onChange={setValue} amount={preview.line?.profit}
+        remembered={remembered} problem={preview.problem} hideAmounts={false} />
+      <Row label="سعر البيع للقطعة" value={preview.unit == null ? "—" : formatMoney(preview.unit)} strong />
+      {!!status && <Banner tone="success" message={status} />}
+      {!!error && <Banner tone="warning" message={error} action={!account ? {
+        title: "إعادة المحاولة", onPress: () => { setError(""); setRetry((value) => value + 1); },
+      } : undefined} />}
+      <Button title="مشاركة البطاقة" disabled={!account?.phone || !preview.line || !imageReady} loading={busy} onPress={() => void exportCard(true)} />
+      <Button title="حفظ الصورة" variant="ghost" disabled={busy || !account?.phone || !preview.line || !imageReady} onPress={() => void exportCard(false)} />
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  canvas: { borderRadius: radius.lg, overflow: "hidden", backgroundColor: "#faf4e5" },
+  hero: { padding: space.md },
+  brand: { color: "#fff1cf", writingDirection: "ltr", textAlign: "center" },
+  photo: { height: 200, width: "100%", backgroundColor: "#fffdfa" },
+  copy: { padding: space.lg, gap: space.xs },
+  name: { color: "#20372d", textAlign: "center" },
+  cost: { color: color.brandDeep, textAlign: "center" },
+});

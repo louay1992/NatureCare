@@ -103,7 +103,7 @@ export function orderRow(o){
   <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
   <td>${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
-  <td>${o.team_no?`<span class="clip" title="${E((o.team||'')+' · '+(o.team_code||''))}"><b>#${E(o.team_no)}</b> · ${E(o.marketer||'')}</span>`:`<small>${o.order_source==='marketer_app'?'—':'طلب مباشر'}</small>`}</td>
+  <td>${o.team_no?`<span class="clip" title="${E((o.team||'')+' · '+(o.team_code||''))}"><b>#${E(o.team_no)}</b> · ${E(o.marketer||'')}</span>`:`<small>${o.order_source==='marketer_app'?'—':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
   <td class="status-cell">${statusCell(o)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
@@ -219,7 +219,7 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
  const orders=styled(book,'الطلبات',ORDER_COLUMNS);
  for(const o of data.orders)orders.addRow([Number(o.order_no),stamp(o.created_at),(STATUS_META[statusKey(o)]||[o.status])[0],CANCELLED_BY[o.cancelled_by]||'',o.customer_name,o.customer_phone||'',o.customer_address||'',o.province||'',o.area||'',
   o.captain||'',o.captain_phone||'',o.warehouse||'',o.team_no?Number(o.team_no):'',o.team||'',o.team_code||'',o.marketer||'',o.marketer_phone||'',(o.products||[]).map(p=>`${p.name} × ${p.qty}`).join('، '),Number(o.items_count||0),
-  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':'مباشر',stamp(o.delivered_at)]);
+  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',stamp(o.delivered_at)]);
  const items=styled(book,'البنود',ITEM_COLUMNS);
  const n=v=>v==null?'':Number(v);
  for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),n(i.cost)]);

@@ -1,5 +1,5 @@
-import React, { Fragment, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { Fragment, useEffect, useMemo, useState } from "react";
+import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
 import Animated, { interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
@@ -9,6 +9,7 @@ import { timing } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
+import type { StorefrontOptions } from "./preferences";
 import { MotionIcon } from "../../design/MotionIcon";
 
 export const tabLabels = {
@@ -84,8 +85,9 @@ function NavTab({ Icon, label, active, disabled, attention, onPress }: {
   );
 }
 
-export function BottomNav({ selected, disabled, orderDisabled, attention, select, newOrder }: {
+export function BottomNav({ selected, disabled, orderDisabled, attention, select, newOrder, mode = "original" }: {
   selected: Tab | null;
+  mode?: StorefrontOptions["tabMode"];
   disabled: boolean;
   orderDisabled: boolean;
   attention: boolean;
@@ -100,6 +102,14 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const cursor = useSharedValue(current >= 0 ? 3 - current : 3);
   const visibility = useSharedValue(current >= 0 ? 1 : 0);
   const press = useSharedValue(0);
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => mode === "curve" && !disabled && Math.abs(gesture.dx) > 20 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+    onPanResponderRelease: (_, gesture) => {
+      if (Math.abs(gesture.dx) < 42) return;
+      const target = tabs[current + (gesture.dx < 0 ? 1 : -1)];
+      if (target) select(target.key);
+    },
+  }), [current, disabled, mode, select]);
   useEffect(() => {
     if (current >= 0) cursor.set(timing(3 - current, 330));
     visibility.set(timing(current >= 0 ? 1 : 0, 180));
@@ -118,21 +128,21 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
 
   return (
     <View style={styles.container}>
-      <View style={styles.dock} onLayout={({ nativeEvent }) => {
+      <View style={[styles.dock, mode === "compact" && styles.compactDock]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
       }}>
         {layout.width > 0 && layout.height > 0 && (
           <>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <Svg width={layout.width} height={layout.height}>
+              {mode !== "compact" && <Svg width={layout.width} height={layout.height}>
                 <Path d={trayOutline(layout.width, layout.height)} fill={color.heroFrom} />
-              </Svg>
+              </Svg> }
             </View>
-            <Animated.View pointerEvents="none" style={[styles.marker, marker]} />
+            <Animated.View pointerEvents="none" style={[styles.marker, mode === "curve" && styles.circleMarker, mode === "compact" && styles.shortMarker, marker]} />
           </>
         )}
-        <View accessibilityRole="tablist" style={styles.tabRow}>
+        <View accessibilityRole="tablist" style={[styles.tabRow, mode === "compact" && styles.compactRow]}>
           {tabs.map(({ key, Icon }, index) => (
             <Fragment key={key}>
               {index === 2 && <View style={styles.gap} />}
@@ -141,7 +151,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             </Fragment>
           ))}
         </View>
-        <View pointerEvents="box-none" style={styles.actionSlot}>
+        <View pointerEvents="box-none" style={[styles.actionSlot, mode === "compact" && styles.compactAction]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="إنشاء طلب جديد"
@@ -152,7 +162,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             onPress={() => { void Haptics.selectionAsync().catch(() => {}); newOrder(); }}
             style={[styles.action, orderDisabled && styles.pressed]}
           >
-            <Animated.View style={[styles.actionCircle, actionMotion]}>
+            <Animated.View style={[styles.actionCircle, mode === "compact" && styles.smallCircle, actionMotion]}>
               <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />
             </Animated.View>
             <Txt kind="caption" tone="onHero" maxFontSizeMultiplier={1.45} style={styles.actionLabel}>طلب جديد</Txt>
@@ -166,6 +176,12 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
 const useStyles = themedStyles((color) => StyleSheet.create({
   container: { alignItems: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
   dock: { width: "100%", maxWidth: 620, direction: "ltr" },
+  compactDock: { backgroundColor: color.heroFrom, borderRadius: radius.lg },
+  compactRow: { paddingTop: 4 },
+  shortMarker: { top: 4 },
+  circleMarker: { height: 34, width: markerWidth, borderRadius: 17, top: trayTop + 2 },
+  compactAction: { top: 3 },
+  smallCircle: { width: 38, height: 38, borderRadius: 19 },
   tabRow: { flexDirection: "row-reverse", paddingTop: trayTop + 5 },
   gap: { width: actionWidth },
   tab: { flex: 1, minWidth: 0, minHeight: touch + 11, alignItems: "center", paddingBottom: space.sm, gap: 1 },

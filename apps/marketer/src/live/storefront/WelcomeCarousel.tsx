@@ -8,19 +8,21 @@ import { Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { client } from "../api";
+import { recordCampaign } from "../programme";
 import type { Catalog, Profile } from "../model";
 import { coverOf } from "../parts";
-import { IconButton, rtlRow } from "./controls";
+import { IconButton, rtlRow, Sheet } from "./controls";
 import { readHomeCards, type HomeCard, type HomeDestination } from "./homeCards";
 import { timing } from "../../design/motion";
 import { PlaybackIcon } from "../../design/StateIcon";
 import { homeCardTitles, type HomeLayout, type PersonalCard } from "./personalHome";
 
-type Slide = { id: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination; personal?: PersonalCard };
+type Slide = { id: string; campaignId?: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination; personal?: PersonalCard };
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
 
-export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions }: {
+export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions }: {
+  owner: string;
   profile: Profile;
   catalog: Catalog;
   cartCount: number;
@@ -35,6 +37,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const color = usePalette();
   const styles = useStyles();
   const [cards, setCards] = useState(blankCards);
+  const [time, setTime] = useState(Date.now);
   const [selected, setSelected] = useState("welcome");
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -49,6 +52,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const [holding, setHolding] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
+  const [campaignDetails, setCampaignDetails] = useState<Slide>();
   const reduced = useReducedMotion();
   const canPlay = !reduced && !screenReader && !pausePromotions;
   const drag = useSharedValue(0);
@@ -61,16 +65,31 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   useEffect(() => {
     if (!active || !foreground) return;
     const controller = new AbortController();
-    void client.rpc("marketer_home_card_feed").abortSignal(controller.signal).then(({ data, error }) => {
-      if (!controller.signal.aborted && !error) setCards(readHomeCards(data));
+    const feed = async () => {
+      const response = await client.rpc("marketer_scheduled_cards").abortSignal(controller.signal);
+      if (response.error?.code === "PGRST202" || response.status === 404) {
+        return client.rpc("marketer_home_card_feed").abortSignal(controller.signal);
+      }
+      return response;
+    };
+    void feed().then(({ data, error }) => {
+      if (!controller.signal.aborted && !error) { setTime(Date.now()); setCards(readHomeCards(data)); }
     }).then(undefined, () => {});
     return () => controller.abort();
   }, [active, foreground, revised]);
 
+  useEffect(() => {
+    const expiry = cards.map((card) => card.expiresAt).filter((date): date is number => date != null && date > time);
+    if (!expiry.length) return;
+    const timeout = setTimeout(() => setTime(Date.now()), Math.min(2147483647, Math.max(20, Math.min(...expiry) - Date.now() + 10)));
+    return () => clearTimeout(timeout);
+  }, [cards, time]);
+
   const greeting = `أهلاً ${profile.name.trim().split(/\s+/)[0] || "بكِ"}`;
   const slides = useMemo(() => {
     const products = catalog.products.filter(coverOf).slice(0, 3);
-    const valid = cards.filter(({ destination }) => {
+    const valid = cards.filter(({ destination, expiresAt }) => {
+      if (expiresAt != null && expiresAt <= time) return false;
       if (destination?.type === "product") return catalog.products.some((product) => product.id === destination.value);
       if (destination?.type === "category") return catalog.categories.some((category) => category.id === destination.value);
       return true;
@@ -78,9 +97,10 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
     const promos: Slide[] = valid.length ? valid.map((card) => ({
       ...card,
       id: "campaign:" + card.id,
+      campaignId: card.id,
       banner: true,
       action: card.destination?.type === "web" ? "زيارة الموقع" :
-        card.destination?.type === "product" ? "عرض المنتج" : card.destination ? "افتحي الإعلان" : undefined,
+        card.destination?.type === "product" ? "عرض المنتج" : "افتحي الإعلان",
     })) : products.map((product) => ({
       id: "product:" + product.id,
       title: product.name,
@@ -93,7 +113,7 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
       ...layout.cards.map((personal) => ({ id: "personal:" + personal, title: homeCardTitles[personal], personal })),
       ...promos,
     ];
-  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards]);
+  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time]);
 
   const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
   const slide: Slide = slides[index];
@@ -126,11 +146,14 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
   const welcome = slide.id === "welcome";
   function runAction() {
     if (welcome) { startOrder(); return; }
+    if (slide.campaignId) void recordCampaign(owner, slide.campaignId, slide.destination ? "click" : "open").catch(() => {});
     const destination = slide.destination;
     if (destination?.type === "web") {
       void Linking.openURL(destination.value).catch(() => setFailedLink(slide.id));
     } else if (destination) {
       open(destination);
+    } else if (slide.campaignId) {
+      setCampaignDetails(slide);
     }
   }
 
@@ -201,6 +224,10 @@ export function WelcomeCarousel({ profile, catalog, cartCount, active, revised, 
             visual={<PlaybackIcon playing={!paused} ink={color.onHero} />} dark onPress={() => setPaused(!paused)} />}
         </View>
       )}
+      {campaignDetails && <Sheet title={campaignDetails.title} onClose={() => setCampaignDetails(undefined)}>
+        {campaignDetails.image && <Image source={campaignDetails.image} contentFit="contain" style={{ height: 180 }} accessibilityLabel={campaignDetails.title} />}
+        {!!campaignDetails.description && <Txt>{campaignDetails.description}</Txt>}
+      </Sheet>}
     </View>
   );
 }

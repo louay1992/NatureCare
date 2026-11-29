@@ -5,7 +5,7 @@ import { service, ServerError } from "./api";
 import { vault } from "./vault";
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
-type Draft = { cart: Item[]; customer: Customer; province: string; area: string };
+type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null };
 
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
 // is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
@@ -34,6 +34,7 @@ export function useSales(owner: string) {
           setCustomer(d.customer);
           setProvince(d.province);
           setArea(d.area);
+          setQuote(d.quote ?? null);
         }
         if (p) setPending(p);
         setReady(true);
@@ -51,19 +52,19 @@ export function useSales(owner: string) {
   }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    void saveDraft({ cart, customer, province, area }).then(() => {
+    void saveDraft({ cart, customer, province, area, quote }).then(() => {
       if (mounted.current) setStorageError("");
     }).catch(() => {
       if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
     });
-  }, [ready, pending, cart, customer, province, area, saveDraft]);
+  }, [ready, pending, cart, customer, province, area, quote, saveDraft]);
 
   async function flushDraft() {
     if (!ready || pending) {
       await saves.current;
       return;
     }
-    await saveDraft({ cart, customer, province, area });
+    await saveDraft({ cart, customer, province, area, quote });
   }
 
   const changeCart = useCallback((next: Item[]) => {

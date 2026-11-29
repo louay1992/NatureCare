@@ -15,6 +15,7 @@ export const ATTENTION={
  not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${N(x.count)} منتج منشور مع نواقص`,text:x=>x.names||''},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب انضمام بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${N(x.count)} كابتن`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
+ order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب فيه منتجات بانتظار تسعير المسوّقة`,text:()=>'أضافها الكابتن ولا ربح محفوظاً لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
  campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${N(x.count)} حملة تنتهي ${until(x.oldest)}`,text:x=>x.names||''}
 };
 const LOCAL_ONLY=new Set(['gaps','limits','coverage']);
@@ -24,7 +25,11 @@ export function attentionItems(s){
  if(!server)return local.map(x=>({...x,local:true}));
  return [...server.filter(x=>ATTENTION[x.id]).map(x=>({...x,server:true})),...local.filter(x=>LOCAL_ONLY.has(x.id)).map(x=>({...x,local:true}))];
 }
+function editRows(x){
+ return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${E(['الكابتن '+r.captain,'المسوّقة '+r.marketer+(r.marketer_phone?' ('+r.marketer_phone+')':''),r.supervisor?'المشرفة '+r.supervisor:''].filter(Boolean).join(' · '))} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
+}
 function row(x){
+ if(x.id==='order_edits'&&x.server){const m=ATTENTION[x.id];return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div class="grow"><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E('المسؤول: '+m.owner+(x.oldest?' · الأقدم '+ago(x.oldest):''))}</small>${editRows(x)}</div></article>`;}
  if(x.local)return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(x.icon)}</span><div><h3>${E(x.title)}</h3><p>${E(x.description)}</p></div><button class="row-arrow" type="button" data-action="attention" data-value="${x.id}" aria-label="${E(x.label)}">${icon('arrow-left')}</button></article>`;
  const m=ATTENTION[x.id];
  return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E(['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '))}</small></div>${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</article>`;

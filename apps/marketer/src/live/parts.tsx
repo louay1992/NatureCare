@@ -1,8 +1,9 @@
+import type { StorefrontOptions } from "./storefront/preferences";
 import React from "react";
 import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { CircleAlert, CircleCheck, Clock3, Package, ShoppingBag } from "lucide-react-native";
+import { CircleAlert, CircleCheck, Clock3, Package, ShoppingBag, ShoppingBasket } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { Badge, Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
@@ -74,7 +75,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
 }
 
 // Cart entry in the header: the count pops when it changes (not when reduced motion is on).
-export function CartButton({ count, onPress }: { count: number; onPress: () => void }) {
+export function CartButton({ count, onPress, icon = "bag" }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"] }) {
   const color = usePalette();
   const reduced = useReducedMotion();
   const pop = useSharedValue(1);
@@ -93,7 +94,7 @@ export function CartButton({ count, onPress }: { count: number; onPress: () => v
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
       style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: space.md }}>
       {({ pressed }) => <>
-        <MotionIcon icon={ShoppingBag} size={18} strokeWidth={1.8} color={color.brand} pressed={pressed} selected={count > 0} />
+        <MotionIcon icon={{ bag: ShoppingBag, basket: ShoppingBasket, box: Package }[icon]} size={18} strokeWidth={1.8} color={color.brand} pressed={pressed} selected={count > 0} />
         <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>
         {count > 0 && (
           <Animated.View style={[style, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>

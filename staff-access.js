@@ -14,7 +14,8 @@ async function teamPanel(team){
       <button class="button primary" name="decision" value="approve">قبول العضوية</button>
       <button class="button secondary" name="decision" value="reject">رفض العضوية</button></form>`
     ).join('')||'<p>لا توجد طلبات عضوية بانتظار الموافقة.</p>';
-  return `<section><h2>${E(team.name)}</h2><h3>طلبات انضمام المسوّقات</h3>${requests}
+  const pricing=error?'':(data?.pricing||[]).length?`<h3>منتجات بانتظار تسعير مسوّقاتك</h3><p>أضافها الكابتن ولا ربح محفوظاً لها. تواصلي مع المسوّقة لتعتمدها من تطبيقها.</p>${data.pricing.map(p=>`<p><strong>طلب #${E(p.order_no)}</strong> · ${E(p.items||'')} · ${E(p.marketer)} <bdi dir="ltr">${E(p.phone||'')}</bdi> · الكابتن ${E(p.captain)}</p>`).join('')}`:'';
+  return `<section><h2>${E(team.name)}</h2>${pricing}<h3>طلبات انضمام المسوّقات</h3>${requests}
     <form data-team="${E(team.id)}"><label class="field">نسبة ربح المشرفة (%)<input name="margin" type="number" step="0.01" required value="${E(team.margin)}"></label>
     <button class="button primary">حفظ النسبة</button></form></section>`;
 }

@@ -44,12 +44,16 @@ test("the customer preview counts quantity, treats zero as saved and rejects inc
   assert.equal(profitChoices(0.29)[1].amount, 0.15);
 });
 
-test("stored storefront settings preserve the old defaults and decode each saved choice", () => {
-  assert.deepEqual(readStorefrontOptions(), { priceDisplay: "piece", accountLayout: "profile", pausePromotions: false });
+test("stored storefront settings preserve old defaults and decode each saved choice", () => {
+  const defaults = {
+    priceDisplay: "piece", accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
+    categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
+  };
+  assert.deepEqual(readStorefrontOptions(), defaults);
   assert.deepEqual(readStorefrontOptions({ priceDisplay: "customer", pausePromotions: true }),
-    { priceDisplay: "customer", accountLayout: "profile", pausePromotions: true });
-  assert.deepEqual(readStorefrontOptions({ accountLayout: "shortcuts" }),
-    { priceDisplay: "piece", accountLayout: "shortcuts", pausePromotions: false });
+    { ...defaults, priceDisplay: "customer", pausePromotions: true });
+  assert.deepEqual(readStorefrontOptions({ accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } }),
+    { ...defaults, accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } });
 });
 
 test("catalogue search folds Arabic spelling and combines price/category/favorites without changing admin order", () => {

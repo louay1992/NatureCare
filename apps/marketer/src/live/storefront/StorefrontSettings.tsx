@@ -4,20 +4,28 @@ import { Banner, Button, Chip, Txt } from "../../design/kit";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { priceDisplayLabels, type PriceDisplay } from "./pricing";
-import { readStorefrontOptions, type StorefrontOptions } from "./preferences";
+import type { Place } from "../model";
+import type { PickupPreference } from "./fulfilment";
+import { cartIcons, readStorefrontOptions, tabModes, transitions, type StorefrontOptions } from "./preferences";
+import { BottomNav, type Tab } from "./BottomNav";
 import { rtlRow, Sheet } from "./controls";
 
-export function StorefrontSettings({ current, save, close }: {
+export function StorefrontSettings({ current, areas, save, close }: {
   current: StorefrontOptions;
+  areas: Place[];
   save: (value: StorefrontOptions) => Promise<void>;
   close: () => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const [draft, setDraft] = useState(current);
+  const [tab, setTab] = useState<Tab>("home");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saving = useRef(false);
+  function pickup(mode: PickupPreference["mode"]) {
+    setDraft({ ...draft, pickup: { mode, area: mode === "fixed" ? (draft.pickup.area ?? areas[0]?.id) : undefined } });
+  }
   async function apply() {
     if (saving.current) return;
     saving.current = true;
@@ -49,6 +57,32 @@ export function StorefrontSettings({ current, save, close }: {
           onValueChange={(enabled) => setDraft({ ...draft, pausePromotions: !enabled })}
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
+      <Txt kind="heading" accessibilityRole="header">شكل القائمة السفلية</Txt>
+      <View style={styles.options}>
+        {(Object.keys(tabModes) as StorefrontOptions["tabMode"][]).map((mode) => <Chip key={mode} radio title={tabModes[mode]}
+          active={draft.tabMode === mode} disabled={busy} onPress={() => setDraft({ ...draft, tabMode: mode })} />)}
+      </View>
+      <BottomNav mode={draft.tabMode} selected={tab} select={setTab} newOrder={() => setTab("products")} orderDisabled={busy} disabled={busy} attention={false} />
+      <Txt kind="heading">حركة التنقل</Txt>
+      <View style={styles.options}>
+        {(Object.keys(transitions) as StorefrontOptions["transition"][]).map((transition) => <Chip key={transition} title={transitions[transition]} radio
+          active={draft.transition === transition} disabled={busy} onPress={() => setDraft({ ...draft, transition })} />)}
+      </View>
+      <Txt kind="heading">أيقونة السلة</Txt>
+      <View style={styles.options}>
+        {(Object.keys(cartIcons) as StorefrontOptions["cartIcon"][]).map((cartIcon) => <Chip key={cartIcon} title={cartIcons[cartIcon]} radio
+          active={draft.cartIcon === cartIcon} disabled={busy} onPress={() => setDraft({ ...draft, cartIcon })} />)}
+      </View>
+      <Txt kind="heading" accessibilityRole="header">اقتراح منطقة القبض</Txt>
+      <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel="اقتراح منطقة القبض">
+        <Chip title="آخر منطقة" radio active={draft.pickup.mode === "last"} disabled={busy} onPress={() => pickup("last")} />
+        <Chip title="منطقة ثابتة" radio active={draft.pickup.mode === "fixed"} disabled={busy || !areas.length} onPress={() => pickup("fixed")} />
+        <Chip title="بلا اقتراح" radio active={draft.pickup.mode === "none"} disabled={busy} onPress={() => pickup("none")} />
+      </View>
+      {draft.pickup.mode === "fixed" && <View style={styles.options}>
+        {areas.map((area) => <Chip key={area.id} title={area.name} radio active={draft.pickup.area === area.id} disabled={busy}
+          onPress={() => setDraft({ ...draft, pickup: { mode: "fixed", area: area.id } })} />)}
+      </View>}
       {!!error && <Banner tone="danger" message={error} />}
       <Button title="اعتماد التفضيلات" loading={busy} onPress={() => void apply()} />
       <Button title="استعادة الافتراضي" variant="ghost" disabled={busy} onPress={() => setDraft(readStorefrontOptions())} />

@@ -29,8 +29,11 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions }: {
+export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, managedFollowups }: {
+  owner: string;
   profile: Profile;
+  actionCards?: React.ReactNode;
+  managedFollowups?: boolean;
   catalog: Catalog;
   orders: Order[];
   cartCount: number;
@@ -51,7 +54,7 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const follow = orders.filter((order) => needsFollowUp(order.status));
+  const follow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
   const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
   const today = day.format(new Date());
   const todays = orders.filter((order) => {
@@ -63,6 +66,7 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
     .reduce((total, order) => total + orderProfit(order).profit, 0);
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+      {actionCards}
       {follow.length > 0 && (
         <View>
           <View style={styles.titleLine}>
@@ -88,7 +92,7 @@ export function HomeScreen({ profile, catalog, orders, cartCount, hideAmounts, s
           </View>
         </View>
       )}
-      <WelcomeCarousel profile={profile} catalog={catalog} cartCount={cartCount} active={active}
+      <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
         renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
           revised={revised} openOrder={openOrder} openWallet={openWallet} />} />

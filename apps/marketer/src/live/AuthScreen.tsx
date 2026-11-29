@@ -32,6 +32,7 @@ export function AuthScreen({
   environment,
   onLogin,
   onRegister,
+  onBiometric,
 }: {
   busy: boolean;
   error: string;
@@ -39,6 +40,7 @@ export function AuthScreen({
   environment?: string;
   onLogin: (phone: string, password: string) => void;
   onRegister?: () => void;
+  onBiometric?: () => void;
 }) {
   const color = usePalette();
   const [phone, setPhone] = useState("");
@@ -88,6 +90,7 @@ export function AuthScreen({
             />
             {!!error && <Banner tone="danger" message={error} />}
             <Button title="دخول" loading={busy} onPress={submit} />
+            {onBiometric && <Button title="الدخول بالبصمة أو الوجه" disabled={busy} variant="secondary" onPress={onBiometric} />}
             {onRegister && <Button variant="secondary" title="مسوّقة جديدة؟ أنشئي حساباً" onPress={onRegister} />}
             {/* A quiet text link: the third stacked button competed with signing in and creating an account. */}
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: help }} onPress={() => setHelp((v) => !v)}

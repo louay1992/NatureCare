@@ -1,6 +1,6 @@
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
-import { vault } from "./vault";
+import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
@@ -16,17 +16,14 @@ export const client = createClient(server.url, server.key, {
     autoRefreshToken: true,
     detectSessionInUrl: false,
     lock: processLock,
-    storage: {
-      getItem: (key: string) => vault.get<string>(key),
-      setItem: (key: string, value: string) => vault.set(key, value),
-      removeItem: (key: string) => vault.remove(key),
-    },
+    storage: authStorage,
   },
 });
 export class ServerError extends Error {
   constructor(
     message: string,
     public definitive: boolean,
+    public connection = false,
   ) {
     super(message);
   }
@@ -44,6 +41,7 @@ export async function rpc<T>(
         ? "تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة."
         : error.message,
       !transient && status !== 401 && status !== 403 && error.code !== "42501",
+      transient,
     );
   }
   return data as T;

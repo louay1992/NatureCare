@@ -369,6 +369,62 @@ try {
     return {};
   });
 
+  await step("captain adds a product; marketer prices it; console sees the same approved order", async () => {
+    const [{ id: extra }] = await sql("insert into public.products(name,price,cost,active) values('شامبو أهلية',50,20,true) returning id");
+    ids.extraProduct = extra;
+    await rpc(ids.admin,"commerce_save",{p_kind:"product",p_id:extra,p_data:{
+      category_id:ids.category,profit_cap:20,published:true,description:"منتج قبول",media:[],
+    }});
+    await sql("insert into public.stock(warehouse_id,product_id,qty) values($1,$2,6)",[ids.wh,extra]);
+    const p_items=[{product_id:ids.product,qty:1,profit:10}];
+    const quote=await rpc(ids.marketer,"commerce_quote_order",{p_province:ids.province,p_area:ids.area,p_items});
+    const order=await rpc(ids.marketer,"commerce_submit_order",{p_request:randomUUID(),p_revision:quote.revision,
+      p_province:ids.province,p_area:ids.area,p_customer:{...customer,phone:"0944000781"},p_items});
+    const edit=await rpc(ids.captainToken,"captain_edit_order",{p_order:order,p_note:null,
+      p_items:[{product_id:ids.product,qty:1},{product_id:extra,qty:1}]});
+    assert.ok(edit.request);
+    const pending=(await rpc(ids.marketer,"marketer_order_edit_requests")).find(x=>x.id===edit.request);
+    assert.equal(pending.status,"pending");
+    assert.equal(pending.items[0].product_id,extra);
+    assert.ok((await rpc(ids.admin,"admin_attention")).items.find(x=>x.id==="order_edits").rows.some(x=>x.id===edit.request));
+    const decision=await rpc(ids.marketer,"marketer_decide_order_edit",{p_request:edit.request,p_accept:true,
+      p_profits:{[extra]:2},p_note:null,p_remember:false});
+    assert.equal(decision.status,"approved");
+    const seen=(await rpc(ids.admin,"working_orders",{p_history_limit:300})).find(row=>row.id===order);
+    assert.equal(Number(seen.total),Number(decision.total));
+    const history=(await rpc(ids.marketer,"marketer_order_history")).find(row=>row.id===order);
+    assert.equal(history.items.find(line=>line.product_id===extra).profit,2);
+    await rpc(ids.captainToken,"set_order_status",{p_order:order,p_status:"no_answer",p_note:null});
+    const activity=await rpc(ids.marketer,"marketer_activity");
+    const follow=activity.followups.find(task=>task.order_id===order);
+    await rpc(ids.marketer,"marketer_confirm_customer",{p_order:order,p_attempt:follow.id});
+    assert.ok(!(await rpc(ids.marketer,"marketer_activity")).followups.some(task=>task.order_id===order));
+    await rpc(ids.captainToken,"set_order_status",{p_order:order,p_status:"in_delivery",p_note:null});
+    await rpc(ids.captainToken,"deliver_order",{p_order:order,p_note:null});
+    return { order: seen.order_no, price: decision.total, customer_confirmation: true };
+  });
+
+  await step("marketer pickup quote, console queue and captain delivery reconcile the full amount", async () => {
+    await rpc(ids.admin,"earnings_admin_adjust",{p_id:randomUUID(),p_user:ids.marketerUser,p_kind:"reward",p_amount:150,p_reason:"اختبار قبض معزول"});
+    await rpc(ids.admin,"earnings_save_settings",{p_data:{enabled:true,min:10,fee:5}});
+    const request=randomUUID();
+    const input={p_id:request,p_amount:100,p_area:ids.area,p_fee:5};
+    await rpcFails(ids.marketer,"marketer_request_pickup",{...input,p_fee:4},/أجرة/);
+    const statement=await rpc(ids.marketer,"marketer_request_pickup",input);
+    const row=statement.withdrawals.find(x=>x.id===request);
+    assert.deepEqual([row.amount,row.fee,row.net],[100,5,95]);
+    const admin=(await rpc(ids.admin,"earnings_admin_overview")).withdrawals.find(x=>x.id===request);
+    assert.equal(admin.captain_id,ids.captain);
+    const active=(await rpc(ids.captainToken,"captain_withdrawals")).open.find(x=>x.id===request);
+    assert.equal(active.net,95);
+    await rpc(ids.captainToken,"captain_withdrawal_stage",{p_id:request,p_stage:"in_progress",p_note:null});
+    const receipt=await rpc(ids.captainToken,"captain_deliver_withdrawal",{p_id:request,p_expected_net:95});
+    assert.equal(receipt.custody_before-receipt.custody_after,100);
+    const paid=(await rpc(ids.marketer,"marketer_request_pickup",input)).withdrawals.find(x=>x.id===request);
+    assert.deepEqual([paid.status,paid.net],["paid",95]);
+    return { request_no: paid.request_no, cash_delivered: paid.net, custody_debit: 100 };
+  });
+
   await step("recovery: one-time password, old session revoked, forced change proven by the server", async () => {
     const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone='0933000111'");
     const r = await fn("staff-recover-access", { request: randomUUID(), user_id, reason: "فقدت الهاتف — قبول" }, { token: ids.admin, origin: CONSOLE });
@@ -390,7 +446,16 @@ try {
     assert.equal(r.status, 200);
     const team = await rpc(ids.supervisor, "commerce_team_console", { p_team: ids.team });
     await rpc(ids.supervisor, "commerce_decide_member", { p_member: team.members.find((x) => x.phone === "0933000222").id, p_approve: true });
-    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area }, null, 2));
+    const deviceSession = await login("0933000222@sales.naturecare.local", P);
+    await rpc(ids.admin,"earnings_admin_adjust",{p_id:randomUUID(),p_user:deviceSession.user.id,p_kind:"reward",p_amount:100,p_reason:"رصيد قبول الهاتف"});
+    const p_items=[{product_id:ids.product,qty:1,profit:2}];
+    const quote=await rpc(deviceSession.access_token,"commerce_quote_order",{p_province:ids.province,p_area:ids.area,p_items});
+    const deviceOrder=await rpc(deviceSession.access_token,"commerce_submit_order",{p_request:randomUUID(),p_revision:quote.revision,
+      p_province:ids.province,p_area:ids.area,p_customer:{...customer,phone:"0944000782"},p_items});
+    const pending=await rpc(ids.captainToken,"captain_edit_order",{p_order:deviceOrder,p_note:null,
+      p_items:[{product_id:ids.product,qty:1},{product_id:ids.extraProduct,qty:1}]});
+    assert.ok(pending.request);
+    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area, pricing: pending.request, deviceUser: deviceSession.user.id }, null, 2));
     return { phone: "0933000222" };
   });
 } finally {
