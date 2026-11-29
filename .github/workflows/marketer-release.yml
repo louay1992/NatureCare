@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       previous_draft:
-        description: Name of a DRAFT release in this repository holding the previous signed APK (e.g. marketer-1.0.1-private)
+        description: Previous signed APK to upgrade from - a DRAFT release name (e.g. marketer-1.0.1-private) or a published release tag (e.g. marketer-v1.1.0)
         required: false
         type: string
       publish:
@@ -161,9 +161,9 @@ jobs:
           set -euo pipefail
           new=$(ls signed/NatureCare-Marketer-*.apk | grep -v source)
           if [[ -n "$PREVIOUS" ]]; then
-            # The previous APK stays private in a draft release; drafts are not public and are never published here.
-            asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.draft and .name == \"$PREVIOUS\") | .assets[] | select(.name | endswith(\".apk\")) | .id][0]")
-            test -n "$asset" && test "$asset" != null || { echo "::error::No draft release named $PREVIOUS with an APK"; exit 1; }
+            # The previous APK is a draft release (private, never published here) or an earlier published release, by tag.
+            asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select((.draft and .name == \"$PREVIOUS\") or (.draft == false and .tag_name == \"$PREVIOUS\")) | .assets[] | select(.name | endswith(\".apk\")) | .id][0]")
+            test -n "$asset" && test "$asset" != null || { echo "::error::No draft release named $PREVIOUS and no published release tagged $PREVIOUS with an APK"; exit 1; }
             gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > previous.apk
             "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs previous.apk | grep -m1 'certificate SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
             adb install previous.apk
