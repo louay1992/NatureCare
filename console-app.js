@@ -1,4 +1,6 @@
 import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-inventory.js';
+import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE} from './console-stock.js';
+import {editStockInvoice,drawInvoiceDetails} from './console-invoice-editor.js';
 import {practice,accountForm} from './console-practice.js';
 import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
@@ -17,12 +19,12 @@ const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), comma
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-console-auth'}});
 const authGate=new DeliverySession('naturecare-console-auth');
 const backend=new ConsoleBackend(client);
-const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit()};
+const state={route:'home',data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices()};
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){++generation;state.attention=null;state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.inventory=null;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){++generation;state.attention=null;state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -53,7 +55,7 @@ function render(){if(!state.user)return;const page=$('page');$('main')?.setAttri
 async function refresh(){
  if(state.loading||!state.user)return;const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
  const directory=state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():null;
- try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attention=await backend.attention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(state.route==='stock')await loadInventory(state.filters.warehouse);}
+ try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attention=await backend.attention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(inventoryRoute())await loadInventory({overview:true});}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
  finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
 }
@@ -71,7 +73,7 @@ async function loadTeamDirectories(data){
  })();
  try{await data.teamDirectoryRequest;}finally{delete data.teamDirectoryRequest;}
 }
-function navigate(route,filters={}){if(!state.user)return;if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded','false');history.replaceState(null,'','#'+route);render();if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){void loadTeams();void loadTeamOptions();}$('main')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
+function navigate(route,filters={}){if(!state.user)return;if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');document.querySelector('.breadcrumbs [data-action="menu"]')?.setAttribute('aria-expanded','false');history.replaceState(null,'','#'+route);render();if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 // ---- Orders: one page at a time with integrated filters, all on the server ----
 let ordersRead=0,ordersTimer,importer=null,memberTimer,memberRead=0;
 // Popovers (statuses, filters, quick views, export/import): one open at a time, kept open across list refreshes.
@@ -611,7 +613,7 @@ async function saveEditor(form){
     if(captain.warehouse_id&&!await confirmAction('نقل الكابتن إلى المستودع الجديد؟',captain.name+' سيستلم طلباته الجديدة من '+data.name+'.','تأكيد النقل'))return;
     if(snapshot!==generation)return;
     await backend.rpc('create_console_warehouse',{p_id:activeEditor.createId,p_name:data.name,p_province:data.province_id,p_captain:captain.id,p_previous:captain.warehouse_id||null});
-    state.filters.warehouse=activeEditor.createId;
+    state.stock.warehouse=activeEditor.createId;state.stock.tab='inventory';state.stock.offset=0;state.stock.page=null;
    }
    else if(activeEditor.kind==='team'){
     const [source,supervisor]=data.supervisor_id.split(':');
@@ -674,27 +676,189 @@ function renderSearch(){const local=searchResults(state.data,searchQuery),seen=n
 function openSearch(){if(!state.user)return;searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="طلب، منتج، فريق، أو قسم…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){editor=null;dirty=false;const p={accent:document.documentElement.dataset.accent||'forest',text:document.documentElement.dataset.type||'normal',density:state.compact?'compact':'comfortable'};openSheet(sheetHead('مظهر يناسب أسلوب عملك','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+`<form id="appearance-form"><div class="sheet-body"><div class="appearance-preview"><span class="brand-mark">${icon('leaf')}</span><h3>مساحة أوضح للعمل</h3><p>تستمر الهوية في جميع شاشات اللوحة.</p></div><fieldset class="preference-group"><legend>لون الهوية</legend>${[['forest','أخضر NatureCare'],['olive','زيتوني هادئ'],['slate','رمادي عميق']].map(([v,l])=>`<label class="preference-option ${v}"><input type="radio" name="accent" value="${v}" ${p.accent===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>حجم النص</legend>${[['normal','قياسي'],['large','أكبر للقراءة']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="text" value="${v}" ${p.text===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>كثافة العرض</legend>${[['comfortable','مسافات مريحة'],['compact','عرض مضغوط']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="density" value="${v}" ${p.density===v?'checked':''}>${l}</label>`).join('')}</fieldset><p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);}
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}}
-let stockRevision=0;
-function inWarehouse(id){return state.user&&state.route==='stock'&&state.filters.warehouse===id;}
-async function loadInventory(id){
- if(!id||!inWarehouse(id))return;
- const revision=++stockRevision,session=generation;
- const current=()=>revision===stockRevision&&session===generation&&inWarehouse(id);
- try{
-  const rows=await backend.inventory(id);
-  if(!current())return;
-  if(state.inventory?.warehouse===id&&!state.inventory.error&&JSON.stringify(rows)===JSON.stringify(state.inventory.rows))return;
-  state.inventory={warehouse:id,rows};
- }catch(e){
-  if(!current())return;
-  state.inventory={warehouse:id,rows:[],error:'تعذر تحديث مخزون المستودع. '+e.message};
- }
+let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null;
+const inventoryRoute=()=>state.route==='stock'||state.route==='invoices';
+const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.stock.tab==='invoices');
+const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
+
+function paintInventory() {
+ const active=document.activeElement;
+ const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field'].find(a=>active?.hasAttribute(a));
+ const previous=attr&&active.getAttribute(attr);
+ const from=active?.selectionStart,to=active?.selectionEnd;
+ const position=$('page')?.querySelector('.stock-data');
+ const top=position?.scrollTop, left=position?.scrollLeft;
  render();
+ const table=$('page')?.querySelector('.stock-data');
+ if(table&&top!=null){table.scrollTop=top;table.scrollLeft=left;}
+ if(attr){
+  const next=[...document.querySelectorAll('['+attr+']')].find(el=>el.getAttribute(attr)===previous);
+  next?.focus({preventScroll:true});
+  if(from!=null&&to!=null)next?.setSelectionRange?.(from,to);
+ }
 }
+
+async function loadInventory({overview=false,quiet=false}={}) {
+ if(!state.user||!inventoryRoute())return;
+ const revision=++stockRevision,session=generation,route=state.route;
+ const stock=state.stock,inv=state.invoices;
+ const invoices=invoiceRoute(),warehouse=route==='stock'?stock.warehouse:inv.warehouse;
+ const target=invoices?inv:stock;
+ const current=()=>revision===stockRevision&&session===generation&&state.route===route;
+ target.loading=true;
+ if(!quiet){target.error='';paintInventory();}
+ try{
+  if(route==='stock'&&(overview||!stock.warehouses)){
+   const list=await backend.rpc('admin_inventory_warehouses');
+   if(!current())return;
+   stock.warehouses=list;
+  }
+  if(invoices){
+   const params={p_warehouse:warehouse||null,p_search:inv.search,p_status:inv.status,p_offset:inv.offset};
+   const page=await inventoryPage('inventory_invoice_page',params,inv,'offset',current);
+   if(current())inv.page=page;
+  }else if(warehouse){
+   if(stock.tab==='movements'){
+    const page=await inventoryPage('admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},stock,'movementOffset',current);
+    if(current())stock.movements=page;
+   }else{
+    const page=await inventoryPage('admin_inventory_page',stockQuery(stock),stock,'offset',current);
+    if(current())stock.page=page;
+   }
+  }
+  if(current())target.error='';
+ }catch(e){if(current())target.error=e.message||'تعذر تحميل البيانات.';}
+ finally{if(current()){target.loading=false;paintInventory();}}
+}
+
+async function inventoryPage(rpc,params,model,offsetKey,current) {
+ const page=await backend.rpc(rpc,params);
+ if(!Array.isArray(page?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+ if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
+  const offset=Math.floor((page.total-1)/STOCK_PAGE_SIZE)*STOCK_PAGE_SIZE;
+  model[offsetKey]=offset;
+  return backend.rpc(rpc,{...params,p_offset:offset});
+ }
+ if(current()&&page.total===0)model[offsetKey]=0;
+ return page;
+}
+
+async function exportInventoryRows(stock) {
+ const rows=[];
+ for(let offset=0;;offset+=200){
+  const page=await backend.rpc('admin_inventory_page',stockQuery(stock,offset,200));
+  if(!Array.isArray(page?.rows))throw Error('تعذر تجهيز ملف الجرد.');
+  rows.push(...page.rows);
+  if(offset+page.rows.length>=page.total||!page.rows.length)return rows;
+ }
+}
+
+function selectInventoryWarehouse(id) {
+ Object.assign(state.stock,{warehouse:id,tab:'inventory',search:'',category:'',availability:'all',sort:'name',
+  offset:0,movementOffset:0,page:null,movements:null,error:''});
+ void loadInventory();
+}
+
+async function showProductMovements(id,offset=0) {
+ const stock=state.stock,product=stock.page?.rows.find(row=>row.product_id===id);
+ if(!product||!inWarehouse(stock.warehouse))return;
+ editor=null;dirty=false;
+ productMovements={id,offset};
+ openSheet(sheetHead('حركات '+product.name)+'<p class="padded" role="status">جارٍ تحميل الحركات…</p>');
+ const modal=modalGeneration;
+ try{
+  const page=await backend.rpc('admin_inventory_movements',{p_warehouse:stock.warehouse,p_product:id,p_offset:offset});
+  if(modal!==modalGeneration||!sheet.open)return;
+  sheet.innerHTML=sheetHead('حركات '+product.name)+`<div class="sheet-body">${movementTable(page,offset,'inventory-product-page')}</div>`;
+  sheet.querySelector('button')?.focus({preventScroll:true});
+ }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تعذّر تحميل الحركات')+`<p class="padded" role="alert">${E(e.message)}</p>`;}
+}
+
+function createInvoice(warehouse,corrects=null) {
+ if(!state.user||busy||!inventoryRoute())return;
+ editor=null;dirty=false;
+ const session=generation;
+ editStockInvoice({sheet,show:openSheet,client,backend,verify:verifyAccess,warehouse,corrects,
+  warehouses:state.data.warehouses,captains:state.data.captains,owner:state.user.id,
+  dirty:value=>{if(session===generation)dirty=value;},lock:value=>{if(session===generation)busy=value;},
+  onSaved:async id=>{
+   if(session!==generation)return;
+   notify('تم تسجيل الفاتورة للمراجعة.');
+   await Promise.all([showStockInvoice(id),loadInventory({overview:true})]);
+  }});
+}
+
+async function showStockInvoice(id) {
+ editor=null;dirty=false;shownInvoice=null;
+ openSheet(sheetHead('تفاصيل الفاتورة')+'<p class="padded" role="status">جارٍ تحميل الفاتورة…</p>');
+ const modal=modalGeneration,session=generation;
+ try{
+  const invoice=await backend.rpc('inventory_invoice_details',{p_id:id});
+  if(modal!==modalGeneration||session!==generation||!sheet.open)return;
+  shownInvoice=invoice;
+  drawInvoiceDetails({sheet,invoice,client,backend,verify:verifyAccess,onRefresh:showStockInvoice,
+   lock:value=>{if(session===generation)busy=value;},
+   onDecision:async (invoiceId,approved)=>{
+    if(session!==generation)return;
+    notify(approved?'اعتمدت الفاتورة وحُدّث المخزون.':'تم رفض الفاتورة.');
+    await Promise.all([showStockInvoice(invoiceId),loadInventory({overview:true})]);
+   }});
+ }catch(e){
+  if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تعذّر تحميل الفاتورة')+`<p class="padded" role="alert">${E(e.message)}</p>`;
+ }
+}
+
+async function inventoryClick(action,value) {
+ const stock=state.stock,inv=state.invoices;
+ const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
+ switch(action){
+  case 'inventory-warehouse': selectInventoryWarehouse(value);return;
+  case 'inventory-tab':
+   if(!['inventory','movements','invoices'].includes(value))return;
+   stock.tab=value;stock.error='';inv.page=null;inv.offset=0;
+   break;
+  case 'inventory-page': stock.offset=Math.max(0,stock.offset+delta);stock.page=null;break;
+  case 'inventory-move-page': stock.movementOffset=Math.max(0,stock.movementOffset+delta);stock.movements=null;break;
+  case 'invoice-page': inv.offset=Math.max(0,inv.offset+delta);inv.page=null;break;
+  case 'inventory-product': return showProductMovements(value);
+  case 'inventory-product-page':
+   if(productMovements)return showProductMovements(productMovements.id,Math.max(0,productMovements.offset+delta));
+   return;
+  case 'invoice-view': return showStockInvoice(value);
+  case 'invoice-new': return createInvoice(value);
+  case 'invoice-correct':
+   if(shownInvoice?.id===value)return createInvoice(shownInvoice.warehouse_id,shownInvoice);
+   return;
+  case 'inventory-retry': return loadInventory({overview:true});
+  default: return;
+ }
+ await loadInventory();
+}
+
+document.addEventListener('change',e=>{
+ const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField;
+ if(!key||!inventoryRoute())return;
+ const model=input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
+ model[key]=input.value;
+ model.offset=0;
+ model.page=null;
+ void loadInventory();
+});
+document.addEventListener('input',e=>{
+ const input=e.target;
+ if(!input.matches('[data-stock-search],[data-invoice-search]')||!inventoryRoute())return;
+ const model=input.hasAttribute('data-invoice-search')?state.invoices:state.stock;
+ model.search=input.value;
+ model.offset=0;
+ model.page=null;
+ stockRevision++;
+ clearTimeout(stockTimer);
+ const session=generation,route=state.route;
+ stockTimer=setTimeout(()=>{if(session===generation&&route===state.route)void loadInventory();},240);
+});
 setInterval(()=>{
- if(state.route!=='stock'||!state.user||document.hidden||busy||state.loading||sheet.open||command.open||document.activeElement?.matches('input,select'))return;
- if(state.filters.warehouse)void loadInventory(state.filters.warehouse);
- else void refresh();
+ if(!inventoryRoute()||!state.user||document.hidden||busy||state.loading||sheet.open||command.open||document.activeElement?.matches('input,select'))return;
+ void loadInventory({overview:true,quiet:true});
 },15000);
 async function inventoryFile(id,file){
  if(!inWarehouse(id)||busy||state.error)return;
@@ -703,7 +867,7 @@ async function inventoryFile(id,file){
  busy=true;
  try{
   if(!await verifyAccess()||!valid())return;
-  const [Excel,rows]=await Promise.all([excelLibrary(),backend.inventory(id)]);
+  const [Excel,rows]=await Promise.all([excelLibrary(),file?backend.inventory(id):exportInventoryRows({...state.stock})]);
   if(!valid())return;
   if(!file){
    const bytes=await buildInventoryFile(Excel,warehouse,rows);
@@ -751,7 +915,7 @@ document.addEventListener('change',e=>{
  if(e.target.matches('[data-teams-filter]')){state.teams.filters[e.target.dataset.teamsFilter]=e.target.value;state.teams.offset=0;void loadTeams();return;}
  if(e.target.id==='inventory-file'&&e.target.files[0]){
   const file=e.target.files[0];e.target.value='';
-  void inventoryFile(state.filters.warehouse,file);
+  void inventoryFile(state.stock.warehouse,file);
  }
 });
 document.addEventListener('click',async e=>{
@@ -759,6 +923,7 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
+ if(a.startsWith('inventory-')||a.startsWith('invoice-'))return inventoryClick(a,v);
  if(a==='export-inventory')return inventoryFile(v);
  if(a==='select-inventory')return $('inventory-file')?.click();
  if(a==='new-area'){await edit('area');return;}
@@ -827,7 +992,7 @@ document.addEventListener('click',async e=>{
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});
- if(['order-filter','category-filter','province-filter','warehouse-filter'].includes(a)){state.filters[{ 'order-filter':'status','category-filter':'category','province-filter':'province','warehouse-filter':'warehouse'}[a]]=v;render();if(a==='warehouse-filter')void loadInventory(v);}
+ if(['order-filter','category-filter','province-filter'].includes(a)){state.filters[{ 'order-filter':'status','category-filter':'category','province-filter':'province'}[a]]=v;render();}
  if(a==='pending-toggle'){state.filters.pending=!state.filters.pending;render();}if(a==='gaps-toggle'){state.filters.gaps=!state.filters.gaps;render();}
  if(a==='media-add'){dirty=true;$('media-rows').insertAdjacentHTML('beforeend',studioForm()?studioMediaRow():mediaRow());$('media-rows').lastElementChild.querySelector('select').focus();}
  if(a==='media-remove'){dirty=true;const row=b.closest('.media-editor-row');row.remove();sheet.querySelector('[data-action="media-add"]')?.focus();}

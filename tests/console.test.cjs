@@ -1,12 +1,11 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 test('new console explains incomplete coverage and does not infer cash or membership approval',async()=>{
- const {blankData,attention,areaReady,orderState,stockRows,searchResults}=await import('../console-model.js');
- const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[{warehouse_id:'w',product_id:'x',reserved:3,on_hand:8}]},stock:[{warehouse_id:'w',product_id:'x',qty:8}]});
+ const {blankData,attention,areaReady,orderState,searchResults}=await import('../console-model.js');
+ const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[]}});
  assert.equal(areaReady(d.areas[0],d),true);
  assert.equal(attention(d).find(x=>x.id==='waiting').title,'201 طلب بانتظار الإسناد','full waiting count, not truncated waiting rows');
  assert.equal(attention(d).find(x=>x.id==='pending').route,'teams');
- assert.equal(stockRows(d)[0].available,5);
  d.captains[0].active=false;
  assert.equal(areaReady(d.areas[0],d),false);assert.ok(attention(d).some(x=>x.id==='gaps'));
  assert.deepEqual(orderState({status:'new',order_source:'marketer_app'}),['بانتظار الإسناد','amber']);
@@ -42,7 +41,8 @@ test('product editor submits one complete catalogue record with a stable creatio
 test('standalone menu has one internal destination per section', async () => {
   const {ROUTES, blankData} = await import('../console-model.js');
   const {shell, renderPage} = await import('../console-views.js');
-  const state = {data:blankData(), route:'home', loaded:true, filters:{}, query:''};
+  const {blankStock,blankInvoices} = await import('../console-stock.js');
+  const state = {data:blankData(),route:'home',loaded:true,filters:{},query:'',stock:blankStock(),invoices:blankInvoices()};
   const html = shell(state);
   const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
   const ids = ROUTES.map(([id]) => id);

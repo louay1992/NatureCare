@@ -45,6 +45,18 @@ const {bootstrap,id,claims,userId,seedAccount}=require('./database-fixture.cjs')
   assert.equal(priceWork[1].status,'fulfilled');
   if(priceErrors.length)assert.match(priceErrors[0].reason.message,/تم البتّ/);
   console.log('Real PostgreSQL: concurrent retries produced one order, and an order edit and price approval completed without a deadlock.');
+  const invoice=id(903),items=JSON.stringify([{product_id:id(1),qty:5}]);
+  const submitArgs=[invoice,id(4),items];
+  const submittedInvoices=await Promise.all([a,b].map(client=>transaction(client,
+    "select inventory_submit_invoice($1,$2,'RACE-RECEIPT','Test supplier',current_date,'',$3::jsonb) id",submitArgs)));
+  assert.deepEqual(submittedInvoices.map(result=>result.rows[0].id),[invoice,invoice]);
+  const [before]=(await main.query('select qty from stock where warehouse_id=$1 and product_id=$2',[id(4),id(1)])).rows;
+  const approvedInvoices=await Promise.all([a,b].map(client=>transaction(client,
+    "select admin_decide_inventory_invoice($1,true,'',$2::jsonb) status",[invoice,JSON.stringify({[id(1)]:before.qty})])));
+  assert.deepEqual(approvedInvoices.map(result=>result.rows[0].status),['approved','approved']);
+  assert.equal((await main.query('select qty from stock where warehouse_id=$1 and product_id=$2',[id(4),id(1)])).rows[0].qty,before.qty+5);
+  assert.equal((await main.query('select count(*)::int n from stock_movements where inventory_invoice_id=$1',[invoice])).rows[0].n,1);
+  console.log('Real PostgreSQL: parallel submissions and approvals post one stock invoice movement.');
   await seedAccount(main,'owner@test',id(901));await main.query(`insert into subscription_owners(user_id)values('${id(901)}')`);
   for(const client of [a,b])await client.query("select set_config('request.jwt.claims',$1,false)",[claims('owner@test',id(901))]);
   const saves=await Promise.allSettled([transaction(a,"select save_subscription('2026-11-26','2027-11-25',750,'USD',0)"),transaction(b,"select save_subscription('2026-11-26','2027-11-25',900,'USD',0)")]);

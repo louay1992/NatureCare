@@ -54,6 +54,10 @@
 - الرئيسية والبحث والسجل وتتبع الأثر (`console-home.js`، `admin_attention`/`admin_search`/`admin_audit`/`admin_order_trace`). التفاصيل في `docs/catalogue-and-operations.ar.md`.
 - Edge Functions في `supabase/functions/`: `admin-set-password`, `native-device` (أجهزة الكابتن والإدارة والمسوّقة)، `owner-invite-admin`, `owner-manage-admin`, `marketer-register` (تسجيل مسوّقة ذاتياً من التطبيق، عام بلا جلسة), `send-push`, `staff-create`, `staff-recover-access` (استعادة وصول بمساعدة الإدارة بكلمة مؤقتة لمرة واحدة), `webpage-text`.
 
+### المستودعات وفواتير المنتجات
+
+يعرض `console-stock.js` المخزون بالفلاتر والصفحات من الخادم وسجل الحركات المرتبط بالفاتورة. تدير اللوحة اعتماد الفواتير، ويرسل تطبيق الكابتن الفواتير من «جرد المستودع». يوضح [دليل المستودعات](inventory-operations.ar.md) الترحيل واختبارات القبول.
+
 ## مرشح المسوّقة
 
 يطوّر طلب الدمج الخاص بالمسوّقة مرشح 1.2.1 (بناء 10201). يشمل الملف الشخصي وأرباح المنتجات المحفوظة وسجل الطلبات والإعلانات. تُدار بطاقات الإعلانات من اللوحة ويقرأها التطبيق من قاعدة التشغيل نفسها بعد النشر. يشرح [دليل الإعلانات](marketer-home-campaigns.ar.md) موضع الإدارة وخطة التوسعة.
