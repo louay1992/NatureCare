@@ -203,8 +203,9 @@ jobs:
         run: |
           set -euo pipefail
           new="signed/NatureCare-Marketer-$NEW_VERSION.apk"
-          test -f "$new"
-          [[ -z "$PREVIOUS_DRAFT" || -z "$PREVIOUS_TAG" ]]
+          fail() { echo "::error::$*"; exit 1; }
+          test -f "$new" || fail "The signed APK $new is missing"
+          [[ -z "$PREVIOUS_DRAFT" || -z "$PREVIOUS_TAG" ]] || fail "Give either previous_draft or previous_release_tag, not both"
           releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
           if [[ -n "$PREVIOUS_DRAFT" ]]; then
             asset=$(jq -er --arg name "$PREVIOUS_DRAFT" \
@@ -215,24 +216,25 @@ jobs:
             published=$(jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^marketer-v[0-9]+\\.[0-9]+\\.[0-9]+$"))' <<< "$releases")
             latest=$(sort -V <<< "$published" | tail -n 1)
             tag=${PREVIOUS_TAG:-$latest}
-            test -n "$tag"
-            test "$tag" = "$latest"
+            test -n "$tag" || fail "No published marketer release to upgrade from"
+            test "$tag" = "$latest" || fail "$tag is not the newest published marketer release ($latest)"
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "NatureCare-Marketer-${tag#marketer-v}.apk" --output previous.apk
           fi
           tools="$ANDROID_HOME/build-tools/37.0.0"
           "$tools/apksigner" verify --print-certs previous.apk > previous-signature.txt
-          cert=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}' previous-signature.txt)
-          test "$cert" = "$APPROVED_CERT_SHA256"
+          # apksigner prints "Signer #1 certificate SHA-256 digest: ..." or, in newer build tools, "V3.0 Signer: certificate SHA-256 digest: ...".
+          cert=$(grep -m1 'certificate SHA-256 digest' previous-signature.txt | awk '{print $NF}')
+          test "$cert" = "$APPROVED_CERT_SHA256" || fail "The previous APK is not signed with the approved certificate (got '${cert:-none}')"
           "$tools/aapt2" dump badging previous.apk > previous-badging.txt
           read -r pkg previous_code < <(sed -nE "s/^package: name='([^']+)' versionCode='([0-9]+)'.*/\1 \2/p" previous-badging.txt)
-          test "$pkg" = "$PACKAGE"
-          test "$previous_code" -lt "$NEW_CODE"
+          test "$pkg" = "$PACKAGE" || fail "The previous APK is $pkg, not $PACKAGE"
+          test "$previous_code" -lt "$NEW_CODE" || fail "The previous build $previous_code is not older than $NEW_CODE"
           adb install previous.apk
           adb shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null
           sleep 5
           adb install -r "$new"
           after=$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)
-          test "$after" = "$NEW_CODE"
+          test "$after" = "$NEW_CODE" || fail "After the upgrade the installed build is ${after:-none}, not $NEW_CODE"
           echo "### Upgrade: $previous_code -> $after (same signing key accepted)" >> "$GITHUB_STEP_SUMMARY"
           adb shell am start -W -n "$PACKAGE/.MainActivity"
           for i in $(seq 1 30); do
