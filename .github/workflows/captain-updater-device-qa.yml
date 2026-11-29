@@ -54,6 +54,9 @@ jobs:
           replace('app.config.js', '        preview,', '        preview: false,');
           replace('src/domain/updates.ts', 'r.packageName !== "net.naturecare.delivery.captain"', 'r.packageName !== "net.naturecare.delivery.captain.preview"');
           replace('src/services/updates.ts', '    "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",', '');
+          replace('src/services/updates.ts', '    const result = await task.downloadAsync();', '    console.info("Captain updater QA: native download started");\n    const result = await task.downloadAsync();\n    console.info("Captain updater QA: native download result", result?.status);');
+          replace('src/services/updates.ts', '    const apk = new File(file);', '    const apk = new File(file);\n    console.info("Captain updater QA: cached APK size", apk.size, release.size);');
+          replace('src/services/updates.ts', '    return await requireNativeModule<{', '    console.info("Captain updater QA: SHA-256 matched; checking the package certificate");\n    return await requireNativeModule<{');
           JS
           npm ci
           npm run prebuild:android
@@ -112,4 +115,5 @@ jobs:
         if: failure()
         run: |
           tail -30 "$RUNNER_TEMP/updater-feed.log" || true
-          timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS || true
+          timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS FileSystemLegacyModule || true
+          timeout 10 adb shell df -h /data || true

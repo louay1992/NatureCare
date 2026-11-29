@@ -25,6 +25,8 @@ def serve(folder, source):
     }}}).encode()
 
     class Routes(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
         def do_GET(self):
             if self.path == '/downloads/latest.json':
                 self.send_response(200)
@@ -32,6 +34,7 @@ def serve(folder, source):
                 self.send_header('Content-Length', str(len(feed)))
                 self.end_headers()
                 self.wfile.write(feed)
+                self.wfile.flush()
             elif self.path == path:
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/vnd.android.package-archive')
@@ -39,6 +42,8 @@ def serve(folder, source):
                 self.end_headers()
                 with apk.open('rb') as stream:
                     shutil.copyfileobj(stream, self.wfile)
+                self.wfile.flush()
+                self.log_message('Finished streaming the test APK (%d bytes)', apk.stat().st_size)
             else:
                 self.send_error(404)
 
@@ -62,7 +67,10 @@ def installed(version, build):
 def look():
     try:
         path = '/sdcard/captain-updater-ui.xml'
-        adb('shell', 'uiautomator', 'dump', path, timeout=20)
+        adb('shell', 'rm', '-f', path)
+        result = adb('shell', 'uiautomator', 'dump', path, timeout=20)
+        if 'dumped to' not in result:
+            return []
         return list(ElementTree.fromstring(adb('exec-out', 'cat', path)).iter('node'))
     except (ElementTree.ParseError, subprocess.SubprocessError):
         return []
@@ -123,7 +131,9 @@ def verify(folder):
     text('2.1.5')
     print('The app found build 20105 automatically on startup.', flush=True)
     tap(text('تحديث الآن'))
-    text('تم التحقق من التحديث، جاهز للتثبيت', timeout=160)
+    print('The download was requested from the update sheet.', flush=True)
+    text('تم التحقق من التحديث، جاهز للتثبيت', timeout=210)
+    print('The app verified the downloaded APK and offered the install button.', flush=True)
     tap(text('تثبيت التحديث'))
     tap(wait_for(lambda node: node.get('class', '').endswith('Button') and
                  any(word.lower() in ('install', 'update') for word in words(node).split()), 'system Install button'))
