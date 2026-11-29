@@ -389,6 +389,79 @@ export function Accordion({ title, children, initiallyOpen = false, testID }: { 
     </View>
   );
 }
+/** Flexible switch (reference 23 / Motion UI 7B): the thumb stretches about 30% mid-way and springs back while
+ *  the track changes colour; off is neutral, on is the brand. RTL: on sits at the start (left). */
+export function FlexSwitch({ value, onChange, label, testID }: { value: boolean; onChange: (v: boolean) => void; label: string; testID?: string }) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const pos = useAnimatedValue(value ? 1 : 0);
+  useEffect(() => {
+    if (motion) Animated.spring(pos, { toValue: value ? 1 : 0, useNativeDriver: false, speed: 14, bounciness: 9 }).start();
+    else pos.setValue(value ? 1 : 0);
+  }, [value, motion, pos]);
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      onPress={() => onChange(!value)}
+      hitSlop={8}
+      style={{ minWidth: 48, minHeight: 44, justifyContent: "center" }}
+    >
+      <Animated.View
+        style={{
+          width: 54,
+          height: 32,
+          borderRadius: 16,
+          padding: 3,
+          backgroundColor: pos.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
+        }}
+      >
+        <Animated.View
+          style={{
+            position: "absolute",
+            top: 3,
+            right: pos.interpolate({ inputRange: [0, 1], outputRange: [3, 25] }),
+            width: pos.interpolate({ inputRange: [0, 0.5, 1], outputRange: [26, 34, 26], extrapolate: "clamp" }),
+            height: 26,
+            borderRadius: 13,
+            backgroundColor: "#FFFFFF",
+            shadowColor: "#000",
+            shadowOpacity: 0.18,
+            shadowRadius: 3,
+            shadowOffset: { width: 0, height: 1 },
+            elevation: 2,
+          }}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+/** A number that rolls from its previous value to the new one (Motion UI 1), instant with reduced motion. */
+export function RollingNumber({ value, format, style }: { value: number; format: (n: number) => string; style?: TextProps["style"] }) {
+  const motion = useMotion();
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    if (!motion || from.current === value) {
+      from.current = value;
+      setShown(value);
+      return;
+    }
+    const start = from.current, delta = value - start, began = Date.now();
+    let frame = 0;
+    const tick = () => {
+      const t = Math.min(1, (Date.now() - began) / 400);
+      setShown(start + delta * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) frame = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, motion]);
+  return <Text style={style} accessibilityLabel={format(value)}>{format(Math.round(shown))}</Text>;
+}
 export function Card({
   children,
   style,

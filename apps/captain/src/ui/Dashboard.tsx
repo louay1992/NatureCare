@@ -3,7 +3,7 @@
 import React from "react";
 import { Linking, Pressable, ScrollView, View, type ScrollViewProps } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Button, Icon, StatusBadge, Text, useTheme } from "./primitives";
+import { Button, Icon, RollingNumber, StatusBadge, Text, useTheme } from "./primitives";
 import { followupStatuses, mapLink, money, phone, statuses, whatsapp, type OrderFilter } from "../domain/model";
 import type { Order, Snapshot, Status } from "../domain/types";
 
@@ -187,7 +187,7 @@ export function Dashboard({
             style={({ pressed }) => [s.card, { flex: 1, minWidth: 0, padding: 10, gap: 2, alignItems: "flex-end", backgroundColor: pressed ? colors.soft : colors.card }]}
           >
             <Icon name={icon} size={18} color={colors.primary} />
-            <Text style={{ fontSize: 20, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }}>{count}</Text>
+            <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 20, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }} />
             <Text numberOfLines={1} style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>
               {label}
             </Text>
@@ -233,9 +233,11 @@ export function Dashboard({
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={s.muted}>معك للإدارة</Text>
-          <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-            {hideBalance ? "••••" : money(data.balance?.balance, currency)}
-          </Text>
+          {hideBalance ? (
+            <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700" }}>••••</Text>
+          ) : (
+            <RollingNumber value={Number(data.balance?.balance || 0)} format={(n) => money(n, currency)} style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+          )}
           {feesToday > 0 && <Text style={s.muted}>أجورك اليوم {hideBalance ? "••••" : money(feesToday, currency)}</Text>}
         </View>
         <Icon name="chev" size={16} color={colors.muted} />

@@ -4,10 +4,9 @@ import {
   View,
   Pressable,
   TextInput,
-  Switch,
   type ScrollViewProps,
 } from "react-native";
-import { Text, Button, Card, Hero, Icon, Empty, BackBar, useTheme } from "./primitives";
+import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
 import type { Snapshot, Statement } from "../domain/types";
 import { themeIds, type Preferences } from "../domain/preferences";
@@ -671,11 +670,10 @@ export function PreferencesScreen({
                 ? "الاهتزاز عند التفاعل"
                 : "إخفاء الرصيد على الشاشة"}
             </Text>
-            <Switch
+            <FlexSwitch
               value={value[key]}
-              onValueChange={(v) => onChange({ [key]: v })}
-              trackColor={{ true: colors.action, false: colors.border }}
-              thumbColor={value[key] ? colors.action : colors.card}
+              onChange={(v) => onChange({ [key]: v })}
+              label={key === "haptics" ? "الاهتزاز عند التفاعل" : "إخفاء الرصيد على الشاشة"}
             />
           </View>
         ))}
@@ -683,13 +681,11 @@ export function PreferencesScreen({
       <Card style={{ gap: 6 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <Text style={{ flex: 1, fontWeight: "700" }}>إضافة ربحي على طلبات البيع الخاصة</Text>
-          <Switch
+          <FlexSwitch
             testID="pref-private-profit"
-            accessibilityLabel="إضافة ربحي على طلبات البيع الخاصة"
+            label="إضافة ربحي على طلبات البيع الخاصة"
             value={value.privateProfit}
-            onValueChange={(v) => onChange({ privateProfit: v })}
-            trackColor={{ true: colors.action, false: colors.border }}
-            thumbColor={value.privateProfit ? colors.action : colors.card}
+            onChange={(v) => onChange({ privateProfit: v })}
           />
         </View>
         <Text style={s.muted}>
