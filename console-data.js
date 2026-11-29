@@ -32,6 +32,7 @@ export class ConsoleBackend {
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
   catalogue(){return this.rpc('admin_catalogue');}
   attention(){return this.rpc('admin_attention');}
+  pendingCaptainInvoices(offset){return this.rpc('admin_pending_inventory_invoices',{p_offset:offset});}
   audit(filters,offset){return this.rpc('admin_audit',{p_filters:filters,p_limit:50,p_offset:offset});}
   search(q){return this.rpc('admin_search',{p_query:q});}
   orderTrace(id){return this.rpc('admin_order_trace',{p_order:id});}
