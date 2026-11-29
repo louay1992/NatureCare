@@ -89,26 +89,53 @@ def dump():
     return root.iter('node')
 
 
-def scroll():
-    shell('input swipe 235 1630 235 815 340')
+def scroll(direction):
+    start, end = (815, 1630) if direction == 'up' else (1630, 815)
+    shell(f'input swipe 235 {start} 235 {end} 340')
 
 
-def find(label, editable=False, move=False, exact=True, timeout=40):
+def center(node):
+    bounds = [int(number) for number in re.findall(r'\d+', node.get('bounds', ''))]
+    if len(bounds) != 4:
+        return None
+    left, top, right, bottom = bounds
+    if right - left < 18 or bottom - top < 18:
+        return None
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def dismiss_launcher_anr(nodes):
+    system_dialog = [node for node in nodes if node.get('package') == 'android']
+    if not any(node.get('text') == "Pixel Launcher isn't responding" for node in system_dialog):
+        return False
+    close = next((node for node in system_dialog if node.get('resource-id') == 'android:id/aerr_close'), None)
+    position = center(close) if close is not None else None
+    if not position:
+        return False
+    x, y = position
+    shell(f'input tap {x} {y}')
+    shell(f'am start -W -n {PACKAGE}/.MainActivity')
+    return True
+
+
+def find(label, editable=False, move=None, exact=True, timeout=45):
     deadline = time.monotonic() + timeout
     scroll_attempts = 0
     while time.monotonic() < deadline:
-        for node in dump():
+        nodes = list(dump())
+        if dismiss_launcher_anr(nodes):
+            continue
+        for node in nodes:
             if editable and node.get('class') != 'android.widget.EditText':
                 continue
             names = [node.get(k, '') for k in ('content-desc', 'text', 'hint', 'resource-id')]
             if not any(label == name if exact else label in name for name in names):
                 continue
-            bounds = [int(number) for number in re.findall(r'\d+', node.get('bounds', ''))]
-            if len(bounds) == 4 and bounds[2] - bounds[0] >= 18 and bounds[3] - bounds[1] >= 18:
-                left, top, right, bottom = bounds
-                return (left + right) // 2, (top + bottom) // 2
+            position = center(node)
+            if position:
+                return position
         if move and scroll_attempts < 5:
-            scroll()
+            scroll(move)
             scroll_attempts += 1
         time.sleep(0.5)
     raise AssertionError(f'Missing Android control: {label}')
@@ -120,7 +147,7 @@ def tap(label, **kwargs):
     time.sleep(0.4)
 
 
-def enter(label, value, move=False):
+def enter(label, value, move=None):
     tap(label, editable=True, move=move)
     assert re.fullmatch(r'[A-Za-z0-9]+', value)
     shell(f'input text {value}')
@@ -147,31 +174,32 @@ def snapshot(name):
 
 number = fixture()
 adb('install', sys.argv[1])
-shell('wm size 1080x2160')
-shell('wm density 320')
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
 enter('رقم الموبايل', PHONE)
 enter('كلمة المرور', PASSWORD)
 tap('دخول')
 tap('حسابي', timeout=60)
-tap('جرد المستودع', move=True)
+print('The Captain signed in on Android.', flush=True)
+tap('جرد المستودع', move='down')
 tap('المناقلات الواردة')
 find('QA-SHIP-100', exact=False)
 tap(f'تفاصيل مناقلة {number}')
 tap('تسجيل الاستلام')
 enter(f'سليم {PRODUCT_NAME}', '65')
-tap('تأكيد الاستلام', move=True)
+tap('تأكيد الاستلام', move='down')
 state('65:35:0:0:65:1')
-find('سليم 65 · في الطريق 35', exact=False, move=True)
+find('سليم 65 · في الطريق 35', exact=False, move='down')
+print('Android and the database agree on the first receipt of 65 units.', flush=True)
 snapshot('first-receipt')
-tap('تسجيل الاستلام', move=True)
+tap('تسجيل الاستلام', move='up')
 enter(f'سليم {PRODUCT_NAME}', '31')
 enter(f'تالف {PRODUCT_NAME}', '2')
 enter(f'ناقص {PRODUCT_NAME}', '2')
-enter('سبب الفرق أو ملاحظة الاستلام', 'FixtureCountDifference', move=True)
-tap('تأكيد الاستلام', move=True)
+enter('سبب الفرق أو ملاحظة الاستلام', 'FixtureCountDifference', move='down')
+tap('تأكيد الاستلام', move='down')
 state('96:0:2:2:96:2')
-find('سليم 96 · في الطريق 0', exact=False, move=True)
+find('سليم 96 · في الطريق 0', exact=False, move='down')
+print('Android and the database agree on both receipts, 96 stock, 2 damaged and 2 missing.', flush=True)
 snapshot('second-receipt')
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
