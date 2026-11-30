@@ -20,7 +20,7 @@ class TrackingStore(private val context: Context) {
   fun configure(enabled: Boolean, profit: Boolean) = synchronized(lock) {
     if (enabled() == enabled && showProfit() == profit) return@synchronized
     prefs.edit().putBoolean("enabled", enabled).putBoolean("profit", profit).commit()
-    TrackingPresentation.cancelAll(context)
+    TrackingPresentation.cancelAll(context, false)
     // Updating a privacy preference re-renders existing surfaces without alerting again.
     if (enabled) rows().filter { !muted(it.id) }.take(5).forEach { TrackingPresentation.post(context, it, false) }
     TrackingWidget.refresh(context)

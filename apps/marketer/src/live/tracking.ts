@@ -15,24 +15,29 @@ type NativeTracking = {
 };
 const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeTracking>("MarketerTracking") : null;
 type DeviceBinding = { id: string; owner?: string; binding?: string };
+let generation = 0;
 export const trackingSupported = !!native;
 
 export const tracking = {
   async restore() {
     if (!native) return;
+    const epoch = generation;
     const owner = (await client.auth.getSession()).data.session?.user.id;
     const d = await vault.get<DeviceBinding>("device");
+    if (epoch !== generation) return;
     if (!owner || !d?.binding || d.owner !== owner) { native.clear(); return; }
+    if ((await client.auth.getSession()).data.session?.user.id !== owner || epoch !== generation) return;
     native.bind(owner,d.binding);
     // This explicit, authenticated capability keeps older APKs on the system-notification path.
     await client.rpc("marketer_enable_live_updates", { p_installation: d.id, p_binding: d.binding, p_enabled: true });
   },
   configure(enabled: boolean, showProfit: boolean) { native?.configure(enabled,showProfit); },
-  clear() { native?.clear(); },
+  clear() { generation++; native?.clear(); },
   async sync(owner: string, rows: OrderTracking[], asOf: string) {
     if (!native) return;
+    const epoch = generation;
     const d = await vault.get<DeviceBinding>("device");
-    if (d?.owner === owner && d.binding && (await client.auth.getSession()).data.session?.user.id === owner)
+    if (d?.owner === owner && d.binding && (await client.auth.getSession()).data.session?.user.id === owner && epoch === generation)
       native.sync(d.binding,JSON.stringify(rows),asOf);
   },
   async pinWidget() {

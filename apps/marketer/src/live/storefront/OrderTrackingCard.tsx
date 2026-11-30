@@ -27,7 +27,7 @@ export function OrderTrackingCard({ order, hidden, stale, open }: {
       <View style={styles.flex}>
         <Txt kind="caption" tone="onHero" style={styles.muted}>متابعة طلبك · #{order.order_no}</Txt>
         <Animated.View key={order.status} entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)}>
-          <Txt kind="title" tone="onHero" accessibilityRole="header">{state.title}</Txt>
+          <Txt kind="title" tone="onHero" accessibilityRole="header" accessibilityLiveRegion="polite">{state.title}</Txt>
         </Animated.View>
       </View>
     </View>

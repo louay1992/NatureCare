@@ -40,9 +40,9 @@ object TrackingPresentation {
       })
   }
   fun cancel(context: Context, id: String) = NotificationManagerCompat.from(context).cancel("nc-tracking:$id", 1)
-  fun cancelAll(context: Context) {
+  fun cancelAll(context: Context, includeGeneric: Boolean = true) {
     val manager = context.getSystemService(NotificationManager::class.java)
-    manager.activeNotifications.filter { it.tag?.startsWith("nc-tracking:") == true || it.tag?.startsWith("nc-generic:") == true }
+    manager.activeNotifications.filter { it.tag?.startsWith("nc-tracking:") == true || (includeGeneric && it.tag?.startsWith("nc-generic:") == true) }
       .forEach { manager.cancel(it.tag, it.id) }
   }
   fun post(context: Context, row: TrackingOrder, alert: Boolean) {
@@ -63,7 +63,7 @@ object TrackingPresentation {
       .setPublicVersion(safe).setVisibility(if (store.showProfit()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
       .setDeleteIntent(action(context, row.id))
     if (!row.terminal) {
-      builder.addAction(0, "إيقاف المتابعة", action(context, row.id)).setRequestPromotedOngoing(true)
+      builder.addAction(0, "إيقاف المتابعة", action(context, row.id)).setRequestPromotedOngoing(true).setShortCriticalText(if (row.status == "in_delivery") "توصيل" else "متابعة")
       if (Build.VERSION.SDK_INT >= 36) {
         val style = NotificationCompat.ProgressStyle().setProgress(row.step)
           .setProgressSegments(List(3) { NotificationCompat.ProgressStyle.Segment(1).setColor(Color.rgb(15,74,43)) })

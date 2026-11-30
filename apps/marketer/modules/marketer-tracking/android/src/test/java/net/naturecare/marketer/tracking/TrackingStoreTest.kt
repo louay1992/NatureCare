@@ -9,6 +9,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Robolectric
+import com.google.firebase.messaging.RemoteMessage
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -41,11 +43,29 @@ class TrackingStoreTest {
     store.accept("marketer","binding-a",row(2,"delivered"))
     val notification=context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
     assertEquals(0,notification.flags and Notification.FLAG_ONGOING_EVENT)
-    assertFalse(notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("2500"))
+    assertFalse(notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("ربح"))
+    assertFalse(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("ربح"))
     assertFalse(store.showProfit())
   }
   @Test fun authoritativeRemovalRejectsAQueuedPush() {
     store.accept("marketer","binding-a",row(1));store.sync("marketer","binding-a",emptyList())
     assertTrue(store.rows().isEmpty());assertFalse(store.accept("marketer","binding-a",row(2)))
   }
+  @Test fun nativeFcmWorksAcrossServiceRestartsWithoutReact() {
+    fun send(service: MarketerPushService, order: TrackingOrder) = service.onMessageReceived(RemoteMessage.Builder("test")
+      .setData(mapOf("app_scope" to "marketer", "binding_id" to "binding-a", "kind" to "order_tracking", "tracking" to order.json().toString())).build())
+    val first=Robolectric.buildService(MarketerPushService::class.java).create()
+    send(first.get(),row(1));first.destroy()
+    val second=Robolectric.buildService(MarketerPushService::class.java).create()
+    send(second.get(),row(2,"delivered"));send(second.get(),row(1))
+    assertEquals("delivered",store.rows().single().status)
+    second.destroy()
+  }
+  @Test fun staleFeedCannotEraseANewerNativeUpdate() {
+    val future = row(8).copy(updatedAt=System.currentTimeMillis()+100)
+    store.accept("marketer","binding-a",future)
+    store.sync("marketer","binding-a",emptyList(),System.currentTimeMillis()-1000)
+    assertEquals(8L,store.rows().single().revision)
+  }
+
 }
