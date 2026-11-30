@@ -77,6 +77,14 @@ export class ConsoleBackend {
   earningsWithdrawal(id,paid,note){return this.rpc('earnings_admin_withdrawal',{p_id:id,p_paid:paid,p_note:note||null});}
   earningsSettings(data){return this.rpc('earnings_save_settings',{p_data:data});}
   adminDecideOrderEdit(id,accept,note){return this.rpc('admin_decide_order_edit',{p_request:id,p_accept:accept,p_note:note||null});}
+  // Captain operations (follow-ups, decision requests, round closings, order edit log). The server decides; these read
+  // its lists and record the administration's answers.
+  followups(filter,offset=0){return this.rpc('admin_followups',{p_filter:filter,p_offset:offset});}
+  decisions(status,offset=0){return this.rpc('admin_decisions',{p_status:status,p_offset:offset});}
+  answerDecision(id,answer,close){return this.rpc('admin_answer_decision',{p_id:id,p_answer:answer,p_close:!!close});}
+  rounds(captain,status,offset=0){return this.rpc('admin_rounds',{p_captain:captain||null,p_status:status,p_offset:offset});}
+  ackRound(id,note){return this.rpc('admin_ack_round',{p_id:id,p_note:note?.trim()||null});}
+  orderRevisions(id){return this.rpc('admin_order_revisions',{p_order:id});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
   async pickups(){
     const r=await this.client.rpc('earnings_admin_pickups');
