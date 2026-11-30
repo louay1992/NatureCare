@@ -71,13 +71,20 @@ function optional<T>(result: { data: T | null; error: any }): T | undefined {
     return undefined;
   return unwrap(result);
 }
+/** A 3.4 server answers with an object of lists; anything else means the server is not updated yet. */
+function validOps(o: Operations | undefined) {
+  return o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.followups) && Array.isArray(o.revisions) && Array.isArray(o.decisions)
+    ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
+}
 export const api = {
   // ───── Captain 3.4 ─────
   async operations() {
-    return optional<Operations>(await client.rpc("captain_operations"));
+    return validOps(optional<Operations>(await client.rpc("captain_operations")));
   },
   async accountOverview(from?: string, to?: string) {
-    return unwrap<AccountOverview>(await client.rpc("captain_account_overview", { p_from: from || null, p_to: to || from || null }));
+    const o = unwrap<AccountOverview>(await client.rpc("captain_account_overview", { p_from: from || null, p_to: to || from || null }));
+    if (!o || typeof o !== "object" || !o.flow || !o.orders || !Array.isArray(o.recent)) throw Error("تعذّر قراءة المركز المالي من الخادم");
+    return o;
   },
   async custodyLog(q: { from?: string; to?: string; kind?: string | null; direction?: "in" | "out" | null; search?: string; desc?: boolean; offset?: number; limit?: number }) {
     return unwrap<CustodyLog>(await client.rpc("captain_custody_log", {
@@ -92,7 +99,8 @@ export const api = {
     return unwrap<StatementDoc>(await client.rpc("captain_issue_statement", { p_from: from, p_to: to, p_kind: kind }));
   },
   async pickups(state: PickupState | "all", offset = 0) {
-    return optional<PickupPage>(await client.rpc("captain_pickups", { p_state: state, p_offset: offset }));
+    const p = optional<PickupPage>(await client.rpc("captain_pickups", { p_state: state, p_offset: offset }));
+    return p && typeof p === "object" && Array.isArray(p.rows) ? p : undefined;
   },
   async saveSettings(data: Record<string, unknown>) {
     return unwrap<CaptainSettings>(await client.rpc("captain_save_settings", { p_data: data }));
@@ -268,7 +276,7 @@ export const api = {
       notifications: data[6] || [],
       workbench: optional<Workbench>(extras[0]),
       withdrawals: optional<WithdrawalBook>(extras[1]),
-      operations: optional<Operations>(extras[3]),
+      operations: validOps(optional<Operations>(extras[3])),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

@@ -59,6 +59,8 @@ import { Login } from "./Login";
 import { activeTab, barTabs, hiddenDestinations, parseTabs, tabCatalog } from "../domain/navigation";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen } from "./RoundClose";
+import { FollowupPreferences } from "./FollowupPrefs";
+import { AnimatedLogo } from "./AnimatedLogo";
 import { BiometricGate } from "./BiometricGate";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
@@ -86,7 +88,7 @@ import { randomUUID } from "expo-crypto";
 import { useCaptain } from "../services/useCaptain";
 import { api, ConflictError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
-import { followupsByOrder, groupByArea, isDue, isPostponedAway, sortWithDue, type Decision, type Followup, type Operations } from "../domain/operations34";
+import { damascusDay, followupsByOrder, groupByArea, isDue, isPostponedAway, sortWithDue, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
 import { push } from "../services/push";
@@ -191,6 +193,10 @@ function AppContent() {
       "sale",
       "withdrawals",
       "profits",
+      "finance-log",
+      "statement",
+      "round",
+      "hub",
     ] as string[]
   ).includes(route)
     ? (route as Screen)
@@ -314,6 +320,34 @@ function AppContent() {
     const t = setInterval(() => setNow(new Date().getTime()), 30_000);
     return () => clearInterval(t);
   }, [scrolling]);
+  const followSummary = useMemo(() => {
+    const today = damascusDay(now);
+    let due = 0, todayN = 0, late = 0;
+    const ids = new Set<string>();
+    for (const o of work) {
+      const f = byOrder.get(o.id);
+      if (!f) continue;
+      const d = isDue(f.call, now) || isDue(f.postpone, now);
+      const from = f.postpone?.deliver_from ? Date.parse(f.postpone.deliver_from) : 0;
+      if (d) due++;
+      if (from && from <= now) late++;
+      else if (from && damascusDay(from) === today) todayN++;
+      if (d || (from && (from <= now || damascusDay(from) === today))) ids.add(o.id);
+    }
+    return { due, today: todayN, late, total: ids.size };
+  }, [work, byOrder, now]);
+  // An in-app notice when a follow-up falls due while the app is open (the phone notification may be off).
+  const announced = useRef(new Set<string>());
+  useEffect(() => {
+    for (const f of ops?.followups || []) {
+      const key = f.id + ":" + f.version;
+      if (isDue(f, now) && !announced.current.has(key)) {
+        announced.current.add(key);
+        const o = data?.orders.find((x) => x.id === f.order_id);
+        if (o) queueMicrotask(() => setToast({ text: f.kind === "call" ? `حان الاتصال بالطلب #${o.order_no}` : `الطلب المؤجل #${o.order_no} يحتاج إجراءك`, error: false }));
+      }
+    }
+  }, [ops?.followups, now, data?.orders]);
   const dueCount = useMemo(
     () => (["no_answer", "closed", "followup", "postponed"].includes(filter)
       ? shownOrders.filter((o) => isDue(byOrder.get(o.id)?.call, now) || isDue(byOrder.get(o.id)?.postpone, now)).length : 0),
@@ -621,6 +655,7 @@ function AppContent() {
       } catch (e) {
         if (e instanceof ConflictError && e.detail.code === "revision_changed") {
           setConfirmation(null);
+          setToast(null);
           await model.refresh().catch(() => {});
           setOverlay({ kind: "revision", order: o, conflict: true });
           return;
@@ -733,14 +768,13 @@ function AppContent() {
     setRefreshing(true);
     try {
       await model.refresh();
-      // Pulling to refresh also brings in the orders waiting behind «طلبات جديدة».
-      setBaseline(null);
     } finally {
       refreshFlight.current = false;
       setRefreshing(false);
     }
   };
-  const refreshControl: Refresh = { refreshing, onRefresh: () => void refreshData() };
+  // Pulling to refresh also brings in the orders waiting behind «طلبات جديدة» (the header button keeps the list still).
+  const refreshControl: Refresh = { refreshing, onRefresh: () => void refreshData().then(() => setBaseline(null)) };
   // Saved login with biometrics (3.2.0): checked once per launch for the signed-in account, and again after five
   // minutes in the background. Logout, another account or new fingerprints remove it.
   const [bioOwner, setBioOwner] = useState<string | null>(null);
@@ -906,6 +940,8 @@ function AppContent() {
     if (screen === "home") {
       page = (
         <Dashboard
+          followups={followSummary}
+          onFollowups={(f) => { setQuery(""); setFilter(f); setLimit(100); navigate("orders"); }}
           data={data}
           remaining={remaining}
           preparationTotal={preparationTotal}
@@ -1432,6 +1468,7 @@ function AppContent() {
             void model.savePreferences(p).catch((e) => show(e.message, true))
           }
           onBack={() => navigate(preferencesBack)}
+          extra={ops ? <FollowupPreferences settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
           backLabel={
             preferencesBack === "home"
               ? "رجوع إلى اليوم"
@@ -1807,14 +1844,10 @@ function AppContent() {
               gap: 20,
             }}
           >
-            <Image
-              source={require("../../assets/captain-512.png")}
-              style={{ width: 110, height: 110, borderRadius: 28 }}
-            />
+            <AnimatedLogo size={110} ring={colors.accent} testID="animated-logo" />
             <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
               كابتن التوصيل
             </Text>
-            <ActivityIndicator color="#fff" />
             <Text
               testID="session-checking"
               style={{ color: colors.headerText }}

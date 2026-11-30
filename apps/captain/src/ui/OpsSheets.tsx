@@ -239,6 +239,9 @@ export function OutcomeSheet({ order, followup, onClose, onSaved, onResume }: {
           try { const f = await api.followupOutcome(followup.id, outcome!, note, needsNext ? next : null, followup.version); setTimeout(() => onSaved(f), 600); }
           catch (e) { setError((e as Error).message); throw e; }
         }} />
+        <StateButton outline label="ذكّرني بعد 15 دقيقة" icon="hourglass" doneLabel="سنذكّرك" onPress={async () => {
+          try { const f = await api.snoozeFollowup(followup.id, 15); setTimeout(() => onSaved(f), 500); } catch (e) { setError((e as Error).message); throw e; }
+        }} />
         {followup.kind === "postpone" && <StateButton outline label="استأنف التوصيل الآن" icon="truck" onPress={async () => { onResume(); }} />}
       </View>
     }>

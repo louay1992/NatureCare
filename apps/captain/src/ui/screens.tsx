@@ -523,12 +523,15 @@ export function PreferencesScreen({
   onBack,
   onReset,
   backLabel = "رجوع إلى حسابي",
+  extra,
 }: {
   value: Preferences;
   onChange: (p: Partial<Preferences>) => void;
   onBack: () => void;
   onReset: () => void;
   backLabel?: string;
+  /** 3.4: follow-up and WhatsApp preferences kept on the server for the captain's account. */
+  extra?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
   // One choice is a row of radio chips; the chosen chip carries the check, the others no icon (roadmap ع6).
@@ -667,6 +670,7 @@ export function PreferencesScreen({
             : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.",
         )}
       </>)}
+      {extra}
       <Button label="إعادة التفضيلات للقيم الافتراضية" outline icon="undo" onPress={onReset} />
     </ScrollView>
   );

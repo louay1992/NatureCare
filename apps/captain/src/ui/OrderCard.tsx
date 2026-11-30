@@ -322,7 +322,7 @@ export function OrderCard({
         } else if (ops.call) {
           const due = isDue(ops.call, ops.now);
           pills.push({ key: "call", icon: "hourglass", text: due ? "حان الاتصال · " + relative(ops.call.due_at, ops.now) : "متابعة " + at(ops.call.due_at, ops.now),
-            tone: due ? "danger" : "neutral", kind: "call", label: due ? "حان موعد الاتصال بالزبون" : "موعد الاتصال " + at(ops.call.due_at, ops.now) });
+            tone: due ? "danger" : "neutral", kind: due ? "outcome" : "call", label: due ? "حان موعد الاتصال بالزبون" : "موعد الاتصال " + at(ops.call.due_at, ops.now) });
         }
         if (!pills.length) return null;
         return (
@@ -457,7 +457,7 @@ export function OrderCard({
               style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, minHeight: btn, paddingHorizontal: 10, backgroundColor: colors.action, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
               <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color="#fff" size={18} />
-              <Text numberOfLines={1} style={[styles.actionText, { color: "#fff", flexShrink: 1 }]}>{actionLabel}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.actionText, { color: "#fff", flexShrink: 1 }]}>{actionLabel}</Text>
             </Pressable>
           )}
           {isOpen && (

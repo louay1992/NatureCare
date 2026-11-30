@@ -427,7 +427,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
           </Pressable>
         </View>
         {/* The main card: what is owed now (custody), and how it formed. */}
-        <LinearGradient colors={[colors.navy, colors.primary]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 8 }}>
+        <LinearGradient colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 8 }}>
           <Text style={{ color: "rgba(255,255,255,.8)", fontSize: 13 }}>المتبقي لتسليمه للإدارة (عهدتك الآن)</Text>
           {o ? (
             hidden ? <Text style={{ color: "#fff", fontSize: 32, fontWeight: "700" }}>••••</Text>

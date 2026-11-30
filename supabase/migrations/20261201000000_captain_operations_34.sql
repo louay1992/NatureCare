@@ -678,9 +678,10 @@ begin
     where x.status = 'open' and x.due_at <= now() for update of x skip locked loop
     mode := coalesce((select data->>'followup_mode' from naturecare_private.captain_settings where captain_id = f.captain_id), 'balanced');
     if f.notify_count = 0 or (f.notify_count = 1 and mode in ('balanced','intense') and f.notified_at <= now() - interval '30 minutes') then
-      perform public.push_to_captain(f.captain_id,
+      -- A notice in the app's list that opens the order; the lock screen sees the order number only.
+      perform public.notify('captain', f.captain_id, 'followup_due', 'warning',
         case when f.kind = 'call' then 'حان الاتصال' else 'متابعة طلب مؤجل' end,
-        'الطلب #' || f.order_no || ' يحتاج إجراءك', 'followup:' || f.id || ':' || f.version);
+        'الطلب #' || f.order_no || ' يحتاج إجراءك', f.order_id);
       update naturecare_private.order_followups set notified_at = now(), notify_count = notify_count + 1 where id = f.id;
       n := n + 1;
     end if;
@@ -779,8 +780,8 @@ begin
   values (oid, last.revision + 1, actor, kind, coalesce(who, 'الإدارة'), nullif(current_setting('naturecare.change_reason', true), ''), diff, snap);
   update public.orders set content_revision = last.revision + 1 where id = oid;
   if o.captain_id is not null and kind <> 'captain' then
-    perform public.push_to_captain(o.captain_id, 'تعديل على طلب قيد التوصيل', 'الطلب #' || o.order_no || ' تغيّر؛ راجع التعديل',
-      'revision:' || oid || ':' || (last.revision + 1));
+    perform public.notify('captain', o.captain_id, 'order_revision', 'warning', 'تعديل على طلب قيد التوصيل',
+      'الطلب #' || o.order_no || ' تغيّر؛ راجع التعديل قبل التسليم', oid);
   end if;
   return null;
 end $$;

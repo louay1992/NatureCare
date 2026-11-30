@@ -107,6 +107,17 @@ test('captain 3.4 operations',async t=>{
    await as('cap1');await one(`select set_order_status($1,'no_answer',null)`,[id(602)]);
    f=await one(`select captain_set_call_reminder($1,now()+interval '15 minutes',$2)`,[id(602),id(9006)]);
    f=await one('select captain_cancel_followup($1,$2)',[f.id,f.version]);assert.equal(f.status,'cancelled');
+   // The server schedule: a due reminder becomes one notice that opens the order (and balanced mode one more after 30 min).
+   await as('cap1');
+   f=await one(`select captain_set_call_reminder($1,now()+interval '15 minutes',$2)`,[id(602),id(9007)]);
+   await raw(`update naturecare_private.order_followups set due_at=now()-interval '1 minute' where id='${f.id}'`);
+   assert.equal(Number((await raw('select naturecare_private.followups_tick() n'))[0].n),1);
+   assert.equal(Number((await raw('select naturecare_private.followups_tick() n'))[0].n),0,'no second notice for the same due time');
+   const notes=await raw(`select order_id,body from notifications where kind='followup_due'`);
+   assert.equal(notes.length,1);assert.equal(notes[0].order_id,id(602));assert.ok(!/Customer/.test(notes[0].body),'no customer name on the lock screen');
+   await as('cap1');f=await one('select captain_snooze_followup($1,15)',[f.id]);
+   assert.ok(new Date(f.due_at)>new Date(),'snooze moves the reminder only');
+   assert.equal((await raw(`select status from orders where id='${id(602)}'`))[0].status,'no_answer');
   });
 
   await t.test('postpone: valid window and reminder, folds the call reminder, escalates, ends with the order',async()=>{
