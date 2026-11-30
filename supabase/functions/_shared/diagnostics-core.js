@@ -1,5 +1,6 @@
 // Shared by the web and every role in the native apps. Only technical, allowlisted fields leave the process.
 export const DIAGNOSTICS_SCHEMA = 1;
+const validId = value => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value || '');
 export const safeToken = (v, fallback = 'unknown') => typeof v === 'string' && /^[a-zA-Z_$][a-zA-Z0-9_.$:/-]{0,119}$/.test(v) && !/\d{7}|@|bearer|password|token=/i.test(v) ? v : fallback;
 export function technicalStack(value) {
   // Deliberately omit exception messages, quoted values, URL parameters, directories and source context.
@@ -14,8 +15,8 @@ export function normalizeDiagnostic(raw) {
   const category = ['js_unhandled','ui_render','api_failure','timeout','native_crash','native_handled','hang','server_failure'].includes(raw.category) ? raw.category : 'js_unhandled';
   const date = Date.parse(raw.occurred_at);
   return {
-    schema: 1, event_id: /^[a-f0-9-]{36}$/i.test(raw.event_id || '') ? raw.event_id : null,
-    installation: /^[a-f0-9-]{36}$/i.test(raw.installation || '') ? raw.installation : null,
+    schema: 1, event_id: validId(raw.event_id) ? raw.event_id : null,
+    installation: validId(raw.installation) ? raw.installation : null,
     app: safeToken(raw.app), platform: safeToken(raw.platform), environment: ['production','preview','acceptance'].includes(raw.environment) ? raw.environment : 'production',
     version: /^\d+\.\d+\.\d+$/.test(raw.version || '') ? raw.version : '0.0.0', build: Number.isSafeInteger(raw.build) && raw.build >= 0 ? raw.build : 0,
     commit: /^[a-f0-9]{40}$/.test(raw.commit || '') ? raw.commit : null,
@@ -24,7 +25,7 @@ export function normalizeDiagnostic(raw) {
     error_type: safeToken(raw.error_type, 'Error'), error_code: /^[0-9A-Z]{5}$/.test(raw.error_code || '') ? raw.error_code : safeToken(raw.error_code, 'UNEXPECTED'),
     operation: safeToken(raw.operation), route: safeToken(raw.route),
     stack: technicalStack(raw.stack), os: safeToken(raw.os), device: safeToken(raw.device),
-    correlation_id: /^[a-f0-9-]{36}$/i.test(raw.correlation_id || '') ? raw.correlation_id : null,
+    correlation_id: validId(raw.correlation_id) ? raw.correlation_id : null,
     breadcrumbs: (Array.isArray(raw.breadcrumbs) ? raw.breadcrumbs : []).slice(-12).map(v => ({operation:safeToken(v.operation),route:safeToken(v.route)})),
   };
 }

@@ -76,3 +76,14 @@ test('SQLSTATE codes survive the allowlist without accepting personal numeric va
  assert.equal(normalizeDiagnostic({...base(),error_code:'42501'}).error_code,'42501');
  assert.equal(normalizeDiagnostic({...base(),error_code:'0999123456'}).error_code,'UNEXPECTED');
 });
+
+test('malformed UUIDs are rejected before reaching ingestion or consuming database resources',async()=>{
+ const {diagnosticsHandler}=await import('../supabase/functions/_shared/app-diagnostics.ts');let called=0;
+ const handler=diagnosticsHandler({authenticate:async()=>null,ingest:async()=>{called++;return {accepted:true};}});
+ for(const field of ['event_id','installation']){
+  const event={...base(),[field]:'-'.repeat(36)};
+  const response=await handler(new Request('https://diagnostics.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(event)}));
+  assert.equal(response.status,400);
+ }
+ assert.equal(called,0);
+});
