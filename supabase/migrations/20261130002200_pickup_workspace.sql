@@ -19,6 +19,9 @@ create table naturecare_private.pickup_events (
  actor uuid, kind text not null, detail text, created_at timestamptz not null default now()
 );
 revoke all on naturecare_private.pickup_operations,naturecare_private.pickup_events from public,anon,authenticated;
+-- Only the existing scoped SECURITY DEFINER operations access these private tables.
+alter table naturecare_private.pickup_operations enable row level security;
+alter table naturecare_private.pickup_events enable row level security;
 create function naturecare_private.pickup_revision() returns trigger language plpgsql set search_path='' as $$
 begin
  if row(new.status,new.stage,new.captain_id,new.amount,new.fee,new.area_id) is distinct from row(old.status,old.stage,old.captain_id,old.amount,old.fee,old.area_id) then

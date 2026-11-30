@@ -17,7 +17,23 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
  const custody=async cap=>Number((await raw('select balance from captain_balances where captain_id=$1',[cap]))[0].balance);
  let province,area,team;
  try{
-  await bootstrap(db);for(const e of Object.values(emails))await seedAccount(db,e);
+  await bootstrap(db);
+  await t.test('pickup audit and replay tables deny direct client access with RLS enabled',async()=>{
+   const tables=['naturecare_private.pickup_operations','naturecare_private.pickup_events'];
+   for(const table of tables){
+    const boundary=(await db.query(`select c.relrowsecurity as rls,
+     has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE') as anon_access,
+     has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE') as member_access
+     from pg_class c where c.oid=$1::regclass`,[table])).rows[0];
+    assert.deepEqual(boundary,{rls:true,anon_access:false,member_access:false});
+    for(const role of ['anon','authenticated']){
+     await db.exec('reset role;set role '+role);
+     await assert.rejects(db.query('select * from '+table),/permission denied/);
+    }
+    await db.exec('reset role');
+   }
+  });
+  for(const e of Object.values(emails))await seedAccount(db,e);
   await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
    insert into warehouses(id,name) values('${id(3)}','W1'),('${id(5)}','W2');
    insert into captains(id,name,phone,email,warehouse_id,auth_user_id,delivery_fee) values
