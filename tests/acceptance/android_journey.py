@@ -226,7 +226,13 @@ def _():
     type_into("الاسم الكامل", "Device Marketer")
     type_into("رقم الموبايل", NEW_PHONE)
     hide_keyboard()
-    tap("دمشق", exact=True)
+    try:
+        tap("دمشق", exact=True)
+    except RuntimeError:
+        if not visible("تعذّر تحميل المحافظات"):
+            raise
+        tap("إعادة المحاولة", exact=True)
+        tap("دمشق", exact=True, timeout=40)
     type_into("كلمة المرور", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
     type_into("كود الفريق", fx["code"].lower())
@@ -309,13 +315,15 @@ def _():
     owner = psql("select id from auth.users where email='%s@sales.naturecare.local'" % NEW_PHONE)
     sh("svc wifi disable")
     sh("svc data disable")
-    time.sleep(2)
-    tap("تأكيد وإرسال الطلب")
-    time.sleep(6)
-    shot("09-offline-send")
-    sent_offline = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
-    sh("svc wifi enable")
-    sh("svc data enable")
+    try:
+        time.sleep(2)
+        tap("تأكيد وإرسال الطلب")
+        time.sleep(6)
+        shot("09-offline-send")
+        sent_offline = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
+    finally:
+        sh("svc wifi enable")
+        sh("svc data enable")
     assert sent_offline == 0, "the emulator must be offline when the order is queued"
     find("استلم النظام طلبك", timeout=65)
     shot("10-order-sent")
@@ -410,7 +418,7 @@ def _():
     return {"refresh_seconds": took}
 
 
-@step("sign out of the new account; a different marketer signs in to see only her prepared work")
+@step("sign out of the new account and return to sign-in")
 def _():
     tap("حسابي", exact=True)
     scroll_to("تسجيل الخروج")
@@ -422,6 +430,15 @@ def _():
     tap("تسجيل الخروج", exact=True)
     find("تسجيل الدخول", timeout=30)
     shot("16-signed-out")
+    return {}
+
+
+@step("sign in as the prepared marketer for the independent pricing and pickup checks")
+def _():
+    # Start the financial checks from a clean local session even if registration or checkout failed.
+    assert "Success" in sh("pm clear " + PKG)
+    launch()
+    find("تسجيل الدخول", timeout=30)
     type_into("رقم الموبايل", fx["phone"])
     type_into("كلمة المرور", fx["password"])
     hide_keyboard()
