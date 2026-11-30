@@ -3,10 +3,11 @@ import { AppState, Platform, Text, View, Pressable } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
-import { createReporter, observeGlobals } from "../../../diagnostics-core.js";
+import { createReporter, observeGlobals, safeToken } from "../../../diagnostics-core.js";
 const config = Constants.expoConfig;
 const native = Platform.OS === "android" ? requireOptionalNativeModule<{context(route:string,operation:string):void;persist(event:string):void}>("NatureCareDiagnostics") : null;
 let client: any;
+let currentRoute="startup",currentOperation="startup";
 const info={app:"captain",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":config?.extra?.delivery?.preview?"preview":"production",commit:config?.extra?.sourceCommit||null,os:Platform.OS,device:"unknown"};
 const endpoint=Constants.expoConfig?.extra?.delivery?.supabaseUrl + "/functions/v1/app-diagnostics";
 export const diagnostics=createReporter({storage:AsyncStorage,info,events:globalThis,persist:event=>{try{event.severity==="fatal"&&native?.persist(JSON.stringify(event));}catch{}},
@@ -21,7 +22,7 @@ export const diagnostics=createReporter({storage:AsyncStorage,info,events:global
 observeGlobals(diagnostics);
 AppState.addEventListener("change",state=>{if(state==="active")void diagnostics.flush();});
 export function attachDiagnosticClient(value:any){client=value;void client.auth.getSession().then(({data}:any)=>diagnostics.identify(data.session?.user.id||null)).catch(()=>{});client.auth.onAuthStateChange((_event:string,session:any)=>{diagnostics.identify(session?.user.id||null);});}
-export function diagnosticContext(route:string,operation:string){diagnostics.context({route,operation});try{native?.context(route,operation);}catch{}}
+export function diagnosticContext(route?:string,operation?:string){currentRoute=safeToken(route,currentRoute);currentOperation=safeToken(operation,currentOperation);diagnostics.context({route:currentRoute,operation:currentOperation});try{native?.context(currentRoute,currentOperation);}catch{}}
 export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,{failed:boolean}> {
  state={failed:false};
  static getDerivedStateFromError(){return {failed:true};}
@@ -32,7 +33,7 @@ export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,
 export async function diagnosticFetch(input: RequestInfo|URL,init?:RequestInit):Promise<Response>{
  const url=typeof input==="string"?input:input instanceof URL?input.href:input.url;
  let operation="backend.request";try{const pathname=new URL(url).pathname;if(pathname.includes("/rpc/"))operation=pathname.split("/rpc/")[1];}catch{}
- diagnosticContext("rpc",operation);
+ diagnosticContext(undefined,operation);
  try{const response=await fetch(input,init);if(response.status>=500||response.status===408)diagnostics.capture({name:"ServerError",code:"HTTP_"+response.status},{category:"api_failure",operation});return response;}
  catch(error){diagnostics.capture(error,{category:"api_failure",operation});throw error;}
 }

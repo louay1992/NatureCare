@@ -35,7 +35,7 @@ export async function rpc<T>(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
-  diagnosticContext("rpc",name);
+  diagnosticContext(undefined,name);
   const { data, error, status } = await requestRpc(name, args);
   if (error) {
     const transient =

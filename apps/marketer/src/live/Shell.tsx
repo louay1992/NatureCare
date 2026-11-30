@@ -1,3 +1,4 @@
+import { diagnosticContext } from "../diagnostics";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
@@ -93,6 +94,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const sales = useSales(owner);
   const [tab, setTab] = useState<Tab>("home");
   const [layers, setLayers] = useState<Layer[]>([]);
+  useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
   const [category, setCategory] = useState("");
   const [browsingProducts, setBrowsingProducts] = useState(false);
   const [catalogueVisit, setCatalogueVisit] = useState(0);

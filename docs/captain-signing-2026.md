@@ -57,7 +57,7 @@ The existing administrator application retains its previous signing identity.
 - Native transfer acceptance `46424403493` passed on the #55 head `b915497` (same Captain tree `b7b10a9`), including the home-bar snapshot with the raised «+» whole.
 - Delivered to the owner with the source ZIP of the merge commit, `SHA256SUMS` and a verification report. Publishing needs the owner to create `captain-v3.3.0`; then `android-releases/latest.json` is updated.
 
-## Verified 3.4.0 build (signed, not yet published)
+## Verified 3.4.0 build (published)
 
 - Source: main `8e217d0788c092a46a166bcabb7b3fb064847dd4` (merge of #65, head `72b2922`). Build run `46481892492`, job `production-candidate`; exact build checkout `ac3e6c1d31775a30166c1151655a7ffb2de344e3` (GitHub's test merge of `72b2922` into `3e81383`), whose whole tree `7d68ae6` equals the merge commit's.
 - Unsigned candidate SHA-256: `273da9497881ccf0429342a72490efa6356b7cc9775de737b285894a71a8ea70` (matches the build's own `SHA256SUMS`).
@@ -65,4 +65,9 @@ The existing administrator application retains its previous signing identity.
 - Package/version: `net.naturecare.delivery.captain`, 3.4.0, versionCode 34000, minSdk 24, targetSdk 36, arm64-v8a and armeabi-v7a.
 - Static upgrade comparison against 3.3.0 (`5e24c8d1…114e`): same package and certificate, versionCode 33000 → 34000, same minSdk and ABIs, identical 33 permissions and 31 manifest components. Not a signed upgrade on an ARM phone.
 - Native transfer acceptance `46481892339` and marketer acceptance `46481891599` passed on the #65 head.
-- Delivered to the owner with the source ZIP of the merge commit (SHA-256 `15615891e755408b85984ec89428ff46d18be02b439c341dd5b153c71a3f3a0b`), `SHA256SUMS` and a verification report. Publishing needs the owner to create `captain-v3.4.0` (and `captain-v3.3.0` if 3.3.0 is still wanted); then `android-releases/latest.json` is updated.
+- Delivered to the owner with the source ZIP of the merge commit (SHA-256 `15615891e755408b85984ec89428ff46d18be02b439c341dd5b153c71a3f3a0b`), `SHA256SUMS` and a verification report. 
+- Published 30 November 2026 as [captain-v3.4.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.4.0), targeting main `e53d464a8e982452ce45777a7d611588a671193c`. ChatGPT created the release at the owner's request, because Claude's cloud session cannot create releases. Asset `814081853`.
+- Claude re-downloaded the asset from GitHub; it is byte-identical to the signed APK (`8a03e3e0…8484`).
+- Feed commit `060bd65` on `android-releases` announces 34000. The raw GitHub feed and `/downloads/latest.json` both serve it. `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256.
+- The app's own `checkReleaseFeeds`, run against the production feeds, offers 3.4.0 to installed 32000 and 33000, and nothing to 34000.
+- 3.3.0 was never published. 3.4.0 replaces it and installs directly over 3.2.0.
