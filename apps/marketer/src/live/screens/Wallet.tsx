@@ -4,7 +4,7 @@ import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, Gift, ReceiptText, RotateCcw, Wallet as WalletIcon } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Banner, Button, Chip, Empty, Row, Txt } from "../../design/kit";
+import { Badge, Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { cancelPickup } from "../pickupApi";
 import { confirmOnDevice } from "../authProtection";
@@ -32,8 +32,8 @@ type PickupFilter = keyof typeof pickupFilters;
 const pickupFilterKeys = Object.keys(pickupFilters) as PickupFilter[];
 const filterKeys = Object.keys(walletFilters) as WalletFilter[];
 
-export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups }: {
-  pickups: boolean; openPickups: () => void;
+export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement }: {
+  pickups: boolean; openPickups: () => void; openStatement: () => void;
   owner: string; hidden: boolean; catalog: Catalog; preference: PickupPreference; onChange: () => void; receiptId?: string; requirePayout: boolean;
 }) {
   const color = usePalette();
@@ -48,6 +48,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const [filter, setFilter] = useState<WalletFilter>("all");
   const [pickupFilter, setPickupFilter] = useState<PickupFilter>("all");
   const [selected, setSelected] = useState<WalletRecord | null>(null);
+  const [submittedId, setSubmittedId] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
@@ -61,11 +62,13 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       if (!active) return;
       setStatement(wallet);
       if (receiptId && wallet) setSelected(pickupRecords(wallet.withdrawals).find((row) => row.id === receiptId) ?? null);
+      else if (wallet) setSelected((record) => record?.withdrawal
+        ? pickupRecords(wallet.withdrawals).find((row) => row.id === record.id) ?? null : record);
       setPending(draft ?? null);
       setFailed(false);
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [key, retries, receiptId]);
+  }, [key, retries, receiptId, pickups]);
   const records = useMemo(() => {
     if (!statement) return [];
     if (!pickups) return walletRecords(statement, filter);
@@ -101,7 +104,11 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       setCancelling(false);
     }
   }
-  const closeDetails = () => { setSelected(null); setCancelConfirm(false); setActionError(""); cancelOperation.current = undefined; };
+  const closeDetails = () => { setSelected(null); setSubmittedId(undefined); setCancelConfirm(false); setActionError(""); cancelOperation.current = undefined; };
+  const submitted = !!selected && selected.id === submittedId;
+  const area = catalog.areas.find((place) => place.id === selected?.withdrawal?.area_id);
+  const province = catalog.provinces.find((place) => place.id === area?.province_id);
+  const destination = [province?.name, selected?.withdrawal?.area ?? area?.name].filter(Boolean).join(" · ");
   const receiptRows = selected ? [
     { label: "المبلغ الكامل", value: money(selected.amount) },
     { label: "أجرة التوصيل", value: money(selected.withdrawal?.fee ?? 0) },
@@ -133,7 +140,6 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
               </LinearGradient>
               {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
               {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
-              {/* The acknowledgement must render immediately when the Android submission sheet closes. */}
               {!!notice && <Banner tone="success" message={notice} animate={false} />}
               {!pickups && <Button title="سجل طلبات القبض" variant="secondary" onPress={openPickups} />}
               {statement && (
@@ -181,7 +187,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           )}
         />
       </View>
-      {selected && <Sheet title={selected.label} onClose={closeDetails} busy={cancelling}>
+      {selected && <Sheet title={selected.withdrawal ? "تفاصيل طلب القبض" : selected.label} onClose={closeDetails} busy={cancelling}>
+        {submitted && <Banner tone="success" message="تم إرسال طلب القبض" animate={false} />}
         {selected.status === "paid" ? <>
           <Receipt title={selected.withdrawal?.request_no ? `إيصال طلب القبض رقم ${selected.withdrawal.request_no}` : "إيصال صرف طلب القبض"}
             number={selected.withdrawal?.request_no ?? "—"} rows={receiptRows} />
@@ -189,19 +196,33 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
             message: [`إيصال NatureCare · طلب القبض ${selected.withdrawal?.request_no ?? ""}`,
               ...receiptRows.map((row) => `${row.label} — ${row.value}`)].join("\n"),
           }).catch(() => setActionError("تعذّرت مشاركة الإيصال. حاولي مجدداً."))} />
-        </> : <>
-          <Row label="المبلغ" value={money(selected.amount)} strong />
-          {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
-          {!!selected.state && <Row label="الحالة" value={selected.state} />}
+        </> : selected.withdrawal ? <Card>
+          {selected.withdrawal.request_no != null && <Row label="رقم الطلب" value={String(selected.withdrawal.request_no)} />}
+          {!!selected.state && <View style={styles.statusRow}>
+            <Txt>الحالة</Txt><Badge title={selected.state} tone={selected.status === "pending" ? "warning" : "neutral"} />
+          </View>}
+          {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
+          {!!destination && <Row label="منطقة التسليم" value={destination} />}
+          {!submitted && <>
           {!!selected.withdrawal?.recipient_name && <Row label="المستلم" value={selected.withdrawal.recipient_name} />}
           {!!selected.withdrawal?.recipient_phone && <Row label="رقم التواصل" value={selected.withdrawal.recipient_phone} ltr />}
           {!!selected.withdrawal?.recipient_note && <Row label="ملاحظة التسليم" value={selected.withdrawal.recipient_note} />}
-          {selected.withdrawal?.area && <Row label="المنطقة" value={selected.withdrawal.area} />}
           {selected.withdrawal?.captain && <Row label="الكابتن" value={selected.withdrawal.captain} />}
-          {selected.withdrawal?.fee != null && <Row label="أجرة التوصيل" value={money(selected.withdrawal.fee)} />}
-          {selected.withdrawal?.net != null && <Row label="الصافي عند التسليم" value={money(selected.withdrawal.net)} strong />}
-          {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
+          </>}
+          <Row label={selected.status === "pending" ? "المبلغ المحجوز" : "المبلغ المطلوب"} value={money(selected.amount)} />
+          {selected.withdrawal.fee != null && <Row label="أجرة توصيل القبض" value={money(selected.withdrawal.fee)} />}
+          {selected.withdrawal.net != null && <View style={styles.net}>
+            <Row label="صافي القبض" value={money(selected.withdrawal.net)} strong tone="brand" />
+          </View>}
+        </Card> : <>
+          <Row label="المبلغ" value={money(selected.amount)} strong />
+          {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
         </>}
+        {submitted ? <>
+          {selected.status === "pending" && <Txt kind="small" tone="soft">حُجز مبلغ الطلب من رصيدك حتى التسليم أو الإلغاء.</Txt>}
+          <Button title="عرض طلبات القبض" onPress={() => { closeDetails(); if (!pickups) openPickups(); }} />
+          <Button title="عرض كشف الحركات" variant="ghost" onPress={() => { closeDetails(); if (pickups) openStatement(); }} />
+        </> : <>
         {!!selected.detail && <Row label="السبب أو الملاحظة" value={selected.detail} />}
         {!!selected.withdrawal?.stage_note && <Row label="ملاحظة الكابتن" value={selected.withdrawal.stage_note} />}
         {!!selected.withdrawal?.stage_at && <Row label="وقت المتابعة" value={formatDate(selected.withdrawal.stage_at)} />}
@@ -224,6 +245,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         </>}
         {!!actionError && <Banner tone="warning" message={actionError} animate={false} />}
         <Button title="تم" variant="ghost" disabled={cancelling} onPress={closeDetails} />
+        </>}
       </Sheet>}
       {withdraw && statement && <WithdrawalForm editing={editing} statement={statement} existing={pending} hidden={hidden} storageKey={key}
         catalog={catalog} preference={preference} requirePayout={requirePayout} onReview={setStatement}
@@ -231,7 +253,12 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         done={(next, request) => {
           setStatement(next);
           setPickupFilter("all");
-          setNotice(editing || pending?.edit ? "حُفظ تعديل طلب القبض وسُوّي الحجز." : request?.request_no ? `استُلم طلب القبض رقم ${request.request_no}، وحُجز كامل المبلغ.` : "استُلم طلب القبض وحُجز المبلغ.");
+          if (editing || pending?.edit) setNotice("حُفظ تعديل طلب القبض وسُوّي الحجز.");
+          else if (request?.request_no) {
+            setNotice("");
+            setSubmittedId(request.id);
+            setSelected(pickupRecords([request])[0]);
+          } else setNotice("استُلم طلب القبض وحُجز المبلغ.");
           setWithdraw(false);
           setEditing(undefined);
           onChange();
@@ -257,4 +284,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   recordIcon: { width: 39, height: 39, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
   recordText: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
+  statusRow: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
+  net: { backgroundColor: color.brandSoft, padding: space.sm, borderRadius: radius.sm },
 }));

@@ -203,5 +203,49 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    assert.equal(Number(repeat.custody_after),Number(paid.custody_after));
    assert.equal(await custody(id(2)),before-10000,'replaying a successful revision debits once');
   });
+
+  await t.test('the design example reconciles the same request across the marketer, console and captain',async()=>{
+   await as('Mira');
+   const initial=await one('select earnings_my_statement()');
+   const difference=70425-Number(initial.balance);
+   await as('admin');
+   await one('select earnings_admin_adjust($1,$2,$3,$4,$5)',[id(440),id(120),difference<0?'deduction':'reward',Math.abs(difference),'رصيد معاينة طلب القبض']);
+   await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({enabled:true,min:5000,fee:2000})]);
+   const topUp=150000-await custody(id(2));
+   await raw(`insert into orders(customer_name,customer_phone,captain_id,status,items_total,list_total,owed_amount,delivery_fee,total,delivered_at)
+    values('Pickup journey fixture','0933000002',$1,'delivered',$2,$2,$2,0,$2,now())`,[id(2),topUp]);
+
+   const request=id(441);
+   const args=[request,50000,area,2000,'مستلمة القبض','0933123456','عند المدخل'];
+   await as('Mira');
+   const reserved=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',args);
+   const created=reserved.withdrawals.find(row=>row.id===request);
+   assert.deepEqual([reserved.balance,reserved.held,created.net,created.status],[20425,50000,48000,'pending']);
+   await as('admin');
+   const pending=(await one('select earnings_admin_pickups()')).requests.find(row=>row.id===request);
+   assert.deepEqual([pending.request_no,pending.status,pending.captain_id,pending.recipient_phone],[created.request_no,'pending',id(2),args[5]]);
+   await as('cap1');
+   const queue=await one('select captain_withdrawals()');
+   const received=queue.open.find(row=>row.id===request);
+   assert.deepEqual([received.request_no,received.amount,received.fee,received.net,received.name,queue.custody],
+    [created.request_no,50000,2000,48000,args[4],150000]);
+   await one('select captain_withdrawal_stage($1,$2,null)',[request,'in_progress']);
+   const active=(await one('select captain_withdrawals()')).open.find(row=>row.id===request);
+   const receipt=await one('select captain_confirm_pickup($1,$2,$3)',[request,48000,active.revision]);
+   assert.deepEqual([receipt.request_no,receipt.amount,receipt.fee,receipt.net,receipt.custody_before,receipt.custody_after],
+    [created.request_no,50000,2000,48000,150000,100000]);
+   const finished=await one('select captain_withdrawals()');
+   assert.equal(finished.custody,100000);
+   assert.ok(!finished.open.some(row=>row.id===request)&&finished.done.some(row=>row.id===request));
+   await as('admin');
+   const settled=(await one('select earnings_admin_pickups()')).requests.find(row=>row.id===request);
+   assert.deepEqual([settled.request_no,settled.status,settled.net,settled.custody_after],[created.request_no,'paid',48000,100000]);
+   await as('Mira');
+   const after=await one('select earnings_my_statement()');
+   assert.equal(after.withdrawals.find(row=>row.id===request).status,'paid');
+   assert.deepEqual([after.balance,after.held],[20425,0]);
+   const payments=await raw('select amount from captain_payments where withdrawal_id=$1',[request]);
+   assert.deepEqual(payments.map(row=>Number(row.amount)),[50000]);
+  });
  }finally{await db.close();}
 });
