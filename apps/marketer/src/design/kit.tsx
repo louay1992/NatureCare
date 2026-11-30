@@ -435,13 +435,13 @@ export function Empty({ title, body, action }: { title: string; body?: string; a
 }
 
 // A label and a value on one row, value on the left: used for prices, totals, order lines.
-export function Row({ label, value, strong = false, tone = "ink" }: { label: string; value: string; strong?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft" }) {
+export function Row({ label, value, strong = false, tone = "ink", ltr = false }: { label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft" }) {
   return (
     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.md }}>
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
         {label}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: "rtl", flexShrink: 1 }}>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }}>
         {value}
       </Txt>
     </View>

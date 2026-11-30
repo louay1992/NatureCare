@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, Switch, View } from "react-native";
+import { ActivityIndicator, AppState, Platform, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { Banner, Button, Card, Txt } from "../../design/kit";
+import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";

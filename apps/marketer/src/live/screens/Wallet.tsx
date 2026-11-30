@@ -194,7 +194,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
           {!!selected.state && <Row label="الحالة" value={selected.state} />}
           {!!selected.withdrawal?.recipient_name && <Row label="المستلم" value={selected.withdrawal.recipient_name} />}
-          {!!selected.withdrawal?.recipient_phone && <Row label="رقم التواصل" value={selected.withdrawal.recipient_phone} />}
+          {!!selected.withdrawal?.recipient_phone && <Row label="رقم التواصل" value={selected.withdrawal.recipient_phone} ltr />}
           {!!selected.withdrawal?.recipient_note && <Row label="ملاحظة التسليم" value={selected.withdrawal.recipient_note} />}
           {selected.withdrawal?.area && <Row label="المنطقة" value={selected.withdrawal.area} />}
           {selected.withdrawal?.captain && <Row label="الكابتن" value={selected.withdrawal.captain} />}

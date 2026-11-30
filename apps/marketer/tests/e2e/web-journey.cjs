@@ -188,7 +188,11 @@ const server = http.createServer((q, r) => {
     }
     return j({ message: "unexpected " + u.pathname }, 404);
   });
-  const shot = (n) => page.screenshot({ path: path.join(out, n + ".png") });
+  const shot = async (n) => {
+    // Include the 700 ms receipt transition in visual evidence, rather than capturing a half-faded screen.
+    await page.waitForTimeout(800);
+    return page.screenshot({ path: path.join(out, n + ".png") });
+  };
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
@@ -292,7 +296,16 @@ const server = http.createServer((q, r) => {
 
   await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).click();
   await page.getByRole("radio", { name: "الاختصارات أولاً", exact: true }).click();
-  await page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true }).click();
+  const promotions = page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true });
+  const switchBounds = await promotions.boundingBox();
+  assert.ok(switchBounds.width >= 48 && switchBounds.height >= 48, "the switch has an Android-sized touch target");
+  assert.equal(await promotions.isChecked(), true);
+  await promotions.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await promotions.isChecked(), false, "the switch supports keyboard activation");
+  await promotions.click();
+  await promotions.click();
+  assert.equal(await promotions.isChecked(), false, "rapid changes keep the accepted state");
   await page.getByRole("button", { name: "اعتماد التفضيلات", exact: true }).click();
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
@@ -490,6 +503,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
   await amount.fill("٢٠٠٠٠");
   await page.getByText(/15,000/).filter({ visible: true }).last().waitFor();
+  assert.equal(await page.getByText("+963 933 123 456", { exact: true }).evaluate((element) => getComputedStyle(element).direction), "ltr",
+    "the international phone in the Arabic pickup preview retains its number order");
   await shot("12-pickup-preview");
   await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
   await page.getByText(/استُلم طلب القبض رقم 45/).waitFor();

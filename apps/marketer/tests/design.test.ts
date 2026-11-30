@@ -54,6 +54,15 @@ test("each theme draws text fields with a boundary of 3:1 or higher on cards and
   assert.match(kit, /: color\.fieldLine,/, "text fields use the field boundary colour");
 });
 
+test("switch boundaries and both thumb states stay visible in all seven themes", () => {
+  for (const name of themeNames) {
+    const p = schemes[name].palette;
+    assert.ok(contrast(p.onBrand, p.brand) >= 3, name + " enabled thumb");
+    assert.ok(contrast(p.ink, p.lineStrong) >= 3, name + " disabled-value thumb");
+    assert.ok(contrast(p.fieldLine, p.surface) >= 3, name + " inactive track boundary");
+  }
+});
+
 test("hero surfaces keep light text at 4.5:1 in every theme; light themes are unchanged by the hero tokens", () => {
   for (const name of themeNames) {
     const p = schemes[name].palette;

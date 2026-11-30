@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
-import { StyleSheet, Switch, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Banner, Button, Chip, Txt } from "../../design/kit";
+import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { priceDisplayLabels, type PriceDisplay } from "./pricing";

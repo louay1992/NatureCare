@@ -118,7 +118,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         {modern && <Card>
           <Txt kind="small" tone="soft">٢ · المبلغ والتأكيد</Txt>
           <Row label="المستلم" value={name} />
-          <Row label="رقم التواصل" value={phone} />
+          <Row label="رقم التواصل" value={phone} ltr />
           {!!note && <Txt kind="small" tone="soft">{note}</Txt>}
         </Card>}
         {areaName && <Card><Row label="منطقة التسليم" value={areaName} strong /></Card>}

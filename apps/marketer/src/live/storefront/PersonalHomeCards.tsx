@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, Target, Wallet } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { MotionIcon } from "../../design/MotionIcon";
 import { Banner, Button, Field, Txt } from "../../design/kit";
+import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
