@@ -35,9 +35,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
       - run: npx --no-install expo prebuild --platform android --no-install
+      - name: Resolve Robolectric artifacts and SDK jars from Google's Maven Central mirror
+        run: |
+          # Maven Central rate-limits these large jars (HTTP 429). Upstream
+          # Robolectric uses this official mirror for the same coordinates.
+          cat > "$RUNNER_TEMP/robolectric-central.gradle" <<'GRADLE'
+          allprojects {
+            repositories {
+              exclusiveContent {
+                forRepository {
+                  maven {
+                    name = 'RobolectricCentralMirror'
+                    url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+                }
+                filter { includeGroup('org.robolectric') }
+              }
+            }
+            tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+              systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+              systemProperty 'robolectric.dependency.repo.id', 'googleCentralMirror'
+            }
+          }
+          GRADLE
       - name: Compile native tracking and test version ordering, logout and lock-screen privacy
         working-directory: apps/marketer/android
-        run: ./gradlew :marketer-tracking:testDebugUnitTest :app:processReleaseMainManifest --no-daemon --max-workers=2
+        run: ./gradlew :marketer-tracking:testDebugUnitTest :app:processReleaseMainManifest --init-script "$RUNNER_TEMP/robolectric-central.gradle" --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
