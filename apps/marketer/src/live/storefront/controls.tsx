@@ -56,8 +56,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const reveal = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      if (Platform.OS === "web" || !Keyboard.isVisible()) return;
       const input = TextInput.State.currentlyFocusedInput();
-      if (Platform.OS !== "web" && Keyboard.isVisible() && input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
+      if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
     }, 160);
   }, []);
   useEffect(() => {
