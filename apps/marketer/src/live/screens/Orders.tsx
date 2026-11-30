@@ -116,18 +116,19 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         <Field label="بحث" value={query} onChangeText={setQuery} placeholder="رقم الطلب أو اسم الزبون أو رقمه" />
         <View style={orderStyles.row}>
           <Button title="تصفية وترتيب" variant="ghost" small onPress={() => { setDraft({ ...filters }); setFilterError(""); }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="العملاء" onPress={openCustomers} style={orderStyles.clients}>
+          <UsersRound size={18} color={color.brand} />
+          <Txt kind="small" tone="brand" style={orderStyles.bold}>العملاء</Txt>
+        </Pressable>
           <Txt kind="caption" tone="soft" style={orderStyles.flex}>{orderSortLabels[filters.sort]} · {filtered.length} طلب</Txt>
         </View>
         {(filters.area || filters.from || filters.until) && <Txt kind="caption" tone="soft">{[
           regions.find(([id]) => id === filters.area)?.[1], filters.from && 'من ' + filters.from, filters.until && 'حتى ' + filters.until,
         ].filter(Boolean).join(" · ")}</Txt>}
-        <Pressable accessibilityRole="button" accessibilityLabel="العملاء" onPress={openCustomers} style={orderStyles.clients}>
-          <UsersRound size={18} color={color.brand} />
-          <Txt kind="small" tone="brand" style={orderStyles.bold}>العملاء</Txt>
-        </Pressable>
+
       </View>
       <View>
-        <ScrollView horizontal style={orderStyles.rtlScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={orderStyles.filters}>
+        <ScrollView horizontal fadingEdgeLength={28} style={orderStyles.rtlScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={orderStyles.filters}>
           {groups.map(({ key, title, Icon }) => (
             <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${title} (${counts[key]})`}
               accessibilityState={{ selected: key === group }} onPress={() => setGroup(key)}

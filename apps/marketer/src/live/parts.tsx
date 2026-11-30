@@ -3,13 +3,13 @@ import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { CircleAlert, CircleCheck, Clock3, Package, ShoppingBag, ShoppingBasket } from "lucide-react-native";
+import { CircleAlert, CircleCheck, Clock3, Package } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { Badge, Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
-import { MotionIcon } from "../design/MotionIcon";
+import { CartMark } from "../design/CartMark";
 import { statuses, type Product } from "./model";
 
 export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
@@ -97,7 +97,7 @@ export function CartButton({ count, onPress, icon = "bag" }: { count: number; on
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
       style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: space.md }}>
       {({ pressed }) => <>
-        <MotionIcon icon={{ bag: ShoppingBag, basket: ShoppingBasket, box: Package }[icon]} size={18} strokeWidth={1.8} color={color.brand} pressed={pressed} selected={count > 0} />
+        <CartMark count={count} icon={icon} pressed={pressed} />
         <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>
         {count > 0 && (
           <Animated.View style={[style, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>

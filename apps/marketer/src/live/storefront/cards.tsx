@@ -5,7 +5,7 @@ import { Box, Check, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, Rot
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
-import { formatAmount, formatMoney } from "../../design/format";
+import { formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Place, Product } from "../model";
@@ -78,12 +78,12 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 }) {
   const styles = useStyles();
   const stale = remembered != null && remembered > product.max_profit;
-  if (display === "customer" && !hideAmounts) {
+  if (display === "customer") {
     return (
       <View style={styles.price}>
         <Txt kind="small" tone="brand" style={styles.bold}>سعر الزبون {customerPriceRange(product)}</Txt>
-        {remembered != null && <Txt kind="caption" tone={stale ? "warning" : "success"}>
-          {stale ? "راجعي الربح المحفوظ" : `ربحك المحفوظ ${formatMoney(remembered)}`}
+        {remembered != null && <Txt kind="caption" tone={stale && !hideAmounts ? "warning" : "success"}>
+          {hideAmounts ? "ربحك مخفي" : stale ? "راجعي الربح المحفوظ" : `ربحك المحفوظ ${formatMoney(remembered)}`}
         </Txt>}
       </View>
     );
@@ -91,7 +91,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   return (
     <View style={styles.price}>
       <Txt kind={compact ? "body" : "heading"} tone="brand" numberOfLines={1} style={styles.bold}>
-        {formatAmount(product.price)}<Txt kind="caption" tone="brand"> ل.س</Txt>
+        {hideAmounts ? "السعر مخفي" : `قبل ربحك ${formatMoney(product.price)}`}
       </Txt>
       <Txt kind="caption" tone={stale ? "warning" : "success"} numberOfLines={1}>
         {hideAmounts ? "+ ربح ••••" : stale ? "راجعي الربح المحفوظ" : remembered != null ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(product.max_profit)}`}
@@ -130,11 +130,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
+            {media.size > 1 || media.has("video") || media.has("spin360") ? <View style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}</View> : null}
           </View>
         </Pressable>
         <View style={styles.rowActions}>
           {favoriteButton}
-          <IconButton icon={QuickIcon} label={quickLabel} selected={inCart} onPress={() => quickAdd(product)} />
+          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)} style={[styles.rowQuick, { backgroundColor: color.brandSoft }]}><QuickIcon size={19} color={color.brand} /><Txt kind="caption" tone="brand">{inCart ? "تعديل" : "أضيفي"}</Txt></Pressable>
         </View>
       </View>
     );
@@ -186,7 +187,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   row: { ...rtlRow, alignItems: "center", paddingLeft: space.xs },
   rowOpen: { ...rtlRow, flex: 1, alignItems: "center", gap: space.md, padding: space.sm },
   rowCopy: { flex: 1, minWidth: 0, gap: 2 },
-  rowActions: { gap: 0 },
+  rowActions: { gap: 2 },
+  rowQuick: { minWidth: touch, minHeight: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, paddingHorizontal: space.xs },
   tileFooter: { paddingHorizontal: space.sm, ...rtlRow, justifyContent: "space-between", borderTopWidth: 1, borderColor: color.line, gap: 2 },
   quick: { ...rtlRow, minHeight: touch, flexShrink: 1, gap: space.xs },
   formats: { flexDirection: "row", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 36 },

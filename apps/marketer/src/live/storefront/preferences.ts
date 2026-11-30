@@ -1,3 +1,4 @@
+import { readAccountCard, type AccountCardOptions } from "./accountCard.ts";
 import type { PriceDisplay } from "./pricing.ts";
 import { readPickupPreference, type PickupPreference } from "./fulfilment.ts";
 
@@ -11,6 +12,7 @@ export const homeTaskKinds = Object.keys(homeTaskLabels) as HomeTaskKind[];
 
 export type StorefrontOptions = {
   priceDisplay: PriceDisplay;
+  accountCard: AccountCardOptions;
   accountLayout: "profile" | "shortcuts";
   pausePromotions: boolean;
   haptics: boolean;
@@ -26,7 +28,8 @@ export type StorefrontOptions = {
 
 export function readStorefrontOptions(input?: Partial<StorefrontOptions>): StorefrontOptions {
   return {
-    priceDisplay: input?.priceDisplay === "customer" ? "customer" : "piece",
+    priceDisplay: input?.priceDisplay === "piece" ? "piece" : "customer",
+    accountCard: readAccountCard(input?.accountCard),
     accountLayout: input?.accountLayout === "shortcuts" ? "shortcuts" : "profile",
     pausePromotions: input?.pausePromotions === true,
     haptics: input?.haptics !== false,

@@ -1,17 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
-import { Banner, Txt } from "../../design/kit";
+import { Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
-import { avatarUrl, loadWallet, marketerAccount } from "../account";
-import { rtlRow } from "../storefront/controls";
+import { avatarUrl, marketerAccount } from "../account";
+import { ProfileCard } from "../storefront/ProfileCard";
+import type { AccountCardOptions } from "../storefront/accountCard";
+import type { Overview } from "../overview";
+import { rtlRow, Sheet } from "../storefront/controls";
 import { priceDisplayLabels } from "../storefront/pricing";
 import type { StorefrontOptions } from "../storefront/preferences";
 
@@ -53,22 +54,25 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings }: {
+export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
   onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
-  const [wallet, setWallet] = useState<{ balance: number; held: number } | null>(null);
+  const wallet = overview.wallet;
+  const [cardDraft, setCardDraft] = useState<AccountCardOptions>();
+  const [cardBusy, setCardBusy] = useState(false);
+  const [cardError, setCardError] = useState("");
   const [photo, setPhoto] = useState<string>();
   useEffect(() => {
     let active = true;
     void marketerAccount().then((account) => avatarUrl(account.avatar_path)).then((url) => { if (active) setPhoto(url); }).catch(() => {});
-    loadWallet().then((s) => active && setWallet(s ? { balance: s.balance, held: s.held } : null)).catch(() => {});
     return () => { active = false; };
   }, [revised]);
   const hide = (n: number) => (hideAmounts || amountsLocked ? "••••" : formatMoney(n));
@@ -86,19 +90,10 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
   return (
     <ScrollView contentContainerStyle={styles.page}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
-      {/* Same hero band as the balance and customer headers, in every theme. */}
-      <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
-        <View style={styles.profileRow}>
-          <View style={styles.avatar}>
-            {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory"
-              accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} /> : <UserRound size={28} color={color.brand} />}
-          </View>
-          <View style={styles.rowText}>
-            <Txt kind="title" tone="onHero">{profile.name}</Txt>
-            <Txt kind="small" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
-          </View>
-        </View>
-      </LinearGradient>
+      <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard}
+        hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openProgramme}
+        customize={() => { setCardError(""); setCardDraft({ ...storefront.accountCard }); }} toggleHidden={() => setHideAmounts(!hideAmounts)} />
+      {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">
         <SettingsRow icon={UserRound} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
@@ -117,6 +112,26 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         <SettingsRow icon={LogOut} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
+      {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy}>
+        <Txt kind="small" tone="soft">معاينة مباشرة؛ تُحفظ خيارات البطاقة لهذا الحساب فقط بعد الاعتماد.</Txt>
+        <ProfileCard profile={profile} photo={photo} overview={overview} options={cardDraft} hidden={hideAmounts} locked={amountsLocked}
+          expected={expected} wallet={() => {}} points={() => {}} />
+        <View style={{ ...rtlRow, flexWrap: "wrap", gap: space.sm }}>
+          {([['wallet', 'بطاقة الأرصدة'], ['classic', 'الملف والأرصدة'], ['minimal', 'مختصرة']] as const).map(([style, title]) =>
+            <Chip key={style} title={title} radio active={cardDraft.style === style} onPress={() => setCardDraft({ ...cardDraft, style })} />)}
+        </View>
+        {cardDraft.style !== "minimal" && ([['balance', 'الرصيد المالي'], ['points', 'رصيد النقاط'], ['held', 'المحجوز للقبض'], ['expected', 'ربح الطلبات الجارية']] as const).map(([key, title]) =>
+          <View key={key} style={styles.row}><Txt style={styles.rowText}>{title}</Txt><Switch value={cardDraft[key]} accessibilityLabel={`إظهار ${title} في بطاقتي`} disabled={cardBusy}
+            onValueChange={(value) => setCardDraft({ ...cardDraft, [key]: value })} /></View>)}
+        {!!cardError && <Banner tone="danger" message={cardError} />}
+        <Button title="اعتماد البطاقة" loading={cardBusy} onPress={() => {
+          if (cardBusy) return;
+          setCardBusy(true); setCardError("");
+          void saveCard(cardDraft).then(() => setCardDraft(undefined)).catch(() => setCardError("تعذّر حفظ البطاقة. أعيدي المحاولة."))
+            .finally(() => setCardBusy(false));
+        }} />
+        <Button title="تجاهل التغييرات" variant="ghost" disabled={cardBusy} onPress={() => setCardDraft(undefined)} />
+      </Sheet>}
     </ScrollView>
   );
 }

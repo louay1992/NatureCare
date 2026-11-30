@@ -154,6 +154,40 @@ def keyboard_shown():
     return any(k in dump_ for k in ("mInputShown=true", "mIsInputViewShown=true", "isInputViewShown=true", "mImeWindowVis=3"))
 
 
+def focused_above_ime(field_label):
+    """Check the real modal window against the real keyboard, rather than dismissing it first."""
+    assert keyboard_shown(), "The soft keyboard must be visible for this acceptance check"
+    field = find_input(field_label)
+    l, top, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
+    windows = sh("dumpsys window windows")
+    frames = []
+    for block in re.split(r"(?=Window #\d+)", windows):
+        if "InputMethod" not in block or "mHasSurface=true" not in block:
+            continue
+        frames.extend(re.findall(r"mFrame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block))
+    candidates = [tuple(map(int, frame)) for frame in frames if int(frame[3]) > int(frame[1]) > 0]
+    if not candidates:
+        open(os.path.join(OUT, "keyboard-window-debug.txt"), "w").write(windows)
+        raise AssertionError("No visible IME frame found; inspect the window evidence")
+    keyboard_top = min(frame[1] for frame in candidates)
+    assert top >= 0 and bottom > top and bottom + 4 <= keyboard_top, (field_label, top, bottom, keyboard_top)
+    return {"field": field_label, "top": top, "bottom": bottom, "keyboard_top": keyboard_top}
+
+
+def scroll_above_ime(text, keyboard_top):
+    for _ in range(8):
+        for node in nodes(dump()):
+            if text in label(node) and on_screen(node):
+                bounds = list(map(int, re.findall(r"\d+", node.get("bounds"))))
+                if bounds[3] <= keyboard_top:
+                    return
+        start = max(420, keyboard_top - 100)
+        finish = max(280, start - 600)
+        adb("shell", f"input swipe 95 {start} 95 {finish} 300")
+        time.sleep(0.4)
+    raise AssertionError("Cannot reach the pickup summary above the keyboard: " + text)
+
+
 def hide_keyboard():
     if keyboard_shown():
         adb("shell", "input keyevent KEYCODE_BACK", check=False)
@@ -500,11 +534,18 @@ def _():
     scroll_to("استخدام رقم بديل")
     tap("استخدام رقم بديل", exact=True)
     type_into("رقم التواصل", "0933123456")
-    hide_keyboard()
+    phone_keyboard = focused_above_ime("رقم التواصل")
+    shot("18a-pickup-phone-keyboard")
+    tap("إخفاء لوحة المفاتيح", exact=True)
+    assert not keyboard_shown()
     scroll_to("متابعة إلى المبلغ")
     tap("متابعة إلى المبلغ", exact=True)
     type_into("المبلغ بالليرة السورية", "25")
-    hide_keyboard()
+    amount_keyboard = focused_above_ime("المبلغ بالليرة السورية")
+    scroll_above_ime("صافي ما تستلمينه", amount_keyboard["keyboard_top"])
+    shot("18a-pickup-amount-keyboard")
+    tap("إخفاء لوحة المفاتيح", exact=True)
+    assert not keyboard_shown()
     scroll_to("صافي ما تستلمينه")
     shot("18-pickup-net")
     scroll_to("تأكيد بالضغط")
@@ -535,7 +576,7 @@ def _():
     scroll_to("صافي الاستلام")
     find("صافي الاستلام")
     shot("19-pickup-receipt")
-    return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25}
+    return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
 ok = all(r[0] for r in results)

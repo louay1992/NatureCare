@@ -3,13 +3,17 @@ import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useStat
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
-import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
+import { ChevronRight, Gift, ReceiptText, Settings, ShoppingBag } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFly, type CartFlight } from "./storefront/CartFly";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
-import { NotificationBell } from "./storefront/NotificationBell";
+import { useOverview } from "./overview";
+import { accountAttention } from "./storefront/homeAttention";
+import { NotificationCenter } from "./storefront/NotificationCenter";
+import type { NoticeViewMemory } from "./storefront/noticePresentation";
+import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
@@ -107,6 +111,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [profits, setProfits] = useState<SavedProfits>({});
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
+  const [noticeOrigin, setNoticeOrigin] = useState<NoticeOrigin>();
+  const [noticeMemory, setNoticeMemory] = useState<NoticeViewMemory>({ filter: "all", offset: 0 });
   const [activity, setActivity] = useState<Activity>();
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
@@ -125,6 +131,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [error, setError] = useState("");
   const [confirmationId, setConfirmationId] = useState<string>();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
+  const overview = useOverview(updatedAt);
+  const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
   const locked = useRef(false);
   const mounted = useRef(true);
@@ -421,9 +429,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
         {/* Customising the home cards sits in the header, not in a row of its own above the cards. */}
-        {!top && tab === "home" && <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={() => setPersonalOpen(true)} />}
+        {!top && tab === "home" && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
-          open={() => { push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
+          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
         {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
@@ -437,7 +445,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
             homeLayout={personal} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
-            actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : [])]} actionCount={pricingRequests.length + (activity?.followups.filter((task) => orders.some((order) => order.id === task.order_id)).length ?? 0)} openActions={() => push({ k: "activity" })} managedFollowups={!!activity}
+            actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : []),
+              ...extraAttention.filter((item) => prefs.storefront.homeTaskKinds.includes(item.kind)).map((item) => <Button key={item.id} title={`${item.title} · ${item.body}`}
+                icon={item.kind === "pickup" ? ReceiptText : Gift} variant="secondary" onPress={() => {
+                  if (item.kind === "pickup") void openWallet("pickups", item.receipt).catch(() => {});
+                  else push({ k: "programme" });
+                }} />)]} actionCount={pricingRequests.length + extraAttention.length + (activity?.followups.filter((task) => orders.some((order) => order.id === task.order_id)).length ?? 0)} openActions={() => push({ k: "activity" })} managedFollowups={!!activity}
             startOrder={() => (cartCount || sales.pending ? newOrder() : browse(""))} browse={browse} openProduct={openProduct}
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
@@ -457,13 +470,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
-          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
-        {top && (
+        {top && top.k !== "activity" && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
@@ -478,8 +491,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               save={saveItem} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen owner={owner} hidden={prefs.hideAmounts || protection.locks.wallet} />}
-            {top.k === "activity" && <ActivityScreen activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
-              markAll={async () => { await readNotice(null); await refreshActivity(); }} />}
+
             {top.k === "wallet" && <WalletScreen pickups={top.view === "pickups"} openPickups={() => push({ k: "wallet", view: "pickups" })}
               openStatement={() => push({ k: "wallet", view: "statement" })} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
@@ -518,6 +530,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
+      {top?.k === "activity" && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop}>
+        <ActivityScreen memory={noticeMemory} onMemoryChange={setNoticeMemory} activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
+          markAll={async () => { await readNotice(null); await refreshActivity(); }} />
+      </NotificationCenter>}
       {flight && <CartFly key={flight.origin.x + ":" + flight.origin.y + ":" + cartCount} flight={flight} done={clearFlight} />}
       {quick && (
         <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, View, type SwitchProps } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { Platform, Pressable, StyleSheet, type SwitchProps } from "react-native";
+import Animated, { interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
+import { Check, Minus } from "lucide-react-native";
 import { usePalette } from "./Theme";
 import { timing } from "./motion";
 import { touch } from "./tokens";
@@ -13,10 +14,17 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
   const color = usePalette();
   const [focused, setFocused] = useState(false);
   const position = useSharedValue(value ? 1 : 0);
-  useEffect(() => { position.set(timing(value ? 1 : 0, 200)); }, [position, value]);
+  const stretch = useSharedValue(0);
+  useEffect(() => {
+    position.set(timing(value ? 1 : 0, 280));
+    stretch.set(withSequence(ReduceMotion.System, timing(1, 85), timing(0, 230)));
+  }, [position, stretch, value]);
   const knob = useAnimatedStyle(() => ({
-    transform: [{ translateX: 3 + 22 * position.get() }, { scaleX: 1 + Math.sin(Math.PI * position.get()) * 0.3 }],
+    transform: [{ translateX: 3 + 24 * position.get() }, { scaleX: 1 + stretch.get() * 0.22 }, { scaleY: 1 - stretch.get() * 0.1 }],
   }));
+  const offColor = typeof trackColor?.false === "string" ? trackColor.false : color.surfaceAlt;
+  const onColor = typeof trackColor?.true === "string" ? trackColor.true : color.brand;
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(position.get(), [0, 1], [offColor, onColor]) }));
   // React Native Web's PressResponder handles Enter, but reserves Space for button roles.
   const onKeyDown: React.ComponentProps<typeof Pressable>["onKeyDown"] = (event) => {
     const { key, repeat } = event.nativeEvent;
@@ -30,17 +38,18 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onPress={() => onValueChange?.(!value)}
     style={({ pressed }) => [styles.target, focused && { borderColor: color.brand }, (pressed || disabled) && styles.dimmed]}>
-    <View pointerEvents="none" style={[styles.track, { backgroundColor: value ? trackColor?.true ?? color.brand : trackColor?.false ?? color.surfaceAlt,
-      borderColor: value ? trackColor?.true ?? color.brand : color.fieldLine }]}>
-      <Animated.View style={[styles.knob, { backgroundColor: value ? color.onBrand : color.ink }, knob]} />
-    </View>
+    <Animated.View pointerEvents="none" style={[styles.track, track, { borderColor: value ? trackColor?.true ?? color.brand : color.fieldLine }]}>
+      <Animated.View style={[styles.knob, { backgroundColor: color.surface }, knob]}>
+        {value ? <Check size={13} color={color.brand} strokeWidth={2.5} /> : <Minus size={12} color={color.inkSoft} />}
+      </Animated.View>
+    </Animated.View>
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  target: { width: 56, minHeight: touch, borderWidth: 2, borderColor: "transparent", borderRadius: 18,
+  target: { width: 64, minHeight: touch, borderWidth: 2, borderColor: "transparent", borderRadius: 22,
     alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  track: { width: 52, height: 30, borderWidth: 1, borderRadius: 15, direction: "ltr" },
-  knob: { position: "absolute", left: -1, top: 2, width: 24, height: 24, borderRadius: 12 },
+  track: { width: 58, height: 34, borderWidth: 1, borderRadius: 18, direction: "ltr" },
+  knob: { position: "absolute", left: 0, top: 3, width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.16, shadowOffset: { width: 0, height: 2 }, shadowRadius: 3, elevation: 2 },
   dimmed: { opacity: 0.5 },
 });

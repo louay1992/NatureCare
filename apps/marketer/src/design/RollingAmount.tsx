@@ -4,8 +4,8 @@ import { Txt } from "./kit";
 import { formatMoney } from "./format";
 import type { TypeRole } from "./tokens";
 
-export function RollingAmount({ value, hidden = false, kind = "display" }: {
-  value: number; hidden?: boolean; kind?: TypeRole;
+export function RollingAmount({ value, hidden = false, kind = "display", tone = "brand" }: {
+  value: number; hidden?: boolean; kind?: TypeRole; tone?: "brand" | "onHero";
 }) {
   const reduce = useReducedMotion();
   const previous = useRef(value);
@@ -27,6 +27,6 @@ export function RollingAmount({ value, hidden = false, kind = "display" }: {
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
   }, [value, hidden, reduce]);
-  return <Txt kind={kind} tone="brand" accessibilityLabel={hidden ? "المبلغ مخفي" : formatMoney(value)}
+  return <Txt kind={kind} tone={tone} accessibilityLabel={hidden ? "المبلغ مخفي" : formatMoney(value)}
     accessibilityLiveRegion="polite">{hidden ? "••••" : formatMoney(display)}</Txt>;
 }
