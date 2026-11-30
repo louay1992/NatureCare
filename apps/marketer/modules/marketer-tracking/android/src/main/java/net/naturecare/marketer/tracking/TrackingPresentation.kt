@@ -1,0 +1,86 @@
+package net.naturecare.marketer.tracking
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import java.text.NumberFormat
+import java.util.Locale
+
+object TrackingPresentation {
+  const val CHANNEL = "delivery_tracking"
+  fun money(value: Double) = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }.format(value) + " ل.س"
+  fun launch(context: Context, id: String?, url: String? = null): PendingIntent {
+    val store = TrackingStore(context)
+    val uri = Uri.Builder().scheme("naturecare-marketer").authority("tracking").appendQueryParameter("binding", store.binding())
+    if (id != null) uri.appendQueryParameter("order", id)
+    else if (url != null) uri.appendQueryParameter("destination", url)
+    val intent = Intent(Intent.ACTION_VIEW, uri.build()).setClassName(context.packageName, "${context.packageName}.MainActivity")
+      .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    return PendingIntent.getActivity(context, (id ?: url ?: "home").hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+  private fun action(context: Context, id: String): PendingIntent {
+    val intent = Intent(context, TrackingActionReceiver::class.java).setAction("nc.tracking.MUTE")
+      .putExtra("order", id).putExtra("binding", TrackingStore(context).binding())
+      .setData(Uri.parse("nc-tracking:mute/$id"))
+    return PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+  fun channel(context: Context) {
+    context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+      NotificationChannel(CHANNEL, "متابعة التوصيل المباشرة", NotificationManager.IMPORTANCE_DEFAULT).apply {
+        description = "حالة طلباتك أثناء التوصيل وتأكيد التسليم"; lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+      })
+  }
+  fun cancel(context: Context, id: String) = NotificationManagerCompat.from(context).cancel("nc-tracking:$id", 1)
+  fun cancelAll(context: Context) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.activeNotifications.filter { it.tag?.startsWith("nc-tracking:") == true || it.tag?.startsWith("nc-generic:") == true }
+      .forEach { manager.cancel(it.tag, it.id) }
+  }
+  fun post(context: Context, row: TrackingOrder, alert: Boolean) {
+    channel(context)
+    val store = TrackingStore(context)
+    if (!store.bound() || !store.enabled() || !row.visible() || store.muted(row.id)) return
+    val statusText = if (row.status == "delivered" && store.showProfit() && row.recorded && row.profit != null)
+      "${row.label} · ربحك ${money(row.profit)}" else row.label
+    val title = "طلبك رقم ${row.number}"
+    val safe = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
+      .setContentTitle(title).setContentText(row.label).setContentIntent(launch(context, row.id))
+      .setOngoing(!row.terminal).setProgress(if (row.terminal) 0 else 3, row.step, false)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
+    val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
+      .setContentTitle(title).setContentText(statusText).setContentIntent(launch(context, row.id))
+      .setColor(Color.rgb(15, 74, 43)).setOnlyAlertOnce(!alert || !row.terminal)
+      .setOngoing(!row.terminal).setAutoCancel(row.terminal).setWhen(row.updatedAt).setShowWhen(true)
+      .setPublicVersion(safe).setVisibility(if (store.showProfit()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
+      .setDeleteIntent(action(context, row.id))
+    if (!row.terminal) {
+      builder.addAction(0, "إيقاف المتابعة", action(context, row.id)).setRequestPromotedOngoing(true)
+      if (Build.VERSION.SDK_INT >= 36) {
+        val style = NotificationCompat.ProgressStyle().setProgress(row.step)
+          .setProgressSegments(List(3) { NotificationCompat.ProgressStyle.Segment(1).setColor(Color.rgb(15,74,43)) })
+          .setProgressPoints((0..3).map { NotificationCompat.ProgressStyle.Point(it).setColor(Color.rgb(174,190,110)) })
+          .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.nc_tracking_truck))
+        builder.setStyle(style)
+      } else builder.setProgress(3, row.step, false).setStyle(NotificationCompat.BigTextStyle()
+        .bigText("$statusText\nتم التسجيل · مع الكابتن · قيد التوصيل · تم التسليم"))
+    } else builder.setTimeoutAfter(6 * 60 * 60 * 1000L).setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
+    try { NotificationManagerCompat.from(context).notify("nc-tracking:${row.id}", 1, builder.build()) } catch (_: SecurityException) { }
+  }
+  fun generic(context: Context, data: Map<String, String>) {
+    channel(context)
+    val tag = data["tag"].orEmpty().take(200)
+    val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
+      .setContentTitle(data["title"].orEmpty().take(200)).setContentText(data["body"].orEmpty().take(1000))
+      .setContentIntent(launch(context, null, data["url"])).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    try { NotificationManagerCompat.from(context).notify("nc-generic:$tag", 2, builder.build()) } catch (_: SecurityException) { }
+  }
+}

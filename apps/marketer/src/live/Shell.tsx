@@ -27,6 +27,8 @@ import { AccountSettings } from "./screens/AccountSettings";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
 import { HomeCardSettings } from "./storefront/PersonalHomeCards";
+import { useOrderTracking } from "./storefront/useOrderTracking";
+import { tracking } from "./tracking";
 import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
 import { WalletScreen } from "./screens/Wallet";
 import { ProgrammeScreen } from "./screens/Programme";
@@ -126,6 +128,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [confirmationId, setConfirmationId] = useState<string>();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const [stale, setStale] = useState(false);
+  const liveOrders = useOrderTracking(owner, orders, updatedAt, !!cachedAt || stale);
+  useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
+  useEffect(() => {
+    tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app);
+  }, [prefs.storefront.liveTracking, prefs.storefront.trackingProfit, prefs.hideAmounts, protection.locks.wallet, protection.locks.app]);
   const locked = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -434,6 +441,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
           <HomeScreen owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+            trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
             homeLayout={personal} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}

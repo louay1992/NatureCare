@@ -23,6 +23,7 @@ const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name:
   captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
 let savedProfit = {};
+let trackingFeed = [];
 let homeLayout = { cards: [], goal: null };
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "" }, entries: [
   { id: 52, kind: "admin_reward", amount: 20000, at: new Date().toISOString(), reason: "تحقيق الهدف" },
@@ -80,6 +81,7 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : memberName, role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/marketer_home_card_feed")) return j([campaign]);
     if (u.pathname.endsWith("/app_brand_logo")) { brandAsks.push(JSON.parse(r.request().postData()).p_app); return j({ id: "logo-1", image_url: "https://img.test/occasion-logo.png", ends_at: null }); }
+    if (u.pathname.endsWith("/marketer_live_orders")) return j({as_of:new Date().toISOString(),orders:trackingFeed});
     if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
     if (u.pathname.endsWith("/marketer_save_home_preferences")) {
       const {p_cards, p_goal} = JSON.parse(r.request().postData());
@@ -247,6 +249,31 @@ const server = http.createServer((q, r) => {
   const welcome = await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).boundingBox();
   assert.ok(follow.y < welcome.y, "follow-up is above the welcome carousel");
   await shot("02-home");
+  // The same announcement surface hosts the live lifecycle, and can be hidden from its existing preferences.
+  if (process.env.TRACKING_JOURNEY === "1") {
+    const liveId = "00112233-4455-4677-8899-aabbccddeeff";
+    const live = { id: liveId, order_no: 8429, status: "in_delivery", revision: 3, updated_at: new Date().toISOString(), started: true, profit: 4500, profit_recorded: false };
+    trackingFeed = [live]; homeLayout = {cards:["tracking"],goal:null};
+    await page.reload();
+    await page.getByTestId("order-tracking-card").waitFor();
+    assert.equal(await page.getByTestId("order-tracking-card").count(),1);
+    await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
+    await shot("tracking-in-delivery");
+    trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
+    await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
+    assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
+    await shot("tracking-delivered");
+    trackingFeed = [{...live,status:"no_answer",revision:5}];
+    await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
+    await shot("tracking-needs-followup");
+    await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
+    await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();
+    await page.getByRole("button",{name:"حفظ ترتيب البطاقات",exact:true}).click();
+    await page.getByRole("heading",{name:"تخصيص بطاقات الرئيسية",exact:true}).waitFor({state:"hidden"});
+    assert.equal(await page.getByTestId("order-tracking-card").count(),0);
+    assert.deepEqual(homeLayout.cards,[]);
+    trackingFeed = []; await page.reload(); await page.getByRole("heading",{name:"أهلاً ليلى",exact:true}).waitFor();
+  }
   const newOrder = page.getByRole("button", { name: "إنشاء طلب جديد", exact: true });
   await page.getByRole("button", { name: "البطاقة التالية", exact: true }).click();
   await page.getByText("عناية مختارة", { exact: true }).waitFor();

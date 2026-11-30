@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'net.naturecare.marketer'
+version = '1.0.0'
+android {
+  namespace 'net.naturecare.marketer.tracking'
+  testOptions { unitTests.includeAndroidResources = true }
+}
+dependencies {
+  api project(':expo-notifications')
+  api 'com.google.firebase:firebase-messaging:25.0.1'
+  implementation 'androidx.core:core:1.17.0'
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.14.1'
+}

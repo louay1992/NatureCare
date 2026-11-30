@@ -21,7 +21,7 @@ type Slide = { id: string; campaignId?: string; title: string; description?: str
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
 
-export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions }: {
+export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions, trackingAvailable = false }: {
   owner: string;
   profile: Profile;
   catalog: Catalog;
@@ -32,6 +32,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   open: (destination: HomeDestination) => void;
   layout: HomeLayout;
   pausePromotions: boolean;
+  trackingAvailable?: boolean;
   renderPersonal: (kind: PersonalCard) => React.JSX.Element;
 }) {
   const color = usePalette();
@@ -39,7 +40,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const [railWidth, setRailWidth] = useState(0);
   const [cards, setCards] = useState(blankCards);
   const [time, setTime] = useState(Date.now);
-  const [selected, setSelected] = useState("welcome");
+  const [selected, setSelected] = useState("personal:tracking");
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
   // Readers can navigate with buttons without automatic changes interrupting focus.
@@ -111,17 +112,17 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     }));
     return [
       { id: "welcome", title: greeting, image: products[0] && coverOf(products[0]), action: cartCount ? `أكملي السلة (${cartCount})` : "استكشفي المنتجات" },
-      ...layout.cards.map((personal) => ({ id: "personal:" + personal, title: homeCardTitles[personal], personal })),
+      ...layout.cards.filter((kind) => kind !== "tracking" || trackingAvailable).map((personal) => ({ id: "personal:" + personal, title: homeCardTitles[personal], personal })),
       ...promos,
     ];
-  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time]);
+  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time, trackingAvailable]);
 
   const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;
   const nextSlide: Slide = slides[(index + 1) % slides.length];
-  const showPeek = slides.length > 1;
-  const cardWidth = railWidth > 0 ? railWidth * 0.74 : undefined;
+  const showPeek = false;
+  const cardWidth = railWidth > 0 ? railWidth : undefined;
   const advance = useCallback((by: number, manual = false) => {
     if (slides.length < 2) return;
     setDirection(by);

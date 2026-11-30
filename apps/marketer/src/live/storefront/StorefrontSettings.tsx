@@ -8,6 +8,8 @@ import { priceDisplayLabels, type PriceDisplay } from "./pricing";
 import type { Place } from "../model";
 import type { PickupPreference } from "./fulfilment";
 import { cartIcons, homeTaskKinds, homeTaskLabels, readStorefrontOptions, tabModes, transitions, type StorefrontOptions } from "./preferences";
+import { push } from "../push";
+import { tracking, trackingSupported } from "../tracking";
 import { BottomNav, type Tab } from "./BottomNav";
 import { rtlRow, Sheet } from "./controls";
 
@@ -58,6 +60,22 @@ export function StorefrontSettings({ current, areas, save, close }: {
           onValueChange={(enabled) => setDraft({ ...draft, pausePromotions: !enabled })}
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
+      <Txt kind="heading" accessibilityRole="header">متابعة التوصيل على الهاتف</Txt>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>بطاقة مباشرة على شاشة القفل</Txt>
+        <Switch accessibilityLabel="بطاقة مباشرة على شاشة القفل" value={draft.liveTracking} disabled={busy}
+          onValueChange={(liveTracking) => setDraft({ ...draft, liveTracking })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>إظهار ربح الطلب خارج التطبيق</Txt>
+        <Switch accessibilityLabel="إظهار ربح الطلب خارج التطبيق" value={draft.trackingProfit} disabled={busy}
+          onValueChange={(trackingProfit) => setDraft({ ...draft, trackingProfit })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <Txt kind="caption" tone="soft">تبدأ المتابعة عند قيد التوصيل. المبالغ مخفية افتراضياً، ويخفيها أيضاً قفل المحفظة أو إخفاء الأرصدة. عرض شاشة القفل يتبع إعدادات الهاتف. بطاقة داخل التطبيق تُرتّب من تخصيص بطاقات الرئيسية.</Txt>
+      {trackingSupported && <Button title="تفعيل إشعارات التوصيل" variant="secondary" disabled={busy}
+        onPress={() => { void push.enable().catch((problem: Error) => setError(problem.message)); }} />}
+      {trackingSupported && <Button title="إضافة ويجيت التوصيل للشاشة الرئيسية" variant="secondary" disabled={busy}
+        onPress={() => { void tracking.pinWidget().catch((problem: Error) => setError(problem.message)); }} />}
       <Txt kind="heading" accessibilityRole="header">مهام الرئيسية</Txt>
       {(homeTaskKinds).map((kind) => <View key={kind} style={styles.switchRow}>
         <Txt style={styles.switchLabel}>{homeTaskLabels[kind]}</Txt>

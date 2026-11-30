@@ -10,6 +10,8 @@ export type HomeTaskKind = keyof typeof homeTaskLabels;
 export const homeTaskKinds = Object.keys(homeTaskLabels) as HomeTaskKind[];
 
 export type StorefrontOptions = {
+  liveTracking: boolean;
+  trackingProfit: boolean;
   priceDisplay: PriceDisplay;
   accountLayout: "profile" | "shortcuts";
   pausePromotions: boolean;
@@ -26,6 +28,8 @@ export type StorefrontOptions = {
 
 export function readStorefrontOptions(input?: Partial<StorefrontOptions>): StorefrontOptions {
   return {
+    liveTracking: input?.liveTracking !== false,
+    trackingProfit: input?.trackingProfit === true,
     priceDisplay: input?.priceDisplay === "customer" ? "customer" : "piece",
     accountLayout: input?.accountLayout === "shortcuts" ? "shortcuts" : "profile",
     pausePromotions: input?.pausePromotions === true,

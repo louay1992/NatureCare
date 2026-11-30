@@ -18,6 +18,8 @@ import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
 import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefront/preferences";
+import { HomeTrackingCard } from "../storefront/HomeTrackingCard";
+import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
@@ -31,7 +33,9 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups }: {
+export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false }: {
+  trackingRows?: OrderTracking[];
+  trackingStale?: boolean;
   owner: string;
   profile: Profile;
   actionCards?: React.ReactNode;
@@ -123,7 +127,8 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
       </Pressable>}
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
-        renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
+        trackingAvailable={trackingRows.length > 0}
+        renderPersonal={(card) => card === "tracking" ? <HomeTrackingCard rows={trackingRows} hidden={hideAmounts} stale={trackingStale} open={openOrder} /> : <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
           revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
 
       {todays.length > 0 && (

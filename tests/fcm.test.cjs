@@ -79,3 +79,17 @@ test('marketer pickup notification keeps the reference and falls back to the act
  assert.equal(generic.searchParams.get('notification'),'1');
  assert.equal(generic.searchParams.has('order'),false);
 });
+
+test('capable marketer receives an account-bound versioned snapshot without automatic duplicate notification',async()=>{
+ const {createFcmSender}=await import('../supabase/functions/_shared/fcm.ts');
+ const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048}); let sent;
+ const sender=createFcmSender({project_id:'p',client_email:'e@e',private_key:privateKey.export({type:'pkcs8',format:'pem'})},async(url,options)=>{
+  if(url.includes('oauth2'))return Response.json({access_token:'token'});
+  sent=JSON.parse(options.body).message;return Response.json({name:'m'});
+ });
+ const tracking={id:'00112233-4455-4677-8899-aabbccddeeff',status:'delivered',revision:8,profit:20};
+ await sender({fcm_token:'tok',binding_id:'b2',app_scope:'marketer',live_tracking:true},{title:'طلب 42',body:'تم التسليم',tracking});
+ assert.equal(sent.notification,undefined);assert.equal(sent.android.notification,undefined);
+ assert.equal(sent.data.binding_id,'b2');assert.equal(sent.data.kind,'order_tracking');
+ assert.deepEqual(JSON.parse(sent.data.tracking),tracking);assert.equal(sent.android.ttl,'3600s');
+});

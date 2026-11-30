@@ -47,7 +47,7 @@ test("the customer preview counts quantity, treats zero as saved and rejects inc
 
 test("stored storefront settings preserve old defaults and decode each saved choice", () => {
   const defaults = {
-    priceDisplay: "piece", accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
+    liveTracking: true, trackingProfit: false, priceDisplay: "piece", accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
     homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
     haptics: true, navSwipe: true,
     categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",

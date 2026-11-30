@@ -19,6 +19,7 @@ import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
 import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
+import { tracking } from "./tracking";
 import { push } from "./push";
 import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
@@ -82,6 +83,7 @@ function Home() {
           void syncCampaigns(user).catch(() => {});
           void vault.set(cacheKey(user), { at: Date.now(), snapshot: next }).catch(() => {});
         } else {
+          tracking.clear();
           void vault.remove(cacheKey(user)).catch(() => {});
         }
       }
@@ -111,6 +113,7 @@ function Home() {
       if (!active) return;
       const id = next?.user.id || "";
       if (owner.current !== id) {
+        if (owner.current) tracking.clear();
         version.current++;
         owner.current = id;
         setSnapshot(null);
