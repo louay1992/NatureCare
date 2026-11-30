@@ -1,19 +1,23 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pull } from "./motion";
-import { BackHandler, ScrollView, TextInput, View } from "react-native";
+import { BackHandler, Image, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
 import {
-  digits, inventoryDate, invoicePayload, invoiceStatusLabels,
+  digits, inventoryDate, invoicePayload, invoiceStatusLabels, selfInvoiceSource,
   type InvoiceDraft, type InvoiceProduct, type StockInvoice, type StockInvoiceDetails,
 } from "../domain/inventory";
-import { Button, Card, Empty, Sheet, Text, useTheme } from "./primitives";
+import { Button, Card, Empty, Icon, RtlStrip, Sheet, Text, useTheme } from "./primitives";
+import type { CatalogProduct } from "../domain/types";
 
 const SIZE = 50;
 const message = (e: unknown) => e instanceof Error ? e.message : "تعذر إكمال العملية. حاول مجدداً.";
 const originLabel = (invoice: StockInvoice) =>
   invoice.submitted_by_admin ? "من الإدارة" : "أرسلتها أنت";
+// A self invoice has no supplier to show; older ones the captain typed keep their source.
+const sourceLabel = (invoice: StockInvoice) =>
+  invoice.source === selfInvoiceSource ? invoice.received_on : invoice.source + " · " + invoice.received_on;
 const invoiceTitle = (invoice: StockInvoice) =>
   invoice.invoice_no ? "فاتورة #" + invoice.invoice_no : "فاتورة " + invoice.reference;
 
@@ -105,7 +109,7 @@ export function StockInvoices({ owner, warehouse, readonly, header, stamp }: {
             <Text style={{color:row.status==="approved"?colors.green:row.status==="rejected"?colors.red:colors.warning}}>{invoiceStatusLabels[row.status]}</Text></View>
           <Text style={s.muted}>{originLabel(row)} · {row.warehouse_name} · {row.lines} صنف</Text>
           {!!row.invoice_no&&<Text style={s.muted}>مرجع الفاتورة {row.reference}</Text>}
-          <Text style={s.muted}>{row.source} · {row.received_on}</Text>
+          <Text style={s.muted}>{sourceLabel(row)}</Text>
           {!!row.decision_note&&<Text>سبب الرفض: {row.decision_note}</Text>}
           <Button label="تفاصيل الفاتورة" outline disabled={opening} onPress={()=>void show(row.id)} />
         </Card>)}
@@ -130,7 +134,7 @@ export function StockInvoices({ owner, warehouse, readonly, header, stamp }: {
       <Text style={s.heading}>{invoiceStatusLabels[detail.status]}</Text>
       <Text style={s.muted}>{originLabel(detail)}</Text>
       {!!detail.invoice_no&&<Text style={s.muted}>مرجع الفاتورة {detail.reference}</Text>}
-      <Text style={s.muted}>{detail.warehouse_name} · {detail.source} · {detail.received_on}</Text>
+      <Text style={s.muted}>{detail.warehouse_name} · {sourceLabel(detail)}</Text>
       {detail.items.map(item=><View key={item.product_id} style={s.row}>
         <Text style={{flex:1}}>{item.name}</Text><Text>{item.qty} قطعة</Text>
       </View>)}
@@ -146,49 +150,56 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
   setBusyState: (value: boolean) => void;
 }) {
   const { colors, s } = useTheme();
+  const { width } = useWindowDimensions();
   const [form, setForm] = useState(initial);
   const [query, setQuery] = useState("");
-  const [products, setProducts] = useState<InvoiceProduct[]>([]);
+  const [category, setCategory] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<CatalogProduct[] | null>(null);
+  const [catalogError, setCatalogError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [searchError, setSearchError] = useState("");
-  const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const canSearch = !readonly && query.trim().length >= 2;
-  function changeSearch(next: string) {
-    setQuery(next);
-    setProducts([]);
-    setSearchError("");
-    setSearching(next.trim().length >= 2);
-  }
+  // The captain picks what arrived from the product gallery, by picture as much as by name (owner, 3.3.0).
   useEffect(() => {
-    let active=true;
-    if(!canSearch)return;
-    const t=setTimeout(async()=>{
-      if(!active)return;
-      setSearching(true);
-      setSearchError("");
+    let active = true;
+    (async () => {
       try {
-        const rows=await api.inventoryInvoiceProducts(query.trim());
-        if(active)setProducts(rows);
-      } catch(e) {
-        if(active){setProducts([]);setSearchError(message(e));}
-      } finally {
-        if(active)setSearching(false);
+        const rows = await api.catalog();
+        if (active) { setCatalog(rows); setCatalogError(""); }
+      } catch (e) {
+        if (active) setCatalogError(message(e));
       }
-    },240);
-    return ()=>{active=false;clearTimeout(t);};
-  },[query,canSearch]);
-  const field = (key: "reference"|"source"|"receivedOn"|"note", title: string, maxLength: number) => (
-    <View>
-      <Text>{title}</Text>
-      <TextInput accessibilityLabel={title} style={s.input} maxLength={maxLength}
-        value={form[key]} editable={!busy}
-        placeholder={key==="receivedOn"?"YYYY-MM-DD":undefined} placeholderTextColor={colors.muted}
-        autoCapitalize="none"
-        onChangeText={text=>setForm(old=>({...old,[key]:key==="receivedOn"?digits(text):text}))} />
-    </View>
-  );
+    })();
+    return () => { active = false; };
+  }, [attempt]);
+  const categories = useMemo(() => [...new Set((catalog || []).map(p => p.category).filter(Boolean) as string[])], [catalog]);
+  const q = digits(query.trim()).toLowerCase();
+  const matches = (catalog || []).filter(p => (!category || p.category === category)
+    && (!q || p.name.toLowerCase().includes(q) || (p.code || "").toLowerCase().includes(q)));
+  const shown = matches.slice(0, 60);
+  const columns = width >= 600 ? 4 : 3;
+  const tile = Math.floor((Math.min(width - 24, 760) - 32 - 10 * (columns - 1)) / columns);
+  const count = (id: string) => Number(form.items.find(line => line.id === id)?.quantity || 0);
+  const pieces = form.items.reduce((n, line) => n + (Number(line.quantity) || 0), 0);
+  function setQuantity(product: InvoiceProduct, quantity: string) {
+    setForm(old => {
+      const has = old.items.some(line => line.id === product.id);
+      if (!has) return old.items.length >= 200 ? old : { ...old, items: [...old.items, { ...product, quantity }] };
+      return { ...old, items: old.items.map(line => line.id === product.id ? { ...line, quantity } : line) };
+    });
+  }
+  function add(p: CatalogProduct) {
+    setQuantity({ id: p.id, name: p.name, code: p.code || "", image: p.image ?? null, category: p.category ?? null },
+      String(Math.min(2147483647, count(p.id) + 1)));
+  }
+  function step(id: string, delta: number) {
+    setForm(old => ({ ...old, items: old.items.flatMap(line => {
+      if (line.id !== id) return [line];
+      const next = (Number(line.quantity) || 0) + delta;
+      return next < 1 ? [] : [{ ...line, quantity: String(next) }];
+    }) }));
+  }
   async function save(send: boolean) {
     if(inFlight.current||(send&&readonly))return;
     inFlight.current=true;
@@ -202,39 +213,82 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
         await api.submitStockInvoice(payload);
         await vault.remove(draftKey).catch(()=>{});
       }
-      saved(form.reference.trim(),send);
+      saved(payload?.p_reference ?? "",send);
     } catch(e) { setError(message(e)); }
     finally { inFlight.current=false; setBusyState(false); setBusy(false); }
   }
-  return <Sheet title="إضافة فاتورة منتجات" onClose={close} closeDisabled={busy}>
-    {field("reference","مرجع الفاتورة",60)}
-    {field("source","مصدر البضاعة",100)}
-    {field("receivedOn","تاريخ الاستلام",10)}
-    {field("note","ملاحظة اختيارية",500)}
-    <Text style={s.heading}>البنود · {form.items.length}</Text>
-    {form.items.map(item=><Card key={item.id} style={{gap:8}}>
-      <Text>{item.name}</Text>
-      <View style={s.row}><TextInput style={[s.input,{flex:1}]} accessibilityLabel={"كمية "+item.name}
-        keyboardType="number-pad" value={item.quantity} editable={!busy}
-        onChangeText={text=>setForm(old=>({...old,items:old.items.map(line=>line.id===item.id?
-          {...line,quantity:digits(text).slice(0,12)}:line)}))}/>
-        <Button label="إزالة" outline disabled={busy}
-          onPress={()=>setForm(old=>({...old,items:old.items.filter(line=>line.id!==item.id)}))}/></View>
-    </Card>)}
-    <TextInput accessibilityLabel="بحث عن منتج" placeholder="اكتب حرفين من الاسم أو الرمز"
-      placeholderTextColor={colors.muted} style={s.input} value={query} maxLength={120}
-      editable={!busy&&!readonly} onChangeText={changeSearch}/>
-    {canSearch&&searching?<Text style={s.muted}>جارٍ البحث…</Text>:null}
-    {canSearch&&!!searchError&&<Text accessibilityRole="alert" style={{color:colors.red}}>{searchError}</Text>}
-    {canSearch&&!searching&&!searchError&&!products.length&&<Text style={s.muted}>لا يوجد منتج مطابق.</Text>}
-    {canSearch&&products.filter(p=>!form.items.some(item=>item.id===p.id)).map(p=><Button key={p.id}
-      label={"إضافة "+p.name} outline disabled={busy||form.items.length>=200||readonly}
-      onPress={()=>{
-        setForm(old=>old.items.some(line=>line.id===p.id)?old:{...old,items:[...old.items,{...p,quantity:"1"}]});
-        changeSearch("");
-      }} />)}
+  const thumb = (image: string | null | undefined, name: string, size: number) => (
+    <View style={{ width: size, height: size, borderRadius: 12, overflow: "hidden", backgroundColor: colors.soft }}>
+      {image ? <Image source={{ uri: image }} style={{ width: size, height: size }} resizeMode="cover" accessibilityIgnoresInvertColors />
+        : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontWeight: "700", color: colors.primary, fontSize: size / 3 }}>{name.slice(0, 1)}</Text>
+        </View>}
+    </View>
+  );
+  const footer = <>
     {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-    <Button label="إرسال للإدارة للمراجعة" disabled={busy||readonly} onPress={()=>void save(true)} />
-    <Button label="حفظ كمسودة" outline disabled={busy} onPress={()=>void save(false)} />
+    <Text testID="invoice-summary" style={s.muted}>
+      {form.items.length ? form.items.length + " صنف · " + pieces + " قطعة" : "لم تختر منتجات بعد"}
+    </Text>
+    <View style={[s.row,{gap:10}]}>
+      <View style={{flex:1}}><Button label="إرسال للإدارة للمراجعة" disabled={busy||readonly||!form.items.length} onPress={()=>void save(true)} /></View>
+      <Button label="مسودة" outline disabled={busy} onPress={()=>void save(false)} />
+    </View>
+  </>;
+  return <Sheet title="إضافة فاتورة منتجات" onClose={close} closeDisabled={busy} footer={footer}>
+    <Text style={s.muted}>اختر من المعرض ما وصلك من بضاعة وحدّد عدده. تُرسل الفاتورة باسمك وتعتمدها الإدارة.</Text>
+    {form.items.length>0&&<View style={{gap:8}} testID="invoice-lines">
+      <Text style={s.heading}>المختارة · {form.items.length}</Text>
+      {form.items.map(item=><View key={item.id} style={[s.row,{gap:10}]}>
+        {thumb(item.image,item.name,44)}
+        <Text style={{flex:1,minWidth:0}} numberOfLines={2}>{item.name}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص "+item.name} disabled={busy}
+          onPress={()=>step(item.id,-1)} style={[s.iconButton,{width:44,height:44}]}>
+          <Icon name={Number(item.quantity)>1?"minus":"x"} size={18} />
+        </Pressable>
+        <TextInput style={[s.input,{width:64,textAlign:"center",paddingHorizontal:6}]} accessibilityLabel={"كمية "+item.name}
+          keyboardType="number-pad" value={item.quantity} editable={!busy} selectTextOnFocus
+          onChangeText={text=>setQuantity(item,digits(text).replace(/\D/g,"").slice(0,9))}/>
+        <Pressable accessibilityRole="button" accessibilityLabel={"زيادة "+item.name} disabled={busy}
+          onPress={()=>step(item.id,1)} style={[s.iconButton,{width:44,height:44}]}>
+          <Icon name="plus" size={18} />
+        </Pressable>
+      </View>)}
+    </View>}
+    <TextInput accessibilityLabel="بحث عن منتج" placeholder="ابحث باسم المنتج أو رمزه"
+      placeholderTextColor={colors.muted} style={s.input} value={query} maxLength={120}
+      editable={!busy&&!readonly} onChangeText={setQuery}/>
+    {categories.length>1&&<RtlStrip fade={colors.card} contentContainerStyle={[s.row,{paddingBottom:2}]}>
+      {[null,...categories].map(c=><Pressable key={c||"all"} accessibilityRole="radio" accessibilityState={{checked:category===c}}
+        onPress={()=>setCategory(c)}
+        style={[s.chip,{backgroundColor:category===c?colors.action:colors.card}]}>
+        <Text style={{color:category===c?"#fff":colors.text,fontSize:14}}>{c||"الكل"}</Text>
+      </Pressable>)}
+    </RtlStrip>}
+    {!catalog&&!catalogError&&<Text style={s.muted}>جارٍ تحميل المعرض…</Text>}
+    {!!catalogError&&<View style={{gap:8}}>
+      <Text accessibilityRole="alert" style={{color:colors.red}}>{catalogError}</Text>
+      <Button label="إعادة المحاولة" outline onPress={()=>{setCatalogError("");setAttempt(n=>n+1);}} />
+    </View>}
+    {!!catalog&&!matches.length&&<Text style={s.muted}>لا يوجد منتج مطابق.</Text>}
+    <View testID="invoice-gallery" style={{flexDirection:"row-reverse",flexWrap:"wrap",gap:10}}>
+      {shown.map(p=>{
+        const n=count(p.id);
+        return <Pressable key={p.id} accessibilityRole="button"
+          accessibilityLabel={n?p.name+"، المختار "+n+"، أضف قطعة":"إضافة "+p.name}
+          disabled={busy||readonly||(!n&&form.items.length>=200)} onPress={()=>add(p)}
+          style={({pressed})=>({width:tile,gap:6,padding:6,borderRadius:16,borderWidth:n?2:1,
+            borderColor:n?colors.action:colors.border,backgroundColor:pressed?colors.soft:colors.card,
+            transform:[{scale:pressed?0.97:1}]})}>
+          {thumb(p.image,p.name,tile-14)}
+          <Text numberOfLines={2} style={{fontSize:13,lineHeight:20,textAlign:"center"}}>{p.name}</Text>
+          {n>0&&<View style={{position:"absolute",top:4,left:4,minWidth:26,height:26,borderRadius:13,paddingHorizontal:6,
+            backgroundColor:colors.action,alignItems:"center",justifyContent:"center"}}>
+            <Text style={{color:"#fff",fontWeight:"700",fontSize:13,lineHeight:20}}>{n}</Text>
+          </View>}
+        </Pressable>;
+      })}
+    </View>
+    {matches.length>shown.length&&<Text style={s.muted}>يظهر {shown.length} من {matches.length}. اكتب في البحث أو اختر تصنيفاً لتصل للباقي.</Text>}
   </Sheet>;
 }
