@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """Force a real Android crash, restart, and verify automatic delivery through the local Edge/SQL/dashboard API."""
 import json, os, pathlib, re, subprocess, sys, time, urllib.request
+from urllib.parse import urlsplit
+from uuid import uuid4
 
 api = os.environ['API_URL']
 assert re.fullmatch(r'http://(127\.0\.0\.1|localhost):54321', api), 'Isolated acceptance server only'
-pkg = 'net.naturecare.marketer'
+assert urlsplit(os.environ['DB_URL']).hostname in ('localhost','127.0.0.1','::1'), 'Isolated database only'
+app = sys.argv[3] if len(sys.argv) > 3 else 'marketer'
+assert app in ('marketer','captain')
+pkg, build = ('net.naturecare.marketer',10210) if app == 'marketer' else ('net.naturecare.delivery.captain.preview',34001)
 out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 
 def adb(*args):
     return subprocess.run(['adb', *args], text=True, capture_output=True, timeout=60, check=True).stdout
 
 def sql(query):
-    return subprocess.run(['psql', os.environ['DB_URL'], '-tAc', query], text=True, capture_output=True, timeout=30, check=True).stdout.strip()
+    return subprocess.run(['psql', os.environ['DB_URL'], '-X', '-v', 'ON_ERROR_STOP=1', '-tAc', query], text=True, capture_output=True, timeout=30, check=True).stdout.strip()
 
-def post(path, body, token=None):
-    headers = {'apikey': os.environ['PUBLISHABLE_KEY'], 'content-type': 'application/json'}
+def post(path, body, token=None, key=None):
+    headers = {'apikey': key or os.environ['PUBLISHABLE_KEY'], 'content-type': 'application/json'}
     if token: headers['authorization'] = 'Bearer ' + token
     request = urllib.request.Request(api + path, data=json.dumps(body).encode(), headers=headers, method='POST')
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -32,20 +37,23 @@ adb('shell', 'am', 'start', '-n', pkg + '/.MainActivity')
 deadline = time.monotonic() + 70
 event = None
 while time.monotonic() < deadline:
-    text = sql("select json_build_object('id',id,'issue',issue_id,'payload',payload)::text from naturecare_private.diagnostics_events where app='marketer' and payload->>'category'='native_crash' and received_at>'%s'::timestamptz order by received_at desc limit 1" % before)
+    text = sql("select json_build_object('id',id,'issue',issue_id,'payload',payload)::text from naturecare_private.diagnostics_events where app='%s' and payload->>'category'='native_crash' and received_at>'%s'::timestamptz order by received_at desc limit 1" % (app,before))
     if text:
         event = json.loads(text); break
     time.sleep(2)
 assert event, 'The restarted APK must automatically deliver its native crash through the real Edge Function'
 p = event['payload']
-assert p['environment'] == 'acceptance' and p['platform'] == 'android' and p['build'] == 10210, p
+assert p['environment'] == 'acceptance' and p['platform'] == 'android' and p['build'] == build, p
 assert p['stack'] and p['error_type'] != 'unknown', p
 assert not any(key in p for key in ['message', 'password', 'phone', 'customer', 'request', 'user']), p
-# Grant the existing isolated admin read access, then use the exact HTTP endpoints that power the dashboard.
-sql("insert into naturecare_private.diagnostics_access(user_id,can_write) select auth_user_id,false from admins where email='acceptance-admin@example.test' on conflict(user_id) do nothing")
-session = post('/auth/v1/token?grant_type=password', {'email':'acceptance-admin@example.test','password':'Accept#2026'})
+# Create a dedicated synthetic reader in this isolated stack and use the exact dashboard HTTP endpoints.
+email, password = 'diagnostics-'+uuid4().hex+'@example.test', 'DiagnosticsAcceptance#2026'
+reader = post('/auth/v1/admin/users', {'email':email,'password':password,'email_confirm':True}, os.environ['SERVICE_KEY'], os.environ['SERVICE_KEY'])['id']
+assert re.fullmatch(r'[a-f0-9-]{36}', reader)
+sql("insert into public.admins(email,auth_user_id) values('%s','%s'); insert into naturecare_private.diagnostics_access(user_id,can_write) values('%s',false)" % (email,reader,reader))
+session = post('/auth/v1/token?grant_type=password', {'email':email,'password':password})
 token = session['access_token']
-directory = post('/rest/v1/rpc/diagnostics_directory', {'p_filters':{'app':'marketer','environment':'acceptance'}}, token)
+directory = post('/rest/v1/rpc/diagnostics_directory', {'p_filters':{'app':app,'environment':'acceptance'}}, token)
 assert any(row['id'] == event['issue'] for row in directory['rows']), directory
 details = post('/rest/v1/rpc/diagnostics_details', {'p_issue':event['issue']}, token)
 assert any(row['id'] == event['id'] for row in details['events']), details

@@ -14,6 +14,7 @@ const google =
   process.env.GOOGLE_SERVICES_FILE ||
   path.join(__dirname, "firebase-client.public.json");
 const preview = process.env.CAPTAIN_PREVIEW === "1";
+const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
 const firebaseConfigured = !preview && fs.existsSync(google);
 if (firebaseConfigured) {
   const firebase = JSON.parse(fs.readFileSync(google, "utf8"));
@@ -69,7 +70,7 @@ module.exports = {
       supportsTablet: true,
     },
     plugins: [
-      ["../../packages/diagnostics-native/plugin.cjs", {url:delivery.supabaseUrl,key:delivery.supabaseAnonKey,environment:preview?"preview":"production"}],
+      ["../../packages/diagnostics-native/plugin.cjs", {url:delivery.supabaseUrl,key:delivery.supabaseAnonKey,environment:acceptance?"acceptance":preview?"preview":"production"}],
       "expo-router",
       "expo-font",
       [
