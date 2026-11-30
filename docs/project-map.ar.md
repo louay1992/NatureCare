@@ -41,7 +41,7 @@
 | لوحة الإدارة | `console.html` و`console-*.js` | ويب |
 | لوحة المالك | `owner.html` و`owner-*.js` | ويب |
 | دخول الموظفات | `staff-access.html` | ويب |
-| الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [2.1.5](https://github.com/louay1992/NatureCare/releases/tag/captain-v2.1.5) (بناء 20105) |
+| الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [3.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.0.0) (بناء 30000) |
 | الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب، وجسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
 | المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.1.0](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.1.0) (بناء 10100) |
 
