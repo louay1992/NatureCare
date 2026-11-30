@@ -294,7 +294,9 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
   await page.getByRole("button", { name: "إخفاء المبالغ", exact: true }).click();
   await page.getByRole("button", { name: "إظهار المبالغ", exact: true }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "فتح كشف الرصيد من بطاقتي", exact: true }).getAttribute("aria-valuetext"), "••••");
+  const cardWallet = page.getByRole("button", { name: "فتح كشف الرصيد من بطاقتي", exact: true });
+  await cardWallet.getByText("••••", { exact: true }).waitFor();
+  assert.doesNotMatch(await cardWallet.textContent(), /120,000/, "hiding the balance removes its displayed number");
   await page.getByRole("button", { name: "إظهار المبالغ", exact: true }).click();
   await page.getByRole("button", { name: "تفضيلات العرض", exact: true }).click();
   await page.getByRole("radio", { name: "المؤشر الدائري", exact: true }).click();
@@ -348,6 +350,14 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
   await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(700); await shot("03-products");
+  await account.click();
+  await page.getByRole("button", { name: "إخفاء المبالغ", exact: true }).click();
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
+  assert.equal(await page.getByText(/قبل ربحك/).count(), 0, "hiding internal amounts does not change the customer's price format");
+  await account.click();
+  await page.getByRole("button", { name: "إظهار المبالغ", exact: true }).click();
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await page.fill('input[aria-label="بحث"] >> nth=0', "شامبو");
   await page.getByRole("button", { name: /^شامبو بالأعشاب/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: "سيروم فيتامين سي", exact: true }).count(), 0);
