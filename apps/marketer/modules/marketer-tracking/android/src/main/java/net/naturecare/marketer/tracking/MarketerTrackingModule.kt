@@ -3,6 +3,7 @@ package net.naturecare.marketer.tracking
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Build
+import com.facebook.react.common.LifecycleState
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
@@ -31,6 +32,7 @@ class MarketerTrackingModule : Module() {
   }
   companion object {
     private var current: WeakReference<MarketerTrackingModule>? = null
+    fun isForeground() = current?.get()?.appContext?.reactContext?.lifecycleState == LifecycleState.RESUMED
     fun changed() { current?.get()?.sendEvent("onTrackingUpdate", emptyMap<String, Any>()) }
   }
 }

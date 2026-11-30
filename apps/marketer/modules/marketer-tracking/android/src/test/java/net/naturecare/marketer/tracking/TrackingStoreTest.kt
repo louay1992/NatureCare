@@ -67,5 +67,14 @@ class TrackingStoreTest {
     store.sync("marketer","binding-a",emptyList(),System.currentTimeMillis()-1000)
     assertEquals(8L,store.rows().single().revision)
   }
+  @Test fun ordinaryPushStaysQuietInForegroundAndStillNotifiesInBackground() {
+    val data=mapOf("tag" to "pickup:1", "title" to "طلب قبض", "body" to "تم التسليم", "url" to "wallet")
+    val manager=context.getSystemService(NotificationManager::class.java)
+    TrackingPresentation.generic(context,data,true)
+    assertTrue(manager.activeNotifications.isEmpty())
+    TrackingPresentation.generic(context,data,false)
+    assertEquals(1,manager.activeNotifications.size)
+    assertEquals(Notification.VISIBILITY_PRIVATE,manager.activeNotifications.single().notification.visibility)
+  }
 
 }

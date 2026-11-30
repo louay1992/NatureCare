@@ -76,7 +76,10 @@ object TrackingPresentation {
     } else builder.setTimeoutAfter(6 * 60 * 60 * 1000L).setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
     try { NotificationManagerCompat.from(context).notify("nc-tracking:${row.id}", 1, builder.build()) } catch (_: SecurityException) { }
   }
-  fun generic(context: Context, data: Map<String, String>) {
+  fun generic(context: Context, data: Map<String, String>, foreground: Boolean = MarketerTrackingModule.isForeground()) {
+    // Preserve the app's existing quiet foreground behaviour. The service still
+    // emits onTrackingUpdate so the open screen refreshes without an extra banner.
+    if (foreground) return
     channel(context)
     val tag = data["tag"].orEmpty().take(200)
     val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
