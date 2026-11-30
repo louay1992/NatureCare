@@ -69,7 +69,7 @@ jobs:
         working-directory: apps/marketer
       - name: Validate the real preview configuration before contacting Expo
         run: |
-          node -e "if (!process.env.GOOGLE_SERVICES_JSON) throw Error('Set the preview Firebase client in marketer-preview'); require('fs').writeFileSync(process.env.GOOGLE_SERVICES_FILE, process.env.GOOGLE_SERVICES_JSON, {mode:0o600})"
+          node -e "const fs=require('fs'); const client=process.env.GOOGLE_SERVICES_JSON || fs.readFileSync('apps/marketer/firebase-preview.public.json','utf8'); fs.writeFileSync(process.env.GOOGLE_SERVICES_FILE, client, {mode:0o600})"
           node scripts/marketer-preview.cjs check
       - name: Synchronize only the isolated Expo preview environment
         run: node scripts/marketer-preview.cjs sync

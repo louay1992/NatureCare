@@ -12,7 +12,7 @@
   "v3": true,
   "zipalign_16kb": true,
   "source_zip_sha256": "84e548a22ebd7054bb915bb5113031fbfd33123ee5242da709072aac5e8cfd22",
-  "published": false,
+  "published": true,
   "physical_arm_upgrade_tested": false,
   "source_tree": "a03ebc4b992603048c5c75b04781dce146d55c4a",
   "acceptance_runs": {
@@ -24,6 +24,45 @@
   "main_tree_matches_build": true,
   "draft_release_id": 463936025,
   "draft_assets_verified": true,
-  "public_publication_approval": "required_after_automatic_approval_review_rejection",
-  "update_feed_changed": false
+  "public_publication_approval": "Louay explicitly approved in chat on 2026-12-01",
+  "update_feed_changed": true,
+  "release_id": 463936025,
+  "release_tag": "captain-v3.5.0",
+  "release_target": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
+  "update_feed_commit": "51b50e52f6354e3ccfd5d522bd8438fead460737",
+  "public_apk_download_matches": true,
+  "public_source_zip_download_matches": true,
+  "live_updater": [
+    {
+      "installed": 33000,
+      "offered": 35000,
+      "sha256": "fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e"
+    },
+    {
+      "installed": 34000,
+      "offered": 35000,
+      "sha256": "fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e"
+    },
+    {
+      "installed": 35000,
+      "offered": null,
+      "sha256": null
+    }
+  ],
+  "site_apk_downloads": [
+    {
+      "url": "https://naturecare-operations.netlify.app/downloads/delivery-captain.apk",
+      "status": 200,
+      "bytes": 52420776,
+      "sha256": "fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e",
+      "matches_signed_apk": true
+    },
+    {
+      "url": "https://naturecare-operations.netlify.app/downloads/releases/3.5.0/fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e/delivery-captain.apk",
+      "status": 200,
+      "bytes": 52420776,
+      "sha256": "fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e",
+      "matches_signed_apk": true
+    }
+  ]
 }

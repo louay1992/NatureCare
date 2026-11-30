@@ -1,0 +1,48 @@
+{
+  "date_damascus": "2026-12-01",
+  "android_package": "net.naturecare.marketer.preview",
+  "base_main": "bbf3b09c4d09a1cfcfb92e242158e3462f3c4d4e",
+  "firebase": {
+    "project_id": "naturecare-a7173",
+    "android_app_id": "1:688378510819:android:c68fa82dc9cc026eddb4d6",
+    "client_path": "apps/marketer/firebase-preview.public.json",
+    "sha256": "8907707334adf52324263a0276098d22465c6adc748b77b92cf63bc681193d38",
+    "offline_config_validated": true,
+    "live_fcm_tested": false
+  },
+  "expo": {
+    "project_id": "65234e7b-9d0b-4d9d-b3c1-f68b2b71dee4",
+    "owner": "louaydars-team",
+    "credential_role": "Developer",
+    "environment": "preview",
+    "configured_variables": [
+      "GOOGLE_SERVICES_FILE",
+      "EXPO_PUBLIC_MARKETER_PREVIEW",
+      "EXPO_PUBLIC_SUPABASE_URL",
+      "MARKETER_PREVIEW_BUILD_NUMBER"
+    ],
+    "first_preview_build_number": 10300,
+    "android_keystore_created": true
+  },
+  "supabase": {
+    "project_ref": "hhlxiiflagorbnodmhed",
+    "organization_id": "nxzpuwpzmlscxewfugoe",
+    "mcp_access": "denied",
+    "cli_authenticated": false,
+    "public_key_available": false,
+    "schema_provisioned_by_this_task": false,
+    "functions_deployed_by_this_task": false,
+    "fcm_backend_flag_required": "NATURECARE_PREVIEW=1"
+  },
+  "validation": {
+    "marketer_typecheck": true,
+    "marketer_lint": true,
+    "marketer_tests": 80,
+    "fcm_tests": 9,
+    "repository_tests": 262
+  },
+  "apk_build": null,
+  "ota_publication": null,
+  "phone_acceptance": null,
+  "production_changed": false
+}

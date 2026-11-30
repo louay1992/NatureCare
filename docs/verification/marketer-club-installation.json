@@ -24,11 +24,24 @@
     }
   ],
   "signing_run": 46512347197,
-  "signing_status": "waiting_for_protected_environment_review",
+  "signing_status": "success",
   "signing_environment": "marketer-release",
   "publish_requested": false,
   "previous_release_tag": "marketer-v1.2.9",
-  "signed_upgrade_tested": false,
-  "published": false,
-  "physical_arm_upgrade_tested": false
+  "signed_upgrade_tested": true,
+  "published": true,
+  "physical_arm_upgrade_tested": false,
+  "signed_upgrade_environment": "Android 15 emulator",
+  "signed_upgrade_from_version_code": 10209,
+  "signed_upgrade_to_version_code": 10300,
+  "signed_sha256": "4987ca46d63df7a4b1a94a323179fccbb3a6153c77c64e3fc18ea2495c8a9fbb",
+  "signed_size": 78875165,
+  "signed_certificate_sha256": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+  "signed_artifact_id": 15425687278,
+  "signed_artifact_zip_sha256": "14bba6122346635555c898667dbc6fdae4ab6c524fc7dc336f1b479b0540640c",
+  "source_zip_sha256": "5978b31394a250a730c60c2302728a68549e96ad724e7a2e8fbbcf634969e58b",
+  "source_archive_files_verified": 815,
+  "public_release_id": 463972858,
+  "publication_verification_run": 46517908486,
+  "public_apk_download_matches": true
 }
