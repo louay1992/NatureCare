@@ -1,7 +1,6 @@
 import React, { useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
@@ -84,7 +83,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
 
   return (
     <Sheet title={existing ? "التحقق من طلب القبض" : "طلب قبض جديد"} onClose={close} busy={busy}>
-      {step === "area" ? <Animated.View entering={FadeInUp.duration(190).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+      {step === "area" ? <View style={{ gap: space.md }}>
         <Txt kind="heading">اختاري منطقة التسليم</Txt>
         <View style={{ ...rtlRow, flexWrap: "wrap", gap: space.xs }}>
           <Chip title="كل المحافظات" active={!province} onPress={() => setProvince("")} />
@@ -98,7 +97,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         </View>
         {!regions.length && <Txt tone="soft">لا توجد مناطق مطابقة.</Txt>}
         <Button title="متابعة إلى المبلغ" disabled={!area} onPress={() => { setError(""); setStep("amount"); }} />
-      </Animated.View> : <Animated.View entering={FadeInUp.duration(190).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+      </View> : <View style={{ gap: space.md }}>
         {areaName && <Card><Row label="منطقة التسليم" value={areaName} strong /></Card>}
         <Row label="الرصيد المتاح" value={money(statement.balance)} />
         {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
@@ -114,12 +113,12 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           <Txt kind="display" tone="brand" accessibilityLiveRegion="polite">{amount == null ? "—" : money(netPickup(amount, fee))}</Txt>
           {!existing && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance, amount))} />}
         </Card>
-        {!!error && <Banner tone="warning" message={error} />}
+        {!!error && <Banner tone="warning" message={error} animate={false} />}
         {!existing && needsArea && Platform.OS !== "web" && <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || amount == null} confirm={() => void send()} />}
         <Button send title={existing ? "التحقق من الطلب السابق" : "إرسال طلب القبض"} loading={busy}
           disabled={!existing && amount == null} onPress={() => void send()} />
         {!existing && needsArea && <Button title="تغيير منطقة التسليم" variant="ghost" disabled={busy} onPress={() => setStep("area")} />}
-      </Animated.View>}
+      </View>}
     </Sheet>
   );
 }

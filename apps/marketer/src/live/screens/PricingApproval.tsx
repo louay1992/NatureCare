@@ -1,7 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Calculator, CheckCircle2 } from "lucide-react-native";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
@@ -73,12 +72,12 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
 
   return (
     <Sheet title={`تسعير إضافات طلب ${request.order_no}`} onClose={close} busy={busy}>
-      {decision ? <Animated.View entering={FadeInUp.duration(240).reduceMotion(ReduceMotion.System)} style={styles.result}>
+      {decision ? <View style={styles.result}>
         <CheckCircle2 color={color.success} size={34} />
         <Txt kind="title" tone="success" accessibilityLiveRegion="polite">{decision.status === "approved" ? "اعتُمدت الإضافات" : "سُجّل رفض الإضافات"}</Txt>
         {decision.total != null && <Row label="إجمالي الطلب المعتمد" value={money(decision.total)} strong />}
         <Button title="رجوع إلى الطلب" onPress={openOrder} />
-      </Animated.View> : <>
+      </View> : <>
         <Txt tone="soft">{request.customer_name}{request.captain ? ` · أضافها ${request.captain}` : ""}</Txt>
         {!!request.note && <Txt kind="small">{request.note}</Txt>}
         {rejecting ? <Field label="سبب الرفض (اختياري)" value={note} onChangeText={setNote} maxLength={500} multiline editable={!busy} /> : <>
@@ -95,7 +94,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
           <Row label="قيمة الإضافات" value={valid ? money(addedTotal) : "—"} />
           {currentTotal != null && <Row label="إجمالي الطلب بعد الإضافة" value={valid ? money(currentTotal + addedTotal) : "—"} strong />}
         </>}
-        {!!error && <Banner tone="danger" message={error} />}
+        {!!error && <Banner tone="danger" message={error} animate={false} />}
         {rejecting ? <>
           <Button title="تأكيد الرفض" variant="danger" loading={busy} onPress={() => void send(false)} />
           <Button title="العودة للتسعير" variant="ghost" disabled={busy} onPress={() => { setRejecting(false); setError(""); }} />

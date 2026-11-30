@@ -451,6 +451,8 @@ def _():
 
 @step("Android pickup: select area, review net, and show the receipt after captain delivery")
 def _():
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
     tap("حسابي", exact=True)
     scroll_to("الرصيد وكشف الحركات")
     tap("الرصيد وكشف الحركات", exact=True)

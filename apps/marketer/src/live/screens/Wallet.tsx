@@ -3,7 +3,6 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-n
 import { FlashList } from "@shopify/flash-list";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, Gift, ReceiptText, RotateCcw, Wallet as WalletIcon } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Empty, Row, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { formatDate, formatMoney, formatDay } from "../../design/format";
@@ -53,7 +52,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
 
   return (
     <View style={styles.screen}>
-      <Animated.View key={filter} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={styles.screen}>
+      <View style={styles.screen}>
         <FlashList data={records} keyExtractor={(row) => row.family + ":" + row.id}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
           contentContainerStyle={styles.page}
@@ -69,8 +68,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                 </Txt>
                 {statement && <Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt>}
               </LinearGradient>
-              {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} />}
-              {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." />}
+              {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
+              {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
               {/* The acknowledgement must render immediately when the Android submission sheet closes. */}
               {!!notice && <Banner tone="success" message={notice} animate={false} />}
               {statement && (pending || statement.settings?.enabled) && (
@@ -107,7 +106,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
             </Pressable>
           )}
         />
-      </Animated.View>
+      </View>
       {selected && <Sheet title={selected.label} onClose={() => setSelected(null)}>
         <Row label="المبلغ" value={money(selected.amount)} strong />
         {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
