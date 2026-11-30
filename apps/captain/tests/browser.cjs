@@ -668,6 +668,11 @@ const http = require("node:http");
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
+      // useWindowDimensions updates React after the viewport event. Wait for the
+      // responsive contact controls before measuring the primary action, rather
+      // than inspecting the previous width's row during that render transition.
+      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
+      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
       await layout("collapsed card " + width);
       // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
       const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 350 ? 1 : width < 380 ? 2 : 3);
