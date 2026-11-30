@@ -34,3 +34,14 @@ The existing administrator application retains its previous signing identity.
 - Package/version: `net.naturecare.delivery.captain`, 3.0.0, versionCode 30000, Android 7+, arm64-v8a and armeabi-v7a.
 - Upgrade from 2.1.5 (`84096ae7…f2b7`), checked statically: same package, certificate, minSdk and ABIs; higher versionCode; identical 33 permissions and 27 components; the only new entries are the two bundled Arabic fonts. Installing over 2.1.5 on a real phone remains a device check.
 - Published 30 November 2026 as [captain-v3.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.0.0) (tag on main `794483fa6769b734d4820c3cf42c5f0cbdb36e26`, whose `apps/captain` tree equals the build source). The owner uploaded the asset; the session re-downloaded it from GitHub and from both site paths and got the same SHA-256. `android-releases/latest.json` announces it from `d75a0fa`.
+
+## Verified 3.2.0 build
+
+- Published 30 November 2026 as [captain-v3.2.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.2.0), targeting main `c7c7821531895f9ce1fba724a832de6172b3a885`.
+- Build run `46361616203`; exact build checkout `c52633006f58f5591d7a61783d18fd1cae060ec3` (GitHub's test merge of `085948f` into `794483f`). Its Captain tree `0cfc986448db41f3883b589bbf1e6b31eabd0ad5` equals the reviewed and merged Captain source.
+- Unsigned candidate SHA-256: `9d9c040e05b8a41c46635086570c1d27a444f4ad095ebf41b2197564c5c80089`.
+- Signed `Delivery-Captain-3.2.0.apk`: 52,195,496 bytes; SHA-256 `daacfe6d8036e75ec88da964feadf284302cde47360767ba4507ef0f412022c1`. Verified v2 and v3 signatures with the same approved certificate `a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62`.
+- The recovery kit was verified against the saved keystore and certificate hashes. Signing used a private tmpfs directory removed immediately afterward; no private signing material entered GitHub or the public assets.
+- Static upgrade comparison against the published 3.0.0 confirms the same package, certificate, minSdk 24, ARM ABIs and 33 permissions, with versionCode increased from 30000 to 32000. This is not a signed upgrade test on an ARM phone.
+- Native transfer acceptance `46369794327` passed on Android 15. The Captain unit and modern/legacy pickup browser journeys passed; physical biometrics, TalkBack, foreground/background FCM and signed in-app installation remain device acceptance checks.
+- Re-downloaded the published GitHub asset and compared every byte with the signed local APK. Feed commit `42a8711271a6223742f45343f999f07ed21ad3f5` announces 32000. Both `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256. The production release checker returns the update for installed 30000 and no update for installed 32000.
