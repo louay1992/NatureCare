@@ -29,31 +29,59 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
 import paths from "./icon-paths.json";
-export function RtlStrip(props: ScrollViewProps) {
+/** Horizontal strip for RTL: starts at the right edge, and fades its edges where more chips hide (Dqnamo Scroll Fade List, roadmap ع4). */
+export function RtlStrip({ fade, ...props }: ScrollViewProps & { fade?: string }) {
   const ref = useRef<React.ElementRef<typeof ScrollView>>(null),
     placed = useRef(false),
-    width = useRef(0);
-  return (
-    <ScrollView
-      {...props}
-      ref={ref}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      onLayout={(event) => {
-        const next = event.nativeEvent.layout.width;
-        if (width.current && next !== width.current)
-          ref.current?.scrollToEnd({ animated: false });
-        width.current = next;
-        props.onLayout?.(event);
-      }}
-      onContentSizeChange={(w, h) => {
-        if (w && !placed.current) {
-          ref.current?.scrollToEnd({ animated: false });
-          placed.current = true;
-        }
-        props.onContentSizeChange?.(w, h);
-      }}
+    width = useRef(0),
+    content = useRef(0);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = (x: number) => {
+    const max = content.current - width.current;
+    const next = { left: max > 4 && x > 4, right: max > 4 && x < max - 4 };
+    setEdges((e) => (e.left === next.left && e.right === next.right ? e : next));
+  };
+  const edge = (side: "left" | "right", color: string) => (
+    <LinearGradient
+      pointerEvents="none"
+      colors={side === "left" ? [color, color + "00"] : [color + "00", color]}
+      start={{ x: 0, y: 0.5 }}
+      end={{ x: 1, y: 0.5 }}
+      style={{ position: "absolute", top: 0, bottom: 0, [side]: 0, width: 28 }}
     />
+  );
+  return (
+    <View style={{ position: "relative" }}>
+      <ScrollView
+        {...props}
+        ref={ref}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(event) => {
+          measure(event.nativeEvent.contentOffset.x);
+          props.onScroll?.(event);
+        }}
+        onLayout={(event) => {
+          const next = event.nativeEvent.layout.width;
+          if (width.current && next !== width.current) ref.current?.scrollToEnd({ animated: false });
+          width.current = next;
+          measure(Math.max(0, content.current - next));
+          props.onLayout?.(event);
+        }}
+        onContentSizeChange={(w, h) => {
+          content.current = w;
+          if (w && !placed.current) {
+            ref.current?.scrollToEnd({ animated: false });
+            placed.current = true;
+          }
+          measure(Math.max(0, w - width.current));
+          props.onContentSizeChange?.(w, h);
+        }}
+      />
+      {!!fade && edges.left && edge("left", fade)}
+      {!!fade && edges.right && edge("right", fade)}
+    </View>
   );
 }
 export const UiContext = createContext<{
@@ -90,6 +118,8 @@ export function fitFont(text: string, base: number) {
   return Math.round(base * (n <= 13 ? 1 : n <= 17 ? 0.85 : n <= 21 ? 0.72 : 0.6));
 }
 
+// The Arabic face has no Latin letters. Android falls back to Roboto by itself; the web needs the stack spelled out (roadmap ع8).
+const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
 export function Text({ style, ...props }: TextProps) {
   const { prefs } = useContext(UiContext);
   const { s } = useTheme();
@@ -107,7 +137,7 @@ export function Text({ style, ...props }: TextProps) {
         style,
         {
           fontSize,
-          fontFamily: flat?.fontFamily || (bold ? "ArabicBold" : "Arabic"),
+          fontFamily: flat?.fontFamily || family(bold ? "ArabicBold" : "Arabic"),
           fontWeight: "normal",
           // Noto Sans Arabic glyphs are about 1.67em tall: a shorter line clips them on Android and spills
           // outside their box. Every line is at least 1.7 times the font size.
@@ -195,7 +225,7 @@ export function Button({
         onPressIn={() => {
           if (!motion) return;
           Animated.parallel([
-            Animated.spring(v, { toValue: 0.97, useNativeDriver: native, speed: 40, bounciness: 0 }),
+            Animated.spring(v, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }),
             Animated.timing(sink, { toValue: 2, duration: 90, useNativeDriver: native }),
           ]).start();
         }}
@@ -226,7 +256,10 @@ export function Button({
               <Icon name={icon} color={ink} size={20} />
             </View>
           )}
-          <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
+          {/* One line: a label never breaks inside a word (roadmap ع1, ع5); long labels shrink on the phone. */}
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText, { color: ink }]}>
+            {label}
+          </Text>
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -281,9 +314,8 @@ export function BackBar({ label, onPress, title }: { label: string; onPress: () 
   return (
     <View style={[s.row, { gap: 10 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconButton} hitSlop={4}>
-        <View style={{ transform: [{ rotate: "180deg" }] }}>
-          <Icon name="chev" size={20} color={colors.text} />
-        </View>
+        {/* RTL: "back" points to the right, where the reader came from. */}
+        <Icon name="back" size={20} color={colors.text} />
       </Pressable>
       {!!title && (
         <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>
@@ -803,13 +835,13 @@ const createStyles = (colors: Palette) =>
     },
     button: {
       minHeight: 52,
-      paddingHorizontal: 24,
+      paddingHorizontal: 16,
       paddingVertical: 12,
       borderRadius: 26,
       flexDirection: "row-reverse",
       alignItems: "center",
       justifyContent: "center",
-      gap: 10,
+      gap: 8,
     },
     buttonText: {
       fontSize: 17,
@@ -834,7 +866,7 @@ const createStyles = (colors: Palette) =>
       paddingHorizontal: 16,
       paddingVertical: 14,
       fontSize: 16,
-      fontFamily: "Arabic",
+      fontFamily: family("Arabic"),
       textAlign: "right",
       color: colors.text,
     },

@@ -1,4 +1,5 @@
 import { useAnimatedValue } from "./animation";
+import { Pull, Stagger, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
 import React, {
   useEffect,
@@ -19,7 +20,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  RefreshControl,
   Dimensions,
   Switch,
   StyleSheet,
@@ -47,6 +47,7 @@ import {
   Motion,
   UiContext,
   BackBar,
+  FlexSwitch,
   SegmentTabs,
   RtlStrip,
   useSystemReducedMotion,
@@ -54,6 +55,8 @@ import {
   type Anchor,
 } from "./primitives";
 import { Login } from "./Login";
+import { BiometricGate } from "./BiometricGate";
+import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
 import { OrderDetails, PriceForm, StatusForm, Confirm } from "./forms";
 import {
@@ -628,15 +631,55 @@ function AppContent() {
       setRefreshing(false);
     }
   };
-  const refreshControl = (
-    <RefreshControl
-      refreshing={refreshing}
-      onRefresh={() => void refreshData()}
-      colors={[colors.action, colors.accent]}
-      progressBackgroundColor={colors.card}
-      tintColor={colors.primary}
-    />
-  );
+  const refreshControl: Refresh = { refreshing, onRefresh: () => void refreshData() };
+  // Saved login with biometrics (3.2.0): checked once per launch for the signed-in account, and again after five
+  // minutes in the background. Logout, another account or new fingerprints remove it.
+  const [bioOwner, setBioOwner] = useState<string | null>(null);
+  const [bioLocked, setBioLocked] = useState(false);
+  const bioChecked = useRef<string | null>(null),
+    awayAt = useRef(0);
+  useEffect(() => {
+    if (!owner || bioChecked.current === owner) return;
+    bioChecked.current = owner;
+    void biometric.owner().then((saved) => {
+      if (!saved) return;
+      if (saved !== owner) {
+        void biometric.disable();
+        return;
+      }
+      setBioOwner(saved);
+      setBioLocked(true);
+    });
+  }, [owner]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") awayAt.current = Date.now();
+      else if (state === "active" && bioOwner && bioOwner === owner && awayAt.current && Date.now() - awayAt.current > 5 * 60 * 1000) setBioLocked(true);
+    });
+    return () => sub.remove();
+  }, [bioOwner, owner]);
+  const signOut = async () => {
+    await biometric.disable();
+    setBioOwner(null);
+    setBioLocked(false);
+    await model.logout();
+  };
+  const toggleBiometric = async (on: boolean) => {
+    if (!owner) return;
+    try {
+      if (on) {
+        await biometric.enable(owner);
+        setBioOwner(owner);
+        show("حُفظ الدخول بالبصمة على هذا الجهاز");
+      } else {
+        await biometric.disable();
+        setBioOwner(null);
+        show("أُلغي حفظ الدخول بالبصمة");
+      }
+    } catch {
+      show(on ? "لم يكتمل التحقق، فبقي حفظ الدخول متوقفاً" : "تعذّر إلغاء الحفظ", true);
+    }
+  };
   const openBell = () => {
     setToast(null);
     root.current?.measureInWindow((rootX, rootY) => {
@@ -758,7 +801,7 @@ function AppContent() {
           remaining={remaining}
           preparationTotal={preparationTotal}
           hideBalance={prefs.hideBalance}
-          refreshControl={refreshControl}
+          refresh={refreshControl}
           onOrders={(status) => {
             setQuery("");
             setFilter(status);
@@ -788,6 +831,7 @@ function AppContent() {
     } else if (screen === "orders") {
       const filtered = filteredOrders;
       page = (
+        <Pull refresh={refreshControl}>
         <FlatList
           ref={list}
           data={filtered.slice(0, limit)}
@@ -795,7 +839,6 @@ function AppContent() {
           extraData={prefs}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          refreshControl={refreshControl}
           contentContainerStyle={[
             s.content,
             { gap: 0, paddingBottom: filter === "in_delivery" ? 112 : 32 },
@@ -825,7 +868,7 @@ function AppContent() {
                   <Icon name="sliders" size={20} />
                 </Pressable>
               </View>
-              <RtlStrip contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
+              <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
                 {/* Choice overload: four common states first, the rest behind «المزيد» (Motion UI laws). */}
                 {[
                   ...filters.filter(({ key }) => primaryFilters.includes(key) || (showMoreFilters && !primaryFilters.includes(key) && (key !== "returned" || filter === key || counts.returned))),
@@ -946,7 +989,8 @@ function AppContent() {
               </View>
             </View>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
+            <Stagger index={index} group="orders">
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
@@ -962,8 +1006,11 @@ function AppContent() {
               onAction={(o, k) => changeStatus(o, k)}
               onDetail={(o) => setOverlay({ kind: "details", order: o })}
               onStatus={(o) => setOverlay({ kind: "status", order: o })}
+              onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
+              onEdit={(o) => setOverlay({ kind: "edit", order: o })}
               onError={(m) => show(m, true)}
             />
+            </Stagger>
           )}
           ListEmptyComponent={
             <View style={{ gap: 12 }}>
@@ -994,6 +1041,7 @@ function AppContent() {
             ) : undefined
           }
         />
+        </Pull>
       );
     } else if (screen === "sale") {
       page = (
@@ -1016,16 +1064,18 @@ function AppContent() {
           readonly={model.readonly}
           busy={model.busy}
           hideBalance={prefs.hideBalance}
-          refreshControl={refreshControl}
+          refresh={refreshControl}
           onStage={(w, stage, note) => run(() => api.withdrawalStage(w.id, stage, note), "حُفظت حالة طلب القبض", false)}
           onReturn={(w, reason) => run(() => api.returnWithdrawal(w.id, reason), "أُعيد طلب القبض للإدارة", false)}
           onDeliver={async (w) => {
             try {
-              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net)));
+              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net), w.revision));
               show("سُلّم مبلغ القبض");
               return receipt;
             } catch (e) {
               show((e as Error).message, true);
+              // A refused delivery may mean the recipient changed: show the current request.
+              void model.refresh().catch(() => {});
               throw e;
             }
           }}
@@ -1043,7 +1093,7 @@ function AppContent() {
               .savePreferences({ hideBalance: !prefs.hideBalance })
               .catch((e) => show(e.message, true))
           }
-          refreshControl={refreshControl}
+          refresh={refreshControl}
           onLedger={(key) => {
             setLedger(key);
             navigate("ledger");
@@ -1075,7 +1125,7 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen data={data} header={stockHeader} />;
+      page = <StockScreen data={data} header={stockHeader} refresh={refreshControl} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
@@ -1083,6 +1133,7 @@ function AppContent() {
         warehouse={data.captain.warehouse_id}
         readonly={model.readonly}
         header={stockHeader}
+        stamp={data.savedAt}
       /> : <View style={s.content}>
         {stockHeader}
         <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
@@ -1092,6 +1143,7 @@ function AppContent() {
         key={data.owner+":"+data.captain.warehouse_id}
         readonly={model.readonly}
         header={stockHeader}
+        stamp={data.savedAt}
         onStockChanged={()=>{void model.refresh();}}
       /> : <View style={s.content}>
         {stockHeader}
@@ -1145,13 +1197,22 @@ function AppContent() {
             setDiagnostic("");
           })}
           {menu("تحديث التطبيق", "refresh", () => navigate("updates"))}
+          {biometric.available() && (
+            <Card style={{ gap: 6 }}>
+              <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
+                <Text style={{ flex: 1, fontWeight: "700" }}>الدخول بالبصمة على هذا الجهاز</Text>
+                <FlexSwitch testID="pref-biometric" label="الدخول بالبصمة على هذا الجهاز" value={bioOwner === owner && !!owner} onChange={(v) => void toggleBiometric(v)} />
+              </View>
+              <Text style={s.muted}>يفتح التطبيق ببصمتك بدل كلمة المرور. يُلغى عند الخروج أو تغيير بصمات الجهاز.</Text>
+            </Card>
+          )}
           {menu("تسجيل الخروج", "logout", () =>
             setConfirmation({
               title: "تسجيل الخروج",
               message: "هل تريد الخروج من حسابك؟",
               label: "نعم، خروج",
               danger: true,
-              work: () => model.logout(),
+              work: () => signOut(),
             }),
           )}
         </ScrollView>
@@ -1495,7 +1556,7 @@ function AppContent() {
                 label="تسجيل الخروج"
                 outline
                 onPress={() =>
-                  void model.logout().catch((e) => show(e.message, true))
+                  void signOut().catch((e) => show(e.message, true))
                 }
               />
             </Card>
@@ -1647,30 +1708,12 @@ function AppContent() {
                 </Pressable>
               )}
               {release && screen !== "updates" && (
-                <Pressable
-                  accessibilityRole="button"
+                <UpdateBanner
+                  label={updates.installing ? "جارٍ فتح التثبيت" : updates.downloading ? "جارٍ تنزيل التحديث" : updates.isReady ? "جاهز للتثبيت" : "تحديث متاح"}
+                  version={release.versionName}
+                  active={!updates.downloading && !updates.installing && !overlay && !confirmation && !updatePrompt}
                   onPress={() => navigate("updates")}
-                  style={[
-                    s.row,
-                    {
-                      backgroundColor: colors.soft,
-                      paddingHorizontal: 16,
-                      paddingVertical: 8,
-                      minHeight: 44,
-                    },
-                  ]}
-                >
-                  <Icon name="refresh" size={18} />
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
-                    {updates.isReady
-                      ? "جاهز للتثبيت · "
-                      : updates.downloading
-                        ? "جارٍ تنزيل التحديث · "
-                        : "تحديث متاح · "}
-                    {release.versionName}
-                  </Text>
-                  <Icon name="chev" size={16} />
-                </Pressable>
+                />
               )}
               <View
                 style={{
@@ -1705,22 +1748,46 @@ function AppContent() {
                     flexDirection: "row-reverse",
                   }}
                 >
-                  <Animated.View
-                    style={{
-                      position: "absolute",
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: navWidth / tabs.length,
-                      borderRadius: 14,
-                      backgroundColor: colors.soft,
-                      opacity: active === "sale" ? 0 : 1,
-                      transform: [{ translateX: navPos }],
-                    }}
-                  />
+                  {prefs.navStyle === "orb" ? (
+                    // Circular indicator (Code & Chill, Codea con Horacio): the active icon rides a raised circle whose
+                    // ring in the bar colour reads as a notch in the edge, and the circle slides to the chosen tab.
+                    <Animated.View
+                      pointerEvents="none"
+                      testID="nav-orb-indicator"
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        top: -26,
+                        width: navWidth / tabs.length,
+                        alignItems: "center",
+                        opacity: active === "sale" ? 0 : 1,
+                        transform: [{ translateX: navPos }],
+                        zIndex: 2,
+                      }}
+                    >
+                      <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 5, borderColor: colors.card, backgroundColor: colors.action, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
+                        <Icon name={tabs.find((t) => t[0] === active)?.[2] || "home"} size={22} color="#fff" />
+                      </View>
+                    </Animated.View>
+                  ) : prefs.navStyle === "classic" ? (
+                    <Animated.View
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: navWidth / tabs.length,
+                        borderRadius: 14,
+                        backgroundColor: colors.soft,
+                        opacity: active === "sale" ? 0 : 1,
+                        transform: [{ translateX: navPos }],
+                      }}
+                    />
+                  ) : null}
                   {tabs.map(([id, label, icon]) => id === "sale" ? (
                     <PlusTab
                       key={id}
+                      inline={prefs.navStyle !== "classic"}
                       on={screen === "sale"}
                       label={label}
                       count={cart.reduce((n, l) => n + l.qty, 0)}
@@ -1737,25 +1804,32 @@ function AppContent() {
                       style={{
                         flex: 1,
                         alignItems: "center",
-                        justifyContent: "center",
-                        minHeight: 58,
-                        gap: 3,
+                        justifyContent: prefs.navStyle === "orb" ? "flex-end" : "center",
+                        minHeight: prefs.navStyle === "compact" ? 50 : 58,
+                        gap: prefs.navStyle === "compact" ? 1 : 3,
                       }}
                     >
-                      <Icon
-                        name={icon}
-                        color={active === id ? colors.primary : colors.muted}
-                        size={24}
-                      />
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: "700",
-                          color: active === id ? colors.primary : colors.muted,
-                        }}
-                      >
-                        {label}
-                      </Text>
+                      {/* In the circular style the active icon sits in the circle; its slot keeps the label. */}
+                      {prefs.navStyle === "orb" && active === id ? (
+                        <View style={{ height: 24 }} />
+                      ) : (
+                        <Icon
+                          name={icon}
+                          color={active === id ? colors.primary : colors.muted}
+                          size={prefs.navStyle === "compact" ? 22 : 24}
+                        />
+                      )}
+                      {(prefs.navStyle !== "orb" || active === id) && (
+                        <Text
+                          style={{
+                            fontSize: prefs.navStyle === "compact" ? 11 : 12,
+                            fontWeight: "700",
+                            color: active === id ? colors.primary : colors.muted,
+                          }}
+                        >
+                          {label}
+                        </Text>
+                      )}
                       {id === "orders" && activeCount > 0 && (
                         <View
                           style={{
@@ -1923,6 +1997,16 @@ function AppContent() {
               later={dismissUpdate}
             />
           </Sheet>
+        )}
+        {bioLocked && data && (
+          <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, elevation: 100 }}>
+            <BiometricGate
+              owner={data.owner}
+              name={data.captain.name}
+              onOpen={() => setBioLocked(false)}
+              onPassword={() => void signOut().catch((e) => show(e.message, true))}
+            />
+          </View>
         )}
       </View>
     </UiContext.Provider>
