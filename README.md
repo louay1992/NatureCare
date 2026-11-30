@@ -93,3 +93,5 @@ node tests/staff-flow-e2e-browser.cjs
 - [تشغيل لوحة المالك](docs/owner-operations.md)
 - [النسخ الاحتياطي والاستعادة من Backblaze](docs/production-backups.md)
 - [صلاحيات الاشتراك](docs/subscription-management.md)
+
+ميزة قيد القبول: [نادي NatureCare](docs/naturecare-club-recovery.ar.md) للنقاط والمكافآت، مصدرها في[#67](https://github.com/louay1992/NatureCare/pull/67). لم تُنشر الميزة أو إصداراتها المحجوزة بعد.

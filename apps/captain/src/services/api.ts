@@ -81,6 +81,8 @@ function validOps(o: Operations | undefined) {
     ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
 }
 export const api = {
+  async clubRewards(){return unwrap<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));},
+  async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
   // ───── Captain 3.4 ─────
   async operations() {
     return validOps(optional<Operations>(await client.rpc("captain_operations")));

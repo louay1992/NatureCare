@@ -1,4 +1,5 @@
 import { recentCustomerOrder } from "../storefront/activity";
+import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -84,6 +85,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
           <Card>
+{p&&<PointCampaign product={p} qty={i.qty} compact/>}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
             <View style={{ width: 72 }}>{p && <Photo uri={coverOf(p)} label={p.name} height={72} />}</View>
             <View style={{ flex: 1 }}>

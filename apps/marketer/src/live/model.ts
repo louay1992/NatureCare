@@ -14,6 +14,7 @@ export type Product = {
   max_profit: number;
   max_order_qty: number | null;
   marketer_points?: number;
+  point_campaigns?:{id:string;title:string;extra_points:number;ends_at:string}[];
   summary?: string;
   usage?: string;
   ingredients?: string;

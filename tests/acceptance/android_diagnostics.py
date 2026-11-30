@@ -9,7 +9,7 @@ assert re.fullmatch(r'http://(127\.0\.0\.1|localhost):54321', api), 'Isolated ac
 assert urlsplit(os.environ['DB_URL']).hostname in ('localhost','127.0.0.1','::1'), 'Isolated database only'
 app = sys.argv[3] if len(sys.argv) > 3 else 'marketer'
 assert app in ('marketer','captain')
-pkg, build = ('net.naturecare.marketer',10210) if app == 'marketer' else ('net.naturecare.delivery.captain.preview',34001)
+pkg, build = ('net.naturecare.marketer',10301) if app == 'marketer' else ('net.naturecare.delivery.captain.preview',35001)
 out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 
 def adb(*args):
