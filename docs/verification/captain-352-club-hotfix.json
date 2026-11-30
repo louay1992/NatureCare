@@ -1,0 +1,155 @@
+{
+  "date_local": "2026-12-01",
+  "timezone": "Asia/Damascus",
+  "pr": 75,
+  "release": {
+    "id": 464021449,
+    "tag": "captain-v3.5.2",
+    "url": "https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.2",
+    "published_at": "2026-11-30T22:25:10Z",
+    "draft": false,
+    "prerelease": false,
+    "source_commit": "9112cd67e06a0c38a1f49e2c7b84b2e9745f1fb3"
+  },
+  "build_source": "d33020cba66bdab680a1025951392dccc351787c",
+  "tree": "52ade5b00a348143b001755d9da3b2b9d8151724",
+  "head_sha": "881f7833f138ca00311204957e8f9d46b5fed95d",
+  "build_run": 46523604221,
+  "native_acceptance_run": 46523604090,
+  "native_evidence_artifact": 15428847940,
+  "native_evidence_zip_sha256": "856933ff4bac1a7f34ea443a0f7097f5321ee9849384975a3956c2cb89705a42",
+  "native_verified": [
+    "Club rewards loading and empty state opened without crash",
+    "Refresh control present",
+    "Partial stock receipt 65 then31 good,2damaged,2missing; destination96"
+  ],
+  "unit_tests": {
+    "repository": 261,
+    "captain": 41,
+    "lint": "CI success",
+    "typecheck": "success"
+  },
+  "certificate_sha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+  "signature_v2": true,
+  "signature_v3": true,
+  "zipalign_16kb": true,
+  "feed_commit": "cccfc3391cf0b0827df0403cd4f3cfb85b94551a",
+  "assets": [
+    {
+      "id": 814708140,
+      "name": "Delivery-Captain-3.5.2.apk",
+      "bytes": 52420776,
+      "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10"
+    },
+    {
+      "id": 814708329,
+      "name": "NatureCare-Captain-3.5.2-source.zip",
+      "bytes": 12788210,
+      "sha256": "723bfb01f5f9eb5e601a375f65bffe4c42629541e6e99b05a77cc5805aaeccbd"
+    },
+    {
+      "id": 814708375,
+      "name": "SHA256SUMS",
+      "bytes": 195,
+      "sha256": "550c98fcd0e802868bb62b89e3d12b2d99c5b567dd425a18f05c59ec16c62971"
+    },
+    {
+      "id": 814708392,
+      "name": "SOURCE_COMMIT.txt",
+      "bytes": 41,
+      "sha256": "c0b5b5a902d1aed7fb1aba5f81ae366e431abc268c227258e600eb8ca12a49d8"
+    }
+  ],
+  "physical_arm_upgrade_tested": false,
+  "talkback_tested": false,
+  "production_database_changed": false,
+  "marketer_changed": false,
+  "live_rewards_admin_read": "No defined reward offers; UI showed no records",
+  "reference": {
+    "document_version": "1.27",
+    "library_file_id": "libfile_1227cfb6677481918d4b5e905449cbb1",
+    "library_version": 26,
+    "project_sources_updated": true,
+    "sha256": "c395816df2849c10592cfe6ba0f5f3e9604ee9e36fc5c5eff47ca608b1489656"
+  },
+  "public_downloads": {
+    "assets": [
+      {
+        "name": "Delivery-Captain-3.5.2.apk",
+        "bytes": 52420776,
+        "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10",
+        "anonymous_download_matches": true
+      },
+      {
+        "name": "NatureCare-Captain-3.5.2-source.zip",
+        "bytes": 12788210,
+        "sha256": "723bfb01f5f9eb5e601a375f65bffe4c42629541e6e99b05a77cc5805aaeccbd",
+        "anonymous_download_matches": true
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 195,
+        "sha256": "550c98fcd0e802868bb62b89e3d12b2d99c5b567dd425a18f05c59ec16c62971",
+        "anonymous_download_matches": true
+      },
+      {
+        "name": "SOURCE_COMMIT.txt",
+        "bytes": 41,
+        "sha256": "c0b5b5a902d1aed7fb1aba5f81ae366e431abc268c227258e600eb8ca12a49d8",
+        "anonymous_download_matches": true
+      }
+    ],
+    "source_files": 823
+  },
+  "feed_verification": {
+    "feeds": [
+      {
+        "url": "https://naturecare-operations.netlify.app/downloads/latest.json",
+        "versionCode": 35002,
+        "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10"
+      },
+      {
+        "url": "https://captain.nature-care.net/downloads/latest.json",
+        "versionCode": 35002,
+        "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",
+        "versionCode": 35002,
+        "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10"
+      }
+    ],
+    "updates": [
+      {
+        "installed": 34000,
+        "offered": 35002
+      },
+      {
+        "installed": 35000,
+        "offered": 35002
+      },
+      {
+        "installed": 35001,
+        "offered": 35002
+      },
+      {
+        "installed": 35002,
+        "offered": null
+      }
+    ]
+  },
+  "website_downloads": [
+    {
+      "kind": "latest_alias",
+      "url": "https://naturecare-operations.netlify.app/downloads/delivery-captain.apk",
+      "bytes": 52420776,
+      "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10"
+    },
+    {
+      "kind": "pinned",
+      "url": "https://naturecare-operations.netlify.app/downloads/releases/3.5.2/eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10/delivery-captain.apk",
+      "bytes": 52420776,
+      "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10"
+    }
+  ]
+}

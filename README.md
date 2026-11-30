@@ -2,7 +2,7 @@
 
 مستودع نظام NatureCare لإدارة المبيعات والفرق والمخزون والتوصيل. تُنشر واجهات الويب العربية على Netlify، وتستخدم بيئة التشغيل Supabase للمصادقة والبيانات والصلاحيات.
 
-نُشرت المسوّقة **1.3.0 / 10300** والكابتن **3.5.0 / 35000** بموافقة لؤي، مع نادي NatureCare للنقاط والمكافآت وربطه بالإدارة والتسليم. الحزمتان موقّعتان بالمفتاحين المعتمدين، وأُعيد تنزيل الأصول وطوبقت بصماتها ومصادرها، وفُحص المحدث الفعلي لكل تطبيق. نجح تثبيت المسوّقة على Android 11/15 وترقيتها الموقّعة من 1.2.9. [أدلة النشر والتحديث](docs/naturecare-club-publication.ar.md).
+المسوّقة **1.3.0 / 10300** منشورة مع نادي NatureCare وربطه بالإدارة والتسليم. الكابتن **3.5.2 / 35002** يصلح الشاشة البيضاء عند فتح جوائز المسوّقات، بعد قبول APK على Android 15. الحزمتان موقّعتان بالمفتاحين المعتمدين؛ ملفات الإصدار وقناتا التحديث متحقّق منها. [نشر النادي](docs/naturecare-club-publication.ar.md) · [إصلاح جوائز الكابتن وبصماته](docs/captain-club-blank-screen.ar.md).
 
 ## واجهات النظام
 
@@ -11,7 +11,7 @@
 | لوحة الإدارة | [dashboard.nature-care.net/console](https://dashboard.nature-care.net/console) | إدارة حسابات المستخدمين والفرق والمناطق والمنتجات والمستودعات والطلبات والتحصيل |
 | الكابتن على الويب | [captain.nature-care.net](https://captain.nature-care.net/) | الطلبات والتوصيل والمخزون وكشف حساب الكابتن |
 | لوحة المالك | [control.nature-care.net](https://control.nature-care.net/) | الاشتراك وحسابات الإدارة وإدارة النسخ والاستعادة بحسب الصلاحية |
-| الكابتن على Android | [Captain 3.5.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.0) | APK موقّع للحزمة `net.naturecare.delivery.captain`، بناء 35000، من Android 7 |
+| الكابتن على Android | [Captain 3.5.2](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.2) | APK موقّع للحزمة `net.naturecare.delivery.captain`، بناء 35002، من Android 7 |
 | المسوّقة على Android | [Marketer 1.3.0](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.3.0) | APK موقّع للحزمة `net.naturecare.marketer`، بناء 10300؛ ترقية مختبرة من 1.2.9 |
 
 يحوّل `netlify.toml` كل نطاق إلى واجهته. نقطة دخول الموظفات بحساب الموبايل هي `/staff-access.html`. شاشة التدريب في `/console/practice` تستخدم خدمة `/api/training` وقاعدة Netlify مستقلة. مصدر تطبيقي المسوّقة والكابتن موجود في هذا المستودع تحت `apps/`، ويستخدمان قاعدة NatureCare وصلاحيات أدوارهما نفسها. مستودع المسوّقة القديم باقٍ للتاريخ فقط.
