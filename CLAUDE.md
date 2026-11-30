@@ -9,7 +9,9 @@ For any work that changes how something looks, moves or is interacted with (mark
    handing over. Keep NatureCare's own palette and fonts; do not adopt the skill's default colours.
    The Uizze `ui-design` skill (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) complements it for
    composition, state design, motion and critique. `ui-ux-pro-max` and the references below stay binding; Uizze's paid
-   reference search is optional and must never receive project data.
+   reference search is optional and must never receive project data. Its MCP server is declared in `.mcp.json` without
+   credentials: in cloud sessions the environment's network secret for `uizze.com` supplies the token. Never put the
+   token in the repository, a header in `.mcp.json`, or logs.
 2. Follow the owner's binding design references: `docs/naturecare-apps-design-reference.ar.md`,
    `docs/naturecare-development-plan.ar.md` (section 8 has the motion specs), and the adoption status and component
    specs in `docs/ui-ux-reference-adoption.ar.md`.
