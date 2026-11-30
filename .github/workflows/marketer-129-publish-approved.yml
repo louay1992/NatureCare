@@ -1,0 +1,191 @@
+name: Publish approved Marketer 1.2.9 bytes
+run-name: Publish the owner-approved signed Marketer 1.2.9
+# One-time publication after Louay explicitly accepted 1.2.9 in the conversation.
+# Downloads the successful protected signing artifact. Never builds or signs.
+on:
+  push:
+    branches: [release/marketer-129-approved-publication]
+    paths: [.github/workflows/marketer-129-publish-approved.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: marketer-129-approved-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_COMMIT: efd71f4d2598ee0960007379134e40a56351f3c7
+      SIGNED_RUN: '46475202572'
+      APK_SHA: 6eb62bf5a10717eb8d8c9f971594374d1fc87075ef2c13ec669807254ff0d292
+      SOURCE_SHA: aa7cf917bfe9439045d5d46986365de3b6e36235c36429e501e7e9aa48f36a1a
+      CERT_SHA: f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66
+    steps:
+      - name: Require the successful protected signing and upgrade run
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "louay1992/NatureCare"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN" > "$RUNNER_TEMP/signed-run.json"
+          jq -e --arg sha "$SOURCE_COMMIT" 'select(.status=="completed" and .conclusion=="success" and .head_branch=="main" and .head_sha==$sha and .path==".github/workflows/marketer-release.yml")' "$RUNNER_TEMP/signed-run.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_COMMIT...main" > "$RUNNER_TEMP/source-main.json"
+          jq -e '(.status=="ahead" or .status=="identical") and ([.files[].filename | select(startswith("apps/marketer/") or .=="app-config.js" or .==".github/workflows/marketer-apk.yml")] | length==0)' "$RUNNER_TEMP/source-main.json" >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: efd71f4d2598ee0960007379134e40a56351f3c7
+          path: source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: NatureCare-Marketer-1.2.9-signed
+          path: signed
+          run-id: 46475202572
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Verify the exact approved APK, archive, source and certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd signed && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' "$APK_SHA" signed/NatureCare-Marketer-1.2.9.apk | sha256sum -c -
+          printf '%s  %s\n' "$SOURCE_SHA" signed/NatureCare-Marketer-1.2.9-source.zip | sha256sum -c -
+          test "$(cat signed/SOURCE_COMMIT.txt)" = "$SOURCE_COMMIT"
+          test "$(stat -c %s signed/NatureCare-Marketer-1.2.9.apk)" = 78850589
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$tools/apksigner" verify --verbose --print-certs signed/NatureCare-Marketer-1.2.9.apk > "$RUNNER_TEMP/signature.txt"
+          test "$(grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/signature.txt" | awk '{print $NF}')" = "$CERT_SHA"
+          "$tools/zipalign" -c -P 16 4 signed/NatureCare-Marketer-1.2.9.apk
+          "$tools/aapt2" dump badging signed/NatureCare-Marketer-1.2.9.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='net.naturecare.marketer' versionCode='10209' versionName='1.2.9'" "$RUNNER_TEMP/badging.txt"
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('signed/NatureCare-Marketer-1.2.9.apk') as z:
+              assert b'acceptance-only-fcm-token-never-sent-to-google' not in z.read('assets/index.android.bundle')
+          PY
+      - name: Publish the accepted bytes without rebuilding or signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release.md" <<'NOTES'
+          تحديث المسوّقة 1.2.9 (البناء 10209)، منشور بموافقة لؤي بعد قبوله النسخة الموقّعة.
+
+          - إصلاح انهيار الويجيت عند حفظ المظهر والتفضيلات والدخول والخروج، مع تصحيح رسومات الحالات وحماية الحفظ من فشل مضيف الويجيت.
+          - إصلاح تفعيل الإشعارات وإلغائها وإعادتها مع حفظ تفضيلات الحساب؛ يستمر الإشعار العادي عند إيقاف بطاقة التتبع وحدها.
+          - يتضمن ميزات 1.2.7 و1.2.8 فوق 1.2.6: متابعة الطلب داخل التطبيق وخارجه، حالات الرحلة والملاحظات المصرّح بها، اتساق المظهر، بطاقة تتبع مختصرة، وتحسينات المحفظة والدخول والتسجيل.
+
+          اجتازت الشيفرة 19 مرحلة قبول Android، و30 اختبار Native و69 للمسوّقة و247 للمستودع، وسبعة مقاسات للواجهات. نجح تثبيت الحزمة على Android 11 و15، والترقية الموقعة من 1.2.6 ومن 1.2.8. هذه الحزمة نفسها التي اختُبرت وقُبلت، دون إعادة بناء أو توقيع.
+
+          Package: net.naturecare.marketer
+          Source commit: efd71f4d2598ee0960007379134e40a56351f3c7
+          Signing certificate SHA-256: f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66
+          APK SHA-256: 6eb62bf5a10717eb8d8c9f971594374d1fc87075ef2c13ec669807254ff0d292
+          APK size: 78,850,589 bytes
+          Source ZIP SHA-256: aa7cf917bfe9439045d5d46986365de3b6e36235c36429e501e7e9aa48f36a1a
+          Protected signing and upgrade run: 46475202572
+          NOTES
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/marketer-v1.2.9" > "$RUNNER_TEMP/tag.json" 2>/dev/null; then
+            jq -e --arg sha "$SOURCE_COMMIT" '.object.type=="commit" and .object.sha==$sha' "$RUNNER_TEMP/tag.json" >/dev/null
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/marketer-v1.2.9" > "$RUNNER_TEMP/existing.json" 2>/dev/null; then
+            jq -e '.draft==false and .prerelease==false' "$RUNNER_TEMP/existing.json" >/dev/null
+          else
+            gh release create marketer-v1.2.9 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" \
+              --title 'NatureCare Marketer 1.2.9' --notes-file "$RUNNER_TEMP/release.md" --latest \
+              signed/NatureCare-Marketer-1.2.9.apk signed/NatureCare-Marketer-1.2.9-source.zip \
+              signed/SHA256SUMS signed/SOURCE_COMMIT.txt
+          fi
+      - name: Verify public assets and the real in-app updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p proof verified
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/marketer-v1.2.9" > proof/release.json
+          jq -e --arg sha "sha256:$APK_SHA" '.draft==false and .prerelease==false and ([.assets[] | select(.name=="NatureCare-Marketer-1.2.9.apk" and .state=="uploaded" and .size==78850589 and .digest==$sha)]|length==1)' proof/release.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/marketer-v1.2.9" > proof/tag.json
+          jq -e --arg sha "$SOURCE_COMMIT" '.object.type=="commit" and .object.sha==$sha' proof/tag.json >/dev/null
+          gh release download marketer-v1.2.9 --repo "$GITHUB_REPOSITORY" --dir verified \
+            --pattern NatureCare-Marketer-1.2.9.apk --pattern NatureCare-Marketer-1.2.9-source.zip \
+            --pattern SHA256SUMS --pattern SOURCE_COMMIT.txt
+          (cd verified && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' "$APK_SHA" verified/NatureCare-Marketer-1.2.9.apk | sha256sum -c -
+          printf '%s  %s\n' "$SOURCE_SHA" verified/NatureCare-Marketer-1.2.9-source.zip | sha256sum -c -
+          test "$(cat verified/SOURCE_COMMIT.txt)" = "$SOURCE_COMMIT"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {pathToFileURL} from 'node:url';
+          const {checkRelease,newerRelease}=await import(pathToFileURL(process.cwd()+'/source/apps/marketer/src/live/updates/releases.ts'));
+          let feed;
+          const request=async(url,init)=>{
+            const r=await fetch(url,init); const body=await r.text();
+            if(r.ok) { feed=JSON.parse(body); fs.writeFileSync('proof/public-feed.json',body); }
+            return {ok:r.ok,url:r.url,text:async()=>body};
+          };
+          const expected={version:'1.2.9',code:10209,size:78850589,sha256:process.env.APK_SHA};
+          const actual=await checkRelease(10206,request);
+          assert.deepEqual(actual,expected);
+          assert.deepEqual(newerRelease(feed,10208),expected);
+          assert.equal(newerRelease(feed,10209),null);
+          const evidence={source_commit:process.env.SOURCE_COMMIT,protected_signing_run:process.env.SIGNED_RUN,
+            apk_sha256:process.env.APK_SHA,source_sha256:process.env.SOURCE_SHA,certificate_sha256:process.env.CERT_SHA,
+            anonymous_public_feed:true,update_from_10206:actual,update_from_10208:newerRelease(feed,10208),
+            update_from_10209:newerRelease(feed,10209),published_asset_download_hashes_verified:true};
+          fs.writeFileSync('proof/publication-verification.json',JSON.stringify(evidence,null,2)+'\n');
+          console.log(JSON.stringify(evidence));
+          JS
+          {
+            echo '## Published owner-approved Marketer 1.2.9'
+            echo "- Source: $SOURCE_COMMIT"
+            echo "- APK SHA-256: $APK_SHA"
+            echo '- Public downloads match the accepted signed APK and source.'
+            echo '- Real anonymous updater selects 10209 from 10206 and 10208; 10209 has no update.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketer-129-publication-proof
+          path: proof/
+          retention-days: 90
+          if-no-files-found: error
+  cleanup:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete only this publication branch after its documentation PR is merged
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "louay1992/NatureCare"
+          for attempt in $(seq 1 60); do
+            gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&head=louay1992%3Arelease%2Fmarketer-129-approved-publication&per_page=20" > "$RUNNER_TEMP/pulls.json"
+            expected=$(jq -r '[.[] | select(.head.ref=="release/marketer-129-approved-publication" and .base.ref=="main" and .merged_at!=null)] | first | .head.sha // empty' "$RUNNER_TEMP/pulls.json")
+            if [[ "$expected" =~ ^[0-9a-f]{40}$ ]]; then
+              if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/marketer-129-approved-publication" > "$RUNNER_TEMP/ref.json" 2>/dev/null; then
+                echo 'Publication branch already absent.'; exit 0
+              fi
+              test "$(jq -r .object.sha "$RUNNER_TEMP/ref.json")" = "$expected"
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/release/marketer-129-approved-publication"
+              echo 'Deleted only the merged publication branch.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo '::error::Documentation merge not yet observed; no branch was deleted.'
+          exit 1
