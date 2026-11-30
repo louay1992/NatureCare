@@ -46,6 +46,8 @@ jobs:
           TRACKING_JOURNEY=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/phone-375
           TRACKING_JOURNEY=1 VIEWPORT_WIDTH=430 VIEWPORT_HEIGHT=932 node tests/e2e/web-journey.cjs dist out/shots/phone-430
           TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/landscape
+          TRACKING_JOURNEY=1 VIEWPORT_WIDTH=768 VIEWPORT_HEIGHT=1024 node tests/e2e/web-journey.cjs dist out/shots/fold-portrait
+          TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=1024 VIEWPORT_HEIGHT=768 node tests/e2e/web-journey.cjs dist out/shots/fold-landscape
       - uses: actions/upload-artifact@v4
         if: always()
         with:
