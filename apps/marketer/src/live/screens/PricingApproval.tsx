@@ -1,12 +1,14 @@
 import React, { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Calculator, CheckCircle2 } from "lucide-react-native";
+import { Calculator } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { decidePricing } from "../account";
-import { lineFor } from "../model";
+import { Photo, coverOf } from "../parts";
+import { SuccessCheck } from "../../design/SuccessCheck";
+import { lineFor, type Catalog } from "../model";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { pricingProduct, type PricingRequest } from "../storefront/fulfilment";
 import { rtlRow, Sheet } from "../storefront/controls";
@@ -26,10 +28,9 @@ export function PricingNotice({ request, open }: { request: PricingRequest; open
   );
 }
 
-export function PricingApproval({ request, currentTotal, hidden, close, openOrder, onDecided }: {
-  request: PricingRequest; currentTotal?: number; hidden: boolean; close: () => void; openOrder: () => void; onDecided: (id: string) => void;
+export function PricingApproval({ request, currentTotal, hidden, close, openOrder, onDecided, catalog }: {
+  catalog?: Catalog; request: PricingRequest; currentTotal?: number; hidden: boolean; close: () => void; openOrder: () => void; onDecided: (id: string) => void;
 }) {
-  const color = usePalette();
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [remember, setRemember] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -73,7 +74,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
   return (
     <Sheet title={`تسعير إضافات طلب ${request.order_no}`} onClose={close} busy={busy}>
       {decision ? <View style={styles.result}>
-        <CheckCircle2 color={color.success} size={34} />
+        <SuccessCheck size={34} />
         <Txt kind="title" tone="success" accessibilityLiveRegion="polite">{decision.status === "approved" ? "اعتُمدت الإضافات" : "سُجّل رفض الإضافات"}</Txt>
         {decision.total != null && <Row label="إجمالي الطلب المعتمد" value={money(decision.total)} strong />}
         <Button title="رجوع إلى الطلب" onPress={openOrder} />
@@ -83,7 +84,10 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
         {rejecting ? <Field label="سبب الرفض (اختياري)" value={note} onChangeText={setNote} maxLength={500} multiline editable={!busy} /> : <>
           {lines.map(({ line, product, value, amount, problem }) => (
             <Card key={product.id}>
-              <Txt kind="heading">{line.name} × {line.qty}</Txt>
+              <View style={styles.heading}>
+                <View style={{ width: 54 }}><Photo label={line.name} uri={coverOf(catalog?.products.find((entry) => entry.id === product.id) ?? product)} height={54} /></View>
+                <Txt kind="heading" style={styles.flex}>{line.name} × {line.qty}</Txt>
+              </View>
               <Row label="سعر القطعة قبل ربحك" value={money(line.price)} />
               <ProfitInput product={product} value={value} problem={problem} amount={amount}
                 onChange={(text) => setInputs((previous) => ({ ...previous, [product.id]: text }))} hideAmounts={hidden} />
@@ -91,6 +95,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
             </Card>
           ))}
           <Chip title="احفظي الربح لهذه المنتجات" active={remember} onPress={() => setRemember(!remember)} />
+          {currentTotal != null && <Row label="إجمالي الطلب قبل الإضافة" value={money(currentTotal)} />}
           <Row label="قيمة الإضافات" value={valid ? money(addedTotal) : "—"} />
           {currentTotal != null && <Row label="إجمالي الطلب بعد الإضافة" value={valid ? money(currentTotal + addedTotal) : "—"} strong />}
         </>}

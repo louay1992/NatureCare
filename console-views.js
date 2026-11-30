@@ -26,8 +26,8 @@ import {teamsPage} from './console-teams.js';
 import {ordersPage} from './console-orders.js';
 import {cataloguePage} from './console-catalogue.js';
 import {homePage,attentionItems,auditPage} from './console-home.js';
-export function pageHeading(s){const r=ROUTES.find(r=>r[0]===s.route);const descriptions={profitability:'إيراد الشركة وتكلفة البضاعة في الطلبات المسلّمة، قبل مصاريف التشغيل.',staff:'كل المستخدمين بأنواعهم: الأرصدة، الفريق، الموبايل، المستودع والمناطق، مع التعديل والتفاصيل.',training:'إنشاء الحسابات وتجربة التحقق وصلاحيات الأدوار.',home:'صورة واضحة للعمل. وخطوتك التالية في مكانها.',orders:'من إرسال الطلب حتى التسليم، مع فصل حالة التحصيل.',catalogue:'ملف واحد لكل منتج. جاهز للكتالوج وللتطبيقات.',teams:'كل فريق ومشرفته وعضوياته، في مساحة واضحة.',coverage:'المناطق وأجور التوصيل حسب المحافظة.',stock:'الموجود، المحجوز، والمتاح. لكل مستودع ومنتج.','invoices':'فواتير الإدخال ومراجعة فواتير الكباتن.',transfers:'الشحن من المستودع الرئيسي ومتابعة الاستلام والفروقات.',finance:'المبالغ المطلوبة من كباتن التوصيل والدفعات المستلمة منهم.',rewards:'الأرصدة السالبة، طلبات السحب، قواعد السحب وحصص المديرة والنائبة.',goals:'صمّم طريق الإنجاز، وثبّت قواعده قبل إطلاقه.',points:'النقاط المكتسبة والمستبدلة والمنتهية، ضمن برنامج واضح.',investments:'المنتج والقطع والمستثمر والحركة المالية في مسار واحد.',activity:'من نفّذ التغيير، ومتى، وعلى أي سجل.',settings:'قواعد مشتركة للوحة وجميع التطبيقات.'};
- const actions={stock:button('مستودع جديد','edit','warehouse','primary','plus'),catalogue:button('إعلانات التطبيقات','marketer-home-cards','','secondary','image')+button('صنف جديد','edit','category','secondary','plus')+button('منتج جديد','edit','new-product','primary','plus'),teams:button('فريق جديد','edit','team','primary','plus'),coverage:button('محافظة جديدة','edit','province','secondary','plus')+button('منطقة جديدة','edit','area','primary','plus'),settings:button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')};
+export function pageHeading(s){const r=ROUTES.find(r=>r[0]===s.route);const descriptions={profitability:'إيراد الشركة وتكلفة البضاعة في الطلبات المسلّمة، قبل مصاريف التشغيل.',staff:'كل المستخدمين بأنواعهم: الأرصدة، الفريق، الموبايل، المستودع والمناطق، مع التعديل والتفاصيل.',training:'إنشاء الحسابات وتجربة التحقق وصلاحيات الأدوار.',home:'صورة واضحة للعمل. وخطوتك التالية في مكانها.',orders:'من إرسال الطلب حتى التسليم، مع فصل حالة التحصيل.',catalogue:'ملف واحد لكل منتج. جاهز للكتالوج وللتطبيقات.',teams:'كل فريق ومشرفته وعضوياته، في مساحة واضحة.',coverage:'المناطق وأجور التوصيل حسب المحافظة.',stock:'الموجود، المحجوز، والمتاح. لكل مستودع ومنتج.','invoices':'فواتير الإدخال ومراجعة فواتير الكباتن.',transfers:'الشحن من المستودع الرئيسي ومتابعة الاستلام والفروقات.',pickups:'طلبات القبض من التطبيقات، وإسنادها للكابتن ومتابعة صرفها وإيصالاتها.',finance:'المبالغ المطلوبة من كباتن التوصيل والدفعات المستلمة منهم.',rewards:'الأرصدة السالبة، طلبات السحب، قواعد السحب وحصص المديرة والنائبة.',goals:'صمّم طريق الإنجاز، وثبّت قواعده قبل إطلاقه.',points:'النقاط المكتسبة والمستبدلة والمنتهية، ضمن برنامج واضح.',investments:'المنتج والقطع والمستثمر والحركة المالية في مسار واحد.',activity:'من نفّذ التغيير، ومتى، وعلى أي سجل.',settings:'قواعد مشتركة للوحة وجميع التطبيقات.'};
+ const actions={pickups:button('قواعد القبض','edit','earn-settings','secondary','sliders-horizontal'),stock:button('مستودع جديد','edit','warehouse','primary','plus'),catalogue:button('إعلانات التطبيقات','marketer-home-cards','','secondary','image')+button('صنف جديد','edit','category','secondary','plus')+button('منتج جديد','edit','new-product','primary','plus'),teams:button('فريق جديد','edit','team','primary','plus'),coverage:button('محافظة جديدة','edit','province','secondary','plus')+button('منطقة جديدة','edit','area','primary','plus'),settings:button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')};
  return `<div class="page-heading"><div><div class="eyebrow">NATURECARE / ${s.route==='home'?'WORKSPACE':s.route.toUpperCase()}</div><h1>${s.route==='home'?'كل شيء يبدأ من هنا.':r[1]}</h1><p>${descriptions[s.route]}</p></div><div class="heading-actions">${actions[s.route]||''}</div></div>`;
 }
 export function home(s){const d=s.data,a=attention(d),open=d.orders.filter(o=>!['delivered','cancelled','returned'].includes(o.status)),ready=d.areas.filter(a=>areaReady(a,d)).length;
@@ -73,6 +73,111 @@ export function finance(s){
  ${rows.length?`<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`:empty('لا توجد أرصدة مطابقة',s.query?'جرّب اسماً آخر.':'يظهر هنا حساب كل كابتن توصيل.','','','wallet')}</section>
  <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
+const PICKUP_STATUS = {
+ pending: ['قيد الانتظار', 'amber'], paid: ['تم الصرف', 'green'], rejected: ['مرفوض', 'red']
+};
+const PICKUP_STAGE = {
+ in_progress: 'قيد التوصيل', no_answer: 'لم يتم الرد', closed: 'مغلق', other: 'ملاحظة من الكابتن'
+};
+function pickupState(request) {
+ if (request.cancelled_by_owner) return ['ملغى', 'gray'];
+ if (request.status === 'pending') {
+  return [PICKUP_STAGE[request.stage] || (request.captain ? 'بانتظار التنفيذ' : 'بانتظار الإسناد'), 'amber'];
+ }
+ return PICKUP_STATUS[request.status] || ['حالة غير متاحة', 'gray'];
+}
+function pickupAssignee(request) {
+ if (request.captain) return 'الكابتن ' + request.captain;
+ if (request.status === 'pending') return 'بانتظار الإسناد';
+ return request.status === 'paid' ? 'صُرف من المكتب' : '—';
+}
+function pickupActions(request, disabled) {
+ if (disabled || request.status !== 'pending') return '';
+ return button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, 'secondary')
+  + button('صرف من المكتب', 'earn-wd', request.id + ':paid', 'secondary')
+  + button('رفض الطلب', 'earn-wd', request.id + ':reject', 'secondary');
+}
+export function pickupPage(state) {
+ const pickup = state.pickups || {}, result = pickup.result, all = result?.requests || [];
+ const filters = state.filters || {};
+ const rows = all.filter(request => {
+  let statusMatches = !filters.status || request.status === filters.status && !request.cancelled_by_owner;
+  if (filters.status === 'unassigned') statusMatches = request.status === 'pending' && !request.captain_id;
+  if (filters.status === 'cancelled') statusMatches = request.cancelled_by_owner;
+  return statusMatches && (!filters.captain || request.captain_id === filters.captain)
+   && (!filters.province || request.province_id === filters.province)
+   && matches(state.query, request.request_no, request.name, request.recipient_name,
+    request.recipient_phone, request.phone, request.area, request.captain);
+ });
+ const waiting = all.filter(request => request.status === 'pending');
+ const sum = key => waiting.reduce((total, request) => total + numeric(request[key]), 0);
+ const controls = `<div class="toolbar pickup-toolbar">
+  ${search(state.query, 'ابحث برقم القبض أو المستلم أو الموبايل…')}
+  ${control('حالة طلب القبض', 'status', [
+   ['', 'كل الحالات'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'],
+   ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']
+  ], filters.status)}
+  ${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...(result?.captains || []).map(c => [c.id, c.name])], filters.captain)}
+  ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...(result?.provinces || []).map(p => [p.id, p.name])], filters.province)}
+ </div>`;
+ const error = pickup.error ? `<div class="form-error" role="alert">${E(pickup.error)}
+  ${button('إعادة تحميل القبض', 'pickups-refresh', '', 'secondary')}</div>` : '';
+ const legacy = result?.history_unavailable ? `<p class="info-note" role="status">
+  تظهر الطلبات المعلّقة المتاحة. يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض.</p>` : '';
+ const loading = pickup.loading ? '<p role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : '';
+ const list = rows.length ? `<div class="list">${rows.map(request => `
+  <article class="list-row pickup-row">
+   <span class="round-icon ${pickupState(request)[1]}">${icon('wallet')}</span>
+   <div class="grow">
+    <h3>طلب قبض ${request.request_no ? '#' + N(request.request_no) : '—'} · ${E(request.recipient_name || request.name)}</h3>
+    <p>${badge(...pickupState(request))} · ${date(request.requested_at)} · ${E([request.province, request.area].filter(Boolean).join(' · ') || 'بلا منطقة')}</p>
+    <p>${E(pickupAssignee(request))} · الصافي ${M(request.net ?? request.amount)} · الأجرة ${M(request.fee || 0)}</p>
+   </div>
+   <strong class="amount">${M(request.amount)}</strong>
+   ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
+  </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
+   ? empty('لا توجد طلبات قبض مطابقة', 'غيّر البحث أو فلاتر الحالة والكابتن والمحافظة.', '', '', 'wallet') : '';
+ return `<section class="metrics three">
+  ${metric('طلبات قيد المتابعة', N(waiting.length), 'من السجل المحمّل', 'wallet')}
+  ${metric('كامل المبلغ المحجوز', M(sum('amount')), 'للطلبات قيد المتابعة', 'wallet')}
+  ${metric('صافي التسليم', M(sum('net')), 'بعد أجرة القبض المحفوظة', 'credit-card')}
+ </section><section class="panel" aria-busy="${!!pickup.loading}">
+  ${panelHead('سجل طلبات القبض', 'أحدث 300 طلب، مع الحالات السابقة وإيصالات الصرف.', button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
+  ${controls}${error}${legacy}${loading}${list}
+ </section>`;
+}
+export function pickupSheet(request, {disabled = false} = {}) {
+ const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
+ const events = Array.isArray(request.events) ? request.events : [];
+ const complete = request.status === 'paid';
+ return `<header class="sheet-head">
+  <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? '#' + N(request.request_no) : ''}</h2><p>${E(request.name)}</p></div>
+  ${button('إغلاق', 'close', '', 'icon-button', 'x')}
+ </header><div class="sheet-body">
+  ${badge(...pickupState(request))}
+  <dl class="transfer-facts">
+   ${field('المستلم', request.recipient_name || request.name)}
+   ${field('رقم التواصل', request.recipient_phone || request.phone)}
+   ${field('المحافظة والمنطقة', [request.province, request.area].filter(Boolean).join(' · '))}
+   ${field('الإسناد', pickupAssignee(request))}
+   ${field('كامل المبلغ', M(request.amount))}
+   ${field('أجرة القبض المحفوظة', M(request.fee || 0))}
+   ${field(complete ? 'صافي الاستلام' : 'الصافي عند التسليم', M(request.net ?? request.amount))}
+   ${field('تاريخ الطلب', date(request.requested_at))}
+   ${request.decided_at ? field('تاريخ القرار', date(request.decided_at)) : ''}
+   ${request.recipient_note ? field('ملاحظة المستلم', request.recipient_note) : ''}
+   ${request.stage_note ? field('ملاحظة الكابتن', request.stage_note) : ''}
+   ${request.note ? field('سبب القرار', request.note) : ''}
+   ${complete && request.custody_before != null ? field('عهدة الكابتن قبل الصرف', M(request.custody_before)) + field('عهدة الكابتن بعد الصرف', M(request.custody_after)) : ''}
+  </dl>
+  ${events.length ? `<section><h3>متابعة الطلب</h3>${events.map(event => `
+   <p>${date(event.at || event.created_at)} · ${E(event.label || event.kind || event.event || 'تحديث الطلب')}${event.note ? ' · ' + E(event.note) : ''}</p>`).join('')}
+  </section>` : ''}
+ </div><footer class="sheet-footer">
+  ${button('تم', 'close', '', 'primary')}${pickupActions(request, disabled)}
+ </footer>`;
+}
+
 const ROLE_NAMES={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
 function rewards(s){
  const e=s.data.earnings||{},cfg=e.settings||{},totals=e.totals||{};
@@ -81,7 +186,7 @@ function rewards(s){
  const STAGES={in_progress:'الكابتن في الطريق',no_answer:'لم تردّ على الكابتن',closed:'هاتفها مغلق',other:'ملاحظة من الكابتن'};
  const requests=(e.withdrawals||[]).length?`<section class="panel">${panelHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.')}<div class="list">${e.withdrawals.map(w=>`<article class="list-row"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?'#'+N(w.request_no)+' · ':''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div></section>`:'';
  const people=`<section class="panel">${panelHead('أرصدة الأشخاص','رصيد كل شخص وكشفه والحسم والمكافأة من صفحة المستخدمين.',button('فتح المستخدمين','route','staff','secondary','users-three'))}</section>`;
- return `<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),N(totals.people||0)+' حساب له حركات','wallet')}${metric('قيد السحب',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>${negative}${requests}${settings}${people}`;
+ return `<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),N(totals.people||0)+' حساب له حركات','wallet')}${metric('قيد السحب',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>${negative}<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>${requests}${settings}${people}`;
 }
 const programs={
  goals:{icon:'target',title:'هدف يفهمه الفريق.',description:'يُبنى برنامج الهدف على منتجات محددة، عرض مكافأة، وفترة زمنية واضحة.',steps:[['حدد المنتجات','المنتجات والكميات المطلوبة للوصول إلى الهدف.'],['اربط المكافأة','العرض أو المكافأة التي تحصل عليها المسوّقة.'],['اضبط الفترة','بداية ونهاية الهدف وإظهار التقدم للفريق.']],questions:['هل الإنجاز يحتسب عند تسليم الطلب أم عند توريد قيمته؟','هل يمكن للمسوّقة الانضمام لأكثر من هدف بنفس المبيعات؟','كيف يؤثر المرتجع أو الإلغاء على الهدف والمكافأة؟']},
@@ -95,4 +200,4 @@ function captainSettings(d){
  ).join('')||'<p class="padded">لا توجد حسابات كباتن بعد.</p>'}</div></section>`;
 }
 export function settings(s){const x=s.data.settings;return `${captainSettings(s.data)}<div class="settings-grid"><section class="panel settings-card"><span class="round-icon green">${icon('sliders-horizontal')}</span><h2>حدود ربح المشرفة</h2><p>حدان عامان. تختار المشرفة نسبة لكل منتج أو مجموعة منتجات ضمنهما.</p><div class="limits-value">${x?`${N(x.supervisor_min)}<small>%</small> <span>إلى</span> ${N(x.supervisor_max)}<small>%</small>`:'غير محددة'}</div>${button('ضبط الحدود','edit','limits','primary','sliders-horizontal')}<p class="caption">تعديل الإعداد لا يغيّر أسعار وأرباح الطلبات المحفوظة.</p></section><section class="panel settings-card"><span class="round-icon blue">${icon('shield-check')}</span><h2>قرارات موحّدة، تطبيقات مترابطة</h2><ul class="check-list"><li>أسعار الطلب ومصادر الأرباح محفوظة عند الإنشاء.</li><li>قبول المسوّقة من مشرفة فريقها.</li><li>كابتن واحد لكل منطقة، ومستودع محدد للكابتن.</li><li>حجز عند التوصيل، وخصم نهائي عند التسليم.</li></ul></section></div>`;}
-export function renderPage(s){const views={staff:usersPage,training:practiceIntro,home:homePage,orders:ordersPage,catalogue:cataloguePage,teams:teamsPage,coverage,stock:warehouseWorkspace,'invoices':invoiceWorkspace,transfers:transferWorkspace,finance,rewards,profitability,activity:auditPage,settings,goals:program,points:salesPoints,investments:program};return (s.route==='orders'||s.route==='catalogue'?'':pageHeading(s))+(s.error?`<section class="error-panel" role="alert"><h2>تعذر تحديث البيانات</h2><p>${E(s.error)}</p>${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}<p>لا تنفذ عمليات اعتماد قبل نجاح التحديث.</p></section>`:'')+(s.loaded||(s.route==='staff'&&s.data.staffLoaded)?views[s.route](s):`<div class="skeleton-grid" aria-label="جارٍ تحميل البيانات" aria-busy="true">${Array.from({length:6},()=>'<div class="skeleton-card"><span></span><span></span><span></span></div>').join('')}</div>`);}
+export function renderPage(s){const views={staff:usersPage,training:practiceIntro,home:homePage,orders:ordersPage,catalogue:cataloguePage,teams:teamsPage,coverage,stock:warehouseWorkspace,'invoices':invoiceWorkspace,transfers:transferWorkspace,finance,pickups:pickupPage,rewards,profitability,activity:auditPage,settings,goals:program,points:salesPoints,investments:program};return (s.route==='orders'||s.route==='catalogue'?'':pageHeading(s))+(s.error?`<section class="error-panel" role="alert"><h2>تعذر تحديث البيانات</h2><p>${E(s.error)}</p>${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}<p>لا تنفذ عمليات اعتماد قبل نجاح التحديث.</p></section>`:'')+(s.loaded||(s.route==='staff'&&s.data.staffLoaded)?views[s.route](s):`<div class="skeleton-grid" aria-label="جارٍ تحميل البيانات" aria-busy="true">${Array.from({length:6},()=>'<div class="skeleton-card"><span></span><span></span><span></span></div>').join('')}</div>`);}

@@ -6,7 +6,7 @@ import { space } from "../../design/tokens";
 import { priceDisplayLabels, type PriceDisplay } from "./pricing";
 import type { Place } from "../model";
 import type { PickupPreference } from "./fulfilment";
-import { cartIcons, readStorefrontOptions, tabModes, transitions, type StorefrontOptions } from "./preferences";
+import { cartIcons, homeTaskKinds, homeTaskLabels, readStorefrontOptions, tabModes, transitions, type StorefrontOptions } from "./preferences";
 import { BottomNav, type Tab } from "./BottomNav";
 import { rtlRow, Sheet } from "./controls";
 
@@ -55,6 +55,20 @@ export function StorefrontSettings({ current, areas, save, close }: {
         <Txt style={styles.switchLabel}>تحريك الإعلانات تلقائياً</Txt>
         <Switch accessibilityLabel="تحريك الإعلانات تلقائياً" value={!draft.pausePromotions} disabled={busy}
           onValueChange={(enabled) => setDraft({ ...draft, pausePromotions: !enabled })}
+          trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <Txt kind="heading" accessibilityRole="header">مهام الرئيسية</Txt>
+      {(homeTaskKinds).map((kind) => <View key={kind} style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>{homeTaskLabels[kind]}</Txt>
+        <Switch accessibilityLabel={`إظهار ${homeTaskLabels[kind]} في الرئيسية`} value={draft.homeTaskKinds.includes(kind)} disabled={busy}
+          onValueChange={(enabled) => setDraft({ ...draft, homeTaskKinds: enabled ? [...draft.homeTaskKinds, kind] : draft.homeTaskKinds.filter((item) => item !== kind) })}
+          trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>)}
+      <Txt kind="caption" tone="soft">يعرض عدّاد المهام إجمالي ما يحتاج متابعتك، وتبقى التفاصيل متاحة من الإشعارات والطلبات.</Txt>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>اختصار طلبات القبض في الرئيسية</Txt>
+        <Switch accessibilityLabel="اختصار طلبات القبض في الرئيسية" value={draft.homePickupShortcut} disabled={busy}
+          onValueChange={(enabled) => setDraft({ ...draft, homePickupShortcut: enabled })}
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
       <Txt kind="heading" accessibilityRole="header">شكل القائمة السفلية</Txt>

@@ -1,6 +1,7 @@
 // Links to call or message a customer from her saved local number (09xxxxxxxx). WhatsApp needs the
 // international form (9639xxxxxxxx); a number that is not a Syrian mobile gets no WhatsApp link.
-const local = (phone: string) => phone.replace(/[^\d]/g, "").replace(/^00963|^963/, "0");
+import { localPhone } from "../model.ts";
+const local = (phone: string) => localPhone(phone).replace(/[^\d]/g, "");
 
 export function callLink(phone: string) {
   const d = local(phone);

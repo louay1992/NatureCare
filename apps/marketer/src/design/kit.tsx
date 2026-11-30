@@ -19,11 +19,13 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-native";
 import { MotionIcon } from "./MotionIcon";
 import { ToggleIcon } from "./StateIcon";
 import { font, radius, scale, shadow, space, touch, type TypeRole } from "./tokens";
-import { usePalette, themedStyles } from "./Theme";
+import { useCorners, usePalette, useTextScale, useThemeName, themedStyles } from "./Theme";
+import { accentInk } from "./palettes";
 import { timing } from "./motion";
 
 // ---- Text -------------------------------------------------------------------------------------------------
@@ -40,6 +42,7 @@ export function Txt({
   children: React.ReactNode;
 } & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
   const color = usePalette();
+  const textScale = useTextScale();
   const t = scale[kind];
   const c = {
     ink: color.ink,
@@ -60,8 +63,8 @@ export function Txt({
       style={[
         {
           fontFamily: t.weight === "bold" ? font.bold : font.regular,
-          fontSize: t.size,
-          lineHeight: t.line,
+          fontSize: Math.round(t.size * textScale),
+          lineHeight: Math.round(t.line * textScale),
           color: c,
           textAlign: "right",
           writingDirection: "rtl",
@@ -92,6 +95,7 @@ export function Button({
   style,
   hint,
   send = false,
+  accent = false,
 }: {
   title: string;
   onPress: () => void;
@@ -102,45 +106,58 @@ export function Button({
   style?: StyleProp<ViewStyle>;
   hint?: string;
   send?: boolean;
+  accent?: boolean;
 }) {
   const color = usePalette();
   const look = useLook();
+  const corners = useCorners();
+  const textScale = useTextScale();
+  const onAccent = accentInk(useThemeName());
   const scale = useSharedValue(1);
+  const depth = useSharedValue(0);
   const launch = useSharedValue(0);
-  const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const availableWidth = useSharedValue(0);
+  const morph = useAnimatedStyle(() => ({
+    width: send && availableWidth.get() > 0 ? Math.max(64, availableWidth.get() - (availableWidth.get() - 64) * launch.get()) : undefined,
+  }));
+  const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }, { translateY: depth.value }] }));
   const flight = useAnimatedStyle(() => ({
     transform: [{ translateX: -17 * launch.value }, { translateY: -9 * launch.value }, { scaleX: -1 }],
     opacity: 1 - launch.value,
   }));
   const trail = useAnimatedStyle(() => ({ width: `${100 * launch.value}%`, opacity: launch.value * 0.22 }));
   useEffect(() => {
-    if (send) launch.set(timing(loading ? 1 : 0, loading ? 360 : 140));
+    if (send) launch.set(timing(loading ? 1 : 0, loading ? 270 : 180));
   }, [send, loading, launch]);
-  const l = look[variant];
+  const l = accent ? { bg: color.gold, fg: onAccent, border: color.gold } : look[variant];
   const off = disabled || loading;
   return (
-    <Animated.View style={[press, style]}>
+    <Animated.View style={[press, send && { width: "100%", alignItems: "center" }, style]}
+      onLayout={send ? (event) => availableWidth.set(event.nativeEvent.layout.width) : undefined}>
+      <Animated.View style={morph}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityHint={hint}
         accessibilityState={{ disabled: off, busy: loading }}
         disabled={off}
-        onPressIn={() => scale.set(timing(0.97, 90))}
-        onPressOut={() => scale.set(timing(1, 140))}
+        onPressIn={() => { scale.set(timing(0.97, 90)); depth.set(timing(2, 90)); }}
+        onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}
         onPress={() => {
           void Haptics.selectionAsync().catch(() => {});
           onPress();
         }}
         style={{
           minHeight: touch,
-          paddingHorizontal: small ? space.md : space.lg,
+          paddingHorizontal: send && loading ? space.md : small ? space.md : space.xl,
           paddingVertical: space.xs,
-          borderRadius: variant === "primary" || send ? radius.pill : radius.md,
-          overflow: send ? "hidden" : "visible",
+          borderRadius: variant === "primary" || send ? radius.pill : corners.md,
+          overflow: send || accent ? "hidden" : "visible",
           backgroundColor: l.bg,
           borderWidth: 1,
+          borderBottomWidth: variant === "primary" ? 3 : 1,
           borderColor: l.border,
+          borderBottomColor: variant === "primary" ? color.heroFrom : l.border,
           alignItems: "center",
           justifyContent: "center",
           flexDirection: "row-reverse",
@@ -148,16 +165,19 @@ export function Button({
           opacity: disabled ? 0.45 : 1,
         }}
       >
+        {accent && <LinearGradient pointerEvents="none" colors={[color.onHero, "transparent"]} start={{ x: 1, y: 0 }}
+          end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: 0.18 }]} />}
         {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
         {loading && <ActivityIndicator color={l.fg} size="small" />}
-        <Text
+        {!(send && loading) && <Text
           maxFontSizeMultiplier={1.5}
-          style={{ fontFamily: font.bold, fontSize: small ? 14 : 17, lineHeight: 26, color: l.fg, textAlign: "center", flexShrink: 1 }}
+          style={{ fontFamily: font.bold, fontSize: Math.round((small ? 14 : 17) * textScale), lineHeight: Math.round(26 * textScale), color: l.fg, textAlign: "center", flexShrink: 1 }}
         >
-          {send && loading ? "جارٍ الإرسال…" : title}
-        </Text>
-        {send && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
+          {title}
+        </Text>}
+        {send && !loading && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
       </Pressable>
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -169,6 +189,8 @@ export function Field({
   hint,
   password = false,
   ltr = false,
+  inputRef,
+  icon: Icon,
   ...props
 }: TextInputProps & {
   label: string;
@@ -177,8 +199,12 @@ export function Field({
   password?: boolean;
   // Phone numbers and codes read left to right even inside an RTL form.
   ltr?: boolean;
+  inputRef?: React.ComponentProps<typeof TextInput>["ref"];
+  icon?: LucideIcon;
 }) {
   const color = usePalette();
+  const corners = useCorners();
+  const textScale = useTextScale();
   const [shown, setShown] = useState(false);
   const [focus, setFocus] = useState(false);
   return (
@@ -190,16 +216,19 @@ export function Field({
         style={{
           flexDirection: "row-reverse",
           alignItems: "center",
-          minHeight: touch + 4,
-          borderRadius: radius.md,
-          borderWidth: focus || error ? 2 : 1,
+          minHeight: touch + 8,
+          borderRadius: corners.md,
+          borderWidth: 2,
           borderColor: error ? color.danger : focus ? color.brand : color.fieldLine,
           backgroundColor: color.surface,
           paddingHorizontal: space.md,
+          gap: space.sm,
         }}
       >
+        {Icon && <Icon size={18} strokeWidth={1.8} color={focus ? color.brand : color.inkFaint} aria-hidden />}
         <TextInput
           {...props}
+          ref={inputRef}
           accessibilityLabel={label}
           secureTextEntry={password && !shown}
           placeholderTextColor={color.inkFaint}
@@ -218,13 +247,14 @@ export function Field({
               minWidth: 0,
               // The Arabic face has no Latin letters; codes and phone numbers use the system face.
               fontFamily: ltr ? undefined : font.regular,
-              fontSize: 16,
+              fontSize: Math.round(16 * textScale),
               color: color.ink,
               paddingVertical: space.sm,
               textAlign: ltr ? "left" : "right",
               writingDirection: ltr ? "ltr" : "rtl",
             },
             props.multiline && { minHeight: 84, textAlignVertical: "top" },
+            props.style,
           ]}
         />
         {password && (
@@ -269,13 +299,14 @@ export function Card({
   tone?: "plain" | "brand" | "gold";
 }) {
   const color = usePalette();
+  const corners = useCorners();
   const bg = tone === "brand" ? color.brand : tone === "gold" ? color.goldSoft : color.surface;
   return (
     <View
       style={[
         {
           backgroundColor: bg,
-          borderRadius: radius.lg,
+          borderRadius: corners.lg,
           padding: space.lg,
           gap: space.sm,
           borderWidth: tone === "plain" ? 1 : 0,

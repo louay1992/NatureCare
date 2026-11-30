@@ -21,13 +21,15 @@ import { Panorama } from "./Panorama";
 function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
   const color = usePalette();
   const styles = useStyles();
+  const reduced = useReducedMotion();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [retry, setRetry] = useState(0);
   return (
     <View style={styles.fill}>
       {status === "failed" ? (
         <>
-          {fallback && fallback !== url && <Image source={fallback} contentFit="contain" style={StyleSheet.absoluteFill} />}
+          {fallback && fallback !== url && <Image source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} />}
+          {(!fallback || fallback === url) && <View style={styles.state}><ImageIcon color={color.inkFaint} size={36} /></View>}
           <View style={styles.state}>
             <Button small title="إعادة تحميل الصورة" variant="secondary" onPress={() => { setRetry(retry + 1); setStatus("loading"); }} />
           </View>
@@ -36,7 +38,7 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
         <>
           {status === "loading" && <View style={styles.state}><ActivityIndicator color={color.brand} accessibilityLabel="جاري تحميل الصورة" /></View>}
           <Image key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
-            cachePolicy="memory-disk" transition={120} recyclingKey={url}
+            cachePolicy="memory-disk" transition={reduced ? 0 : 120} recyclingKey={url}
             onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
           <NightDim />
           {status === "ready" && onOpen && <Pressable style={StyleSheet.absoluteFill}
@@ -230,7 +232,7 @@ function Viewing({ media, cover, label, slide }: { media: Media; cover?: string;
   return <Zoomable url={media.url} label={name} flat={flat} slide={slide} />;
 }
 
-export function Gallery({ product, height }: { product: Product; height: number }) {
+export function Gallery({ product, height, originRef }: { product: Product; height: number; originRef?: React.Ref<React.ComponentRef<typeof View>> }) {
   const color = usePalette();
   const styles = useStyles();
   const reduceMotion = useReducedMotion();
@@ -251,7 +253,7 @@ export function Gallery({ product, height }: { product: Product; height: number 
 
   return (
     <View style={styles.gallery}>
-      <View style={[styles.stage, { height }]} {...swipe.panHandlers}>
+      <View ref={originRef} collapsable={false} style={[styles.stage, { height }]} {...swipe.panHandlers}>
         {previewUrl
           ? <Picture key={previewUrl} url={previewUrl} label={entry?.alt || product.name} fallback={cover} onOpen={entry?.kind === "image" ? () => setFull(true) : undefined} />
           : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} />{!entry && <Txt tone="soft" kind="small">لا توجد صور لهذا المنتج</Txt>}</View>}
@@ -271,7 +273,7 @@ export function Gallery({ product, height }: { product: Product; height: number 
         )}
       </View>
       {media.length > 1 && (
-        <ScrollView horizontal style={styles.rtlScroll} contentContainerStyle={styles.thumbRail} showsHorizontalScrollIndicator={false}>
+        <ScrollView horizontal fadingEdgeLength={20} style={styles.rtlScroll} contentContainerStyle={styles.thumbRail} showsHorizontalScrollIndicator={false}>
           {media.map((item, i) => {
             const { icon: Icon, label } = mediaInfo[item.kind];
             const image = item.kind === "image" ? item.url : item.kind === "spin360" ? item.frames[0] : undefined;
@@ -298,7 +300,7 @@ export function Gallery({ product, height }: { product: Product; height: number 
               </View>
               <IconButton dark icon={X} label="إغلاق معرض الوسائط" onPress={() => setFull(false)} />
             </View>
-            <Viewing key={index} media={entry} cover={cover} label={product.name} slide={go} />
+            <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={product.name} slide={go} />
             {media.length > 1 && <View style={styles.navigation}>
               <IconButton dark icon={ChevronRight} label="الوسيط السابق" disabled={index === 0} onPress={() => go(-1)} />
               <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === media.length - 1} onPress={() => go(1)} />

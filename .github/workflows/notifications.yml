@@ -54,6 +54,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run build && node tests/standalone-console-browser.cjs
+      - run: node tests/console-pickups-browser.cjs
       - run: node tests/console-order-actions-browser.cjs
       - run: node tests/console-earnings-browser.cjs
       - run: node tests/console-stock-browser.cjs

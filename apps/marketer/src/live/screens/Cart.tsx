@@ -1,18 +1,33 @@
 import { recentCustomerOrder } from "../storefront/activity";
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
-import { space } from "../../design/tokens";
+import { radius, space, touch } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { checkoutCustomer, type Catalog, type Item, type Order, type Place, type Product } from "../model";
+import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Place, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
-import { IconButton } from "../storefront/controls";
+import { timing } from "../../design/motion";
+import { fold } from "../storefront/catalogue";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
+
+function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
+  const color = usePalette();
+  const angle = useSharedValue(0);
+  const scale = useSharedValue(1);
+  const visual = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.value}deg` }, { scale: scale.value }] }));
+  return <Pressable accessibilityRole="button" accessibilityLabel={label}
+    onPressIn={() => { angle.set(timing(-14, 90)); scale.set(timing(0.9, 90)); }}
+    onPressOut={() => { angle.set(timing(0, 140)); scale.set(timing(1, 140)); }} onPress={remove}
+    style={({ pressed }) => ({ width: touch, height: touch, borderRadius: radius.pill, backgroundColor: pressed ? color.dangerSoft : color.surface,
+      alignItems: "center", justifyContent: "center" })}>
+    <Animated.View style={visual}><Trash2 color={color.danger} size={20} strokeWidth={1.8} /></Animated.View>
+  </Pressable>;
+}
 
 export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout }: {
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
@@ -66,7 +81,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {stale > 0 && <Banner tone="danger" message="بعض المنتجات لم تعد في الكتالوج. أزيليها قبل المتابعة." />}
       {lines.map(({ i, p, preview }) => (
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}>
+          exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
           <Card>
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
             <View style={{ width: 72 }}>{p && <Photo uri={coverOf(p)} label={p.name} height={72} />}</View>
@@ -75,7 +90,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
               {p && <Txt tone="soft" kind="small">سعر القطعة {formatMoney(p.price)}</Txt>}
             </View>
             {/* A small icon (with undo) instead of a full-width red button under every product. */}
-            <IconButton icon={Trash2} label={`إزالة ${p?.name || "المنتج"} من السلة`} onPress={() => remove(i)} />
+            <DeleteButton label={`إزالة ${p?.name || "المنتج"} من السلة`} remove={() => remove(i)} />
           </View>
           {p && (
             <>
@@ -175,6 +190,8 @@ type KnownCustomer = { name: string; phone: string; address?: string | null };
 export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void }) {
   const color = usePalette();
   const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
+  const [showAllCustomers, setShowAllCustomers] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const c = sales.customer;
@@ -198,11 +215,12 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
   }
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
-      <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`إتمام الطلب، ${steps[step - 1]}`}
+        accessibilityValue={{ min: 1, max: 3, now: step }} style={{ flexDirection: "row-reverse", gap: space.xs }}>
         {steps.map((t, i) => (
           <View key={t} style={{ flex: 1, gap: 4 }}>
             <View style={{ height: 4, borderRadius: 2, backgroundColor: step > i ? color.brand : color.line }} />
-            <Txt kind="caption" tone={step === i + 1 ? "brand" : "faint"} style={{ textAlign: "center" }}>{i + 1}. {t}</Txt>
+            <Txt kind="caption" tone={step === i + 1 ? "brand" : "faint"} style={{ textAlign: "center" }}>{t}</Txt>
           </View>
         ))}
       </View>
@@ -211,22 +229,27 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         <Card style={{ gap: space.md }}>
           {/* Earlier customers from her own delivered orders: one tap fills the name, phone and address. */}
           {(() => {
-            const typed = c.name.trim() || c.phone.trim();
-            const digitsTyped = c.phone.replace(/\D/g, "");
-            const known = customers.filter((k) => !typed || k.name.includes(c.name.trim()) || (!!digitsTyped && k.phone.includes(digitsTyped)))
-              .filter((k) => !(k.phone === c.phone.replace(/\D/g, "") && k.name === c.name.trim())).slice(0, 6);
+            const name = fold(c.name);
+            const phone = localPhone(c.phone);
+            const matches = customers.filter((k) => (!name && !phone) ||
+              (name && fold(k.name).includes(name)) || (phone && localPhone(k.phone).includes(phone)))
+              .filter((k) => !(localPhone(k.phone) === phone && k.name === c.name.trim()));
+            const known = showAllCustomers ? matches : matches.slice(0, 6);
             return known.length > 0 && (
               <View style={{ gap: space.sm }}>
                 <Txt kind="small" tone="soft">زبائن سابقون</Txt>
                 <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
                   {known.map((k) => <Chip key={k.phone} title={k.name} active={false}
-                    onPress={() => sales.editCustomer({ ...c, name: k.name, phone: k.phone, address: c.address || k.address || "" })} />)}
+                    onPress={() => { sales.editCustomer({ ...c, name: k.name, phone: localPhone(k.phone), address: c.address || k.address || "" }); setSelectedCustomer(k.phone); }} />)}
                 </View>
+                {matches.length > 6 && <Button small variant="ghost" title={showAllCustomers ? "عرض أقل من الزبائن" : `عرض بقية الزبائن (${matches.length - 6})`}
+                  onPress={() => setShowAllCustomers(!showAllCustomers)} />}
               </View>
             );
           })()}
-          <Field label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => set("name", v)} autoComplete="name" />
-          <Field label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => set("phone", v)} autoComplete="tel" />
+          {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
+          <Field label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
+          <Field label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <Button title="التالي" onPress={next} />
         </Card>
       )}

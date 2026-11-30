@@ -20,6 +20,8 @@ export function ProductShare({ product, profit, remembered, close }: {
 }) {
   const [value, setValue] = useState(profit);
   const [account, setAccount] = useState<Account>();
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
   const [imageReady, setImageReady] = useState(!coverOf(product));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -31,7 +33,7 @@ export function ProductShare({ product, profit, remembered, close }: {
   const preview = purchasePreview(product, 1, value);
   useEffect(() => {
     let active = true;
-    void marketerAccount().then((profile) => { if (active) setAccount(profile); })
+    void marketerAccount().then((profile) => { if (active) { setAccount(profile); setError(""); } })
       .catch(() => { if (active) setError("تعذّر تحميل اسمك ورقم التواصل. أعيدي المحاولة."); });
     return () => { active = false; };
   }, [retry]);
@@ -89,20 +91,27 @@ export function ProductShare({ product, profit, remembered, close }: {
           <LinearGradient colors={["#123c33", "#1e5445"]} style={styles.hero}>
             <Txt kind="heading" style={styles.brand}>NatureCare</Txt>
           </LinearGradient>
-          {cover && <Image source={cover} contentFit="contain" style={styles.photo}
-            accessibilityLabel={product.name} onLoad={() => setImageReady(true)} onError={() => {
-              setError("تعذّر تحميل صورة المنتج. أعيدي فتح البطاقة بعد سَلَامة الاتصال.");
+          {cover && <Image key={imageAttempt} source={cover} contentFit="contain" style={styles.photo}
+            accessibilityLabel={product.name} onLoad={() => { setImageReady(true); setImageFailed(false); }} onError={() => {
+              setImageReady(false); setImageFailed(true);
             }} />}
           <View style={styles.copy}>
             <Txt kind="title" style={styles.name}>{product.name}</Txt>
             <Txt kind="display" style={styles.cost}>{preview.unit == null ? "—" : formatMoney(preview.unit)}</Txt>
-            {account?.name && <Txt kind="small" style={styles.name}>{account.name} · {isolateLtr(formatPhone(account.phone))}</Txt>}
+            <View style={styles.contact}>
+              <Txt kind="caption" style={styles.name}>للطلب والاستفسار</Txt>
+              {account?.name && <Txt kind="small" style={styles.name}>{account.name}</Txt>}
+              {account?.phone && <Txt kind="heading" style={styles.contactNumber}>{isolateLtr(formatPhone(account.phone))}</Txt>}
+            </View>
           </View>
       </View>
       <ProfitInput product={product} value={value} onChange={setValue} amount={preview.line?.profit}
         remembered={remembered} problem={preview.problem} hideAmounts={false} />
       <Row label="سعر البيع للقطعة" value={preview.unit == null ? "—" : formatMoney(preview.unit)} strong />
       {!!status && <Banner tone="success" message={status} />}
+      {imageFailed && <Banner tone="warning" message="تعذّر تحميل صورة المنتج." action={{
+        title: "إعادة تحميل الصورة", onPress: () => { setImageFailed(false); setImageAttempt((value) => value + 1); },
+      }} />}
       {!!error && <Banner tone="warning" message={error} action={!account ? {
         title: "إعادة المحاولة", onPress: () => { setError(""); setRetry((value) => value + 1); },
       } : undefined} />}
@@ -118,6 +127,8 @@ const styles = StyleSheet.create({
   brand: { color: "#fff1cf", writingDirection: "ltr", textAlign: "center" },
   photo: { height: 200, width: "100%", backgroundColor: "#fffdfa" },
   copy: { padding: space.lg, gap: space.xs },
+  contact: { borderTopWidth: 1, borderColor: "#d7dfd4", paddingTop: space.md, gap: space.xs },
+  contactNumber: { color: "#20372d", writingDirection: "ltr", textAlign: "center" },
   name: { color: "#20372d", textAlign: "center" },
   cost: { color: color.brandDeep, textAlign: "center" },
 });

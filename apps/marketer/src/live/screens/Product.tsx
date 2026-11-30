@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
@@ -13,33 +13,48 @@ import { Gallery } from "../storefront/Gallery";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
 
-function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item) => void) {
+export type CartOrigin = { x: number; y: number; size: number; uri?: string };
+
+function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void) {
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [entered, setProfit] = useState<string>();
   const profit = entered ?? String(current?.profit ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
+  const submitted = useRef(false);
+  const source = useRef<React.ComponentRef<typeof View>>(null);
   const [submitError, setSubmitError] = useState("");
   const preview = purchasePreview(product, qty, profit);
   function submit() {
-    if (!preview.line) return;
-    try {
-      save(preview.line);
-      Keyboard.dismiss();
-    } catch (e) {
-      setSubmitError((e as Error).message);
+    if (!preview.line || submitted.current) return;
+    submitted.current = true;
+    const item = preview.line;
+    function finish(origin?: CartOrigin) {
+      try {
+        save(item, origin);
+        Keyboard.dismiss();
+      } catch (e) {
+        submitted.current = false;
+        setSubmitError((e as Error).message);
+      }
     }
+    if (!source.current) { finish(); return; }
+    source.current.measureInWindow((x, y, width, height) => {
+      if (width <= 0 || height <= 0) { finish(); return; }
+      const size = Math.min(64, width, height);
+      finish({ x: x + (width - size) / 2, y: y + (height - size) / 2, size, uri: coverOf(product) });
+    });
   }
   return {
-    qty, profit, preview, submitError, submit,
-    setQty: (value: number) => { setQty(value); setSubmitError(""); },
-    setProfit: (value: string) => { setProfit(value); setSubmitError(""); },
+    qty, profit, preview, submitError, submit, source,
+    setQty: (value: number) => { submitted.current = false; setQty(value); setSubmitError(""); },
+    setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); },
   };
 }
 
-type Purchase = ReturnType<typeof usePurchase>;
+type Purchase = Omit<ReturnType<typeof usePurchase>, "source">;
 type SalesProps = {
   product: Product;
   current?: Item;
-  save: (item: Item) => void;
+  save: (item: Item, origin?: CartOrigin) => void;
   hideAmounts: boolean;
   priceDisplay: PriceDisplay;
   remembered?: number;
@@ -109,11 +124,11 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
 
 export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close }: SalesProps & { close: () => void }) {
   const styles = useStyles();
-  const purchase = usePurchase(product, current, remembered, save);
+  const { source, ...purchase } = usePurchase(product, current, remembered, save);
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close}>
       <View style={styles.quickTitle}>
-        <View style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
+        <View ref={source} collapsable={false} style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
         <View style={styles.flex}>
           <Txt kind="heading" numberOfLines={2}>{product.name}</Txt>
           <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
@@ -138,7 +153,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   open: (product: Product) => void;
 }) {
   const styles = useStyles();
-  const purchase = usePurchase(product, current, remembered, save);
+  const { source, ...purchase } = usePurchase(product, current, remembered, save);
   const [expanded, setExpanded] = useState(false);
   const [longDescription, setLongDescription] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -152,7 +167,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   return (
     <View style={styles.page}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Gallery product={product} height={height} />
+        <Gallery product={product} height={height} originRef={source} />
         <View style={styles.productTitle}>
           <View style={styles.flex}>
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}

@@ -116,9 +116,9 @@ export function editForm(kind,id,d){
   note='تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
  if(kind==='earn-assign'){
-  const w=(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
+  const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
   title='إسناد طلب القبض '+(w.request_no?'#'+w.request_no:'')+' — '+(w.name||'');
-  body=`<label class="field"><span>الكابتن</span><select name="captain_id"><option value="">بدون كابتن (يُصرف من المكتب)</option>${(d.earnings?.captains||[]).map(c=>`<option value="${E(c.id)}" ${c.id===w.captain_id?'selected':''}>${E(c.name)}</option>`).join('')}</select></label>`;
+  body=`<label class="field"><span>الكابتن</span><select name="captain_id" aria-label="الكابتن"><option value="">بدون كابتن (يُصرف من المكتب)</option>${(d.pickupDirectory?.captains||d.earnings?.captains||[]).map(c=>`<option value="${E(c.id)}" ${c.id===w.captain_id?'selected':''}>${E(c.name)}</option>`).join('')}</select></label>`;
   note='يصل إشعار للكابتن. يسلّم المبلغ فقط إن غطّت عهدته المبلغ الكامل، وتنقص عهدته بالمبلغ الكامل (المدفوع وأجرته).';
  }
  if(kind==='limits'){r=d.settings||{};title='حدود ربح المشرفة';body=field('min','الحد الأدنى (%)',r.supervisor_min,'number','required min="0" max="1000" step="0.01"')+field('max','الحد الأعلى (%)',r.supervisor_max,'number','required min="0" max="1000" step="0.01"');note='لا تُعدل نسب الفرق تلقائياً. النسب التي تخرج عن الحدود الجديدة تحتاج مراجعة قبل طلب جديد. الطلبات السابقة ثابتة.';}

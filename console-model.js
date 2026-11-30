@@ -4,7 +4,7 @@ export const ROUTES = [
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['invoices','فواتير المنتجات','list','العمليات'], ['transfers','مناقلات المستودعات','package','العمليات'],
-  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
+  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
   ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
@@ -67,7 +67,7 @@ export function attention(d){
   if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:`${number(pending.length)} طلب انضمام`,description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
   const e=d.earnings||{},negative=e.negative||[],requests=e.withdrawals||[];
   if(negative.length)items.push({id:'negative',icon:'warning-circle',tone:'red',title:`${number(negative.length)} رصيد سالب`,description:negative.slice(0,2).map(n=>`${n.name}: ${number(n.balance)} ل.س${n.cause?.reason?' — '+n.cause.reason:''}`).join('، '),route:'rewards',filter:'negative',label:'مراجعة الأرصدة'});
-  if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${number(requests.length)} طلب سحب بانتظار قرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'rewards',filter:'withdrawals',label:'مراجعة الطلبات'});
+  if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${number(requests.length)} طلب سحب بانتظار قرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'pickups',filter:'pending',label:'مراجعة الطلبات'});
   if(!d.settings)items.push({id:'limits',icon:'sliders-horizontal',tone:'amber',title:'حدود ربح المشرفة غير محددة',description:'تحديد الحدين مطلوب قبل نشر كتالوج التطبيق.',route:'settings',label:'تحديد الحدود'});
   if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'ابدأ بخريطة التوصيل',description:'أضف المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
   return items;

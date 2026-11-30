@@ -36,6 +36,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const [railWidth, setRailWidth] = useState(0);
   const [cards, setCards] = useState(blankCards);
   const [time, setTime] = useState(Date.now);
   const [selected, setSelected] = useState("welcome");
@@ -118,6 +119,9 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;
+  const nextSlide: Slide = slides[(index + 1) % slides.length];
+  const showPeek = slides.length > 1;
+  const cardWidth = railWidth > 0 ? railWidth * 0.74 : undefined;
   const advance = useCallback((by: number, manual = false) => {
     if (slides.length < 2) return;
     setDirection(by);
@@ -160,7 +164,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const transition = direction > 0 ? FadeInLeft : direction < 0 ? FadeInRight : FadeIn;
   const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
   return (
-    <View style={styles.hero}>
+    <View style={styles.rail} onLayout={({ nativeEvent }) => setRailWidth(nativeEvent.layout.width)}>
+    <View style={[styles.hero, showPeek ? { width: cardWidth ?? "74%" } : styles.fullCard]}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
@@ -185,6 +190,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
                 locations={[0, 0.53, 1]} start={{ x: 1, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFill} />
             </>
           )}
+          {showPeek && !slide.banner && !!slide.image && <Image source={slide.image} contentFit="cover" cachePolicy="memory-disk"
+            accessible={false} transition={reduced ? 0 : 150} style={[StyleSheet.absoluteFill, { opacity: 0.13 }]} />}
           <View style={styles.copy}>
             <View style={styles.eyebrow}>
               <Leaf color={color.gold} size={16} />
@@ -200,7 +207,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
             )}
             {failedLink === slide.id && <Txt kind="caption" tone="onHero" accessibilityLiveRegion="polite">تعذّر فتح الرابط. حاولي مجدداً.</Txt>}
           </View>
-          {!slide.banner && !!slide.image && (
+          {!showPeek && !slide.banner && !!slide.image && (
             <View style={styles.art} accessible={false}>
               <View style={styles.halo} />
               <Image source={slide.image} contentFit="cover" cachePolicy="memory-disk"
@@ -224,6 +231,16 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
             visual={<PlaybackIcon playing={!paused} ink={color.onHero} />} dark onPress={() => setPaused(!paused)} />}
         </View>
       )}
+    </View>
+    {showPeek && <Pressable accessibilityRole="button" accessibilityLabel={`عرض البطاقة التالية، ${nextSlide.title}`} onFocus={() => setPaused(true)}
+      onPress={() => advance(1, true)} style={({ pressed }) => [styles.peek, pressed && styles.pressed]}>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.peekBody, { width: cardWidth ?? 240 }]}>
+        <LinearGradient colors={[color.heroTo, color.heroFrom]} style={StyleSheet.absoluteFill} />
+        {!!nextSlide.image && <Image source={nextSlide.image} contentFit="cover" cachePolicy="memory-disk" style={[StyleSheet.absoluteFill, { opacity: 0.28 }]} />}
+        <View style={styles.peekCopy}><Txt kind="heading" tone="onHero" numberOfLines={3}>{nextSlide.title}</Txt></View>
+      </View>
+      <LinearGradient pointerEvents="none" colors={["transparent", color.ivory]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={styles.peekFade} />
+    </Pressable>}
       {campaignDetails && <Sheet title={campaignDetails.title} onClose={() => setCampaignDetails(undefined)}>
         {campaignDetails.image && <Image source={campaignDetails.image} contentFit="contain" style={{ height: 180 }} accessibilityLabel={campaignDetails.title} />}
         {!!campaignDetails.description && <Txt>{campaignDetails.description}</Txt>}
@@ -233,6 +250,12 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
+  rail: { ...rtlRow, alignItems: "stretch", gap: space.sm },
+  fullCard: { flex: 1 },
+  peek: { flex: 1, minWidth: 0, borderRadius: radius.xl, overflow: "hidden", backgroundColor: color.heroTo },
+  peekBody: { position: "absolute", top: 0, bottom: 0, right: 0 },
+  peekCopy: { flex: 1, padding: space.lg, justifyContent: "center" },
+  peekFade: { position: "absolute", top: 0, bottom: 0, left: 0, width: 22 },
   hero: { borderRadius: 24, backgroundColor: color.heroFrom, overflow: "hidden" },
   slide: { ...rtlRow, alignItems: "stretch", minHeight: 172, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.lg, justifyContent: "center", gap: space.xs },

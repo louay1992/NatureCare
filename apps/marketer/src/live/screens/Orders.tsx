@@ -3,17 +3,16 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-n
 import { FlashList } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, RotateCcw, Truck, UsersRound, XCircle } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
-import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { digits, orderProfit, statuses, type Order, type OrderEvent } from "../model";
+import { orderProfit, statuses, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
-import { fold } from "../storefront/catalogue";
-import { rtlRow } from "../storefront/controls";
+import { rtlRow, Sheet } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { deliveredPoints, orderMoment, profitRate, recentOrders } from "../storefront/orderHistory";
+import { deliveredPoints, orderMoment, profitRate, defaultOrderFilters, filteredOrders, matchesOrder, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -50,6 +49,10 @@ export function OrderCard({ order, hideAmounts, open }: {
         <CalendarDays size={14} color={color.inkSoft} />
         <Txt kind="caption" tone="soft">{moment.label}{moment.date ? ` · ${formatDate(moment.date)}` : " غير متاح"}</Txt>
       </View>
+      <View style={orderStyles.row}>
+        <Txt kind="caption" tone="soft">{orderQuantity(order)} قطعة</Txt>
+        <Txt kind="caption" tone="soft" style={orderStyles.destination} numberOfLines={2}>{[order.province, order.area].filter(Boolean).join(" · ") || "المنطقة غير مسجلة"}</Txt>
+      </View>
       <View style={[orderStyles.summary, { backgroundColor: shade }]}>
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">إجمالي الطلب</Txt>
@@ -85,19 +88,39 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const orderStyles = useOrderStyles();
   const [group, setGroup] = useState("all");
   const [query, setQuery] = useState("");
-  const counts = useMemo(() => Object.fromEntries(groups.map(({ key, matches }) => [key, orders.filter((o) => matches(o.status)).length])), [orders]);
+  const [filters, setFilters] = useState(defaultOrderFilters);
+  const [draft, setDraft] = useState<OrderFilters>();
+  const [filterError, setFilterError] = useState("");
+  const regions = useMemo(() => [...new Map(orders.flatMap((order) =>
+    order.area_id && order.area ? [[order.area_id, order.area] as const] : [])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ar")), [orders]);
+  const filtered = useMemo(() => filteredOrders(orders.filter((order) => matchesOrder(order, query)), filters), [orders, query, filters]);
+  const counts = useMemo(() => Object.fromEntries(groups.map(({ key, matches }) => [key, filtered.filter((o) => matches(o.status)).length])), [filtered]);
   const list = useMemo(() => {
     const selected = groups.find(({ key }) => key === group) ?? groups[0];
-    const q = fold(query);
-    const number = digits(query).trim();
-    return recentOrders(orders.filter((order) => selected.matches(order.status) && (!q ||
-      String(order.order_no).includes(number) || fold(order.customer_name).includes(q) || order.customer_phone.includes(number))));
-  }, [orders, group, query]);
+    return filtered.filter((order) => selected.matches(order.status));
+  }, [filtered, group]);
+  function applyFilters() {
+    if (!draft) return;
+    try {
+      const from = orderDate(draft.from), until = orderDate(draft.until);
+      if (from && until && from > until) throw Error("يجب أن يكون تاريخ البداية قبل النهاية.");
+      setFilters({ ...draft, from, until });
+      setDraft(undefined);
+      setFilterError("");
+    } catch (problem) { setFilterError((problem as Error).message); }
+  }
   return (
     <View style={orderStyles.flex}>
       <View style={orderStyles.heading}>
         {!!error && <Banner tone="danger" message={error} />}
         <Field label="بحث" value={query} onChangeText={setQuery} placeholder="رقم الطلب أو اسم الزبون أو رقمه" />
+        <View style={orderStyles.row}>
+          <Button title="تصفية وترتيب" variant="ghost" small onPress={() => { setDraft({ ...filters }); setFilterError(""); }} />
+          <Txt kind="caption" tone="soft" style={orderStyles.flex}>{orderSortLabels[filters.sort]} · {filtered.length} طلب</Txt>
+        </View>
+        {(filters.area || filters.from || filters.until) && <Txt kind="caption" tone="soft">{[
+          regions.find(([id]) => id === filters.area)?.[1], filters.from && 'من ' + filters.from, filters.until && 'حتى ' + filters.until,
+        ].filter(Boolean).join(" · ")}</Txt>}
         <Pressable accessibilityRole="button" accessibilityLabel="العملاء" onPress={openCustomers} style={orderStyles.clients}>
           <UsersRound size={18} color={color.brand} />
           <Txt kind="small" tone="brand" style={orderStyles.bold}>العملاء</Txt>
@@ -123,19 +146,40 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
           ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
           renderItem={({ item }) => <OrderCard order={item} hideAmounts={hideAmounts} open={() => open(item.id)} />} />
       </Animated.View>
+      {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}>
+        <Txt kind="heading">الترتيب</Txt>
+        <View style={orderStyles.options}>
+          {(Object.entries(orderSortLabels) as [OrderSort, string][]).map(([sort, title]) =>
+            <Chip key={sort} title={title} active={draft.sort === sort} onPress={() => setDraft({ ...draft, sort })} />)}
+        </View>
+        <Txt kind="heading">منطقة التوصيل</Txt>
+        <View style={orderStyles.options}>
+          <Chip title="كل المناطق" active={!draft.area} onPress={() => setDraft({ ...draft, area: "" })} />
+          {regions.map(([id, name]) => <Chip key={id} title={name} active={draft.area === id} onPress={() => setDraft({ ...draft, area: id })} />)}
+        </View>
+        {!regions.length && <Txt kind="small" tone="soft">تتوفر تصفية المنطقة بعد تحميل سجل يحتوي على مناطق الطلبات.</Txt>}
+        <Txt kind="small" tone="soft">تاريخ حالة الطلب بتوقيت دمشق. للطلب الجاري يُستخدم تاريخ إنشائه.</Txt>
+        <Field label="من تاريخ" placeholder="2026-11-01" value={draft.from} ltr onChangeText={(from) => setDraft({ ...draft, from })} maxLength={10} />
+        <Field label="حتى تاريخ" placeholder="2026-11-30" value={draft.until} ltr onChangeText={(until) => setDraft({ ...draft, until })} maxLength={10} />
+        {!!filterError && <Banner tone="danger" message={filterError} />}
+        <Button title="تطبيق التصفية" onPress={applyFilters} />
+        <Button title="إعادة ضبط التصفية" variant="ghost" onPress={() => { setDraft({ ...defaultOrderFilters }); setFilterError(""); }} />
+      </Sheet>}
     </View>
   );
 }
 
-const useOrderStyles = themedStyles((color) => StyleSheet.create({
+const useOrderStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  destination: { flex: 1, textAlign: "left" },
+  options: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
   row: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
-  record: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg,
+  record: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.lg,
     padding: space.md, gap: space.sm, marginBottom: space.sm },
   pressed: { opacity: 0.74 },
   bold: { fontFamily: font.bold },
   date: { ...rtlRow, gap: space.xs },
-  summary: { ...rtlRow, borderRadius: radius.md, gap: space.sm, padding: space.sm },
+  summary: { ...rtlRow, borderRadius: corners.md, gap: space.sm, padding: space.sm },
   points: { minWidth: 44 },
   heading: { paddingHorizontal: space.lg, gap: space.xs, paddingBottom: space.xs },
   clients: { ...rtlRow, gap: space.xs, minHeight: touch, alignSelf: "flex-end", paddingHorizontal: space.sm },
@@ -153,17 +197,20 @@ function Timeline({ order }: { order: Order }) {
   const color = usePalette();
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   // Reloaded whenever the order's status changes (after a refresh or a notification).
   useEffect(() => {
     let active = true;
     service.orderEvents(order.id).then((e) => active && (setEvents(e), setFailed(false))).catch(() => active && setFailed(true));
     return () => { active = false; };
-  }, [order.id, order.status]);
+  }, [order.id, order.status, retry]);
   return (
     <Card>
       <Txt kind="heading">مراحل الطلب</Txt>
-      {failed && !events && <Txt tone="faint" kind="small">تعذّر تحميل المراحل. حدّثي الصفحة.</Txt>}
+      {failed && <Banner tone="warning" message={events ? "تعذّر تحديث المراحل. تظهر آخر نسخة محمّلة." : "تعذّر تحميل مراحل الطلب."}
+        action={{ title: "إعادة تحميل المراحل", onPress: () => { setFailed(false); setRetry((attempt) => attempt + 1); } }} />}
       {!events && !failed && <Txt tone="faint" kind="small">جارٍ التحميل…</Txt>}
+      {events?.length === 0 && <Txt tone="soft" kind="small">لا توجد مراحل مسجلة لهذا الطلب حتى الآن.</Txt>}
       {events?.map((e, n) => (
         <Animated.View key={`${e.at}-${n}`}
           entering={n === events.length - 1 ? FadeIn.duration(240).reduceMotion(ReduceMotion.System) : undefined}
@@ -209,6 +256,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
           <ContactButtons name={o.customer_name} phone={o.customer_phone} orderNo={o.order_no} />
         </View>
+        {(o.area || o.province) && <Row label="المنطقة" value={[o.province, o.area].filter(Boolean).join(" · ")} tone="soft" />}
         <Txt tone="soft">{o.customer_address}</Txt>
         {!!o.customer_note && <Row label="ملاحظة الطلب" value={o.customer_note} tone="soft" />}
       </Card>

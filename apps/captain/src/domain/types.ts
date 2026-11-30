@@ -192,6 +192,7 @@ export interface CatalogProduct {
 }
 export interface Withdrawal {
   id: string;
+  revision?: number;
   request_no: number;
   name: string;
   phone?: string | null;

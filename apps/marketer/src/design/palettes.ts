@@ -51,7 +51,7 @@ export const schemes = {
     palette: { ...color, ivory: "#0F1611", surface: "#17221B", surfaceAlt: "#202D24", line: "#2A382F", lineStrong: "#3B4B40", fieldLine: "#70877A",
       ink: "#E8F0EA", inkSoft: "#B4C3B8", inkFaint: "#97A79C", onBrand: "#08200F", brand: "#92D4A6", brandDeep: "#0C2A18", brandSoft: "#1B3A26",
       gold: "#DDB86E", goldSoft: "#3A3020", goldInk: "#E7C988", success: "#78D6A3", successSoft: "#173A2A", warning: "#F2B860", warningSoft: "#3B2D14",
-      danger: "#FF9580", dangerSoft: "#3E1F19", info: "#86C7E8", infoSoft: "#14303E", scrim: "rgba(0,0,0,0.6)",
+      danger: "#FF9580", dangerSoft: "#3E1F19", info: "#86C7E8", infoSoft: "#14303E", scrim: "rgba(0,0,0,0.70)",
       heroFrom: "#0A2614", heroTo: "#174428", heroMuted: "#C2E3CB", onHero: "#EEF7F0" },
   },
 } satisfies Record<string, Scheme>;

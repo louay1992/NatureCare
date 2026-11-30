@@ -130,8 +130,17 @@ def find_input(field_label, timeout=25):
 
 
 def type_into(field_label, value):
-    adb("shell", "input tap %d %d" % center(find_input(field_label)))
-    time.sleep(0.5)
+    # Showing the keyboard can move the form between the UI dump and the tap.
+    # Confirm the intended editor has focus before clearing or typing into it.
+    for attempt in range(4):
+        adb("shell", "input tap %d %d" % center(find_input(field_label)))
+        time.sleep(0.5)
+        focused = next((node for node in nodes(dump())
+            if node.get("class") == "android.widget.EditText" and node.get("focused") == "true"), None)
+        if focused is not None and field_label in ((focused.get("content-desc") or ""), (focused.get("hint") or "")):
+            break
+    else:
+        raise RuntimeError("input focus did not settle on " + field_label)
     adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
     for _ in range(40):
         adb("shell", "input keyevent KEYCODE_DEL", check=False)
@@ -475,6 +484,10 @@ def _():
     tap("طلبات القبض", exact=True)
     scroll_to("إنشاء طلب قبض")
     tap("إنشاء طلب قبض", exact=True)
+    scroll_to("اسم المستلم")
+    type_into("اسم المستلم", "مستلمة القبض")
+    type_into("رقم التواصل", "0933123456")
+    hide_keyboard()
     scroll_to("المزة")
     tap("المزة", exact=True)
     scroll_to("متابعة إلى المبلغ")
@@ -491,6 +504,8 @@ def _():
         "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"]
     ).split("|")
     assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
+    recipient = psql("select recipient_name||'|'||recipient_phone from naturecare_private.withdrawals where id='%s'" % request)
+    assert recipient == "مستلمة القبض|0933123456", recipient
     captain = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
     receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
@@ -502,6 +517,7 @@ def _():
     scroll_to(row)
     tap(row, exact=True)
     find("إيصال طلب القبض رقم " + number)
+    scroll_to("صافي الاستلام")
     find("صافي الاستلام")
     shot("19-pickup-receipt")
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25}

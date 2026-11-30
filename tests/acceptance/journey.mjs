@@ -408,21 +408,41 @@ try {
     await rpc(ids.admin,"earnings_admin_adjust",{p_id:randomUUID(),p_user:ids.marketerUser,p_kind:"reward",p_amount:150,p_reason:"اختبار قبض معزول"});
     await rpc(ids.admin,"earnings_save_settings",{p_data:{enabled:true,min:10,fee:5}});
     const request=randomUUID();
-    const input={p_id:request,p_amount:100,p_area:ids.area,p_fee:5};
-    await rpcFails(ids.marketer,"marketer_request_pickup",{...input,p_fee:4},/أجرة/);
-    const statement=await rpc(ids.marketer,"marketer_request_pickup",input);
+    const input={p_id:request,p_amount:100,p_area:ids.area,p_fee:5,p_name:"مستلمة القبض",p_phone:"0933123456",p_note:"عند المدخل"};
+    await rpcFails(ids.marketer,"marketer_submit_pickup",{...input,p_fee:4},/أجرة/);
+    const statement=await rpc(ids.marketer,"marketer_submit_pickup",input);
     const row=statement.withdrawals.find(x=>x.id===request);
     assert.deepEqual([row.amount,row.fee,row.net],[100,5,95]);
     const admin=(await rpc(ids.admin,"earnings_admin_overview")).withdrawals.find(x=>x.id===request);
     assert.equal(admin.captain_id,ids.captain);
     const active=(await rpc(ids.captainToken,"captain_withdrawals")).open.find(x=>x.id===request);
     assert.equal(active.net,95);
+    assert.deepEqual([active.name,active.phone],[input.p_name,input.p_phone]);
     await rpc(ids.captainToken,"captain_withdrawal_stage",{p_id:request,p_stage:"in_progress",p_note:null});
     const receipt=await rpc(ids.captainToken,"captain_deliver_withdrawal",{p_id:request,p_expected_net:95});
     assert.equal(receipt.custody_before-receipt.custody_after,100);
-    const paid=(await rpc(ids.marketer,"marketer_request_pickup",input)).withdrawals.find(x=>x.id===request);
+    const paid=(await rpc(ids.marketer,"marketer_submit_pickup",input)).withdrawals.find(x=>x.id===request);
     assert.deepEqual([paid.status,paid.net],["paid",95]);
-    return { request_no: paid.request_no, cash_delivered: paid.net, custody_debit: 100 };
+    const history=(await rpc(ids.admin,"earnings_admin_pickups")).requests.find(x=>x.id===request);
+    assert.deepEqual([history.status,history.recipient_name,history.net],["paid",input.p_name,95]);
+    await rpcFails(ids.marketer,"earnings_admin_pickups",{},/الإدارة/);
+    const balance=(await rpc(ids.marketer,"earnings_my_statement")).balance;
+    const pending=randomUUID();
+    let changed=await rpc(ids.marketer,"marketer_submit_pickup",{...input,p_id:pending,p_amount:20});
+    let item=changed.withdrawals.find(x=>x.id===pending);
+    const edit={p_id:pending,p_operation:randomUUID(),p_revision:item.revision,p_amount:25,p_area:ids.area,p_fee:5,
+      p_name:input.p_name,p_phone:input.p_phone,p_note:"الباب الثاني"};
+    changed=await rpc(ids.marketer,"marketer_edit_pickup",edit);
+    const repeated=await rpc(ids.marketer,"marketer_edit_pickup",edit);
+    assert.equal(changed.balance,repeated.balance);
+    item=changed.withdrawals.find(x=>x.id===pending);
+    const cancel={p_id:pending,p_operation:randomUUID(),p_revision:item.revision};
+    changed=await rpc(ids.marketer,"marketer_cancel_pickup",cancel);
+    assert.equal(changed.balance,balance);
+    assert.equal((await rpc(ids.marketer,"marketer_cancel_pickup",cancel)).balance,balance);
+    const cancelled=(await rpc(ids.admin,"earnings_admin_pickups")).requests.find(x=>x.id===pending);
+    assert.ok(cancelled.cancelled_by_owner);
+    return { request_no: paid.request_no, cash_delivered: paid.net, custody_debit: 100, recipient_snapshot:true, edit_and_cancel_once:true };
   });
 
   await step("recovery: one-time password, old session revoked, forced change proven by the server", async () => {

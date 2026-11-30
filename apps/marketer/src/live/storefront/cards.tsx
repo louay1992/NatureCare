@@ -3,6 +3,7 @@ import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
 import { Box, Check, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { formatAmount, formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -33,7 +34,7 @@ export function Categories({ places, selected, select, includeAll = true, lead }
   const items = includeAll ? [{ id: "", name: "الكل" }, ...places] : places;
   if (!items.length) return null;
   return (
-    <ScrollView horizontal style={styles.rtlScroll} contentContainerStyle={styles.categoryStrip} showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal fadingEdgeLength={20} style={styles.rtlScroll} contentContainerStyle={styles.categoryStrip} showsHorizontalScrollIndicator={false}>
       {items.map((place, index) => {
         const uri = categoryCover(place);
         const active = selected === place.id;
@@ -55,13 +56,14 @@ export function Categories({ places, selected, select, includeAll = true, lead }
 function TileImage({ uri, name, compact }: { uri?: string; name: string; compact: boolean }) {
   const color = usePalette();
   const styles = useStyles();
+  const reduced = useReducedMotion();
   const [failure, fail] = useState(false);
   return (
     <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
       {uri && !failure ? (
         <Image source={uri} accessibilityLabel={name} recyclingKey={uri}
           cachePolicy="memory-disk" contentFit="cover" allowDownscaling
-          transition={120} onError={() => fail(true)} style={StyleSheet.absoluteFill} />
+          transition={reduced ? 0 : 120} onError={() => fail(true)} style={StyleSheet.absoluteFill} />
       ) : (
         <Box size={26} strokeWidth={1.3} color={color.inkFaint} />
       )}

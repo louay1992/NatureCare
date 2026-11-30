@@ -26,9 +26,13 @@ export type Withdrawal = {
   request_no?: number | null; fee?: number; net?: number; stage?: string | null;
   area_id?: string | null; area?: string | null; captain?: string | null;
   decided_at?: string | null; note?: string | null;
+  recipient_name?: string | null; recipient_phone?: string | null; recipient_note?: string | null;
+  events?: { kind: string; note?: string | null; at: string }[];
+  revision?: number; cancelled_by_owner?: boolean; stage_note?: string | null; stage_at?: string | null;
 };
 const pickupStages: Record<string, string> = { in_progress: "قيد التوصيل", no_answer: "لم يتم الرد", closed: "مغلق", other: "ملاحظة من الكابتن" };
 function pickupState(request: Withdrawal) {
+  if (request.cancelled_by_owner) return "ملغى بطلبك";
   if (request.status === "paid" && request.area_id) return "تم التسليم";
   if (request.status !== "pending" || request.fee == null) return paymentStates[request.status] ?? "الحالة غير متاحة";
   return request.stage ? pickupStages[request.stage] ?? "قيد المتابعة" : request.captain ? "أُسند للكابتن" : "بانتظار الإسناد";
@@ -37,7 +41,8 @@ function pickupState(request: Withdrawal) {
 export type WalletStatement = {
   balance: number;
   held: number;
-  settings: { enabled: boolean; min: number; note: string; fee?: number };
+  settings: { enabled: boolean; min: number; note: string; fee?: number; pickup_version?: number };
+  recipient?: { name: string; phone: string };
   last_area?: Place | null;
   entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string }[];
   withdrawals: Withdrawal[];

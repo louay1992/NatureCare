@@ -4,12 +4,12 @@ import { Platform } from "react-native";
 import { requestRpc, rpc } from "./api";
 import { vault } from "./vault";
 
-export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number };
-export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string };
+export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null };
+export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string; starts_at?: string; product_id?: string | null };
 export type Programme = {
   available: number; expiring: number; debt: number; rewards: Reward[]; goals: Goal[];
   lots: { order_id: string; order_no: number; earned: number; remaining: number; earned_at: string; expires_at?: string | null; reversed_at?: string | null }[];
-  claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string }[];
+  claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string; decided_at?: string | null; kind?: Reward["kind"] }[];
 };
 export async function loadProgramme() {
   const { data, error } = await requestRpc("marketer_programme");

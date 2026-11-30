@@ -1,21 +1,24 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { ChevronLeft, UserRound } from "lucide-react-native";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Empty, Field, Txt } from "../../design/kit";
 import { formatDate, formatPhone, isolateLtr } from "../../design/format";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { localPhone, type Order } from "../model";
+import { type Order } from "../model";
 import { latestOrder } from "../storefront/activity";
-import { deliveredCustomers } from "../storefront/orderHistory";
-import { fold } from "../storefront/catalogue";
+import { deliveredCustomers, matchesCustomer } from "../storefront/orderHistory";
 import { rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { OrderCard } from "./Orders";
 
-export function CustomersScreen({ orders, details, openCustomer, openOrder, repeat, hideAmounts }: {
+export type CustomerListState = { query: string; offset: number };
+
+export function CustomersScreen({ orders, details, openCustomer, openOrder, repeat, hideAmounts, listState, onListStateChange }: {
   orders: Order[];
+  listState?: CustomerListState;
+  onListStateChange?: (state: CustomerListState) => void;
   details?: string;
   openCustomer: (phone: string) => void;
   openOrder: (id: string) => void;
@@ -24,10 +27,17 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const [query, setQuery] = useState("");
+  const [localQuery, setLocalQuery] = useState("");
+  const query = listState?.query ?? localQuery;
+  const listRef = useRef<FlashListRef<ReturnType<typeof deliveredCustomers>[number]> | null>(null);
+  function setQuery(value: string) {
+    setLocalQuery(value);
+    onListStateChange?.({ query: value, offset: 0 });
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }
   const customers = useMemo(() => deliveredCustomers(orders), [orders]);
   const customer = details ? customers.find(({ phone }) => phone === details) : undefined;
-  const matching = customers.filter(({ name, phone }) => fold(name).includes(fold(query)) || phone.includes(localPhone(query)));
+  const matching = customers.filter(({ name, phone }) => matchesCustomer(name, phone, query));
   if (details) {
     if (!customer) return <Empty title="الزبون غير متاح" />;
     const previous = latestOrder(customer.orders);
@@ -57,7 +67,9 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
       <View style={styles.search}>
         <Field label="بحث عن زبون" value={query} onChangeText={setQuery} placeholder="الاسم أو رقم الموبايل" />
       </View>
-      <FlashList data={matching} keyExtractor={(item) => item.phone}
+      <FlashList ref={listRef} data={matching}
+        onLoad={() => { if (listState?.offset) listRef.current?.scrollToOffset({ offset: listState.offset, animated: false }); }}
+        onScroll={(event) => onListStateChange?.({ query, offset: event.nativeEvent.contentOffset.y })} scrollEventThrottle={100} keyExtractor={(item) => item.phone}
         contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Empty title={customers.length ? "لا يوجد زبائن مطابقون" : "لا يوجد زبائن بعد"} body="تظهر هنا قائمة الزبائن الذين استلموا طلباً منكِ." />}
         renderItem={({ item }) => (
@@ -76,13 +88,13 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
   );
 }
 
-const useStyles = themedStyles((color) => StyleSheet.create({
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   search: { paddingHorizontal: space.lg, paddingBottom: space.md },
   list: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   profile: { ...rtlRow, gap: space.md },
-  detail: { padding: space.lg, gap: space.md, backgroundColor: color.heroFrom, borderRadius: radius.xl, marginBottom: space.sm },
+  detail: { padding: space.lg, gap: space.md, backgroundColor: color.heroFrom, borderRadius: corners.xl, marginBottom: space.sm },
   avatar: { width: touch, height: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   customer: { ...rtlRow, minHeight: touch + 15, gap: space.md, padding: space.md, backgroundColor: color.surface,
-    borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, marginBottom: space.sm },
+    borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, marginBottom: space.sm },
 }));
