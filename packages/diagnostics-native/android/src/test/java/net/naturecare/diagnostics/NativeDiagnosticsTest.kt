@@ -46,6 +46,8 @@ class NativeDiagnosticsTest {
    while(dir.listFiles()?.any{it.extension=="json"}!=true&&System.currentTimeMillis()<deadline)Thread.sleep(25)
    assertTrue("SDK callback persisted a native report",dir.listFiles()?.any{it.extension=="json"}==true)
    val saved=dir.listFiles()!!.filter{it.extension=="json"}.joinToString{it.readText()}
+   val handled=dir.listFiles()!!.filter{it.extension=="json"}.map{org.json.JSONObject(it.readText())}.first{it.getString("category")=="native_handled"}
+   assertTrue("Issue grouping starts at the actual fault site",handled.getString("stack").lineSequence().first().contains("(NativeDiagnosticsTest.kt:"))
    assertTrue(saved.contains("native_crash"));assertTrue(saved.contains("native_handled"))
    assertFalse(saved.contains("Alice"));assertFalse(saved.contains("SECRET"));assertFalse(saved.contains("0999123456"))
    server.start(InetAddress.getByName("127.0.0.1"),54321)

@@ -61,7 +61,8 @@ object NativeDiagnostics {
    val exceptions=event.exceptions.orEmpty()
    val top=exceptions.lastOrNull()
    // Exception values/messages, breadcrumbs, threads, requests, users, attachments and memory are never copied.
-   val stack=exceptions.takeLast(3).flatMap { ex -> ex.stacktrace?.frames.orEmpty().takeLast(40).map { frame ->
+   // Sentry stores oldest frames first. Put the fault site first for readable traces and issue grouping.
+   val stack=exceptions.takeLast(3).flatMap { ex -> ex.stacktrace?.frames.orEmpty().takeLast(40).asReversed().map { frame ->
     "${token(frame.module)}.${token(frame.function)} (${token(frame.filename?.substringAfterLast('/'))}:${frame.lineno?:0}:0)"
    }}.joinToString("\n").take(10000)
    val json=JSONObject().put("schema",1).put("event_id",UUID.randomUUID().toString()).put("installation",installation)
