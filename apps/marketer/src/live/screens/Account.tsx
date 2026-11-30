@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Banner, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -51,10 +51,10 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings }: {
+export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings }: {
   profile: Profile; orders: Order[]; hideAmounts: boolean; setHideAmounts: (v: boolean) => void;
   onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
-  openSettings: () => void; openCustomers: () => void; openWallet: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
 }) {
   const color = usePalette();
@@ -72,7 +72,8 @@ export function AccountScreen({ profile, orders, hideAmounts, setHideAmounts, on
   const earnings = (
     <SettingsGroup title="أرباحي">
       <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={wallet ? hide(wallet.balance) : undefined}
-        detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف الحركات وطلبات القبض"} onPress={openWallet} />
+        detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
+      <SettingsRow icon={ReceiptText} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
       <SettingsRow title="النقاط والأهداف" icon={Gift} onPress={openProgramme} />
       <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />
     </SettingsGroup>

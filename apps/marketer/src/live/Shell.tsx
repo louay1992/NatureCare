@@ -41,7 +41,7 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; receipt?: string } | { k: "activity" } | { k: "programme" };
+  { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection };
 
@@ -159,21 +159,27 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, []);
   useEffect(() => { void refreshActivity().catch(() => {}); }, [refreshActivity, updatedAt]);
 
-  async function openWallet(receipt?: string) {
+  async function openWallet(view: "statement" | "pickups" = "statement", receipt?: string) {
     if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return;
     if (!mounted.current) return;
-    push({ k: "wallet", receipt });
+    push({ k: "wallet", view, receipt });
   }
   useEffect(() => {
-    if (!protection.locks.wallet || top?.k !== "wallet") return;
-    const listener = AppState.addEventListener("change", (state) => { if (state === "background") pop(); });
+    if (!protection.locks.wallet) return;
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state !== "background") return;
+      setLayers((current) => {
+        const index = current.findIndex((layer) => layer.k === "wallet");
+        return index < 0 ? current : current.slice(0, index);
+      });
+    });
     return () => listener.remove();
-  }, [protection.locks.wallet, top?.k, pop]);
+  }, [protection.locks.wallet]);
 
   async function openNotice(notice: Notice) {
     if (!notice.read_at) await readNotice(notice.id);
     if (notice.order_id) push({ k: "order", id: notice.order_id });
-    if (notice.pickup_id) await openWallet(notice.pickup_id);
+    if (notice.pickup_id) await openWallet("pickups", notice.pickup_id);
     void refreshActivity().catch(() => {});
   }
   async function resolveFollowup(task: Followup) {
@@ -292,7 +298,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "programme" ? "النقاط والأهداف" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? "رصيدي المالي" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "programme" ? "النقاط والأهداف" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   const hasDraft = cartCount > 0 || Object.values(sales.customer).some((value) => value.trim());
   async function applyRepeat(previous: Order) {
@@ -410,7 +416,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts || protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
-            openWallet={() => void openWallet().catch(() => {})} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(() => openWallet("pickups"))} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
         {top && (
@@ -428,7 +434,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "programme" && <ProgrammeScreen owner={owner} hidden={prefs.hideAmounts || protection.locks.wallet} />}
             {top.k === "activity" && <ActivityScreen activity={activity} reload={refreshActivity} open={openNotice}
               markAll={async () => { await readNotice(null); await refreshActivity(); }} />}
-            {top.k === "wallet" && <WalletScreen requirePayout={protection.locks.payout} receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
+            {top.k === "wallet" && <WalletScreen pickups={top.view === "pickups"} openPickups={() => push({ k: "wallet", view: "pickups" })} requirePayout={protection.locks.payout} receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
             {top.k === "customers" && <CustomersScreen orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>

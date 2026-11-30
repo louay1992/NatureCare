@@ -44,6 +44,14 @@ export type WalletStatement = {
 };
 export type WalletRecord = { id: string; family: LedgerKind; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal };
 
+export function pickupRecords(withdrawals: Withdrawal[]): WalletRecord[] {
+  return withdrawals.map((w) => ({
+    id: w.id, family: "withdrawals", label: "طلب قبض", state: pickupState(w),
+    reference: w.request_no ? `طلب قبض ${w.request_no}` : undefined,
+    amount: w.amount, at: w.decided_at ?? w.requested_at, requested: w.requested_at, status: w.status, detail: w.note, withdrawal: w,
+  }));
+}
+
 export function walletRecords(statement: WalletStatement, filter: WalletFilter): WalletRecord[] {
   const ledger = statement.entries.filter((e) => e.kind !== "withdrawal").map((e): WalletRecord => {
     const [family, label] = entries[e.kind] ?? ["other", "حركة رصيد"];
@@ -51,11 +59,6 @@ export function walletRecords(statement: WalletStatement, filter: WalletFilter):
     return { id: String(e.id), family, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
       amount: e.amount, at: e.at, detail: e.reason };
   });
-  const requests: WalletRecord[] = statement.withdrawals.map((w) => ({
-    id: w.id, family: "withdrawals", label: "طلب قبض", state: pickupState(w),
-    reference: w.request_no ? `طلب قبض ${w.request_no}` : undefined,
-    amount: w.amount, at: w.decided_at ?? w.requested_at, requested: w.requested_at, status: w.status, detail: w.note, withdrawal: w,
-  }));
-  return [...ledger, ...requests].filter((row) => filter === "all" || row.family === filter)
+  return [...ledger, ...pickupRecords(statement.withdrawals)].filter((row) => filter === "all" || row.family === filter)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

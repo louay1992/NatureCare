@@ -471,10 +471,10 @@ def _():
     if visible("تسعير إضافات طلب", timeout=2):
         tap("إغلاق", exact=True)
     tap("حسابي", exact=True)
-    scroll_to("الرصيد وكشف الحركات")
-    tap("الرصيد وكشف الحركات", exact=True)
-    scroll_to("طلب قبض جديد")
-    tap("طلب قبض جديد", exact=True)
+    scroll_to("طلبات القبض")
+    tap("طلبات القبض", exact=True)
+    scroll_to("إنشاء طلب قبض")
+    tap("إنشاء طلب قبض", exact=True)
     scroll_to("المزة")
     tap("المزة", exact=True)
     scroll_to("متابعة إلى المبلغ")
@@ -496,8 +496,8 @@ def _():
     receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
     assert receipt["custody_before"] - receipt["custody_after"] == 25, receipt
     tap("رجوع", exact=True)
-    scroll_to("الرصيد وكشف الحركات")
-    tap("الرصيد وكشف الحركات", exact=True)
+    scroll_to("طلبات القبض")
+    tap("طلبات القبض", exact=True)
     row = "طلب قبض، طلب قبض " + number
     scroll_to(row)
     tap(row, exact=True)
