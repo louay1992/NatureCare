@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { accountAttention } from "../src/live/storefront/homeAttention.ts";
-import { noticeHeading, noticeStatus } from "../src/live/storefront/noticePresentation.ts";
+import { hasNoticeDestination, noticeHeading, noticeStatus } from "../src/live/storefront/noticePresentation.ts";
 import { readAccountCard } from "../src/live/storefront/accountCard.ts";
 import type { Programme } from "../src/live/programme.ts";
 import type { WalletStatement } from "../src/live/storefront/walletRecords.ts";
@@ -34,6 +34,8 @@ test("read status stays separate from the historical order event", () => {
   assert.equal(noticeStatus({ ...notice, kind: "system" }), undefined);
   assert.equal(noticeStatus({ ...notice, body: "ملاحظة خاصة من الكابتن" }), undefined);
   assert.equal(noticeHeading({ ...notice, read_at: "2026-11-30T10:00:00Z" }), noticeHeading(notice));
+  assert.equal(hasNoticeDestination({ ...notice, order_id: null, kind: "points" }), true);
+  assert.equal(hasNoticeDestination({ ...notice, order_id: null, kind: "system" }), false);
 });
 test("account card preferences preserve explicit off values and discard unsupported styles", () => {
   const saved = { style: "minimal" as const, balance: false, held: false, points: false, expected: true };

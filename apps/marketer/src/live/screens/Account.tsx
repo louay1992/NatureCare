@@ -114,7 +114,7 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
       {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy}>
         <Txt kind="small" tone="soft">معاينة مباشرة؛ تُحفظ خيارات البطاقة لهذا الحساب فقط بعد الاعتماد.</Txt>
-        <ProfileCard profile={profile} photo={photo} overview={overview} options={cardDraft} hidden={hideAmounts} locked={amountsLocked}
+        <ProfileCard preview profile={profile} photo={photo} overview={overview} options={cardDraft} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />
         <View style={{ ...rtlRow, flexWrap: "wrap", gap: space.sm }}>
           {([['wallet', 'بطاقة الأرصدة'], ['classic', 'الملف والأرصدة'], ['minimal', 'مختصرة']] as const).map(([style, title]) =>

@@ -2,7 +2,7 @@ import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AppState, BackHandler, StyleSheet, View } from "react-native";
+import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ChevronRight, Gift, ReceiptText, Settings, ShoppingBag } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn } from "react-native-reanimated";
 import Constants from "expo-constants";
@@ -85,6 +85,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const { width: viewportWidth } = useWindowDimensions();
   const sales = useSales(owner);
   const [tab, setTab] = useState<Tab>("home");
   const [layers, setLayers] = useState<Layer[]>([]);
@@ -143,7 +144,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const preferenceWrites = useRef(Promise.resolve());
   const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefKey = "prefs." + owner;
-  const top = layers[layers.length - 1];
+  const lastLayer = layers[layers.length - 1];
+  const notificationVisible = lastLayer?.k === "activity";
+  const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
   const pop = useCallback(() => {
@@ -227,6 +230,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   async function openNotice(notice: Notice) {
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (notice.order_id) push({ k: "order", id: notice.order_id });
+    else if (notice.kind === "points") push({ k: "programme" });
     if (!notice.read_at) await readNotice(notice.id);
     void refreshActivity().catch(() => {});
     return true;
@@ -422,17 +426,17 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             <>
               <LiveBrandMark size={46} />
               <View style={styles.flex}>
-                <Txt kind="heading" accessibilityRole="header" style={styles.brandName} numberOfLines={1}>NatureCare</Txt>
+                <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>
                 <Txt kind="caption" tone="soft">المسوّقة</Txt>
               </View>
             </>
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
-        {/* Customising the home cards sits in the header, not in a row of its own above the cards. */}
+        {/* The settings entry includes the separate home-card customisation screen. */}
         {!top && tab === "home" && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
           open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
-        {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
+        {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
       {(stale || cachedAt) && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message={cachedAt ? `دون اتصال · آخر مزامنة ${formatDate(new Date(cachedAt).toISOString())}` : "لا يوجد اتصال بالنظام. المعروض آخر نسخة محمّلة."} action={{ title: "إعادة المحاولة", onPress: () => void run(refresh) }} /></View>}
@@ -443,7 +447,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
           <HomeScreen owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
-            active={tab === "home" && !top && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
+            active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
             homeLayout={personal} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
             actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : []),
               ...extraAttention.filter((item) => prefs.storefront.homeTaskKinds.includes(item.kind)).map((item) => <Button key={item.id} title={`${item.title} · ${item.body}`}
@@ -530,7 +534,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
-      {top?.k === "activity" && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop}>
+      {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop}>
         <ActivityScreen memory={noticeMemory} onMemoryChange={setNoticeMemory} activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
           markAll={async () => { await readNotice(null); await refreshActivity(); }} />
       </NotificationCenter>}

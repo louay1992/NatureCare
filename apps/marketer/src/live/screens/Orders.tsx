@@ -128,6 +128,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
 
       </View>
       <View>
+        <Txt kind="caption" tone="soft" style={{ paddingHorizontal: space.lg }}>مرّري الحالات لعرض الملغاة والمرتجعة</Txt>
         <ScrollView horizontal fadingEdgeLength={28} style={orderStyles.rtlScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={orderStyles.filters}>
           {groups.map(({ key, title, Icon }) => (
             <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${title} (${counts[key]})`}

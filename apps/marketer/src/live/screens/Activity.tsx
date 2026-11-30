@@ -12,7 +12,7 @@ import type { Order } from "../model";
 import type { Activity, Followup, Notice, NoticeKind } from "../storefront/activity";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { StatusBadge } from "../parts";
-import { noticeHeading, noticeStatus, type NoticeViewMemory } from "../storefront/noticePresentation";
+import { hasNoticeDestination, noticeHeading, noticeStatus, type NoticeViewMemory } from "../storefront/noticePresentation";
 import { rtlRow } from "../storefront/controls";
 
 const kinds = { order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام" };
@@ -104,7 +104,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     renderItem={({ item: notice }) => {
       const Icon = icons[notice.kind] ?? Bell;
       const state = noticeStatus(notice);
-      const destination = !!(notice.order_id || notice.pickup_id);
+      const destination = hasNoticeDestination(notice);
       return <Pressable accessibilityRole="button" accessibilityLabel={`${noticeHeading(notice)}، ${notice.read_at ? "مقروء" : "غير مقروء"}، ${destination ? "فتح التفاصيل" : "تحديد كمقروء"}`}
         accessibilityState={{ disabled: busy || (!!notice.read_at && !destination) }}
         disabled={busy || (!!notice.read_at && !destination)} onPress={() => void act(() => openNotice(notice))}

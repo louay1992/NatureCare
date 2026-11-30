@@ -39,7 +39,7 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
     onPress={() => onValueChange?.(!value)}
     style={({ pressed }) => [styles.target, focused && { borderColor: color.brand }, (pressed || disabled) && styles.dimmed]}>
     <Animated.View pointerEvents="none" style={[styles.track, track, { borderColor: value ? trackColor?.true ?? color.brand : color.fieldLine }]}>
-      <Animated.View style={[styles.knob, { backgroundColor: color.surface }, knob]}>
+      <Animated.View style={[styles.knob, { backgroundColor: color.surface, borderWidth: 1, borderColor: color.fieldLine }, knob]}>
         {value ? <Check size={13} color={color.brand} strokeWidth={2.5} /> : <Minus size={12} color={color.inkSoft} />}
       </Animated.View>
     </Animated.View>

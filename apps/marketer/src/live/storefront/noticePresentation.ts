@@ -9,3 +9,7 @@ export function noticeStatus(notice: Notice) {
 export function noticeHeading(notice: Notice) {
   return noticeStatus(notice) ? `${notice.body.trim()} · ${notice.title}` : notice.title;
 }
+
+export function hasNoticeDestination(notice: Notice) {
+  return !!(notice.order_id || notice.pickup_id || notice.kind === "points");
+}
