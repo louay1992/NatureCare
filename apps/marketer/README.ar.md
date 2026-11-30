@@ -1,6 +1,6 @@
 # تطبيق مسوّقة NatureCare
 
-مرشّح المصدر 1.2.7 (رقم البناء 10207) · حزمة Android `net.naturecare.marketer` · Expo SDK 58، React Native 0.88، TypeScript.
+مرشّح المصدر 1.2.8 (رقم البناء 10208) · حزمة Android `net.naturecare.marketer` · Expo SDK 58، React Native 0.88، TypeScript.
 
 نُشرت [النسخة الموقّعة 1.2.6](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.2.6) من `c7c7821531895f9ce1fba724a832de6172b3a885`. نجح البناء `46370203065`، والتثبيت على Android 11 و15 في `46372201587`، والتوقيع والترقية الفعلية فوق 1.2.4 والنشر في `46372639770`. شهادة التوقيع المعتمدة نفسها؛ APK SHA-256: `528b4b38174878f33738b935c56f75950e85f8f81171bc8d94d7f8f528f9311d`.
 

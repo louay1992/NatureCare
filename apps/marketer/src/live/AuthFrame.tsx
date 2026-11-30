@@ -4,25 +4,22 @@ import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { useChrome } from "../design/Chrome";
-import { ThemeProvider, themedStyles, usePalette } from "../design/Theme";
+import { ThemeProvider, themedStyles, usePalette, useThemeName } from "../design/Theme";
+import type { AppearanceOptions } from "../design/appearance";
 import { Txt } from "../design/kit";
 import { timing } from "../design/motion";
 import { font, space, touch } from "../design/tokens";
-import { schemes } from "../design/palettes";
+import { isDark } from "../design/palettes";
 import { LiveBrandMark } from "./BrandLogo";
 
-export function AuthFrame({ title, subtitle, alternate = false, children }: {
+export function AuthFrame({ title, subtitle, alternate = false, appearance, children }: {
   title: string;
   subtitle: string;
   alternate?: boolean;
+  appearance?: AppearanceOptions;
   children: React.ReactNode;
 }) {
-  const report = useChrome();
-  useEffect(() => {
-    report(schemes.night.palette.heroFrom, true);
-    return () => report(schemes.nature.palette.ivory, false);
-  }, [report]);
-  return <ThemeProvider value="night">
+  return <ThemeProvider value={appearance ?? "night"}>
     <AuthLayout title={title} subtitle={subtitle} alternate={alternate}>{children}</AuthLayout>
   </ThemeProvider>;
 }
@@ -34,6 +31,12 @@ function AuthLayout({ title, subtitle, alternate, children }: {
   children: React.ReactNode;
 }) {
   const color = usePalette();
+  const theme = useThemeName();
+  const report = useChrome();
+  useEffect(() => {
+    report(color.heroFrom, true);
+    return () => report(color.ivory, isDark(theme));
+  }, [color.heroFrom, color.ivory, report, theme]);
   const styles = useStyles();
   const offset = useSharedValue(alternate ? -72 : 72);
   useEffect(() => { offset.set(timing(0, 360)); }, [offset]);
@@ -80,7 +83,7 @@ export function AuthLink({ title, onPress, expanded, disabled, icon: Icon }: {
   return <Pressable accessibilityRole="button" accessibilityLabel={title}
     accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.link, (pressed || disabled) && styles.muted]}>
-    {Icon && <Icon size={18} color={color.gold} aria-hidden />}
+    {Icon && <Icon size={18} color={color.heroMuted} aria-hidden />}
     <Txt kind="small" style={styles.linkLabel}>{title}</Txt>
   </Pressable>;
 }
@@ -99,7 +102,7 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   subtitle: { color: color.heroMuted },
   glass: { padding: space.xl, gap: space.lg, borderWidth: 1, borderColor: color.fieldLine, borderRadius: corners.xl,
     backgroundColor: color.authGlass },
-  link: { minHeight: touch, paddingHorizontal: space.sm, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.sm },
-  linkLabel: { textAlign: "center", color: color.goldInk, textDecorationLine: "underline", flexShrink: 1 },
+  link: { minHeight: touch, alignSelf: "stretch", paddingHorizontal: space.sm, paddingVertical: space.xs, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.sm },
+  linkLabel: { flex: 1, minWidth: 0, textAlign: "center", color: color.heroMuted, textDecorationLine: "underline" },
   muted: { opacity: 0.58 },
 }));
