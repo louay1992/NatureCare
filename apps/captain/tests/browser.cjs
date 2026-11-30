@@ -330,6 +330,7 @@ const http = require("node:http");
     )
       result = {};
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
+    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", on_hand: 0, reserved: 0, image: null }] } : { schema: 1, rows: [] };
     else if (p.endsWith("/captain_withdrawals")) result = owner === "u1" ? withdrawals : { custody: 0, fees_total: 0, open: [], done: [] };
     else if (p.endsWith("/captain_handoff_decide")) {
       if (body.p_accept) orders = [...orders, handoffOrder];
@@ -425,7 +426,14 @@ const http = require("node:http");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
     await page.getByTestId("tab-stock").click();
-    await page.getByText("إجمالي القطع معي",{exact:true}).waitFor();
+    // 3.2.0: on hand, reserved for orders in delivery, and free to sell.
+    await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
+    const levels=page.getByTestId("stock-levels");
+    for (const [label,value] of [["الموجود","12"],["المحجوز","3"],["المتاح","9"]]) {
+      await levels.getByText(label,{exact:true}).waitFor();
+      await levels.getByText(value,{exact:true}).waitFor();
+    }
+    await page.getByText("الموجود 12 · المحجوز 3",{exact:true}).waitFor();
     await page.screenshot({ path: path.join(out, "stock.png") });
     await page.getByRole("tab",{name:"فواتير المنتجات",exact:true}).click();
     const invoiceScreen=page.getByTestId("stock-invoice-screen"),invoiceForm=page.getByTestId("sheet-panel");
@@ -730,6 +738,20 @@ const http = require("node:http");
     });
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     await page.screenshot({ path: path.join(out, "theme-preview.png") });
+    // Bottom bar shape: previewed, then applied; the circular indicator rides the active tab.
+    await page.getByTestId("nav-orb").click();
+    await page.getByTestId("nav-preview-orb").waitFor();
+    assert.equal(await page.getByTestId("nav-orb-indicator").count(), 0, "the bar changes only after applying");
+    await page.getByTestId("theme-apply").click();
+    await page.getByTestId("nav-orb-indicator").waitFor();
+    await page.screenshot({ path: path.join(out, "nav-orb.png") });
+    await page.getByTestId("nav-compact").click();
+    await page.getByTestId("theme-apply").click();
+    await page.getByTestId("nav-orb-indicator").waitFor({ state: "detached" });
+    await page.screenshot({ path: path.join(out, "nav-compact.png") });
+    await page.getByTestId("nav-classic").click();
+    await page.getByTestId("theme-apply").click();
+    await page.getByTestId("theme-default").waitFor();
     for (const theme of ["coast", "night", "cedar"]) {
       await page.getByTestId("theme-" + theme).click();
       await page.getByTestId("theme-apply").click();
@@ -1221,7 +1243,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: 3.1.0 context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: 3.2.0 stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

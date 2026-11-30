@@ -654,7 +654,7 @@ export function PrivateProfits({
 /* ---------- the "+" in the bottom bar ---------- */
 /** Raised round button sitting in a notch of the bar (reference 22); "+" turns into "×" while the gallery is open
  *  (Motion UI 5); press shrinks to 92% and springs back. */
-export function PlusTab({ on, label, count, onPress }: { on: boolean; label: string; count: number; onPress: () => void }) {
+export function PlusTab({ on, label, count, onPress, inline = false }: { on: boolean; label: string; count: number; onPress: () => void; inline?: boolean }) {
   const { colors } = useTheme();
   const motion = useMotion();
   const turn = useAnimatedValue(on ? 1 : 0),
@@ -672,16 +672,17 @@ export function PlusTab({ on, label, count, onPress }: { on: boolean; label: str
       onPress={onPress}
       onPressIn={() => motion && Animated.spring(press, { toValue: 0.92, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
       onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 10 }).start()}
-      style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", minHeight: 58 }}
+      style={{ flex: 1, alignItems: "center", justifyContent: inline ? "center" : "flex-end", minHeight: inline ? 50 : 58, gap: inline ? 2 : 0 }}
     >
+      {/* Raised in the current bar; inside the bar in the circular and compact shapes. */}
       <Animated.View
         style={{
-          position: "absolute",
-          top: -30,
-          width: 64,
-          height: 64,
+          position: inline ? "relative" : "absolute",
+          top: inline ? 0 : -30,
+          width: inline ? 36 : 64,
+          height: inline ? 36 : 64,
           borderRadius: 32,
-          borderWidth: 5,
+          borderWidth: inline ? 0 : 5,
           borderColor: colors.card,
           backgroundColor: on ? colors.navy : colors.action,
           alignItems: "center",
@@ -695,7 +696,7 @@ export function PlusTab({ on, label, count, onPress }: { on: boolean; label: str
         }}
       >
         <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "45deg"] }) }] }}>
-          <Icon name="plus" size={28} color="#fff" />
+          <Icon name="plus" size={inline ? 20 : 28} color="#fff" />
         </Animated.View>
         {count > 0 && !on && (
           <View style={{ position: "absolute", top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>

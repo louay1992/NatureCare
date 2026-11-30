@@ -58,7 +58,7 @@ export function Dashboard({
   const prepare = enRoute.length > 0 && remaining > 0;
   const completion = preparationTotal ? Math.round((1 - remaining / preparationTotal) * 100) : 0;
   const low = Number(data.settings.low_stock || 3);
-  const short = data.stock.filter((i) => Number(i.qty) <= low);
+  const short = data.stock.filter((i) => Number(i.qty) - Number(i.reserved || 0) <= low);
   const counts = [
     { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
     { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "truck" },

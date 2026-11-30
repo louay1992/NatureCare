@@ -30,7 +30,7 @@ module.exports = {
   expo: {
     name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
     slug: "naturecare-captain",
-    version: "3.1.0",
+    version: "3.2.0",
     orientation: "default",
     scheme: "naturecare-captain",
     icon: "./assets/captain-512.png",
@@ -38,7 +38,7 @@ module.exports = {
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: 31000,
+      versionCode: 32000,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }

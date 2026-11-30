@@ -17,6 +17,7 @@ import type {
   HandoffCandidate,
   CatalogProduct,
   SalesSummary,
+  Stock,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
@@ -44,6 +45,15 @@ function unwrap<T>(result: { data: T | null; error: any }): T {
   return result.data as T;
 }
 /** Features newer than the server answer "not found": the app keeps working without them. */
+// On hand comes from the stock table; reserved and the image from captain_stock when the server has it.
+function withLevels(stock: Stock[], levels?: { rows: { product_id: string; reserved: number; image: string | null }[] }) {
+  if (!levels?.rows) return stock;
+  const by = new Map(levels.rows.map((r) => [r.product_id, r]));
+  return stock.map((s) => {
+    const l = s.product_id ? by.get(s.product_id) : undefined;
+    return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image } : { ...s, reserved: 0 };
+  });
+}
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
   if (result.error && (["PGRST202", "42883", "404"].includes(String(result.error.code)) || /could not find the function/i.test(result.error.message || "")))
     return undefined;
@@ -143,6 +153,7 @@ export const api = {
         .limit(150),
       client.rpc("captain_workbench"),
       client.rpc("captain_withdrawals"),
+      client.rpc("captain_stock"),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -157,7 +168,7 @@ export const api = {
       captain,
       subscription,
       orders,
-      stock: data[1] || [],
+      stock: withLevels(data[1] || [], optional<{ rows: { product_id: string; reserved: number; image: string | null }[] }>(extras[2])),
       payments: data[2] || [],
       balance: data[3],
       settings: Object.fromEntries(

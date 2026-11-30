@@ -66,8 +66,12 @@ export interface Balance {
 }
 export interface Stock {
   product_id?: string;
+  /** On hand in the captain's warehouse. */
   qty: number;
   products: { name: string };
+  /** Reserved for his orders in delivery (captain_stock, 3.2.0); absent when the server does not offer it yet. */
+  reserved?: number;
+  image?: string | null;
 }
 export interface PriceRequest {
   id: string;

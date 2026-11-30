@@ -9,7 +9,42 @@ import { palettes } from "./palettes";
 import { defaults, themeIds, type Preferences } from "../domain/preferences";
 
 const native = Platform.OS !== "web";
-type Look = Pick<Preferences, "theme" | "font">;
+type Look = Pick<Preferences, "theme" | "font" | "navStyle">;
+
+/** The bottom bar in the candidate shape: current (raised +), circular indicator, or compact. */
+function NavPreview() {
+  const { colors, s } = useTheme();
+  const { prefs } = useContext(UiContext);
+  const style = prefs.navStyle;
+  const icons = ["home", "box", "plus", "store", "wallet"];
+  return (
+    <View testID={"nav-preview-" + style} style={[s.row, { justifyContent: "space-around", backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border, marginTop: style === "orb" ? 26 : 10, paddingVertical: style === "compact" ? 6 : 8 }]}>
+      {icons.map((icon, i) => {
+        const active = i === 0;
+        if (icon === "plus")
+          return (
+            <View key={icon} style={{ width: style === "classic" ? 34 : 28, height: style === "classic" ? 34 : 28, borderRadius: 17, backgroundColor: colors.action, alignItems: "center", justifyContent: "center", marginTop: style === "classic" ? -14 : 0 }}>
+              <Icon name="plus" size={style === "classic" ? 18 : 15} color="#fff" />
+            </View>
+          );
+        if (active && style === "orb")
+          return (
+            <View key={icon} style={{ alignItems: "center", width: 44 }}>
+              <View style={{ marginTop: -30, width: 40, height: 40, borderRadius: 20, borderWidth: 4, borderColor: colors.card, backgroundColor: colors.action, alignItems: "center", justifyContent: "center" }}>
+                <Icon name={icon} size={16} color="#fff" />
+              </View>
+              <Text style={{ fontSize: 10, color: colors.primary, fontWeight: "700" }}>اليوم</Text>
+            </View>
+          );
+        return (
+          <View key={icon} style={{ alignItems: "center", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: active && style === "classic" ? colors.soft : "transparent" }}>
+            <Icon name={icon} size={style === "compact" ? 16 : 18} color={active ? colors.primary : colors.muted} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 /** A miniature of the captain's day in the candidate look: header, an order card with its action, the bottom bar. */
 function Preview() {
@@ -45,19 +80,7 @@ function Preview() {
         <Text style={{ flex: 1 }}>جهّز منتجات الطلبات</Text>
         <Text style={[s.muted, { fontSize: 12 }]}>3 قطع</Text>
       </View>
-      <View style={[s.row, { justifyContent: "space-around", backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border, marginTop: 10, paddingVertical: 8 }]}>
-        {["home", "box", "plus", "store", "wallet"].map((icon, i) =>
-          icon === "plus" ? (
-            <View key={icon} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.action, alignItems: "center", justifyContent: "center", marginTop: -14 }}>
-              <Icon name="plus" size={18} color="#fff" />
-            </View>
-          ) : (
-            <View key={icon} style={{ alignItems: "center", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: i === 0 ? colors.soft : "transparent" }}>
-              <Icon name={icon} size={18} color={i === 0 ? colors.primary : colors.muted} />
-            </View>
-          ),
-        )}
-      </View>
+      <NavPreview />
     </View>
   );
 }
@@ -113,12 +136,12 @@ export function ThemeStudio({ value, onApply }: { value: Look; onApply: (look: L
   const [reveal, setReveal] = useState<{ x: number; y: number; color: string } | null>(null);
   // A saved change made elsewhere (reset, another device) replaces an untouched candidate.
   const [base, setBase] = useState(value);
-  if (base.theme !== value.theme || base.font !== value.font) {
+  if (base.theme !== value.theme || base.font !== value.font || base.navStyle !== value.navStyle) {
     setBase(value);
     setLook(value);
   }
-  const dirty = look.theme !== value.theme || look.font !== value.font;
-  const isDefault = look.theme === defaults.theme && look.font === defaults.font;
+  const dirty = look.theme !== value.theme || look.font !== value.font || look.navStyle !== value.navStyle;
+  const isDefault = look.theme === defaults.theme && look.font === defaults.font && look.navStyle === defaults.navStyle;
   const apply = (x: number, y: number) => {
     if (!dirty) return;
     if (motion && look.theme !== value.theme) setReveal({ x, y, color: palettes[look.theme].bg });
@@ -179,6 +202,31 @@ export function ThemeStudio({ value, onApply }: { value: Look; onApply: (look: L
           ))}
         </View>
       </View>
+      <View style={{ gap: 6 }}>
+        <Text style={{ fontWeight: "700" }}>شكل القائمة السفلية</Text>
+        <View accessibilityRole="radiogroup" style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+          {(
+            [
+              ["classic", "الشريط الحالي"],
+              ["orb", "المؤشر الدائري"],
+              ["compact", "المدمج"],
+            ] as const
+          ).map(([k, label]) => (
+            <Pressable
+              key={k}
+              testID={"nav-" + k}
+              accessibilityRole="radio"
+              accessibilityLabel={"شكل القائمة " + label}
+              accessibilityState={{ checked: look.navStyle === k }}
+              onPress={() => setLook({ ...look, navStyle: k })}
+              style={[s.chip, { borderWidth: look.navStyle === k ? 2 : 1, borderColor: look.navStyle === k ? colors.primary : colors.border, backgroundColor: look.navStyle === k ? colors.soft : colors.card }]}
+            >
+              {look.navStyle === k && <Icon name="check" size={16} />}
+              <Text style={{ fontSize: 14, fontWeight: look.navStyle === k ? "700" : "400" }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
       <Text style={s.muted}>{dirty ? "المعاينة لا تُحفظ قبل «اعتماد»." : "60% للخلفيات، 30% للون الداعم، 10% للإبراز."}</Text>
       <View style={[s.row, { gap: 8 }]}>
         <View style={{ flex: 1 }}>
@@ -199,7 +247,7 @@ export function ThemeStudio({ value, onApply }: { value: Look; onApply: (look: L
         </View>
         <Button style={{ flex: 1 }} outline label="تجاهل" icon="x" disabled={!dirty} onPress={() => setLook(value)} testID="theme-discard" />
       </View>
-      <Button outline label="الافتراضي" icon="undo" disabled={isDefault} onPress={() => setLook({ theme: defaults.theme, font: defaults.font })} testID="theme-default" />
+      <Button outline label="الافتراضي" icon="undo" disabled={isDefault} onPress={() => setLook({ theme: defaults.theme, font: defaults.font, navStyle: defaults.navStyle })} testID="theme-default" />
       <CircularReveal
         at={reveal}
         onCovered={() => onApply(look)}
