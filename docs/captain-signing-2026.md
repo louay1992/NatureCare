@@ -23,3 +23,13 @@ The existing administrator application retains its previous signing identity.
 - Signed APK SHA-256: `a643dfc37935568a2e8294575ba3494a340311b1952107c16bb5b7ef3fc3a851`.
 - Package/version: `net.naturecare.delivery.captain`, 2.0.0, versionCode 20000, Android 7+.
 - Automated validation covers domain/browser/native binding tests, native receiver inclusion, original Firebase project/app ID, exact motorbike pixels, APK signature and original-key mismatch. Actual signed upgrade from the unavailable old key is impossible; device FCM/installer checks remain device checks.
+
+## Verified 3.0.0 build
+
+- CI run: `46325228611` (all captain jobs passed on PR #47 head `37e40e48749f9f6d349b18994f22add59b2e23de`).
+- Exact binary build source: `21d77e4641c6b0c67d4e38de30dae8d50488473b` (that head merged into main `35932c9`).
+- Unsigned candidate SHA-256: `0af474a0498522929e50d084708e050d5151f036345871bdc3efd57be585c424`.
+- Signed APK `Delivery-Captain-3.0.0.apk` SHA-256: `3251883f6fdd8856a82b3a41ea9cb52521987a05452b2bf69c099004855938c7`.
+- Signed locally with `apksigner` (v2 + v3, as 2.1.5) by the same identity `a4e18905…6b62`. The keystore was decrypted from the age backup into a private tmpfs directory, its SHA-256 `412d0338…` checked, and the plaintext shredded right after signing.
+- Package/version: `net.naturecare.delivery.captain`, 3.0.0, versionCode 30000, Android 7+, arm64-v8a and armeabi-v7a.
+- Upgrade from 2.1.5 (`84096ae7…f2b7`), checked statically: same package, certificate, minSdk and ABIs; higher versionCode; identical 33 permissions and 27 components; the only new entries are the two bundled Arabic fonts. Installing over 2.1.5 on a real phone remains a device check.
