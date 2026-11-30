@@ -517,7 +517,9 @@ def _():
     type_into("كلمة المرور", fx["password"])
     hide_keyboard()
     scroll_to("تسجيل الدخول")
-    tap("تسجيل الدخول", exact=True)
+    # The visible heading and action share a title; select the actual accessible button.
+    action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
+    adb("shell", "input tap %d %d" % center(action))
     find("منتجات بانتظار تسعيرك", timeout=60)
     return {"prepared_account": True}
 

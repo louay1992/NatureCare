@@ -46,3 +46,13 @@ The existing administrator application retains its previous signing identity.
 - Native transfer acceptance `46369794327` passed on Android 15. The Captain unit and modern/legacy pickup browser journeys passed; physical biometrics, TalkBack, foreground/background FCM and signed in-app installation remain device acceptance checks.
 - Re-downloaded the published GitHub asset and compared every byte with the signed local APK. Feed commit `42a8711271a6223742f45343f999f07ed21ad3f5` announces 32000. Both `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256. The production release checker returns the update for installed 30000 and no update for installed 32000.
 - A second signing of the same source (Claude, from CI run `46360257247` on `fb3ca16`, Captain tree `0cfc986`) was delivered to the owner before publication and is **not** the published asset: unsigned SHA-256 `c175cbe9…63d3`, signed SHA-256 `53a1b826ad482adb3d63dd93bbae78381bbb372e6e99ec70fedccb6ded382e4a`, same certificate. Both install over 3.0.0; the feed announces the published `daacfe6d…22c1`.
+
+## Verified 3.3.0 build (signed, not yet published)
+
+- Source: main `58c43f19393a38c019d07783b62a0e73e85b46b0` (merge of #55). Build run `46424403415`; exact build checkout `3950afc1dfac3e79b11da779bb0f6fcf5734db0f`, whose whole tree `0bf6acf` equals the merge commit's.
+- Unsigned candidate SHA-256: `7e3b517b2df984b04c21fb51cbd1be4bd8d973bf7f679af3a737bdcd70c33c57`.
+- Signed `Delivery-Captain-3.3.0.apk` (Claude): 52,215,976 bytes; SHA-256 `5e24c8d12879a980260871c006f1a9b27b162f5bf8c420403c0d4cf936e2114e`. v2 and v3 signatures, one signer, the approved certificate `a4e18905…6b62`. The keystore was decrypted into a private tmpfs directory, its SHA-256 `412d0338…` checked, and the plaintext shredded right after signing.
+- Package/version: `net.naturecare.delivery.captain`, 3.3.0, versionCode 33000, minSdk 24, targetSdk 36, arm64-v8a and armeabi-v7a.
+- Static upgrade comparison against the published 3.2.0 (`daacfe6d…22c1`, re-downloaded from the release): same package and certificate, versionCode 32000 → 33000, same minSdk and ABIs, identical 33 permissions and 31 manifest components. Not a signed upgrade on an ARM phone.
+- Native transfer acceptance `46424403493` passed on the #55 head `b915497` (same Captain tree `b7b10a9`), including the home-bar snapshot with the raised «+» whole.
+- Delivered to the owner with the source ZIP of the merge commit, `SHA256SUMS` and a verification report. Publishing needs the owner to create `captain-v3.3.0`; then `android-releases/latest.json` is updated.
