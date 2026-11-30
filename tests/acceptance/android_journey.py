@@ -119,6 +119,41 @@ def tap(text, exact=False, timeout=25):
     time.sleep(0.8)
 
 
+def switch_node(text, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in nodes(dump()):
+            if text in (n.get("content-desc"), n.get("text")) and n.get("checkable") == "true" and on_screen(n):
+                return n
+        time.sleep(0.5)
+    raise RuntimeError("no actual switch on screen: " + text)
+
+
+def tap_switch(text):
+    n = switch_node(text)
+    end = time.time() + 20
+    while n.get("enabled") == "false" and time.time() < end:
+        time.sleep(0.5)
+        n = switch_node(text)
+    assert n.get("enabled") != "false", "switch is disabled: " + text
+    desired = n.get("checked") != "true"
+    adb("shell", "input tap %d %d" % center(n))
+    time.sleep(0.8)
+    return desired
+
+
+def assert_switch(text, enabled, timeout=25):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if (switch_node(text, timeout=3).get("checked") == "true") == enabled:
+                return
+        except RuntimeError:
+            pass  # The settings row briefly replaces its switch with a loading indicator.
+        time.sleep(0.5)
+    raise AssertionError("switch did not reach the requested state: " + text)
+
+
 def find_input(field_label, timeout=25):
     # The editable node itself (its accessibility label), not the visible caption above it.
     end = time.time() + timeout
@@ -501,8 +536,8 @@ def _():
     tap("تفضيلات العرض", exact=True)
     scroll_to("إضافة ويجيت التوصيل للشاشة الرئيسية")
     tap("إضافة ويجيت التوصيل للشاشة الرئيسية", exact=True)
-    find("Add to Home screen", timeout=30)
-    tap("Add", exact=True)
+    find("Add to home screen", timeout=30)
+    tap("Add to home screen", exact=True)
     adb("shell", "input keyevent KEYCODE_HOME")
     find("متابعة طلباتك", timeout=30)
     assert not any("Couldn't add widget" in label(n) or "Something went wrong" in label(n) for n in nodes(dump()))
@@ -510,11 +545,18 @@ def _():
     launch()
     # Pinning leaves the preferences sheet open. Change a tracking preference
     # with the launcher widget already installed, as in the owner's recordings.
+    adb("shell", "input swipe 95 650 95 1450 300")
     scroll_to("بطاقة مباشرة على شاشة القفل")
-    tap("بطاقة مباشرة على شاشة القفل", exact=True)
+    desired = tap_switch("بطاقة مباشرة على شاشة القفل")
+    assert_switch("بطاقة مباشرة على شاشة القفل", desired)
     scroll_to("اعتماد التفضيلات")
     tap("اعتماد التفضيلات", exact=True)
     find("حسابي", timeout=30)
+    scroll_to("تفضيلات العرض")
+    tap("تفضيلات العرض", exact=True)
+    scroll_to("بطاقة مباشرة على شاشة القفل")
+    assert_switch("بطاقة مباشرة على شاشة القفل", desired)
+    tap("إغلاق", exact=True)
     scroll_to("مظهر التطبيق")
     tap("مظهر التطبيق", exact=True)
     scroll_to("أزرق وغرافيت")
@@ -536,6 +578,32 @@ def _():
     return {"launcher_widget_added": True, "preferences_saved_with_widget": True, "theme_saved_with_widget": True, "cold_restart": True}
 
 
+@step("notification controls: bind, disable and re-enable with an installed widget and isolated FCM transport")
+def _():
+    owner = psql("select id from auth.users where email='%s@sales.naturecare.local'" % NEW_PHONE)
+    query = "select binding_id from public.native_push_devices where user_id='%s' and app_scope='marketer' and enabled and length(fcm_token)>20" % owner
+    tap("حسابي", exact=True)
+    scroll_to("إشعارات الطلبات")
+    assert switch_node("إشعارات الطلبات").get("checked") == "false"
+    assert tap_switch("إشعارات الطلبات") is True
+    if visible("Allow", timeout=4):
+        tap("Allow", exact=True)
+    assert_switch("إشعارات الطلبات", True, timeout=70)
+    first = psql(query)
+    assert first, "enabled switch must correspond to an enabled server binding with the acceptance transport token"
+    shot("15d-notifications-enabled")
+    assert tap_switch("إشعارات الطلبات") is False
+    assert_switch("إشعارات الطلبات", False)
+    assert not psql(query), "disabled device must no longer be a push target"
+    shot("15e-notifications-disabled")
+    assert tap_switch("إشعارات الطلبات") is True
+    assert_switch("إشعارات الطلبات", True, timeout=70)
+    second = psql(query)
+    assert second and second != first, "re-enable must issue a fresh binding so stale messages are rejected"
+    shot("15f-notifications-reenabled")
+    return {"external_fcm_transport_fixture": True, "native_permission_ui": True, "server_binding_enabled_disabled_reenabled": True, "binding_rotated": True}
+
+
 @step("sign out of the new account and return to sign-in")
 def _():
     tap("حسابي", exact=True)
@@ -548,7 +616,26 @@ def _():
     tap("تسجيل الخروج", exact=True)
     find("تسجيل الدخول", timeout=30)
     shot("16-signed-out")
+    owner = psql("select id from auth.users where email='%s@sales.naturecare.local'" % NEW_PHONE)
+    assert psql("select count(*) from public.native_push_devices where user_id='%s' and app_scope='marketer' and enabled" % owner) == "0"
     return {}
+
+
+@step("password sign-in after explicit logout with the same launcher widget still installed")
+def _():
+    type_into("رقم الموبايل", NEW_PHONE)
+    type_into("كلمة المرور", fx["password"])
+    hide_keyboard()
+    scroll_to("تسجيل الدخول")
+    action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
+    adb("shell", "input tap %d %d" % center(action))
+    find_home()
+    adb("shell", "input keyevent KEYCODE_HOME")
+    find("متابعة طلباتك", timeout=30)
+    assert not any("Couldn't add widget" in label(n) for n in nodes(dump()))
+    shot("16a-widget-after-password-login")
+    launch()
+    return {"password_login_with_installed_widget": True}
 
 
 @step("sign in as the prepared marketer for the independent pricing and pickup checks")

@@ -79,7 +79,10 @@ export const push = {
   },
   // Called before sign-out: the server stops targeting this phone. If offline, it is retried before the next bind.
   async disable() {
-    tracking.clear();
+    // Disabling notifications removes the binding and surfaces, but the same
+    // account's selected tracking/theme preferences must survive re-enabling.
+    // Explicit sign-out/account changes still call tracking.clear() from App.
+    tracking.clear({ preservePreferences: true });
     const d = await vault.get<Device>(KEY);
     if (!d?.binding && !d?.pendingUnbind) return;
     const pending = { ...d, owner: undefined, binding: undefined, pendingUnbind: true };

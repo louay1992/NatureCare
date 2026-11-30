@@ -12,7 +12,12 @@ class MarketerPushService : FirebaseMessagingService() {
     if (!store.accepts(data["app_scope"], data["binding_id"])) return@synchronized
     if (data["kind"] == "order_tracking") {
       val row = try { TrackingOrder.parse(JSONObject(data["tracking"].orEmpty())) } catch (_: Exception) { null }
-      if (row != null && store.accept(data["app_scope"], data["binding_id"], row)) MarketerTrackingModule.changed()
+      if (row != null && store.accept(data["app_scope"], data["binding_id"], row)) {
+        // Turning off the ongoing live card must not turn off ordinary order
+        // notifications. Binding validation and revision checks still run first.
+        if (!store.enabled()) TrackingPresentation.generic(this,data)
+        MarketerTrackingModule.changed()
+      }
     } else {
       TrackingPresentation.generic(this, data)
       MarketerTrackingModule.changed()

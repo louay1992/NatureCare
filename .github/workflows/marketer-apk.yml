@@ -60,6 +60,11 @@ jobs:
           unzip -tq "$apk"
           unzip -Z1 "$apk" > output/contents.txt
           grep -Fx 'assets/index.android.bundle' output/contents.txt
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          bundle = zipfile.ZipFile(sys.argv[1]).read('assets/index.android.bundle')
+          assert b'acceptance-only-fcm-token-never-sent-to-google' not in bundle, 'Acceptance notification transport must never ship in the release APK'
+          PY
           for arch in arm64-v8a armeabi-v7a x86_64; do grep -Fx "lib/$arch/libreactnative.so" output/contents.txt; done
           git rev-parse HEAD > output/SOURCE_COMMIT.txt
           (cd output && sha256sum *.apk > SHA256SUMS)

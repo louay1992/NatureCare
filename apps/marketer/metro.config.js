@@ -1,0 +1,17 @@
+const { getDefaultConfig } = require("expo/metro-config");
+const path = require("node:path");
+const config = getDefaultConfig(__dirname);
+
+// The isolated Android journey exercises the real permission UI, device handler,
+// authentication and SQL binding without authenticating an emulator with Google.
+// This transport fixture is unreachable in production or another Supabase project.
+if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1") {
+  if (!/^http:\/\/(10\.0\.2\.2|127\.0\.0\.1|localhost):54321$/.test(process.env.EXPO_PUBLIC_SUPABASE_URL || ""))
+    throw Error("Notification fixture requires the isolated local acceptance server");
+  config.resolver.resolveRequest = (context, name, platform) => {
+    if (name === "expo-notifications" && context.originModulePath === path.join(__dirname,"src/live/push.ts"))
+      return { type:"sourceFile", filePath:path.join(__dirname,"tests/fixtures/notifications.acceptance.ts") };
+    return context.resolveRequest(context,name,platform);
+  };
+}
+module.exports = config;
