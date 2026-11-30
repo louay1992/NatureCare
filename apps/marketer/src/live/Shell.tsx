@@ -9,6 +9,7 @@ import Constants from "expo-constants";
 import { CartFly, type CartFlight } from "./storefront/CartFly";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
+import { CartMark } from "../design/CartMark";
 import { useOverview } from "./overview";
 import { accountAttention } from "./storefront/homeAttention";
 import { NotificationCenter } from "./storefront/NotificationCenter";
@@ -447,6 +448,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {!top && tab === "home" && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
           open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
+        {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
+          accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
+          <CartMark icon={prefs.storefront.cartIcon} count={cartCount} /><Txt kind="small" tone="brand">{cartCount}</Txt>
+        </View>}
         {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
@@ -609,6 +614,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
   headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
   brandName: { fontFamily: font.wordmark, fontSize: 19, lineHeight: 26, letterSpacing: 0.2, writingDirection: "ltr" },
+  cartState: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, gap: space.xs, paddingHorizontal: space.sm },
   cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
