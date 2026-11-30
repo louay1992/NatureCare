@@ -3,14 +3,14 @@ import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText, ShoppingBag } from "lucide-react-native";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
-import { Categories, ProductPrice } from "../storefront/cards";
+import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
@@ -18,6 +18,8 @@ import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
 import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefront/preferences";
+import { HomeTrackingCard } from "../storefront/HomeTrackingCard";
+import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
@@ -31,7 +33,9 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups }: {
+export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false }: {
+  trackingRows?: OrderTracking[];
+  trackingStale?: boolean;
   owner: string;
   profile: Profile;
   actionCards?: React.ReactNode;
@@ -61,6 +65,8 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const { width, fontScale } = useWindowDimensions();
+  const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
   const follow = homeTaskKinds.includes("followup") ? allFollow : [];
   const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
@@ -123,7 +129,8 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
       </Pressable>}
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
-        renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
+        trackingAvailable={trackingRows.length > 0}
+        renderPersonal={(card) => card === "tracking" ? <HomeTrackingCard rows={trackingRows} hidden={hideAmounts} stale={trackingStale} open={openOrder} /> : <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
           revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
 
       {todays.length > 0 && (
@@ -143,9 +150,20 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
       {catalog.categories.length > 0 && (
         <View style={styles.categoryArea}>
           <View style={[styles.titleLine, styles.categoryTitle]}>
-            <Txt kind="title" accessibilityRole="header">تسوّقي حسب الصنف</Txt>
+            <Txt kind="heading" accessibilityRole="header">تسوّقي حسب الصنف</Txt>
           </View>
-          <Categories places={catalog.categories} select={browse} includeAll={false} />
+          <ScrollView horizontal={catalog.categories.length > 1} fadingEdgeLength={20} showsHorizontalScrollIndicator={false} style={styles.rtlScroll} contentContainerStyle={styles.homeCategories}>
+            {catalog.categories.map((category) => {
+              const products = catalog.products.filter((item) => item.category_id === category.id);
+              const picture = category.image_url ?? (products[0] && coverOf(products[0]));
+              return <Pressable key={category.id} accessibilityRole="button" accessibilityLabel={category.name} onPress={() => browse(category.id)}
+                style={[styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }]}>
+                {picture ? <Image source={picture} contentFit="cover" style={styles.categoryPhoto} /> : <Package color={color.brand} size={26} />}
+                <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length} منتج</Txt></View>
+                <ArrowLeft color={color.brand} size={16} />
+              </Pressable>;
+            })}
+          </ScrollView>
         </View>
       )}
 
@@ -157,12 +175,12 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
           </View>
           <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => setRailSize((size) => ({ ...size, width: nativeEvent.layout.width }))}>
           <ScrollView horizontal style={styles.rtlScroll} onContentSizeChange={(content) => setRailSize((size) => ({ ...size, content }))}
-            onScroll={({ nativeEvent }) => setRailOffset(Math.abs(nativeEvent.contentOffset.x))} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={148 + space.sm} decelerationRate="fast" disableIntervalMomentum>
+            onScroll={({ nativeEvent }) => setRailOffset(Math.abs(nativeEvent.contentOffset.x))} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
             {catalog.products.slice(0, 8).map((product) => {
               const uri = coverOf(product);
               return (
                 <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={product.name} onPress={() => openProduct(product)}
-                  style={({ pressed }) => [styles.railProduct, pressed && styles.pressed]}>
+                  style={({ pressed }) => [styles.railProduct, { width: productWidth }, pressed && styles.pressed]}>
                   <View style={styles.railImage}>
                     {uri ? (
                       <Image source={uri} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
@@ -198,6 +216,9 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   divider: { width: 1, backgroundColor: color.line },
   titleLine: { ...rtlRow, justifyContent: "space-between", gap: space.sm, minHeight: touch },
   categoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
+  homeCategories: { paddingHorizontal: space.lg, gap: space.sm, flexDirection: "row" },
+  categoryCard: { ...rtlRow, minHeight: 72, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, padding: space.sm, gap: space.sm },
+  categoryPhoto: { width: 50, height: 50, borderRadius: radius.sm },
   categoryTitle: { paddingHorizontal: space.lg },
   link: { ...rtlRow, gap: space.xs, minHeight: touch, paddingHorizontal: space.xs },
   productRailWrap: { marginHorizontal: -space.lg },

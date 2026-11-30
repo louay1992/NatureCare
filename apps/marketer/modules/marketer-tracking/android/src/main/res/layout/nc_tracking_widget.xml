@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/nc_widget"
+  android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+  android:layoutDirection="rtl" android:padding="16dp" android:background="@drawable/nc_tracking_background">
+  <TextView android:id="@+id/nc_heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="متابعة طلباتك · NatureCare" android:textColor="#D9E6BD" android:textSize="13sp"/>
+  <TextView android:id="@+id/nc_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="طلبك في طريقه" android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold"/>
+  <ProgressBar android:id="@+id/nc_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="12dp" android:mirrorForRtl="true" android:progressTint="#D9E6BD" android:progressBackgroundTint="#417751" android:max="3" android:progress="2"/>
+  <TextView android:id="@+id/nc_details" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="تم التسجيل · مع الكابتن · قيد التوصيل" android:textColor="#D9E6BD" android:textSize="12sp"/>
+  <TextView android:id="@+id/nc_open" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical" android:text="فتح التفاصيل" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
+</LinearLayout>

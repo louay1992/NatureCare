@@ -1,0 +1,45 @@
+name: Check marketer native tracking
+on:
+  pull_request:
+    paths: ['apps/marketer/**', '.github/workflows/marketer-tracking-native.yml']
+permissions:
+  contents: read
+concurrency:
+  group: marketer-tracking-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/marketer
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx --no-install expo prebuild --platform android --no-install
+      - name: Compile native tracking and test version ordering, logout and lock-screen privacy
+        working-directory: apps/marketer/android
+        run: ./gradlew :marketer-tracking:testDebugUnitTest :app:processReleaseMainManifest --no-daemon --max-workers=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketer-tracking-native-results
+          path: apps/marketer/modules/marketer-tracking/android/build/reports/tests/

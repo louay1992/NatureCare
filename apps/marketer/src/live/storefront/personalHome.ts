@@ -1,6 +1,7 @@
 import type { Order } from "../model.ts";
 
 export const homeCardTitles = {
+  tracking: "متابعة التوصيل المباشرة",
   orders: "آخر طلباتي",
   sales: "المبيعات اليومية",
   goal: "هدفي الشهري",
@@ -9,7 +10,7 @@ export const homeCardTitles = {
 export type PersonalCard = keyof typeof homeCardTitles;
 export const personalCards = Object.keys(homeCardTitles) as PersonalCard[];
 export type HomeLayout = { cards: PersonalCard[]; goal: number | null };
-export const defaultHomeLayout: HomeLayout = { cards: [], goal: null };
+export const defaultHomeLayout: HomeLayout = { cards: ["tracking"], goal: null };
 
 export function decodeHomeLayout(input: unknown): HomeLayout {
   if (typeof input !== "object" || input === null) return defaultHomeLayout;

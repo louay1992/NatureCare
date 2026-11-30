@@ -21,7 +21,7 @@ type Slide = { id: string; campaignId?: string; title: string; description?: str
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
 
-export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions }: {
+export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, revised, startOrder, open, layout, renderPersonal, pausePromotions, trackingAvailable = false }: {
   owner: string;
   profile: Profile;
   catalog: Catalog;
@@ -32,14 +32,14 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   open: (destination: HomeDestination) => void;
   layout: HomeLayout;
   pausePromotions: boolean;
+  trackingAvailable?: boolean;
   renderPersonal: (kind: PersonalCard) => React.JSX.Element;
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const [railWidth, setRailWidth] = useState(0);
   const [cards, setCards] = useState(blankCards);
   const [time, setTime] = useState(Date.now);
-  const [selected, setSelected] = useState("welcome");
+  const [selected, setSelected] = useState("personal:tracking");
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
   // Readers can navigate with buttons without automatic changes interrupting focus.
@@ -111,17 +111,15 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     }));
     return [
       { id: "welcome", title: greeting, image: products[0] && coverOf(products[0]), action: cartCount ? `أكملي السلة (${cartCount})` : "استكشفي المنتجات" },
-      ...layout.cards.map((personal) => ({ id: "personal:" + personal, title: homeCardTitles[personal], personal })),
+      ...layout.cards.filter((kind) => kind !== "tracking" || trackingAvailable).map((personal) => ({ id: "personal:" + personal, title: homeCardTitles[personal], personal })),
       ...promos,
     ];
-  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time]);
+  }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time, trackingAvailable]);
 
   const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;
-  const nextSlide: Slide = slides[(index + 1) % slides.length];
-  const showPeek = slides.length > 1;
-  const cardWidth = railWidth > 0 ? railWidth * 0.74 : undefined;
+  const showPeek = false; // Full-width card; navigation controls indicate the other cards.
   const advance = useCallback((by: number, manual = false) => {
     if (slides.length < 2) return;
     setDirection(by);
@@ -164,8 +162,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const transition = direction > 0 ? FadeInLeft : direction < 0 ? FadeInRight : FadeIn;
   const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
   return (
-    <View style={styles.rail} onLayout={({ nativeEvent }) => setRailWidth(nativeEvent.layout.width)}>
-    <View style={[styles.hero, showPeek ? { width: cardWidth ?? "74%" } : styles.fullCard]}>
+    <View style={styles.rail} >
+    <View style={[styles.hero, styles.fullCard]}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
@@ -232,15 +230,6 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
         </View>
       )}
     </View>
-    {showPeek && <Pressable accessibilityRole="button" accessibilityLabel={`عرض البطاقة التالية، ${nextSlide.title}`} onFocus={() => setPaused(true)}
-      onPress={() => advance(1, true)} style={({ pressed }) => [styles.peek, pressed && styles.pressed]}>
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.peekBody, { width: cardWidth ?? 240 }]}>
-        <LinearGradient colors={[color.heroTo, color.heroFrom]} style={StyleSheet.absoluteFill} />
-        {!!nextSlide.image && <Image source={nextSlide.image} contentFit="cover" cachePolicy="memory-disk" style={[StyleSheet.absoluteFill, { opacity: 0.28 }]} />}
-        <View style={styles.peekCopy}><Txt kind="heading" tone="onHero" numberOfLines={3}>{nextSlide.title}</Txt></View>
-      </View>
-      <LinearGradient pointerEvents="none" colors={["transparent", color.ivory]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={styles.peekFade} />
-    </Pressable>}
       {campaignDetails && <Sheet title={campaignDetails.title} onClose={() => setCampaignDetails(undefined)}>
         {campaignDetails.image && <Image source={campaignDetails.image} contentFit="contain" style={{ height: 180 }} accessibilityLabel={campaignDetails.title} />}
         {!!campaignDetails.description && <Txt>{campaignDetails.description}</Txt>}
@@ -257,7 +246,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   peekCopy: { flex: 1, padding: space.lg, justifyContent: "center" },
   peekFade: { position: "absolute", top: 0, bottom: 0, left: 0, width: 22 },
   hero: { borderRadius: 24, backgroundColor: color.heroFrom, overflow: "hidden" },
-  slide: { ...rtlRow, alignItems: "stretch", minHeight: 172, overflow: "hidden" },
+  slide: { ...rtlRow, alignItems: "stretch", minHeight: 148, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.lg, justifyContent: "center", gap: space.xs },
   eyebrow: { ...rtlRow, gap: space.xs },
   eyebrowText: { flexShrink: 1, color: color.heroMuted },

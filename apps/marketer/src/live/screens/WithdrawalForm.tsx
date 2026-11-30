@@ -133,7 +133,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   }
 
   return (
-    <Sheet title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} onClose={close} busy={busy}>
+    <Sheet expanded title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} onClose={close} busy={busy}>
       {needsArea && !retry && <View style={styles.steps} accessible
         accessibilityLabel={step === "delivery" ? "الخطوة الأولى، بيانات التسليم" : "الخطوة الثانية، المبلغ والتأكيد"}>
         {(["delivery", "amount"] as const).map((part) => <View key={part} style={[styles.step, step === part && styles.activeStep]}>

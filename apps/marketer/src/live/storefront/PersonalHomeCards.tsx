@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, Target, Wallet } from "lucide-react-native";
+import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, Target, Truck, Wallet } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -15,7 +15,7 @@ import { StatusBadge } from "../parts";
 import { IconButton, rtlRow, Sheet } from "./controls";
 import { deliveredSales, homeCardTitles, personalCards, type HomeLayout, type PersonalCard } from "./personalHome";
 
-const icons = { orders: ClipboardList, sales: ChartNoAxesColumnIncreasing, goal: Target, balance: Wallet };
+const icons = { tracking: Truck, orders: ClipboardList, sales: ChartNoAxesColumnIncreasing, goal: Target, balance: Wallet };
 const dayLabel = new Intl.DateTimeFormat("ar-SY", { timeZone: "UTC", weekday: "short" });
 
 export function HomeCardSettings({ current, close, onSaved }: {
@@ -85,7 +85,7 @@ export function HomeCardSettings({ current, close, onSaved }: {
       {!!error && <Banner tone="danger" message={error} />}
       <Button title="حفظ ترتيب البطاقات" loading={busy} onPress={() => void save()} />
       <Button title="استعادة ترتيب البطاقات الافتراضي" variant="ghost" disabled={busy}
-        onPress={() => { setCards([]); setGoal(""); setError(""); }} />
+        onPress={() => { setCards(["tracking"]); setGoal(""); setError(""); }} />
     </Sheet>
   );
 }

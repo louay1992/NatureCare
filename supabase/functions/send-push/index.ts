@@ -50,12 +50,18 @@ Deno.serve(async (req) => {
     // A marketer's order update: her own bound devices only, native only (the marketer app has no web push).
     if (typeof marketer_user !== "string" || !/^[0-9a-f-]{36}$/i.test(marketer_user)) return json({ error: "invalid message" }, 400);
     if (!sendFcm) return json({ fcm_sent: 0, native_error: "FCM_NOT_CONFIGURED" });
-    const { data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user });
+    let { data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: marketer_user });
+    if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user }));
     if (error) return json({ fcm_sent: 0, native_error: "NATIVE_MIGRATION_REQUIRED" });
+    // Read after the order transaction commits: use the current version and the actual earnings ledger,
+    // never the possibly delayed trigger payload or caller-provided commission.
+    const snapshot = typeof order_id === "string" && /^[0-9a-f-]{36}$/i.test(order_id)
+      ? await db.rpc("marketer_live_order_snapshot", { p_user: marketer_user, p_order: order_id }) : null;
+    const tracking = !snapshot?.error && snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : undefined;
     let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
     for (const device of devices || []) {
       try {
-        const result = await sendFcm(device, { title, body, tag, order_id, pickup_id, url });
+        const result = await sendFcm(device, { title, body, tag, order_id, pickup_id, url, tracking });
         if (result.ok) fcm_sent++;
         else if (result.unregistered) {
           await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)

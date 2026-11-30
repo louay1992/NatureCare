@@ -1,11 +1,12 @@
-import React from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X, type LucideIcon } from "lucide-react-native";
+import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
@@ -41,27 +42,49 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   );
 }
 
-export function Sheet({ title, children, onClose, busy = false }: {
+export function Sheet({ title, children, onClose, busy = false, expanded = false }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
+  expanded?: boolean;
 }) {
   const styles = useStyles();
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reveal = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (Platform.OS === "web" || !Keyboard.isVisible()) return;
+      const input = TextInput.State.currentlyFocusedInput();
+      if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
+    }, 160);
+  }, []);
+  useEffect(() => {
+    const listener = Keyboard.addListener("keyboardDidShow", () => { setKeyboardOpen(true); reveal(); });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    return () => { listener.remove(); hidden.remove(); clearTimeout(timer.current); };
+  }, [reveal]);
+  const close = () => { if (!busy) { Keyboard.dismiss(); onClose(); } };
   return (
-    <Modal animationType="none" transparent onRequestClose={() => { if (!busy) onClose(); }}>
-      <View style={styles.scrim} accessibilityViewIsModal>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy} onPress={onClose} />
-        <SafeAreaView edges={["bottom"]} style={styles.sheet}>
+    <Modal animationType="none" transparent onRequestClose={close}>
+      <KeyboardAvoidingView style={styles.scrim} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy} onPress={close} />
+        <SafeAreaView edges={["bottom"]} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }]}>
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
-            <IconButton icon={X} label="إغلاق" disabled={busy} onPress={onClose} />
+            {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
+            <IconButton icon={X} label="إغلاق" disabled={busy} onPress={close} />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
-            {children}
-          </ScrollView>
+          <KeyboardFocus.Provider value={reveal}>
+            <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
+              contentContainerStyle={styles.sheetContent} style={{ flexShrink: 1 }}>
+              {children}
+            </ScrollView>
+          </KeyboardFocus.Provider>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
