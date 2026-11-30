@@ -60,5 +60,6 @@
   "proof_artifact": {
     "id": 15410968951,
     "sha256": "5c6fc77baee01e09430fc273062b4cd5f6f2a95f60526d551b9f1af5d4a0b878"
-  }
+  },
+  "documentation_merge_main": "e53d464a8e982452ce45777a7d611588a671193c"
 }
