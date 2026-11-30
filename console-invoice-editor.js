@@ -1,7 +1,7 @@
 import { escapeHTML as E, number as N } from './console-model.js';
 import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
-import { invoiceStates } from './console-stock.js';
+import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
 
 const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
@@ -150,7 +150,7 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
   const invoiceSubtitle = invoice.invoice_no?invoice.warehouse_name+' · المرجع '+invoice.reference:invoice.warehouse_name;
   sheet.innerHTML=sheetHead(invoiceHeading,invoiceSubtitle)+`<div class="sheet-body">
     <div class="invoice-detail-head">${badge(...invoiceStates[invoice.status])}
-      <span>${E(invoice.source)} · ${E(invoice.submitter_name)}</span><b dir="ltr">${E(invoice.received_on)}</b></div>
+      ${invoiceOrigin(invoice)}<span>${E([invoiceSource(invoice),invoice.submitter_name].filter(Boolean).join(' · '))}</span><b dir="ltr">${E(invoice.received_on)}</b></div>
     ${invoice.corrects_reference?`<p>تصحيح الفاتورة ${E(invoice.corrects_reference)}</p>`:''}
     ${invoice.note?`<p class="invoice-memo">${E(invoice.note)}</p>`:''}
     ${invoice.decision_note?`<p class="invoice-memo">سبب الرفض: ${E(invoice.decision_note)}</p>`:''}

@@ -425,6 +425,23 @@ const http = require("node:http");
     const home = page.getByTestId("dashboard-screen");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
+    // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
+    const alert=home.getByTestId("today-stock-alert");
+    await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
+    await alert.getByText("1 نفد",{exact:true}).waitFor();
+    await alert.getByText("منتج نفد",{exact:true}).waitFor();
+    assert.equal(await home.getByText("شغلك مرتب",{exact:true}).count(),0,"the calm card must not sit above what needs action");
+    // The private-sale label is whole, never «بيع خا…».
+    const saleLabel=await page.getByTestId("tab-sale").evaluate((el)=>{const t=[...el.querySelectorAll("div,span")].find((n)=>n.textContent==="بيع خاص"&&!n.children.length);return t?{w:t.scrollWidth,c:t.clientWidth}:null;});
+    assert.ok(saleLabel&&saleLabel.w<=saleLabel.c+1,"the private-sale label is cut: "+JSON.stringify(saleLabel));
+    await alert.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "home-stock-alert.png") });
+    await alert.click();
+    await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
+    await page.getByRole("radio",{name:"نفد 1",exact:true}).waitFor();
+    assert.equal(await page.getByText("الموجود 12 · المحجوز 3",{exact:true}).count(),0,"the alert opens the stock on what ran out");
+    await page.getByTestId("tab-home").click();
+    await home.waitFor();
     await page.getByTestId("tab-stock").click();
     // 3.2.0: on hand, reserved for orders in delivery, and free to sell.
     await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
@@ -444,22 +461,36 @@ const http = require("node:http");
     await invoiceForm.getByRole("button",{name:"إغلاق",exact:true}).click();
     await invoiceForm.waitFor({state:"hidden"});
     await invoiceScreen.getByRole("button",{name:"إضافة فاتورة منتجات",exact:true}).click();
-    await invoiceForm.getByLabel("مرجع الفاتورة",{exact:true}).fill("CAP-42");
-    await invoiceForm.getByLabel("مصدر البضاعة",{exact:true}).fill("مورد الاختبار");
-    assert.equal(calls.filter(c=>c.path.endsWith("/inventory_invoice_products")).length,0);
-    await invoiceForm.getByLabel("بحث عن منتج",{exact:true}).fill("العناية");
-    await invoiceForm.getByRole("button",{name:"إضافة مجموعة العناية اليومية",exact:true}).click();
-    assert.equal(await invoiceForm.getByLabel("بحث عن منتج",{exact:true}).inputValue(),"");
-    await invoiceForm.getByLabel("كمية مجموعة العناية اليومية",{exact:true}).fill("٢");
-    await invoiceForm.getByRole("button",{name:"حفظ كمسودة",exact:true}).click();
+    // 3.3.0: the captain picks from the product gallery and only counts; no reference, source, date or note to type.
+    const gallery=invoiceForm.getByTestId("invoice-gallery");
+    await gallery.getByRole("button",{name:"إضافة زيت الأرغان",exact:true}).waitFor();
+    for (const label of ["مرجع الفاتورة","مصدر البضاعة","تاريخ الاستلام","ملاحظة اختيارية"])
+      assert.equal(await invoiceForm.getByLabel(label,{exact:true}).count(),0,label+" is gone");
+    await invoiceForm.getByText("لم تختر منتجات بعد",{exact:true}).waitFor();
+    await gallery.getByRole("button",{name:"إضافة مجموعة العناية اليومية",exact:true}).click();
+    await gallery.getByRole("button",{name:"مجموعة العناية اليومية، المختار 1، أضف قطعة",exact:true}).click();
+    assert.equal(await invoiceForm.getByLabel("كمية مجموعة العناية اليومية",{exact:true}).inputValue(),"2");
+    await invoiceForm.getByRole("button",{name:"إنقاص مجموعة العناية اليومية",exact:true}).click();
+    await invoiceForm.getByRole("button",{name:"زيادة مجموعة العناية اليومية",exact:true}).click();
+    await invoiceForm.getByText("1 صنف · 2 قطعة",{exact:true}).waitFor();
+    // The category chips narrow the gallery.
+    await invoiceForm.getByRole("radio",{name:"الزيوت",exact:true}).click();
+    assert.equal(await gallery.getByRole("button",{name:"مجموعة العناية اليومية، المختار 2، أضف قطعة",exact:true}).count(),0);
+    await invoiceForm.getByRole("radio",{name:"الكل",exact:true}).click();
+    await page.screenshot({ path: path.join(out, "invoice-gallery.png") });
+    await invoiceForm.getByRole("button",{name:"مسودة",exact:true}).click();
     await invoiceScreen.getByText("حُفظت مسودة الفاتورة.",{exact:true}).waitFor();
     assert.equal(calls.filter(c=>c.path.endsWith("/inventory_submit_invoice")).length,0);
     await invoiceScreen.getByRole("button",{name:"إضافة فاتورة منتجات",exact:true}).click();
-    assert.equal(await invoiceForm.getByLabel("مرجع الفاتورة",{exact:true}).inputValue(),"CAP-42");
+    assert.equal(await invoiceForm.getByLabel("كمية مجموعة العناية اليومية",{exact:true}).inputValue(),"2");
     await invoiceForm.getByRole("button",{name:"إرسال للإدارة للمراجعة",exact:true}).click();
     await invoiceScreen.getByText("بانتظار الاعتماد",{exact:true}).waitFor();
     assert.equal(invoices.length,2);
     assert.deepEqual(invoices[1].items.map(item=>[item.product_id,item.qty]),[["p1",2]]);
+    const sent=calls.filter(c=>c.path.endsWith("/inventory_submit_invoice")).at(-1).body;
+    assert.equal(sent.p_source,"فاتورة ذاتية من الكابتن");
+    assert.match(sent.p_reference,/^ذاتية-[0-9A-F]{8}$/);
+    assert.equal(sent.p_note,"");
     await invoiceScreen.getByText("فاتورة #82",{exact:true}).waitFor();
     await invoiceScreen.getByText(/أرسلتها أنت ·/).waitFor();
     await invoiceScreen.getByRole("button",{name:"تفاصيل الفاتورة",exact:true}).last().click();
@@ -587,11 +618,11 @@ const http = require("node:http");
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await layout("collapsed card " + width);
-      const contacts = await Promise.all(
-        ["اتصال", "واتساب", "الخريطة"].map((label) =>
-          control(label).boundingBox(),
-        ),
-      );
+      // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
+      const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 350 ? 1 : width < 380 ? 2 : 3);
+      if (width < 350) assert.equal(await control("واتساب").count(), 0);
+      if (width < 380) assert.equal(await control("الخريطة").count(), 0);
+      const contacts = await Promise.all(shown.map((label) => control(label).boundingBox()));
       assert.ok(
         contacts.every(
           (r) => r && r.width >= 44 && r.height >= 44 && r.y === contacts[0].y,
@@ -752,6 +783,57 @@ const http = require("node:http");
     await page.getByTestId("nav-classic").click();
     await page.getByTestId("theme-apply").click();
     await page.getByTestId("theme-default").waitFor();
+    // 3.3.0 the captain's own bar: the «القبض» set puts withdrawals in the bar with its count; then back to default.
+    await page.getByTestId("nav-preset-cash").click();
+    await page.getByTestId("nav-editor-preview").getByText("القبض", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("tab-withdrawals").count(), 0, "the bar changes only after applying");
+    await page.getByTestId("nav-apply").click();
+    await page.getByTestId("tab-withdrawals").waitFor();
+    assert.equal(await page.getByTestId("tab-stock").count(), 0);
+    await page.getByTestId("tab-withdrawals").getByText("1", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "nav-custom.png") });
+    await page.getByTestId("nav-default").click();
+    await page.getByTestId("nav-apply").click();
+    await page.getByTestId("tab-stock").waitFor();
+    // Card density: dense fits four cards a screen and compact three on a 844-high phone.
+    // Height of a card with a one-line name: a longer name's extra lines are its own, not the density's.
+    const cardHeight = async () => {
+      const card = page.locator('[data-testid^="order-0000"]').first();
+      const name = card.getByRole("button", { name: /^تفاصيل الطلب / }).locator("div").first();
+      const lines = await name.evaluate((e) => { const st = getComputedStyle(e); return Math.max(1, Math.round(e.getBoundingClientRect().height / parseFloat(st.lineHeight))); });
+      const lineHeight = await name.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+      return (await card.boundingBox()).height - (lines - 1) * lineHeight;
+    };
+    const sizeBefore = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const largeText = await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).evaluate((e) => getComputedStyle(e).borderWidth === "2px");
+    if (largeText) {
+      await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
+      await page.getByTestId("theme-apply").click();
+    }
+    const openBefore = await page.getByRole("radio", { name: "مفتوحة", exact: true }).evaluate((e) => getComputedStyle(e).borderWidth === "2px");
+    await page.getByRole("radio", { name: "مطوية", exact: true }).click();
+    for (const [density, most] of [["مكثّفة (4 طلبات)", 160], ["متوسطة (3 طلبات)", 215]]) {
+      await page.getByRole("radio", { name: density, exact: true }).click();
+      await page.getByTestId("tab-orders").click();
+      // A card with a one-line name; the long-name stress card is covered by the layout checks at every width.
+      await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
+      const h = await cardHeight();
+      assert.ok(h <= most, density + " card is " + Math.round(h) + " high");
+      await page.screenshot({ path: path.join(out, "cards-" + (most === 160 ? "dense" : "compact") + ".png") });
+      await page.getByTestId("tab-account").click();
+      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+    }
+    await page.getByTestId("tab-orders").click();
+    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
+    await page.getByTestId("tab-account").click();
+    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+    if (openBefore) await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
+    if (largeText) {
+      await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
+      await page.getByTestId("theme-apply").click();
+    }
+    await page.setViewportSize(sizeBefore);
     for (const theme of ["coast", "night", "cedar"]) {
       await page.getByTestId("theme-" + theme).click();
       await page.getByTestId("theme-apply").click();
@@ -769,7 +851,7 @@ const http = require("node:http");
     }
     await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
     await page.getByTestId("theme-apply").click();
-    await page.getByRole("radio", { name: "مفصلة", exact: true }).click();
+    await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
     await page.getByTestId("tab-orders").click();
     await layout("large text detailed cards");
     const auditedCard = page.getByTestId("order-" + id);
@@ -814,7 +896,7 @@ const http = require("node:http");
     await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
     await page.getByTestId("theme-apply").click();
     await page
-      .getByRole("radio", { name: "مختصرة", exact: true })
+      .getByRole("radio", { name: "مطوية", exact: true })
       .click();
     await page.getByTestId("tab-orders").click();
     orders = originalOrders;
@@ -1245,7 +1327,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: 3.2.0 stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

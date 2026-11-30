@@ -424,3 +424,15 @@ export function UpdateBanner({ label, version, active, onPress }: { label: strin
     </Pressable>
   );
 }
+
+/** The chosen tab's icon pops once (1 → 1.18 → 1) when it becomes active; still when motion is reduced. */
+export function TabIcon({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const motion = useMotion();
+  const pop = useAnimatedValue(1);
+  useEffect(() => {
+    if (!on || !motion) return;
+    pop.setValue(0.86);
+    Animated.spring(pop, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 14 }).start();
+  }, [on, motion, pop]);
+  return <Animated.View style={{ transform: [{ scale: pop }] }}>{children}</Animated.View>;
+}

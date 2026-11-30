@@ -39,7 +39,7 @@ const drawnInvoicePanels=new WeakMap();
 function pendingInvoicesPanel(pending){
  if(!pending?.total&&!pending?.error)return '';
  const rows=(pending.rows||[]).map(invoice=>`<article class="attention-row tone-amber"><span class="round-icon amber">${icon('list')}</span>
-  <div><h3>فاتورة <bdi dir="ltr">#${E(invoice.invoice_no)}</bdi></h3><p>${E(invoice.submitter_name)} · ${E(invoice.warehouse_name)}</p><small>${E(ago(invoice.created_at))}</small></div>
+  <div><h3>فاتورة ذاتية <bdi dir="ltr">#${E(invoice.invoice_no)}</bdi></h3><p>${E(invoice.submitter_name)} · ${E(invoice.warehouse_name)}</p><small>${E(ago(invoice.created_at))}</small></div>
   ${button('مراجعة الفاتورة','invoice-view',invoice.id,'secondary','arrow-left')}</article>`).join('');
  const offset=pending.offset||0;
  const pager=pending.total>PENDING_INVOICE_PAGE_SIZE?`<div class="inventory-pager"><span>${N(offset+1)}–${N(Math.min(offset+PENDING_INVOICE_PAGE_SIZE,pending.total))} من ${N(pending.total)}</span><div>

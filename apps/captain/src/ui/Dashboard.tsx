@@ -27,6 +27,7 @@ export function Dashboard({
   onBasket,
   onOrder,
   onAction,
+  onStock,
   refresh,
   top,
 }: {
@@ -39,6 +40,8 @@ export function Dashboard({
   onBasket: () => void;
   onOrder: (o: Order) => void;
   onAction?: (o: Order, to: Status) => void;
+  /** Opens the stock tab filtered to what ran out (or ran low). */
+  onStock?: (filter: "out" | "low") => void;
   refresh?: Refresh;
   top?: React.ReactNode;
 }) {
@@ -58,7 +61,12 @@ export function Dashboard({
   const prepare = enRoute.length > 0 && remaining > 0;
   const completion = preparationTotal ? Math.round((1 - remaining / preparationTotal) * 100) : 0;
   const low = Number(data.settings.low_stock || 3);
-  const short = data.stock.filter((i) => Number(i.qty) - Number(i.reserved || 0) <= low);
+  // What is free to sell, split into out of stock and running low (reference v1.7, section 6).
+  const free = (i: (typeof data.stock)[number]) => Math.max(0, Number(i.qty) - Number(i.reserved || 0));
+  const out = data.stock.filter((i) => free(i) <= 0),
+    lowStock = data.stock.filter((i) => free(i) > 0 && free(i) <= low),
+    short = [...out, ...lowStock];
+  const needsAction = prepare || short.length > 0;
   const counts = [
     { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
     { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "truck" },
@@ -139,7 +147,7 @@ export function Dashboard({
             />
           )}
         </LinearGradient>
-      ) : (
+      ) : needsAction ? null : (
         <View style={[s.card, { alignItems: "center", gap: 8, paddingVertical: 24 }]}>
           <Icon name="checkc" size={32} color={colors.green} />
           <Text style={{ fontWeight: "700" }}>شغلك مرتب</Text>
@@ -147,7 +155,7 @@ export function Dashboard({
         </View>
       )}
 
-      {(prepare || short.length > 0) && (
+      {needsAction && (
         <View style={{ gap: 10 }}>
           <Text style={s.heading}>يحتاج تصرفك</Text>
           {prepare && (
@@ -164,18 +172,48 @@ export function Dashboard({
             </Pressable>
           )}
           {short.length > 0 && (
-            <View style={[s.card, s.row]}>
-              <Icon name="store" size={22} color={colors.warning} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: "700" }}>
-                  {short.length} {short.length === 1 ? "صنف نفد أو قارب" : "أصناف نفدت أو قاربت"}
-                </Text>
-                <Text style={s.muted} numberOfLines={1}>
-                  {short.slice(0, 3).map((i) => i.products.name).join("، ")}
-                </Text>
+            // Out of stock and low are told apart, each item with what is free to sell; a tap opens the stock tab
+            // filtered to them.
+            <Pressable
+              testID="today-stock-alert"
+              accessibilityRole="button"
+              accessibilityLabel={[out.length ? out.length + " نفد" : "", lowStock.length ? lowStock.length + " منخفض" : ""].filter(Boolean).join("، ") + "، افتح المخزون"}
+              onPress={() => onStock?.(out.length ? "out" : "low")}
+              style={({ pressed }) => [s.card, { gap: 8, borderWidth: 1, borderColor: out.length ? colors.red + "55" : colors.warning + "55", backgroundColor: pressed ? colors.soft : colors.card }]}
+            >
+              <View style={s.row}>
+                <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: out.length ? colors.dangerFill : colors.warningFill, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="store" size={20} color={out.length ? colors.red : colors.warning} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontWeight: "700" }}>{out.length ? "منتجات نفدت من مستودعك" : "منتجات قاربت على النفاد"}</Text>
+                  <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                    {out.length > 0 && <StatusBadge label={out.length + " نفد"} tone="danger" />}
+                    {lowStock.length > 0 && <StatusBadge label={lowStock.length + " منخفض"} tone="warning" />}
+                  </View>
+                </View>
+                <View style={{ transform: [{ rotate: "90deg" }] }}>
+                  <Icon name="chev" size={16} color={colors.muted} />
+                </View>
               </View>
-            </View>
+              {short.slice(0, 3).map((i) => (
+                <View key={i.product_id || i.products.name} style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+                  <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{i.products.name}</Text>
+                  <Text style={{ fontWeight: "700", color: free(i) <= 0 ? colors.red : colors.warning, fontVariant: ["tabular-nums"] }}>
+                    {free(i) <= 0 ? "نفد" : "متاح " + free(i)}
+                  </Text>
+                </View>
+              ))}
+              {short.length > 3 && <Text style={s.muted}>و{short.length - 3} غيرها</Text>}
+            </Pressable>
           )}
+        </View>
+      )}
+      {!next && needsAction && (
+        // With something to do, the calm message steps back to one line after it.
+        <View testID="today-calm" style={[s.row, { gap: 8, paddingHorizontal: 4 }]}>
+          <Icon name="checkc" size={18} color={colors.green} />
+          <Text style={s.muted}>لا طلبات توصيل تنتظرك الآن.</Text>
         </View>
       )}
 

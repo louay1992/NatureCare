@@ -178,6 +178,10 @@ shell(f'am start -W -n {PACKAGE}/.MainActivity')
 enter('رقم الموبايل', PHONE)
 enter('كلمة المرور', PASSWORD)
 tap('تسجيل الدخول')
+find('اليوم', timeout=60)
+time.sleep(2)
+# The raised «+» must show in full above the bar on Android (3.2.0 cut it at the bar's edge).
+snapshot('home-bar')
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Captain 3.0.0: stock is its own bottom tab, with the incoming transfers as one of its inner tabs.

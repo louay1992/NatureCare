@@ -246,3 +246,5 @@ html{overflow-x:clip}.order-cards{display:none}
  .pickup-row>.button{grid-column:2;grid-row:3;justify-self:start}
  .pickup-toolbar .page-search{flex-basis:100%;width:100%}
 }
+/* A captain's own invoice: a blue edge on its row beside the «ذاتية · كابتن» badge (captain 3.3.0). */
+tr.self-invoice>td:first-child{box-shadow:inset -3px 0 0 var(--blue)}[dir=ltr] tr.self-invoice>td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
