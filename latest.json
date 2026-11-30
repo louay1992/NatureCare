@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "6d22060c735c05c1a6bd136777e09af1c463fb41",
-  "generatedAt": "2026-11-29T19:56:05Z",
+  "sourceCommit": "21d77e4641c6b0c67d4e38de30dae8d50488473b",
+  "generatedAt": "2026-11-30T03:53:26Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "2.1.5",
-      "versionCode": 20105,
+      "versionName": "3.0.0",
+      "versionCode": 30000,
       "minSdk": 24,
-      "size": 51810360,
-      "sha256": "84096ae7feb0ee1812dacded8a289db030286561a5a5c5feaee1e58445bff2b7",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v2.1.5/Delivery-Captain-2.1.5.apk",
+      "size": 52158632,
+      "sha256": "3251883f6fdd8856a82b3a41ea9cb52521987a05452b2bf69c099004855938c7",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.0.0/Delivery-Captain-3.0.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "المناقلات الواردة في جرد المستودع، وتسجيل الاستلام على دفعات، وتسمية ملاحظة الطلب."
+      "notes": "تصميم جديد كامل: اليوم والطلبات والمخزون وحسابي، وزر + للبيع الخاص، والإسناد بين الكباتن، وتعديل منتجات الطلب، وتسليم طلبات القبض بإيصال."
     }
   }
 }
