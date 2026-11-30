@@ -10,7 +10,7 @@
         </LinearLayout>
       </LinearLayout>
       <ProgressBar android:id="@+id/nc_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="6dp" android:mirrorForRtl="true" android:progressTint="#FFFFFF" android:progressBackgroundTint="#417751" android:max="4" android:progress="2"/>
-      
+
       <TextView android:id="@+id/nc_details" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="تحديثات الطلب والملاحظة" android:textColor="#D9E6BD" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
       <TextView android:id="@+id/nc_open" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="فتح التفاصيل ←" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold"/>
     </LinearLayout>
