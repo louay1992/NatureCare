@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url'),{register}=require('node:module');
 const {bootstrap,id,claims,userId,seedAccount,seedSession}=require('./database-fixture.cjs');
+const {mockEdgeDiagnostics}=require('./edge-diagnostics-fixture.cjs');
 
 let db,queue=Promise.resolve();
 const exclusive=fn=>{const run=queue.then(fn,fn);queue=run.catch(()=>{});return run;};
@@ -52,6 +53,7 @@ const call=async(body,{ip='10.0.0.1',origin}={})=>{
 };
 
 test('a marketer registers herself with the team code and waits for her supervisor',async()=>{
+ const diagnostics=mockEdgeDiagnostics();
  const {PGlite}=await import('@electric-sql/pglite');db=new PGlite();
  const ADMIN='reg-admin@test',SUP='0911999001@sales.naturecare.local',SUP2='0911999002@sales.naturecare.local';
  try{
@@ -160,5 +162,5 @@ test('a marketer registers herself with the team code and waits for her supervis
   await as(ADMIN,userId(ADMIN));
   const staff=(await db.query('select role,phone from staff_directory()')).rows.filter(x=>x.role==='marketer').map(x=>x.phone).sort();
   assert.deepEqual(staff,['0933000111','0933000444','0933000555','0944000222']);
- }finally{await db.close();}
+ }finally{diagnostics.restore();await db.close();}
 });

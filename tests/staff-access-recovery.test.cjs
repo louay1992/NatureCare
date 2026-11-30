@@ -7,6 +7,7 @@ const {pathToFileURL}=require('node:url'),{register}=require('node:module');
 const {createHash}=require('node:crypto');
 const hash=pw=>'bcrypt:'+createHash('sha256').update(pw).digest('hex');
 const {bootstrap,id,claims,userId,seedAccount,seedSession}=require('./database-fixture.cjs');
+const {mockEdgeDiagnostics}=require('./edge-diagnostics-fixture.cjs');
 
 let db,queue=Promise.resolve();
 const exclusive=fn=>{const run=queue.then(fn,fn);queue=run.catch(()=>{});return run;};
@@ -44,6 +45,7 @@ const call=async(token,body,origin='https://dashboard.nature-care.net')=>{
 };
 
 test('a full administrator recovers a sales account with a one-time password, fully audited',async()=>{
+ const diagnostics=mockEdgeDiagnostics();
  const {PGlite}=await import('@electric-sql/pglite');db=new PGlite();
  const ADMIN='rec-admin@test',LIMITED='rec-limited@test',M='0933000111@sales.naturecare.local',CAP='0955000333@captain.local';
  try{
@@ -108,6 +110,10 @@ test('a full administrator recovers a sales account with a one-time password, fu
   // Auth failing to set the password is recorded as failed and does not ask for a change.
   failUpdate=true;
   const f=await call('admin',body(4));assert.equal(f.status,503);failUpdate=false;
+  assert.equal(diagnostics.events.length,1,'the intentional server failure is automatically reported in memory');
+  assert.equal(diagnostics.events[0].operation,'staff-recover-access');
+  assert.equal(diagnostics.events[0].error_code,'HTTP_503');
+  assert.ok(!JSON.stringify(diagnostics.events).includes(r2.body.password),'the report contains no generated password');
   assert.equal(await one("select outcome from naturecare_private.access_recoveries where id=$1",[id(704)]),'failed');
   await as(M,mUid);assert.equal((await one('select staff_my_profile()')).must_change_password,false);await db.exec('reset role');
 
@@ -115,5 +121,5 @@ test('a full administrator recovers a sales account with a one-time password, fu
   await db.exec('set role authenticated');
   await assert.rejects(db.query('select staff_recovery_finish($1,true)',[id(705)]),/permission denied/);
   await db.exec('reset role');
- }finally{await db.close();}
+ }finally{diagnostics.restore();await db.close();}
 });

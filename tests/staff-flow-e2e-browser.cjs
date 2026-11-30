@@ -6,6 +6,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),http=require('nod
 const {pathToFileURL}=require('node:url'),{register}=require('node:module');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const {bootstrap,id,claims,userId,seedAccount,seedSession}=require('./database-fixture.cjs');
+const {mockEdgeDiagnostics}=require('./edge-diagnostics-fixture.cjs');
+const diagnostics=mockEdgeDiagnostics();
 
 const ADMIN='e2e-admin@test',ADMIN_UID=userId(ADMIN);
 let db,queue=Promise.resolve();
@@ -306,6 +308,7 @@ window.supabase={createClient:()=>({
   // 7) The browser sent exactly what the function expects, and no page error was raised.
   assert.deepEqual(invocations.map(i=>i.role).slice(0,3),['manager','supervisor','marketer']);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
+  assert.ok(diagnostics.events.some(e=>e.operation==='staff-create'&&e.error_code==='HTTP_503'),'failed activation is automatically reported without external traffic');
   console.log('Staff flow passed: limits, manager, supervisor with team, marketer, approval.');
- }finally{await browser?.close();server.close();await db.close();}
+ }finally{diagnostics.restore();await browser?.close();server.close();await db.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

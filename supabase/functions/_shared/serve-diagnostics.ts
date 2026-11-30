@@ -9,5 +9,5 @@ function record(operation:string,error:unknown){
  if(runtime)runtime.waitUntil(promise);
 }
 export function serveWithDiagnostics(operation:string,handler:(req:Request)=>Response|Promise<Response>){
- Deno.serve(async(req:Request)=>{try{const response=await handler(req);if(response.status>=500)record(operation,{name:'ServerError'});return response;}catch(error){record(operation,error);return Response.json({error:'تعذّر تنفيذ العملية'},{status:500});}});
+ Deno.serve(async(req:Request)=>{try{const response=await handler(req);if(response.status>=500)record(operation,{name:'ServerError',code:'HTTP_'+response.status});return response;}catch(error){record(operation,error);return Response.json({error:'تعذّر تنفيذ العملية'},{status:500});}});
 }
