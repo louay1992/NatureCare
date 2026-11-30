@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -52,28 +54,37 @@ object TrackingPresentation {
     val statusText = if (row.status == "delivered" && store.showProfit() && row.recorded && row.profit != null)
       "${row.label} · ربحك ${money(row.profit)}" else row.label
     val title = "طلبك رقم ${row.number}"
+    val palette = store.palette()
+    val largeIcon=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+    val canvas=Canvas(largeIcon)
+    canvas.drawRoundRect(0f,0f,96f,96f,26f,26f,Paint(Paint.ANTI_ALIAS_FLAG).apply { color=palette.to })
+    context.getDrawable(TrackingRoute.icon(row.status))?.mutate()?.apply { setTint(palette.ink);setBounds(18,18,78,78);draw(canvas) }
+    val route = TrackingRoute.states(row.status)
+    val current = route.indexOf(row.status).coerceAtLeast(0)
+    val note = if (store.showNotes() && row.status == "other") row.note else null
+    val detail = listOfNotNull(statusText,note,route.joinToString(" ← ") { TrackingRoute.label(it) }).joinToString("\n")
     val safe = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
-      .setContentTitle(title).setContentText(row.label).setContentIntent(launch(context, row.id))
-      .setOngoing(!row.terminal).setProgress(if (row.terminal) 0 else 3, row.step, false)
+      .setLargeIcon(largeIcon).setContentTitle(title).setContentText(row.label).setContentIntent(launch(context, row.id))
+      .setColor(palette.to).setOngoing(!row.terminal).setProgress(if (row.terminal) 0 else route.lastIndex, current, false)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
     val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
-      .setContentTitle(title).setContentText(statusText).setContentIntent(launch(context, row.id))
-      .setColor(Color.rgb(15, 74, 43)).setOnlyAlertOnce(!alert || !row.terminal)
+      .setLargeIcon(largeIcon).setContentTitle(title).setContentText(if (note.isNullOrBlank()) statusText else "$statusText · $note").setContentIntent(launch(context, row.id))
+      .setColor(palette.to).setOnlyAlertOnce(!alert || !row.terminal)
       .setGroup("nc-live-orders").setOngoing(!row.terminal).setAutoCancel(row.terminal).setWhen(row.updatedAt).setShowWhen(true)
-      .setPublicVersion(safe).setVisibility(if (store.showProfit()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(safe).setVisibility(if (store.showProfit() || store.showNotes()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
       .setDeleteIntent(action(context, row.id))
     if (!alert) builder.setSilent(true)
     if (!row.terminal) {
       builder.addAction(0, "إيقاف المتابعة", action(context, row.id)).setRequestPromotedOngoing(true).setShortCriticalText(if (row.status == "in_delivery") "توصيل" else "متابعة")
       if (Build.VERSION.SDK_INT >= 36) {
-        val style = NotificationCompat.ProgressStyle().setProgress(row.step)
-          .setProgressSegments(List(3) { NotificationCompat.ProgressStyle.Segment(1).setColor(Color.rgb(15,74,43)) })
-          .setProgressPoints((0..3).map { NotificationCompat.ProgressStyle.Point(it).setColor(Color.rgb(174,190,110)) })
-          .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.nc_tracking_truck))
+        val style = NotificationCompat.ProgressStyle().setProgress(current)
+          .setStyledByProgress(false)
+          .setProgressSegments(List(route.lastIndex) { NotificationCompat.ProgressStyle.Segment(1).setColor(palette.to) })
+          .setProgressPoints((0..route.lastIndex).map { NotificationCompat.ProgressStyle.Point(it).setColor(palette.muted) })
+          .setProgressTrackerIcon(IconCompat.createWithResource(context, TrackingRoute.icon(row.status)))
         builder.setStyle(style)
-      } else builder.setProgress(3, row.step, false).setStyle(NotificationCompat.BigTextStyle()
-        .bigText("$statusText\nتم التسجيل · مع الكابتن · قيد التوصيل · تم التسليم"))
-    } else builder.setTimeoutAfter(6 * 60 * 60 * 1000L).setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
+      } else builder.setProgress(route.lastIndex, current, false).setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+    } else builder.setTimeoutAfter(6 * 60 * 60 * 1000L).setStyle(NotificationCompat.BigTextStyle().bigText(detail))
     try { NotificationManagerCompat.from(context).notify("nc-tracking:${row.id}", 1, builder.build()) } catch (_: SecurityException) { }
   }
   fun generic(context: Context, data: Map<String, String>, foreground: Boolean = MarketerTrackingModule.isForeground()) {

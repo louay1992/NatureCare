@@ -1,5 +1,5 @@
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
-export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean };
+export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean; live_tracking_notes?: boolean };
 export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown> };
 const DEFAULT_FCM_PROJECT_ID = "naturecare-a7173";
 
@@ -80,12 +80,15 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
   }
   return async (device: NativeTarget, payload: PushPayload) => {
     const token = await authorize();
+    const tracking = payload.tracking ? { ...payload.tracking } : undefined;
+    // Free-form captain notes never leave the server for legacy or non-opted-in installations.
+    if (tracking && device.live_tracking_notes !== true) delete tracking.status_note;
     const response = await http("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
       method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
       body: JSON.stringify({ message: { token: device.fcm_token,
         // Data-only messages let Android reject a queued message after account changes.
         data: { title: payload.title, body: payload.body, tag: payload.tag || "", binding_id: device.binding_id,
-          app_scope: device.app_scope, ...(device.live_tracking && payload.tracking ? { kind: "order_tracking", tracking: JSON.stringify(payload.tracking) } : {}), url: notificationUrl(device.app_scope, payload, appOrigin) },
+          app_scope: device.app_scope, ...(device.live_tracking && payload.tracking ? { kind: "order_tracking", tracking: JSON.stringify(tracking) } : {}), url: notificationUrl(device.app_scope, payload, appOrigin) },
         android: device.app_scope === "marketer" && !device.live_tracking
           // Older marketer versions retain their system notification. Opted-in installations use the native receiver.
           ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope),

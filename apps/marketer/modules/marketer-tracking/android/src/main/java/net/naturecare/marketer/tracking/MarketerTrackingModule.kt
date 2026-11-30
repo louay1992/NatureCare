@@ -22,7 +22,7 @@ class MarketerTrackingModule : Module() {
     OnActivityEntersBackground { foreground = false }
     OnDestroy { foreground = false; if (current?.get() === this@MarketerTrackingModule) current = null }
     Function("bind") { owner: String, binding: String -> TrackingStore(context).bind(owner,binding) }
-    Function("configure") { enabled: Boolean, profit: Boolean -> TrackingStore(context).configure(enabled,profit) }
+    Function("configure") { enabled: Boolean, profit: Boolean, notes: Boolean, palette: String, reduced: Boolean -> TrackingStore(context).configure(enabled,profit,notes,palette,reduced) }
     Function("clear") { TrackingStore(context).clear() }
     Function("sync") { binding: String, json: String, asOf: String ->
       val raw = JSONArray(json)

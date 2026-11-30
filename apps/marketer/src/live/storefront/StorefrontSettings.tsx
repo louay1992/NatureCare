@@ -71,6 +71,12 @@ export function StorefrontSettings({ current, areas, save, close }: {
         <Switch accessibilityLabel="إظهار ربح الطلب خارج التطبيق" value={draft.trackingProfit} disabled={busy}
           onValueChange={(trackingProfit) => setDraft({ ...draft, trackingProfit })} trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>إظهار ملاحظة التوصيل خارج التطبيق</Txt>
+        <Switch accessibilityLabel="إظهار ملاحظة التوصيل خارج التطبيق" value={draft.trackingNotes} disabled={busy}
+          onValueChange={(trackingNotes) => setDraft({ ...draft, trackingNotes })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <Txt kind="caption" tone="soft">ملاحظة الكابتن تظهر داخل التطبيق. إظهارها على الهاتف اختياري لأنها قد تحتوي تفاصيل خاصة، ويمنعه قفل التطبيق.</Txt>
       <Txt kind="caption" tone="soft">تبدأ المتابعة عند قيد التوصيل. المبالغ مخفية افتراضياً، ويخفيها أيضاً قفل المحفظة أو إخفاء الأرصدة. عرض شاشة القفل يتبع إعدادات الهاتف. بطاقة داخل التطبيق تُرتّب من تخصيص بطاقات الرئيسية.</Txt>
       {trackingSupported && <Button title="تفعيل إشعارات التوصيل" variant="secondary" disabled={busy}
         onPress={() => { void push.enable().catch((problem: Error) => setError(problem.message)); }} />}

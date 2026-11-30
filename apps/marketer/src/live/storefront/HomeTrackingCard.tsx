@@ -1,25 +1,36 @@
 import React, { useState } from "react";
-import { View } from "react-native";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { Pressable, View } from "react-native";
+import { Check, ChevronDown } from "lucide-react-native";
 import { Txt } from "../../design/kit";
-import { space } from "../../design/tokens";
+import { space, touch } from "../../design/tokens";
+import { usePalette } from "../../design/Theme";
 import { OrderTrackingCard } from "./OrderTrackingCard";
-import { IconButton, rtlRow } from "./controls";
-import type { OrderTracking } from "./orderTracking";
+import { rtlRow, Sheet } from "./controls";
+import { trackingPresentation, type OrderTracking } from "./orderTracking";
 
-export function HomeTrackingCard({ rows, hidden, stale, open }: {
+export function HomeTrackingCard({ rows, hidden, stale, open, navigation }: {
+  navigation?: React.ReactNode;
   rows: OrderTracking[]; hidden: boolean; stale: boolean; open: (id: string) => void;
 }) {
   const [selected, select] = useState<string>();
+  const [choosing, choose] = useState(false);
+  const color = usePalette();
   const index = Math.max(0, rows.findIndex((row) => row.id === selected));
   const row = rows[index];
   if (!row) return null;
   return <View>
-    <OrderTrackingCard order={row} hidden={hidden} stale={stale} open={() => open(row.id)} />
-    {rows.length > 1 && <View style={{ ...rtlRow, justifyContent: "center", gap: space.sm }}>
-      <IconButton icon={ChevronRight} label="الطلب المتتبّع السابق" dark onPress={() => select(rows[(index - 1 + rows.length) % rows.length].id)} />
-      <Txt kind="caption" tone="onHero" accessibilityLiveRegion="polite">الطلب {index + 1} من {rows.length}</Txt>
-      <IconButton icon={ChevronLeft} label="الطلب المتتبّع التالي" dark onPress={() => select(rows[(index + 1) % rows.length].id)} />
-    </View>}
+    <OrderTrackingCard navigation={navigation} order={row} hidden={hidden} stale={stale} open={() => open(row.id)} selector={rows.length > 1 &&
+      <Pressable accessibilityRole="button" accessibilityLabel="اختيار طلب للمتابعة" accessibilityState={{ expanded: choosing }} onPress={() => choose(true)}
+        style={{ ...rtlRow, minHeight: touch, paddingHorizontal: space.sm, borderRadius: 16, gap: 4, backgroundColor: "rgba(255,255,255,0.12)" }}>
+        <Txt kind="caption" tone="onHero">الطلب {index + 1} من {rows.length}</Txt><ChevronDown size={16} color={color.onHero} />
+      </Pressable>} />
+    {choosing && <Sheet title="اختاري طلباً للمتابعة" onClose={() => choose(false)}>
+      {rows.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`متابعة الطلب ${item.order_no}`}
+        accessibilityState={{ selected: item.id === row.id }} onPress={() => { select(item.id); choose(false); }}
+        style={{ ...rtlRow, gap: space.sm, minHeight: 64, borderRadius: 18, padding: space.md, backgroundColor: item.id === row.id ? color.brandSoft : color.surface }}>
+        <View style={{ flex: 1 }}><Txt>طلب رقم {item.order_no}</Txt><Txt kind="caption" tone="soft">{trackingPresentation(item).title}</Txt></View>
+        {item.id === row.id && <Check size={20} color={color.brand} />}
+      </Pressable>)}
+    </Sheet>}
   </View>;
 }

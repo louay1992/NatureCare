@@ -25,6 +25,10 @@ on:
         description: Published marketer release to upgrade from. Defaults to the newest published marketer release.
         required: false
         type: string
+      previous_signed_run:
+        description: Optional successful protected signing run for an additional upgrade check from a privately tested APK
+        required: false
+        type: string
       publish:
         description: Create the GitHub release with the signed APK
         required: true
@@ -245,6 +249,47 @@ jobs:
             sleep 2
           done
           adb logcat -d | tail -120; exit 1
+
+      - name: Validate an additional private signed source
+        if: inputs.previous_signed_run != ''
+        env:
+          PREVIOUS_SIGNED_RUN: ${{ inputs.previous_signed_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PREVIOUS_SIGNED_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS_SIGNED_RUN" | jq -e 'select(.head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/marketer-release.yml")' >/dev/null
+      - uses: actions/download-artifact@v4
+        if: inputs.previous_signed_run != ''
+        with:
+          pattern: NatureCare-Marketer-*-signed
+          merge-multiple: true
+          path: private-previous
+          run-id: ${{ inputs.previous_signed_run }}
+          github-token: ${{ github.token }}
+      - name: Also upgrade the privately tested APK without changing the public release
+        if: inputs.previous_signed_run != ''
+        env:
+          NEW_CODE: ${{ needs.sign.outputs.code }}
+          NEW_VERSION: ${{ needs.sign.outputs.version }}
+        run: |
+          set -euo pipefail
+          (cd private-previous && sha256sum -c SHA256SUMS)
+          test "$(find private-previous -maxdepth 1 -name '*.apk' | wc -l)" -eq 1
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          previous=$(find private-previous -maxdepth 1 -name '*.apk')
+          "$tools/apksigner" verify --print-certs "$previous" > private-previous-signature.txt
+          test "$(grep -m1 'certificate SHA-256 digest' private-previous-signature.txt | awk '{print $NF}')" = "$APPROVED_CERT_SHA256"
+          "$tools/aapt2" dump badging "$previous" > private-previous-badging.txt
+          read -r pkg old_code < <(sed -nE "s/^package: name='([^']+)' versionCode='([0-9]+)'.*/\1 \2/p" private-previous-badging.txt)
+          test "$pkg" = "$PACKAGE"; test "$old_code" -lt "$NEW_CODE"
+          adb uninstall "$PACKAGE"
+          adb install "$previous"
+          adb shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null
+          adb install -r "signed/NatureCare-Marketer-$NEW_VERSION.apk"
+          test "$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)" = "$NEW_CODE"
+          adb shell am start -W -n "$PACKAGE/.MainActivity"
+          echo "### Additional private upgrade: $old_code -> $NEW_CODE (approved signing key)" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: [sign, upgrade]

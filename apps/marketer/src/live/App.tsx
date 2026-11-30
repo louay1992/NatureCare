@@ -15,6 +15,7 @@ import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button } from "../design/kit";
 import { vault } from "./vault";
 import { color, space } from "../design/tokens";
+import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
 import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
 import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
@@ -22,9 +23,9 @@ import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
 import { AccessGate } from "./AccessGate";
-import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
+import { ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
-import { RegisterScreen } from "./RegisterScreen";
+import { AuthPages, SessionEntry } from "./AuthPages";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, type LocalLocks } from "./authProtection";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
@@ -47,7 +48,7 @@ function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [registering, setRegistering] = useState(false);
+  const passwordLogin = useRef(false);
   const [cachedAt, setCachedAt] = useState<number>();
   const [savedLogin, setSavedLogin] = useState(false);
   const [biometricReady, setBiometricReady] = useState(false);
@@ -55,6 +56,7 @@ function Home() {
   const biometricOwner = useRef<string | undefined>(undefined);
   const [locks, setLocks] = useState<LocalLocks | null>(null);
   const [locked, setLocked] = useState(false);
+  const [gateAppearance, setGateAppearance] = useState<AppearanceOptions>(defaultAppearance);
   const sessionRef = useRef<Session | null>(null);
   const lockRef = useRef(noLocks);
   const [error, fail] = useState(""),
@@ -112,7 +114,7 @@ function Home() {
   }, []);
   useEffect(() => {
     let active = true;
-    void hasBiometricLogin(server.sessionKey).then((enabled) => { if (active) setSavedLogin(enabled); }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
+    void Promise.all([hasBiometricLogin(server.sessionKey),vault.get("biometric-appearance")]).then(([enabled,appearance]) => { if (active) {setSavedLogin(enabled);if(enabled) setGateAppearance(readAppearance(appearance));} }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
     const { data } = client.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       const id = next?.user.id || "";
@@ -123,10 +125,12 @@ function Home() {
         setSnapshot(null);
         setCachedAt(undefined);
         setLocks(null);
+        setGateAppearance(defaultAppearance);
         setLocked(false);
         lockRef.current = noLocks;
         fail("");
       }
+      if (id && passwordLogin.current) biometricOwner.current = id;
       sessionRef.current = next;
       setSession(next);
       setAuthReady(true);
@@ -167,10 +171,13 @@ function Home() {
     // Started from a callback: reload sets state, and an effect body must not set state synchronously.
     let active = true;
     const current = session.user.id;
-    void (Platform.OS === "web" ? Promise.resolve(noLocks) : vault.get<LocalLocks>("locks." + current))
-      .then((options) => {
+    void Promise.all([
+      Platform.OS === "web" ? Promise.resolve(noLocks) : vault.get<LocalLocks>("locks." + current),
+      vault.get("appearance." + current),
+    ]).then(([options, savedAppearance]) => {
         if (!active) return;
         const configured = { ...noLocks, ...options };
+        setGateAppearance(readAppearance(savedAppearance));
         lockRef.current = configured;
         setLocks(configured);
         setLocked(configured.app && biometricOwner.current !== current);
@@ -187,6 +194,7 @@ function Home() {
   }, [session?.user.id, reload]);
   async function login(normalized: string, password: string) {
     if (signing.current) return;
+    passwordLogin.current = true;
     signing.current = true;
     setBusy(true);
     fail("");
@@ -210,6 +218,7 @@ function Home() {
       fail((e as Error).message);
     } finally {
       signing.current = false;
+      passwordLogin.current = false;
       setBusy(false);
     }
   }
@@ -222,6 +231,7 @@ function Home() {
       if (error) throw error;
       setSavedLogin(false);
       setPreferPassword(false);
+      await vault.remove("biometric-appearance").catch(()=>{});
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
     } catch (e) {
       throw Error(loginError((e as Error).message));
@@ -250,7 +260,7 @@ function Home() {
     const { data } = await client.auth.getSession();
     if (!data.session || data.session.user.id !== owner.current) throw Error("أعيدي تسجيل الدخول أولاً.");
     const body = JSON.stringify(data.session);
-    if (enabled) await enableBiometricLogin(server.sessionKey, body);
+    if (enabled) { await enableBiometricLogin(server.sessionKey, body); await vault.set("biometric-appearance",gateAppearance); }
     else {
       if (!await confirmOnDevice("تأكيد إيقاف حفظ الدخول بالبصمة")) throw Error("أُلغي التحقق.");
       await disableBiometricLogin(server.sessionKey, body);
@@ -276,7 +286,7 @@ function Home() {
     </View>
   );
   if (session && snapshot?.profile.membership === "approved" && locked) return <AccessGate
-    name={snapshot.profile.name} busy={busy} error={error} logout={leaveGate} unlock={() => {
+    appearance={gateAppearance} name={snapshot.profile.name} busy={busy} error={error} logout={leaveGate} unlock={() => {
       if (signing.current) return;
       signing.current = true; setBusy(true); fail("");
       void confirmOnDevice("فتح تطبيق NatureCare").then((ok) => {
@@ -289,15 +299,17 @@ function Home() {
     return (
       <View style={{ flex: 1 }}>
         {!!error && <Banner tone="danger" message={error} />}
-        <Shell
+        <SessionEntry><Shell
           key={session.user.id}
           owner={session.user.id}
+          initialAppearance={gateAppearance}
+          onAppearance={(value)=>{setGateAppearance(value);if(savedLogin) void vault.set("biometric-appearance",value).catch(()=>{});}}
           {...snapshot}
           reload={reload}
           logout={logout}
           cachedAt={cachedAt}
           protection={{ saved: savedLogin, remember: rememberLogin, locks, setLock: changeLock }}
-        />
+        /></SessionEntry>
       </View>
     );
   if (session && !snapshot) return error ? (
@@ -320,31 +332,13 @@ function Home() {
         onLogout={leaveGate}
       />
     );
-  if (savedLogin && !preferPassword) return <AccessGate saved busy={busy} error={error}
+  if (savedLogin && !preferPassword) return <AccessGate saved appearance={gateAppearance} busy={busy} error={error}
     unlock={() => void loginWithBiometric()} password={() => { fail(""); setPreferPassword(true); }} />;
-  if (registering)
-    return (
-      <RegisterScreen
-        onBack={() => setRegistering(false)}
-        onRegistered={async (p, pw) => {
-          setRegistering(false);
-          await login(p, pw);
-        }}
-      />
-    );
-  return (
-    <View style={{ flex: 1 }}>
-      <UpdateNotice />
-      <AuthScreen
-        onRegister={() => setRegistering(true)}
-        onBiometric={savedLogin ? () => void loginWithBiometric() : undefined}
-        busy={busy}
-        error={error}
-        environment={server.label}
-        onLogin={(p, pw) => void login(p, pw)}
-      />
-    </View>
-  );
+  return <View style={{flex:1}}>
+    <UpdateNotice />
+    <AuthPages busy={busy} error={error} environment={server.label}
+      onLogin={(phone,password)=>void login(phone,password)} onRegistered={login} />
+  </View>;
 }
 export default function App() {
   const [loaded, fontError] = useFonts({

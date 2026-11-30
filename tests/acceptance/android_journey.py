@@ -50,6 +50,8 @@ def login(email, password):
 
 def dump():
     for _ in range(3):
+        # A failed hierarchy dump must never reuse the previous screen.
+        adb("shell", "rm -f /sdcard/ui.xml", check=False)
         adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
         xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
         if xml.strip().startswith("<?xml"):
@@ -516,8 +518,10 @@ def _():
     type_into("رقم الموبايل", fx["phone"])
     type_into("كلمة المرور", fx["password"])
     hide_keyboard()
-    scroll_to("دخول")
-    tap("دخول", exact=True)
+    scroll_to("تسجيل الدخول")
+    # The visible heading and action share a title; select the actual accessible button.
+    action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
+    adb("shell", "input tap %d %d" % center(action))
     find("منتجات بانتظار تسعيرك", timeout=60)
     return {"prepared_account": True}
 

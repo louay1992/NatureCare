@@ -6,6 +6,7 @@ import { Banner, Button, Txt } from "../design/kit";
 import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
 import { space } from "../design/tokens";
+import type { AppearanceOptions } from "../design/appearance";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
 export function AccessMark({ busy, compact = false }: { busy: boolean; compact?: boolean }) {
@@ -19,18 +20,19 @@ export function AccessMark({ busy, compact = false }: { busy: boolean; compact?:
   }, [busy, phase, reduce]);
   const ring = useAnimatedStyle(() => ({ opacity: 0.25 + phase.get() * 0.4, transform: [{ scale: 1 + phase.get() * 0.07 }] }));
   const scan = useAnimatedStyle(() => ({ opacity: busy ? 0.6 : 0, transform: [{ translateY: phase.get() * 66 }] }));
-  return <View accessible={false} pointerEvents="none" style={[styles.mark, compact && { height: 88, width: 88 }]}>
-    <Animated.View style={[styles.ring, { borderColor: color.brand }, compact && { width: 86, height: 86, borderRadius: 43 }, ring]} />
-    <View style={[styles.center, { backgroundColor: color.heroFrom, borderColor: color.brand }, compact && { width: 68, height: 68, borderRadius: 24 }]}>
-      <Fingerprint size={compact ? 40 : 54} strokeWidth={1.3} color={color.brand} />
-      <Animated.View style={[styles.scan, { backgroundColor: color.brand }, scan]} />
+  return <View testID="biometric-mark" accessible={false} pointerEvents="none" style={[styles.mark, compact && { height: 88, width: 88 }]}>
+    <Animated.View style={[styles.ring, { borderColor: color.heroMuted }, compact && { width: 86, height: 86, borderRadius: 43 }, ring]} />
+    <View style={[styles.center, { backgroundColor: color.heroFrom, borderColor: color.heroMuted }, compact && { width: 68, height: 68, borderRadius: 24 }]}>
+      <Fingerprint size={compact ? 40 : 54} strokeWidth={1.3} color={color.onHero} />
+      <Animated.View style={[styles.scan, { backgroundColor: color.onHero }, scan]} />
     </View>
-    <View style={[styles.shield, { backgroundColor: color.heroFrom, borderColor: color.brand }]}><ShieldCheck size={20} color={color.brand} /></View>
+    <View style={[styles.shield, { backgroundColor: color.heroFrom, borderColor: color.heroMuted }]}><ShieldCheck size={20} color={color.onHero} /></View>
   </View>;
 }
 
-export function AccessGate({ saved = false, busy, error, name, unlock, password, logout }: {
+export function AccessGate({ saved = false, busy, error, name, appearance, unlock, password, logout }: {
   saved?: boolean; busy: boolean; error: string; name?: string; unlock: () => void; password?: () => void; logout?: () => void;
+  appearance?: AppearanceOptions;
 }) {
   const attempted = useRef(false);
   const latestUnlock = useRef(unlock);
@@ -46,7 +48,7 @@ export function AccessGate({ saved = false, busy, error, name, unlock, password,
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") attempt(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, []);
-  return <AuthFrame title={saved ? "أهلاً بعودتك" : "التطبيق مقفل"} subtitle="دخولك الآمن إلى NatureCare">
+  return <AuthFrame appearance={appearance} title={saved ? "أهلاً بعودتك" : "التطبيق مقفل"} subtitle="دخولك الآمن إلى NatureCare">
     <View style={styles.intro}>
       <AccessMark busy={busy} />
       <Txt kind="heading" tone="onHero" style={styles.centerText}>{name ? `أهلاً ${name}` : "حسابك في أمان"}</Txt>

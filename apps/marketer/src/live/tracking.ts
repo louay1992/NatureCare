@@ -3,11 +3,13 @@ import { Linking, Platform } from "react-native";
 import { client } from "./api";
 import { vault } from "./vault";
 import { trackingDestination, type NotificationDestination } from "./storefront/notificationDestination";
+import type { AppearanceOptions } from "../design/appearance";
+import { schemes } from "../design/palettes";
 import type { OrderTracking } from "./storefront/orderTracking";
 
 type NativeTracking = {
   bind(owner: string, binding: string): void;
-  configure(enabled: boolean, showProfit: boolean): void;
+  configure(enabled: boolean, showProfit: boolean, notes: boolean, palette: string, reduced: boolean): void;
   clear(): void;
   sync(binding: string, rows: string, asOf: string): void;
   pinWidget(): Promise<boolean>;
@@ -16,6 +18,14 @@ type NativeTracking = {
 const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeTracking>("MarketerTracking") : null;
 type DeviceBinding = { id: string; owner?: string; binding?: string };
 let generation = 0;
+let notePreference = false;
+let configuration: [boolean,boolean,boolean,string,boolean] | undefined;
+let noteWrites = Promise.resolve();
+async function configureNotes() {
+  const epoch = generation; const d = await vault.get<DeviceBinding>("device");
+  if (epoch !== generation || !d?.binding || !d.owner || (await client.auth.getSession()).data.session?.user.id !== d.owner) return;
+  await client.rpc("marketer_enable_tracking_notes", {p_installation:d.id,p_binding:d.binding,p_enabled:notePreference});
+}
 export const trackingSupported = !!native;
 
 export const tracking = {
@@ -28,11 +38,19 @@ export const tracking = {
     if (!owner || !d?.binding || d.owner !== owner) { native.clear(); return; }
     if ((await client.auth.getSession()).data.session?.user.id !== owner || epoch !== generation) return;
     native.bind(owner,d.binding);
+    if (configuration) native.configure(...configuration);
     // This explicit, authenticated capability keeps older APKs on the system-notification path.
     await client.rpc("marketer_enable_live_updates", { p_installation: d.id, p_binding: d.binding, p_enabled: true });
+    await configureNotes();
   },
-  configure(enabled: boolean, showProfit: boolean) { native?.configure(enabled,showProfit); },
-  clear() { generation++; native?.clear(); },
+  configure(enabled: boolean, showProfit: boolean, notes: boolean, appearance: AppearanceOptions, reduced: boolean) {
+    const p = schemes[appearance.theme].palette;
+    configuration = [enabled,showProfit,notes,JSON.stringify({from:p.heroFrom,to:p.heroTo,ink:p.onHero,muted:p.heroMuted}),reduced];
+    native?.configure(...configuration);
+    notePreference = enabled && notes;
+    if (native) noteWrites = noteWrites.catch(() => {}).then(configureNotes).catch(() => {});
+  },
+  clear() { generation++; notePreference = false; configuration = undefined; native?.clear(); },
   async sync(owner: string, rows: OrderTracking[], asOf: string) {
     if (!native) return;
     const epoch = generation;

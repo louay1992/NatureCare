@@ -4,7 +4,7 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ChevronRight, Gift, ReceiptText, Settings, ShoppingBag } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFly, type CartFlight } from "./storefront/CartFly";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
@@ -56,11 +56,11 @@ import { readStorefrontOptions, type StorefrontOptions } from "./storefront/pref
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
   { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection };
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
 export function Shell(props: ShellProps) {
   const key = "appearance." + props.owner;
-  const [appearance, setAppearance] = useState(defaultAppearance);
+  const [appearance, setAppearance] = useState(props.initialAppearance ?? defaultAppearance);
   const [preview, setPreview] = useState<AppearanceOptions>();
   useEffect(() => {
     let active = true;
@@ -70,6 +70,7 @@ export function Shell(props: ShellProps) {
   async function save(value: AppearanceOptions) {
     await vault.set(key, value);
     setAppearance(value);
+    props.onAppearance?.(value);
     setPreview(undefined);
   }
   const active = preview ?? appearance;
@@ -138,11 +139,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const overview = useOverview(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
+  const reducedTrackingMotion = useReducedMotion();
   const liveOrders = useOrderTracking(owner, orders, updatedAt, !!cachedAt || stale);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
-    tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app);
-  }, [prefs.storefront.liveTracking, prefs.storefront.trackingProfit, prefs.hideAmounts, protection.locks.wallet, protection.locks.app]);
+    tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, reducedTrackingMotion);
+  }, [prefs.storefront.liveTracking, prefs.storefront.trackingProfit, prefs.storefront.trackingNotes, prefs.hideAmounts, protection.locks.wallet, protection.locks.app, appearance, reducedTrackingMotion]);
   const locked = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {

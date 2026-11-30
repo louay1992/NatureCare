@@ -11,15 +11,18 @@ class TrackingStore(private val context: Context) {
   fun accepts(scope: String?, binding: String?) = scope == "marketer" && !binding.isNullOrBlank() && binding == binding()
   fun enabled() = prefs.getBoolean("enabled", true)
   fun showProfit() = prefs.getBoolean("profit", false)
+  fun showNotes() = prefs.getBoolean("notes", false)
+  fun palette() = TrackingPalette.parse(prefs.getString("palette", null))
+  fun reducedMotion() = prefs.getBoolean("reduced", false)
   fun bound() = binding().isNotBlank()
   fun bind(owner: String, binding: String) = synchronized(lock) {
     if (this.binding() != binding || prefs.getString("owner", "") != owner) {
       clear(); prefs.edit().putString("owner", owner).putString("binding", binding).commit()
     }
   }
-  fun configure(enabled: Boolean, profit: Boolean) = synchronized(lock) {
-    if (enabled() == enabled && showProfit() == profit) return@synchronized
-    prefs.edit().putBoolean("enabled", enabled).putBoolean("profit", profit).commit()
+  fun configure(enabled: Boolean, profit: Boolean, notes: Boolean = false, palette: String? = null, reduced: Boolean = false) = synchronized(lock) {
+    if (enabled() == enabled && showProfit() == profit && showNotes() == notes && prefs.getString("palette", null) == palette && reducedMotion() == reduced) return@synchronized
+    prefs.edit().putBoolean("enabled", enabled).putBoolean("profit", profit).putBoolean("notes", notes).putString("palette", palette).putBoolean("reduced", reduced).commit()
     TrackingPresentation.cancelAll(context, false)
     // Updating a privacy preference re-renders existing surfaces without alerting again.
     if (enabled) rows().filter { !muted(it.id) }.take(5).forEach { TrackingPresentation.post(context, it, false) }

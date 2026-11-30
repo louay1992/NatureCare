@@ -206,8 +206,14 @@ const server = http.createServer((q, r) => {
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
+  assert.equal(await page.getByTestId("biometric-mark").count(),0,"public login has no decorative fingerprint");
   await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حساباً"]');
   await page.waitForSelector("text=إنشاء حساب مسوّقة");
+  assert.equal(await page.getByTestId("biometric-mark").count(),0,"registration has no biometric entry");
+  await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
+  await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
   await page.click('[aria-label="إنشاء الحساب"]');
   await page.waitForSelector("text=اختاري محافظتك");
   await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
@@ -231,7 +237,7 @@ const server = http.createServer((q, r) => {
   registered = null; membership = "approved";
   await page.fill('input[aria-label="رقم الموبايل"]', "٠٩١٢٣٤٥٦٧٨");
   await page.fill('input[aria-label="كلمة المرور"]', "bad");
-  await page.click('[aria-label="دخول"]');
+  await page.click('[aria-label="تسجيل الدخول"]');
   await page.waitForSelector("text=رقم الموبايل أو كلمة المرور غير صحيحة");
   await page.waitForTimeout(350);
   const loginInput = await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).boundingBox();
@@ -240,7 +246,7 @@ const server = http.createServer((q, r) => {
   // Signed in with a temporary password from an administrator: a new password is required before anything else.
   mustChange = true;
   await page.fill('input[aria-label="كلمة المرور"]', "good");
-  await page.click('[aria-label="دخول"]');
+  await page.click('[aria-label="تسجيل الدخول"]');
   await page.waitForSelector("text=اختاري كلمة مرور جديدة");
   await page.fill('input[aria-label="كلمة المرور الجديدة"]', "My-own-pass9");
   await page.fill('input[aria-label="تأكيد كلمة المرور"]', "My-own-pass8");
@@ -268,9 +274,16 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
     await shot("tracking-in-delivery");
-    await page.getByRole("button",{name:"الطلب المتتبّع التالي",exact:true}).click();
+    const compactCard=await page.getByTestId("order-tracking-card").boundingBox();
+    const compactNav=await page.getByTestId("tracking-card-navigation").boundingBox();
+    const compactDetails=await page.getByRole("button",{name:"تفاصيل الطلب 8429",exact:true}).boundingBox();
+    assert.ok(Math.abs(compactNav.y-compactDetails.y)<8,"card navigation and details share one footer row");
+    if(page.viewportSize().width>=360) assert.ok(compactCard.height<390,"normal delivery card has no surplus navigation rows");
+    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
+    await page.getByRole("button",{name:"متابعة الطلب 8430",exact:true}).click();
     await page.getByRole("progressbar",{name:"مراحل الطلب 8430",exact:true}).waitFor();
-    await page.getByRole("button",{name:"الطلب المتتبّع السابق",exact:true}).click();
+    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
+    await page.getByRole("button",{name:"متابعة الطلب 8429",exact:true}).click();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
     await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
@@ -286,6 +299,12 @@ const server = http.createServer((q, r) => {
     trackingFeed = [{...live,status:"no_answer",revision:5}];
     await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");
+    for(const [status,title] of [["closed","العنوان مغلق"],["other","ملاحظة من الكابتن"],["cancelled","أُلغي الطلب"],["returned","أُعيد الطلب"]]) {
+      trackingFeed=[{...live,status,revision:6,status_note:status==="other"?"يرجى الاتصال لتحديد موعد جديد":null}];
+      await page.reload();await page.getByRole("heading",{name:title,exact:true}).waitFor();
+      if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
+      await shot("tracking-"+status);
+    }
     await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
     await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();
@@ -483,7 +502,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
   await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
-  await page.getByRole("button", { name: "دخول", exact: true }).click();
+  await page.getByRole("button", { name: "تسجيل الدخول", exact: true }).click();
   await newOrder.click();
   await retry.click();
   await page.waitForSelector("text=استلم النظام طلبك");
@@ -726,7 +745,7 @@ const server = http.createServer((q, r) => {
   statement.held -= statement.withdrawals[0].amount;
   assert.deepEqual([statement.balance, statement.held], [20425, pickupOpeningHold]);
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
-  await page.getByRole("button", { name: "سجل طلبات القبض", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByRole("button", { name: /طلب قبض، طلب قبض 46/ }).click();
