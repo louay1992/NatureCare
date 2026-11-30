@@ -293,5 +293,46 @@ test('captain operations: restore, hand-off, edit lines and marketer approval',a
    assert.equal(reversed.available,0);assert.equal(reversed.debt,6);
    assert.ok(reversed.lots.find(l=>l.order_id===orderId).reversed_at);
   });
+  await t.test('club: campaign snapshot, independent level, scoped delivery and idempotent physical stock',async()=>{
+   const gift=id(701),claim=id(702),campaign=id(703);
+   await raw('update products set marketer_points=100 where id=$1',[id(4)]);await as('admin');
+   await one("insert into marketer_point_campaigns(id,title,product_id,extra_points,starts_at,ends_at,active) values($1,'Campaign',$2,20,now()-interval '1 hour',now()+interval '1 day',true) returning id",[campaign,id(4)]);
+   await one("insert into marketer_rewards(id,name,kind,product_id,points,quantity,active,category) values($1,'NatureCare kit','product',$2,10,3,true,'sales') returning id",[gift,id(4)]);
+   const placed=await place(id(704),[{product_id:id(4),qty:1,profit:2}]);await as('Mira');
+   assert.equal((await one('select commerce_catalog()')).products.find(p=>p.id===id(4)).point_campaigns[0].extra_points,20);
+   await raw('update marketer_point_campaigns set extra_points=40 where id=$1',[campaign]);await status('cap1',placed,'in_delivery');await one('select deliver_order($1,null)',[placed]);
+   const snapshot=(await raw('select c.marketer_points,c.club_bonus_points from order_item_capital c join order_items i on i.id=c.item_id where i.order_id=$1',[placed]))[0];assert.equal(snapshot.marketer_points,120);assert.equal(snapshot.club_bonus_points,20);
+   await as('Mira');const start=await one('select marketer_programme()');
+   await one("select marketer_club_preference('target',$1,null)",[gift]);await one("select marketer_club_preference('favourite',$1,'true')",[gift]);assert.equal((await one('select marketer_programme()')).target.id,gift);
+   const recipient={name:'Mira',phone:'0933000000',address:'Mazza test street'};
+   await assert.rejects(one('select marketer_club_redeem($1,$2,10,$3::jsonb)',[claim,gift,JSON.stringify({...recipient,address:''})]),/عنوان/);
+   await assert.rejects(one('select marketer_club_redeem($1,$2,10,$3::jsonb)',[claim,gift,JSON.stringify({...recipient,expected_terms:'outdated'})]),/تغيّرت شروط/);
+   const redeemed=await one('select marketer_club_redeem($1,$2,10,$3::jsonb)',[claim,gift,JSON.stringify(recipient)]);
+   assert.equal(redeemed.level_points,start.level_points);assert.equal(redeemed.reserved,10);assert.equal((await one('select marketer_club_redeem($1,$2,10,$3::jsonb)',[claim,gift,JSON.stringify(recipient)])).available,redeemed.available);
+   await as('admin');await one("select club_reward_action($1,0,'prepare',$2,'')",[claim,id(2)]);
+   const stock=(await raw('select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(4)]))[0].qty;
+   assert.equal((await raw('select qty from stock_reservations where club_claim_id=$1',[claim]))[0].qty,1);
+   await as('cap2');assert.deepEqual(await one('select captain_club_rewards()'),[]);await assert.rejects(one("select club_reward_action($1,1,'deliver',null,'')",[claim]),/ليس معك/);
+   await as('admin');await one("select club_reward_action($1,1,'dispatch',null,'')",[claim]);await assert.rejects(one("select club_reward_action($1,2,'cancel',null,'')",[claim]),/استلام/);
+   await as('cap1');assert.equal((await one('select captain_club_rewards()')).find(x=>x.claim_id===claim).address,recipient.address);
+   await assert.rejects(one("select club_reward_action($1,1,'deliver',null,'')",[claim]),/تغير/);
+   const f=await one("select club_reward_action($1,2,'deliver',null,'')",[claim]);await one("select club_reward_action($1,2,'deliver',null,'')",[claim]);assert.equal(f.stage,'fulfilled');assert.equal(f.events.length,4);
+   assert.equal((await raw('select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(4)]))[0].qty,stock-1);assert.equal((await raw('select count(*)::int n from stock_movements where note=$1',['تسليم جائزة النادي #'+f.request_no]))[0].n,1);
+  });
+  await t.test('club: cancellation releases stock and points exactly once, expiry reminders deduplicate',async()=>{
+   await as('Mira');const start=await one('select marketer_programme()'),claim=id(710);
+   await one('select marketer_club_redeem($1,$2,10,$3::jsonb)',[claim,id(701),JSON.stringify({name:'Mira',phone:'0933000000',address:'Test street 10'})]);await as('admin');
+   await one("select club_reward_action($1,0,'prepare',$2,'')",[claim,id(2)]);await one("select club_reward_action($1,1,'cancel',null,'Cancelled before dispatch')",[claim]);await one("select club_reward_action($1,1,'cancel',null,'Retry')",[claim]);
+   assert.equal((await raw('select count(*)::int n from stock_reservations where club_claim_id=$1',[claim]))[0].n,0);await as('Mira');const end=await one('select marketer_programme()');assert.equal(end.available,start.available);assert.equal(end.level_points,start.level_points);
+   await one("select marketer_club_preference('remind_days',null,'30')");await one('select marketer_club_refresh()');await one('select marketer_club_refresh()');assert.equal((await raw('select count(*)::int n from naturecare_private.marketer_club_notice_keys where member_id=$1',[member]))[0].n,1);
+   await as('cap2');await assert.rejects(one('select marketer_programme()'),/عضوية/);await assert.rejects(one('select * from naturecare_private.marketer_club_preferences'),/permission denied/);
+  });
+  await t.test('club: actual challenge metrics and a single free challenge prize',async()=>{
+   await as('admin');for(const [index,metric] of ['orders','repeat','variety','improvement','team_orders','points'].entries())await one("insert into marketer_sales_goals(id,title,reward,target,starts_at,ends_at,active,metric,reward_id) values($1,$2,'A product gift',1,now()-interval '60 days',now()+interval '1 day',true,$3,$4) returning id",[id(730+index),metric,metric,id(701)]);
+   await as('Mira');const start=await one('select marketer_programme()');for(const g of start.goals.filter(g=>g.id>=id(730)))assert.ok(g.progress>=1,g.metric);
+   const recipient=JSON.stringify({name:'Mira',phone:'0933000000',address:'Test street 10'});let end=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(740),id(730),recipient]);assert.equal(end.available,start.available);assert.equal(end.claims.find(x=>x.id===id(740)).cost,0);
+   end=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(741),id(730),recipient]);assert.equal(end.goals.find(g=>g.id===id(730)).claim_id,id(740));await assert.rejects(one('select club_queue_expiry_notices()'),/permission denied/);
+   await as('admin');assert.ok((await one('select admin_marketer_programme()')).goal_results.length>=6);
+  });
  }finally{await db.close();}
 });

@@ -618,6 +618,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).count(), 0, "closing and reopening keeps the selected type");
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).click();
+  await page.getByRole("button", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
@@ -628,7 +629,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).waitFor({ state: "hidden" });
   assert.ok(resolved && noticeRead);
   await account.click();
-  await page.getByRole("button", { name: "النقاط والأهداف", exact: true }).click();
+  await page.getByRole("button", { name: "نادي NatureCare · النقاط والمكافآت", exact: true }).click();
+  await page.getByRole("button", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
   await page.getByRole("button", { name: "رجوع", exact: true }).click();

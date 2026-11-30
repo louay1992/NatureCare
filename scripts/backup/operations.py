@@ -37,8 +37,8 @@ OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','p
 OPTIONAL_RESTORE |= {'app_brand_logos'}
 # Keep the programme with its current private points and cash ledger during a
 # console restore. Rewinding offers alone could reset stock already redeemed.
-OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals'}
-POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses']
+OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals', 'marketer_club_tiers', 'marketer_point_campaigns'}
+POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards']
 
 
 def connection():
@@ -337,6 +337,9 @@ def apply_data(production, stage, business, copies):
         cur.execute("select to_regprocedure('naturecare_private.rebuild_custody()') is not null")
         if cur.fetchone()[0]:
             cur.execute('select naturecare_private.rebuild_custody()')
+        cur.execute("select to_regprocedure('naturecare_private.club_rebuild_reservations()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.club_rebuild_reservations()')
         # Validate foreign keys skipped during the bulk copy.
         cur.execute("""select ns.nspname,c.relname,rns.nspname,r.relname,k.conkey,k.confkey,c.oid,r.oid,k.conname
             from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace ns on ns.oid=c.relnamespace
@@ -670,6 +673,11 @@ def main():
                     break
                 process_job(db,job)
             sync_catalog(db)
+            with db.cursor() as cur:
+                cur.execute("select to_regprocedure('public.club_queue_expiry_notices()') is not null")
+                if cur.fetchone()[0]:
+                    cur.execute("select public.club_queue_expiry_notices()")
+            db.commit()
             if os.environ.get('VERIFY_BACKUP') == 'true':
                 verify_new_backup(db)
             with db.cursor() as cur:

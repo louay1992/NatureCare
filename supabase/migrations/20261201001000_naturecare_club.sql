@@ -183,5 +183,17 @@ revoke all on function public.club_queue_expiry_notices() from public,anon,authe
 grant execute on function public.club_queue_expiry_notices() to service_role;
 revoke all on function public.commerce_catalog(),public.marketer_programme(),public.marketer_club_preference(text,uuid,text),public.marketer_club_refresh(),public.marketer_club_redeem(uuid,uuid,int,jsonb),public.marketer_claim_goal(uuid,uuid,jsonb),public.club_reward_action(uuid,int,text,uuid,text),public.captain_club_rewards(),public.admin_marketer_programme(),public.admin_marketer_reward_decision(uuid,boolean,text) from public,anon;
 grant execute on function public.commerce_catalog(),public.marketer_programme(),public.marketer_club_preference(text,uuid,text),public.marketer_club_refresh(),public.marketer_club_redeem(uuid,uuid,int,jsonb),public.marketer_claim_goal(uuid,uuid,jsonb),public.club_reward_action(uuid,int,text,uuid,text),public.captain_club_rewards(),public.admin_marketer_programme(),public.admin_marketer_reward_decision(uuid,boolean,text) to authenticated;
+-- Restoring business tables must reconstruct current gift holds, without rewinding the private redemption ledger.
+create function naturecare_private.club_rebuild_reservations() returns void language plpgsql security definer set search_path='' as $$
+declare f record;available bigint;begin
+ delete from public.stock_reservations where club_claim_id is not null;
+ for f in select * from naturecare_private.marketer_reward_fulfilment where stage in ('preparing','with_captain') and product_id is not null order by warehouse_id,product_id,claim_id loop
+  perform 1 from public.stock where warehouse_id=f.warehouse_id and product_id=f.product_id for update;
+  select coalesce((select qty from public.stock where warehouse_id=f.warehouse_id and product_id=f.product_id),0)-coalesce((select sum(qty) from public.stock_reservations where warehouse_id=f.warehouse_id and product_id=f.product_id),0) into available;
+  if available<1 then raise exception 'تعذر مطابقة مخزون جوائز النادي بعد الاستعادة';end if;
+  insert into public.stock_reservations(warehouse_id,product_id,qty,club_claim_id) values(f.warehouse_id,f.product_id,1,f.claim_id);
+ end loop;
+end $$;
+revoke all on function naturecare_private.club_rebuild_reservations() from public,anon,authenticated;
 notify pgrst,'reload schema';
 commit;

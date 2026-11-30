@@ -1,6 +1,6 @@
 import type { Programme, Reward } from "../programme.ts";
 
-export type PointsFilter = "all" | "earned" | "redeemed" | "expired" | "reversed";
+export type PointsFilter = "all" | "earned" | "redeemed" | "expired" | "reversed" | "released";
 export type PointsRecord = { id: string; kind: Exclude<PointsFilter, "all">; title: string; points: number; at: string; detail?: string; claim?: string };
 
 export function pointsHistory(data: Programme, now = Date.now()): PointsRecord[] {
@@ -13,9 +13,11 @@ export function pointsHistory(data: Programme, now = Date.now()): PointsRecord[]
       id: "expired." + lot.order_id, kind: "expired", title: `انتهاء نقاط طلب ${lot.order_no}`, points: lot.remaining, at: lot.expires_at,
     });
   }
-  for (const claim of data.claims) records.push({ id: "claim." + claim.id, kind: "redeemed", title: claim.reward_name,
+  for (const claim of data.claims) { records.push({ id: "claim." + claim.id, kind: "redeemed", title: claim.reward_name,
     points: claim.cost, at: claim.created_at, claim: claim.id,
-    detail: claim.state === "rejected" ? "أُلغي طلب الاستبدال" : claim.state === "fulfilled" ? "اكتمل الاستبدال" : "طلب استبدال قيد التنفيذ" });
+    detail: claim.state === "rejected" ? "أُلغي طلب الاستبدال" : claim.state === "fulfilled" ? "اكتمل الاستبدال" : "حجز نقاط لطلب استبدال قيد التنفيذ" });
+    if(claim.state==="rejected"&&claim.decided_at)records.push({id:"released."+claim.id,kind:"released",title:`تحرير حجز ${claim.reward_name}`,points:claim.cost,at:claim.decided_at,claim:claim.id,detail:"أُعيدت النقاط إلى دفعاتها؛ المتاح يخضع للصلاحية وتسوية العجز."});
+  }
   return records.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 

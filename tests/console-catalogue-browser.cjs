@@ -178,7 +178,7 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'العناية بالبشرة'}).waitFor();
   // 5) The marketer app's home cards open from the catalogue bar (on any tab) and save in the format the app reads.
   await open('cat-apps');
-  assert.equal(await page.getByRole('button',{name:'برامج المسوّقات'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'نادي NatureCare'}).count(),0);
   await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
   await sheet.getByText('عرض الصيف').waitFor();
   const hf=sheet.locator('#home-card-editor');
@@ -238,7 +238,7 @@ window.supabase={createClient:()=>({
   await page.locator('.nav-item[href="/console#home"]').click();
   await page.locator('.nav-item[href="/console#catalogue"]').click();
   await page.locator('[data-action="sales-programme"]').waitFor({state:'attached'});
-  await open('cat-apps');await page.getByRole('button',{name:'برامج المسوّقات'}).click();
+  await open('cat-apps');await page.getByRole('button',{name:'نادي NatureCare'}).click();
   const settings=sheet.locator('[data-programme-form="settings"]');
   await settings.locator('[name=days]').fill('90');
   await settings.getByRole('button',{name:'حفظ الصلاحية'}).click();
