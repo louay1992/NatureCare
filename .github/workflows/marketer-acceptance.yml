@@ -35,6 +35,13 @@ jobs:
       - name: Start the isolated server from this repository
         run: |
           set -euo pipefail
+          # Inert sender configuration for binding tests only. It cannot sign a
+          # Google request; no production secret or real FCM delivery is used.
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
+          fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
+          NODE
           printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"

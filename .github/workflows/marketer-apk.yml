@@ -51,20 +51,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir output
-          apk=output/NatureCare-Marketer-1.2.8-candidate.apk
+          apk=output/NatureCare-Marketer-1.2.9-candidate.apk
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           tools="$ANDROID_HOME/build-tools/37.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" > output/signature.txt
           "$tools/aapt2" dump badging "$apk" > output/badging.txt
-          grep -F "package: name='net.naturecare.marketer' versionCode='10208' versionName='1.2.8'" output/badging.txt
+          grep -F "package: name='net.naturecare.marketer' versionCode='10209' versionName='1.2.9'" output/badging.txt
           unzip -tq "$apk"
           unzip -Z1 "$apk" > output/contents.txt
           grep -Fx 'assets/index.android.bundle' output/contents.txt
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          bundle = zipfile.ZipFile(sys.argv[1]).read('assets/index.android.bundle')
+          assert b'acceptance-only-fcm-token-never-sent-to-google' not in bundle, 'Acceptance notification transport must never ship in the release APK'
+          PY
           for arch in arm64-v8a armeabi-v7a x86_64; do grep -Fx "lib/$arch/libreactnative.so" output/contents.txt; done
           git rev-parse HEAD > output/SOURCE_COMMIT.txt
           (cd output && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: NatureCare-Marketer-1.2.8-candidate
+          name: NatureCare-Marketer-1.2.9-candidate
           path: apps/marketer/output/
           retention-days: 14

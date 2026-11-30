@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.SizeF
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import java.text.SimpleDateFormat
@@ -89,20 +90,37 @@ class TrackingWidget : AppWidgetProvider() {
       return view
     }
     internal fun sizeFor(height: Int)=if(height>=272) 2 else if(height>=198) 1 else 0
+    // A launcher or drawable failure must not abort saving preferences, rebinding,
+    // or logout. This fallback contains no order, account, note or financial data.
+    internal fun publish(context: Context, id: Int, update: (RemoteViews) -> Unit, create: () -> RemoteViews) {
+      try { update(create()) }
+      catch (problem: RuntimeException) {
+        Log.e("NatureCareTracking","Unable to render widget $id",problem)
+        val fallback=RemoteViews("android",android.R.layout.simple_list_item_1)
+        val palette=TrackingStore(context).palette()
+        fallback.setInt(android.R.id.text1,"setBackgroundColor",palette.from)
+        fallback.setTextColor(android.R.id.text1,palette.ink)
+        fallback.setTextViewText(android.R.id.text1,"افتحي NatureCare لتحديث متابعة الطلبات")
+        fallback.setOnClickPendingIntent(android.R.id.text1,TrackingPresentation.launch(context,null))
+        try { update(fallback) }
+        catch (hostProblem: RuntimeException) { Log.e("NatureCareTracking","Launcher rejected widget $id",hostProblem) }
+      }
+    }
     private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
       val store=TrackingStore(context);val rows=if(store.enabled() && store.bound()) store.rows() else emptyList();val row=rows.firstOrNull()
       for(id in ids) {
-        val views=if(Build.VERSION.SDK_INT>=31) RemoteViews(mapOf(
-          SizeF(230f,122f) to card(context,store,row,rows.size,0),
-          SizeF(230f,198f) to card(context,store,row,rows.size,1),
-          SizeF(230f,272f) to card(context,store,row,rows.size,2)))
-        else {
-          val options=manager.getAppWidgetOptions(id)
-          val portrait=card(context,store,row,rows.size,sizeFor(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,198)))
-          val landscape=card(context,store,row,rows.size,sizeFor(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,122)))
-          RemoteViews(landscape,portrait)
+        publish(context,id,{ manager.updateAppWidget(id,it) }) {
+          if(Build.VERSION.SDK_INT>=31) RemoteViews(mapOf(
+            SizeF(230f,122f) to card(context,store,row,rows.size,0),
+            SizeF(230f,198f) to card(context,store,row,rows.size,1),
+            SizeF(230f,272f) to card(context,store,row,rows.size,2)))
+          else {
+            val options=manager.getAppWidgetOptions(id)
+            val portrait=card(context,store,row,rows.size,sizeFor(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,198)))
+            val landscape=card(context,store,row,rows.size,sizeFor(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,122)))
+            RemoteViews(landscape,portrait)
+          }
         }
-        manager.updateAppWidget(id,views)
       }
     }
   }

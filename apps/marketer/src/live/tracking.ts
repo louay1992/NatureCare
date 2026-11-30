@@ -50,7 +50,11 @@ export const tracking = {
     notePreference = enabled && notes;
     if (native) noteWrites = noteWrites.catch(() => {}).then(configureNotes).catch(() => {});
   },
-  clear() { generation++; notePreference = false; configuration = undefined; native?.clear(); },
+  clear(options?: { preservePreferences?: boolean }) {
+    generation++;
+    if (!options?.preservePreferences) { notePreference = false; configuration = undefined; }
+    native?.clear();
+  },
   async sync(owner: string, rows: OrderTracking[], asOf: string) {
     if (!native) return;
     const epoch = generation;
