@@ -484,11 +484,11 @@ def _():
     tap("طلبات القبض", exact=True)
     scroll_to("إنشاء طلب قبض")
     tap("إنشاء طلب قبض", exact=True)
-    scroll_to("اسم المستلم")
-    type_into("اسم المستلم", "Pickup Recipient")
-    hide_keyboard()
+    recipient_name = (find_input("اسم المستلم").get("text") or "").strip()
+    assert recipient_name, "the saved account name must prefill the recipient"
     scroll_to("اختاري المحافظة")
-    tap("اختاري المحافظة", exact=True)
+    # Android appends the current value to the button's accessibility label.
+    tap("اختاري المحافظة")
     tap("دمشق", exact=True)
     scroll_to("المزة")
     tap("المزة", exact=True)
@@ -513,7 +513,7 @@ def _():
     ).split("|")
     assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
     recipient = psql("select recipient_name||'|'||recipient_phone from naturecare_private.withdrawals where id='%s'" % request)
-    assert recipient == "Pickup Recipient|0933123456", recipient
+    assert recipient == recipient_name + "|0933123456", recipient
     captain = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
     receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
