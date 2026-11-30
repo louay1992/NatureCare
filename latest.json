@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
-  "generatedAt": "2026-11-30T21:28:16.683Z",
+  "sourceCommit": "9112cd67e06a0c38a1f49e2c7b84b2e9745f1fb3",
+  "generatedAt": "2026-11-30T22:27:37.934Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.5.0",
-      "versionCode": 35000,
+      "versionName": "3.5.2",
+      "versionCode": 35002,
       "minSdk": 24,
       "size": 52420776,
-      "sha256": "fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.0/Delivery-Captain-3.5.0.apk",
+      "sha256": "eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.2/Delivery-Captain-3.5.2.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "الجديد في 3.5: مهام توصيل مكافآت نادي النقاط، بيانات المستلمة والاتصال وواتساب، تأكيد بالضغط المطوّل وإيصال وسجل التسليم، وربط تجهيز الجوائز والإسناد بلوحة الإدارة. تحديث 3.4: «حسابي» مركز مالي بسجل يومي يُظهر الرصيد قبل كل حركة وبعدها، وكشوف PDF وExcel. طلبات القبض بفلاتر للحالات وعدّاد عهدة عائم. التأجيل و«ذكّرني أتصل» ورسائل واتساب جاهزة. تجميع الطلبات حسب المنطقة، ونسخ العنوان والموقع، وتنبيه عند تعديل الطلب، وإقفال جولة اليوم، وطلب قرار من الإدارة."
+      "notes": "إصلاح الشاشة البيضاء عند فتح «جوائز المسوّقات». تحسّن توافق رسالة التحميل مع Android، مع الحفاظ على مهام الجوائز والتسليم والمخزون وميزات 3.5 السابقة."
     }
   }
 }
