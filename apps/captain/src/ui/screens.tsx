@@ -205,14 +205,17 @@ export function StockScreen({
   data,
   header,
   refresh,
+  initialFilter = "all",
 }: {
   data: Snapshot;
   header?: React.ReactNode;
   refresh?: Refresh;
+  /** Where the screen opens; the home stock alert opens it on what ran out or ran low. */
+  initialFilter?: "all" | "out" | "low";
 }) {
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
-    [filter, setFilter] = useState("all"),
+    [filter, setFilter] = useState<string>(initialFilter),
     low = Number(data.settings.low_stock || 3);
   // On hand, reserved for orders in delivery, and what is free to sell (design reference v1.7, section 6).
   const reserved = (i: Stock) => Math.max(0, Number(i.reserved || 0)),

@@ -17,7 +17,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Button, Card, Empty, Icon, StatusBadge, Text, useMotion, useTheme } from "./primitives";
+import { Button, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
@@ -704,7 +704,7 @@ export function PlusTab({ on, label, count, onPress, inline = false }: { on: boo
           </View>
         )}
       </Animated.View>
-      <Text style={{ fontSize: 12, fontWeight: "700", color: on ? colors.primary : colors.muted }}>{label}</Text>
+      <TabLabel color={on ? colors.primary : colors.muted}>{label}</TabLabel>
     </Pressable>
   );
 }

@@ -425,6 +425,23 @@ const http = require("node:http");
     const home = page.getByTestId("dashboard-screen");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
+    // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
+    const alert=home.getByTestId("today-stock-alert");
+    await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
+    await alert.getByText("1 نفد",{exact:true}).waitFor();
+    await alert.getByText("منتج نفد",{exact:true}).waitFor();
+    assert.equal(await home.getByText("شغلك مرتب",{exact:true}).count(),0,"the calm card must not sit above what needs action");
+    // The private-sale label is whole, never «بيع خا…».
+    const saleLabel=await page.getByTestId("tab-sale").evaluate((el)=>{const t=[...el.querySelectorAll("div,span")].find((n)=>n.textContent==="بيع خاص"&&!n.children.length);return t?{w:t.scrollWidth,c:t.clientWidth}:null;});
+    assert.ok(saleLabel&&saleLabel.w<=saleLabel.c+1,"the private-sale label is cut: "+JSON.stringify(saleLabel));
+    await alert.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "home-stock-alert.png") });
+    await alert.click();
+    await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
+    await page.getByRole("radio",{name:"نفد 1",exact:true}).waitFor();
+    assert.equal(await page.getByText("الموجود 12 · المحجوز 3",{exact:true}).count(),0,"the alert opens the stock on what ran out");
+    await page.getByTestId("tab-home").click();
+    await home.waitFor();
     await page.getByTestId("tab-stock").click();
     // 3.2.0: on hand, reserved for orders in delivery, and free to sell.
     await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();

@@ -50,6 +50,7 @@ import {
   FlexSwitch,
   SegmentTabs,
   RtlStrip,
+  TabLabel,
   useSystemReducedMotion,
   themes,
   type Anchor,
@@ -186,6 +187,7 @@ function AppContent() {
     [],
   );
   const [filter, setFilter] = useState<OrderFilter>("assigned"),
+    [stockFilter, setStockFilter] = useState<"all" | "out" | "low">("all"),
     [query, setQuery] = useState(""),
     [limit, setLimit] = useState(100),
     [overlay, setOverlay] = useState<Overlay | null>(null),
@@ -271,6 +273,8 @@ function AppContent() {
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const navigate = (to: Screen) => {
+    // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
+    if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
       setScreen(saleBack);
       return;
@@ -801,6 +805,10 @@ function AppContent() {
             navigate("orders");
           }}
           onAccount={() => navigate("account")}
+          onStock={(f) => {
+            navigate("stock");
+            setStockFilter(f);
+          }}
           onBasket={openBasket}
           onOrder={(order) => setOverlay({ kind: "details", order })}
           onAction={(order, to) => changeStatus(order, to)}
@@ -1118,7 +1126,7 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen data={data} header={stockHeader} refresh={refreshControl} />;
+      page = <StockScreen key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} initialFilter={stockFilter} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
@@ -1824,17 +1832,9 @@ function AppContent() {
                           />
                         </TabIcon>
                       )}
-                      {(
-                        <Text
-                          style={{
-                            fontSize: prefs.navStyle === "compact" ? 11 : 12,
-                            fontWeight: "700",
-                            color: active === id ? colors.primary : colors.muted,
-                          }}
-                        >
-                          {label}
-                        </Text>
-                      )}
+                      <TabLabel size={prefs.navStyle === "compact" ? 11 : 12} color={active === id ? colors.primary : colors.muted}>
+                        {label}
+                      </TabLabel>
                       {badgeFor(id) > 0 && (
                         <View
                           style={{
