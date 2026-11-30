@@ -184,6 +184,14 @@ time.sleep(2)
 snapshot('home-bar')
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
+# Native regression: loading must not pass a web-only accessibility role to Android.
+tap('الإعدادات والمزيد')
+tap('جوائز المسوّقات')
+find('لا جوائز مسندة إليك الآن', timeout=60)
+find('تحديث الجوائز')
+snapshot('club-empty-native')
+print('Club rewards opened on Android without a native accessibility role crash.', flush=True)
+tap('حسابي')
 # Captain 3.0.0: stock is its own bottom tab, with the incoming transfers as one of its inner tabs.
 tap('المخزون')
 tap('المناقلات الواردة')
@@ -208,5 +216,6 @@ print('Android and the database agree on both receipts, 96 stock, 2 damaged and 
 snapshot('second-receipt')
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
+    'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '
     'The device received 65, then 31 good units plus 2 damaged and 2 missing. '
     'The isolated database recorded exactly two receipts and 96 units in destination stock.\n', encoding='utf-8')

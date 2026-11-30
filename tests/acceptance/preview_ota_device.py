@@ -6,13 +6,14 @@ mutation is needed. Targets pin the exact APK hash and published update UUID.
 """
 import hashlib
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import time
 import urllib.parse
-import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
 
@@ -22,15 +23,14 @@ out.mkdir(parents=True, exist_ok=True)
 pkg = "net.naturecare.marketer.preview"
 assert target["package"] == pkg
 assert str(uuid.UUID(target["update_id"])) == target["update_id"]
+assert str(uuid.UUID(target["embedded_update_id"])) == target["embedded_update_id"]
+assert target["embedded_update_id"] != target["update_id"]
 assert re.fullmatch(r"[a-f0-9]{64}", target["apk_sha256"])
-url = urllib.parse.urlsplit(target["apk_url"])
-assert url.scheme == "https" and url.hostname == "expo.dev"
-assert url.path.startswith("/artifacts/eas/") and url.path.endswith(".apk")
 steps = []
 
 
 def adb(*args, check=True, binary=False):
-    r = subprocess.run(["adb", *args], capture_output=True, text=not binary, timeout=90)
+    r = subprocess.run(["adb", *args], capture_output=True, text=not binary, timeout=180)
     if check and r.returncode:
         raise RuntimeError("adb: " + str(r.stderr))
     return r.stdout
@@ -84,9 +84,20 @@ def screenshot(name):
 
 try:
     apk = out / "preview.apk"
-    urllib.request.urlretrieve(target["apk_url"], apk)
+    if len(sys.argv) > 3:
+        # EAS's authenticated download_build step supplies the exact artifact.
+        shutil.copyfile(sys.argv[3], apk)
+    else:
+        # The internal install link stays outside the public repository.
+        apk_url = os.environ["PREVIEW_APK_URL"]
+        url = urllib.parse.urlsplit(apk_url)
+        assert url.scheme == "https" and url.hostname == "expo.dev"
+        assert url.path.startswith("/artifacts/eas/") and url.path.endswith(".apk")
+        subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error",
+                        "--retry", "2", apk_url, "--output", str(apk)],
+                       check=True, timeout=180)
     assert hashlib.sha256(apk.read_bytes()).hexdigest() == target["apk_sha256"]
-    record("Downloaded the exact signed EAS APK; SHA-256 matches")
+    record("Verified the exact signed EAS APK; SHA-256 matches")
     adb("install", "-r", str(apk))
     adb("shell", "pm", "clear", pkg)
     details = adb("shell", "dumpsys", "package", pkg)
@@ -96,19 +107,19 @@ try:
     adb("shell", "wm", "dismiss-keyguard")
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", pkg + "/.MainActivity")
-    wait_text("تأسيسية", timeout=180)
+    wait_text(target["embedded_update_id"][:8], timeout=180)
     wait_text(target["embedded_message"])
     wait_text("تسجيل الدخول")
     screenshot("01-embedded")
     record("Installed the preview package and rendered embedded JavaScript")
     tap("جلب آخر تعديل")
     wait_text("المعاينة جاهزة؛ احفظي عملك قبل تطبيقها", timeout=240)
-    wait_text("تأسيسية")
+    wait_text(target["embedded_update_id"][:8])
     screenshot("02-downloaded-not-applied")
     record("Downloaded compatible OTA; embedded JavaScript stayed active")
     tap("تطبيق المعاينة")
     tap("لاحقاً")
-    wait_text("تأسيسية")
+    wait_text(target["embedded_update_id"][:8])
     tap("تطبيق المعاينة")
     tap("حفظت عملي، طبّقي المعاينة")
     wait_text(target["update_id"][:8], timeout=180)

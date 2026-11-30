@@ -1,0 +1,13 @@
+{
+  "package": "net.naturecare.marketer.preview",
+  "version_code": 10300,
+  "apk_sha256": "2980fc9d263f7c712cb8261709f7ed45696211a90d5250a8de0d908704aef839",
+  "embedded_update_id": "ab942980-b92e-4b91-8405-9b23143dca14",
+  "embedded_message": "افحصي آخر تعديلات المعاينة",
+  "updated_message": "التحديثات السريعة جاهزة؛ اجلبِي آخر تعديل",
+  "update_id": "01a22ea3-405c-73f2-8592-26c3650482b3",
+  "runtime": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+  "build_id": "e51e893b-d083-49bb-b7ce-689317bc5cbb",
+  "apk_source_commit": "ffc1582bed6db9fc30c61d9b39db76a3f841763c",
+  "ota_source_commit": "fb1497a770763f7f69a799452019669e8a063b7a"
+}

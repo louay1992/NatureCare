@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "target": {
+    "package": "net.naturecare.marketer.preview",
+    "version_code": 10300,
+    "apk_sha256": "2980fc9d263f7c712cb8261709f7ed45696211a90d5250a8de0d908704aef839",
+    "embedded_update_id": "ab942980-b92e-4b91-8405-9b23143dca14",
+    "embedded_message": "افحصي آخر تعديلات المعاينة",
+    "updated_message": "التحديثات السريعة جاهزة؛ اجلبِي آخر تعديل",
+    "update_id": "01a22ea3-405c-73f2-8592-26c3650482b3",
+    "runtime": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+    "build_id": "e51e893b-d083-49bb-b7ce-689317bc5cbb",
+    "apk_source_commit": "ffc1582bed6db9fc30c61d9b39db76a3f841763c",
+    "ota_source_commit": "fb1497a770763f7f69a799452019669e8a063b7a"
+  },
+  "steps": [
+    "Verified the exact signed EAS APK; SHA-256 matches",
+    "Installed the preview package and rendered embedded JavaScript",
+    "Downloaded compatible OTA; embedded JavaScript stayed active",
+    "Explicit confirmation restarted into the published update UUID and changed text",
+    "Cold start retained OTA; another check reports current"
+  ],
+  "api": "35",
+  "abi": "x86_64",
+  "backend_acceptance": "not exercised; no signed-in business data",
+  "artifact_download_url_redacted": true,
+  "workflow_id": "01a22eb2-48bb-7b2f-b449-da82f56b44fa",
+  "job_id": "01a22eb2-49fc-786a-b8f6-a5defbd78621",
+  "workflow_url": "https://expo.dev/accounts/louaydars-team/projects/louay-darweesh/workflows/01a22eb2-48bb-7b2f-b449-da82f56b44fa"
+}
