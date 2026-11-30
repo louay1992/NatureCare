@@ -21,5 +21,9 @@
     "browser": "job 142154170722"
   },
   "main_merge_commit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
-  "main_tree_matches_build": true
+  "main_tree_matches_build": true,
+  "draft_release_id": 463936025,
+  "draft_assets_verified": true,
+  "public_publication_approval": "required_after_automatic_approval_review_rejection",
+  "update_feed_changed": false
 }
