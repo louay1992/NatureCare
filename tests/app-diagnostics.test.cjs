@@ -70,3 +70,9 @@ test('temporary ingestion failures request a retry instead of discarding a valid
  assert.equal((await handler(new Request('https://diagnostics.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(base())}))).status,503);
  assert.equal((await handler(new Request('https://diagnostics.test',{method:'POST',headers:{'content-type':'application/json'},body:'{bad'}))).status,400);
 });
+
+test('SQLSTATE codes survive the allowlist without accepting personal numeric values',async()=>{
+ const {normalizeDiagnostic}=await import('../diagnostics-core.js');
+ assert.equal(normalizeDiagnostic({...base(),error_code:'42501'}).error_code,'42501');
+ assert.equal(normalizeDiagnostic({...base(),error_code:'0999123456'}).error_code,'UNEXPECTED');
+});

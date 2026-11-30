@@ -1,4 +1,4 @@
-import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
+import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";

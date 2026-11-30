@@ -224,7 +224,8 @@ export function OrderCard({
     btn = comfy ? 48 : 44,
     room = width / (fontScale * (prefs.font === "large" ? 1.15 : 1)),
     // How many contact buttons fit beside the main action: 3 from 380, call and WhatsApp from 350, else the call.
-    contactsShown = comfy ? 3 : dense || room < 350 ? 1 : room < 380 ? 2 : 3;
+    contactsShown = dense || room < 350 ? 1 : room < 380 ? 2 : 3,
+    statusLabel = comfy && room >= 380;
   const showAddress = prefs.cardAddress,
     showNote = prefs.cardNote,
     showContacts = prefs.cardContacts,
@@ -466,10 +467,10 @@ export function OrderCard({
               accessibilityLabel="تغيير حالة الطلب"
               accessibilityHint="يفتح الحالات وملاحظة الكابتن"
               onPress={() => onStatus(o)}
-              style={({ pressed }) => [s.row, styles.action, comfy ? { flexGrow: action ? 0 : 1, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, statusLabel ? { flexGrow: action ? 0 : 1, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
             >
               <Icon name="note" color={colors.primary} size={18} />
-              {comfy && (
+              {statusLabel && (
                 <Text numberOfLines={1} style={[styles.actionText, { color: colors.primary, flexShrink: 0 }]}>
                   الحالة
                 </Text>

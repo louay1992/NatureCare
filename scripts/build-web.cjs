@@ -29,9 +29,10 @@ fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
 for (const file of files) {
   const destination = path.join(output, file);
+  const source = path.join(root, file === 'diagnostics-core.js' ? 'supabase/functions/_shared/diagnostics-core.js' : file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n'));
-  else fs.copyFileSync(path.join(root, file), destination);
+  if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(source,'utf8').replaceAll('\r\n','\n'));
+  else fs.copyFileSync(source, destination);
   if(file.endsWith('.html'))fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}"></head>`));
 }
 fs.copyFileSync(require.resolve('exceljs/dist/exceljs.min.js'),path.join(output,'vendor/exceljs.min.js'));

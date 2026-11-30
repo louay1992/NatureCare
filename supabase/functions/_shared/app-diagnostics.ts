@@ -1,4 +1,4 @@
-import { normalizeDiagnostic } from '../../../diagnostics-core.js';
+import { normalizeDiagnostic } from './diagnostics-core.js';
 import { businessRequestOrigin } from './app-origins.ts';
 export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<string|null>;ingest:(event:unknown,actor:string|null,source:string)=>Promise<{accepted?:boolean;limited?:boolean}>}) {
  return async (req:Request):Promise<Response>=>{

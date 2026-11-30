@@ -1,4 +1,4 @@
-import { normalizeDiagnostic } from '../../../diagnostics-core.js';
+import { normalizeDiagnostic } from './diagnostics-core.js';
 const installation=crypto.randomUUID();
 function record(operation:string,error:unknown){
  const value=error as {name?:string;code?:string;stack?:string}|null;

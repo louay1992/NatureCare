@@ -167,6 +167,12 @@ const http = require("node:http");
     const p = u.pathname,
       body = req.postDataJSON?.() || {};
     calls.push({ path: p, body });
+    if (p === '/functions/v1/app-diagnostics') {
+      assert.equal(body.app, 'captain');
+      assert.ok(body.event_id && body.operation);
+      assert.ok(!('message' in body) && !('request' in body));
+      return route.fulfill({ status: 202, contentType: 'application/json', body: '{"accepted":true}' });
+    }
     let result;
     if (p.endsWith("/token")) {
       if (body.email) owner = body.email.startsWith("098") ? "u2" : "u1";
