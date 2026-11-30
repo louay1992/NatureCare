@@ -1,0 +1,30 @@
+import React from "react";
+import { StyleSheet, View } from "react-native";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import { SuccessCheck } from "./SuccessCheck";
+import { Row, Txt } from "./kit";
+import { space } from "./tokens";
+import { themedStyles } from "./Theme";
+
+export function Receipt({ title, number, rows, children }: {
+  title: string; number: string | number; rows: { label: string; value: string; strong?: boolean }[];
+  children?: React.ReactNode;
+}) {
+  const styles = useStyles();
+  return <Animated.View entering={FadeInDown.duration(700).reduceMotion(ReduceMotion.System)} style={styles.paper}>
+    <View style={styles.heading}>
+      <SuccessCheck size={32} />
+      <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+      <Txt kind="title" tone="brand">{String(number)}</Txt>
+    </View>
+    <View style={styles.perforation} />
+    {rows.map((row) => <Row key={row.label} {...row} />)}
+    {children}
+  </Animated.View>;
+}
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
+  paper: { backgroundColor: color.surface, padding: space.xl, gap: space.md, borderWidth: 1,
+    borderColor: color.lineStrong, borderRadius: corners.lg, overflow: "hidden" },
+  heading: { alignItems: "center", gap: space.sm },
+  perforation: { borderTopWidth: 1, borderStyle: "dashed", borderColor: color.lineStrong, marginVertical: space.sm },
+}));

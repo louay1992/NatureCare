@@ -1,5 +1,5 @@
 import { ProtectionSettings, type Protection } from "./Protection";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-react-native";
@@ -26,8 +26,10 @@ function EditAccount({ field, account, close, saved }: {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   async function submit() {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError("");
     try {
@@ -40,7 +42,7 @@ function EditAccount({ field, account, close, saved }: {
         if (!password) throw Error("اكتبي كلمة المرور الحالية.");
         const phone = localPhone(value);
         await changePhone(phone, password);
-        saved({ ...account, phone }, "تغيّر رقم الدخول. استخدمي الرقم الجديد عند تسجيل الدخول.");
+        saved(await marketerAccount().catch(() => ({ ...account, phone })), "تغيّر رقم الدخول. استخدمي الرقم الجديد عند تسجيل الدخول.");
       } else {
         if (!password || value.length < 8) throw Error("اكتبي كلمة المرور الحالية وكلمة جديدة من 8 أحرف على الأقل.");
         if (value !== confirm) throw Error("كلمتا المرور غير متطابقتين.");
@@ -51,11 +53,12 @@ function EditAccount({ field, account, close, saved }: {
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
   return (
-    <Sheet title={headings[field]} onClose={() => { if (!busy) close(); }}>
+    <Sheet title={headings[field]} busy={busy} onClose={() => { if (!busy) close(); }}>
       {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={password} onChangeText={setPassword} maxLength={256} />}
       {field === "name" && <Field label="الاسم الكامل" value={value} onChangeText={setValue} maxLength={120} />}
       {field === "phone" && <Field label="رقم الموبايل الجديد" value={value} onChangeText={setValue} keyboardType="phone-pad" maxLength={24} ltr />}
@@ -81,9 +84,12 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const savingPhoto = useRef(false);
   useEffect(() => {
     let active = true;
     const load = async () => {
+      setLoading(true);
       try {
         const details = await marketerAccount();
         if (!active) return;
@@ -92,6 +98,8 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
         if (active) setPhoto(url);
       } catch {
         if (active) setError("تعذّر تحميل بيانات الملف الشخصي.");
+      } finally {
+        if (active) setLoading(false);
       }
     };
     void load();
@@ -99,7 +107,8 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
   }, [target]);
 
   async function choosePhoto() {
-    if (!account || busy) return;
+    if (!account || savingPhoto.current) return;
+    savingPhoto.current = true;
     setBusy(true);
     setError("");
     try {
@@ -117,6 +126,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
+      savingPhoto.current = false;
       setBusy(false);
     }
   }
@@ -129,24 +139,24 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <ProtectionSettings protection={protection} />
       <View style={styles.hero}>
         <View style={styles.avatar}>
-          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" /> : <UserRound size={37} color={color.brand} />}
+          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} /> : <UserRound size={37} color={color.brand} />}
         </View>
         <View style={styles.flex}>
           <Txt kind="title" tone="onHero">{account?.name || profile.name}</Txt>
           <Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
         </View>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" disabled={!account || busy}
-        onPress={() => void choosePhoto()} style={styles.row}>
+      {loading && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ تحديث بيانات الملف…</Txt>}
+      <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: !account || busy, busy }} disabled={!account || busy}
+        onPress={() => void choosePhoto()} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <Camera size={21} color={color.brand} />
         <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : "الصورة الشخصية"}</Txt>
       </Pressable>
       {actions.map(({ key, Icon, value }) => (
         <Pressable key={key} accessibilityRole="button" accessibilityLabel={headings[key]}
-          disabled={!account || busy} onPress={() => { setMessage(""); setEdit(key); }} style={styles.row}>
+          disabled={!account || busy} onPress={() => { setMessage(""); setEdit(key); }} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
           <Icon size={21} color={color.brand} />
           <View style={styles.flex}>
             <Txt style={styles.bold}>{headings[key]}</Txt>
@@ -154,6 +164,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
           </View>
         </Pressable>
       ))}
+      <ProtectionSettings protection={protection} />
       {!!message && <Banner tone="success" message={message} />}
       {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث الحساب", onPress: () => { setError(""); setTarget((count) => count + 1); } }} />}
       {account && edit && (
@@ -165,6 +176,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
+  pressed: { opacity: 0.75 },
   content: { padding: space.lg, gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },

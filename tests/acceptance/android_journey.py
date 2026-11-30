@@ -130,8 +130,17 @@ def find_input(field_label, timeout=25):
 
 
 def type_into(field_label, value):
-    adb("shell", "input tap %d %d" % center(find_input(field_label)))
-    time.sleep(0.5)
+    # Showing the keyboard can move the form between the UI dump and the tap.
+    # Confirm the intended editor has focus before clearing or typing into it.
+    for attempt in range(4):
+        adb("shell", "input tap %d %d" % center(find_input(field_label)))
+        time.sleep(0.5)
+        focused = next((node for node in nodes(dump())
+            if node.get("class") == "android.widget.EditText" and node.get("focused") == "true"), None)
+        if focused is not None and field_label in ((focused.get("content-desc") or ""), (focused.get("hint") or "")):
+            break
+    else:
+        raise RuntimeError("input focus did not settle on " + field_label)
     adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
     for _ in range(40):
         adb("shell", "input keyevent KEYCODE_DEL", check=False)
@@ -289,6 +298,9 @@ def _():
     shot("06-product")
     scroll_to("أضيفي إلى السلة")
     tap("أضيفي إلى السلة", exact=True)
+    find("أُضيف إلى السلة")
+    scroll_to("عرض السلة")
+    tap("عرض السلة", exact=True)
     find("إتمام الطلب")
     shot("07-cart")
     tap("المنتجات", exact=True)
@@ -327,6 +339,8 @@ def _():
     assert sent_offline == 0, "the emulator must be offline when the order is queued"
     find("استلم النظام طلبك", timeout=65)
     shot("10-order-sent")
+    scroll_to("فتح تفاصيل الطلب")
+    tap("فتح تفاصيل الطلب", exact=True)
     total = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
     assert total == 1, "exactly one order, found %d" % total
     state["order"] = psql("select o.id from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner)
@@ -471,37 +485,54 @@ def _():
     if visible("تسعير إضافات طلب", timeout=2):
         tap("إغلاق", exact=True)
     tap("حسابي", exact=True)
-    scroll_to("الرصيد وكشف الحركات")
-    tap("الرصيد وكشف الحركات", exact=True)
-    scroll_to("طلب قبض جديد")
-    tap("طلب قبض جديد", exact=True)
+    scroll_to("طلبات القبض")
+    tap("طلبات القبض", exact=True)
+    scroll_to("إنشاء طلب قبض")
+    tap("إنشاء طلب قبض", exact=True)
+    recipient_name = (find_input("اسم المستلم").get("text") or "").strip()
+    assert recipient_name, "the saved account name must prefill the recipient"
+    scroll_to("اختاري المحافظة")
+    # Android appends the current value to the button's accessibility label.
+    tap("اختاري المحافظة")
+    tap("دمشق", exact=True)
     scroll_to("المزة")
     tap("المزة", exact=True)
+    scroll_to("استخدام رقم بديل")
+    tap("استخدام رقم بديل", exact=True)
+    type_into("رقم التواصل", "0933123456")
+    hide_keyboard()
     scroll_to("متابعة إلى المبلغ")
     tap("متابعة إلى المبلغ", exact=True)
     type_into("المبلغ بالليرة السورية", "25")
     hide_keyboard()
-    scroll_to("المبلغ الذي تستلمينه")
+    scroll_to("صافي ما تستلمينه")
     shot("18-pickup-net")
-    scroll_to("إرسال طلب القبض")
-    tap("إرسال طلب القبض", exact=True)
-    find("استُلم طلب القبض رقم")
+    scroll_to("تأكيد بالضغط")
+    tap("تأكيد بالضغط", exact=True)
+    find("تم إرسال طلب القبض", exact=True)
+    find("تفاصيل طلب القبض", exact=True)
+    shot("18b-pickup-confirmed")
     request, number, amount, fee, net = psql(
         "select id,request_no,amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
         "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"]
     ).split("|")
     assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
+    recipient = psql("select recipient_name||'|'||recipient_phone from naturecare_private.withdrawals where id='%s'" % request)
+    assert recipient == recipient_name + "|0933123456", recipient
     captain = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
     receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
     assert receipt["custody_before"] - receipt["custody_after"] == 25, receipt
+    scroll_to("عرض طلبات القبض")
+    tap("عرض طلبات القبض", exact=True)
     tap("رجوع", exact=True)
-    scroll_to("الرصيد وكشف الحركات")
-    tap("الرصيد وكشف الحركات", exact=True)
+    scroll_to("طلبات القبض")
+    tap("طلبات القبض", exact=True)
     row = "طلب قبض، طلب قبض " + number
     scroll_to(row)
     tap(row, exact=True)
     find("إيصال طلب القبض رقم " + number)
+    scroll_to("صافي الاستلام")
     find("صافي الاستلام")
     shot("19-pickup-receipt")
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25}

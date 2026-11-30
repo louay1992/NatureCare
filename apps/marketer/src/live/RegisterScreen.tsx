@@ -1,16 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import { BackHandler, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Banner, Button, Card, Chip, Field, Txt } from "../design/kit";
+import { Banner, Button, Chip, Field, Txt } from "../design/kit";
 import { space } from "../design/tokens";
-import { usePalette } from "../design/Theme";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { service, ServerError } from "./api";
-import { Brand } from "./AuthScreen";
+import { AuthFrame, AuthLink } from "./AuthFrame";
 
 export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; onRegistered: (phone: string, password: string) => Promise<void> }) {
-  const color = usePalette();
   const [f, setF] = useState<RegisterForm>({ name: "", phone: "", province: "", password: "", confirm: "", code: "" });
   const [touched, setTouched] = useState(false);
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
@@ -19,6 +16,8 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
   const [busy, setBusy] = useState(false);
   // One request id per attempt: a retry after a lost reply reuses it and the server answers "created" again.
   const request = useRef(randomUUID());
+  const sending = useRef(false);
+  const inputs = useRef<Partial<Record<keyof RegisterForm, React.ComponentRef<typeof TextInput>>>>({});
   const load = () => {
     setLoadError("");
     service.provinces().then(setProvinces).catch(() => setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
@@ -31,7 +30,7 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
   // Android back returns to sign-in instead of leaving the app.
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {
-      onBack();
+      if (!sending.current) onBack();
       return true;
     });
     return () => h.remove();
@@ -40,7 +39,11 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
   const set = (k: keyof RegisterForm) => (v: string) => { setF((x) => ({ ...x, [k]: v })); setError(""); };
   async function submit() {
     setTouched(true);
-    if (Object.keys(registerProblems(f)).length || busy) return;
+    const errors = registerProblems(f);
+    const first = Object.keys(errors)[0] as keyof RegisterForm | undefined;
+    if (first) { inputs.current[first]?.focus(); return; }
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError("");
     const phone = localPhone(f.phone);
@@ -52,19 +55,16 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
       // A refusal (wrong code, existing account) is final for this attempt; a network failure keeps the same id.
       if (e instanceof ServerError && e.definitive) request.current = randomUUID();
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.ivory }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center" }}>
-        <Brand subtitle="انضمّي إلى فريق مبيعات" />
-        <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)}>
-          <Card style={{ gap: space.lg }}>
-            <Txt kind="title">إنشاء حساب مسوّقة</Txt>
+    <AuthFrame title="إنشاء حساب مسوّقة" subtitle="انضمّي إلى فريق مبيعات" alternate>
+            {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
             <Banner tone="info" message="بعد التسجيل يصل طلبك إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
-            <Field label="الاسم الكامل" value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120} />
-            <Field label="رقم الموبايل" ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
+            <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120} />
+            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
             <View style={{ gap: space.sm }}>
               <Txt kind="small" tone="soft">المحافظة</Txt>
               {provinces ? (
@@ -78,15 +78,12 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
               )}
               {!!problems.province && <Txt kind="small" tone="danger">{problems.province}</Txt>}
             </View>
-            <Field label="كلمة المرور" password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
-            <Field label="تأكيد كلمة المرور" password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
-            <Field label="كود الفريق" ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
+            <Field editable={!busy} label="كلمة المرور" inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
+            <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
+            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
             {!!error && <Banner tone="danger" message={error} />}
-            <Button send title="إنشاء الحساب" loading={busy} onPress={() => void submit()} />
-            <Button variant="ghost" small title="لديّ حساب — تسجيل الدخول" onPress={onBack} />
-          </Card>
-        </Animated.View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            <Button send accent title="إنشاء الحساب" loading={busy} onPress={() => void submit()} />
+            <AuthLink title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
+    </AuthFrame>
   );
 }

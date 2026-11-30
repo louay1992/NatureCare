@@ -13,7 +13,7 @@ const exp = Math.floor(Date.now() / 1000) + 3600;
 const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated" })}.sig`;
 const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "0912345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const img = "https://img.test/p.png";
-const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: "وصف " + name + " طويل يتجاوز سطراً واحداً ليختبر التفاف النص العربي داخل البطاقة", price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
+const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: ("وصف " + name + " طويل يتجاوز سطراً واحداً ليختبر التفاف النص العربي داخل البطاقة. ").repeat(4), price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
 const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة" }, { id: "c2", name: "العناية بالشعر" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }],
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
@@ -34,6 +34,7 @@ const statement = { balance: 120000, held: 20000, settings: { enabled: true, min
   { id: "payment-2", status: "pending", amount: 20000, requested_at: "2026-11-17T10:00:00Z" },
 ] };
 const withdrawalIds = new Set();
+let pickupCount = 0;
 let memberName = "ليلى حسن";
 const campaign = { id: "11111111-1111-4111-8111-111111111111", name: "عناية مختارة", description: "اختاري من الكتالوج", image_url: img, target_type: "section", target_value: "products" };
 orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ريم القبّاني", customer_phone: "0933100199",
@@ -103,6 +104,40 @@ const server = http.createServer((q, r) => {
     });
     if (u.pathname.endsWith("/marketer_programme")) return j({ available: 30, expiring: 5, debt: 0, rewards: [], lots: [], claims: [],
       goals: [{ id: "goal-1", title: "هدف العناية", progress: 2, target: 5, reward: "منتج هدية", ends_at: "2026-12-12T08:00:00Z" }] });
+    if (u.pathname.endsWith("/marketer_submit_pickup")) {
+      const input = JSON.parse(r.request().postData());
+      assert.equal(input.p_area, "a1");
+      assert.equal(input.p_fee, statement.settings.fee);
+      assert.equal(input.p_phone, "0933123456");
+      pickupCount += 1;
+      statement.balance -= input.p_amount;
+      statement.held += input.p_amount;
+      statement.withdrawals.unshift({ id: input.p_id, request_no: 44 + pickupCount, amount: input.p_amount, fee: input.p_fee,
+        net: input.p_amount - input.p_fee, captain: "سامي", area: "المزة", area_id: "a1", status: "pending",
+        recipient_name: input.p_name, recipient_phone: input.p_phone, recipient_note: input.p_note, revision: 0,
+        requested_at: new Date().toISOString(), decided_at: null });
+      return j(statement);
+    }
+    if (u.pathname.endsWith("/marketer_edit_pickup")) {
+      const input = JSON.parse(r.request().postData());
+      const row = statement.withdrawals.find((w) => w.id === input.p_id);
+      assert.equal(input.p_revision, row.revision);
+      const difference = input.p_amount - row.amount;
+      statement.balance -= difference;
+      statement.held += difference;
+      Object.assign(row, { amount: input.p_amount, net: input.p_amount - input.p_fee,
+        recipient_name: input.p_name, recipient_phone: input.p_phone, recipient_note: input.p_note, revision: row.revision + 1 });
+      return j(statement);
+    }
+    if (u.pathname.endsWith("/marketer_cancel_pickup")) {
+      const input = JSON.parse(r.request().postData());
+      const row = statement.withdrawals.find((w) => w.id === input.p_id);
+      assert.equal(row.status, "pending");
+      statement.balance += row.amount;
+      statement.held -= row.amount;
+      Object.assign(row, { status: "rejected", cancelled_by_owner: true, revision: row.revision + 1, decided_at: new Date().toISOString() });
+      return j(statement);
+    }
     if (u.pathname.endsWith("/marketer_request_pickup")) {
       const input = JSON.parse(r.request().postData());
       assert.deepEqual([input.p_area, input.p_amount, input.p_fee], ["a1", 20000, 5000]);
@@ -152,7 +187,11 @@ const server = http.createServer((q, r) => {
     }
     return j({ message: "unexpected " + u.pathname }, 404);
   });
-  const shot = (n) => page.screenshot({ path: path.join(out, n + ".png") });
+  const shot = async (n) => {
+    // Include the 700 ms receipt transition in visual evidence, rather than capturing a half-faded screen.
+    await page.waitForTimeout(800);
+    return page.screenshot({ path: path.join(out, n + ".png") });
+  };
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
@@ -183,6 +222,9 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="كلمة المرور"]', "bad");
   await page.click('[aria-label="دخول"]');
   await page.waitForSelector("text=رقم الموبايل أو كلمة المرور غير صحيحة");
+  await page.waitForTimeout(350);
+  const loginInput = await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).boundingBox();
+  assert.ok(loginInput.x >= 0 && loginInput.x + loginInput.width <= page.viewportSize().width, "authentication stays within the phone after focus");
   await shot("01-login-error");
   // Signed in with a temporary password from an administrator: a new password is required before anything else.
   mustChange = true;
@@ -201,7 +243,7 @@ const server = http.createServer((q, r) => {
   // The logo set from the console replaces the bundled one in the header (the launcher icon is not involved).
   assert.ok(brandAsks.length >= 1 && brandAsks.every((app) => app === "marketer"), "logo asked for the marketer app: " + brandAsks);
   await page.waitForSelector('img[src="https://img.test/occasion-logo.png"]', { state: "attached" });
-  const follow = await page.getByRole("heading", { name: "بحاجة لمتابعتك", exact: true }).boundingBox();
+  const follow = await page.getByRole("heading", { name: "بحاجة لتصرّفك", exact: true }).boundingBox();
   const welcome = await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).boundingBox();
   assert.ok(follow.y < welcome.y, "follow-up is above the welcome carousel");
   await shot("02-home");
@@ -226,9 +268,49 @@ const server = http.createServer((q, r) => {
   const account = page.getByRole("tab", { name: "حسابي", exact: true });
   await account.click();
   await page.getByRole("button", { name: "تفضيلات العرض", exact: true }).click();
+  await page.getByRole("radio", { name: "المؤشر الدائري", exact: true }).click();
+  const navPreview = page.getByTestId("bottom-navigation").last();
+  const activePath = navPreview.getByTestId("bottom-navigation-outline");
+  await page.waitForTimeout(400);
+  const homePath = await activePath.getAttribute("d");
+  await navPreview.getByRole("tab", { name: "حسابي", exact: true }).click();
+  await page.waitForTimeout(400);
+  assert.notEqual(await activePath.getAttribute("d"), homePath);
+  await shot("nav-curve-account");
+  await navPreview.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  await page.waitForTimeout(400);
+  assert.equal(await activePath.getAttribute("d"), homePath);
+  const box = await navPreview.boundingBox();
+  await page.mouse.move(box.x + box.width - 28, box.y + 36);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 36, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  assert.equal(await navPreview.getByRole("tab", { name: "الرئيسية", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await activePath.getAttribute("d"), homePath);
+  await shot("nav-cancelled-gap");
+  await page.getByRole("radio", { name: "مدمج", exact: true }).click();
+  await shot("nav-compact");
+  await page.getByRole("radio", { name: "الحالي", exact: true }).click();
+
   await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).click();
   await page.getByRole("radio", { name: "الاختصارات أولاً", exact: true }).click();
-  await page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true }).click();
+  const promotions = page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true });
+  const switchBounds = await promotions.boundingBox();
+  assert.ok(switchBounds.width >= 48 && switchBounds.height >= 48, "the switch has an Android-sized touch target");
+  assert.equal(await promotions.isChecked(), true);
+  await promotions.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await promotions.isChecked(), false, "the switch supports keyboard activation");
+  await promotions.click();
+  await promotions.click();
+  assert.equal(await promotions.isChecked(), false, "rapid changes keep the accepted state");
+  for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
+    const option = page.getByRole("switch", { name, exact: true });
+    assert.equal(await option.isChecked(), true);
+    await option.click();
+    assert.equal(await option.isChecked(), false);
+  }
   await page.getByRole("button", { name: "اعتماد التفضيلات", exact: true }).click();
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
@@ -266,10 +348,17 @@ const server = http.createServer((q, r) => {
   await page.getByText("ربح هذا المنتج محفوظ للطلبات القادمة.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedProfit.p1, 5000);
+  await page.getByRole("button", { name: "عرض المزيد", exact: true }).click();
+  await page.getByRole("button", { name: "عرض أقل", exact: true }).waitFor();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
+  assert.equal(await page.getByRole("button", { name: "عرض أقل", exact: true }).getAttribute("aria-expanded"), "true");
   await addToCart.click();
+  const added = page.getByRole("button", { name: "أُضيف إلى السلة", exact: true });
+  await added.waitFor();
+  assert.ok(await added.isDisabled(), "the confirmed add cannot run twice");
+  await page.getByRole("button", { name: "عرض السلة", exact: true }).click();
   await page.waitForSelector("text=إتمام الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
   const checkout = page.getByRole("button", { name: "إتمام الطلب", exact: true });
@@ -315,7 +404,10 @@ const server = http.createServer((q, r) => {
   await retry.click();
   await page.waitForSelector("text=استلم النظام طلبك");
   await page.waitForSelector("text=أُرسل الطلب");
+  assert.ok(await page.getByRole("button", { name: "أُرسل الطلب", exact: true }).isDisabled());
+  await page.getByText("55,000 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(500); await shot("07-order-sent");
+  await page.getByRole("button", { name: "فتح تفاصيل الطلب", exact: true }).click();
   assert.equal(submitted, 1);
   assert.equal(submissionIds.length, 3);
   assert.equal(new Set(submissionIds).size, 1);
@@ -327,13 +419,41 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).isChecked());
   assert.ok(await page.getByRole("radio", { name: "الاختصارات أولاً", exact: true }).isChecked());
   assert.equal(await page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true }).isChecked(), false);
+  for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
+    assert.equal(await page.getByRole("switch", { name, exact: true }).isChecked(), false);
+  }
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  for (const name of ["ناتشر كير", "زيتوني وعاجي", "وردي وسماوي", "أزرق وغرافيت", "باذنجاني وضبابي", "بنفسجي وذهبي", "ليلي"]) {
+    const swatch = page.getByRole("radio", { name, exact: true });
+    await swatch.click();
+    assert.ok(await swatch.isChecked());
+    await page.getByText(`معاينة ${name}`, { exact: true }).waitFor();
+  }
+  await page.getByRole("textbox", { name: "جرّبي الكتابة بهذا المظهر", exact: true }).fill("معاينة ليلية");
+  await page.getByRole("button", { name: "جرّبي الزر", exact: true }).click();
+  await page.getByText("هكذا تظهر رسالة التأكيد في المظهر المختار.", { exact: true }).waitFor();
+  await shot("08b-night-preview");
   await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).click();
+  await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+  await page.getByRole("radio", { name: "حادة", exact: true }).click();
   await page.getByText("معاينة وردي وسماوي", { exact: true }).waitFor();
   await shot("08b-appearance");
   await page.getByRole("button", { name: "اعتماد المظهر", exact: true }).click();
+  for (const value of ["وردي وسماوي", "أكبر", "حادة"]) {
+    await page.getByText(value, { exact: true }).filter({ visible: true }).last().waitFor();
+  }
+  await page.getByRole("button", { name: "تأكيد حفظ المظهر", exact: true }).click();
   await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
+  assert.ok(await page.getByRole("radio", { name: "أكبر", exact: true }).isChecked());
+  assert.ok(await page.getByRole("radio", { name: "حادة", exact: true }).isChecked());
+  await page.getByRole("radio", { name: "ناتشر كير", exact: true }).click();
+  await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
+  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
   await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
   await shot("08c-wallet");
@@ -387,18 +507,124 @@ const server = http.createServer((q, r) => {
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
-  statement.settings.fee = 5000;
+  // The account entry and the wallet shortcut both expose history while new requests are paused.
+  statement.settings.enabled = false;
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
-  await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).click();
-  await page.getByRole("button", { name: "المزة", exact: true }).click();
+  await page.getByRole("button", { name: "سجل طلبات القبض", exact: true }).click();
+  await page.getByRole("heading", { name: "سجل طلبات القبض", exact: true }).waitFor();
+  await page.getByText("إنشاء طلبات القبض غير مفعّل من الإدارة حالياً.", { exact: true }).waitFor();
+  const createPickup = page.getByRole("button", { name: "إنشاء طلب قبض", exact: true });
+  assert.ok(await createPickup.isDisabled());
+  await page.getByRole("button", { name: "المصروفة", exact: true }).click();
+  await page.getByText(/تم الصرف ·/).waitFor();
+  assert.equal(await page.getByText(/قيد المراجعة ·/).count(), 0);
+  await page.getByRole("button", { name: "المرفوضة", exact: true }).click();
+  await page.getByText("لا توجد طلبات بهذه الحالة.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  statement.settings.enabled = true;
+  statement.balance = 0;
+  await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
+  await page.getByText("تحتاجين إلى رصيد متاح لإنشاء طلب قبض.", { exact: true }).waitFor();
+  assert.ok(await createPickup.isDisabled());
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  statement.balance = 70425;
+  const pickupOpeningHold = statement.held;
+  statement.settings.min = 5000;
+  statement.settings.fee = 2000;
+  statement.settings.pickup_version = 2;
+  statement.recipient = { name: "ليلى أحمد", phone: "0933123456" };
+  await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
+  await page.getByRole("heading", { name: "سجل طلبات القبض", exact: true }).waitFor();
+  await shot("11b-pickup-history");
+  await createPickup.click();
+  await page.getByRole("textbox", { name: "اسم المستلم", exact: true }).fill("ليلى المستلمة");
+  const chooseMazza = async () => {
+    await page.getByRole("button", { name: "اختاري المحافظة", exact: true }).click();
+    await page.getByRole("button", { name: "دمشق", exact: true }).click();
+    await page.getByRole("button", { name: "المزة", exact: true }).click();
+  };
+  await chooseMazza();
+  await page.getByRole("button", { name: "استخدام رقم بديل", exact: true }).click();
+  const recipientPhone = page.getByRole("textbox", { name: "رقم التواصل", exact: true });
+  await recipientPhone.fill("+963 933 123 456");
+  assert.equal(await recipientPhone.evaluate((element) => getComputedStyle(element).direction), "ltr",
+    "the international phone retains its direction in the delivery step");
+  await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).fill("عند المدخل");
+  await shot("11c-pickup-delivery");
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
-  await amount.fill("٢٠٠٠٠");
-  await page.getByText(/15,000/).filter({ visible: true }).last().waitFor();
+  await page.getByRole("button", { name: "كامل المتاح", exact: true }).click();
+  assert.equal(await amount.inputValue(), "70425");
+  await amount.fill("٥٠٠٠٠");
+  await page.getByRole("button", { name: "تعديل", exact: true }).click();
+  assert.equal(await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).inputValue(), "عند المدخل");
+  await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
+  assert.equal(await amount.inputValue(), "٥٠٠٠٠");
+  await page.getByText("48,000 ل.س", { exact: true }).filter({ visible: true }).waitFor();
+  await page.getByText("20,425 ل.س", { exact: true }).filter({ visible: true }).waitFor();
   await shot("12-pickup-preview");
-  await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
-  await page.getByText(/استُلم طلب القبض رقم 45/).waitFor();
+  const confirmPickup = page.getByRole("button", { name: "تأكيد بالضغط", exact: true });
+  await confirmPickup.focus();
+  await page.keyboard.press("Space");
+  await page.getByText("تم إرسال طلب القبض", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "تفاصيل طلب القبض", exact: true }).waitFor();
+  assert.deepEqual([statement.balance, statement.held], [20425, pickupOpeningHold + 50000]);
+  await shot("12b-pickup-confirmed");
+  await page.getByRole("button", { name: "عرض طلبات القبض", exact: true }).click();
   await page.getByRole("button", { name: /طلب قبض، طلب قبض 45/ }).click();
-  await page.getByText("إيصال طلب القبض رقم 45", { exact: true }).waitFor();
+  await page.getByText("ليلى المستلمة", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "تعديل طلب القبض", exact: true }).click();
+  await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).fill("الباب الثاني");
+  await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
+  await amount.fill("٥٥٠٠٠");
+  await page.getByRole("button", { name: "حفظ تعديل طلب القبض", exact: true }).click();
+  await page.getByText("حُفظ تعديل طلب القبض وسُوّي الحجز.", { exact: true }).waitFor();
+  assert.equal(statement.withdrawals[0].amount, 55000);
+  await page.getByRole("button", { name: /طلب قبض، طلب قبض 45/ }).click();
+  await page.getByRole("button", { name: "إلغاء طلب القبض", exact: true }).click();
+  await page.getByRole("button", { name: "الاحتفاظ بالطلب", exact: true }).click();
+  assert.equal(statement.withdrawals[0].status, "pending");
+  await page.getByRole("button", { name: "إلغاء طلب القبض", exact: true }).click();
+  await page.getByRole("button", { name: "تأكيد إلغاء طلب القبض", exact: true }).click();
+  await page.getByText("ملغى بطلبك", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "تم", exact: true }).click();
+  assert.deepEqual([statement.balance, statement.held], [70425, pickupOpeningHold]);
+  await createPickup.click();
+  await chooseMazza();
+  await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
+  await amount.fill("٥٠٠٠٠");
+  const thumb = page.getByTestId("pickup-slide-thumb");
+  await thumb.scrollIntoViewIfNeeded();
+  const knob = await thumb.boundingBox();
+  const x = knob.x + knob.width / 2, y = knob.y + knob.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 42, y, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(pickupCount, 1, "an incomplete swipe cannot submit");
+  await page.waitForFunction((expected) => {
+    const knob = document.querySelector('[data-testid="pickup-slide-thumb"]').getBoundingClientRect();
+    return Math.abs(knob.x + knob.width / 2 - expected) < 2;
+  }, x);
+  const rail = await page.getByTestId("pickup-slide").boundingBox();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(rail.x + knob.width / 2 + 4, y, { steps: 18 });
+  await page.mouse.up();
+  await page.getByText("تم إرسال طلب القبض", { exact: true }).waitFor();
+  assert.equal(pickupCount, 2);
+  await page.getByRole("button", { name: "عرض كشف الحركات", exact: true }).click();
+  await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
+  Object.assign(statement.withdrawals[0], { status: "paid", decided_at: new Date().toISOString() });
+  statement.held -= statement.withdrawals[0].amount;
+  assert.deepEqual([statement.balance, statement.held], [20425, pickupOpeningHold]);
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "سجل طلبات القبض", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
+  await page.getByRole("button", { name: /طلب قبض، طلب قبض 46/ }).click();
+  await page.getByRole("heading", { name: "إيصال طلب القبض رقم 46", exact: true }).waitFor();
   await shot("13-pickup-receipt");
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();

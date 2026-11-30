@@ -1,12 +1,13 @@
 import React, { useRef, useState } from "react";
-import { StyleSheet, Switch, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Banner, Button, Chip, Txt } from "../../design/kit";
+import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { priceDisplayLabels, type PriceDisplay } from "./pricing";
 import type { Place } from "../model";
 import type { PickupPreference } from "./fulfilment";
-import { cartIcons, readStorefrontOptions, tabModes, transitions, type StorefrontOptions } from "./preferences";
+import { cartIcons, homeTaskKinds, homeTaskLabels, readStorefrontOptions, tabModes, transitions, type StorefrontOptions } from "./preferences";
 import { BottomNav, type Tab } from "./BottomNav";
 import { rtlRow, Sheet } from "./controls";
 
@@ -57,12 +58,37 @@ export function StorefrontSettings({ current, areas, save, close }: {
           onValueChange={(enabled) => setDraft({ ...draft, pausePromotions: !enabled })}
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
+      <Txt kind="heading" accessibilityRole="header">مهام الرئيسية</Txt>
+      {(homeTaskKinds).map((kind) => <View key={kind} style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>{homeTaskLabels[kind]}</Txt>
+        <Switch accessibilityLabel={`إظهار ${homeTaskLabels[kind]} في الرئيسية`} value={draft.homeTaskKinds.includes(kind)} disabled={busy}
+          onValueChange={(enabled) => setDraft({ ...draft, homeTaskKinds: enabled ? [...draft.homeTaskKinds, kind] : draft.homeTaskKinds.filter((item) => item !== kind) })}
+          trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>)}
+      <Txt kind="caption" tone="soft">يعرض عدّاد المهام إجمالي ما يحتاج متابعتك، وتبقى التفاصيل متاحة من الإشعارات والطلبات.</Txt>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>اختصار طلبات القبض في الرئيسية</Txt>
+        <Switch accessibilityLabel="اختصار طلبات القبض في الرئيسية" value={draft.homePickupShortcut} disabled={busy}
+          onValueChange={(enabled) => setDraft({ ...draft, homePickupShortcut: enabled })}
+          trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
       <Txt kind="heading" accessibilityRole="header">شكل القائمة السفلية</Txt>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>الاهتزاز عند التفاعل</Txt>
+        <Switch accessibilityLabel="الاهتزاز عند التفاعل" value={draft.haptics} disabled={busy}
+          onValueChange={(haptics) => setDraft({ ...draft, haptics })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>السحب بين التبويبات</Txt>
+        <Switch accessibilityLabel="السحب بين التبويبات" value={draft.navSwipe} disabled={busy}
+          onValueChange={(navSwipe) => setDraft({ ...draft, navSwipe })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <Txt kind="caption" tone="soft">يبقى التنقل بالضغط متاحاً دائماً. يعمل السحب مع المؤشر الدائري.</Txt>
       <View style={styles.options}>
         {(Object.keys(tabModes) as StorefrontOptions["tabMode"][]).map((mode) => <Chip key={mode} radio title={tabModes[mode]}
           active={draft.tabMode === mode} disabled={busy} onPress={() => setDraft({ ...draft, tabMode: mode })} />)}
       </View>
-      <BottomNav mode={draft.tabMode} selected={tab} select={setTab} newOrder={() => setTab("products")} orderDisabled={busy} disabled={busy} attention={false} />
+      <BottomNav mode={draft.tabMode} swipeEnabled={draft.navSwipe} selected={tab} select={setTab} newOrder={() => setTab("products")} orderDisabled={busy} disabled={busy} attention={false} />
       <Txt kind="heading">حركة التنقل</Txt>
       <View style={styles.options}>
         {(Object.keys(transitions) as StorefrontOptions["transition"][]).map((transition) => <Chip key={transition} title={transitions[transition]} radio

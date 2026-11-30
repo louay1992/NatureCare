@@ -39,6 +39,7 @@ test("each theme keeps the main text, surfaces, and accent controls at 4.5:1 or 
     assert.ok(contrast(p.inkSoft, p.ivory) >= 4.5, name + " text on screen");
     assert.ok(contrast(p.brand, p.brandSoft) >= 4.5, name + " tinted control");
     assert.ok(contrast(p.onBrand, p.brand) >= 4.5, name + " primary action");
+    assert.ok(contrast(p.surface, p.danger) >= 4.5, name + " unread notification badge");
     assert.ok(contrast(accentInk(name), p.gold) >= 4.5, name + " accent control");
   }
   assert.equal(readThemeName("unavailable"), "nature");
@@ -52,6 +53,15 @@ test("each theme draws text fields with a boundary of 3:1 or higher on cards and
   }
   const kit = readFileSync(new URL("../src/design/kit.tsx", import.meta.url), "utf8");
   assert.match(kit, /: color\.fieldLine,/, "text fields use the field boundary colour");
+});
+
+test("switch boundaries and both thumb states stay visible in all seven themes", () => {
+  for (const name of themeNames) {
+    const p = schemes[name].palette;
+    assert.ok(contrast(p.onBrand, p.brand) >= 3, name + " enabled thumb");
+    assert.ok(contrast(p.ink, p.lineStrong) >= 3, name + " disabled-value thumb");
+    assert.ok(contrast(p.fieldLine, p.surface) >= 3, name + " inactive track boundary");
+  }
 });
 
 test("hero surfaces keep light text at 4.5:1 in every theme; light themes are unchanged by the hero tokens", () => {

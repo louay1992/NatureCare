@@ -1,0 +1,13 @@
+import React, { createContext, useCallback, useContext } from "react";
+import * as Haptics from "expo-haptics";
+
+const Feedback = createContext(true);
+export function FeedbackProvider({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+  return <Feedback.Provider value={enabled}>{children}</Feedback.Provider>;
+}
+export function useFeedback() {
+  const enabled = useContext(Feedback);
+  return useCallback(() => {
+    if (enabled) void Haptics.selectionAsync().catch(() => {});
+  }, [enabled]);
+}

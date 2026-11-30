@@ -1,6 +1,6 @@
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
 export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string };
-export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string };
+export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string };
 const DEFAULT_FCM_PROJECT_ID = "naturecare-a7173";
 
 export function parseFcmAccount(raw: string | undefined, expectedProjectId?: string): FcmAccount | null {
@@ -37,6 +37,10 @@ export function notificationUrl(scope: string, payload: PushPayload, appOrigin?:
   const legacy = /^(?:o|n|e|s|c)([0-9a-f]{8}-[0-9a-f-]{27,})$/i.exec(payload.tag || "")?.[1];
   const order = payload.order_id || legacy;
   if (order && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order)) url.searchParams.set("order", order);
+  if (scope === "marketer" && payload.pickup_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.pickup_id)) {
+    url.searchParams.delete("order");
+    url.searchParams.set("pickup", payload.pickup_id);
+  }
   url.searchParams.set("notification", "1");
   return url.pathname + url.search;
 }

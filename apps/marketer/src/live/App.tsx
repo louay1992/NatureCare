@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   AppState,
   Platform,
   View,
@@ -16,6 +15,8 @@ import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button, Card, Txt } from "../design/kit";
 import { vault } from "./vault";
 import { color, space } from "../design/tokens";
+import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
+import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { push } from "./push";
@@ -256,12 +257,12 @@ function Home() {
     setLocks(updated);
   }
   const leaveGate = () => { void logout().catch((problem: Error) => fail(problem.message)); };
-  if (!authReady) return <ActivityIndicator color={color.brand} />;
+  if (!authReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
   if (session && snapshot?.profile.membership === "approved" && !locks) return (
     <View style={{ padding: space.lg }}>
-      {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <ActivityIndicator color={color.brand} />}
+      {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <BrandLoading />}
     </View>
   );
   if (session && snapshot?.profile.membership === "approved" && locked) return (
@@ -293,6 +294,13 @@ function Home() {
         />
       </View>
     );
+  if (session && !snapshot) return error ? (
+    <View style={{ flex: 1, justifyContent: "center", padding: space.lg }}>
+      <Banner tone="warning" message={error} />
+      <Button title="إعادة تحميل الحساب" loading={busy} onPress={() => void reload().catch(() => {})} />
+      <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} />
+    </View>
+  ) : <CatalogSkeleton kind="categories" />;
   const gate = session && snapshot;
   if (session)
     return (
@@ -347,7 +355,7 @@ export default function App() {
       <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <StatusBar style={chrome.dark ? "light" : "dark"} />
         <Chrome.Provider value={report}>
-          {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <ActivityIndicator color={color.brand} />}
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
         </Chrome.Provider>
       </SafeAreaView>
     </SafeAreaProvider>

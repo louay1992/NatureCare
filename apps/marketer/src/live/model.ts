@@ -54,6 +54,9 @@ export type Order = {
   delivery_fee: number;
   total: number;
   assignment_reason: string | null;
+  area_id?: string | null;
+  area?: string | null;
+  province?: string | null;
   items: { name: string; qty: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
   // Discounts approved by the administration, taken from this order's profit (absent on an older server).
   adjustments?: { amount: number; reason: string; decided_at: string }[];

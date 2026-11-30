@@ -78,6 +78,15 @@ export class ConsoleBackend {
   earningsSettings(data){return this.rpc('earnings_save_settings',{p_data:data});}
   adminDecideOrderEdit(id,accept,note){return this.rpc('admin_decide_order_edit',{p_request:id,p_accept:accept,p_note:note||null});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
+  async pickups(){
+    const r=await this.client.rpc('earnings_admin_pickups');
+    if(r.error?.code==='PGRST202'){
+      const pending=await this.rpc('earnings_admin_overview');
+      return {requests:(pending?.withdrawals||[]).map(w=>({...w,status:'pending'})),captains:pending?.captains||[],provinces:[],settings:pending?.settings,history_unavailable:true};
+    }
+    if(r.error)throw Error(r.error.message||'تعذر تحميل طلبات القبض.');
+    return r.data;
+  }
   earningsStatement(user){return this.rpc('earnings_admin_statement',{p_user:user});}
   save(kind,id,data){return this.rpc('commerce_save',{p_kind:kind,p_id:id||null,p_data:data});}
   saveProduct(id,create,data){

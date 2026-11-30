@@ -29,7 +29,7 @@ export const color = {
   dangerSoft: "#fbe3de",
   info: "#1f5f7a",
   infoSoft: "#dcedf4",
-  scrim: "rgba(8,30,18,0.45)",
+  scrim: "rgba(8,30,18,0.70)",
   // Hero surfaces (carousel, personal cards, balance, customer header, bottom bar, media viewer): a dark band
   // with light text in every theme. In light themes they equal brandDeep/brand/brandSoft/onBrand; the night
   // theme keeps them dark while its brand colour turns light for text on dark surfaces.
@@ -37,6 +37,7 @@ export const color = {
   heroTo: "#0f4a2b",
   heroMuted: "#e3efe2",
   onHero: "#fffaf0",
+  authGlass: "rgba(10, 26, 17, 0.85)",
 } as const;
 // wordmark is Playfair Display Bold (SIL OFL, assets/fonts/LICENSE-PlayfairDisplay.txt), only for the Latin
 // "NatureCare" name; the Arabic face has no Latin glyphs.
