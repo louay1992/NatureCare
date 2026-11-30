@@ -424,9 +424,10 @@ const http = require("node:http");
     const home = page.getByTestId("dashboard-screen");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
-    await page.getByRole("tab",{name:"حسابي",exact:true}).click();
-    await page.getByRole("button",{name:"جرد المستودع",exact:true}).click();
-    await page.getByRole("button",{name:"فواتير المنتجات",exact:true}).click();
+    await page.getByTestId("tab-stock").click();
+    await page.getByText("إجمالي القطع معي",{exact:true}).waitFor();
+    await page.screenshot({ path: path.join(out, "stock.png") });
+    await page.getByRole("tab",{name:"فواتير المنتجات",exact:true}).click();
     const invoiceScreen=page.getByTestId("stock-invoice-screen"),invoiceForm=page.getByTestId("sheet-panel");
     await invoiceScreen.getByText("فاتورة #81",{exact:true}).waitFor();
     await invoiceScreen.getByText(/من الإدارة ·/).waitFor();
@@ -458,8 +459,7 @@ const http = require("node:http");
     await invoiceForm.getByText("أرسلتها أنت",{exact:true}).waitFor();
     await invoiceForm.getByRole("button",{name:"إغلاق",exact:true}).click();
     await invoiceForm.waitFor({state:"hidden"});
-    await invoiceScreen.getByRole("button",{name:"رجوع إلى المخزون",exact:true}).click();
-    await page.getByRole("button",{name:"المناقلات الواردة",exact:true}).click();
+    await page.getByRole("tab",{name:"المناقلات الواردة",exact:true}).click();
     const transferScreen=page.getByTestId("stock-transfers-screen");
     await transferScreen.getByRole("button",{name:"تفاصيل مناقلة 42",exact:true}).click();
     const transferSheet=page.getByTestId("sheet-panel");
@@ -485,11 +485,11 @@ const http = require("node:http");
     assert.equal(committedReceipts.size,2);
     await transferSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
     await transferSheet.waitFor({state:"hidden"});
-    await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
+    await page.getByRole("tab",{name:"اليوم",exact:true}).click();
     await home.waitFor();
     await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
     await home
-      .getByRole("button", { name: "جديدة، 1 طلب", exact: true })
+      .getByRole("button", { name: "جديد، 1 طلب", exact: true })
       .click();
     await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
     assert.equal(
@@ -508,7 +508,7 @@ const http = require("node:http");
         ),
         label + ": page overflow",
       );
-      for (const name of ["الرئيسية", "طلباتي", "حسابي", "المزيد"]) {
+      for (const name of ["اليوم", "الطلبات", "المخزون", "حسابي"]) {
         const r = await page
           .getByRole("tab", { name, exact: true })
           .boundingBox();
@@ -589,7 +589,7 @@ const http = require("node:http");
           (r) => r && r.width >= 44 && r.height >= 44 && r.y === contacts[0].y,
         ),
       );
-      const primary = await control("قيد التوصيل").boundingBox();
+      const primary = await control("ابدأ التوصيل").boundingBox();
       const status = await control("تغيير حالة الطلب").boundingBox();
       assert.equal(status.y, primary.y);
     }
@@ -642,7 +642,8 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
       .click();
-    await page.getByRole("button", { name: "حالة ملغية", exact: true }).click();
+    await page.getByRole("button", { name: "المزيد من الحالات", exact: true }).click();
+    await page.getByRole("button", { name: "حالة ملغى", exact: true }).click();
     await marketerCard.waitFor();
     assert.equal(
       await marketerCard
@@ -655,7 +656,7 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
       .click();
-    await page.getByRole("button", { name: "حالة جديدة", exact: true }).click();
+    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     const longName = "عبد الرحمن محمد أحمد الدرويش";
     orders = orders.map((o) => ({
       ...o,
@@ -703,15 +704,15 @@ const http = require("node:http");
       .getByRole("button", { name: "تخصيص عرض الطلبات", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "رجوع إلى طلباتي", exact: true })
+      .getByRole("button", { name: "رجوع إلى الطلبات", exact: true })
       .click();
-    await page.getByRole("heading", { name: "طلباتي", exact: true }).waitFor();
-    await page.getByTestId("tab-more").click();
+    await page.getByRole("heading", { name: "الطلبات", exact: true }).waitFor();
+    await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "رجوع إلى المزيد", exact: true })
+      .getByRole("button", { name: "رجوع إلى حسابي", exact: true })
       .click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
@@ -725,7 +726,7 @@ const http = require("node:http");
       await page.screenshot({
         path: path.join(out, "dashboard-" + theme + ".png"),
       });
-      await page.getByTestId("tab-more").click();
+      await page.getByTestId("tab-account").click();
       await page
         .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
         .click();
@@ -769,7 +770,7 @@ const http = require("node:http");
       path: path.join(out, "audit-details-large-text.png"),
     });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
@@ -858,7 +859,7 @@ const http = require("node:http");
       [{ item_id: "i1", unit_price: 35000 }],
     );
     const dispatch = card.getByRole("button", {
-      name: "قيد التوصيل",
+      name: "ابدأ التوصيل",
       exact: true,
     });
     rejectStatus = true;
@@ -916,7 +917,7 @@ const http = require("node:http");
     );
     await page.screenshot({ path: path.join(out, "basket-ready.png") });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
@@ -934,7 +935,7 @@ const http = require("node:http");
         "true",
       );
       await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-      await page.getByTestId("tab-more").click();
+      await page.getByTestId("tab-account").click();
       await page
         .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
         .click();
@@ -987,13 +988,17 @@ const http = require("node:http");
       1,
       "completed hold submits exactly once",
     );
+    await page.getByTestId("delivery-receipt").waitFor();
+    await page.screenshot({ path: path.join(out, "delivery-receipt.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("delivery-receipt").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true })
       .click();
     await page.getByText("#1234 — أحمد محمد").waitFor();
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
@@ -1022,7 +1027,7 @@ const http = require("node:http");
     assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net], [1, 95000]);
     await page.screenshot({ path: path.join(out, "withdrawal-receipt.png") });
     await page.getByTestId("tab-orders").click();
-    await page.getByRole("button", { name: "حالة جديدة", exact: true }).click();
+    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
     await page.getByTestId("edit-items").click();
@@ -1036,14 +1041,16 @@ const http = require("node:http");
     assert.deepEqual(edit.body.p_items.map((i) => i.product_id).sort(), ["p1", "p3"]);
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
     await page.getByTestId("edit-pending").waitFor();
+    await page.screenshot({ path: path.join(out, "order-details.png") });
     await page.getByTestId("handoff").click();
     await page.getByTestId("candidate-c2").click();
     await page.getByTestId("handoff-send").click();
     await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor();
     assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_offer") && c.body.p_to === "c2"));
     // Private sale: + opens the gallery, products fly to the cart, the order lands in "my private orders".
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+    await page.screenshot({ path: path.join(out, "preferences.png") });
     await page.getByTestId("pref-private-profit").click();
     await page.getByTestId("tab-sale").click();
     await page.getByTestId("sale-product-p1").waitFor();
@@ -1065,11 +1072,13 @@ const http = require("node:http");
     await page.getByTestId("private-deliver-1300").click();
     await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
     await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("delivery-receipt").waitFor();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
     await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
     await page.screenshot({ path: path.join(out, "private-profits.png") });
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
@@ -1123,7 +1132,7 @@ const http = require("node:http");
       ),
     );
     networkDown = false;
-    await page.getByTestId("tab-more").click();
+    await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
     await page
       .getByRole("button", { name: "تسجيل الخروج", exact: true })

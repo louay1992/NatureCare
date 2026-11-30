@@ -84,7 +84,7 @@ jobs:
           mkdir -p ../../captain-android-report
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" > ../../captain-android-report/badging.txt
-          grep -q "name='net.naturecare.delivery.captain.preview' versionCode='20105' versionName='2.1.5'" ../../captain-android-report/badging.txt
+          grep -q "name='net.naturecare.delivery.captain.preview' versionCode='30000' versionName='3.0.0'" ../../captain-android-report/badging.txt
       - name: Start Android 15
         run: |
           set -euo pipefail

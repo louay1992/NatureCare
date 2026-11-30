@@ -6,7 +6,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
-import { Text, Icon, Button, useTheme, UiContext, Motion } from "./primitives";
+import { Text, Icon, Button, useTheme, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
   date,
@@ -74,7 +74,7 @@ export function OrderCard({
     ? "جارٍ الحفظ…"
     : action === "in_delivery"
       ? o.status === "assigned"
-        ? "قيد التوصيل"
+        ? "ابدأ التوصيل"
         : "إعادة المحاولة"
       : action === "assigned"
         ? "استرجاع الطلب"
@@ -99,78 +99,40 @@ export function OrderCard({
   const link = (url: string) => {
     void Linking.openURL(url).catch(() => onError("تعذّر فتح الرابط"));
   };
+  const t = toneColors(colors, k.tone);
   return (
-    <View
-      testID={"order-" + o.id}
-      style={[
-        styles.card,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
-      <View style={[s.row, styles.header]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
-          accessibilityState={{ expanded: full }}
-          onPress={() => setExpanded(!expanded)}
-          style={styles.identity}
-        >
-          <Text style={styles.name}>
-            {o.customer_name}
-          </Text>
-          <View style={[s.row, styles.meta]}>
-            <View style={[styles.dot, { backgroundColor: k.color }]} />
-            <Text style={[styles.caption, { color: colors.muted }]}>
-              {k.label}
-            </Text>
-            <Text style={[styles.orderNo, { color: colors.primary }]}>
-              #{o.order_no}
-            </Text>
-            <View style={{ transform: [{ rotate: full ? "180deg" : "0deg" }] }}>
-              <Icon name="chev" size={12} color={colors.muted} />
-            </View>
-          </View>
-        </Pressable>
-        <View
-          style={[s.row, styles.contactGroup, { backgroundColor: colors.soft }]}
-        >
-          {contactButtons.map(({ label, icon, url, color }) => (
-            <Pressable
-              key={icon}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              disabled={!url}
-              accessibilityState={{ disabled: !url }}
-              onPress={() => url && link(url)}
-              style={({ pressed }) => [
-                styles.contact,
-                { opacity: !url ? 0.35 : pressed ? 0.65 : 1 },
-              ]}
-            >
-              <Icon name={icon} color={color} size={19} />
-            </Pressable>
-          ))}
+    <View testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy }]}>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        <View style={[s.row, { backgroundColor: t.fill, borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
+          <Icon name={k.icon} size={14} color={t.ink} />
+          <Text style={[styles.badge, { color: t.ink }]}>{k.label}</Text>
         </View>
+        <Text style={[styles.caption, { color: colors.muted }]}>
+          #{o.order_no} · {date(o.created_at)}
+        </Text>
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
+        accessibilityState={{ expanded: full }}
+        onPress={() => setExpanded(!expanded)}
+        style={[s.row, styles.identity]}
+      >
+        <Text style={[styles.name, { flex: 1 }]}>{o.customer_name}</Text>
+        <View style={{ transform: [{ rotate: full ? "-90deg" : "90deg" }] }}>
+          <Icon name="chev" size={14} color={colors.muted} />
+        </View>
+      </Pressable>
       {!full && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint="يفتح تفاصيل الطلب كاملة"
-          onPress={() => onDetail(o)}
-          style={[styles.location, wideText && styles.largeTextLocation]}
-        >
+        <Pressable accessibilityRole="button" accessibilityHint="يفتح تفاصيل الطلب كاملة" onPress={() => onDetail(o)} style={[styles.location, wideText && styles.largeTextLocation]}>
           <View style={[s.row, styles.line]}>
-            <Icon name="pin" size={15} color={colors.primary} />
-            <Text style={styles.address}>
-              {address || "لا يوجد عنوان مسجّل"}
-            </Text>
+            <Icon name="pin" size={15} color={colors.muted} />
+            <Text style={[styles.address, { color: colors.muted }]}>{address || "لا يوجد عنوان مسجّل"}</Text>
           </View>
           {!!o.note?.trim() && (
-            <View style={[s.row, styles.line]}>
+            <View style={[s.row, styles.line, { backgroundColor: colors.warningFill, borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
               <Icon name="note" size={15} color={colors.warning} />
-              <Text style={[styles.note, { color: colors.warning }]}>
-                {o.note.trim()}
-              </Text>
+              <Text style={[styles.note, { color: colors.warning }]}>{o.note.trim()}</Text>
             </View>
           )}
         </Pressable>
@@ -181,180 +143,104 @@ export function OrderCard({
             <Text style={s.muted}>
               أُنشئ {date(o.created_at)} · {date(o.status_at)}
             </Text>
-            <View
-              style={{
-                backgroundColor: colors.bg,
-                padding: 12,
-                borderRadius: 14,
-                gap: 7,
-              }}
-            >
-              <Pressable onPress={() => link("tel:" + o.customer_phone)}>
-                <Text
-                  style={{
-                    fontWeight: "700",
-                    fontSize: 17,
-                    color: colors.green,
-                  }}
-                >
-                  {o.customer_phone}
-                </Text>
+            <View style={{ backgroundColor: colors.bg, padding: 12, borderRadius: 14, gap: 6 }}>
+              <Pressable accessibilityRole="button" onPress={() => link("tel:" + o.customer_phone)} style={{ minHeight: 44, paddingVertical: 6, justifyContent: "center" }}>
+                <Text style={{ fontWeight: "700", fontSize: 16, color: colors.green }}>{o.customer_phone}</Text>
               </Pressable>
               <Text>{o.customer_address || "لا يوجد عنوان مسجّل"}</Text>
             </View>
-            <View
-              style={{
-                borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: 14,
-                paddingHorizontal: 12,
-              }}
-            >
+            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 12 }}>
               {o.order_items.map((i) => (
-                <View
-                  key={i.id}
-                  style={[
-                    s.row,
-                    {
-                      paddingVertical: 8,
-                      borderBottomWidth: 1,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: "700",
-                      backgroundColor: colors.soft,
-                      color: colors.primary,
-                      paddingHorizontal: 8,
-                      borderRadius: 8,
-                    }}
-                  >
-                    ×{i.qty}
-                  </Text>
-                  <Text style={{ fontSize: 14, flex: 1 }}>
-                    {i.products.name}
-                  </Text>
-                  <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                    {money(Number(i.unit_price) * i.qty, currency)}
-                  </Text>
+                <View key={i.id} style={[s.row, { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border }]}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", backgroundColor: colors.soft, color: colors.primary, paddingHorizontal: 8, borderRadius: 8 }}>×{i.qty}</Text>
+                  <Text style={{ fontSize: 13, flex: 1 }}>{i.products.name}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(Number(i.unit_price) * i.qty, currency)}</Text>
                 </View>
               ))}
-              <View style={{ paddingVertical: 10, gap: 5 }}>
+              <View style={{ paddingVertical: 10, gap: 4 }}>
                 <Text style={s.muted}>
-                  منتجات {money(o.items_total, currency)} + توصيل{" "}
-                  {money(o.delivery_fee, currency)}
+                  منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
                 </Text>
-                <Text style={{ fontWeight: "700", fontSize: 19 }}>
-                  المطلوب: {money(o.total, currency)}
-                </Text>
+                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(o.total, currency)}</Text>
               </View>
             </View>
             {o.note && (
-              <View
-                style={[
-                  s.notice,
-                  { backgroundColor: colors.soft, borderColor: colors.border },
-                ]}
-              >
-                <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                  ملاحظة الطلب
-                </Text>
+              <View style={[s.notice, { backgroundColor: colors.soft, borderColor: colors.border }]}>
+                <Text style={{ fontSize: 13, fontWeight: "700" }}>ملاحظة الطلب</Text>
                 <Text>{o.note}</Text>
               </View>
             )}
             {o.captain_note && o.status !== "delivered" && (
               <View style={s.notice}>
-                <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                  ملاحظتك · {date(o.captain_note_at || o.status_at)}
-                </Text>
+                <Text style={{ fontSize: 13, fontWeight: "700" }}>ملاحظتك · {date(o.captain_note_at || o.status_at)}</Text>
                 <Text>{o.captain_note}</Text>
               </View>
             )}
             {pending && (
               <View style={s.notice}>
-                <Text style={{ fontSize: 14 }}>
-                  بانتظار موافقة الإداري على تعديل السعر:{" "}
-                  {money(pending.old_total, currency)} ←{" "}
-                  {money(pending.new_total, currency)}
+                <Text style={{ fontSize: 13 }}>
+                  بانتظار موافقة الإداري على تعديل السعر: {money(pending.old_total, currency)} ← {money(pending.new_total, currency)}
                 </Text>
               </View>
             )}
-            <Button
-              outline
-              label="التفاصيل"
-              icon="eye"
-              onPress={() => onDetail(o)}
-            />
+            <Button outline label="التفاصيل" icon="eye" onPress={() => onDetail(o)} />
           </View>
         </Motion>
       )}
-      <View
-        style={[
-          wideText ? styles.wideFooter : s.row,
-          styles.footer,
-          { borderColor: colors.border },
-        ]}
-      >
-        <View style={wideText ? undefined : styles.summary}>
+      <View style={[s.row, { justifyContent: "space-between", borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 10, gap: 8 }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.caption, { color: colors.muted }]}>
             {isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
           </Text>
-          <Text style={[styles.amount, { color: colors.primary }]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(o.total, currency), 20) }]}>
             {money(o.total, currency)}
           </Text>
         </View>
-        {(action || isOpen) && (
-          <View style={[s.row, styles.actions]}>
-            {action && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={actionLabel}
-                disabled={actionsDisabled}
-                accessibilityState={{ disabled: actionsDisabled }}
-                onPress={() => onAction(o, action)}
-                style={({ pressed }) => [
-                  s.row,
-                  styles.action,
-                  {
-                    backgroundColor: colors.action,
-                    opacity: actionsDisabled || pressed ? 0.65 : 1,
-                  },
-                ]}
-              >
-                <Icon
-                  name={action === "delivered" ? "checkc" : "truck"}
-                  color="#fff"
-                  size={16}
-                />
-                <Text style={[styles.actionText, { color: "#fff" }]}>
-                  {actionLabel}
-                </Text>
-              </Pressable>
-            )}
-            {isOpen && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="تغيير حالة الطلب"
-                accessibilityHint="يفتح الحالات وملاحظة الكابتن"
-                onPress={() => onStatus(o)}
-                style={({ pressed }) => [
-                  s.row,
-                  styles.action,
-                  { backgroundColor: colors.soft, opacity: pressed ? 0.65 : 1 },
-                ]}
-              >
-                <Icon name="note" color={colors.primary} size={16} />
-                <Text style={[styles.actionText, { color: colors.primary }]}>
-                  الحالة
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+        <View style={[s.row, { gap: 6 }]}>
+          {contactButtons.map(({ label, icon, url }) => (
+            <Pressable
+              key={icon}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              disabled={!url}
+              accessibilityState={{ disabled: !url }}
+              onPress={() => url && link(url)}
+              style={({ pressed }) => [styles.contact, { backgroundColor: colors.soft, opacity: !url ? 0.35 : pressed ? 0.65 : 1 }]}
+            >
+              <Icon name={icon} color={colors.primary} size={20} />
+            </Pressable>
+          ))}
+        </View>
       </View>
+      {(action || isOpen) && (
+        <View style={[s.row, { gap: 8 }]}>
+          {action && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={actionLabel}
+              disabled={actionsDisabled}
+              accessibilityState={{ disabled: actionsDisabled }}
+              onPress={() => onAction(o, action)}
+              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, paddingHorizontal: 10, backgroundColor: colors.action, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+            >
+              <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color="#fff" size={18} />
+              <Text numberOfLines={1} style={[styles.actionText, { color: "#fff" }]}>{actionLabel}</Text>
+            </Pressable>
+          )}
+          {isOpen && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="تغيير حالة الطلب"
+              accessibilityHint="يفتح الحالات وملاحظة الكابتن"
+              onPress={() => onStatus(o)}
+              style={({ pressed }) => [s.row, styles.action, { flexGrow: action ? 0 : 1, flexShrink: 0, paddingHorizontal: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
+            >
+              <Icon name="note" color={colors.primary} size={18} />
+              <Text numberOfLines={1} style={[styles.actionText, { color: colors.primary, flexShrink: 0 }]}>الحالة</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -362,45 +248,28 @@ export function OrderCard({
 const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    gap: 5,
+    borderRadius: 20,
+    padding: 16,
+    gap: 10,
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 16,
+    elevation: 1,
   },
-  header: { justifyContent: "space-between", gap: 6 },
-  identity: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center" },
-  // Arabic glyphs can overhang the line box by a few pixels; keep them inside the tappable area.
-  name: { fontSize: 17, lineHeight: 23, fontWeight: "700", paddingHorizontal: 4 },
-  meta: { gap: 5, flexWrap: "wrap" },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  caption: { fontSize: 12, lineHeight: 18 },
-  orderNo: { fontSize: 12, lineHeight: 18, fontWeight: "700" },
-  contactGroup: { gap: 0, borderRadius: 15 },
-  contact: {
-    width: 44,
-    height: 44,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  location: { gap: 2, paddingHorizontal: 3, paddingVertical: 4 },
+  badge: { fontSize: 12, lineHeight: 20, fontWeight: "700" },
+  identity: { minHeight: 44, gap: 8, paddingVertical: 6 },
+  // One loud element per card (Motion UI cards): the customer's name. Generous line height for Arabic glyphs.
+  name: { fontSize: 20, lineHeight: 32, fontWeight: "700", paddingVertical: 2 },
+  caption: { fontSize: 12, lineHeight: 20 },
+  contact: { width: 48, height: 48, borderRadius: 14, justifyContent: "center", alignItems: "center" },
+  // Noto Sans Arabic declares 2.11em of ascent+descent against 1.7em lines, so its text box overhangs each line by ~0.2em:
+  // the padding keeps that overhang inside the touch target (owner fix 6b37617, kept through the redesign).
+  location: { gap: 6, paddingHorizontal: 3, paddingVertical: 6 },
   largeTextLocation: { paddingHorizontal: 6, paddingVertical: 8 },
   line: { gap: 6 },
-  address: { flex: 1, fontSize: 14, lineHeight: 23 },
+  address: { flex: 1, fontSize: 15, lineHeight: 25 },
   note: { flex: 1, fontSize: 13, lineHeight: 22 },
-  wideFooter: { alignItems: "stretch" },
-  footer: { gap: 5, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 5 },
-  summary: { flex: 1, minWidth: 0 },
-  amount: { fontSize: 17, lineHeight: 23, fontWeight: "700" },
-  actions: { flexShrink: 1, gap: 4 },
-  action: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    justifyContent: "center",
-    gap: 4,
-    borderRadius: 11,
-    flexShrink: 1,
-  },
-  actionText: { fontSize: 13, lineHeight: 19, fontWeight: "700" },
+  amount: { fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  action: { minHeight: 48, paddingHorizontal: 16, justifyContent: "center", gap: 6, borderRadius: 24 },
+  actionText: { fontSize: 15, lineHeight: 24, fontWeight: "700" },
 });

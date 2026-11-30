@@ -10,8 +10,8 @@ const errorMessage = (e: unknown) => e instanceof Error ? e.message : "تعذّ�
 const title = (t: TransferRow | TransferDetails) => `مناقلة #${t.transfer_no}`;
 const time = (value:string) => new Date(value).toLocaleString("ar-SY",{timeZone:"Asia/Damascus",dateStyle:"short",timeStyle:"short"});
 
-export function StockTransfers({ readonly, back, onStockChanged }: {
-  readonly:boolean; back:()=>void; onStockChanged:()=>void;
+export function StockTransfers({ readonly, header, onStockChanged }: {
+  readonly:boolean; header?: React.ReactNode; onStockChanged:()=>void;
 }) {
   const { colors,s } = useTheme();
   const [page,setPage] = useState<{rows:TransferRow[];total:number;offset:number}>();
@@ -67,7 +67,7 @@ export function StockTransfers({ readonly, back, onStockChanged }: {
 
   return <View style={{flex:1}} testID="stock-transfers-screen">
     <ScrollView contentContainerStyle={s.content}>
-      <Button label="رجوع إلى المخزون" onPress={back} outline />
+      {header}
       <Card style={{gap:8}}><Text style={s.heading}>المناقلات الواردة</Text>
         <Text style={s.muted}>الشحنات المرسلة إلى مستودعك وإيصالات استلامها.</Text></Card>
       {readonly?<Text style={s.muted}>اتصل بالإنترنت لعرض المناقلات وتأكيد الاستلام.</Text>:

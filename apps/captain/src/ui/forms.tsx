@@ -1,6 +1,7 @@
-import React, { useState } from "react";
-import { View, TextInput, Pressable, Linking, Share } from "react-native";
-import { Text, Button, Icon, Card, useTheme } from "./primitives";
+import React, { useEffect, useState } from "react";
+import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "react-native";
+import { useAnimatedValue } from "./animation";
+import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import {
   date,
   money,
@@ -106,14 +107,14 @@ export function StatusForm({
                 s.chip,
                 {
                   borderWidth: k === chosen ? 2 : 1,
-                  borderColor: k === chosen ? statuses[k].color : colors.border,
+                  borderColor: k === chosen ? toneColors(colors, statuses[k].tone).ink : colors.border,
                   width: "48%",
                   borderRadius: 14,
                   minHeight: 54,
                 },
               ]}
             >
-              <Icon name={statuses[k].icon} color={statuses[k].color} />
+              <Icon name={statuses[k].icon} color={toneColors(colors, statuses[k].tone).ink} />
               <Text style={{ fontSize: 14, fontWeight: "700" }}>
                 {k === "delivered" ? "تم التسليم" : statuses[k].label}
               </Text>
@@ -309,33 +310,36 @@ export function OrderDetails({
   };
   const link = (url: string) =>
     void Linking.openURL(url).catch(() => onError("تعذر فتح الرابط"));
+  const tone = isRestored(o) ? ("info" as const) : status.tone;
+  const statusLabel = isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label;
   return (
     <View style={{ gap: 13 }}>
-      <View style={s.row}>
-        <Text style={{ fontWeight: "700", fontSize: 19, flex: 1 }}>
-          #{o.order_no} — {o.customer_name}
-        </Text>
-        <Text style={{ color: status.color, fontWeight: "700" }}>
-          {isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label}
-        </Text>
-      </View>
-      <Text style={s.muted}>
-        أُنشئ {date(o.created_at)} · الحالة {date(o.status_at)}
-      </Text>
-      <Card style={{ backgroundColor: colors.bg }}>
-        <Text style={{ fontWeight: "700", color: colors.primary }}>الزبون</Text>
-        <Pressable
-          onPress={() => link("tel:" + o.customer_phone)}
-          style={{ paddingVertical: 12 }}
-        >
-          <Text
-            style={{ fontSize: 20, fontWeight: "700", color: colors.green }}
-          >
-            {o.customer_phone}
+      <View style={{ gap: 6 }}>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <StatusBadge label={statusLabel} tone={tone} icon={isRestored(o) ? "undo" : status.icon} />
+          <Text style={s.muted}>
+            #{o.order_no} · {date(o.created_at)}
           </Text>
-        </Pressable>
-        <Text>{o.customer_address}</Text>
-        <View style={[s.row, { marginTop: 12 }]}>
+        </View>
+        <Text style={{ fontWeight: "700", fontSize: 20 }}>{o.customer_name}</Text>
+        <Text style={s.muted}>آخر تغيير للحالة {date(o.status_at)}</Text>
+      </View>
+      <OrderStepper order={o} />
+      <Card style={{ gap: 10 }}>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={"اتصال " + o.customer_phone} onPress={() => link("tel:" + o.customer_phone)} style={{ minHeight: 44, justifyContent: "center", flex: 1 }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.green, fontVariant: ["tabular-nums"] }}>{o.customer_phone}</Text>
+          </Pressable>
+          <CopyButton value={o.customer_phone} label="الرقم" />
+        </View>
+        {!!o.customer_address && (
+          <View style={[s.row, { alignItems: "flex-start" }]}>
+            <Icon name="pin" size={16} color={colors.muted} />
+            <Text style={{ flex: 1 }}>{o.customer_address}</Text>
+            <CopyButton value={o.customer_address} label="العنوان" />
+          </View>
+        )}
+        <View style={s.row}>
           <Button
             style={{ flex: 1 }}
             label="واتساب"
@@ -353,48 +357,22 @@ export function OrderDetails({
               )
             }
           />
-          {mapLink(o) && (
-            <Button
-              style={{ flex: 1 }}
-              label="الخريطة"
-              outline
-              icon="pin"
-              onPress={() => link(mapLink(o)!)}
-            />
-          )}
+          {mapLink(o) && <Button style={{ flex: 1 }} label="الخريطة" outline icon="pin" onPress={() => link(mapLink(o)!)} />}
         </View>
       </Card>
-      <Card>
-        <Text style={{ fontWeight: "700", color: colors.primary }}>
-          المنتجات
-        </Text>
+      <Accordion title={"المنتجات (" + o.order_items.reduce((n, i) => n + Number(i.qty), 0) + " قطعة)"} initiallyOpen testID="order-products">
         {o.order_items.map((i) => (
-          <View
-            key={i.id}
-            style={[
-              s.row,
-              {
-                paddingVertical: 10,
-                borderBottomWidth: 1,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Text style={{ fontWeight: "700", color: colors.primary }}>
-              ×{i.qty}
-            </Text>
+          <View key={i.id} style={[s.row, { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border }]}>
+            <Text style={{ fontWeight: "700", color: colors.primary }}>×{i.qty}</Text>
             <Text style={{ flex: 1 }}>{i.products.name}</Text>
-            <Text>{money(i.unit_price, currency)}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"] }}>{money(i.unit_price, currency)}</Text>
           </View>
         ))}
-        <Text style={[s.muted, { marginTop: 10 }]}>
-          منتجات {money(o.items_total, currency)} + توصيل{" "}
-          {money(o.delivery_fee, currency)}
+        <Text style={s.muted}>
+          منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
         </Text>
-        <Text style={{ fontSize: 24, fontWeight: "700", marginTop: 5 }}>
-          المطلوب {money(o.total, currency)}
-        </Text>
-      </Card>
+        <Text style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(o.total, currency)}</Text>
+      </Accordion>
       {o.note && (
         <View
           style={[
@@ -478,7 +456,7 @@ export function OrderDetails({
                 key={e.id || i}
                 style={{
                   borderRightWidth: 2,
-                  borderColor: statuses[e.status]?.color || colors.primary,
+                  borderColor: statuses[e.status] ? toneColors(colors, statuses[e.status].tone).ink : colors.primary,
                   paddingRight: 10,
                 }}
               >
@@ -555,6 +533,51 @@ export function OrderDetails({
           })
         }
       />
+    </View>
+  );
+}
+
+/** Progress of one order (Motion UI laws: connectedness): picked up, in delivery, delivered, joined by a line that
+ *  fills (400 ms) when the order moves on. Follow-up states sit on the middle step in the warning tone. */
+export function OrderStepper({ order }: { order: Order }) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const steps = ["استُلم", "قيد التوصيل", "مُسلَّم"];
+  const closed = order.status === "cancelled" || order.status === "returned";
+  const at = order.status === "delivered" ? 2 : ["in_delivery", "no_answer", "closed", "other"].includes(order.status) ? 1 : 0;
+  const warn = ["no_answer", "closed", "other"].includes(order.status);
+  const fill = useAnimatedValue(motion ? 0 : at / 2);
+  useEffect(() => {
+    if (motion) Animated.timing(fill, { toValue: at / 2, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    else fill.setValue(at / 2);
+  }, [at, motion, fill]);
+  if (closed)
+    return (
+      <View style={[s.notice, { backgroundColor: colors.dangerFill }]}>
+        <Text style={{ fontWeight: "700", color: colors.red }}>{order.status === "cancelled" ? "الطلب ملغى" : "الطلب مرتجع"}</Text>
+      </View>
+    );
+  const ink = warn ? colors.warning : colors.green;
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={"مرحلة الطلب: " + steps[at] + (warn ? "، يحتاج متابعة" : "")} style={{ paddingHorizontal: 8, gap: 6 }}>
+      <View style={{ height: 28, justifyContent: "center" }}>
+        <View style={{ position: "absolute", right: 14, left: 14, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+        <Animated.View style={{ position: "absolute", right: 14, height: 4, borderRadius: 2, backgroundColor: ink, width: fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "92%"] }) }} />
+        <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+          {steps.map((label, i) => (
+            <View key={label} style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: i <= at ? ink : colors.card, borderWidth: 2, borderColor: i <= at ? ink : colors.border }}>
+              {i < at || order.status === "delivered" ? <Icon name="check" size={14} color="#fff" /> : <Text style={{ fontSize: 12, lineHeight: 20, color: i <= at ? "#fff" : colors.muted, fontWeight: "700" }}>{i + 1}</Text>}
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+        {steps.map((label, i) => (
+          <Text key={label} style={{ fontSize: 12, lineHeight: 20, color: i === at ? colors.text : colors.muted, fontWeight: i === at ? "700" : "400" }}>
+            {label}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 }

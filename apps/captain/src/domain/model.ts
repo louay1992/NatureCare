@@ -1,17 +1,16 @@
 import type { Order, Status, Snapshot } from "./types";
-export const statuses: Record<
-  Status,
-  { label: string; color: string; icon: string }
-> = {
-  new: { label: "جديد", color: "#f59e0b", icon: "inbox" },
-  assigned: { label: "جديدة", color: "#f59e0b", icon: "inbox" },
-  in_delivery: { label: "قيد التوصيل", color: "#2563eb", icon: "truck" },
-  no_answer: { label: "لم يتم الرد", color: "#ea580c", icon: "phoneoff" },
-  closed: { label: "مغلق", color: "#475569", icon: "lock" },
-  other: { label: "ملاحظات أخرى", color: "#0891b2", icon: "note" },
-  delivered: { label: "مُسلَّمة", color: "#16a34a", icon: "checkc" },
-  cancelled: { label: "ملغية", color: "#ef4444", icon: "xc" },
-  returned: { label: "مرتجعة", color: "#7c3aed", icon: "undo" },
+export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
+/** Four meanings only (Design Motion): info, success, warning, danger. Colours come from the active theme. */
+export const statuses: Record<Status, { label: string; tone: Tone; icon: string }> = {
+  new: { label: "جديد", tone: "info", icon: "inbox" },
+  assigned: { label: "جديد", tone: "info", icon: "inbox" },
+  in_delivery: { label: "قيد التوصيل", tone: "info", icon: "truck" },
+  no_answer: { label: "لم يتم الرد", tone: "warning", icon: "phoneoff" },
+  closed: { label: "مغلق", tone: "warning", icon: "lock" },
+  other: { label: "ملاحظة", tone: "warning", icon: "note" },
+  delivered: { label: "مُسلَّم", tone: "success", icon: "checkc" },
+  cancelled: { label: "ملغى", tone: "danger", icon: "xc" },
+  returned: { label: "مرتجع", tone: "danger", icon: "undo" },
 };
 export const statusFilters: Status[] = [
   "assigned",
@@ -67,7 +66,8 @@ export function amount(text: string): number | null {
 export function money(value: unknown, currency = "ل.س") {
   return (
     Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) +
-    (currency ? " " + currency : "")
+    // A no-break space keeps the currency with its number on narrow screens.
+    (currency ? "\u00A0" + currency : "")
   );
 }
 export function date(value?: string) {

@@ -1,12 +1,11 @@
-import {
-  Pressable,
-  ScrollView,
-  View,
-  type ScrollViewProps,
-} from "react-native";
-import { Button, Card, Icon, Text, useTheme } from "./primitives";
-import { followupStatuses, money, type OrderFilter } from "../domain/model";
-import type { Order, Snapshot } from "../domain/types";
+// "Today": the next order with everything needed to act on it, what needs the captain's action, today's counts,
+// the orders after the next one, and the custody. One gold action per screen (60/30/10): the hero's main button.
+import React from "react";
+import { Linking, Pressable, ScrollView, View, type ScrollViewProps } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Button, Icon, RollingNumber, StatusBadge, Text, useTheme } from "./primitives";
+import { followupStatuses, mapLink, money, phone, statuses, whatsapp, type OrderFilter } from "../domain/model";
+import type { Order, Snapshot, Status } from "../domain/types";
 
 const workDate = new Intl.DateTimeFormat("ar-SY", {
   weekday: "long",
@@ -14,14 +13,8 @@ const workDate = new Intl.DateTimeFormat("ar-SY", {
   month: "long",
   timeZone: "Asia/Damascus",
 });
-const earliest = (orders: Order[]) =>
-  orders.reduce<Order | undefined>(
-    (first, order) =>
-      !first || Date.parse(order.created_at) < Date.parse(first.created_at)
-        ? order
-        : first,
-    undefined,
-  );
+const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus" }).format(d);
+const byAge = (a: Order, b: Order) => Date.parse(a.created_at) - Date.parse(b.created_at);
 
 export function Dashboard({
   data,
@@ -32,6 +25,7 @@ export function Dashboard({
   onAccount,
   onBasket,
   onOrder,
+  onAction,
   refreshControl,
   top,
 }: {
@@ -43,225 +37,212 @@ export function Dashboard({
   onAccount: () => void;
   onBasket: () => void;
   onOrder: (o: Order) => void;
+  onAction?: (o: Order, to: Status) => void;
   refreshControl?: ScrollViewProps["refreshControl"];
   top?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
+  const currency = data.settings.currency || "";
   // Private sales have their own section in the orders tab.
   const work = data.orders.filter((o) => o.order_source !== "captain_sale");
-  const assigned = work.filter((o) => o.status === "assigned");
-  const enRoute = work.filter((o) => o.status === "in_delivery");
-  const followup = work.filter((o) =>
-    followupStatuses.includes(o.status),
-  );
-  const nextOrder =
-    earliest(enRoute) || earliest(assigned) || earliest(followup);
+  const assigned = work.filter((o) => o.status === "assigned").sort(byAge);
+  const enRoute = work.filter((o) => o.status === "in_delivery").sort(byAge);
+  const followup = work.filter((o) => followupStatuses.includes(o.status)).sort(byAge);
+  const queue = [...enRoute, ...assigned, ...followup];
+  const next = queue[0];
+  const after = queue.slice(1, 4);
+  const today = dayKey(new Date());
+  const deliveredToday = work.filter((o) => o.status === "delivered" && o.delivered_at && dayKey(new Date(o.delivered_at)) === today);
+  const feesToday = deliveredToday.reduce((n, o) => n + Number(o.delivery_fee || 0), 0);
   const prepare = enRoute.length > 0 && remaining > 0;
-  const completion = preparationTotal
-    ? Math.round((1 - remaining / preparationTotal) * 100)
-    : 0;
+  const completion = preparationTotal ? Math.round((1 - remaining / preparationTotal) * 100) : 0;
+  const low = Number(data.settings.low_stock || 3);
+  const short = data.stock.filter((i) => Number(i.qty) <= low);
   const counts = [
-    {
-      status: "assigned",
-      label: "جديدة",
-      count: assigned.length,
-      icon: "inbox",
-    },
-    {
-      status: "in_delivery",
-      label: "قيد التوصيل",
-      count: enRoute.length,
-      icon: "truck",
-    },
-    {
-      status: "followup",
-      label: "للمتابعة",
-      count: followup.length,
-      icon: "phoneoff",
-    },
+    { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
+    { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "truck" },
+    { status: "followup", label: "للمتابعة", count: followup.length, icon: "phoneoff" },
+    { status: "delivered", label: "سُلّمت اليوم", count: deliveredToday.length, icon: "checkc" },
   ] as const;
+  const open = (url: string | null) => url && void Linking.openURL(url).catch(() => {});
   return (
-    <ScrollView
-      refreshControl={refreshControl}
-      contentContainerStyle={s.content}
-      testID="dashboard-screen"
-    >
-      <View style={{ gap: 4 }}>
+    <ScrollView refreshControl={refreshControl} contentContainerStyle={s.content} testID="dashboard-screen">
+      <View style={{ gap: 2 }}>
         <Text style={s.muted}>{workDate.format(new Date())}</Text>
         <Text accessibilityRole="header" style={s.pageTitle}>
-          لوحة اليوم
+          اليوم
         </Text>
       </View>
       {top}
-      <Card
-        style={{
-          backgroundColor: colors.navy,
-          borderColor: colors.navy,
-          gap: 13,
-          padding: 18,
-        }}
-      >
-        <View style={s.row}>
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              backgroundColor: "rgba(255,255,255,.13)",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon
-              name={prepare ? "box" : nextOrder ? "pin" : "checkc"}
-              color={colors.accent}
-              size={24}
-            />
-          </View>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: colors.headerText, fontSize: 13 }}>
-              الخطوة التالية
+
+      {next ? (
+        <LinearGradient colors={[colors.navy, colors.primary]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 12 }}>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 21 }}>
+              الطلب التالي · {queue.length > 1 ? `1 من ${queue.length}` : "الوحيد الآن"}
             </Text>
-            <Text
-              style={{
-                color: "#fff",
-                fontSize: 20,
-                lineHeight: 28,
-                fontWeight: "700",
-              }}
-            >
-              {prepare
-                ? "جهّز منتجات الطلبات"
-                : nextOrder
-                  ? enRoute.length
-                    ? "تابع التوصيل"
-                    : assigned.length
-                      ? "راجع أقدم طلب جديد"
-                      : "راجع طلبات المتابعة"
-                  : "شغلك مرتب"}
-            </Text>
-          </View>
-        </View>
-        {prepare ? (
-          <>
-            <View style={s.row}>
-              <Text style={{ color: colors.headerText, flex: 1 }}>
-                تجهيز منتجات {enRoute.length} طلب
-              </Text>
-              <Text style={{ color: colors.accent, fontWeight: "700" }}>
-                {completion}%
-              </Text>
+            <View style={[s.row, { backgroundColor: "rgba(255,255,255,.14)", borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
+              <Icon name={statuses[next.status].icon} size={14} color="#FFFAF0" />
+              <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 20, fontWeight: "700" }}>{statuses[next.status].label}</Text>
             </View>
-            <View
-              accessibilityRole="progressbar"
-              accessibilityValue={{ min: 0, max: 100, now: completion }}
-              style={{
-                backgroundColor: "rgba(255,255,255,.17)",
-                height: 6,
-                borderRadius: 6,
-              }}
-            >
-              <View
-                style={{
-                  width: completion + "%",
-                  alignSelf: "flex-end",
-                  height: 6,
-                  borderRadius: 6,
-                  backgroundColor: colors.accent,
-                }}
-              />
-            </View>
-            <Button
-              label="افتح سلة التجهيز"
-              onPress={onBasket}
-              icon="box"
-              accent
-            />
-          </>
-        ) : nextOrder ? (
-          <>
-            <Text
-              style={{ color: "#fff", fontWeight: "700" }}
-              numberOfLines={2}
-            >
-              {nextOrder.customer_name} · #{nextOrder.order_no}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={`افتح الطلب ${next.order_no}`} onPress={() => onOrder(next)} style={{ gap: 4 }}>
+            <Text style={{ color: "#FFFAF0", fontSize: 20, lineHeight: 30, fontWeight: "700" }} numberOfLines={2}>
+              {next.customer_name}
             </Text>
-            {!!nextOrder.customer_address && (
+            {!!next.customer_address && (
               <Text style={{ color: colors.headerText }} numberOfLines={2}>
-                {nextOrder.customer_address}
+                {next.customer_address}
               </Text>
             )}
+            {!!next.note && (
+              <View style={[s.row, { backgroundColor: "rgba(255,255,255,.1)", borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
+                <Icon name="note" size={16} color={colors.accent} />
+                <Text style={{ color: "#F3DFB0", fontSize: 13, lineHeight: 21, flex: 1 }} numberOfLines={2}>
+                  {next.note}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={{ color: colors.headerText, fontSize: 13 }}>#{next.order_no} · للتحصيل</Text>
+            <Text style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(next.total, currency)}</Text>
+          </View>
+          <View style={s.row}>
+            {[
+              { label: "اتصال", icon: "phone", url: "tel:" + phone(next.customer_phone, "") },
+              { label: "واتساب", icon: "wa", url: whatsapp(next, data.captain.name, data.settings.business_name || "", currency, data.settings.phone_country || "") },
+              { label: "الخريطة", icon: "pin", url: mapLink(next) },
+            ].map((c) => (
+              <Pressable
+                key={c.label}
+                accessibilityRole="button"
+                accessibilityLabel={c.label + " — " + next.customer_name}
+                disabled={!c.url}
+                onPress={() => open(c.url)}
+                style={[s.row, { flex: 1, minHeight: 48, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: "rgba(255,255,255,.12)", opacity: c.url ? 1 : 0.4 }]}
+              >
+                <Icon name={c.icon} size={18} color="#FFFAF0" />
+                <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700" }}>{c.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {onAction && (
             <Button
-              label="افتح الطلب"
-              onPress={() => onOrder(nextOrder)}
-              icon="eye"
               accent
+              icon={next.status === "in_delivery" ? "checkc" : "truck"}
+              label={next.status === "in_delivery" ? "تم التسليم" : "ابدأ التوصيل"}
+              testID="today-primary"
+              onPress={() => onAction(next, next.status === "in_delivery" ? "delivered" : "in_delivery")}
             />
-          </>
-        ) : (
-          <Text style={{ color: colors.headerText }}>
-            ما في طلبات تحتاج إجراء حاليًا.
-          </Text>
-        )}
-      </Card>
-      <View style={[s.row, { alignItems: "stretch" }]}>
+          )}
+        </LinearGradient>
+      ) : (
+        <View style={[s.card, { alignItems: "center", gap: 8, paddingVertical: 24 }]}>
+          <Icon name="checkc" size={32} color={colors.green} />
+          <Text style={{ fontWeight: "700" }}>شغلك مرتب</Text>
+          <Text style={s.muted}>لا طلبات تحتاج إجراءً الآن.</Text>
+        </View>
+      )}
+
+      {(prepare || short.length > 0) && (
+        <View style={{ gap: 10 }}>
+          <Text style={s.heading}>يحتاج تصرفك</Text>
+          {prepare && (
+            <Pressable accessibilityRole="button" accessibilityLabel="افتح سلة التجهيز" onPress={onBasket} style={[s.card, { gap: 8 }]}>
+              <View style={s.row}>
+                <Icon name="box" size={22} />
+                <Text style={{ fontWeight: "700", flex: 1 }}>جهّز منتجات الطلبات</Text>
+                <Text style={{ fontWeight: "700", color: colors.primary }}>{completion}%</Text>
+              </View>
+              <Text style={s.muted}>منتجات {enRoute.length} طلب قيد التوصيل</Text>
+              <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: completion }} style={{ backgroundColor: colors.soft, height: 8, borderRadius: 4 }}>
+                <View style={{ width: completion + "%", alignSelf: "flex-end", height: 8, borderRadius: 4, backgroundColor: colors.accent }} />
+              </View>
+            </Pressable>
+          )}
+          {short.length > 0 && (
+            <View style={[s.card, s.row]}>
+              <Icon name="store" size={22} color={colors.warning} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: "700" }}>
+                  {short.length} {short.length === 1 ? "صنف نفد أو قارب" : "أصناف نفدت أو قاربت"}
+                </Text>
+                <Text style={s.muted} numberOfLines={1}>
+                  {short.slice(0, 3).map((i) => i.products.name).join("، ")}
+                </Text>
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+
+      <View style={[s.row, { alignItems: "stretch", gap: 8 }]}>
         {counts.map(({ status, label, count, icon }) => (
           <Pressable
             key={status}
             accessibilityRole="button"
             accessibilityLabel={label + "، " + count + " طلب"}
             onPress={() => onOrders(status)}
-            style={({ pressed }) => [
-              s.card,
-              {
-                flex: 1,
-                minWidth: 0,
-                padding: 10,
-                gap: 3,
-                alignItems: "flex-end",
-                backgroundColor: pressed ? colors.soft : colors.card,
-              },
-            ]}
+            style={({ pressed }) => [s.card, { flex: 1, minWidth: 0, padding: 10, gap: 2, alignItems: "flex-end", backgroundColor: pressed ? colors.soft : colors.card }]}
           >
-            <Icon name={icon} size={19} color={colors.primary} />
-            <Text style={{ fontSize: 22, fontWeight: "700", lineHeight: 28 }}>
-              {count}
+            <Icon name={icon} size={18} color={colors.primary} />
+            <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 20, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }} />
+            <Text numberOfLines={1} style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>
+              {label}
             </Text>
-            <Text style={[s.muted, { fontSize: 12 }]}>{label}</Text>
           </Pressable>
         ))}
       </View>
+
+      {after.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={s.heading}>التالي بعده</Text>
+          {/* Closure: the last card peeks so the strip reads as scrollable (Motion UI laws). */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, flexDirection: "row-reverse", paddingLeft: 4 }}>
+            {after.map((o) => (
+              <Pressable
+                key={o.id}
+                accessibilityRole="button"
+                accessibilityLabel={`الطلب ${o.order_no}، ${o.customer_name}`}
+                onPress={() => onOrder(o)}
+                style={[s.card, { width: 220, gap: 6 }]}
+              >
+                <StatusBadge label={statuses[o.status].label} tone={statuses[o.status].tone} icon={statuses[o.status].icon} />
+                <Text style={{ fontWeight: "700" }} numberOfLines={1}>
+                  {o.customer_name}
+                </Text>
+                <Text style={s.muted} numberOfLines={1}>
+                  {o.customer_address || o.governorate || ""}
+                </Text>
+                <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(o.total, currency)}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="افتح حسابي والتحصيل"
         onPress={onAccount}
-        style={({ pressed }) => [
-          s.card,
-          s.row,
-          { backgroundColor: pressed ? colors.soft : colors.card, gap: 12 },
-        ]}
+        style={({ pressed }) => [s.card, s.row, { backgroundColor: pressed ? colors.soft : colors.card, gap: 12 }]}
       >
-        <View style={s.iconButton}>
+        <View style={[s.iconButton, { backgroundColor: colors.soft, borderWidth: 0 }]}>
           <Icon name="wallet" />
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Text style={s.muted}>المتبقي لتسليمه للإدارة</Text>
-          <Text style={{ fontSize: 20, fontWeight: "700" }}>
-            {hideBalance
-              ? "••••"
-              : money(data.balance?.balance, data.settings.currency)}
-          </Text>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={s.muted}>معك للإدارة</Text>
+          {hideBalance ? (
+            <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700" }}>••••</Text>
+          ) : (
+            <RollingNumber value={Number(data.balance?.balance || 0)} format={(n) => money(n, currency)} style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+          )}
+          {feesToday > 0 && <Text style={s.muted}>أجورك اليوم {hideBalance ? "••••" : money(feesToday, currency)}</Text>}
         </View>
         <Icon name="chev" size={16} color={colors.muted} />
       </Pressable>
-      {preparationTotal > 0 && !prepare && (
-        <Button
-          label="سلة المنتجات · جاهزة"
-          outline
-          icon="checkc"
-          onPress={onBasket}
-        />
-      )}
+      {preparationTotal > 0 && !prepare && <Button label="سلة المنتجات · جاهزة" outline icon="checkc" onPress={onBasket} />}
     </ScrollView>
   );
 }

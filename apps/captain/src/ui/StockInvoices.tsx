@@ -16,8 +16,8 @@ const originLabel = (invoice: StockInvoice) =>
 const invoiceTitle = (invoice: StockInvoice) =>
   invoice.invoice_no ? "فاتورة #" + invoice.invoice_no : "فاتورة " + invoice.reference;
 
-export function StockInvoices({ owner, warehouse, readonly, back }: {
-  owner: string; warehouse: string; readonly: boolean; back: () => void;
+export function StockInvoices({ owner, warehouse, readonly, header }: {
+  owner: string; warehouse: string; readonly: boolean; header?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
   const [result, setResult] = useState<{ rows: StockInvoice[]; total: number; offset: number }>();
@@ -77,7 +77,7 @@ export function StockInvoices({ owner, warehouse, readonly, back }: {
   }
   return <View style={{flex:1}} testID="stock-invoice-screen">
     <ScrollView contentContainerStyle={s.content}>
-    <Button label="رجوع إلى المخزون" onPress={back} outline />
+    {header}
     <Card style={{gap:10}}>
       <Text style={s.heading}>فواتير المنتجات</Text>
       <Text style={s.muted}>أضف بضاعة وصلت إلى مستودعك. يظهر أثرها في الجرد بعد اعتماد الإدارة.</Text>
