@@ -18,7 +18,7 @@
  supabase.createClient=function(url,key,options={}){
   const instance=factory.call(this,url,key,{...options,global:{...options.global,fetch:measuredFetch}});client=instance;
   let changed=false;
-  instance.auth.onAuthStateChange((_event,session)=>{changed=true;reporter?.identify(session?.user.id||null);});
+  instance.auth.onAuthStateChange?.((_event,session)=>{changed=true;reporter?.identify(session?.user.id||null);});
   void instance.auth.getSession().then(({data})=>{if(!changed)reporter?.identify(data.session?.user.id||null);}).catch(()=>{});
   return instance;
  };
