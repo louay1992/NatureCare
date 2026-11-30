@@ -1118,12 +1118,22 @@ const http = require("node:http");
       for (let d = 8; d <= distance; d += 8) await page.mouse.move(box.x + box.width / 2, box.y + 4 + d);
       await page.mouse.up();
     };
+    // Let reads started by earlier steps (closing the sheet, background refresh) finish before counting.
+    const quiet = async () => {
+      for (let last = -1, i = 0; i < 50 && calls.length !== last; i++) {
+        last = calls.length;
+        await page.waitForTimeout(400);
+      }
+    };
+    await quiet();
     let before = reads();
     await drag(80);
     await page.waitForTimeout(600);
     assert.equal(reads(), before, "a short pull does not refresh");
     // A mouse drag selects text on the web, and pressing on a selection starts a native drag; touch has neither.
     await page.evaluate(() => getSelection()?.removeAllRanges());
+    await quiet();
+    before = reads();
     await drag(260);
     for (let i = 0; i < 40 && reads() === before; i++) await page.waitForTimeout(100);
     assert.ok(reads() > before, "a full pull refreshes");
