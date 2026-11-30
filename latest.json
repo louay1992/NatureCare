@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "c52633006f58f5591d7a61783d18fd1cae060ec3",
-  "generatedAt": "2026-11-30T07:09:41.435Z",
+  "sourceCommit": "ac3e6c1d31775a30166c1151655a7ffb2de344e3",
+  "generatedAt": "2026-11-30T19:22:26.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.2.0",
-      "versionCode": 32000,
+      "versionName": "3.4.0",
+      "versionCode": 34000,
       "minSdk": 24,
-      "size": 52195496,
-      "sha256": "daacfe6d8036e75ec88da964feadf284302cde47360767ba4507ef0f412022c1",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.2.0/Delivery-Captain-3.2.0.apk",
+      "size": 52412584,
+      "sha256": "8a03e3e038bd623a40b6471c9abdd1b6172732b1700fda2bef91d220eeac8484",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.4.0/Delivery-Captain-3.4.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "تحديث موحد: تحسين الطلبات والملاحظات وحركات التحديث والمظهر وأشكال القائمة السفلية، والمخزون المتاح والمحجوز، وحفظ الدخول بالبصمة اختياريًا. تكامل طلبات القبض مع بيانات المستلم ومراجعة الطلب والإيصال، ومنع صرف بيانات معدلة بعد المعاينة."
+      "notes": "تحديث 3.4: «حسابي» مركز مالي بسجل يومي يُظهر الرصيد قبل كل حركة وبعدها، وكشوف PDF وExcel. طلبات القبض بفلاتر للحالات وعدّاد عهدة عائم. التأجيل و«ذكّرني أتصل» ورسائل واتساب جاهزة. تجميع الطلبات حسب المنطقة، ونسخ العنوان والموقع، وتنبيه عند تعديل الطلب، وإقفال جولة اليوم، وطلب قرار من الإدارة."
     }
   }
 }
