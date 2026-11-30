@@ -436,3 +436,20 @@ export function TabIcon({ on, children }: { on: boolean; children: React.ReactNo
   }, [on, motion, pop]);
   return <Animated.View style={{ transform: [{ scale: pop }] }}>{children}</Animated.View>;
 }
+
+/** A short highlight for the card the captain was taken to (a new order, a due follow-up); nothing when motion is off. */
+export function FlashFrame({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const v = useAnimatedValue(0);
+  useEffect(() => {
+    if (!on || !motion) return;
+    v.setValue(1);
+    Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+  }, [on, motion, v]);
+  return (
+    <Animated.View style={{ borderRadius: 22, padding: 2, margin: -2, backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: ["rgba(0,0,0,0)", colors.accent] }) }}>
+      {children}
+    </Animated.View>
+  );
+}

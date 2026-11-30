@@ -78,3 +78,11 @@ export function placeTab(tabs: TabId[], index: number, id: TabId): TabId[] {
   next[index] = id;
   return next;
 }
+
+/**
+ * Everything not on the bar stays one tap away in «المزيد» (3.4): putting «القبض» in the stock slot never hides the
+ * stock. «أرباحي» only when private profit is on.
+ */
+export function hiddenDestinations(tabs: TabId[], privateProfit: boolean): TabId[] {
+  return tabIds.filter((id) => id !== "account" && !tabs.includes(id) && (id !== "profits" || privateProfit));
+}

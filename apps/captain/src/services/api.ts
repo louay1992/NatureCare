@@ -22,6 +22,15 @@ import type {
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
+import type {
+  AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
+  Round, RoundSummary, StatementDoc, CaptainSettings, Change,
+} from "../domain/operations34";
+
+/** A refusal that carries what changed (an order revision, a round), so the screen can show the difference. */
+export class ConflictError extends Error {
+  constructor(message: string, readonly detail: { code: string; revision?: number; total?: number }) { super(message); }
+}
 export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
   auth: {
     storage: authStorage,
@@ -40,6 +49,9 @@ function unwrap<T>(result: { data: T | null; error: any }): T {
       throw new NetworkError("تعذّر الاتصال بالخادم");
     if (["401", "403", "42501", "PGRST301"].includes(String(result.error.code)))
       throw new AccessError("انتهت صلاحية الوصول؛ أعد تسجيل الدخول");
+    let detail: any;
+    try { detail = result.error.details ? JSON.parse(result.error.details) : undefined; } catch { detail = undefined; }
+    if (detail?.code) throw new ConflictError(result.error.message, detail);
     throw Error(result.error.message || "تعذّر تنفيذ العملية");
   }
   return result.data as T;
@@ -59,7 +71,92 @@ function optional<T>(result: { data: T | null; error: any }): T | undefined {
     return undefined;
   return unwrap(result);
 }
+/** A 3.4 server answers with an object of lists; anything else means the server is not updated yet. */
+function validOps(o: Operations | undefined) {
+  return o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.followups) && Array.isArray(o.revisions) && Array.isArray(o.decisions)
+    ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
+}
 export const api = {
+  // ───── Captain 3.4 ─────
+  async operations() {
+    return validOps(optional<Operations>(await client.rpc("captain_operations")));
+  },
+  async accountOverview(from?: string, to?: string) {
+    const o = unwrap<AccountOverview>(await client.rpc("captain_account_overview", { p_from: from || null, p_to: to || from || null }));
+    if (!o || typeof o !== "object" || !o.flow || !o.orders || !Array.isArray(o.recent)) throw Error("تعذّر قراءة المركز المالي من الخادم");
+    return o;
+  },
+  async custodyLog(q: { from?: string; to?: string; kind?: string | null; direction?: "in" | "out" | null; search?: string; desc?: boolean; offset?: number; limit?: number }) {
+    return unwrap<CustodyLog>(await client.rpc("captain_custody_log", {
+      p_from: q.from || null, p_to: q.to || q.from || null, p_kind: q.kind || null, p_direction: q.direction || null,
+      p_search: q.search || "", p_desc: !!q.desc, p_offset: q.offset || 0, p_limit: q.limit || 50,
+    }));
+  },
+  async custodyEntry(seq: number) {
+    return unwrap<CustodyRow>(await client.rpc("captain_custody_entry", { p_seq: seq }));
+  },
+  async issueStatement(from: string, to: string, kind: StatementDoc["kind"]) {
+    return unwrap<StatementDoc>(await client.rpc("captain_issue_statement", { p_from: from, p_to: to, p_kind: kind }));
+  },
+  async pickups(state: PickupState | "all", offset = 0) {
+    const p = optional<PickupPage>(await client.rpc("captain_pickups", { p_state: state, p_offset: offset }));
+    return p && typeof p === "object" && Array.isArray(p.rows) ? p : undefined;
+  },
+  async saveSettings(data: Record<string, unknown>) {
+    return unwrap<CaptainSettings>(await client.rpc("captain_save_settings", { p_data: data }));
+  },
+  async setCallReminder(order: string, due: Date, request: string, version?: number) {
+    return unwrap<Followup>(await client.rpc("captain_set_call_reminder", { p_order: order, p_due: due.toISOString(), p_request: request, p_expected_version: version ?? null }));
+  },
+  async cancelFollowup(id: string, version?: number) {
+    return unwrap<Followup>(await client.rpc("captain_cancel_followup", { p_id: id, p_expected_version: version ?? null }));
+  },
+  async snoozeFollowup(id: string, minutes: number) {
+    return unwrap<Followup>(await client.rpc("captain_snooze_followup", { p_id: id, p_minutes: minutes }));
+  },
+  async postponeOrder(p: { order: string; reason: PostponeReason; note: string; shared: string; from: Date; to: Date; remind: Date; confirmed: boolean; request: string; version?: number }) {
+    return unwrap<Followup>(await client.rpc("captain_postpone_order", {
+      p_order: p.order, p_reason: p.reason, p_note: p.note || null, p_shared_note: p.shared || null, p_deliver_from: p.from.toISOString(),
+      p_deliver_to: p.to.toISOString(), p_remind_at: p.remind.toISOString(), p_confirmed: p.confirmed, p_request: p.request,
+      p_expected_version: p.version ?? null,
+    }));
+  },
+  async resumeOrder(order: string) {
+    return unwrap<Followup>(await client.rpc("captain_resume_order", { p_order: order }));
+  },
+  async followupOutcome(id: string, outcome: "agreed" | "no_answer" | "call_again" | "cancel_requested", note: string, next: Date | null, version?: number) {
+    return unwrap<Followup>(await client.rpc("captain_followup_outcome", { p_id: id, p_outcome: outcome, p_note: note || null, p_next_due: next ? next.toISOString() : null, p_expected_version: version ?? null }));
+  },
+  async orderRevisions(order: string) {
+    return unwrap<{ revision: number; seen: number | null; revisions: { revision: number; actor_kind: string; actor_name: string; reason?: string | null; changes: Change[]; at: string }[] }>(
+      await client.rpc("captain_order_revisions", { p_order: order }));
+  },
+  async ackRevision(order: string, revision: number) {
+    return unwrap(await client.rpc("captain_ack_revision", { p_order: order, p_revision: revision }));
+  },
+  /** Delivery that the server refuses when the order changed after the captain last saw it. */
+  async deliver(order: string, revision: number | undefined, note: string) {
+    if (revision === undefined) return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
+    const r = await client.rpc("captain_deliver_order", { p_order: order, p_expected_revision: revision, p_note: note.trim() || null });
+    if (r.error && (["PGRST202", "42883"].includes(String(r.error.code)) || /could not find the function/i.test(r.error.message || "")))
+      return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
+    return unwrap(r);
+  },
+  async requestDecision(order: string, reason: DecisionReason, note: string, request: string) {
+    return unwrap<Decision>(await client.rpc("captain_request_decision", { p_order: order, p_reason: reason, p_note: note, p_request: request }));
+  },
+  async seenDecision(id: string) {
+    return unwrap<Decision>(await client.rpc("captain_seen_decision", { p_id: id }));
+  },
+  async roundPreview() {
+    return unwrap<RoundSummary>(await client.rpc("captain_round_preview"));
+  },
+  async closeRound(request: string, lastSeq: number | null) {
+    return unwrap<Round>(await client.rpc("captain_close_round", { p_request: request, p_expected_last_seq: lastSeq }));
+  },
+  async rounds() {
+    return unwrap<Round[]>(await client.rpc("captain_rounds", { p_offset: 0 }));
+  },
   async stockTransfers(offset: number) {
     return unwrap<{ rows: TransferRow[]; total: number }>(
       await client.rpc("stock_transfer_page", { p_offset: offset }),
@@ -154,6 +251,7 @@ export const api = {
       client.rpc("captain_workbench"),
       client.rpc("captain_withdrawals"),
       client.rpc("captain_stock"),
+      client.rpc("captain_operations"),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -178,6 +276,7 @@ export const api = {
       notifications: data[6] || [],
       workbench: optional<Workbench>(extras[0]),
       withdrawals: optional<WithdrawalBook>(extras[1]),
+      operations: validOps(optional<Operations>(extras[3])),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

@@ -34,6 +34,9 @@ export type Preferences = {
   cardNote: boolean;
   cardContacts: boolean;
   cardItems: boolean;
+  /** 3.4: «قيد التوصيل» grouped by area, and the area groups the captain folded. */
+  groupArea: boolean;
+  collapsedAreas: string;
 };
 
 export const defaults: Preferences = {
@@ -60,6 +63,8 @@ export const defaults: Preferences = {
   cardNote: true,
   cardContacts: true,
   cardItems: false,
+  groupArea: false,
+  collapsedAreas: "",
 };
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -77,10 +82,11 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["haptics", "hideBalance", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems"] as const) {
+  for (const key of ["haptics", "hideBalance", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }
   result.navTabs = serializeTabs(parseTabs(values.navTabs, result.privateProfit));
+  if (typeof values.collapsedAreas === "string") result.collapsedAreas = values.collapsedAreas.split(",").filter((x) => /^[\w-]{1,40}$/.test(x)).slice(0, 200).join(",");
   return result;
 }

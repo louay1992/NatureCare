@@ -333,6 +333,10 @@ def apply_data(production, stage, business, copies):
                     where m.id=p.membership_id)
                     or not exists(select 1 from public.products d where d.id=p.product_id)''')
         cur.execute("set local session_replication_role='origin'")
+        # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
+        cur.execute("select to_regprocedure('naturecare_private.rebuild_custody()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.rebuild_custody()')
         # Validate foreign keys skipped during the bulk copy.
         cur.execute("""select ns.nspname,c.relname,rns.nspname,r.relname,k.conkey,k.confkey,c.oid,r.oid,k.conname
             from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace ns on ns.oid=c.relnamespace
