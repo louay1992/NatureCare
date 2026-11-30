@@ -17,6 +17,7 @@ import type {
   HandoffCandidate,
   CatalogProduct,
   SalesSummary,
+  Stock,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
@@ -44,6 +45,15 @@ function unwrap<T>(result: { data: T | null; error: any }): T {
   return result.data as T;
 }
 /** Features newer than the server answer "not found": the app keeps working without them. */
+// On hand comes from the stock table; reserved and the image from captain_stock when the server has it.
+function withLevels(stock: Stock[], levels?: { rows: { product_id: string; reserved: number; image: string | null }[] }) {
+  if (!levels?.rows) return stock;
+  const by = new Map(levels.rows.map((r) => [r.product_id, r]));
+  return stock.map((s) => {
+    const l = s.product_id ? by.get(s.product_id) : undefined;
+    return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image } : { ...s, reserved: 0 };
+  });
+}
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
   if (result.error && (["PGRST202", "42883", "404"].includes(String(result.error.code)) || /could not find the function/i.test(result.error.message || "")))
     return undefined;
@@ -143,6 +153,7 @@ export const api = {
         .limit(150),
       client.rpc("captain_workbench"),
       client.rpc("captain_withdrawals"),
+      client.rpc("captain_stock"),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -157,7 +168,7 @@ export const api = {
       captain,
       subscription,
       orders,
-      stock: data[1] || [],
+      stock: withLevels(data[1] || [], optional<{ rows: { product_id: string; reserved: number; image: string | null }[] }>(extras[2])),
       payments: data[2] || [],
       balance: data[3],
       settings: Object.fromEntries(
@@ -277,11 +288,15 @@ export const api = {
   async returnWithdrawal(id: string, reason: string) {
     return unwrap(await client.rpc("captain_return_withdrawal", { p_id: id, p_reason: reason.trim() }));
   },
+  // With a revision (pickup workspace, #51) the delivery confirms the recipient the captain saw; a request the marketer
+  // changed since then is refused instead of paid. Servers without it keep the original call.
   async deliverWithdrawal(id: string, net: number, revision?: number) {
     const expected = { p_id: id, p_expected_net: net };
-    return unwrap<WithdrawalReceipt>(await (typeof revision === "number" && Number.isInteger(revision) && revision >= 0
-      ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: revision })
-      : client.rpc("captain_deliver_withdrawal", expected)));
+    return unwrap<WithdrawalReceipt>(
+      await (typeof revision === "number" && Number.isInteger(revision) && revision >= 0
+        ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: revision })
+        : client.rpc("captain_deliver_withdrawal", expected)),
+    );
   },
   async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string) {
     return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number }>(

@@ -1,23 +1,24 @@
 import React, { useEffect, useState } from "react";
+import { ThemeStudio } from "./ThemeStudio";
+import { Pull, Stagger, type Refresh } from "./motion";
 import {
+  Image,
   ScrollView,
   View,
   Pressable,
   TextInput,
-  type ScrollViewProps,
 } from "react-native";
 import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
-import type { Snapshot, Statement } from "../domain/types";
-import { themeIds, type Preferences } from "../domain/preferences";
-import { palettes } from "./palettes";
+import type { Snapshot, Statement, Stock } from "../domain/types";
+import type { Preferences } from "../domain/preferences";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
 export function AccountScreen({
   data,
   hideBalance = false,
   onToggleBalance,
-  refreshControl,
+  refresh,
   onLedger,
   onStock,
   footer,
@@ -25,7 +26,7 @@ export function AccountScreen({
   data: Snapshot;
   hideBalance?: boolean;
   onToggleBalance: () => void;
-  refreshControl?: ScrollViewProps["refreshControl"];
+  refresh?: Refresh;
   onLedger: (key: "orders" | "pay" | "fees") => void;
   onStock: () => void;
   footer?: React.ReactNode;
@@ -34,11 +35,8 @@ export function AccountScreen({
   const b = data.balance,
     currency = data.settings.currency || "";
   return (
-    <ScrollView
-      refreshControl={refreshControl}
-      contentContainerStyle={s.content}
-      testID="account-screen"
-    >
+    <Pull refresh={refresh}>
+    <ScrollView contentContainerStyle={s.content} testID="account-screen">
       <View style={s.row}>
         <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>
           حسابي
@@ -155,6 +153,7 @@ export function AccountScreen({
       </Card>
       {footer}
     </ScrollView>
+    </Pull>
   );
 }
 /** Deliveries per day this week (Code & Chill sales board): today in gold, every value also as text. */
@@ -166,8 +165,8 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
     const d = new Date(today.getTime() - (6 - i) * 86400000);
     return {
       key: day(d),
-      label: i === 6 ? "اليوم" : new Intl.DateTimeFormat("ar-SY", { day: "numeric", timeZone: "Asia/Damascus" }).format(d),
-      name: new Intl.DateTimeFormat("ar-SY", { weekday: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(d),
+      label: i === 6 ? "اليوم" : new Intl.DateTimeFormat("ar-SY-u-nu-latn", { day: "numeric", timeZone: "Asia/Damascus" }).format(d),
+      name: new Intl.DateTimeFormat("ar-SY-u-nu-latn", { weekday: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(d),
     };
   });
   const counts = Object.fromEntries(days.map((d) => [d.key, 0]));
@@ -203,38 +202,48 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
 export function StockScreen({
   data,
   header,
+  refresh,
 }: {
   data: Snapshot;
   header?: React.ReactNode;
+  refresh?: Refresh;
 }) {
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState("all"),
-    low = Number(data.settings.low_stock || 3),
-    state = (qty: number) => (qty <= 0 ? "out" : qty <= low ? "low" : "ok");
+    low = Number(data.settings.low_stock || 3);
+  // On hand, reserved for orders in delivery, and what is free to sell (design reference v1.7, section 6).
+  const reserved = (i: Stock) => Math.max(0, Number(i.reserved || 0)),
+    free = (i: Stock) => Math.max(0, Number(i.qty) - reserved(i)),
+    state = (i: Stock) => (free(i) <= 0 ? "out" : free(i) <= low ? "low" : "ok"),
+    levels = data.stock.some((i) => i.reserved !== undefined);
+  const rank = { out: 0, low: 1, ok: 2 } as const;
   const list = data.stock
-    .filter(
-      (i) =>
-        (filter === "all" || state(Number(i.qty)) === filter) &&
-        i.products.name.includes(q.trim()),
-    )
+    .filter((i) => (filter === "all" || state(i) === filter) && i.products.name.includes(q.trim()))
     .slice()
-    .sort(
-      (a, b) =>
-        ({ out: 0, low: 1, ok: 2 })[state(a.qty)] -
-          { out: 0, low: 1, ok: 2 }[state(b.qty)] ||
-        a.products.name.localeCompare(b.products.name, "ar"),
-    );
+    .sort((a, b) => rank[state(a)] - rank[state(b)] || a.products.name.localeCompare(b.products.name, "ar"));
+  const total = (f: (i: Stock) => number) => data.stock.reduce((n, i) => n + f(i), 0);
   return (
+    <Pull refresh={refresh}>
     <ScrollView contentContainerStyle={s.content}>
       {header}
-      <Hero
-        label="إجمالي القطع معي"
-        value={String(
-          data.stock.reduce((n, i) => n + Math.max(0, Number(i.qty)), 0),
-        )}
-        icon="store"
-      />
+      <Hero label={levels ? "المتاح للبيع معي" : "إجمالي القطع معي"} value={String(levels ? total(free) : total((i) => Math.max(0, Number(i.qty))))} icon="store" />
+      {levels && (
+        <View style={[s.row, { gap: 8 }]} testID="stock-levels">
+          {(
+            [
+              ["الموجود", total((i) => Math.max(0, Number(i.qty)))],
+              ["المحجوز", total(reserved)],
+              ["المتاح", total(free)],
+            ] as const
+          ).map(([label, value]) => (
+            <View key={label} style={[s.card, { flex: 1, padding: 10, alignItems: "center", gap: 0 }]}>
+              <Text style={{ fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
+              <Text style={[s.muted, { fontSize: 13 }]}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       <View style={s.row}>
         {[
           ["all", "الكل"],
@@ -243,27 +252,13 @@ export function StockScreen({
         ].map(([k, label]) => (
           <Pressable
             key={k}
-            style={[
-              s.chip,
-              {
-                backgroundColor: filter === k ? colors.action : colors.card,
-                flex: 1,
-                justifyContent: "center",
-              },
-            ]}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: filter === k }}
+            style={[s.chip, { backgroundColor: filter === k ? colors.action : colors.card, flex: 1, justifyContent: "center" }]}
             onPress={() => setFilter(k)}
           >
-            <Text
-              style={{
-                color: filter === k ? "#fff" : colors.text,
-                fontSize: 14,
-              }}
-            >
-              {label}{" "}
-              {
-                data.stock.filter((i) => k === "all" || state(i.qty) === k)
-                  .length
-              }
+            <Text style={{ color: filter === k ? "#fff" : colors.text, fontSize: 14 }}>
+              {label} {data.stock.filter((i) => k === "all" || state(i) === k).length}
             </Text>
           </Pressable>
         ))}
@@ -278,67 +273,43 @@ export function StockScreen({
       />
       {list.length ? (
         list.map((i, n) => {
-          const k = state(i.qty),
-            c =
-              k === "out"
-                ? colors.red
-                : k === "low"
-                  ? colors.warning
-                  : colors.green;
+          const k = state(i),
+            c = k === "out" ? colors.red : k === "low" ? colors.warning : colors.green,
+            held = reserved(i);
           return (
-            <Card key={i.product_id || n} style={s.row}>
-              <View
-                style={{
-                  backgroundColor: c + "18",
-                  borderRadius: 14,
-                  padding: 15,
-                }}
-              >
-                <Text style={{ color: c, fontWeight: "700", fontSize: 22 }}>
-                  {i.products.name.charAt(0)}
-                </Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: "700" }}>{i.products.name}</Text>
-                <View
-                  style={{
-                    height: 5,
-                    backgroundColor: colors.soft,
-                    marginTop: 10,
-                    borderRadius: 4,
-                  }}
-                >
-                  <View
-                    style={{
-                      height: 5,
-                      width:
-                        Math.min(
-                          100,
-                          (Math.max(0, i.qty) / Math.max(10, low * 3)) * 100,
-                        ) + "%",
-                      backgroundColor: c,
-                      borderRadius: 4,
-                    }}
-                  />
+            <Stagger key={i.product_id || n} index={n} group="stock">
+              <Card style={[s.row, { gap: 12 }]}>
+                <View style={{ width: 56, height: 56, borderRadius: 14, overflow: "hidden", backgroundColor: c + "18", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  {i.image ? (
+                    <Image source={{ uri: i.image }} style={{ width: 56, height: 56 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+                  ) : (
+                    <Text style={{ color: c, fontWeight: "700", fontSize: 22 }}>{i.products.name.charAt(0)}</Text>
+                  )}
                 </View>
-              </View>
-              <View>
-                <Text style={{ color: c, fontSize: 25, fontWeight: "700" }}>
-                  {i.qty}
-                </Text>
-                <Text style={{ color: c, fontSize: 12 }}>
-                  {k === "out" ? "نفد" : k === "low" ? "منخفض" : "متوفر"}
-                </Text>
-              </View>
-            </Card>
+                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                  <Text style={{ fontWeight: "700" }}>{i.products.name}</Text>
+                  {levels ? (
+                    <Text style={[s.muted, { fontSize: 13 }]}>
+                      الموجود {i.qty} · المحجوز {held}
+                    </Text>
+                  ) : null}
+                  <View style={{ height: 5, backgroundColor: colors.soft, borderRadius: 4 }}>
+                    <View style={{ height: 5, width: Math.min(100, (free(i) / Math.max(10, low * 3)) * 100) + "%", backgroundColor: c, borderRadius: 4 }} />
+                  </View>
+                </View>
+                <View style={{ alignItems: "center", flexShrink: 0 }}>
+                  <Text style={{ color: c, fontSize: 25, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{free(i)}</Text>
+                  <Text style={{ color: c, fontSize: 12 }}>{k === "out" ? "نفد" : k === "low" ? "منخفض" : levels ? "متاح" : "متوفر"}</Text>
+                </View>
+              </Card>
+            </Stagger>
           );
         })
       ) : (
-        <Empty
-          title={data.stock.length ? "لا نتائج مطابقة" : "لا يوجد جرد مسجّل"}
-        />
+        <Empty title={data.stock.length ? "لا نتائج مطابقة" : "لا يوجد جرد مسجّل"} />
       )}
     </ScrollView>
+    </Pull>
   );
 }
 export function LedgerScreen({
@@ -422,9 +393,9 @@ export function LedgerScreen({
     groups = new Map<string, { title: string; rows: any[]; sum: number }>();
   for (const r of ordered.slice(0, limit)) {
     const d = new Date(timestamp(r)),
-      key = d.toLocaleDateString("ar-SY"),
+      key = d.toLocaleDateString("ar-SY-u-nu-latn"),
       g = groups.get(key) || {
-        title: d.toLocaleDateString("ar-SY", {
+        title: d.toLocaleDateString("ar-SY-u-nu-latn", {
           weekday: "long",
           day: "numeric",
           month: "long",
@@ -535,175 +506,112 @@ export function PreferencesScreen({
   backLabel?: string;
 }) {
   const { colors, s } = useTheme();
-  const choice = (
-    key: keyof Preferences,
-    title: string,
-    options: [string, string][],
-  ) => (
-    <Card key={key}>
-      <Text style={{ fontWeight: "700", marginBottom: 10 }}>{title}</Text>
-      <View style={[s.row, { flexWrap: "wrap" }]}>
-        {options.map(([k, label]) => (
-          <Pressable
-            key={k}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: value[key] === k }}
-            onPress={() => onChange({ [key]: k })}
-            style={[
-              s.chip,
-              {
-                borderWidth: 1,
-                borderColor: value[key] === k ? colors.primary : colors.border,
-                backgroundColor: value[key] === k ? colors.soft : colors.card,
-              },
-            ]}
-          >
-            <Icon name={value[key] === k ? "checkc" : "box"} size={17} />
-            <Text style={{ fontSize: 14 }}>{label}</Text>
-          </Pressable>
-        ))}
+  // One choice is a row of radio chips; the chosen chip carries the check, the others no icon (roadmap ع6).
+  const choice = (key: keyof Preferences, title: string, options: [string, string][], hint?: string) => (
+    <View key={key} style={{ gap: 8 }}>
+      <Text style={{ fontWeight: "700" }}>{title}</Text>
+      <View accessibilityRole="radiogroup" style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
+        {options.map(([k, label]) => {
+          const on = value[key] === k;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange({ [key]: k })}
+              style={[s.chip, { borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card }]}
+            >
+              {on && <Icon name="check" size={16} />}
+              <Text style={{ fontSize: 14, fontWeight: on ? "700" : "400" }}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
+      {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
+    </View>
+  );
+  const toggle = (key: "haptics" | "hideBalance" | "privateProfit", label: string, hint?: string) => (
+    <View key={key} style={{ gap: 4 }}>
+      <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
+        <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
+        <FlexSwitch testID={key === "privateProfit" ? "pref-private-profit" : undefined} label={label} value={value[key]} onChange={(v) => onChange({ [key]: v })} />
+      </View>
+      {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
+    </View>
+  );
+  const section = (title: string, icon: string, children: React.ReactNode) => (
+    <Card style={{ gap: 16 }}>
+      <View style={[s.row, { gap: 10 }]}>
+        <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={icon} size={18} />
+        </View>
+        <Text accessibilityRole="header" style={[s.heading, { flex: 1 }]}>
+          {title}
+        </Text>
+      </View>
+      {children}
     </Card>
   );
   return (
     <ScrollView contentContainerStyle={s.content}>
       <BackBar label={backLabel} onPress={onBack} title="تفضيلات الكابتن" />
-      <Card style={{ gap: 10 }}>
-        <Text accessibilityRole="header" style={s.heading}>
-          مظهر التطبيق
-        </Text>
-        {themeIds.map((id) => {
-          const palette = palettes[id];
-          const selected = value.theme === id;
-          return (
-            <Pressable
-              key={id}
-              testID={"theme-" + id}
-              accessibilityRole="radio"
-              accessibilityLabel={palette.name}
-              accessibilityState={{ checked: selected }}
-              onPress={() => onChange({ theme: id })}
-              style={[
-                s.row,
-                {
-                  minHeight: 52,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  backgroundColor: selected ? colors.soft : colors.card,
-                  borderWidth: 1,
-                  borderColor: selected ? colors.primary : colors.border,
-                  borderRadius: 12,
-                },
-              ]}
-            >
-              <Icon name={selected ? "checkc" : "eye"} size={18} />
-              <Text style={{ flex: 1, fontWeight: "700" }}>{palette.name}</Text>
-              <View
-                style={{
-                  width: 72,
-                  height: 20,
-                  borderRadius: 6,
-                  overflow: "hidden",
-                  flexDirection: "row",
-                  flexShrink: 0,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
-              >
-                <View style={{ flex: 6, backgroundColor: palette.bg }} />
-                <View style={{ flex: 3, backgroundColor: palette.navy }} />
-                <View style={{ flex: 1, backgroundColor: palette.accent }} />
-              </View>
-            </Pressable>
-          );
-        })}
-        <Text style={s.muted}>٦٠٪ للخلفيات، ٣٠٪ للون الداعم، ١٠٪ للإبراز.</Text>
-      </Card>
-      {choice("deliveryHold", "تأكيد التسليم", [
-        ["2", "ثانيتان"],
-        ["3", "٣ ثوانٍ"],
-        ["5", "٥ ثوانٍ"],
-        ["tap", "زر تأكيد"],
-      ])}
-      {choice("basketView", "شكل سلة المنتجات", [
-        ["list", "قائمة"],
-        ["tiles", "بطاقات"],
-        ["progress", "حسب الجاهزية"],
-      ])}
-      {choice("basketCount", "طريقة عرض عدّاد سلة المنتجات", [
-        ["kinds", "عدد الأصناف المتبقية"],
-        ["units", "إجمالي القطع المتبقية"],
-      ])}
-      {choice("cards", "عرض بطاقات الطلبات", [
-        ["compact", "مختصرة وواضحة"],
-        ["detailed", "مفصلة"],
-      ])}
-      {choice("sort", "ترتيب الطلبات", [
-        ["newest", "الأحدث أولًا"],
-        ["oldest", "الأقدم أولًا"],
-        ["area", "حسب العنوان"],
-      ])}
-      {choice("motion", "الأنيميشن", [
-        ["full", "كامل"],
-        ["reduced", "حركة مخففة"],
-      ])}
-      {choice("font", "حجم النص", [
-        ["normal", "عادي"],
-        ["large", "كبير"],
-      ])}
-      {choice("home", "الشاشة الأولى", [
-        ["home", "لوحة اليوم"],
-        ["orders", "طلباتي"],
-        ["account", "حسابي"],
-      ])}
-      {choice("basketSide", "مكان زر سلة المنتجات", [
-        ["left", "يسار"],
-        ["right", "يمين"],
-      ])}
-      <Card>
-        {(["haptics", "hideBalance"] as const).map((key) => (
-          <View
-            key={key}
-            style={[
-              s.row,
-              { justifyContent: "space-between", paddingVertical: 9 },
-            ]}
-          >
-            <Text style={{ flex: 1 }}>
-              {key === "haptics"
-                ? "الاهتزاز عند التفاعل"
-                : "إخفاء الرصيد على الشاشة"}
-            </Text>
-            <FlexSwitch
-              value={value[key]}
-              onChange={(v) => onChange({ [key]: v })}
-              label={key === "haptics" ? "الاهتزاز عند التفاعل" : "إخفاء الرصيد على الشاشة"}
-            />
-          </View>
-        ))}
-      </Card>
-      <Card style={{ gap: 6 }}>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={{ flex: 1, fontWeight: "700" }}>إضافة ربحي على طلبات البيع الخاصة</Text>
-          <FlexSwitch
-            testID="pref-private-profit"
-            label="إضافة ربحي على طلبات البيع الخاصة"
-            value={value.privateProfit}
-            onChange={(v) => onChange({ privateProfit: v })}
-          />
-        </View>
-        <Text style={s.muted}>
-          {value.privateProfit
+      {section("المظهر", "sparkle", <ThemeStudio value={{ theme: value.theme, font: value.font, navStyle: value.navStyle }} onApply={(look) => onChange(look)} />)}
+      {section("الطلبات", "box", <>
+        {choice("home", "الشاشة الأولى", [
+          ["home", "اليوم"],
+          ["orders", "الطلبات"],
+          ["account", "حسابي"],
+        ])}
+        {choice("cards", "بطاقات الطلبات", [
+          ["compact", "مختصرة"],
+          ["detailed", "مفصلة"],
+        ])}
+        {choice("sort", "الترتيب", [
+          ["newest", "الأحدث أولاً"],
+          ["oldest", "الأقدم أولاً"],
+          ["area", "حسب العنوان"],
+        ])}
+      </>)}
+      {section("التسليم والتجهيز", "truck", <>
+        {choice("deliveryHold", "تأكيد التسليم", [
+          ["2", "ثانيتان"],
+          ["3", "3 ثوانٍ"],
+          ["5", "5 ثوانٍ"],
+          ["tap", "زر تأكيد"],
+        ], "الضغط المطوّل يمنع التسليم بالخطأ. «زر تأكيد» يناسب قارئ الشاشة.")}
+        {choice("basketView", "شكل سلة التجهيز", [
+          ["list", "قائمة"],
+          ["tiles", "بطاقات"],
+          ["progress", "حسب الجاهزية"],
+        ])}
+        {choice("basketCount", "عدّاد السلة", [
+          ["kinds", "الأصناف المتبقية"],
+          ["units", "القطع المتبقية"],
+        ])}
+        {choice("basketSide", "مكان زر السلة", [
+          ["left", "يسار"],
+          ["right", "يمين"],
+        ])}
+      </>)}
+      {section("الحركة والاهتزاز", "refresh", <>
+        {choice("motion", "الحركة", [
+          ["full", "كاملة"],
+          ["reduced", "مخففة"],
+        ], "تتبع الحركة المخففة إعداد الجهاز أيضاً.")}
+        {toggle("haptics", "الاهتزاز عند التفاعل")}
+      </>)}
+      {section("المال", "wallet", <>
+        {toggle("hideBalance", "إخفاء الرصيد على الشاشة")}
+        {toggle(
+          "privateProfit",
+          "إضافة ربحي على طلبات البيع الخاصة",
+          value.privateProfit
             ? "تكتب ربحك لكل منتج ضمن سقفه عند البيع من زر «+»، ويحفظه التطبيق في «أرباحي الخاصة»."
-            : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح."}
-        </Text>
-      </Card>
-      <Button
-        label="إعادة التفضيلات للقيم الافتراضية"
-        outline
-        icon="undo"
-        onPress={onReset}
-      />
+            : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.",
+        )}
+      </>)}
+      <Button label="إعادة التفضيلات للقيم الافتراضية" outline icon="undo" onPress={onReset} />
     </ScrollView>
   );
 }

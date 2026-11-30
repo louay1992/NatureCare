@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pull } from "./motion";
 import { BackHandler, ScrollView, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { api } from "../services/api";
@@ -16,8 +17,8 @@ const originLabel = (invoice: StockInvoice) =>
 const invoiceTitle = (invoice: StockInvoice) =>
   invoice.invoice_no ? "فاتورة #" + invoice.invoice_no : "فاتورة " + invoice.reference;
 
-export function StockInvoices({ owner, warehouse, readonly, header }: {
-  owner: string; warehouse: string; readonly: boolean; header?: React.ReactNode;
+export function StockInvoices({ owner, warehouse, readonly, header, stamp }: {
+  owner: string; warehouse: string; readonly: boolean; header?: React.ReactNode; stamp?: number;
 }) {
   const { colors, s } = useTheme();
   const [result, setResult] = useState<{ rows: StockInvoice[]; total: number; offset: number }>();
@@ -49,6 +50,14 @@ export function StockInvoices({ owner, warehouse, readonly, header }: {
     if (!readonly) queueMicrotask(() => { if (active) void loaded(); });
     return () => { active=false; cancelRead(); };
   },[loaded,readonly,cancelRead]);
+  // The header's refresh reloads this list too, at the page the captain is on.
+  const offset=useRef(0), stamped=useRef(stamp);
+  useEffect(()=>{offset.current=result?.offset??0;},[result]);
+  useEffect(()=>{
+    if(stamped.current===stamp)return;
+    stamped.current=stamp;
+    if(!readonly)queueMicrotask(()=>void loaded(offset.current));
+  },[stamp,readonly,loaded]);
   useEffect(()=>{
     if(!draft&&!detail)return;
     const backHandler=BackHandler.addEventListener("hardwareBackPress",()=>{
@@ -76,6 +85,7 @@ export function StockInvoices({ owner, warehouse, readonly, header }: {
     finally { setOpening(false); }
   }
   return <View style={{flex:1}} testID="stock-invoice-screen">
+    <Pull refresh={readonly?undefined:{refreshing:loading&&!!result,onRefresh:()=>void loaded(result?.offset)}}>
     <ScrollView contentContainerStyle={s.content}>
     {header}
     <Card style={{gap:10}}>
@@ -87,8 +97,7 @@ export function StockInvoices({ owner, warehouse, readonly, header }: {
     {readonly ? <Text style={s.muted}>اتصل بالإنترنت لعرض الفواتير أو إرسالها.</Text> :
       <>
         {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-        <View style={s.row}><Text style={[s.heading,{flex:1}]}>فواتيري</Text>
-          <Button label="تحديث" outline disabled={loading||opening} onPress={()=>void loaded(result?.offset)} /></View>
+        <Text style={s.heading}>فواتيري</Text>
         {loading&&!result?<Text style={s.muted}>جارٍ تحميل الفواتير…</Text>:null}
         {!loading&&!error&&!result?.rows.length?<Empty title="لا توجد فواتير بعد" detail="تظهر هنا فواتيرك وفواتير الإدارة لمستودعك." />:null}
         {result?.rows.map(row=><Card key={row.id} style={{gap:6}}>
@@ -109,6 +118,7 @@ export function StockInvoices({ owner, warehouse, readonly, header }: {
         </View>}
       </>}
     </ScrollView>
+    </Pull>
     {draft&&<InvoiceForm initial={draft} warehouse={warehouse} draftKey={draftKey} readonly={readonly}
       setBusyState={value=>{submitting.current=value;}}
       close={()=>setDraft(undefined)} saved={(reference,sent)=>{

@@ -74,7 +74,7 @@ export function date(value?: string) {
   if (!value) return "";
   const d = new Date(value);
   return Number.isFinite(d.getTime())
-    ? d.toLocaleString("ar-SY", { dateStyle: "short", timeStyle: "short" })
+    ? d.toLocaleString("ar-SY-u-nu-latn", { dateStyle: "short", timeStyle: "short" })
     : "";
 }
 export function phone(value: string, country = "963") {

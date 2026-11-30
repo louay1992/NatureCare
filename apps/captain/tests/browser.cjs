@@ -330,6 +330,7 @@ const http = require("node:http");
     )
       result = {};
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
+    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", on_hand: 0, reserved: 0, image: null }] } : { schema: 1, rows: [] };
     else if (p.endsWith("/captain_withdrawals")) result = owner === "u1" ? withdrawals : { custody: 0, fees_total: 0, open: [], done: [] };
     else if (p.endsWith("/captain_handoff_decide")) {
       if (body.p_accept) orders = [...orders, handoffOrder];
@@ -355,7 +356,7 @@ const http = require("node:http");
     } else if (p.endsWith("/captain_withdrawal_stage")) {
       withdrawals = { ...withdrawals, open: withdrawals.open.map((w) => (w.id === body.p_id ? { ...w, stage: body.p_stage } : w)) };
       result = {};
-    } else if ((p.endsWith("/captain_deliver_withdrawal") || p.endsWith("/captain_confirm_pickup"))) {
+    } else if (p.endsWith("/captain_deliver_withdrawal") || p.endsWith("/captain_confirm_pickup")) {
       const w = withdrawals.open.find((x) => x.id === body.p_id);
       const receipt = { request_no: w.request_no, name: w.name, amount: w.amount, fee: w.fee, net: w.net, custody_before: withdrawals.custody, custody_after: withdrawals.custody - w.amount, delivered_at: now() };
       withdrawals = { custody: receipt.custody_after, fees_total: w.fee, open: [], done: [{ ...receipt, id: w.id, area: w.area }] };
@@ -425,7 +426,14 @@ const http = require("node:http");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
     await page.getByTestId("tab-stock").click();
-    await page.getByText("إجمالي القطع معي",{exact:true}).waitFor();
+    // 3.2.0: on hand, reserved for orders in delivery, and free to sell.
+    await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
+    const levels=page.getByTestId("stock-levels");
+    for (const [label,value] of [["الموجود","12"],["المحجوز","3"],["المتاح","9"]]) {
+      await levels.getByText(label,{exact:true}).waitFor();
+      await levels.getByText(value,{exact:true}).waitFor();
+    }
+    await page.getByText("الموجود 12 · المحجوز 3",{exact:true}).waitFor();
     await page.screenshot({ path: path.join(out, "stock.png") });
     await page.getByRole("tab",{name:"فواتير المنتجات",exact:true}).click();
     const invoiceScreen=page.getByTestId("stock-invoice-screen"),invoiceForm=page.getByTestId("sheet-panel");
@@ -717,8 +725,36 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
+    // Live preview: choosing a theme changes only the preview until «اعتماد»; «تجاهل» drops it.
+    await page.getByTestId("theme-night").click();
+    await page.getByTestId("theme-preview").waitFor();
+    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
+    const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
+    await page.getByTestId("theme-discard").click();
+    await page.waitForFunction(() => {
+      const c = (id) => getComputedStyle(document.querySelector('[data-testid="' + id + '"]')).backgroundColor;
+      return c("theme-preview") === c("captain-theme-cedar");
+    });
+    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
+    await page.screenshot({ path: path.join(out, "theme-preview.png") });
+    // Bottom bar shape: previewed, then applied; the circular indicator rides the active tab.
+    await page.getByTestId("nav-orb").click();
+    await page.getByTestId("nav-preview-orb").waitFor();
+    assert.equal(await page.getByTestId("nav-orb-indicator").count(), 0, "the bar changes only after applying");
+    await page.getByTestId("theme-apply").click();
+    await page.getByTestId("nav-orb-indicator").waitFor();
+    await page.screenshot({ path: path.join(out, "nav-orb.png") });
+    await page.getByTestId("nav-compact").click();
+    await page.getByTestId("theme-apply").click();
+    await page.getByTestId("nav-orb-indicator").waitFor({ state: "detached" });
+    await page.screenshot({ path: path.join(out, "nav-compact.png") });
+    await page.getByTestId("nav-classic").click();
+    await page.getByTestId("theme-apply").click();
+    await page.getByTestId("theme-default").waitFor();
     for (const theme of ["coast", "night", "cedar"]) {
       await page.getByTestId("theme-" + theme).click();
+      await page.getByTestId("theme-apply").click();
       await page.getByTestId("captain-theme-" + theme).waitFor();
       await page.getByTestId("tab-home").click();
       await home.waitFor();
@@ -731,7 +767,8 @@ const http = require("node:http");
         .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
         .click();
     }
-    await page.getByRole("radio", { name: "كبير", exact: true }).click();
+    await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
+    await page.getByTestId("theme-apply").click();
     await page.getByRole("radio", { name: "مفصلة", exact: true }).click();
     await page.getByTestId("tab-orders").click();
     await layout("large text detailed cards");
@@ -774,9 +811,10 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    await page.getByRole("radio", { name: "عادي", exact: true }).click();
+    await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
+    await page.getByTestId("theme-apply").click();
     await page
-      .getByRole("radio", { name: "مختصرة وواضحة", exact: true })
+      .getByRole("radio", { name: "مختصرة", exact: true })
       .click();
     await page.getByTestId("tab-orders").click();
     orders = originalOrders;
@@ -1002,7 +1040,7 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    await page.getByRole("radio", { name: /إجمالي القطع المتبقية/ }).click();
+    await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("basket-button").waitFor();
     assert.match(
@@ -1023,6 +1061,7 @@ const http = require("node:http");
     await page.getByTestId("withdrawal-deliver-7").click();
     await page.getByTestId("withdrawal-hold-7").click({ delay: 3200 });
     await page.getByTestId("withdrawal-receipt").waitFor();
+    // With a revision the delivery confirms the recipient the captain saw (#51); without one it keeps the original call.
     const legacyPickup = process.env.CAPTAIN_LEGACY_PICKUP === "1";
     const deliveredCash = calls.filter((c) => c.path.endsWith(legacyPickup ? "/captain_deliver_withdrawal" : "/captain_confirm_pickup"));
     assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net, deliveredCash[0].body.p_revision], [1, 95000, legacyPickup ? undefined : 3]);
@@ -1079,11 +1118,61 @@ const http = require("node:http");
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
     await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
     await page.screenshot({ path: path.join(out, "private-profits.png") });
+    // ---- Captain 3.1.0 motions ----
+    // «⋯» opens the order's context menu; its actions do what the card's own buttons do.
+    await page.getByTestId("tab-orders").click();
+    const menuCard = page.locator('[data-testid^="order-0000"]').first();
+    await menuCard.waitFor();
+    await menuCard.getByRole("button", { name: /^إجراءات الطلب / }).click();
+    const menu = page.getByTestId("context-menu");
+    await menu.waitFor();
+    for (const item of ["اتصال", "نسخ الرقم", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "context-menu.png") });
+    await menu.getByRole("menuitem", { name: "تفاصيل الطلب", exact: true }).click();
+    await page.getByTestId("order-products").waitFor();
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
+    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    // Pull to refresh: a short pull does nothing, a full pull refreshes once and the list settles back.
+    const reads = () => calls.filter((c) => c.path.endsWith("/captain_workbench")).length;
+    const box = await page.getByRole("heading", { name: "الطلبات", exact: true }).boundingBox();
+    const drag = async (distance) => {
+      await page.mouse.move(box.x + box.width / 2, box.y + 4);
+      await page.mouse.down();
+      // A finger reports small steps; so does this drag.
+      for (let d = 8; d <= distance; d += 8) await page.mouse.move(box.x + box.width / 2, box.y + 4 + d);
+      await page.mouse.up();
+    };
+    // Let reads started by earlier steps (closing the sheet, background refresh) finish before counting.
+    const quiet = async () => {
+      for (let last = -1, i = 0; i < 50 && calls.length !== last; i++) {
+        last = calls.length;
+        await page.waitForTimeout(400);
+      }
+    };
+    await quiet();
+    let before = reads();
+    await drag(80);
+    await page.waitForTimeout(600);
+    assert.equal(reads(), before, "a short pull does not refresh");
+    // A mouse drag selects text on the web, and pressing on a selection starts a native drag; touch has neither.
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    await quiet();
+    before = reads();
+    await drag(260);
+    for (let i = 0; i < 40 && reads() === before; i++) await page.waitForTimeout(100);
+    assert.ok(reads() > before, "a full pull refreshes");
+    await page.waitForTimeout(900);
+    assert.equal(
+      await page.getByTestId("pull-indicator").evaluate((e) => Number(getComputedStyle(e).opacity)),
+      0,
+      "the list settles back after the refresh",
+    );
     await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
     await page.getByTestId("theme-night").click();
+    await page.getByTestId("theme-apply").click();
     await page.getByTestId("captain-theme-night").waitFor();
     // React Native Web AppState binds to document visibility, just like native uses its lifecycle.
     sessionCutoff = true;
@@ -1112,7 +1201,7 @@ const http = require("node:http");
     await renewing;
     finishRenewal();
     await page
-      .getByRole("heading", { name: "مظهر التطبيق", exact: true })
+      .getByRole("heading", { name: "المظهر", exact: true })
       .waitFor();
     await page.reload();
     await home.waitFor();
@@ -1156,7 +1245,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: 3.2.0 stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

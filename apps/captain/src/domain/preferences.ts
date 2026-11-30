@@ -12,6 +12,7 @@ const options = {
   font: ["normal", "large"],
   home: ["home", "orders", "account"],
   basketSide: ["left", "right"],
+  navStyle: ["classic", "orb", "compact"],
 } as const;
 type ChoiceKey = keyof typeof options;
 export type Preferences = {
@@ -31,6 +32,8 @@ export const defaults: Preferences = {
   home: "home",
   hideBalance: false,
   basketSide: "left",
+  // The current bar stays the default on upgrade (design reference v1.7, section 3).
+  navStyle: "classic",
   autoDownload: true,
   privateProfit: false,
 };
