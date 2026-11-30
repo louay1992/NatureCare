@@ -96,6 +96,7 @@ class TrackingWidget : AppWidgetProvider() {
       try { update(create()) }
       catch (problem: RuntimeException) {
         Log.e("NatureCareTracking","Unable to render widget $id",problem)
+        net.naturecare.diagnostics.NativeDiagnostics.capture(problem,"widget.render")
         val fallback=RemoteViews("android",android.R.layout.simple_list_item_1)
         val palette=TrackingStore(context).palette()
         fallback.setInt(android.R.id.text1,"setBackgroundColor",palette.from)
@@ -103,7 +104,7 @@ class TrackingWidget : AppWidgetProvider() {
         fallback.setTextViewText(android.R.id.text1,"افتحي NatureCare لتحديث متابعة الطلبات")
         fallback.setOnClickPendingIntent(android.R.id.text1,TrackingPresentation.launch(context,null))
         try { update(fallback) }
-        catch (hostProblem: RuntimeException) { Log.e("NatureCareTracking","Launcher rejected widget $id",hostProblem) }
+        catch (hostProblem: RuntimeException) { Log.e("NatureCareTracking","Launcher rejected widget $id",hostProblem); net.naturecare.diagnostics.NativeDiagnostics.capture(hostProblem,"widget.host") }
       }
     }
     private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {

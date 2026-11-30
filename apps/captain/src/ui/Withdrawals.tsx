@@ -1,9 +1,13 @@
 // Cash withdrawal requests assigned to the captain: the full amount, what he pays, his fee, and whether his custody
 // covers the full amount. Delivery is a deliberate hold; the receipt shows custody before and after.
 import { Pull, type Refresh } from "./motion";
-import React, { useState } from "react";
-import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
-import { Button, Card, Empty, Icon, StatusBadge, Text, useTheme } from "./primitives";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme } from "./primitives";
+import { useAnimatedValue } from "./animation";
+import { CustodyFab } from "./Odometer";
+import { api } from "../services/api";
+import { pickupStates, type PickupPage, type PickupRow, type PickupState } from "../domain/operations34";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { date, money } from "../domain/model";
 import { withdrawalCheck, withdrawalStages } from "../domain/operations";
@@ -23,6 +27,7 @@ export function WithdrawalsScreen({
   onReturn,
   onDeliver,
   hideBalance,
+  onOpenAccount,
 }: {
   book: WithdrawalBook | undefined;
   currency: string;
@@ -34,81 +39,176 @@ export function WithdrawalsScreen({
   onReturn: (w: Withdrawal, reason: string) => Promise<void>;
   onDeliver: (w: Withdrawal) => Promise<WithdrawalReceipt | void>;
   hideBalance: boolean;
+  onOpenAccount?: () => void;
 }) {
   const { colors, s } = useTheme();
-  const [showDone, setShowDone] = useState(false),
-    [receipt, setReceipt] = useState<WithdrawalReceipt | null>(null);
-  // The delivered request leaves the open list after the refresh; its receipt stays on screen until dismissed.
-  const deliver = async (w: Withdrawal) => {
+  const motion = useMotion();
+  const [filter, setFilter] = useState<PickupState | "all">("all"),
+    [page, setPage] = useState<PickupPage | null | undefined>(undefined),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState(""),
+    [receipt, setReceipt] = useState<WithdrawalReceipt | null>(null),
+    [leaving, setLeaving] = useState<string | null>(null),
+    [shown, setShown] = useState<number | null>(null),
+    [drop, setDrop] = useState<{ id: number; amount: number } | null>(null),
+    [flyer, setFlyer] = useState<{ amount: number; from: { x: number; y: number } } | null>(null);
+  const [fab, setFab] = useState<{ x: number; y: number } | null>(null);
+  const fly = useAnimatedValue(0);
+  const read = useRef(0);
+  // Every state in one screen (3.4): the server pages by state with counts; an older server falls back to the book.
+  const load = useCallback(async (state: PickupState | "all") => {
+    const n = ++read.current;
+    setLoading(true);
+    setError("");
+    try {
+      const p = await api.pickups(state);
+      if (n === read.current) setPage(p ?? null);
+    } catch (e) {
+      if (n === read.current) setError((e as Error).message);
+    } finally {
+      if (n === read.current) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (readonly) return;
+    queueMicrotask(() => void load(filter));
+  }, [filter, load, readonly, book]);
+  const fallback = useMemo<PickupPage | null>(() => {
+    if (!book) return null;
+    const open = book.open.map((w) => ({ ...w, state: (w.stage || "new") as PickupState }));
+    const done = book.done.map((d) => ({ ...d, state: "delivered" as PickupState, requested_at: d.delivered_at, decided_at: d.delivered_at, stage: null } as unknown as PickupRow));
+    const all = [...open, ...done] as PickupRow[];
+    const counts: Partial<Record<PickupState, number>> = {};
+    for (const r of all) counts[r.state] = (counts[r.state] || 0) + 1;
+    const rows = all.filter((r) => filter === "all" || r.state === filter);
+    return { custody: book.custody, currency, counts, total: rows.length, rows };
+  }, [book, filter, currency]);
+  const view = page || fallback;
+  const custody = shown ?? Number(view?.custody ?? book?.custody ?? 0);
+  const deliver = async (w: Withdrawal, from?: { x: number; y: number }) => {
+    const before = Number(view?.custody ?? 0);
     const r = await onDeliver(w);
-    if (r) setReceipt(r);
+    if (!r) return;
+    // The card closes and jumps to the counter; the counter rolls down by the full amount; then the receipt.
+    setShown(before);
+    setLeaving(w.id);
+    if (motion && from && fab) {
+      setFlyer({ amount: Number(w.amount), from });
+      fly.setValue(0);
+      Animated.timing(fly, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start(() => {
+        setFlyer(null);
+        setShown(Number(r.custody_after));
+        setDrop({ id: Date.now(), amount: Number(w.amount) });
+        setTimeout(() => { setReceipt(r); setLeaving(null); setShown(null); void load(filter); }, motion ? 1300 : 0);
+      });
+    } else {
+      setShown(Number(r.custody_after));
+      setDrop({ id: Date.now(), amount: Number(w.amount) });
+      setTimeout(() => { setReceipt(r); setLeaving(null); setShown(null); void load(filter); }, motion ? 900 : 0);
+    }
   };
-  if (!book)
+  if (!book && page === null)
     return (
       <Pull refresh={refresh}><ScrollView contentContainerStyle={s.content}>
         <Text accessibilityRole="header" style={s.pageTitle}>طلبات القبض</Text>
         <Empty title="طلبات القبض غير متاحة بعد" detail="تظهر هنا عندما تفعّلها الإدارة على الخادم." />
       </ScrollView></Pull>
     );
+  const counts = view?.counts || {};
+  const all = Object.values(counts).reduce((n, c) => n + Number(c || 0), 0);
   return (
-    <Pull refresh={refresh}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={s.pageTitle}>طلبات القبض</Text>
-      <Card style={{ gap: 6 }}>
-        <Text style={s.muted}>عهدتك الآن (المتبقي عليك للإدارة)</Text>
-        <Text style={{ fontSize: 24, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }} testID="custody">
-          {hideBalance ? "••••" : money(book.custody, currency)}
-        </Text>
-        <Text style={s.muted}>
-          تسليم طلب قبض يحتاج عهدة تغطي المبلغ الكامل، وينقصها بالمبلغ الكامل: ما تدفعه للمسوّقة وأجرتك.
-        </Text>
-        {Number(book.fees_total) > 0 && <Text style={s.muted}>أجورك من القبض حتى الآن: {money(book.fees_total, currency)}</Text>}
-      </Card>
-      {receipt && (
-        <View style={{ gap: 8 }}>
-          <WithdrawalTicket r={receipt} currency={currency} />
-          <Button label="تم" outline onPress={() => setReceipt(null)} />
-        </View>
-      )}
-      {!book.open.length ? (
-        <Empty title="لا طلبات قبض معك الآن" detail="عندما تطلب مسوّقة من منطقتك مبلغًا يصلك هنا مع إشعار." />
+    <View style={{ flex: 1 }}>
+    <Pull refresh={refresh ? { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(filter); } } : undefined}>
+    <ScrollView contentContainerStyle={[s.content, { paddingBottom: 96 }]} keyboardShouldPersistTaps="handled">
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        <Text accessibilityRole="header" style={s.pageTitle}>طلبات القبض</Text>
+        {loading && <Text style={[s.muted, { fontSize: 13 }]}>جارٍ التحديث…</Text>}
+      </View>
+      {/* Every state in one place; the chosen one fills, each with its count. */}
+      <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
+        {pickupStates.filter(([k]) => k === "all" || k === filter || Number(counts[k as PickupState] || 0) > 0 || ["new", "in_progress", "no_answer", "delivered"].includes(k)).map(([k, label]) => {
+          const n = k === "all" ? all : Number(counts[k as PickupState] || 0), on = filter === k;
+          return (
+            <Pressable key={k} testID={"pickup-filter-" + k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label} ${n}`}
+              onPress={() => setFilter(k)}
+              style={[s.chip, { backgroundColor: on ? colors.navy : colors.card, borderWidth: 1, borderColor: on ? colors.navy : colors.border }]}>
+              <Text style={{ fontWeight: "700", fontSize: 14, color: on ? "#fff" : colors.text }}>{label}</Text>
+              <Text style={{ backgroundColor: on ? "rgba(255,255,255,.25)" : colors.soft, color: on ? "#fff" : colors.text, borderRadius: 10, paddingHorizontal: 7, fontSize: 13 }}>{n}</Text>
+            </Pressable>
+          );
+        })}
+      </RtlStrip>
+      {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+      {!view || (loading && !view.rows.length && page === undefined) ? (
+        <View style={{ gap: 10 }}>{[0, 1].map((i) => <View key={i} style={[s.card, { height: 150, opacity: 0.5, backgroundColor: colors.soft }]} />)}</View>
+      ) : !view.rows.length ? (
+        <Empty title={filter === "all" ? "لا طلبات قبض معك الآن" : "لا طلبات في هذه الحالة"} detail={filter === "all" ? "عندما تطلب مسوّقة من منطقتك مبلغًا يصلك هنا مع إشعار." : "اختر حالة أخرى أو «الكل»."} />
       ) : (
-        book.open.map((w) => (
-          <WithdrawalCard
-            key={w.id}
-            w={w}
-            custody={book.custody}
-            currency={currency}
-            prefs={prefs}
-            readonly={readonly}
-            busy={busy}
-            onStage={onStage}
-            onReturn={onReturn}
-            onDeliver={deliver}
-          />
-        ))
-      )}
-      {!!book.done.length && (
-        <Button
-          label={showDone ? "إخفاء ما سلّمته" : `ما سلّمته مؤخرًا (${book.done.length})`}
-          outline
-          icon="receipt"
-          onPress={() => setShowDone(!showDone)}
-        />
-      )}
-      {showDone &&
-        book.done.map((d) => (
-          <Card key={d.id} style={{ gap: 4 }}>
+        view.rows.map((w) => ["delivered", "cancelled"].includes(w.state) ? (
+          <Card key={w.id} style={{ gap: 4 }} testID={"pickup-done-" + w.request_no}>
             <View style={s.row}>
-              <Text style={{ fontWeight: "700", flex: 1 }}>#{d.request_no} · {d.name}</Text>
-              <Text style={{ color: colors.green, fontWeight: "700" }}>{money(d.net, currency)}</Text>
+              <Icon name={w.state === "delivered" ? "checkc" : "xc"} size={20} color={w.state === "delivered" ? colors.green : colors.red} />
+              <Text style={{ fontWeight: "700", flex: 1 }}>#{w.request_no} · {w.name}</Text>
+              <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"], color: w.state === "delivered" ? colors.green : colors.muted }}>{money(w.net, currency)}</Text>
             </View>
             <Text style={s.muted}>
-              {date(d.delivered_at)} · أجرتك {money(d.fee, currency)}
+              {w.state === "delivered" ? `سُلّم ${date(w.decided_at || w.requested_at)} · أجرتك ${money(w.fee, currency)}` : `ملغى ${date(w.decided_at || w.requested_at)}`}
+              {w.state === "delivered" && w.custody_after != null ? ` · العهدة ${money(Number(w.custody_before), currency)} ← ${money(Number(w.custody_after), currency)}` : ""}
             </Text>
           </Card>
-        ))}
-    </ScrollView></Pull>
+        ) : (
+          <Leaving key={w.id} on={leaving === w.id}>
+            <WithdrawalCard
+              w={w as unknown as Withdrawal}
+              custody={Number(view.custody)}
+              currency={currency}
+              prefs={prefs}
+              readonly={readonly}
+              busy={busy || !!leaving}
+              onStage={async (x, st, note) => { await onStage(x, st, note); void load(filter); }}
+              onReturn={async (x, reason) => { await onReturn(x, reason); void load(filter); }}
+              onDeliver={deliver}
+            />
+          </Leaving>
+        ))
+      )}
+    </ScrollView>
+    </Pull>
+    {flyer && fab && (
+      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, zIndex: 9, transform: [
+        { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [flyer.from.x, fab.x + 20] }) },
+        { translateY: fly.interpolate({ inputRange: [0, 0.45, 1], outputRange: [flyer.from.y, flyer.from.y - 60, fab.y] }) },
+        { scale: fly.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.08, 0.55] }) }] }}>
+        <View style={[s.row, { gap: 6, backgroundColor: colors.accent, borderRadius: 18, paddingHorizontal: 12, minHeight: 36 }]}>
+          <Icon name="cash" size={16} color={colors.onAccent} />
+          <Text style={{ color: colors.onAccent, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(flyer.amount, currency)}</Text>
+        </View>
+      </Animated.View>
+    )}
+    {view && (
+      <CustodyFab value={custody} currency={currency} hidden={hideBalance} drop={drop} onPress={() => onOpenAccount?.()}
+        onLayoutWindow={setFab} />
+    )}
+    {receipt && (
+      <Sheet title="وصل الاستلام" onClose={() => setReceipt(null)}>
+        <WithdrawalTicket r={receipt} currency={currency} />
+        <Button label="تم" outline onPress={() => setReceipt(null)} />
+      </Sheet>
+    )}
+    </View>
   );
+}
+
+/** The delivered card closes: a slight shrink and fade, then it leaves the list. */
+function Leaving({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const motion = useMotion();
+  const v = useAnimatedValue(1);
+  useEffect(() => {
+    if (!on) { v.setValue(1); return; }
+    if (motion) Animated.timing(v, { toValue: 0, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    else v.setValue(0);
+  }, [on, motion, v]);
+  return <Animated.View style={{ opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>{children}</Animated.View>;
 }
 
 function WithdrawalCard({
@@ -130,9 +230,10 @@ function WithdrawalCard({
   busy: boolean;
   onStage: (w: Withdrawal, stage: Stage, note: string) => Promise<void>;
   onReturn: (w: Withdrawal, reason: string) => Promise<void>;
-  onDeliver: (w: Withdrawal) => Promise<void>;
+  onDeliver: (w: Withdrawal, from?: { x: number; y: number }) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
+  const cardRef = useRef<React.ElementRef<typeof View>>(null);
   const [mode, setMode] = useState<"none" | "stage" | "return" | "deliver">("none"),
     [note, setNote] = useState(""),
     [pending, setPending] = useState(false);
@@ -148,6 +249,7 @@ function WithdrawalCard({
       .finally(() => setPending(false));
   };
   return (
+    <View ref={cardRef} collapsable={false}>
     <Card style={{ gap: 10 }} testID={"withdrawal-" + w.request_no}>
       <View style={s.row}>
         <Icon name="cash" size={22} />
@@ -232,9 +334,11 @@ function WithdrawalCard({
             testID={"withdrawal-hold-" + w.request_no}
             onConfirm={() => {
               setPending(true);
-              void onDeliver(w)
+              const go = (from?: { x: number; y: number }) => void onDeliver(w, from)
                 .catch(() => {})
                 .finally(() => setPending(false));
+              if (cardRef.current) cardRef.current.measureInWindow((x: number, y: number, width: number, height: number) => go({ x: x + width / 2 - 60, y: y + height / 2 }));
+              else go();
             }}
           />
           <Button label="إلغاء" outline disabled={pending} onPress={() => setMode("none")} />
@@ -256,6 +360,7 @@ function WithdrawalCard({
         </View>
       )}
     </Card>
+    </View>
   );
 }
 

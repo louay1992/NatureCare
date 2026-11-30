@@ -1,3 +1,4 @@
+import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import { authStorage } from "./authProtection";
@@ -10,6 +11,7 @@ export const server = resolveServer({
   EXPO_PUBLIC_ACCEPTANCE_LOCAL: process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL,
 });
 export const client = createClient(server.url, server.key, {
+  global: {fetch:diagnosticFetch},
   auth: {
     storageKey: server.sessionKey,
     persistSession: true,
@@ -19,6 +21,7 @@ export const client = createClient(server.url, server.key, {
     storage: authStorage,
   },
 });
+attachDiagnosticClient(client);
 export class ServerError extends Error {
   constructor(
     message: string,
@@ -32,6 +35,7 @@ export async function rpc<T>(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
+  diagnosticContext("rpc",name);
   const { data, error, status } = await requestRpc(name, args);
   if (error) {
     const transient =
@@ -50,7 +54,10 @@ export async function requestRpc(name: string, args: Record<string, unknown> = {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
-    return await client.rpc(name, args).abortSignal(controller.signal);
+    const result=await client.rpc(name,args).abortSignal(controller.signal);
+    if(result.error && (!result.status || result.status>=500 || !["401","403","42501","PGRST202"].includes(String(result.error.code)))) diagnostics.capture(result.error,{category:result.status===408?"timeout":"api_failure",operation:name,route:"rpc"});
+    return result;
+  } catch(error){diagnostics.capture(error,{category:"api_failure",operation:name,route:"rpc"});throw error;
   } finally {
     clearTimeout(timeout);
   }

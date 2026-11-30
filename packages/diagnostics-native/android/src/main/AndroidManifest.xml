@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+ <uses-permission android:name="android.permission.INTERNET" />
+ <application>
+  <meta-data android:name="io.sentry.auto-init" android:value="false" tools:replace="android:value" />
+  <provider android:name="net.naturecare.diagnostics.DiagnosticsProvider" android:authorities="${applicationId}.naturecare.diagnostics" android:exported="false" android:initOrder="100" />
+ </application>
+</manifest>

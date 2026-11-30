@@ -248,3 +248,52 @@ html{overflow-x:clip}.order-cards{display:none}
 }
 /* A captain's own invoice: a blue edge on its row beside the «ذاتية · كابتن» badge (captain 3.3.0). */
 tr.self-invoice>td:first-child{box-shadow:inset -3px 0 0 var(--blue)}[dir=ltr] tr.self-invoice>td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+
+/* Captain operations: follow-ups, decision requests, round closings and the order edit log. */
+.ops-panel .toolbar{align-items:center}
+.ops-panel .toolbar .filter-control{width:auto;min-width:180px}
+.ops-tabs{margin-bottom:0;padding-bottom:0}
+.ops-tabs .button{min-height:44px}
+.ops-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--mint);color:var(--forest);font:700 11px Arial,NCArabic,sans-serif}
+.ops-tabs .button.selected .ops-count{background:var(--forest);color:#fff}
+.ops-table td,.ops-table th{vertical-align:middle;padding:12px}
+.ops-table td small{white-space:nowrap}
+.ops-confirm{margin-top:4px}
+.ops-table td .button.text{min-height:44px;padding-inline:4px;font-weight:700}
+.ops-table td small{max-width:none}
+tr[data-ops-followup]{cursor:pointer}
+.ops-decision,.ops-round{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;gap:16px;align-items:center}
+.ops-decision{grid-template-columns:42px minmax(0,1fr) auto}
+.ops-decision h3,.ops-round h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ops-note,.ops-answer{font-size:12px;color:var(--ink);line-height:1.8;white-space:pre-line;overflow-wrap:anywhere}
+.list-row p.ops-note,.list-row p.ops-answer{font-size:12px;color:var(--ink);margin-top:8px}
+.ops-answer{padding:8px 12px;border-radius:8px;background:#eaf0f5;color:#2f5873}
+.ops-timeline,.ops-revisions{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ops-timeline li{display:grid;gap:2px;padding-inline-start:16px;border-inline-start:2px solid var(--line)}
+.ops-timeline li span,.ops-timeline li small{font-size:11px;color:var(--muted)}
+.ops-revisions>li{border-top:1px solid var(--line);padding-top:12px}
+.ops-revisions>li:first-child{border-top:0;padding-top:0}
+.ops-revision-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:8px}
+.ops-revision-head span{font-size:12px}
+.ops-changes{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.ops-changes li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;font-size:12px}
+.ops-changes li>span{color:var(--muted)}
+.ops-changes li>div{overflow-wrap:anywhere}
+.ops-changes p{margin:0}
+.ops-before{color:#9b4b3c;text-decoration:line-through;text-decoration-thickness:1px}
+.ops-after{color:#396548;font-weight:700}
+.ops-amount{display:grid;text-align:end;white-space:nowrap}
+.ops-amount small{font-size:11px}
+.ops-sign{display:inline-block;width:14px;text-align:center;color:var(--muted);font-family:Arial,sans-serif}
+.ops-review-note{margin:16px 0 24px;color:var(--ink)}
+@media(max-width:640px){
+ .ops-decision,.ops-round{grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:start}
+ .ops-decision>.button,.ops-round>.button,.ops-round>.ops-amount{grid-column:2;justify-self:start;text-align:start}
+ .ops-panel .toolbar .filter-control{width:100%}
+ .ops-changes li{grid-template-columns:1fr;gap:2px}
+}
+/* Diagnostics shares the NatureCare palette, type and motion; technical traces read left-to-right. */
+.diagnostic-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-block:8px 24px}.diagnostic-intro h1{margin:4px 0}.diagnostic-intro p{color:var(--muted,#53685f)}
+.diagnostic-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-block-end:20px}.diagnostic-metrics article{padding:20px;border:1px solid var(--border,#dce5df);border-radius:20px;background:var(--surface,#fff)}.diagnostic-metrics strong{display:block;font-size:32px;color:var(--accent,#245a43);margin-block-start:8px;font-variant-numeric:tabular-nums}
+.diagnostic-filters{display:flex;flex-wrap:wrap;gap:12px;padding:16px;margin-block-end:20px}.diagnostic-filters label{flex:1 1 130px;display:grid;gap:6px}.diagnostic-filters input,.diagnostic-filters select{width:100%;min-height:44px}.diagnostic-layout{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.3fr);gap:20px;align-items:start}.diagnostic-list,.diagnostic-detail{padding:20px;min-width:0}.diagnostic-list-head,.diagnostic-detail-head{display:flex;align-items:start;justify-content:space-between;gap:12px}.diagnostic-row{display:flex;align-items:center;gap:12px;width:100%;padding:16px 8px;border:0;border-bottom:1px solid var(--border,#dce5df);background:transparent;text-align:start;color:inherit;cursor:pointer;border-radius:12px;transition:background .18s,box-shadow .18s}.diagnostic-row:hover,.diagnostic-row.active{background:var(--wash,#edf4ef);box-shadow:inset -3px 0 var(--accent,#245a43)}.diagnostic-row small{display:block;font-size:12px;margin-block-start:6px;overflow-wrap:anywhere}.diagnostic-row bdi{overflow-wrap:anywhere}.diagnostic-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block-start:20px}.diagnostic-placeholder,.diagnostic-empty{padding:40px 12px;text-align:center;color:var(--muted,#53685f)}.diagnostic-detail{animation:diagnostic-enter .22s ease-out}.diagnostic-detail h2{overflow-wrap:anywhere}.diagnostic-facts{display:flex;flex-wrap:wrap;gap:16px;margin-block:20px}.diagnostic-facts b{display:block;font-size:24px}.diagnostic-detail form{display:flex;flex-wrap:wrap;gap:12px;padding:16px;background:var(--wash,#edf4ef);border-radius:16px}.diagnostic-detail form label{display:grid;gap:6px;flex:1 1 120px}.diagnostic-detail pre{background:#152a23;color:#f1f6f2;border-radius:12px;padding:16px;max-height:420px;overflow:auto;font:12px/1.8 monospace;white-space:pre-wrap;overflow-wrap:anywhere}.diagnostic-event{border-top:1px solid var(--border,#dce5df);padding-block:16px}.diagnostic-event summary{cursor:pointer;min-height:44px}.diagnostic-event dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;font-size:13px}.diagnostic-event dd{margin:0;overflow-wrap:anywhere}.diagnostic-code{direction:ltr;text-align:start;font-family:monospace}.diagnostic-skeleton{padding:24px;min-height:180px;background:var(--wash,#edf4ef);border-radius:20px}.diagnostic-history p{padding:8px 0;border-bottom:1px solid var(--border,#dce5df)}#diagnostics-center button:focus-visible,#diagnostics-center summary:focus-visible{outline:3px solid var(--accent,#245a43);outline-offset:3px}@keyframes diagnostic-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}@media(max-width:1000px){.diagnostic-layout{grid-template-columns:1fr}.diagnostic-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:460px){.diagnostic-intro{align-items:stretch;flex-direction:column}.diagnostic-metrics{gap:8px}.diagnostic-metrics article{padding:16px}.diagnostic-list,.diagnostic-detail{padding:12px}.diagnostic-event dl{grid-template-columns:1fr}.diagnostic-row{gap:8px}}@media(prefers-reduced-motion:reduce){.diagnostic-detail{animation:none}.diagnostic-row{transition:none}}
+#diagnostics-center input,#diagnostics-center select{border:1px solid var(--border,#d4dfd8);border-radius:12px;padding:10px 12px;background:var(--surface,#fff);color:inherit;font:inherit;min-height:44px;max-width:100%}#diagnostics-center input:focus-visible,#diagnostics-center select:focus-visible{outline:2px solid var(--accent,#245a43);outline-offset:2px}.diagnostic-placeholder svg{display:block}

@@ -333,6 +333,10 @@ def apply_data(production, stage, business, copies):
                     where m.id=p.membership_id)
                     or not exists(select 1 from public.products d where d.id=p.product_id)''')
         cur.execute("set local session_replication_role='origin'")
+        # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
+        cur.execute("select to_regprocedure('naturecare_private.rebuild_custody()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.rebuild_custody()')
         # Validate foreign keys skipped during the bulk copy.
         cur.execute("""select ns.nspname,c.relname,rns.nspname,r.relname,k.conkey,k.confkey,c.oid,r.oid,k.conname
             from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace ns on ns.oid=c.relnamespace
@@ -670,6 +674,9 @@ def main():
                 verify_new_backup(db)
             with db.cursor() as cur:
                 cur.execute("update owner_private.backup_jobs set result=result-'url' where result?'url' and finished_at<now()-interval '10 minutes'")
+                cur.execute("select to_regprocedure('public.diagnostics_cleanup()') is not null")
+                if cur.fetchone()[0]:
+                    cur.execute('select public.diagnostics_cleanup()')
                 cur.execute('update owner_private.runtime_state set worker_last_success_at=now(),worker_error_code=null where id')
             db.commit()
         except Exception as error:

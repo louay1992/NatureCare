@@ -85,5 +85,5 @@ class CaptainPushStore(private val context: Context, private val schedule: (() -
 class CaptainPushSyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result = try {
     if (CaptainPushStore(applicationContext).sync()) Result.success() else Result.retry()
-  } catch (_: Exception) { Result.retry() }
+  } catch (problem: Exception) { net.naturecare.diagnostics.NativeDiagnostics.capture(problem,"push.worker"); Result.retry() }
 }

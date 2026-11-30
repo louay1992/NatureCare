@@ -1,3 +1,4 @@
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { normalizeOrigin } from "../_shared/admin-set-password.ts";
 import { createOwnerInviteHandler } from "../_shared/owner-invite-admin.ts";
@@ -9,5 +10,5 @@ const service=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,option
 const publicClient=createClient(url,anon,options);
 const allowedOrigin=normalizeOrigin(Deno.env.get("APP_ORIGIN"));
 const userClient=(jwt:string)=>createClient(url,anon,{...options,global:{headers:{Authorization:"Bearer "+jwt}}});
-Deno.serve(createOwnerAccountHandler({allowedOrigin,service,userClient,
+serveWithDiagnostics(createOwnerAccountHandler({allowedOrigin,service,userClient,
  invite:createOwnerInviteHandler({allowedOrigin,service,publicAuth:publicClient.auth,userClient})}));

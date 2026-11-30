@@ -22,8 +22,8 @@ module.exports = ({ config }) => {
   return {
     ...config,
     name: acceptance ? config.name + " (قبول)" : config.name,
-    plugins: [...(config.plugins || []), ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
+    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
-    extra: { ...config.extra, firebaseConfigured },
+    extra: { ...config.extra, firebaseConfigured, sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT },
   };
 };

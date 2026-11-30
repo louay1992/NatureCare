@@ -1,0 +1,14 @@
+plugins { id 'com.android.library'; id 'expo-module-gradle-plugin' }
+group = 'net.naturecare.diagnostics'
+version = '1.0.0'
+def sharedDiagnostics = new File(projectDir, '../../../../../packages/diagnostics-native/android')
+android {
+ namespace 'net.naturecare.diagnostics'
+ sourceSets { main { java.srcDirs = [new File(sharedDiagnostics,'src/main/java')]; manifest.srcFile new File(sharedDiagnostics,'src/main/AndroidManifest.xml') }; test.java.srcDirs = [new File(sharedDiagnostics,'src/test/java')] }
+ testOptions { unitTests.includeAndroidResources = true }
+}
+dependencies {
+ api 'io.sentry:sentry-android:8.66.0'
+ testImplementation 'junit:junit:4.13.2'
+ testImplementation 'org.robolectric:robolectric:4.14.1'
+}

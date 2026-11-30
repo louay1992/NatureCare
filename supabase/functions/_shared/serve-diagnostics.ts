@@ -1,0 +1,14 @@
+import { normalizeDiagnostic } from '../../../diagnostics-core.js';
+const installation=crypto.randomUUID();
+function record(operation:string,error:unknown){
+ const value=error as {name?:string;code?:string;stack?:string}|null;
+ const event=normalizeDiagnostic({schema:1,event_id:crypto.randomUUID(),installation,app:'server',platform:'edge',environment:'production',version:'1.0.0',build:1,operation,route:operation,error_type:value?.name||'ServerError',error_code:value?.code||'HTTP_500',stack:value?.stack,category:'server_failure',os:'deno',device:'edge',occurred_at:new Date().toISOString()});
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),3000);
+ const promise=fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/diagnostics_ingest',{method:'POST',signal:controller.signal,headers:{'content-type':'application/json',apikey:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,Authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')},body:JSON.stringify({p_event:event,p_actor:null,p_source:'edge:'+operation})}).then(()=>{}).catch(()=>{}).finally(()=>clearTimeout(timer));
+ const runtime=(globalThis as unknown as {EdgeRuntime?:{waitUntil:(promise:Promise<unknown>)=>void}}).EdgeRuntime;
+ if(runtime)runtime.waitUntil(promise);
+}
+export function serveWithDiagnostics(handler:(req:Request)=>Response|Promise<Response>){
+ const operation=Deno.env.get('SB_FUNCTION_NAME')||'edge-function';
+ Deno.serve(async(req:Request)=>{try{const response=await handler(req);if(response.status>=500)record(operation,{name:'ServerError'});return response;}catch(error){record(operation,error);return Response.json({error:'تعذّر تنفيذ العملية'},{status:500});}});
+}
