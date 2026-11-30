@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
 import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
@@ -27,6 +28,20 @@ import {
   ascii,
   openStatuses,
 } from "../domain/model";
+import { changeSummary, isDue, relative, unseen, when as at, windowLabel, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
+import { destination as savedDestination, fullAddress } from "../domain/location";
+
+/** What 3.4 adds to a card: follow-ups, the latest edit, a decision and the area names. */
+export interface CardOps {
+  call?: Followup;
+  postpone?: Followup;
+  revision?: RevisionAlert;
+  decision?: Decision;
+  area?: string | null;
+  province?: string | null;
+  now: number;
+}
+export type OpsAction = "call" | "postpone" | "resume" | "decision" | "revision" | "whatsapp" | "outcome";
 /** The expand chevron turns with the card (down when closed, up when open), at once when motion is reduced. */
 function Turn({ open, children }: { open: boolean; children: React.ReactNode }) {
   const motion = useMotion();
@@ -36,6 +51,30 @@ function Turn({ open, children }: { open: boolean; children: React.ReactNode }) 
     else v.setValue(open ? 1 : 0);
   }, [open, motion, v]);
   return <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>{children}</Animated.View>;
+}
+/** A small pin with a 44 touch area when a location is saved; a muted marker (not a button) otherwise. */
+function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const bounce = useAnimatedValue(1);
+  if (!saved) return <Icon name="pin" size={15} color={colors.muted} />;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="فتح الموقع المحفوظ في الخرائط"
+      onPress={() => {
+        if (motion) Animated.sequence([Animated.timing(bounce, { toValue: 0.82, duration: 80, useNativeDriver: Platform.OS !== "web" }),
+          Animated.spring(bounce, { toValue: 1, speed: 24, bounciness: 14, useNativeDriver: Platform.OS !== "web" })]).start();
+        onPress();
+      }}
+      hitSlop={10}
+      style={({ pressed }) => ({ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors.primary : colors.soft })}
+    >
+      <Animated.View style={{ transform: [{ scale: bounce }] }}>
+        <Icon name="pin" size={15} color={colors.primary} />
+      </Animated.View>
+    </Pressable>
+  );
 }
 export function OrderCard({
   order: o,
@@ -52,6 +91,8 @@ export function OrderCard({
   onError,
   onHandoff,
   onEdit,
+  ops,
+  onOps,
 }: {
   order: Order;
   currency: string;
@@ -67,15 +108,21 @@ export function OrderCard({
   onError: (e: string) => void;
   onHandoff?: (o: Order) => void;
   onEdit?: (o: Order) => void;
+  ops?: CardOps;
+  onOps?: (kind: OpsAction, o: Order) => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
-    [expanded, setExpanded] = useState(prefs.cards === "detailed");
+    [expanded, setExpanded] = useState(prefs.cards === "detailed"),
+    [copied, setCopied] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const wideText =
     width / (fontScale * (prefs.font === "large" ? 1.15 : 1)) < 310;
   const address = o.customer_address?.trim();
-  const destination = o.map_url?.trim() || address ? mapLink(o) : null;
+  // A pin only when a location was saved (coordinates or a known maps link); text addresses are copied instead.
+  const saved = savedDestination(o.map_url);
+  const destination = saved ? (saved.kind === "coords" ? saved.url : saved.url) : o.map_url?.trim() || address ? mapLink(o) : null;
+  const copyText = fullAddress(o, ops?.area, ops?.province);
   const dial = ascii(o.customer_phone || "").replace(/[^+0-9]/g, "");
   const pieces = o.order_items.reduce(
     (total, item) => total + Number(item.qty),
@@ -116,10 +163,28 @@ export function OrderCard({
         : null,
       color: colors.green,
     },
-    { label: "الخريطة", icon: "pin", url: destination, color: colors.primary },
+    // With a saved location the pin beside the address opens it: no second maps button.
+    ...(saved ? [] : [{ label: "الخريطة", icon: "pin", url: destination, color: colors.primary }]),
   ];
   const link = (url: string) => {
     void Linking.openURL(url).catch(() => onError("تعذّر فتح الرابط"));
+  };
+  // The saved destination: the maps app through geo:, then the web map when no app takes it.
+  const openPin = () => {
+    if (!saved) return;
+    const fallback = saved.kind === "coords" ? saved.fallback : saved.url;
+    void Linking.openURL(saved.url).catch(() => Linking.openURL(fallback).catch(() => onError("لا يوجد تطبيق خرائط؛ انسخ العنوان بدلاً من ذلك")));
+  };
+  const copyAddress = () => {
+    if (!copyText) return onError("لا يوجد عنوان مسجّل للنسخ");
+    void Clipboard.setStringAsync(copyText)
+      .then(() => {
+        AccessibilityInfo.announceForAccessibility?.("تم نسخ العنوان");
+        if (Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1600);
+      })
+      .catch(() => onError("تعذّر النسخ"));
   };
   const t = toneColors(colors, k.tone);
   const copy = (value: string, what: string) =>
@@ -130,8 +195,22 @@ export function OrderCard({
   const actions: MenuAction[] = [
     ...contactButtons.filter((b) => b.url).map((b) => ({ label: b.label, icon: b.icon, onPress: () => link(b.url!) })),
     ...(o.customer_phone ? [{ label: "نسخ الرقم", icon: "copy", onPress: () => copy(o.customer_phone, "الرقم") }] : []),
-    ...(address ? [{ label: "نسخ العنوان", icon: "copy", onPress: () => copy(address, "العنوان") }] : []),
+    ...(copyText ? [{ label: "نسخ العنوان", icon: "copy", onPress: copyAddress }] : []),
     { label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
+    ...(onOps && isOpen && !actionsDisabled
+      ? [
+          ...((o.status === "no_answer" || o.status === "closed") ? [
+            { label: ops?.call ? "تعديل موعد الاتصال" : "ذكّرني أتصل", icon: "hourglass", onPress: () => onOps("call", o) },
+            { label: "رسالة واتساب للزبون", icon: "wa", onPress: () => onOps("whatsapp", o) },
+          ] : []),
+          ops?.postpone
+            ? { label: "تعديل التأجيل", icon: "hourglass", onPress: () => onOps("postpone", o) }
+            : { label: "أجّل لوقت متفق عليه", icon: "hourglass", onPress: () => onOps("postpone", o) },
+          ...(ops?.postpone ? [{ label: "استئناف الطلب الآن", icon: "truck", onPress: () => onOps("resume", o) }] : []),
+          { label: "بحاجة قرار من الإدارة", icon: "msg", onPress: () => onOps("decision", o) },
+          ...(ops?.revision ? [{ label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
+        ]
+      : []),
     ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
     ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
@@ -230,13 +309,54 @@ export function OrderCard({
           </Text>
         </View>
       </View>
+      {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
+      {ops && onOps && (() => {
+        const pills: { key: string; icon: string; text: string; tone: "warning" | "info" | "danger" | "neutral"; kind: OpsAction; label: string }[] = [];
+        if (unseen(ops.revision)) pills.push({ key: "rev", icon: "edit", text: changeSummary(ops.revision!.changes, currency, money), tone: "warning", kind: "revision", label: "تعديل على الطلب: " + changeSummary(ops.revision!.changes, currency, money) });
+        if (ops.decision && ops.decision.status !== "open" && !ops.decision.seen) pills.push({ key: "dec", icon: "msg", text: "ردّت الإدارة — اعرض الرد", tone: "info", kind: "decision", label: "رد الإدارة على طلبك" });
+        else if (ops.decision?.status === "open") pills.push({ key: "dec", icon: "msg", text: "بانتظار قرار الإدارة", tone: "neutral", kind: "decision", label: "طلبك بانتظار قرار الإدارة" });
+        if (ops.postpone) {
+          const p = ops.postpone, due = isDue(p, ops.now);
+          pills.push({ key: "pp", icon: "hourglass", text: (due ? "تواصل الآن · " : "مؤجل · ") + windowLabel(p.deliver_from!, p.deliver_to, ops.now) + (p.confirmed ? " · مؤكد" : " · مقترح"),
+            tone: due ? "danger" : "info", kind: due ? "outcome" : "postpone", label: "طلب مؤجل، التوصيل " + windowLabel(p.deliver_from!, p.deliver_to, ops.now) });
+        } else if (ops.call) {
+          const due = isDue(ops.call, ops.now);
+          pills.push({ key: "call", icon: "hourglass", text: due ? "حان الاتصال · " + relative(ops.call.due_at, ops.now) : "متابعة " + at(ops.call.due_at, ops.now),
+            tone: due ? "danger" : "neutral", kind: "call", label: due ? "حان موعد الاتصال بالزبون" : "موعد الاتصال " + at(ops.call.due_at, ops.now) });
+        }
+        if (!pills.length) return null;
+        return (
+          <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+            {pills.map((p) => {
+              const c = p.tone === "neutral" ? { fill: colors.soft, ink: colors.muted } : toneColors(colors, p.tone);
+              return (
+                <Pressable
+                  key={p.key}
+                  testID={"ops-" + p.key + "-" + o.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={p.label}
+                  onPress={() => onOps(p.kind, o)}
+                  hitSlop={{ top: 8, bottom: 8 }}
+                  style={({ pressed }) => [s.row, { gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: c.fill, opacity: pressed ? 0.7 : 1, maxWidth: "100%" }]}
+                >
+                  <Icon name={p.icon} size={14} color={c.ink} />
+                  <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: c.ink, flexShrink: 1 }}>{p.text}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })()}
       {/* Dense: one line of where to go, with the expand and the menu at its end. */}
       {dense && (
         <View style={[s.row, { gap: 6, minHeight: 28 }]}>
-          <Icon name="pin" size={14} color={colors.muted} />
-          <Text numberOfLines={1} style={[styles.caption, { flex: 1, minWidth: 0, color: colors.muted, fontSize: 13, lineHeight: 22 }]}>
-            {showAddress ? address || "لا يوجد عنوان مسجّل" : o.governorate || ""}
-          </Text>
+          <Pin saved={!!saved} onPress={openPin} />
+          <Pressable onLongPress={copyAddress} delayLongPress={400} accessibilityRole="text" accessibilityLabel={copyText || "لا يوجد عنوان مسجّل"}
+            accessibilityActions={copyText ? [{ name: "copy", label: "نسخ العنوان" }] : []} onAccessibilityAction={copyAddress} style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={[styles.caption, { color: copied ? colors.green : colors.muted, fontSize: 13, lineHeight: 22 }]}>
+              {copied ? "تم نسخ العنوان" : showAddress ? address || "لا يوجد عنوان مسجّل" : o.governorate || ""}
+            </Text>
+          </Pressable>
           {showNote && !!note && (
             <View accessible accessibilityLabel={"ملاحظة الطلب: " + note} style={[s.row, { gap: 4, backgroundColor: colors.warningFill, borderRadius: 10, paddingHorizontal: 6 }]}>
               <Icon name="note" size={13} color={colors.warning} />
@@ -257,10 +377,14 @@ export function OrderCard({
         <Pressable disabled={!comfy} accessibilityRole={comfy ? "button" : undefined} accessibilityHint={comfy ? "يفتح تفاصيل الطلب كاملة" : undefined} onPress={() => onDetail(o)} style={[styles.location, wideText && styles.largeTextLocation, !comfy && { paddingVertical: 0, gap: 2 }]}>
           {showAddress && (
             <View style={[s.row, styles.line]}>
-              <Icon name="pin" size={15} color={colors.muted} />
-              <Text numberOfLines={comfy ? undefined : 1} style={[styles.address, { color: colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
-                {address || "لا يوجد عنوان مسجّل"}
-              </Text>
+              <Pin saved={!!saved} onPress={openPin} />
+              <Pressable onLongPress={copyAddress} delayLongPress={400} accessibilityLabel={copyText || "لا يوجد عنوان مسجّل"}
+                accessibilityHint={copyText ? "اضغط مطولاً لنسخ العنوان" : undefined}
+                accessibilityActions={copyText ? [{ name: "copy", label: "نسخ العنوان" }] : []} onAccessibilityAction={copyAddress} style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={comfy ? undefined : 1} style={[styles.address, { color: copied ? colors.green : colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
+                  {copied ? "تم نسخ العنوان" : address || "لا يوجد عنوان مسجّل"}
+                </Text>
+              </Pressable>
             </View>
           )}
           {showNote && !!note && (

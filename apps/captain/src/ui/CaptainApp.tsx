@@ -82,7 +82,11 @@ import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfi
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
 import { randomUUID } from "expo-crypto";
 import { useCaptain } from "../services/useCaptain";
-import { api } from "../services/api";
+import { api, ConflictError } from "../services/api";
+import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
+import { followupsByOrder, groupByArea, isDue, isPostponedAway, sortWithDue, type Decision, type Followup, type Operations } from "../domain/operations34";
+import { messageFor } from "../domain/whatsapp";
+import { FlashFrame } from "./motion";
 import { push } from "../services/push";
 import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
@@ -126,7 +130,9 @@ type Overlay =
   | { kind: "basket" }
   | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined }
   | { kind: "cart" }
-  | { kind: "receipt"; order: Order; priceMode?: undefined };
+  | { kind: "receipt"; order: Order; priceMode?: undefined }
+  | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean };
+const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
   title: string;
   message: string;
@@ -141,6 +147,7 @@ const filters: { key: OrderFilter; label: string }[] = [
     .slice(0, 2)
     .map((key) => ({ key, label: statuses[key].label })),
   { key: "followup", label: "للمتابعة" },
+  { key: "postponed", label: "المؤجلة" },
   ...statusFilters.slice(2).map((key) => ({ key, label: statuses[key].label })),
 ];
 function AppContent() {
@@ -199,6 +206,11 @@ function AppContent() {
     [refreshing, setRefreshing] = useState(false),
     [confirmationError, setConfirmationError] = useState(""),
     [changingOrder, setChangingOrder] = useState<string | null>(null),
+    [now, setNow] = useState(() => new Date().getTime()),
+    [scrolling, setScrolling] = useState(false),
+    [deep, setDeep] = useState(false),
+    [baseline, setBaseline] = useState<{ key: string; known: Set<string> } | null>(null),
+    [flash, setFlash] = useState<string | null>(null),
     [confirming, setConfirming] = useState(false),
     [basketError, setBasketError] = useState(""),
     [dismissedUpdate, setDismissedUpdate] = useState(0),
@@ -244,18 +256,60 @@ function AppContent() {
   // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
   const work = useMemo(() => (data?.orders || []).filter((o) => !isPrivate(o)), [data?.orders]);
   const privateOrders = useMemo(() => privateOpen(data?.orders || []), [data?.orders]);
+  // 3.4: follow-ups, edits and decisions per order. Due times move with a clock that holds still while the captain
+  // touches or scrolls the list, so nothing reorders under his finger.
+  const ops: Operations | undefined = data?.operations;
+  const byOrder = useMemo(() => followupsByOrder(ops?.followups), [ops?.followups]);
+  const revByOrder = useMemo(() => new Map((ops?.revisions || []).map((r) => [r.order_id, r])), [ops?.revisions]);
+  const decByOrder = useMemo(() => {
+    const m = new Map<string, Decision>();
+    for (const d of ops?.decisions || []) if (!m.has(d.order_id)) m.set(d.order_id, d);
+    return m;
+  }, [ops?.decisions]);
+  const areaById = useMemo(() => new Map((ops?.areas || []).map((a) => [a.id, a])), [ops?.areas]);
+  // A postponed order leaves the current work until its window starts, then returns with its real status.
+  const current = useMemo(() => work.filter((o) => !isPostponedAway(byOrder.get(o.id), now)), [work, byOrder, now]);
+  const postponedList = useMemo(
+    () => work.filter((o) => byOrder.get(o.id)?.postpone)
+      .sort((a, b) => Date.parse(byOrder.get(a.id)!.postpone!.deliver_from!) - Date.parse(byOrder.get(b.id)!.postpone!.deliver_from!)),
+    [work, byOrder],
+  );
   const counts = useMemo(() => {
     const result: Partial<Record<OrderFilter, number>> = {};
-    for (const order of work) {
+    if (postponedList.length) result.postponed = postponedList.length;
+    for (const order of current) {
       result[order.status] = (result[order.status] || 0) + 1;
       if (followupStatuses.includes(order.status))
         result.followup = (result.followup || 0) + 1;
     }
     return result;
-  }, [work]);
-  const filteredOrders = useMemo(
-    () => filterOrders(work, filter, query, prefs.sort),
-    [work, filter, query, prefs.sort],
+  }, [current, postponedList]);
+  const filteredOrders = useMemo(() => {
+    if (filter === "postponed" && !query.trim()) return postponedList;
+    const list = filterOrders(query.trim() ? work : current, filter === "postponed" ? "followup" : filter, query, prefs.sort);
+    // Due call reminders rise to the top of «لم يتم الرد», the oldest due first.
+    return ["no_answer", "closed", "followup"].includes(filter) ? sortWithDue(list, byOrder, now) : list;
+  }, [work, current, postponedList, filter, query, prefs.sort, byOrder, now]);
+  // «طلبات جديدة (N)»: orders that arrive while the captain works wait behind a badge; changes to orders already on
+  // the list apply at once. The baseline is every order known when the list was last applied.
+  const listKey = `${filter}|${query.trim()}|${prefs.sort}|${prefs.groupArea}`;
+  const known = baseline?.key === listKey ? baseline.known : null;
+  const shownOrders = useMemo(() => (known ? filteredOrders.filter((o) => known.has(o.id)) : filteredOrders), [known, filteredOrders]);
+  const freshOrders = useMemo(() => (known ? filteredOrders.filter((o) => !known.has(o.id)) : []), [known, filteredOrders]);
+  useEffect(() => {
+    if (!data || baseline?.key === listKey) return;
+    const ids = new Set(data.orders.map((o) => o.id));
+    queueMicrotask(() => setBaseline({ key: listKey, known: ids }));
+  }, [data, listKey, baseline?.key]);
+  useEffect(() => {
+    if (scrolling) return;
+    const t = setInterval(() => setNow(new Date().getTime()), 30_000);
+    return () => clearInterval(t);
+  }, [scrolling]);
+  const dueCount = useMemo(
+    () => (["no_answer", "closed", "followup", "postponed"].includes(filter)
+      ? shownOrders.filter((o) => isDue(byOrder.get(o.id)?.call, now) || isDue(byOrder.get(o.id)?.postpone, now)).length : 0),
+    [filter, shownOrders, byOrder, now],
   );
   const activeCount =
     openStatuses.reduce((sum, status) => sum + (counts[status] || 0), 0) +
@@ -462,6 +516,44 @@ function AppContent() {
     const listener = Linking.addEventListener("url", (e) => open(e.url));
     return () => listener.remove();
   }, [owner]);
+  // 3.4 list context: the first visible order (for switching views) and moving to a given order.
+  const topVisible = useRef<string | null>(null);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
+    const first = viewableItems.find((v) => v.item && !("header" in (v.item as object)));
+    topVisible.current = first ? (first.item as Order).id : topVisible.current;
+  });
+  const scrollToOrder = (id: string, openGroup = false) => {
+    if (openGroup && prefs.groupArea) {
+      const o = data?.orders.find((x) => x.id === id), key = o?.area_id && areaById.has(o.area_id) ? o.area_id : "none";
+      const folded = prefs.collapsedAreas.split(",").filter(Boolean);
+      if (folded.includes(key)) void model.savePreferences({ ...prefs, collapsedAreas: folded.filter((k) => k !== key).join(",") });
+    }
+    setTimeout(() => {
+      const items = (list.current as unknown as { props?: { data?: { id?: string }[] } })?.props?.data || [];
+      const index = items.findIndex((x) => x && x.id === id);
+      if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.15, animated: true });
+    }, 80);
+  };
+  const applyFresh = () => {
+    if (!data) return;
+    const first = freshOrders[0]?.id;
+    setBaseline({ key: listKey, known: new Set(data.orders.map((o) => o.id)) });
+    if (first) {
+      setFlash(first);
+      scrollToOrder(first, true);
+      setTimeout(() => setFlash((f) => (f === first ? null : f)), 2200);
+    }
+  };
+  /** Applies a server result to the follow-ups in the snapshot (and refreshes when that is not possible). */
+  const patchOps = (fn: (o: Operations) => Operations) =>
+    void model.mutate(async () => null, (snap) => (snap.operations ? { ...snap, operations: fn(snap.operations) } : snap)).catch(() => void model.refresh());
+  const upsertFollowup = (f: Followup | null, removeId?: string) =>
+    patchOps((o) => ({ ...o, followups: [...o.followups.filter((x) => x.id !== (f?.id || removeId)), ...(f && f.status === "open" ? [f] : [])] }));
+  const resume = async (o: Order) => {
+    const f = byOrder.get(o.id)?.postpone;
+    await run(() => api.resumeOrder(o.id), "عاد الطلب إلى قائمة التوصيل", false, (snap) =>
+      snap.operations ? { ...snap, operations: { ...snap.operations, followups: snap.operations.followups.filter((x) => x.id !== f?.id) } } : snap).catch(() => {});
+  };
   async function run(
     work: () => Promise<unknown>,
     message: string,
@@ -492,7 +584,8 @@ function AppContent() {
       setChangingOrder(o.id);
       try {
         await run(
-          () => api.status(o.id, status, note),
+          // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
+          () => (status === "delivered" ? api.deliver(o.id, ops ? o.content_revision : undefined, note) : api.status(o.id, status, note)),
           status === "delivered"
             ? "تم التسليم"
             : status === "in_delivery"
@@ -515,6 +608,16 @@ function AppContent() {
         );
         if (status === "delivered")
           setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: new Date().toISOString() } });
+        // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
+        else if (messageFor(status)) setOverlay({ kind: "whatsapp", order: { ...o, status } });
+      } catch (e) {
+        if (e instanceof ConflictError && e.detail.code === "revision_changed") {
+          setConfirmation(null);
+          await model.refresh().catch(() => {});
+          setOverlay({ kind: "revision", order: o, conflict: true });
+          return;
+        }
+        throw e;
       } finally {
         setChangingOrder(null);
       }
@@ -622,6 +725,8 @@ function AppContent() {
     setRefreshing(true);
     try {
       await model.refresh();
+      // Pulling to refresh also brings in the orders waiting behind «طلبات جديدة».
+      setBaseline(null);
     } finally {
       refreshFlight.current = false;
       setRefreshing(false);
@@ -829,14 +934,36 @@ function AppContent() {
         />
       );
     } else if (screen === "orders") {
-      const filtered = filteredOrders;
+      const filtered = shownOrders;
+      // «حسب المنطقة» in «قيد التوصيل»: headers by the real area and province ids, folded groups remembered.
+      const grouped = prefs.groupArea && filter === "in_delivery" && !query.trim();
+      const folded = new Set(prefs.collapsedAreas.split(",").filter(Boolean));
+      const groups = grouped ? groupByArea(filtered, ops?.areas, ops?.provinces) : [];
+      type Row = Order | { header: true; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; open: boolean };
+      const rowsData: Row[] = grouped
+        ? groups.flatMap((g) => [{ header: true as const, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
+            count: g.orders.length, pieces: g.pieces, open: !folded.has(g.key) }, ...(folded.has(g.key) ? [] : g.orders)])
+        : filtered.slice(0, limit);
+      const toggleArea = (key: string) => {
+        const k = key.replace(/^area-/, ""), next = new Set(folded);
+        if (next.has(k)) next.delete(k); else next.add(k);
+        void model.savePreferences({ ...prefs, collapsedAreas: [...next].join(",") });
+      };
       page = (
         <Pull refresh={refreshControl}>
+        <View style={{ flex: 1 }}>
         <FlatList
           ref={list}
-          data={filtered.slice(0, limit)}
-          keyExtractor={(o) => o.id}
-          extraData={prefs}
+          data={rowsData as Order[]}
+          keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
+          extraData={[prefs, ops, now, flash]}
+          // The card the captain looks at keeps its place when cards above it change or leave (3.4).
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          onScrollBeginDrag={() => setScrolling(true)}
+          onMomentumScrollEnd={() => setScrolling(false)}
+          onScrollEndDrag={() => setTimeout(() => setScrolling(false), 400)}
+          onScroll={(e) => { const d = e.nativeEvent.contentOffset.y > 320; if (d !== deep) setDeep(d); }}
+          scrollEventThrottle={64}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={[
@@ -859,21 +986,42 @@ function AppContent() {
                 <Text accessibilityRole="header" style={s.pageTitle}>
                   الطلبات
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="تخصيص عرض الطلبات"
-                  onPress={() => navigate("preferences")}
-                  style={s.iconButton}
-                >
-                  <Icon name="sliders" size={20} />
-                </Pressable>
+                <View style={[s.row, { gap: 8 }]}>
+                  {filter === "in_delivery" && (
+                    <Pressable
+                      testID="group-area"
+                      accessibilityRole="switch"
+                      accessibilityLabel="تجميع حسب المنطقة"
+                      accessibilityState={{ checked: prefs.groupArea }}
+                      onPress={() => {
+                        const anchor = topVisible.current;
+                        void model.savePreferences({ ...prefs, groupArea: !prefs.groupArea }).then(() => {
+                          if (anchor) setTimeout(() => scrollToOrder(anchor, true), 120);
+                        });
+                      }}
+                      style={[s.chip, { minHeight: 44, backgroundColor: prefs.groupArea ? colors.navy : colors.card, borderWidth: 1, borderColor: prefs.groupArea ? colors.navy : colors.border }]}
+                    >
+                      <Icon name="pin" size={16} color={prefs.groupArea ? "#fff" : colors.primary} />
+                      <Text style={{ fontWeight: "700", fontSize: 14, color: prefs.groupArea ? "#fff" : colors.text }}>حسب المنطقة</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="تخصيص عرض الطلبات"
+                    onPress={() => navigate("preferences")}
+                    style={s.iconButton}
+                  >
+                    <Icon name="sliders" size={20} />
+                  </Pressable>
+                </View>
               </View>
               <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
                 {/* Choice overload: four common states first, the rest behind «المزيد» (Motion UI laws). */}
                 {[
-                  ...filters.filter(({ key }) => primaryFilters.includes(key) || (showMoreFilters && !primaryFilters.includes(key) && (key !== "returned" || filter === key || counts.returned))),
+                  ...filters.filter(({ key }) => key === "postponed" ? Boolean(counts.postponed) || filter === "postponed"
+                    : primaryFilters.includes(key) || (showMoreFilters && !primaryFilters.includes(key) && (key !== "returned" || filter === key || counts.returned))),
                 ]
-                  .sort((a, b) => Number(!primaryFilters.includes(a.key)) - Number(!primaryFilters.includes(b.key)))
+                  .sort((a, b) => Number(!primaryFilters.includes(a.key) && a.key !== "postponed") - Number(!primaryFilters.includes(b.key) && b.key !== "postponed"))
                   .map(({ key: k, label }) => (
                     <Pressable
                       key={k}
@@ -981,7 +1129,9 @@ function AppContent() {
                     ? "نتائج البحث في جميع الحالات"
                     : filter === "followup"
                       ? "طلبات تحتاج متابعة"
-                      : statuses[filter].label}
+                      : filter === "postponed"
+                        ? "مؤجلة حتى موعدها، الأقرب أولاً"
+                        : statuses[filter].label}
                 </Text>
                 <Text style={[s.muted, { fontWeight: "700" }]}>
                   {filtered.length} طلب
@@ -989,8 +1139,32 @@ function AppContent() {
               </View>
             </View>
           }
-          renderItem={({ item, index }) => (
+          onViewableItemsChanged={onViewable.current}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 40 }}
+          onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }), 60)}
+          renderItem={({ item, index }) => "header" in item ? (() => {
+            const h = item as unknown as { key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; open: boolean };
+            return (
+              <Pressable
+                testID={h.key}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: h.open }}
+                accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${h.count} طلب، ${h.pieces} قطعة`}
+                onPress={() => toggleArea(h.key)}
+                style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 12, borderRadius: 16, gap: 8, marginTop: index ? 6 : 0,
+                  backgroundColor: pressed ? colors.soft : colors.bg, borderWidth: 1, borderColor: colors.border }]}
+              >
+                <Icon name="pin" size={16} color={colors.primary} />
+                <Text style={{ fontWeight: "700", flex: 1 }} numberOfLines={1}>
+                  {h.area}{h.showProvince && h.province ? <Text style={[s.muted, { fontWeight: "400" }]}> · {h.province}</Text> : null}
+                </Text>
+                <Text style={[s.muted, { fontSize: 13 }]}>{h.count} طلب · {h.pieces} قطعة</Text>
+                <View style={{ transform: [{ rotate: h.open ? "-90deg" : "90deg" }] }}><Icon name="chev" size={14} color={colors.muted} /></View>
+              </Pressable>
+            );
+          })() : (
             <Stagger index={index} group="orders">
+            <FlashFrame on={flash === item.id}>
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
@@ -1009,7 +1183,14 @@ function AppContent() {
               onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
               onEdit={(o) => setOverlay({ kind: "edit", order: o })}
               onError={(m) => show(m, true)}
+              ops={ops ? {
+                call: byOrder.get(item.id)?.call, postpone: byOrder.get(item.id)?.postpone, revision: revByOrder.get(item.id),
+                decision: decByOrder.get(item.id), area: item.area_id ? areaById.get(item.area_id)?.name : null,
+                province: item.area_id ? areaById.get(item.area_id)?.province : null, now,
+              } : undefined}
+              onOps={ops ? (kind, o) => (kind === "resume" ? void resume(o) : setOverlay({ kind, order: o })) : undefined}
             />
+            </FlashFrame>
             </Stagger>
           )}
           ListEmptyComponent={
@@ -1032,7 +1213,7 @@ function AppContent() {
             </View>
           }
           ListFooterComponent={
-            filtered.length > limit ? (
+            !grouped && filtered.length > limit ? (
               <Button
                 label={`عرض المزيد (${filtered.length - limit})`}
                 outline
@@ -1041,6 +1222,32 @@ function AppContent() {
             ) : undefined
           }
         />
+        {/* A fixed strip above the list (it never pushes the cards): new orders and due follow-ups, counted apart. */}
+        {(freshOrders.length > 0 || (dueCount > 0 && deep)) && (
+          <View pointerEvents="box-none" style={{ position: "absolute", top: 8, left: 0, right: 0, alignItems: "center", zIndex: 5 }}>
+            <View style={[s.row, { gap: 8 }]}>
+              {freshOrders.length > 0 && (
+                <Pressable testID="fresh-orders" accessibilityRole="button" accessibilityLabel={`طلبات جديدة (${freshOrders.length})، اضغط لعرضها`}
+                  onPress={applyFresh}
+                  style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.navy, opacity: pressed ? 0.85 : 1,
+                    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 }]}>
+                  <Icon name="inbox" size={16} color="#fff" />
+                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>طلبات جديدة ({freshOrders.length})</Text>
+                </Pressable>
+              )}
+              {dueCount > 0 && deep && (
+                <Pressable testID="due-followups" accessibilityRole="button" accessibilityLabel={`متابعات مستحقة (${dueCount})، اضغط للانتقال إليها`}
+                  onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+                  style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1,
+                    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 }]}>
+                  <Icon name="hourglass" size={16} color={colors.onAccent} />
+                  <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: 14 }}>متابعات مستحقة ({dueCount})</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        )}
+        </View>
         </Pull>
       );
     } else if (screen === "sale") {
@@ -1067,6 +1274,7 @@ function AppContent() {
           refresh={refreshControl}
           onStage={(w, stage, note) => run(() => api.withdrawalStage(w.id, stage, note), "حُفظت حالة طلب القبض", false)}
           onReturn={(w, reason) => run(() => api.returnWithdrawal(w.id, reason), "أُعيد طلب القبض للإدارة", false)}
+          onOpenAccount={() => navigate("account")}
           onDeliver={async (w) => {
             try {
               const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net), w.revision));
@@ -1339,6 +1547,40 @@ function AppContent() {
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
+    if (opsKinds.includes(overlay.kind) && "order" in overlay) {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);
+      const settings = ops?.settings || {};
+      switch (overlay.kind) {
+        case "call":
+          return <CallReminderSheet order={o} current={f?.call} onClose={close} onSaved={(n) => { upsertFollowup(n, f?.call?.id); close(); show(n ? "سيذكّرك التطبيق بالاتصال" : "أُلغي التذكير"); }} />;
+        case "postpone":
+          return <PostponeSheet order={o} current={f?.postpone} settings={settings} onClose={close} onSaved={(n) => {
+            patchOps((x) => ({ ...x, followups: [...x.followups.filter((y) => y.id !== n.id && !(y.order_id === o.id && y.kind === "call")), n] }));
+            close(); show("أُجّل الطلب ويبقى في «المؤجلة» حتى موعده");
+          }} />;
+        case "outcome": {
+          const target = f?.postpone || f?.call;
+          if (!target) return null;
+          return <OutcomeSheet order={o} followup={target} onClose={close} onSaved={(n) => { upsertFollowup(n); close(); show("حُفظت نتيجة المتابعة"); }}
+            onResume={() => { close(); void resume(o); }} />;
+        }
+        case "whatsapp": {
+          const kind = messageFor(overlay.order.status);
+          if (!kind) return null;
+          return <WhatsAppSheet order={o} kind={kind} captain={data.captain.name} country={data.settings.phone_country || ""} settings={settings}
+            onClose={close} onCustomize={() => { close(); navigate("preferences"); }} />;
+        }
+        case "decision":
+          return <DecisionSheet order={o} current={decByOrder.get(o.id)} onClose={close}
+            onSaved={(d) => { patchOps((x) => ({ ...x, decisions: [d, ...x.decisions.filter((y) => y.id !== d.id)] })); close(); show("أُرسل طلبك للإدارة"); }}
+            onSeen={(d) => patchOps((x) => ({ ...x, decisions: x.decisions.map((y) => (y.id === d.id ? d : y)) }))} />;
+        case "revision":
+          return <RevisionSheet order={o} currency={currency} conflict={overlay.conflict} onClose={close} onAck={async (rev) => {
+            await api.ackRevision(o.id, rev);
+            patchOps((x) => ({ ...x, revisions: x.revisions.map((r) => (r.order_id === o.id ? { ...r, seen: rev, changes: [] } : r)) }));
+          }} />;
+      }
+    }
     return (
       <Sheet
         title={
