@@ -477,7 +477,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
               {tile("orders", "box", "الطلبات المسلّمة", `${o.orders.count} · ${m(o.orders.value)}`,
                 Number(o.orders.collected) !== Number(o.orders.value) ? `المحصّل فعلياً ${m(o.orders.collected)}` : "المحصّل مطابق لقيمتها",
                 () => onLedger({ from: r.from, to: r.to, kind: "collection" }))}
-              {tile("pickups", "cash", "طلبات القبض المسلّمة", `${o.pickups.count} · −${m(o.pickups.deducted)}`, `للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`, onPickups)}
+              {tile("pickups", "cash", "طلبات القبض المسلّمة", `${o.pickups.count} · ${m(o.pickups.deducted)}`, `خُصم من العهدة · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`, onPickups)}
               {tile("payments", "wallet", "المسلّم للإدارة", m(o.payments.total), `${o.payments.count} تسديد معتمد`, () => onLedger({ from: r.from, to: r.to, kind: "admin_payment" }))}
               {tile("wages", "chart", "أجورك", m(Number(o.wages.delivery) + Number(o.wages.pickup)), `توصيل ${m(o.wages.delivery)} · قبض ${m(o.wages.pickup)}`, () => onStatement("wages"))}
               {Number(o.adjustments.count) > 0 && tile("adjust", "undo", "تسويات ومرتجعات", m(o.adjustments.total), `${o.adjustments.count} قيد`, () => onLedger({ from: r.from, to: r.to, kind: "adjustment" }))}
