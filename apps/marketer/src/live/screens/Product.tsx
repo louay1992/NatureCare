@@ -1,3 +1,4 @@
+import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useRef, useState } from "react";
 import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -191,7 +192,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
         <View style={styles.productTitle}>
           <View style={styles.flex}>
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
-            <Txt kind="title" accessibilityRole="header">{product.name}</Txt>
+            <Txt kind="title" accessibilityRole="header">{product.name}</Txt><PointCampaign product={product}/>
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>

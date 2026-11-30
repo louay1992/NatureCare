@@ -43,6 +43,12 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
+const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
+  preferences:{target_reward:null,account_target:false,garden:"compact",expiry_reminders:true,remind_days:7}, favourites:[],target:null,
+  tiers:[{id:1,title:"بداية",threshold:0,benefits:""},{id:2,title:"متألقة",threshold:500,benefits:"إنجازك محفوظ"},{id:3,title:"متميزة",threshold:1500,benefits:""}],
+  rewards:[{id:"gift-kit",name:"مجموعة العناية",description:"هدية للعناية اليومية",kind:"product",category:"product",points:120,cash:0,quantity:3,image_url:img,terms:"هدية للاستعمال الشخصي",delivery_method:"توصيل مع الكابتن دون أجرة إضافية"},
+    {id:"sales-kit",name:"حقيبة عرض",description:"لتنظيم العينات",kind:"gift",category:"sales",points:200,cash:0,quantity:2}],
+  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:"2026-12-12T08:00:00Z"}] };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
@@ -112,8 +118,28 @@ const server = http.createServer((q, r) => {
       province: "pr1", area: "a1", customer: { name: "ريم القبّاني", phone: "0933100199", address: "شارع المزة القديم", note: "" },
       items: [{ product_id: "p1", qty: 2, profit: 1000 }],
     });
-    if (u.pathname.endsWith("/marketer_programme")) return j({ available: 30, expiring: 5, debt: 0, rewards: [], lots: [], claims: [],
-      goals: [{ id: "goal-1", title: "هدف العناية", progress: 2, target: 5, reward: "منتج هدية", ends_at: "2026-12-12T08:00:00Z" }] });
+    if (u.pathname.endsWith("/marketer_club_refresh") || u.pathname.endsWith("/marketer_programme")) return j(club);
+    if (u.pathname.endsWith("/marketer_club_preference")) {
+      const {p_action,p_reward,p_value}=JSON.parse(r.request().postData());
+      if(p_action==="target") {club.preferences.target_reward=p_reward;club.target=p_reward?{...club.rewards.find(x=>x.id===p_reward),available_now:true}:null;}
+      else if(p_action==="favourite") club.favourites=p_value==="true"?[...new Set([...club.favourites,p_reward])]:club.favourites.filter(x=>x!==p_reward);
+      else if(p_action==="garden") club.preferences.garden=p_value;
+      else if(p_action==="reminders") club.preferences.expiry_reminders=p_value==="true";
+      else if(p_action==="account_target") club.preferences.account_target=p_value==="true";
+      else if(p_action==="remind_days") club.preferences.remind_days=Number(p_value);
+      return j(club);
+    }
+    if (u.pathname.endsWith("/marketer_club_redeem")) {
+      const input=JSON.parse(r.request().postData()),reward=club.rewards.find(x=>x.id===input.p_reward);
+      assert.equal(input.p_expected,reward.points);
+      assert.equal(input.p_recipient.expected_terms,reward.terms);
+      if(!club.claims.some(x=>x.id===input.p_claim)) {
+        assert.ok(club.available>=reward.points);
+        club.available-=reward.points;club.reserved+=reward.points;reward.quantity--;
+        club.claims.unshift({id:input.p_claim,request_no:900,revision:0,stage:"pending",state:"pending",kind:reward.kind,reward_name:reward.name,cost:reward.points,created_at:new Date().toISOString(),recipient_name:input.p_recipient.name,phone:input.p_recipient.phone,address:input.p_recipient.address,events:[]});
+      }
+      return j(club);
+    }
     if (u.pathname.endsWith("/marketer_submit_pickup")) {
       const input = JSON.parse(r.request().postData());
       assert.equal(input.p_area, "a1");
@@ -618,6 +644,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).count(), 0, "closing and reopening keeps the selected type");
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).click();
+  await page.getByRole("button", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
@@ -628,9 +655,36 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).waitFor({ state: "hidden" });
   assert.ok(resolved && noticeRead);
   await account.click();
-  await page.getByRole("button", { name: "النقاط والأهداف", exact: true }).click();
+  await page.getByRole("button", { name: "نادي NatureCare · النقاط والمكافآت", exact: true }).click();
+  await page.getByRole("button", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
+  await page.getByRole("button",{name:"المتجر",exact:true}).click();
+  await page.getByRole("button",{name:"تفاصيل مجموعة العناية",exact:true}).click();
+  await page.getByRole("button",{name:"هذه مكافأتي القادمة",exact:true}).click();
+  await page.getByRole("button",{name:"إزالة من هدفي",exact:true}).waitFor();
+  await page.getByRole("button",{name:"إغلاق",exact:true}).click();
+  await page.getByRole("button",{name:"إضافة إلى المفضلة: مجموعة العناية",exact:true}).click();
+  await page.getByRole("button",{name:"مفضّلتي",exact:true}).click();
+  assert.equal(club.preferences.target_reward,"gift-kit");
+  assert.deepEqual(club.favourites,["gift-kit"]);
+  await shot("11a-club-target");
+  await page.getByRole("button",{name:"تفاصيل مجموعة العناية",exact:true}).click();
+  await page.getByRole("textbox",{name:"اسم مستلمة الجائزة",exact:true}).fill("ليلى حسن");
+  await page.getByRole("textbox",{name:"رقم التواصل",exact:true}).fill("0933123456");
+  await page.getByRole("textbox",{name:"عنوان استلام الجائزة",exact:true}).fill("المزة، بجانب الحديقة، بناء 5");
+  await shot("11b-club-confirmation");
+  await page.getByRole("button",{name:"تأكيد الاستبدال",exact:true}).click();
+  await page.getByText("رحلة جائزتك #900",{exact:true}).waitFor();
+  assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
+  await shot("11c-club-receipt");
+  await page.getByRole("button",{name:"تم",exact:true}).click();
+  await page.getByRole("button",{name:"أهدافي",exact:true}).click();
+  await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();
+  await page.getByRole("button",{name:"إخفاء الحديقة",exact:true}).click();
+  await page.getByRole("button",{name:"إيقاف تنبيه انتهاء النقاط",exact:true}).click();
+  assert.equal(club.preferences.garden,"hide");assert.equal(club.preferences.expiry_reminders,false);
+  await page.getByRole("button",{name:"تم",exact:true}).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   // The account entry and the wallet shortcut both expose history while new requests are paused.
   statement.settings.enabled = false;

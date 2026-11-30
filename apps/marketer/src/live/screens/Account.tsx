@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
-import { Banner, Button, Chip, Txt } from "../../design/kit";
+import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -83,7 +83,7 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
       <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={wallet ? hide(wallet.balance) : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
       <SettingsRow icon={ReceiptText} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
-      <SettingsRow title="النقاط والأهداف" icon={Gift} onPress={openProgramme} />
+      <SettingsRow title="نادي NatureCare · النقاط والمكافآت" icon={Gift} onPress={openProgramme} />
       <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />
     </SettingsGroup>
   );
@@ -94,6 +94,7 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openProgramme}
         customize={() => { setCardError(""); setCardDraft({ ...storefront.accountCard }); }} toggleHidden={() => setHideAmounts(!hideAmounts)} />
+      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{overview.programme.target.name}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">

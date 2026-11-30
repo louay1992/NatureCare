@@ -57,6 +57,8 @@ const http = require("node:http");
     dispatched_at:new Date().toISOString(),events:[],
     items:[{product_id:"p1",name:"مجموعة العناية اليومية",shipped:100,remaining:100,received:0,damaged:0,missing:0,excess:0,returned:0,written_off:0}],
   };
+  const clubTasks=[{claim_id:"club-claim",request_no:900,revision:2,stage:"with_captain",reward_name:"مجموعة العناية",recipient_name:"ليلى حسن",phone:"0933123456",address:"المزة، بجانب الحديقة",events:[]}];
+  let clubDeliveries=0;
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
   let owner = "u1",
@@ -272,6 +274,12 @@ const http = require("node:http");
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
+    else if (p.endsWith("/captain_club_rewards")) result=clubTasks;
+    else if (p.endsWith("/club_reward_action")) {
+      assert.equal(body.p_claim,"club-claim");assert.equal(body.p_revision,2);assert.equal(body.p_action,"deliver");
+      if(clubTasks[0].stage!=="fulfilled"){clubDeliveries++;clubTasks[0].stage="fulfilled";clubTasks[0].revision++;}
+      result=clubTasks[0];
+    }
     else if (p.endsWith("/captain_payments"))
       result = [
         { id: "pay1", amount: 50000, note: "دفعة تجريبية", created_at: now() },
@@ -660,6 +668,11 @@ const http = require("node:http");
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
+      // useWindowDimensions updates React after the viewport event. Wait for the
+      // responsive contact controls before measuring the primary action, rather
+      // than inspecting the previous width's row during that render transition.
+      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
+      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
       await layout("collapsed card " + width);
       // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
       const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 350 ? 1 : width < 380 ? 2 : 3);
@@ -1455,6 +1468,21 @@ const http = require("node:http");
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
+    // Rewards use their own delivery task, without entering the sale/cash path.
+    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز المسوّقات",exact:true}).click();
+    await page.getByText("ليلى حسن",{exact:true}).waitFor();
+    await page.getByText("المزة، بجانب الحديقة",{exact:true}).waitFor();
+    await page.screenshot({path:path.join(out,"club-assigned.png")});
+    await page.getByRole("button",{name:"مراجعة التسليم",exact:true}).click();
+    const clubHold=page.getByRole("button",{name:/تأكيد تسليم الجائزة/});
+    await clubHold.click({delay:300});assert.equal(clubDeliveries,0,"a short press cannot deliver a physical prize");
+    await clubHold.click({delay:3200});
+    await page.getByText("تم تسليم الجائزة #900",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
+    await page.screenshot({path:path.join(out,"club-delivery-receipt.png")});
+    await page.getByRole("button",{name:"تم",exact:true}).click();
+    await page.getByRole("button",{name:"ما سلّمته",exact:true}).click();
+    await page.getByText("ليلى حسن",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
+    await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).click();
     await page.getByTestId("pickup-filter-all").waitFor();
@@ -1499,7 +1527,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

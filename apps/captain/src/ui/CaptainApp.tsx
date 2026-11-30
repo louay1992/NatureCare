@@ -80,6 +80,7 @@ import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ApkUpdate } from "./ApkUpdate";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
+import {ClubRewards} from "./ClubRewards";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
 import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, PlusTab, type Rect } from "./PrivateSale";
@@ -127,7 +128,8 @@ type Screen =
   | "updates"
   | "sale"
   | "withdrawals"
-  | "profits";
+  | "profits"
+  | "club-rewards";
 type Overlay =
   | {
       kind: "details" | "status" | "price";
@@ -193,6 +195,7 @@ function AppContent() {
       "sale",
       "withdrawals",
       "profits",
+      "club-rewards",
       "finance-log",
       "statement",
       "round",
@@ -1333,6 +1336,8 @@ function AppContent() {
           }}
         />
       );
+    } else if (screen === "club-rewards") {
+      page=<ClubRewards prefs={prefs} readonly={model.readonly}/>;
     } else if (screen === "profits") {
       page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
     } else if (screen === "account" && data.operations)
@@ -1370,6 +1375,7 @@ function AppContent() {
             menu(id === "withdrawals" && data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : tabCatalog[id].label === "القبض" ? "طلبات القبض" : tabCatalog[id].label,
               tabCatalog[id].icon, () => navigate(id as Screen)))}
           {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
+          {menu("جوائز المسوّقات", "gift", () => navigate("club-rewards"))}
           <Text style={[s.muted, { fontWeight: "700" }]}>الحساب والتطبيق</Text>
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}
