@@ -16,7 +16,6 @@ if (config.android.package !== 'net.naturecare.marketer.preview' || config.updat
   throw Error('Refusing a non-preview application or channel.');
 console.log('Preview configuration valid: ' + config.version + ', isolated backend, Firebase client and OTA channel.');
 if (command === 'check') process.exit(0);
-if (!process.env.EXPO_TOKEN) throw Error('Connect Expo with EXPO_TOKEN in the protected marketer-preview environment.');
 if (!process.env.MARKETER_PREVIEW_BUILD_NUMBER) throw Error('Set the current preview BUILD_NUMBER; increment it only when building another APK.');
 
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
@@ -35,6 +34,8 @@ function eas(args, output) {
     fs.writeFileSync(path.join(out, 'SOURCE_COMMIT.txt'), sha + '\n');
   }
 }
+// Interactive work can use Expo's normal device-login session. CI uses its protected EXPO_TOKEN.
+eas(['whoami']);
 if (command === 'sync') {
   // One configuration source: the protected GitHub environment. Expo receives only preview-scoped copies.
   for (const name of ['EXPO_PUBLIC_MARKETER_PREVIEW', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_KEY', 'MARKETER_PREVIEW_EXPO_PROJECT_ID', 'MARKETER_PREVIEW_EXPO_OWNER', 'MARKETER_PREVIEW_BUILD_NUMBER']) {

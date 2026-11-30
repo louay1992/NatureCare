@@ -25,7 +25,7 @@ test("preview cannot fall back to production at build time or at runtime", () =>
     assert.throws(() => previewConfig(base, settings));
     assert.throws(() => resolveServer(settings));
   }
-  assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_EXPO_PROJECT_ID: "" }));
+  assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_EXPO_PROJECT_ID: "not-a-project-id" }));
   const server = resolveServer(env);
   assert.equal(server.production, false);
   assert.equal(server.url, url);
@@ -45,6 +45,13 @@ test("preview keeps the source version but has an isolated identity, feed and na
   assert.equal(base.android.package, "net.naturecare.marketer");
   assert.equal(previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: "10210" }).android.versionCode, 10210);
   assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: "-1" }));
+});
+
+test("the owner-created Expo project is pinned without requiring a personal API token", () => {
+  const config = previewConfig(base, { ...env, MARKETER_PREVIEW_EXPO_PROJECT_ID: "" });
+  assert.equal(config.extra.eas.projectId, "65234e7b-9d0b-4d9d-b3c1-f68b2b71dee4");
+  assert.equal(config.owner, "louaydars-team");
+  assert.equal(config.slug, "louay-darweesh");
 });
 
 test("the actual Expo config refuses production Firebase in a preview", () => {
