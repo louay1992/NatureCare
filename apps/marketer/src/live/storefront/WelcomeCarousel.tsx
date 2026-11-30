@@ -223,7 +223,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
           </View>
           <View accessible accessibilityLabel={`البطاقة ${index + 1} من ${slides.length}`} style={styles.pips}>
             {slides.length <= 6 ? slides.map((item, i) => <View key={item.id} style={[styles.pip, i === index && styles.pipActive]} />)
-              : <Txt kind="caption" tone="onHero">{index + 1} من {slides.length}</Txt>}
+              : <Txt kind="caption" tone="onHero">البطاقة {index + 1} من {slides.length}</Txt>}
           </View>
           {canPlay && !personalVisible && <IconButton icon={paused ? Play : Pause} label={paused ? "تشغيل التنقل التلقائي" : "إيقاف التنقل التلقائي"}
             visual={<PlaybackIcon playing={!paused} ink={color.onHero} />} dark onPress={() => setPaused(!paused)} />}
@@ -258,7 +258,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   art: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
   halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", top: "-38%" },
   cover: { width: "100%", aspectRatio: 1, maxHeight: 140, borderRadius: radius.lg },
-  controls: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.sm, paddingBottom: space.xs, marginTop: -space.sm },
+  controls: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.sm, paddingBottom: space.xs },
   arrows: { ...rtlRow, gap: space.xs },
   pips: { flexDirection: "row-reverse", flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
   pip: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(229,238,229,0.45)" },

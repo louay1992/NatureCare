@@ -47,7 +47,7 @@ test("the customer preview counts quantity, treats zero as saved and rejects inc
 
 test("new installs use customer prices while saved choices and current navigation survive upgrades", () => {
   const defaults = {
-    liveTracking: true, trackingProfit: false,
+    liveTracking: true, trackingProfit: false, trackingNotes: false,
     priceDisplay: "customer", accountCard: { style: "wallet", balance: true, held: true, points: true, expected: false }, accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
     homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
     haptics: true, navSwipe: true,

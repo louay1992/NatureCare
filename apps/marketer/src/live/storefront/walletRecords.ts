@@ -48,7 +48,7 @@ export type WalletStatement = {
   entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string }[];
   withdrawals: Withdrawal[];
 };
-export type WalletRecord = { id: string; family: LedgerKind; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal };
+export type WalletRecord = { id: string; family: LedgerKind; kind?: string; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal };
 
 export function pickupRecords(withdrawals: Withdrawal[]): WalletRecord[] {
   return withdrawals.map((w) => ({
@@ -62,7 +62,7 @@ export function walletRecords(statement: WalletStatement, filter: WalletFilter):
   const ledger = statement.entries.filter((e) => e.kind !== "withdrawal").map((e): WalletRecord => {
     const [family, label] = entries[e.kind] ?? ["other", "حركة رصيد"];
     // The order number is its own line: inside the title it wrapped mid-reference on narrow phones.
-    return { id: String(e.id), family, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
+    return { id: String(e.id), family, kind: e.kind, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
       amount: e.amount, at: e.at, detail: e.reason };
   });
   return [...ledger, ...pickupRecords(statement.withdrawals)].filter((row) => filter === "all" || row.family === filter)

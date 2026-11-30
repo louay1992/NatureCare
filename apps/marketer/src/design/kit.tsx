@@ -39,7 +39,7 @@ export function Txt({
   ...rest
 }: {
   kind?: TypeRole;
-  tone?: "ink" | "soft" | "faint" | "brand" | "onBrand" | "onHero" | "gold" | "danger" | "success" | "warning";
+  tone?: "ink" | "soft" | "faint" | "brand" | "onBrand" | "onHero" | "gold" | "danger" | "success" | "warning" | "info";
   style?: StyleProp<TextStyle>;
   children: React.ReactNode;
 } & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
@@ -57,6 +57,7 @@ export function Txt({
     danger: color.danger,
     success: color.success,
     warning: color.warning,
+    info: color.info,
   }[tone];
   return (
     <Text
@@ -162,9 +163,9 @@ export function Button({
           overflow: send || accent ? "hidden" : "visible",
           backgroundColor: l.bg,
           borderWidth: 1,
-          borderBottomWidth: variant === "primary" ? 3 : 1,
+          borderBottomWidth: 1,
           borderColor: l.border,
-          borderBottomColor: variant === "primary" ? color.heroFrom : l.border,
+          borderBottomColor: l.border,
           alignItems: "center",
           justifyContent: "center",
           flexDirection: "row-reverse",

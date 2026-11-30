@@ -93,3 +93,18 @@ test('capable marketer receives an account-bound versioned snapshot without auto
  assert.equal(sent.data.binding_id,'b2');assert.equal(sent.data.kind,'order_tracking');
  assert.deepEqual(JSON.parse(sent.data.tracking),tracking);assert.equal(sent.android.ttl,'3600s');
 });
+
+test('free-form tracking notes are stripped per installation unless explicitly opted in',async()=>{
+ const {createFcmSender}=await import('../supabase/functions/_shared/fcm.ts');
+ const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});let sent;
+ const sender=createFcmSender({project_id:'p',client_email:'e@e',private_key:privateKey.export({type:'pkcs8',format:'pem'})},async(url,options)=>{
+  if(url.includes('oauth2'))return Response.json({access_token:'token'});
+  sent=JSON.parse(options.body).message;return Response.json({name:'m'});
+ });
+ const tracking={status:'other',status_note:'يرجى الاتصال لتحديد موعد جديد',revision:3};
+ for(const allowed of [undefined,false,true]) {
+  await sender({fcm_token:'tok',binding_id:'b',app_scope:'marketer',live_tracking:true,live_tracking_notes:allowed},{title:'طلب',body:'ملاحظة',tracking});
+  assert.equal(JSON.parse(sent.data.tracking).status_note,allowed===true?tracking.status_note:undefined);
+ }
+ assert.equal(tracking.status_note,'يرجى الاتصال لتحديد موعد جديد','sender does not mutate shared payload between installations');
+});

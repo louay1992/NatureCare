@@ -268,9 +268,11 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
     await shot("tracking-in-delivery");
-    await page.getByRole("button",{name:"الطلب المتتبّع التالي",exact:true}).click();
+    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
+    await page.getByRole("button",{name:"متابعة الطلب 8430",exact:true}).click();
     await page.getByRole("progressbar",{name:"مراحل الطلب 8430",exact:true}).waitFor();
-    await page.getByRole("button",{name:"الطلب المتتبّع السابق",exact:true}).click();
+    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
+    await page.getByRole("button",{name:"متابعة الطلب 8429",exact:true}).click();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
     await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
@@ -286,6 +288,12 @@ const server = http.createServer((q, r) => {
     trackingFeed = [{...live,status:"no_answer",revision:5}];
     await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");
+    for(const [status,title] of [["closed","العنوان مغلق"],["other","ملاحظة من الكابتن"],["cancelled","أُلغي الطلب"],["returned","أُعيد الطلب"]]) {
+      trackingFeed=[{...live,status,revision:6,status_note:status==="other"?"يرجى الاتصال لتحديد موعد جديد":null}];
+      await page.reload();await page.getByRole("heading",{name:title,exact:true}).waitFor();
+      if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
+      await shot("tracking-"+status);
+    }
     await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
     await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();

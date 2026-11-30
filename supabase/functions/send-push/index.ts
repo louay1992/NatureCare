@@ -50,7 +50,8 @@ Deno.serve(async (req) => {
     // A marketer's order update: her own bound devices only, native only (the marketer app has no web push).
     if (typeof marketer_user !== "string" || !/^[0-9a-f-]{36}$/i.test(marketer_user)) return json({ error: "invalid message" }, 400);
     if (!sendFcm) return json({ fcm_sent: 0, native_error: "FCM_NOT_CONFIGURED" });
-    let { data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: marketer_user });
+    let { data: devices, error } = await db.rpc("marketer_tracking_push_targets", { p_user: marketer_user });
+    if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: marketer_user }));
     if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user }));
     if (error) return json({ fcm_sent: 0, native_error: "NATIVE_MIGRATION_REQUIRED" });
     // Read after the order transaction commits: use the current version and the actual earnings ledger,

@@ -52,6 +52,23 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
   member=await one('select id from marketer_memberships where auth_user_id=$1',[id(120)]);
   await as('supervisor');await one('select commerce_decide_member($1,true)',[member]);
 
+  await t.test('tracking-note consent belongs to the current installation, binding and active owner',async()=>{
+   const installation=id(910),binding=id(911);
+   await db.exec('reset role');
+   await db.query("insert into native_push_devices(installation_id,app_scope,secret_hash,fcm_token,user_id,binding_id,enabled) values($1,'marketer',$2,'note-test-token',$3,$4,true)",[installation,'a'.repeat(64),who('marketer').uid,binding]);
+   await as('marketer');
+   assert.equal(await one('select marketer_enable_tracking_notes($1,$2,true)',[installation,id(912)]),false);
+   assert.equal(await one('select marketer_enable_tracking_notes($1,$2,true)',[installation,binding]),true);
+   await assert.rejects(one('select marketer_tracking_push_targets($1)',[who('marketer').uid]),/permission denied/);
+   await as('supervisor');
+   await assert.rejects(one('select marketer_enable_tracking_notes($1,$2,true)',[installation,binding]),/عضوية/);
+   await db.exec('reset role');
+   assert.equal(await one('select live_tracking_notes from native_push_devices where installation_id=$1',[installation]),true);
+   await db.query('update native_push_devices set binding_id=$2 where installation_id=$1',[installation,id(913)]);
+   assert.equal(await one('select live_tracking_notes from native_push_devices where installation_id=$1',[installation]),false);
+   await as('marketer');
+   assert.equal(await one('select marketer_enable_tracking_notes($1,$2,true)',[installation,binding]),false);
+  });
   let first;
   await t.test('delivery credits each saved share once: marketer 20, supervisor 20, manager 4, deputy 2',async()=>{
    first=await placeOrder(id(31));
@@ -64,6 +81,15 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    assert.equal(feed.find(x=>x.id===first).started,false);
    assert.equal(feed.find(x=>x.id===first).profit_recorded,false);
    await assert.rejects(one('select marketer_live_order_snapshot($1,$2)',[who('marketer').uid,first]),/permission denied/);
+   await db.exec('reset role');
+   await db.query("update orders set status='other',captain_note=$2 where id=$1",[first,'ملاحظة خاصة '+ 'أ'.repeat(800)]);
+   await as('marketer');
+   const noteFeed=(await one('select marketer_live_orders()')).orders.find(x=>x.id===first);
+   assert.equal(noteFeed.status_note.length,600);
+   await db.exec('reset role');
+   await db.query("update orders set status='assigned' where id=$1",[first]);
+   await as('marketer');
+   assert.equal((await one('select marketer_live_orders()')).orders.find(x=>x.id===first).status_note,null);
    await deliver(first);
    await as('marketer'); feed=(await one('select marketer_live_orders()')).orders;
    const tracking=feed.find(x=>x.id===first);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readOrderTracking, visibleTracking, trackingPresentation, trackingLifetime } from "../src/live/storefront/orderTracking.ts";
+import { readOrderTracking, visibleTracking, trackingPresentation, trackingLifetime, trackingRoute } from "../src/live/storefront/orderTracking.ts";
 import { trackingDestination } from "../src/live/storefront/notificationDestination.ts";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 import { decodeHomeLayout } from "../src/live/storefront/personalHome.ts";
@@ -31,4 +31,24 @@ test("native tracking links keep binding validation and accept only an internal 
   assert.equal(trackingDestination(`https://evil.test/tracking?binding=b1&order=${row.id}`),null);
   assert.equal(trackingDestination(`naturecare-marketer://tracking?order=${row.id}`),null);
   assert.equal(trackingDestination("naturecare-marketer://tracking?binding=b1&destination=/captain?order=bad"),null);
+});
+
+test("every delivery state has its own active route stop without false completion", () => {
+  for (const status of ["new","assigned","in_delivery","no_answer","closed","other","delivered","cancelled","returned"] as const) {
+    const route=trackingRoute(status);
+    assert.equal(route.stops[route.current].kind,status);
+    assert.equal(route.stops.filter(s=>s.active).length,1);
+    if (["no_answer","closed","other"].includes(status)) assert.equal(route.stops.find(s=>s.kind==="delivered")?.complete,false);
+    if(status==="cancelled") assert.equal(route.stops.some(s=>s.kind==="delivered"),false);
+    assert.notEqual(route.stops.at(-1)?.label,"تم");
+  }
+});
+test("other notes are bounded and only text is accepted, with a truthful missing-note fallback", () => {
+  const [note]=readOrderTracking([{...row,status:"other",status_note:"  "+"أ".repeat(900)+"  "}]);
+  assert.equal(note.status_note?.length,600);
+  assert.equal(trackingPresentation(note).detail,"أ".repeat(600));
+  const [missing]=readOrderTracking([{...row,status:"other",status_note:{secret:"bad"}}]);
+  assert.equal(missing.status_note,undefined);
+  assert.match(trackingPresentation(missing).detail,/ملاحظة/);
+  assert.equal(readStorefrontOptions().trackingNotes,false);
 });
