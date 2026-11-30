@@ -60,9 +60,13 @@ jobs:
           build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
           commit=$(jq -er 'select(.head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/marketer-apk.yml") | .head_sha' <<< "$build")
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          checks=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/marketer-android-install.yml/runs?branch=main&status=success&per_page=100")
+          # Filter the returned records locally: GitHub's branch/status index can omit a
+          # completed installation run that its direct endpoint already reports as successful.
+          checks=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/marketer-android-install.yml/runs?per_page=100")
           install_run=$(jq -er --arg title "Check connected marketer APK from build $BUILD_RUN" \
-            '[.workflow_runs[] | select(.display_title == $title) | .id][0]' <<< "$checks")
+            '[.workflow_runs[] | select(.path == ".github/workflows/marketer-android-install.yml" and
+              .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+              .display_title == $title) | .id][0]' <<< "$checks")
           [[ "$install_run" =~ ^[0-9]+$ ]]
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "install_run=$install_run" >> "$GITHUB_OUTPUT"
