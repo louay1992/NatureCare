@@ -33,7 +33,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   layout: HomeLayout;
   pausePromotions: boolean;
   trackingAvailable?: boolean;
-  renderPersonal: (kind: PersonalCard) => React.JSX.Element;
+  renderPersonal: (kind: PersonalCard, navigation?: React.ReactNode) => React.JSX.Element;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -161,6 +161,11 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
 
   const transition = direction > 0 ? FadeInLeft : direction < 0 ? FadeInRight : FadeIn;
   const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
+  const trackingNavigation = slide.personal === "tracking" && slides.length > 1 ? <View style={styles.compactControls} testID="tracking-card-navigation">
+    <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={()=>advance(-1,true)}/>
+    <View accessible accessibilityLabel={`البطاقة ${index+1} من ${slides.length}`}><Txt kind="caption" tone="onHero">{index+1} / {slides.length}</Txt></View>
+    <IconButton icon={ChevronLeft} label="البطاقة التالية" dark onPress={()=>advance(1,true)}/>
+  </View> : undefined;
   return (
     <View style={styles.rail} >
     <View style={[styles.hero, styles.fullCard]}>
@@ -168,7 +173,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
         <Animated.View style={dragStyle}>
-        {slide.personal ? renderPersonal(slide.personal) : <Pressable
+        {slide.personal ? renderPersonal(slide.personal,trackingNavigation) : <Pressable
           accessible={!!slide.action}
           accessibilityRole={slide.action ? "button" : undefined}
           accessibilityLabel={slide.action}
@@ -215,7 +220,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
         </Pressable>}
         </Animated.View>
       </Animated.View>
-      {slides.length > 1 && (
+      {slides.length > 1 && slide.personal !== "tracking" && (
         <View style={styles.controls}>
           <View style={styles.arrows}>
             <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={() => advance(-1, true)} />
@@ -258,6 +263,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   art: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
   halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", top: "-38%" },
   cover: { width: "100%", aspectRatio: 1, maxHeight: 140, borderRadius: radius.lg },
+  compactControls: { ...rtlRow, gap: 2, borderRadius: radius.pill, backgroundColor:"rgba(255,255,255,0.06)" },
   controls: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.sm, paddingBottom: space.xs },
   arrows: { ...rtlRow, gap: space.xs },
   pips: { flexDirection: "row-reverse", flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },

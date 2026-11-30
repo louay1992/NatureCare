@@ -8,7 +8,8 @@ import { OrderTrackingCard } from "./OrderTrackingCard";
 import { rtlRow, Sheet } from "./controls";
 import { trackingPresentation, type OrderTracking } from "./orderTracking";
 
-export function HomeTrackingCard({ rows, hidden, stale, open }: {
+export function HomeTrackingCard({ rows, hidden, stale, open, navigation }: {
+  navigation?: React.ReactNode;
   rows: OrderTracking[]; hidden: boolean; stale: boolean; open: (id: string) => void;
 }) {
   const [selected, select] = useState<string>();
@@ -18,7 +19,7 @@ export function HomeTrackingCard({ rows, hidden, stale, open }: {
   const row = rows[index];
   if (!row) return null;
   return <View>
-    <OrderTrackingCard order={row} hidden={hidden} stale={stale} open={() => open(row.id)} selector={rows.length > 1 &&
+    <OrderTrackingCard navigation={navigation} order={row} hidden={hidden} stale={stale} open={() => open(row.id)} selector={rows.length > 1 &&
       <Pressable accessibilityRole="button" accessibilityLabel="اختيار طلب للمتابعة" accessibilityState={{ expanded: choosing }} onPress={() => choose(true)}
         style={{ ...rtlRow, minHeight: touch, paddingHorizontal: space.sm, borderRadius: 16, gap: 4, backgroundColor: "rgba(255,255,255,0.12)" }}>
         <Txt kind="caption" tone="onHero">الطلب {index + 1} من {rows.length}</Txt><ChevronDown size={16} color={color.onHero} />

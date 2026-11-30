@@ -516,8 +516,8 @@ def _():
     type_into("رقم الموبايل", fx["phone"])
     type_into("كلمة المرور", fx["password"])
     hide_keyboard()
-    scroll_to("دخول")
-    tap("دخول", exact=True)
+    scroll_to("تسجيل الدخول")
+    tap("تسجيل الدخول", exact=True)
     find("منتجات بانتظار تسعيرك", timeout=60)
     return {"prepared_account": True}
 

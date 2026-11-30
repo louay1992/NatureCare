@@ -130,7 +130,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
         trackingAvailable={trackingRows.length > 0}
-        renderPersonal={(card) => card === "tracking" ? <HomeTrackingCard rows={trackingRows} hidden={hideAmounts} stale={trackingStale} open={openOrder} /> : <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
+        renderPersonal={(card,navigation) => card === "tracking" ? <HomeTrackingCard navigation={navigation} rows={trackingRows} hidden={hideAmounts} stale={trackingStale} open={openOrder} /> : <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
           revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
 
       {todays.length > 0 && (

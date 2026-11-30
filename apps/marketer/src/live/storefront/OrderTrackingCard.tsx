@@ -11,8 +11,8 @@ import { rtlRow } from "./controls";
 import { trackingPresentation, trackingRoute, type OrderTracking } from "./orderTracking";
 import { DeliveryMotion, deliveryIcons } from "./DeliveryMotion";
 
-export function OrderTrackingCard({ order, hidden, stale, open, selector }: {
-  order: OrderTracking; hidden: boolean; stale: boolean; open: () => void; selector?: React.ReactNode;
+export function OrderTrackingCard({ order, hidden, stale, open, selector, navigation }: {
+  order: OrderTracking; hidden: boolean; stale: boolean; open: () => void; selector?: React.ReactNode; navigation?: React.ReactNode;
 }) {
   const color = usePalette(), styles = useStyles();
   const state = trackingPresentation(order), route = trackingRoute(order.status);
@@ -25,14 +25,14 @@ export function OrderTrackingCard({ order, hidden, stale, open, selector }: {
   const time = new Intl.DateTimeFormat("ar-SY", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" }).format(new Date(order.updated_at));
   return <View style={styles.card} testID="order-tracking-card">
     <View style={styles.top}>
-      <Txt kind="caption" tone="onHero" style={styles.flex}>متابعة طلبك · #{order.order_no}</Txt>
+      <View style={styles.flex}><Txt kind="caption" tone="onHero">متابعة طلبك · #{order.order_no}</Txt><Txt kind="caption" tone="onHero" style={styles.muted}>آخر تحديث {time}{stale ? " · دون اتصال" : ""}</Txt></View>
       {selector}
     </View>
     <Animated.View key={order.status} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={styles.summary}>
       <DeliveryMotion status={order.status} ink={ink} size={48} />
       <View style={styles.flex}>
         <Txt kind="title" tone="onHero" style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">{state.title}</Txt>
-        {order.status !== "other" && !state.success && <Txt kind="caption" tone="onHero" style={styles.muted}>{state.detail}</Txt>}
+        {state.exception && order.status !== "other" && !state.success && <Txt kind="caption" tone="onHero" style={styles.muted}>{state.detail}</Txt>}
       </View>
     </Animated.View>
     <View accessible accessibilityRole="progressbar" accessibilityLabel={`مراحل الطلب ${order.order_no}`}
@@ -61,17 +61,16 @@ export function OrderTrackingCard({ order, hidden, stale, open, selector }: {
       <Txt kind="heading" tone="onHero" testID="tracking-profit">{hidden ? "••••" : order.profit == null ? "بانتظار التحقق" : formatMoney(order.profit)}</Txt>
     </View>}
     <View style={styles.footer}>
-      <View style={styles.flex}><Txt kind="caption" tone="onHero" style={styles.muted}>آخر تحديث {time}</Txt>
-        {stale && <Txt kind="caption" tone="onHero">دون اتصال · آخر حالة محفوظة</Txt>}</View>
+      {navigation ?? <Txt kind="caption" tone="onHero" style={styles.muted}>رحلة طلبك</Txt>}
       <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل الطلب ${order.order_no}`} onPress={open}
         style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
-        <Txt kind="small" style={styles.actionText}>التفاصيل</Txt><ArrowLeft size={16} color={color.heroFrom} />
+        <Txt kind="small" style={styles.actionText}>التفاصيل</Txt><ArrowLeft size={16} color={color.onHero} />
       </Pressable>
     </View>
   </View>;
 }
 const useStyles = themedStyles((color) => StyleSheet.create({
-  card: { padding: space.md, gap: space.md },
+  card: { padding: space.md, gap: space.sm },
   top: { ...rtlRow, gap: space.sm }, summary: { ...rtlRow, gap: space.md },
   flex: { flex: 1, minWidth: 0 }, title: { flexShrink: 1 },
   muted: { color: color.heroMuted }, bold: { fontFamily: font.bold },
@@ -83,7 +82,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   note: { gap: space.xs, padding: space.sm, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.10)" },
   noteAction: { minHeight: touch, justifyContent: "center" },
   result: { ...rtlRow, flexWrap: "wrap", gap: space.sm, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.10)", padding: space.sm },
-  footer: { ...rtlRow, gap: space.sm },
-  action: { ...rtlRow, minHeight: touch, gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.onHero },
-  actionText: { color: color.heroFrom, fontFamily: font.bold },
+  footer: { ...rtlRow, justifyContent:"space-between", gap: space.sm, marginTop:space.xs },
+  action: { ...rtlRow, minHeight: touch, gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.10)" },
+  actionText: { color: color.onHero, fontFamily: font.bold },
 }));

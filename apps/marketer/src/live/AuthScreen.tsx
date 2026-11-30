@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View, type TextInput } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
-import { Fingerprint, LockKeyhole, Smartphone } from "lucide-react-native";
+import { LockKeyhole, Smartphone } from "lucide-react-native";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
 import { LiveBrandMark } from "./BrandLogo";
 import { font, space } from "../design/tokens";
@@ -9,7 +9,7 @@ import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
 import { timing } from "../design/motion";
-import { AccessMark } from "./AccessGate";
+import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
 
@@ -36,7 +36,6 @@ export function AuthScreen({
   environment,
   onLogin,
   onRegister,
-  onBiometric,
 }: {
   busy: boolean;
   error: string;
@@ -44,7 +43,6 @@ export function AuthScreen({
   environment?: string;
   onLogin: (phone: string, password: string) => void;
   onRegister?: () => void;
-  onBiometric?: () => void;
 }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -65,10 +63,10 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame title="تسجيل الدخول" subtitle="تطبيق المسوّقات">
+    <AuthFrame publicAuth title="تسجيل الدخول" subtitle="تطبيق المسوّقات">
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <Banner tone="info" message={notice} />}
-      <View style={{ alignItems: "center", paddingBottom: space.sm }}><AccessMark compact busy={busy} /><Txt kind="small" tone="onHero">كل ما تحتاجينه لبيع أسهل ومتابعة أوضح</Txt></View>
+      <Txt kind="small" tone="soft">أهلاً بعودتك. تابعي طلباتك وأرباحك من مكان واحد.</Txt>
       <View style={{ gap: space.lg }}>
         <Field
           label="رقم الموبايل"
@@ -105,11 +103,10 @@ export function AuthScreen({
       </View>
       {!!error && <Banner tone="danger" message={error} />}
       <View style={{ gap: space.xs, marginTop: space.lg }}>
-        <Button accent title="دخول" loading={busy} onPress={submit} />
-        {onBiometric && <AuthLink icon={Fingerprint} title="الدخول بالبصمة أو الوجه" disabled={busy} onPress={onBiometric} />}
-        <AuthLink title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
+        <AuthAction loading={busy} onPress={submit} />
+        <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
         {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
-        {onRegister && <AuthLink title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
+        {onRegister && <AuthLink publicAuth title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
       </View>
     </AuthFrame>
   );

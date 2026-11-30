@@ -20,7 +20,7 @@ export function AccessMark({ busy, compact = false }: { busy: boolean; compact?:
   }, [busy, phase, reduce]);
   const ring = useAnimatedStyle(() => ({ opacity: 0.25 + phase.get() * 0.4, transform: [{ scale: 1 + phase.get() * 0.07 }] }));
   const scan = useAnimatedStyle(() => ({ opacity: busy ? 0.6 : 0, transform: [{ translateY: phase.get() * 66 }] }));
-  return <View accessible={false} pointerEvents="none" style={[styles.mark, compact && { height: 88, width: 88 }]}>
+  return <View testID="biometric-mark" accessible={false} pointerEvents="none" style={[styles.mark, compact && { height: 88, width: 88 }]}>
     <Animated.View style={[styles.ring, { borderColor: color.heroMuted }, compact && { width: 86, height: 86, borderRadius: 43 }, ring]} />
     <View style={[styles.center, { backgroundColor: color.heroFrom, borderColor: color.heroMuted }, compact && { width: 68, height: 68, borderRadius: 24 }]}>
       <Fingerprint size={compact ? 40 : 54} strokeWidth={1.3} color={color.onHero} />

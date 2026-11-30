@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Banner, Button, Chip, Field, Txt } from "../design/kit";
+import { Banner, Chip, Field, Txt } from "../design/kit";
 import { space } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { service, ServerError } from "./api";
+import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
 export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; onRegistered: (phone: string, password: string) => Promise<void> }) {
@@ -60,7 +61,7 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
     }
   }
   return (
-    <AuthFrame title="إنشاء حساب مسوّقة" subtitle="انضمّي إلى فريق مبيعات" alternate>
+    <AuthFrame publicAuth title="إنشاء حساب مسوّقة" subtitle="انضمّي إلى فريق مبيعات" alternate>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
             <Banner tone="info" message="بعد التسجيل يصل طلبك إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
             <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120} />
@@ -82,8 +83,8 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
             <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
             <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
             {!!error && <Banner tone="danger" message={error} />}
-            <Button send accent title="إنشاء الحساب" loading={busy} onPress={() => void submit()} />
-            <AuthLink title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
+            <AuthAction register loading={busy} onPress={() => void submit()} />
+            <AuthLink publicAuth title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
     </AuthFrame>
   );
 }
