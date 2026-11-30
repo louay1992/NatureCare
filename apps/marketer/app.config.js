@@ -6,7 +6,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 module.exports = ({ config }) => {
-  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, "firebase-client.public.json");
+  const preview = process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1";
+  if (preview) config = require("./build/preview-config.cjs")(config, process.env);
+  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, preview ? "firebase-preview.public.json" : "firebase-client.public.json");
+  if (preview && !fs.existsSync(google)) throw Error("Preview needs its own Firebase Android configuration for net.naturecare.marketer.preview; never reuse the production client.");
   let firebaseConfigured = false;
   if (fs.existsSync(google)) {
     const firebase = JSON.parse(fs.readFileSync(google, "utf8"));
@@ -24,6 +27,6 @@ module.exports = ({ config }) => {
     name: acceptance ? config.name + " (قبول)" : config.name,
     plugins: [...(config.plugins || []), ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
-    extra: { ...config.extra, firebaseConfigured },
+    extra: { ...config.extra, firebaseConfigured, marketerPreview: preview },
   };
 };

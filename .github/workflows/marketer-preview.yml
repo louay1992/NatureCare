@@ -1,0 +1,87 @@
+name: Marketer preview setup and fast updates
+on:
+  pull_request:
+    paths: ['apps/marketer/**', 'scripts/marketer-preview.cjs', '.github/workflows/marketer-preview.yml']
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Build the initial APK, or publish a compatible JavaScript update
+        type: choice
+        options: [build, update]
+        required: true
+      message:
+        description: What to review on the phone
+        type: string
+        default: Marketer preview
+permissions:
+  contents: read
+concurrency:
+  group: marketer-preview-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/marketer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm test
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/e2e/export-preview-fixture.cjs
+      - run: node tests/e2e/preview-tools.cjs
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: contract
+    environment: marketer-preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_MARKETER_PREVIEW: '1'
+      MARKETER_PREVIEW_EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
+      MARKETER_PREVIEW_EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+      MARKETER_PREVIEW_BUILD_NUMBER: ${{ vars.BUILD_NUMBER }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      GOOGLE_SERVICES_FILE: ${{ runner.temp }}/marketer-preview-firebase.json
+      PREVIEW_MESSAGE: ${{ inputs.message }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
+        working-directory: apps/marketer
+      - name: Validate the real preview configuration before contacting Expo
+        run: |
+          node -e "if (!process.env.GOOGLE_SERVICES_JSON) throw Error('Set the preview Firebase client in marketer-preview'); require('fs').writeFileSync(process.env.GOOGLE_SERVICES_FILE, process.env.GOOGLE_SERVICES_JSON, {mode:0o600})"
+          node scripts/marketer-preview.cjs check
+      - name: Synchronize only the isolated Expo preview environment
+        run: node scripts/marketer-preview.cjs sync
+      - name: Build the preview APK
+        if: inputs.operation == 'build'
+        run: node scripts/marketer-preview.cjs build
+      - name: Publish compatible code without rebuilding Android
+        if: inputs.operation == 'update'
+        run: node scripts/marketer-preview.cjs update
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketer-preview-result-${{ github.run_id }}
+          path: apps/marketer/out/preview/
+      - if: always()
+        run: rm -f "$GOOGLE_SERVICES_FILE"
