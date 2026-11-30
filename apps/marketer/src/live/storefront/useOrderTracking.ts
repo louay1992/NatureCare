@@ -7,6 +7,11 @@ import { readOrderTracking, trackingFromOrders, visibleTracking, type OrderTrack
 export function useOrderTracking(owner: string, orders: Order[], revision: number, offline: boolean) {
   const [feed, setFeed] = useState<{ owner: string; rows: OrderTracking[] }>();
   const [failed, setFailed] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const expiry = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(expiry);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void client.rpc("marketer_live_orders").abortSignal(controller.signal).then(({ data, error }) => {
@@ -18,6 +23,6 @@ export function useOrderTracking(owner: string, orders: Order[], revision: numbe
     }).then(undefined, () => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [owner, revision]);
-  const rows = useMemo(() => visibleTracking(feed?.owner === owner ? feed.rows : trackingFromOrders(orders)), [feed, orders, owner]);
+  const rows = useMemo(() => visibleTracking(feed?.owner === owner ? feed.rows : failed ? trackingFromOrders(orders) : [], now), [feed, orders, owner, failed, now]);
   return { rows, stale: offline || failed };
 }

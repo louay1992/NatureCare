@@ -39,7 +39,7 @@ class TrackingStore(private val context: Context) {
     prefs.edit().putStringSet("muted", (prefs.getStringSet("muted", emptySet()) ?: emptySet()) + id).commit()
     TrackingPresentation.cancel(context, id)
   }
-  fun accept(scope: String?, binding: String?, row: TrackingOrder): Boolean = synchronized(lock) {
+  fun accept(scope: String?, binding: String?, row: TrackingOrder, alert: Boolean = true): Boolean = synchronized(lock) {
     if (!accepts(scope, binding) || excluded(row.id)) return@synchronized false
     val rows = all().toMutableList(); val old = rows.find { it.id == row.id }
     if (old != null && old.revision >= row.revision) return@synchronized false
@@ -48,7 +48,7 @@ class TrackingStore(private val context: Context) {
     val keep = rows.sortedByDescending { it.updatedAt }.take(100)
     prefs.edit().putString("orders", JSONArray(keep.map { it.json() }).toString()).commit()
     if (!row.visible() || !enabled()) TrackingPresentation.cancel(context, row.id)
-    else if (!muted(row.id)) TrackingPresentation.post(context, row, true)
+    else if (!muted(row.id)) TrackingPresentation.post(context, row, alert && old?.status != row.status)
     TrackingWidget.refresh(context)
     true
   }
@@ -58,7 +58,7 @@ class TrackingStore(private val context: Context) {
     val ids = incoming.map { it.id }.toSet()
     all().filter { it.id !in ids && it.updatedAt <= asOf }.forEach { TrackingPresentation.cancel(context, it.id) }
     prefs.edit().putStringSet("excluded", (all().filter { it.updatedAt <= asOf }.map { it.id }.toSet() - ids)).commit()
-    incoming.forEach { accept(scope, binding, it) }
+    incoming.forEach { accept(scope, binding, it, false) }
     TrackingWidget.refresh(context)
   }
   companion object { val lock = Any() }

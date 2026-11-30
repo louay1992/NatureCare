@@ -253,16 +253,27 @@ const server = http.createServer((q, r) => {
   if (process.env.TRACKING_JOURNEY === "1") {
     const liveId = "00112233-4455-4677-8899-aabbccddeeff";
     const live = { id: liveId, order_no: 8429, status: "in_delivery", revision: 3, updated_at: new Date().toISOString(), started: true, profit: 4500, profit_recorded: false };
-    trackingFeed = [live]; homeLayout = {cards:["tracking"],goal:null};
+    trackingFeed = [live, {...live,id:"00112233-4455-4677-8899-aabbccddeefa",order_no:8430,updated_at:new Date(Date.now()-60000).toISOString()}]; homeLayout = {cards:["tracking"],goal:null};
     await page.reload();
     await page.getByTestId("order-tracking-card").waitFor();
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
     await shot("tracking-in-delivery");
+    await page.getByRole("button",{name:"الطلب المتتبّع التالي",exact:true}).click();
+    await page.getByRole("progressbar",{name:"مراحل الطلب 8430",exact:true}).waitFor();
+    await page.getByRole("button",{name:"الطلب المتتبّع السابق",exact:true}).click();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
     await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
     await shot("tracking-delivered");
+    await page.getByRole("tab",{name:"حسابي",exact:true}).click();
+    await page.getByRole("switch",{name:"إخفاء المبالغ والأرباح",exact:true}).click();
+    await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
+    assert.equal(await page.getByTestId("tracking-profit").innerText(),"••••");
+    await shot("tracking-profit-hidden");
+    await page.getByRole("tab",{name:"حسابي",exact:true}).click();
+    await page.getByRole("switch",{name:"إخفاء المبالغ والأرباح",exact:true}).click();
+    await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
     trackingFeed = [{...live,status:"no_answer",revision:5}];
     await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");

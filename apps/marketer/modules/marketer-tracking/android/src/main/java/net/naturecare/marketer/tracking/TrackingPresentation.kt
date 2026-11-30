@@ -34,7 +34,7 @@ object TrackingPresentation {
     return PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
   fun channel(context: Context) {
-    context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(
       NotificationChannel(CHANNEL, "متابعة التوصيل المباشرة", NotificationManager.IMPORTANCE_DEFAULT).apply {
         description = "حالة طلباتك أثناء التوصيل وتأكيد التسليم"; lockscreenVisibility = Notification.VISIBILITY_PUBLIC
       })
@@ -62,6 +62,7 @@ object TrackingPresentation {
       .setGroup("nc-live-orders").setOngoing(!row.terminal).setAutoCancel(row.terminal).setWhen(row.updatedAt).setShowWhen(true)
       .setPublicVersion(safe).setVisibility(if (store.showProfit()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
       .setDeleteIntent(action(context, row.id))
+    if (!alert) builder.setSilent(true)
     if (!row.terminal) {
       builder.addAction(0, "إيقاف المتابعة", action(context, row.id)).setRequestPromotedOngoing(true).setShortCriticalText(if (row.status == "in_delivery") "توصيل" else "متابعة")
       if (Build.VERSION.SDK_INT >= 36) {

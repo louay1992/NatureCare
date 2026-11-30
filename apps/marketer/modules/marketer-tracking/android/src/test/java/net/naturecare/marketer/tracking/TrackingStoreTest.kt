@@ -14,7 +14,7 @@ import com.google.firebase.messaging.RemoteMessage
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
+@Config(sdk = [24, 30])
 class TrackingStoreTest {
   private lateinit var context: Context
   private lateinit var store: TrackingStore
