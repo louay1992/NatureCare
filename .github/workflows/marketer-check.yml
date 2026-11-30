@@ -2,7 +2,7 @@ name: Check marketer app
 # A quick check on every pull request that touches the marketer app. The slow native build runs only on main.
 on:
   pull_request:
-    paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-*.yml']
+    paths: ['apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml']
 permissions:
   contents: read
 concurrency:
@@ -28,6 +28,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/marketer/package-lock.json
       - run: npm ci
+      - name: At least 25 documented design items before an update
+        run: node ../../scripts/verify-marketer-design-gate.cjs
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

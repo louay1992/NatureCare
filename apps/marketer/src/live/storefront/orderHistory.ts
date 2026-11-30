@@ -1,4 +1,5 @@
-import { localPhone, orderProfit, type Order } from "../model.ts";
+import { digits, localPhone, orderProfit, type Order } from "../model.ts";
+import { fold } from "./catalogue.ts";
 
 export function orderMoment(order: Order) {
   if (order.status === "delivered") return { label: "تاريخ التسليم", date: order.delivered_at ?? order.status_at };
@@ -44,4 +45,60 @@ export function deliveredCustomers(orders: Order[]) {
     return received.length ? [{ phone, name: received[0].customer_name, address: received[0].customer_address,
       lastDelivery: orderMoment(received[0]).date, delivered: received.length, orders: sorted }] : [];
   }).sort((a, b) => milliseconds(b.lastDelivery) - milliseconds(a.lastDelivery) || a.name.localeCompare(b.name, "ar"));
+}
+
+
+export function phoneSearch(value: string) {
+  const normalized = digits(value).replace(/[\s()\-–.\u200e\u200f\u202a-\u202e]/g, "");
+  return /^\+?\d+$/.test(normalized) ? localPhone(normalized) : "";
+}
+
+export function matchesCustomer(name: string, phone: string, query: string) {
+  const text = fold(query.trim());
+  if (!text) return true;
+  const number = phoneSearch(query);
+  return fold(name).includes(text) || (!!number && localPhone(phone).includes(number));
+}
+
+export function matchesOrder(order: Order, query: string) {
+  const text = query.trim();
+  if (!text) return true;
+  const number = digits(text);
+  return (/^\d+$/.test(number) && String(order.order_no).includes(number)) ||
+    matchesCustomer(order.customer_name, order.customer_phone, text);
+}
+
+export type OrderSort = "recent" | "oldest" | "amountHigh" | "amountLow" | "quantityHigh" | "quantityLow";
+export type OrderFilters = { sort: OrderSort; area: string; from: string; until: string };
+export const defaultOrderFilters: OrderFilters = { sort: "recent", area: "", from: "", until: "" };
+export const orderSortLabels: Record<OrderSort, string> = {
+  recent: "الأحدث أولاً", oldest: "الأقدم أولاً", amountHigh: "المبلغ الأعلى", amountLow: "المبلغ الأقل",
+  quantityHigh: "القطع الأكثر", quantityLow: "القطع الأقل",
+};
+const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit" });
+export const orderQuantity = (order: Order) => order.items.reduce((total, item) => total + item.qty, 0);
+export function orderDate(value: string) {
+  const raw = digits(value.trim());
+  if (!raw) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw Error("اكتبي التاريخ بالصيغة سنة-شهر-يوم.");
+  const date = new Date(raw + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== raw) throw Error("التاريخ غير صالح.");
+  return raw;
+}
+export function filteredOrders(orders: Order[], filters: OrderFilters) {
+  const sorted = recentOrders(orders).filter((order) => {
+    if (filters.area && order.area_id !== filters.area) return false;
+    const date = orderMoment(order).date;
+    if (!filters.from && !filters.until) return true;
+    if (!date || !Number.isFinite(Date.parse(date))) return false;
+    const day = dayFormat.format(new Date(date));
+    return (!filters.from || day >= filters.from) && (!filters.until || day <= filters.until);
+  });
+  // Sorting starts from the same stable history order, so equal values retain their relative positions.
+  if (filters.sort === "oldest") return sorted.reverse();
+  if (filters.sort === "amountHigh") return sorted.sort((a, b) => b.total - a.total);
+  if (filters.sort === "amountLow") return sorted.sort((a, b) => a.total - b.total);
+  if (filters.sort === "quantityHigh") return sorted.sort((a, b) => orderQuantity(b) - orderQuantity(a));
+  if (filters.sort === "quantityLow") return sorted.sort((a, b) => orderQuantity(a) - orderQuantity(b));
+  return sorted;
 }

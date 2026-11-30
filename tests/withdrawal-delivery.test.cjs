@@ -17,7 +17,23 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
  const custody=async cap=>Number((await raw('select balance from captain_balances where captain_id=$1',[cap]))[0].balance);
  let province,area,team;
  try{
-  await bootstrap(db);for(const e of Object.values(emails))await seedAccount(db,e);
+  await bootstrap(db);
+  await t.test('pickup audit and replay tables deny direct client access with RLS enabled',async()=>{
+   const tables=['naturecare_private.pickup_operations','naturecare_private.pickup_events'];
+   for(const table of tables){
+    const boundary=(await db.query(`select c.relrowsecurity as rls,
+     has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE') as anon_access,
+     has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE') as member_access
+     from pg_class c where c.oid=$1::regclass`,[table])).rows[0];
+    assert.deepEqual(boundary,{rls:true,anon_access:false,member_access:false});
+    for(const role of ['anon','authenticated']){
+     await db.exec('reset role;set role '+role);
+     await assert.rejects(db.query('select * from '+table),/permission denied/);
+    }
+    await db.exec('reset role');
+   }
+  });
+  for(const e of Object.values(emails))await seedAccount(db,e);
   await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
    insert into warehouses(id,name) values('${id(3)}','W1'),('${id(5)}','W2');
    insert into captains(id,name,phone,email,warehouse_id,auth_user_id,delivery_fee) values
@@ -118,6 +134,134 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(404),30000,area]);
    await as('admin');await one('select earnings_admin_withdrawal($1,true,$2)',[id(404),'صُرف من المكتب']);
    await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(404),23000]),/تمت معالجة/);
+  });
+
+  await t.test('recipient snapshot, waiting edit, cancellation and console history share one reservation',async()=>{
+   await as('Mira');
+   const before=await one('select earnings_my_statement()');
+   const args=[id(410),100000,area,7000,'المستلمة البديلة','0933123456','عند المدخل'];
+   let s=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',args);
+   let w=s.withdrawals.find(x=>x.id===id(410));
+   assert.deepEqual([w.recipient_name,w.recipient_phone,w.recipient_note,w.revision],['المستلمة البديلة','0933123456','عند المدخل',0]);
+   assert.deepEqual([Number(s.balance),Number(s.held)],[Number(before.balance)-100000,100000]);
+   const again=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',args);
+   assert.equal(again.withdrawals.filter(x=>x.id===id(410)).length,1);
+   await assert.rejects(one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',[...args.slice(0,4),'اسم مختلف',...args.slice(5)]),/تختلف بيانات/);
+   await as('cap1');
+   let queue=await one('select captain_withdrawals()');
+   assert.deepEqual(queue.open.find(x=>x.id===id(410)).name,'المستلمة البديلة');
+   assert.deepEqual(queue.open.find(x=>x.id===id(410)).phone,'0933123456');
+   assert.match(queue.open.find(x=>x.id===id(410)).stage_note,/عند المدخل/);
+   await as('admin');
+   let history=await one('select earnings_admin_pickups()');
+   assert.ok(history.requests.some(x=>x.id===id(401)&&x.status==='paid'),'completed requests remain in console history');
+   assert.ok(history.requests.some(x=>x.id===id(403)&&x.status==='rejected'),'rejected requests remain in console history');
+   assert.equal(history.requests.find(x=>x.id===id(410)).recipient_name,'المستلمة البديلة');
+   await as('Mira');
+   const edit=[id(410),id(411),0,110000,area,7000,'المستلمة الجديدة','0933123457','الباب الثاني'];
+   s=await one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',edit);
+   assert.deepEqual([Number(s.balance),Number(s.held)],[Number(before.balance)-110000,110000]);
+   s=await one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',edit);
+   assert.equal(Number(s.held),110000,'lost edit reply reserves the difference once');
+   await assert.rejects(one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id(410),id(412),0,120000,area,7000,'المستلمة الجديدة','0933123457',null]),/تغيّر الطلب/);
+   await as('cap1');await one('select captain_withdrawal_stage($1,$2,null)',[id(410),'in_progress']);
+   await as('Mira');
+   await assert.rejects(one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id(410),id(413),1,120000,area,7000,'المستلمة الجديدة','0933123457',null]),/قبل بدء التنفيذ/);
+   await assert.rejects(one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(415),2]),/بدأ تنفيذ/);
+   await as('cap1');await one('select captain_return_withdrawal($1,$2)',[id(410),'إعادة للانتظار']);
+   await as('Mira');
+   const current=(await one('select earnings_my_statement()')).withdrawals.find(x=>x.id===id(410));
+   s=await one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(414),current.revision]);
+   w=s.withdrawals.find(x=>x.id===id(410));
+   assert.deepEqual([w.status,w.cancelled_by_owner,Number(s.balance),Number(s.held)],['rejected',true,Number(before.balance),0]);
+   const repeat=await one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(414),1]);
+   assert.equal(Number(repeat.balance),Number(before.balance),'lost cancellation reply releases the full reservation once');
+   assert.ok(w.events.some(e=>e.kind==='edited')&&w.events.some(e=>e.kind==='cancelled'));
+   await assert.rejects(one('select earnings_admin_pickups()'),/يلزم حساب الإدارة/);
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(410),103000]),/طلب القبض ليس معك/);
+  });
+
+  await t.test('saved fee survives recipient edits after tariff changes and debt allows release',async()=>{
+   await as('Mira');
+   let state=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',[id(420),20000,area,7000,'مستلمة الاختبار','0933123456',null]);
+   await as('admin');
+   await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({fee:9000})]);
+   await one('select earnings_admin_adjust($1,$2,$3,$4,$5)',[id(421),id(120),'deduction',500000,'تسوية اختبار معزولة']);
+   await as('Mira');
+   state=await one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id(420),id(422),0,20000,area,7000,'مستلمة جديدة','0933123457',null]);
+   let row=state.withdrawals.find(x=>x.id===id(420));
+   assert.equal(Number(row.fee),7000,'same-area recipient edits retain the saved fee');
+   const debt=Number(state.balance);
+   assert.ok(debt<0);
+   state=await one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id(420),id(423),row.revision,15000,area,7000,'مستلمة جديدة','0933123457',null]);
+   assert.equal(Number(state.balance),debt+5000,'reducing a reservation releases money even with negative available balance');
+   row=state.withdrawals.find(x=>x.id===id(420));
+   state=await one('select marketer_cancel_pickup($1,$2,$3)',[id(420),id(424),row.revision]);
+   assert.equal(Number(state.held),0);
+  });
+
+  await t.test('captain confirmation protects same-net recipient edits and retries after delivery',async()=>{
+   await as('admin');
+   await one('select earnings_admin_adjust($1,$2,$3,$4,$5)',[id(430),id(120),'reward',600000,'رصيد اختبار التزامن']);
+   await as('Mira');
+   let state=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',[id(431),10000,area,9000,'المستلمة الأولى','0933123456',null]);
+   const original=state.withdrawals.find(x=>x.id===id(431));
+   state=await one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id(431),id(432),original.revision,10000,area,9000,'المستلمة الثانية','0933123457',null]);
+   const changed=state.withdrawals.find(x=>x.id===id(431));
+   await as('cap1');
+   await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(431),1000]),/حدّث تطبيق الكابتن/);
+   await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,original.revision]),/تغيّرت بيانات/);
+   const before=await custody(id(2));
+   const paid=await one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,changed.revision]);
+   assert.equal(paid.name,'المستلمة الثانية');
+   assert.equal(await custody(id(2)),before-10000);
+   const repeat=await one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,changed.revision]);
+   assert.equal(Number(repeat.custody_after),Number(paid.custody_after));
+   assert.equal(await custody(id(2)),before-10000,'replaying a successful revision debits once');
+  });
+
+  await t.test('the design example reconciles the same request across the marketer, console and captain',async()=>{
+   await as('Mira');
+   const initial=await one('select earnings_my_statement()');
+   const difference=70425-Number(initial.balance);
+   await as('admin');
+   await one('select earnings_admin_adjust($1,$2,$3,$4,$5)',[id(440),id(120),difference<0?'deduction':'reward',Math.abs(difference),'رصيد معاينة طلب القبض']);
+   await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({enabled:true,min:5000,fee:2000})]);
+   const topUp=150000-await custody(id(2));
+   await raw(`insert into orders(customer_name,customer_phone,captain_id,status,items_total,list_total,owed_amount,delivery_fee,total,delivered_at)
+    values('Pickup journey fixture','0933000002',$1,'delivered',$2,$2,$2,0,$2,now())`,[id(2),topUp]);
+
+   const request=id(441);
+   const args=[request,50000,area,2000,'مستلمة القبض','0933123456','عند المدخل'];
+   await as('Mira');
+   const reserved=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',args);
+   const created=reserved.withdrawals.find(row=>row.id===request);
+   assert.deepEqual([reserved.balance,reserved.held,created.net,created.status],[20425,50000,48000,'pending']);
+   await as('admin');
+   const pending=(await one('select earnings_admin_pickups()')).requests.find(row=>row.id===request);
+   assert.deepEqual([pending.request_no,pending.status,pending.captain_id,pending.recipient_phone],[created.request_no,'pending',id(2),args[5]]);
+   await as('cap1');
+   const queue=await one('select captain_withdrawals()');
+   const received=queue.open.find(row=>row.id===request);
+   assert.deepEqual([received.request_no,received.amount,received.fee,received.net,received.name,queue.custody],
+    [created.request_no,50000,2000,48000,args[4],150000]);
+   await one('select captain_withdrawal_stage($1,$2,null)',[request,'in_progress']);
+   const active=(await one('select captain_withdrawals()')).open.find(row=>row.id===request);
+   const receipt=await one('select captain_confirm_pickup($1,$2,$3)',[request,48000,active.revision]);
+   assert.deepEqual([receipt.request_no,receipt.amount,receipt.fee,receipt.net,receipt.custody_before,receipt.custody_after],
+    [created.request_no,50000,2000,48000,150000,100000]);
+   const finished=await one('select captain_withdrawals()');
+   assert.equal(finished.custody,100000);
+   assert.ok(!finished.open.some(row=>row.id===request)&&finished.done.some(row=>row.id===request));
+   await as('admin');
+   const settled=(await one('select earnings_admin_pickups()')).requests.find(row=>row.id===request);
+   assert.deepEqual([settled.request_no,settled.status,settled.net,settled.custody_after],[created.request_no,'paid',48000,100000]);
+   await as('Mira');
+   const after=await one('select earnings_my_statement()');
+   assert.equal(after.withdrawals.find(row=>row.id===request).status,'paid');
+   assert.deepEqual([after.balance,after.held],[20425,0]);
+   const payments=await raw('select amount from captain_payments where withdrawal_id=$1',[request]);
+   assert.deepEqual(payments.map(row=>Number(row.amount)),[50000]);
   });
  }finally{await db.close();}
 });

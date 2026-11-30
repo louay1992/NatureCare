@@ -3,9 +3,13 @@ import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useStat
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, View } from "react-native";
-import { Bell, ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
+import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn } from "react-native-reanimated";
 import Constants from "expo-constants";
+import { CartFly, type CartFlight } from "./storefront/CartFly";
+import type { CartOrigin, ProductViewMemory } from "./screens/Product";
+import { FeedbackProvider } from "../design/Feedback";
+import { NotificationBell } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
@@ -20,7 +24,7 @@ import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
 import { AccountSettings } from "./screens/AccountSettings";
-import { CustomersScreen } from "./screens/Customers";
+import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
 import { HomeCardSettings } from "./storefront/PersonalHomeCards";
 import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
@@ -30,7 +34,9 @@ import { repeatDraft, type Activity, type Followup, type Notice } from "./storef
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
-import { isDark, readThemeName, schemes, type ThemeName } from "../design/palettes";
+import { isDark, schemes } from "../design/palettes";
+
+import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
 
 import { defaultDisplay, sorts, type CatalogueDisplay } from "./storefront/catalogue";
 import { IconButton, rtlRow, Sheet } from "./storefront/controls";
@@ -41,37 +47,37 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; receipt?: string } | { k: "activity" } | { k: "programme" };
+  { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection };
 
 export function Shell(props: ShellProps) {
   const key = "appearance." + props.owner;
-  const [theme, setTheme] = useState<ThemeName>("nature");
-  const [preview, setPreview] = useState<ThemeName>();
+  const [appearance, setAppearance] = useState(defaultAppearance);
+  const [preview, setPreview] = useState<AppearanceOptions>();
   useEffect(() => {
     let active = true;
-    void vault.get(key).then((saved) => { if (active) setTheme(readThemeName(saved)); }).catch(() => {});
+    void vault.get(key).then((saved) => { if (active) setAppearance(readAppearance(saved)); }).catch(() => {});
     return () => { active = false; };
   }, [key]);
-  async function save(name: ThemeName) {
-    await vault.set(key, name);
-    setTheme(name);
+  async function save(value: AppearanceOptions) {
+    await vault.set(key, value);
+    setAppearance(value);
     setPreview(undefined);
   }
-  const active = preview ?? theme;
+  const active = preview ?? appearance;
   const chrome = useChrome();
   useEffect(() => {
-    chrome(schemes[active].palette.ivory, isDark(active));
+    chrome(schemes[active.theme].palette.ivory, isDark(active.theme));
     return () => chrome(schemes.nature.palette.ivory, false);
-  }, [active, chrome]);
+  }, [active.theme, chrome]);
   return <ThemeProvider value={active}>
-    <Workspace {...props} theme={theme} previewTheme={setPreview} saveTheme={save} />
+    <Workspace {...props} appearance={appearance} previewAppearance={setPreview} saveAppearance={save} />
   </ThemeProvider>;
 }
 
-function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, protection, theme, previewTheme, saveTheme }: ShellProps & {
-  theme: ThemeName; previewTheme: (name?: ThemeName) => void; saveTheme: (name: ThemeName) => Promise<void>;
+function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, protection, appearance, previewAppearance, saveAppearance }: ShellProps & {
+  appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -83,11 +89,29 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [catalogueVisit, setCatalogueVisit] = useState(0);
   const [emptyCartHint, setEmptyCartHint] = useState(false);
   const [quick, setQuick] = useState<Product | null>(null);
+  const rootView = useRef<React.ComponentRef<typeof View>>(null);
+  const cartTarget = useRef<React.ComponentRef<typeof View>>(null);
+  const [flight, setFlight] = useState<CartFlight>();
+  const clearFlight = useCallback(() => setFlight(undefined), []);
+  function animateCart(origin?: CartOrigin) {
+    if (!origin || !cartTarget.current || !rootView.current) return;
+    cartTarget.current.measureInWindow((x, y, width) => {
+      rootView.current?.measureInWindow((left, top) => {
+        if (!mounted.current) return;
+        setFlight({ origin: { ...origin, x: origin.x - left, y: origin.y - top },
+          x: x - left + width / 2 - origin.size / 2, y: y - top });
+      });
+    });
+  }
   const [added, setAdded] = useState("");
   const [profits, setProfits] = useState<SavedProfits>({});
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
   const [activity, setActivity] = useState<Activity>();
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState("");
+  const [customerList, setCustomerList] = useState<CustomerListState>({ query: "", offset: 0 });
+  const [productViews, setProductViews] = useState<Record<string, ProductViewMemory>>({});
   const [repeat, setRepeat] = useState<Order>();
   const [repeatNotes, setRepeatNotes] = useState<string[]>([]);
   const [personal, setPersonal] = useState(defaultHomeLayout);
@@ -99,20 +123,29 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false, storefront: readStorefrontOptions() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [confirmationId, setConfirmationId] = useState<string>();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const [stale, setStale] = useState(false);
   const locked = useRef(false);
   const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const preferenceWrites = useRef(Promise.resolve());
   const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefKey = "prefs." + owner;
   const top = layers[layers.length - 1];
-  const push = (l: Layer) => setLayers((ls) => [...ls, l]);
-  const pop = useCallback(() => setLayers((ls) => ls.slice(0, -1)), []);
-  const go = (t: Tab) => { setTab(t); setLayers([]); setError(""); setNotice(""); setEmptyCartHint(false); };
+  const push = useCallback((l: Layer) => setLayers((ls) =>
+    JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
+  const pop = useCallback(() => {
+    if (confirmationId) { setConfirmationId(undefined); setLayers([]); setTab("orders"); }
+    else setLayers((ls) => ls.slice(0, -1));
+  }, [confirmationId]);
+  const go = (t: Tab) => { setConfirmationId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false); };
   const browse = (id: string) => { setCategory(id); setBrowsingProducts(true); go("products"); };
   const openCheckout = () => {
+    setConfirmationId(undefined);
     setError("");
     setLayers((ls) => ls[ls.length - 1]?.k === "checkout" ? ls : [...ls, { k: "checkout" }]);
   };
@@ -154,27 +187,41 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, [owner, updatedAt]);
 
   const refreshActivity = useCallback(async () => {
-    const next = await loadActivity();
-    if (mounted.current) setActivity(next);
+    setActivityLoading(true);
+    try {
+      const next = await loadActivity();
+      if (mounted.current) { setActivity(next); setActivityError(""); }
+    } catch (problem) {
+      if (mounted.current) setActivityError((problem as Error).message);
+      throw problem;
+    } finally { if (mounted.current) setActivityLoading(false); }
   }, []);
-  useEffect(() => { void refreshActivity().catch(() => {}); }, [refreshActivity, updatedAt]);
+  useEffect(() => { void Promise.resolve().then(refreshActivity).catch(() => {}); }, [refreshActivity, updatedAt]);
 
-  async function openWallet(receipt?: string) {
-    if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return;
-    if (!mounted.current) return;
-    push({ k: "wallet", receipt });
-  }
+  const openWallet = useCallback(async (view: "statement" | "pickups" = "statement", receipt?: string) => {
+    if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return false;
+    if (!mounted.current) return false;
+    push({ k: "wallet", view, receipt });
+    return true;
+  }, [protection.locks.wallet, push]);
   useEffect(() => {
-    if (!protection.locks.wallet || top?.k !== "wallet") return;
-    const listener = AppState.addEventListener("change", (state) => { if (state === "background") pop(); });
+    if (!protection.locks.wallet) return;
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state !== "background") return;
+      setLayers((current) => {
+        const index = current.findIndex((layer) => layer.k === "wallet");
+        return index < 0 ? current : current.slice(0, index);
+      });
+    });
     return () => listener.remove();
-  }, [protection.locks.wallet, top?.k, pop]);
+  }, [protection.locks.wallet]);
 
   async function openNotice(notice: Notice) {
-    if (!notice.read_at) await readNotice(notice.id);
+    if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (notice.order_id) push({ k: "order", id: notice.order_id });
-    if (notice.pickup_id) await openWallet(notice.pickup_id);
+    if (!notice.read_at) await readNotice(notice.id);
     void refreshActivity().catch(() => {});
+    return true;
   }
   async function resolveFollowup(task: Followup) {
     await confirmCustomer(task.order_id, task.id);
@@ -200,15 +247,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }
 
   useEffect(() => {
-    mounted.current = true;
-    vault.get<Prefs>(prefKey).then((p) => p && mounted.current && setPrefs({
+    let current = true;
+    vault.get<Prefs>(prefKey).then((p) => p && current && setPrefs({
       favorites: Array.isArray(p.favorites) ? p.favorites : [],
       hideAmounts: !!p.hideAmounts,
       catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
         sorts.some(({ key }) => key === p.catalogue?.sort) ? p.catalogue : defaultDisplay,
       storefront: readStorefrontOptions(p.storefront),
     })).catch(() => {});
-    return () => { mounted.current = false; };
+    return () => { current = false; };
   }, [prefKey]);
   useEffect(() => {
     if (!added) return;
@@ -240,15 +287,20 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
   useEffect(
     () =>
-      notifications.listen(
-        (id) => {
-          setTab("orders");
-          setLayers([{ k: "order", id }]);
+      notifications.listenDestinations(
+        (target) => {
+          if (target.kind === "order") {
+            setTab("orders");
+            setLayers([{ k: "order", id: target.id }]);
+          } else if (target.kind === "pickup") {
+            void openWallet("pickups", target.id).catch(() => {});
+          } else push({ k: "activity" });
           void refresh().catch(() => {});
+          void refreshActivity().catch(() => {});
         },
         () => void refresh().catch(() => {}),
       ),
-    [refresh],
+    [refresh, refreshActivity, openWallet, push],
   );
 
   useEffect(() => {
@@ -264,9 +316,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     await run(async () => {
       const id = await sales.send();
       await refresh().catch(() => {});
-      setLayers([{ k: "order", id }]);
+      setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
       setTab("orders");
-      setNotice(id);
+      setConfirmationId(id);
     });
   }
 
@@ -288,11 +340,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const pricingForOrder = order ? pricingRequests.filter((request) => request.order_id === order.id) : [];
   const approvalNotice = (rows: PricingRequest[]) => rows.map((request) =>
     <PricingNotice key={request.id} request={request} open={() => setPricing(request)} />);
-  const followupCards = (orderId?: string) => (activity?.followups ?? []).filter((task) => !orderId || task.order_id === orderId).slice(0, 3).map((task) => {
+  const followupCards = (orderId?: string) => (activity?.followups ?? []).filter((task) => !orderId || task.order_id === orderId).map((task) => {
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "programme" ? "النقاط والأهداف" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? "رصيدي المالي" : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "programme" ? "النقاط والأهداف" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   const hasDraft = cartCount > 0 || Object.values(sales.customer).some((value) => value.trim());
   async function applyRepeat(previous: Order) {
@@ -312,9 +364,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     });
   }
   const knownCustomers = useMemo(() => deliveredCustomers(orders), [orders]);
-  const saveItem = (line: Item) => {
+  const saveItem = (line: Item, origin?: CartOrigin) => {
     if (sales.pending || !sales.ready) throw Error("أكملي التحقق من الطلب السابق أولاً.");
     sales.upsert(line);
+    animateCart(origin);
     setEmptyCartHint(false);
   };
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
@@ -351,8 +404,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     });
   }
 
+
   return (
-    <View style={{ flex: 1, backgroundColor: color.ivory }}>
+    <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
       <View style={styles.header}>
         <View style={styles.headerTitle}>
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
@@ -368,18 +422,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </View>
         {/* Customising the home cards sits in the header, not in a row of its own above the cards. */}
         {!top && tab === "home" && <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={() => setPersonalOpen(true)} />}
-        {!top && tab === "home" && <View>
-          <IconButton icon={Bell} label={activity?.unread ? `الإشعارات، ${activity.unread} غير مقروء` : "الإشعارات"}
-            onPress={() => { push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />
-          {!!activity?.unread && <View pointerEvents="none" style={styles.unread} />}
-        </View>}
-        {top?.k !== "cart" && top?.k !== "checkout" && <CartButton icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} />}
+        {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
+          open={() => { push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
+        {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
       {(stale || cachedAt) && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message={cachedAt ? `دون اتصال · آخر مزامنة ${formatDate(new Date(cachedAt).toISOString())}` : "لا يوجد اتصال بالنظام. المعروض آخر نسخة محمّلة."} action={{ title: "إعادة المحاولة", onPress: () => void run(refresh) }} /></View>}
-      {!!notice && top?.k === "order" && top.id === notice && <View style={{ paddingHorizontal: space.md }}>
-        <Banner tone="success" message={order ? `استلم النظام طلبك رقم ${order.order_no}.` : "استلم النظام طلبك. جارٍ تحميل تفاصيله."} />
-      </View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
       <View style={{ flex: 1 }}>
@@ -388,14 +436,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <HomeScreen owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
-            homeLayout={personal} openWallet={() => void openWallet().catch(() => {})}
-            actionCards={<>{approvalNotice(pricingRequests.slice(0, 3))}{followupCards()}</>} managedFollowups={!!activity}
+            homeLayout={personal} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
+            actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : [])]} actionCount={pricingRequests.length + (activity?.followups.filter((task) => orders.some((order) => order.id === task.order_id)).length ?? 0)} openActions={() => push({ k: "activity" })} managedFollowups={!!activity}
             startOrder={() => (cartCount || sales.pending ? newOrder() : browse(""))} browse={browse} openProduct={openProduct}
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
-        {tab === "products" && !top && !browsingProducts && <CategoriesScreen catalog={catalog}
-          layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
-          browse={browse} />}
+        <View style={{ flex: 1, display: tab === "products" && !top && !browsingProducts ? "flex" : "none" }}>
+          <CategoriesScreen catalog={catalog}
+            layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
+            browse={browse} />
+        </View>
         <View style={{ flex: 1, display: tab === "products" && !top && browsingProducts ? "flex" : "none" }}>
           <CatalogScreen key={catalogueVisit} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} openCategories={() => setBrowsingProducts(false)} hideAmounts={prefs.hideAmounts}
@@ -407,15 +457,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
-          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts || protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
-            openWallet={() => void openWallet().catch(() => {})} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
         {top && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
+              memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
@@ -423,13 +474,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               related={relatedOf(catalog, product)}
               sameCategory={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
               open={openProduct}
-              save={(line) => { saveItem(line); push({ k: "cart" }); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
+              openCart={() => push({ k: "cart" })}
+              save={saveItem} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen owner={owner} hidden={prefs.hideAmounts || protection.locks.wallet} />}
-            {top.k === "activity" && <ActivityScreen activity={activity} reload={refreshActivity} open={openNotice}
+            {top.k === "activity" && <ActivityScreen activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
               markAll={async () => { await readNotice(null); await refreshActivity(); }} />}
-            {top.k === "wallet" && <WalletScreen requirePayout={protection.locks.payout} receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
-            {top.k === "customers" && <CustomersScreen orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
+            {top.k === "wallet" && <WalletScreen pickups={top.view === "pickups"} openPickups={() => push({ k: "wallet", view: "pickups" })}
+              openStatement={() => push({ k: "wallet", view: "statement" })} requirePayout={protection.locks.payout}
+              receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
+            {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
@@ -437,7 +491,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
                 browse={() => browse(category)} checkout={openCheckout} />
             </>}
-            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders} openOrder={(id) => push({ k: "order", id })} />}
+            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
+              confirmationId={confirmationId} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
+              openOrder={(id) => {
+                if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
+                else push({ k: "order", id });
+              }} />}
             {top.k === "order" && (order ? <OrderDetail order={order} actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>
         )}
@@ -456,27 +515,28 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </Animated.View>
       )}
       {top?.k !== "product" && top?.k !== "checkout" && (
-        <BottomNav mode={prefs.storefront.tabMode} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
+        <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
+      {flight && <CartFly key={flight.origin.x + ":" + flight.origin.y + ":" + cartCount} flight={flight} done={clearFlight} />}
       {quick && (
         <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay}
           remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           close={() => setQuick(null)}
-          save={(line) => {
+          openCart={() => { setQuick(null); push({ k: "cart" }); }}
+          save={(line, origin) => {
             if (!catalog.products.some((item) => item.id === quick.id)) throw Error("لم يعد هذا المنتج متاحاً في الكتالوج.");
-            saveItem(line);
+            saveItem(line, origin);
             setAdded(quick.name);
-            setQuick(null);
           }} />
       )}
       {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
         onSaved={(settings: HomeLayout) => { setPersonal(settings); setPersonalOpen(false); }} />}
-      {appearanceOpen && <Appearance current={theme} preview={previewTheme}
-        close={() => { previewTheme(undefined); setAppearanceOpen(false); }}
-        save={async (name) => { await saveTheme(name); setAppearanceOpen(false); }} />}
+      {appearanceOpen && <Appearance current={appearance} preview={previewAppearance}
+        close={() => { previewAppearance(undefined); setAppearanceOpen(false); }}
+        save={async (name) => { await saveAppearance(name); setAppearanceOpen(false); }} />}
       {storefrontOpen && <StorefrontSettings current={prefs.storefront} areas={catalog.areas} close={() => setStorefrontOpen(false)}
         save={async (storefront) => {
           const next = { ...prefs, storefront };
@@ -503,7 +563,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <Button title="تسجيل الخروج" onPress={() => confirmLogout()} variant="danger" loading={busy} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
-    </View>
+    </View></FeedbackProvider>
   );
 }
 

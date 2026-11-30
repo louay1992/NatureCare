@@ -1,5 +1,5 @@
 import type { StorefrontOptions } from "./storefront/preferences";
-import React from "react";
+import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
@@ -35,12 +35,15 @@ export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", 
 
 export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
   const color = usePalette();
+  const reduced = useReducedMotion();
+  const [failed, setFailed] = useState<string>();
   return (
     <View style={{ height, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
-      {uri ? (
-        <Image source={{ uri }} accessibilityLabel={label} contentFit={fit} transition={160} recyclingKey={uri} style={{ width: "100%", height: "100%" }} />
+      {uri && failed !== uri ? (
+        <Image source={{ uri }} accessibilityLabel={label} contentFit={fit} transition={reduced ? 0 : 160}
+          recyclingKey={uri} onError={() => setFailed(uri)} style={{ width: "100%", height: "100%" }} />
       ) : (
-        <Txt tone="faint" kind="small">لا توجد صورة</Txt>
+        <Txt tone="faint" kind="small">{uri ? "الصورة غير متاحة" : "لا توجد صورة"}</Txt>
       )}
       <NightDim />
     </View>

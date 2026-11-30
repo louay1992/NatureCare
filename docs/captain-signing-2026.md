@@ -37,7 +37,12 @@ The existing administrator application retains its previous signing identity.
 
 ## Verified 3.2.0 build
 
-- Merged in PR #52 at main `95b2253e93b8c9d6aad0fc64c3989990f46e444c`; CI run `46360257247` on `fb3ca16` (all checks green). The `apps/captain` tree (`0cfc986`) is identical on main.
-- Unsigned candidate SHA-256 `c175cbe96a627068ebf92d04d5b020e27f8eb6bf7a43fd378f4d63700d3963d3`.
-- Signed `Delivery-Captain-3.2.0.apk` SHA-256 `53a1b826ad482adb3d63dd93bbae78381bbb372e6e99ec70fedccb6ded382e4a`, v2 + v3, identity `a4e18905…6b62`; keystore `412d0338…` checked, plaintext shredded.
-- 3.2.0 / 32000 over 3.0.0 / 30000: same package, certificate, minSdk and ABIs; identical 33 permissions and 27 components.
+- Published 30 November 2026 as [captain-v3.2.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.2.0), targeting main `c7c7821531895f9ce1fba724a832de6172b3a885`.
+- Build run `46361616203`; exact build checkout `c52633006f58f5591d7a61783d18fd1cae060ec3` (GitHub's test merge of `085948f` into `794483f`). Its Captain tree `0cfc986448db41f3883b589bbf1e6b31eabd0ad5` equals the reviewed and merged Captain source.
+- Unsigned candidate SHA-256: `9d9c040e05b8a41c46635086570c1d27a444f4ad095ebf41b2197564c5c80089`.
+- Signed `Delivery-Captain-3.2.0.apk`: 52,195,496 bytes; SHA-256 `daacfe6d8036e75ec88da964feadf284302cde47360767ba4507ef0f412022c1`. Verified v2 and v3 signatures with the same approved certificate `a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62`.
+- The recovery kit was verified against the saved keystore and certificate hashes. Signing used a private tmpfs directory removed immediately afterward; no private signing material entered GitHub or the public assets.
+- Static upgrade comparison against the published 3.0.0 confirms the same package, certificate, minSdk 24, ARM ABIs and 33 permissions, with versionCode increased from 30000 to 32000. This is not a signed upgrade test on an ARM phone.
+- Native transfer acceptance `46369794327` passed on Android 15. The Captain unit and modern/legacy pickup browser journeys passed; physical biometrics, TalkBack, foreground/background FCM and signed in-app installation remain device acceptance checks.
+- Re-downloaded the published GitHub asset and compared every byte with the signed local APK. Feed commit `42a8711271a6223742f45343f999f07ed21ad3f5` announces 32000. Both `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256. The production release checker returns the update for installed 30000 and no update for installed 32000.
+- A second signing of the same source (Claude, from CI run `46360257247` on `fb3ca16`, Captain tree `0cfc986`) was delivered to the owner before publication and is **not** the published asset: unsigned SHA-256 `c175cbe9…63d3`, signed SHA-256 `53a1b826ad482adb3d63dd93bbae78381bbb372e6e99ec70fedccb6ded382e4a`, same certificate. Both install over 3.0.0; the feed announces the published `daacfe6d…22c1`.

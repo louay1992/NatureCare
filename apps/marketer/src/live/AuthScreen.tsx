@@ -1,12 +1,15 @@
-import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import React, { useEffect, useRef, useState } from "react";
+import { ScrollView, View, type TextInput } from "react-native";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
+import { Fingerprint, LockKeyhole, Smartphone } from "lucide-react-native";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
 import { LiveBrandMark } from "./BrandLogo";
 import { font, space } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
+import { timing } from "../design/motion";
+import { AuthFrame, AuthLink } from "./AuthFrame";
 
 
 export function Brand({ subtitle }: { subtitle: string }) {
@@ -42,71 +45,71 @@ export function AuthScreen({
   onRegister?: () => void;
   onBiometric?: () => void;
 }) {
-  const color = usePalette();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [touched, setTouched] = useState(false);
   const [help, setHelp] = useState(false);
+  const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const offset = useSharedValue(0);
+  const shake = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
+  useEffect(() => {
+    if (error !== "رقم الموبايل أو كلمة المرور غير صحيحة.") return;
+    offset.set(withSequence(ReduceMotion.System, timing(5, 65), timing(-4, 85), timing(0, 120)));
+  }, [error, offset]);
   const phoneError = touched ? phoneProblem(phone) : "";
   const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
   const submit = () => {
     setTouched(true);
-    if (phoneProblem(phone) || !password) return;
+    if (busy || phoneProblem(phone) || !password) return;
     onLogin(localPhone(phone), password);
   };
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.ivory }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center" }}>
-        <Brand subtitle="تطبيق المسوّقات" />
-        <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)}>
-          <Card style={{ gap: space.lg }}>
-            <Txt kind="title">تسجيل الدخول</Txt>
-            {!!environment && <Banner tone="warning" message={environment} />}
-            {!!notice && <Banner tone="info" message={notice} />}
-            <Field
-              label="رقم الموبايل"
-              ltr
-              value={phone}
-              onChangeText={setPhone}
-              error={phoneError}
-              keyboardType="phone-pad"
-              autoComplete="username"
-              textContentType="username"
-              importantForAutofill="yes"
-              placeholder="09xx xxx xxx"
-              returnKeyType="next"
-            />
-            <Field
-              label="كلمة المرور"
-              password
-              value={password}
-              onChangeText={setPassword}
-              error={passwordError}
-              autoComplete="current-password"
-              textContentType="password"
-              importantForAutofill="yes"
-              returnKeyType="go"
-              onSubmitEditing={submit}
-            />
-            {!!error && <Banner tone="danger" message={error} />}
-            <Button title="دخول" loading={busy} onPress={submit} />
-            {onBiometric && <Button title="الدخول بالبصمة أو الوجه" disabled={busy} variant="secondary" onPress={onBiometric} />}
-            {onRegister && <Button variant="secondary" title="مسوّقة جديدة؟ أنشئي حساباً" onPress={onRegister} />}
-            {/* A quiet text link: the third stacked button competed with signing in and creating an account. */}
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: help }} onPress={() => setHelp((v) => !v)}
-              style={({ pressed }) => ({ alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: space.md, opacity: pressed ? 0.6 : 1 })}>
-              <Txt kind="small" tone="brand" style={{ textDecorationLine: "underline" }}>نسيتِ كلمة المرور؟</Txt>
-            </Pressable>
-            {help && (
-              <Banner
-                tone="info"
-                message="الحسابات تُدار من الإدارة. اطلبي من مشرفة فريقك أو من الإدارة إعادة تعيين كلمة المرور، وسيصلك رقم الموبايل نفسه مع كلمة جديدة."
-              />
-            )}
-          </Card>
+    <AuthFrame title="تسجيل الدخول" subtitle="تطبيق المسوّقات">
+      {!!environment && <Banner tone="warning" message={environment} />}
+      {!!notice && <Banner tone="info" message={notice} />}
+      <View style={{ gap: space.lg }}>
+        <Field
+          label="رقم الموبايل"
+          icon={Smartphone}
+          ltr
+          value={phone}
+          onChangeText={setPhone}
+          error={phoneError}
+          keyboardType="phone-pad"
+          autoComplete="username"
+          textContentType="username"
+          importantForAutofill="yes"
+          placeholder="09xx xxx xxx"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordInput.current?.focus()}
+        />
+        <Animated.View style={shake}>
+          <Field
+            label="كلمة المرور"
+            icon={LockKeyhole}
+            inputRef={passwordInput}
+            password
+            value={password}
+            onChangeText={setPassword}
+            error={passwordError}
+            autoComplete="current-password"
+            textContentType="password"
+            importantForAutofill="yes"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
         </Animated.View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+      {!!error && <Banner tone="danger" message={error} />}
+      <View style={{ gap: space.xs, marginTop: space.lg }}>
+        <Button accent title="دخول" loading={busy} onPress={submit} />
+        {onBiometric && <AuthLink icon={Fingerprint} title="الدخول بالبصمة أو الوجه" disabled={busy} onPress={onBiometric} />}
+        <AuthLink title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
+        {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
+        {onRegister && <AuthLink title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
+      </View>
+    </AuthFrame>
   );
 }
 
@@ -155,7 +158,6 @@ export function WaitingScreen({
 }
 
 export function ChangePasswordScreen({ name, onDone, onLogout }: { name: string; onDone: () => Promise<void>; onLogout: () => void }) {
-  const color = usePalette();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [touched, setTouched] = useState(false);
@@ -178,17 +180,13 @@ export function ChangePasswordScreen({ name, onDone, onLogout }: { name: string;
     }
   }
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center", backgroundColor: color.ivory }}>
-      <Brand subtitle={name || "حساب المبيعات"} />
-      <Card style={{ gap: space.lg }}>
-        <Txt kind="title">اختاري كلمة مرور جديدة</Txt>
+    <AuthFrame title="اختاري كلمة مرور جديدة" subtitle={name || "حساب المبيعات"} alternate>
         <Banner tone="info" message="دخلتِ بكلمة مؤقتة من الإدارة. اختاري كلمة خاصة بك قبل المتابعة؛ لن تعمل الكلمة المؤقتة بعد ذلك." />
         <Field label="كلمة المرور الجديدة" password value={password} onChangeText={setPassword} error={pError} autoComplete="new-password" textContentType="newPassword" />
         <Field label="تأكيد كلمة المرور" password value={confirm} onChangeText={setConfirm} error={cError} autoComplete="new-password" textContentType="newPassword" onSubmitEditing={() => void save()} />
         {!!error && <Banner tone="danger" message={error} />}
-        <Button title="حفظ ومتابعة" loading={busy} onPress={() => void save()} />
-        <Button variant="ghost" title="تسجيل الخروج" onPress={onLogout} />
-      </Card>
-    </ScrollView>
+        <Button accent title="حفظ ومتابعة" loading={busy} onPress={() => void save()} />
+        <AuthLink title="تسجيل الخروج" onPress={onLogout} />
+    </AuthFrame>
   );
 }

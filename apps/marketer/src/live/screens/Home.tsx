@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { NightDim } from "../../design/NightDim";
+import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
-import { ArrowLeft, ListChecks, Package, ShoppingBag } from "lucide-react-native";
+import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText, ShoppingBag } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -10,12 +11,13 @@ import { formatMoney } from "../../design/format";
 import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { Categories, ProductPrice } from "../storefront/cards";
-import { rtlRow } from "../storefront/controls";
+import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
 import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
+import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefront/preferences";
 import type { PriceDisplay } from "../storefront/pricing";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
@@ -29,10 +31,15 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, managedFollowups }: {
+export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups }: {
   owner: string;
   profile: Profile;
   actionCards?: React.ReactNode;
+  actionCount?: number;
+  openActions?: () => void;
+  homeTaskKinds?: HomeTaskKind[];
+  pickupShortcut?: boolean;
+  openPickups?: () => void;
   managedFollowups?: boolean;
   catalog: Catalog;
   orders: Order[];
@@ -54,7 +61,8 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const follow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
+  const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
+  const follow = homeTaskKinds.includes("followup") ? allFollow : [];
   const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
   const today = day.format(new Date());
   const todays = orders.filter((order) => {
@@ -64,34 +72,55 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   const todayProfit = todays
     .filter((order) => !["cancelled", "returned"].includes(order.status))
     .reduce((total, order) => total + orderProfit(order).profit, 0);
+  const [railSize, setRailSize] = useState({ width: 0, content: 0 });
+  const [railOffset, setRailOffset] = useState(0);
+  const [selectedTask, setSelectedTask] = useState<string>();
+  const taskCards = [
+    ...React.Children.toArray(actionCards),
+    ...follow.map((order) => (
+      <View key={"order:" + order.id} style={styles.followRow}>
+        <Pressable style={({ pressed }) => [styles.followText, pressed && styles.pressed]}
+          accessibilityRole="button" accessibilityLabel={`فتح طلب ${order.order_no}، ${order.customer_name}`}
+          onPress={() => openOrder(order.id)}>
+          <Txt kind="small" style={styles.bold} numberOfLines={2}>طلب {order.order_no} · {order.customer_name}</Txt>
+          <StatusBadge status={order.status} />
+        </Pressable>
+        <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
+      </View>
+    )),
+  ];
+  const taskKey = (node: React.ReactNode, index: number) => React.isValidElement(node) ? String(node.key ?? index) : String(index);
+  const taskIndex = Math.max(0, taskCards.findIndex((node, index) => taskKey(node, index) === selectedTask));
+  const taskCount = (actionCount ?? React.Children.count(actionCards)) + allFollow.length;
+  function changeTask(by: number) {
+    const next = (taskIndex + by + taskCards.length) % taskCards.length;
+    setSelectedTask(taskKey(taskCards[next], next));
+  }
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-      {actionCards}
-      {follow.length > 0 && (
-        <View>
-          <View style={styles.titleLine}>
-            <View style={styles.followTitle}>
-              <ListChecks size={20} color={color.brand} aria-hidden />
-              <Txt kind="heading" accessibilityRole="header" style={styles.flex}>بحاجة لمتابعتك</Txt>
-              <Txt kind="small" tone="brand" style={styles.count} accessibilityLabel={`${follow.length} طلبات بحاجة لمتابعتك`}>{follow.length}</Txt>
-            </View>
-            <HomeLink label="الطلبات" onPress={goOrders} />
+      {taskCount > 0 && <View style={styles.actionSection}>
+        <View style={styles.titleLine}>
+          <View style={styles.followTitle}>
+            <ListChecks size={20} color={color.brand} aria-hidden />
+            <Txt kind="heading" accessibilityRole="header" style={styles.flex}>بحاجة لتصرّفك</Txt>
+            <Txt kind="small" tone="brand" style={styles.count} accessibilityLabel={`${taskCount} مهام بحاجة لتصرّفك`}>{taskCount}</Txt>
           </View>
-          <View style={styles.followList}>
-            {follow.slice(0, 2).map((order) => (
-              <View key={order.id} style={styles.followRow}>
-                <Pressable style={({ pressed }) => [styles.followText, pressed && styles.pressed]}
-                  accessibilityRole="button" accessibilityLabel={`فتح طلب ${order.order_no}، ${order.customer_name}`}
-                  onPress={() => openOrder(order.id)}>
-                  <Txt kind="small" style={styles.bold} numberOfLines={2}>طلب {order.order_no} · {order.customer_name}</Txt>
-                  <StatusBadge status={order.status} />
-                </Pressable>
-                <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
-              </View>
-            ))}
-          </View>
+          <HomeLink label={openActions ? "كل المهام" : "الطلبات"} onPress={openActions ?? goOrders} />
         </View>
-      )}
+        {taskCards[taskIndex]}
+        {taskCount > taskCards.length && <Txt kind="caption" tone="soft">{taskCount - taskCards.length} مهام أخرى متاحة من الإشعارات والطلبات.</Txt>}
+        {taskCards.length > 1 && <View style={styles.taskControls}>
+          <IconButton icon={ChevronRight} label="المهمة السابقة" onPress={() => changeTask(-1)} />
+          <Txt kind="caption" tone="soft" accessibilityLiveRegion="polite">المهمة {taskIndex + 1} من {taskCards.length}</Txt>
+          <IconButton icon={ChevronLeft} label="المهمة التالية" onPress={() => changeTask(1)} />
+        </View>}
+      </View>}
+      {pickupShortcut && openPickups && <Pressable accessibilityRole="button" accessibilityLabel="طلبات القبض" onPress={openPickups}
+        style={({ pressed }) => [styles.pickupShortcut, pressed && styles.pressed]}>
+        <ReceiptText size={23} color={color.brand} />
+        <View style={styles.flex}><Txt kind="heading">طلبات القبض</Txt><Txt kind="caption" tone="soft">إنشاء طلب ومتابعة الحالات والإيصالات</Txt></View>
+        <ArrowLeft size={19} color={color.brand} />
+      </Pressable>}
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
         renderPersonal={(card) => <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
@@ -126,7 +155,9 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
             <Txt kind="title" accessibilityRole="header">من الكتالوج</Txt>
             <HomeLink label="عرض الكل" onPress={() => browse("")} />
           </View>
-          <ScrollView horizontal style={styles.rtlScroll} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false}>
+          <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => setRailSize((size) => ({ ...size, width: nativeEvent.layout.width }))}>
+          <ScrollView horizontal style={styles.rtlScroll} onContentSizeChange={(content) => setRailSize((size) => ({ ...size, content }))}
+            onScroll={({ nativeEvent }) => setRailOffset(Math.abs(nativeEvent.contentOffset.x))} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={148 + space.sm} decelerationRate="fast" disableIntervalMomentum>
             {catalog.products.slice(0, 8).map((product) => {
               const uri = coverOf(product);
               return (
@@ -144,6 +175,11 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
               );
             })}
           </ScrollView>
+          {railSize.content > railSize.width + 1 && railOffset < railSize.content - railSize.width - 1 && <LinearGradient pointerEvents="none" colors={[color.ivory, "transparent"]}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.railFade, { left: 0 }]} />}
+          {railOffset > 1 && <LinearGradient pointerEvents="none" colors={["transparent", color.ivory]}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.railFade, { right: 0 }]} />}
+          </View>
         </View>
       )}
 
@@ -151,7 +187,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   );
 }
 
-const useStyles = themedStyles((color) => StyleSheet.create({
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
@@ -164,13 +200,17 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   categoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
   categoryTitle: { paddingHorizontal: space.lg },
   link: { ...rtlRow, gap: space.xs, minHeight: touch, paddingHorizontal: space.xs },
-  rtlScroll: { direction: "rtl", marginHorizontal: -space.lg },
+  productRailWrap: { marginHorizontal: -space.lg },
+  railFade: { position: "absolute", top: 0, bottom: 0, width: space.lg },
+  rtlScroll: { direction: "rtl" },
   productRail: { gap: space.sm, paddingHorizontal: space.lg },
   railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.lg, padding: space.sm, gap: space.xs },
   railImage: { width: "100%", aspectRatio: 1.2, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  followList: { backgroundColor: color.surface, borderRadius: radius.lg, borderColor: color.line, borderWidth: 1 },
+  pickupShortcut: { ...rtlRow, padding: space.md, gap: space.md, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  actionSection: { gap: space.xs },
+  taskControls: { ...rtlRow, justifyContent: "space-between" },
   followTitle: { ...rtlRow, gap: space.sm, flex: 1, minWidth: 0 },
   count: { fontFamily: font.bold, backgroundColor: color.brandSoft, borderRadius: radius.pill, minWidth: 28, paddingHorizontal: space.sm, textAlign: "center" },
-  followRow: { ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
+  followRow: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
   followText: { flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "flex-end", gap: space.xs },
 }));

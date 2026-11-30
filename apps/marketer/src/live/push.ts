@@ -4,6 +4,7 @@ import { AndroidImportance, AndroidNotificationVisibility } from "expo-notificat
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import { client, server } from "./api";
+import { notificationDestination, type NotificationDestination } from "./storefront/notificationDestination";
 import { vault } from "./vault";
 
 // Order notifications on this phone. One installation id and secret per install; the server binds it to the
@@ -88,28 +89,33 @@ export const push = {
       /* retried on the next enable */
     }
   },
-  // The order id of a tapped notification, only if it belongs to this phone's binding for the signed-in account.
+  // Compatibility for callers interested only in order updates.
   async accepted(data: unknown): Promise<string | null> {
+    const target = await push.acceptedDestination(data);
+    return target?.kind === "order" ? target.id : null;
+  },
+  async acceptedDestination(data: unknown): Promise<NotificationDestination | null> {
     const v = (data ?? {}) as Record<string, unknown>;
     const d = await vault.get<Device>(KEY);
     const owner = (await client.auth.getSession()).data.session?.user.id;
-    if (!d?.binding || d.owner !== owner || v.app_scope !== "marketer" || v.binding_id !== d.binding) return null;
-    try {
-      const id = new URL(String(v.url), "https://app.invalid").searchParams.get("order");
-      return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
-    } catch {
-      return null;
-    }
+    if (!d?.binding || !owner || d.owner !== owner || v.app_scope !== "marketer" || v.binding_id !== d.binding) return null;
+    return notificationDestination(v.url);
   },
   listen(onOpen: (orderId: string) => void, onReceived: () => void) {
+    return push.listenDestinations((target) => { if (target.kind === "order") onOpen(target.id); }, onReceived);
+  },
+  listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
     if (Platform.OS === "web") return () => {};
+    let active = true;
     const received = Notifications.addNotificationReceivedListener((n) => {
-      void push.accepted(n.request.content.data).then((id) => id && onReceived());
+      void push.acceptedDestination(n.request.content.data).then((target) => { if (active && target) onReceived(); }).catch(() => {});
     });
-    const open = (data: unknown) => void push.accepted(data).then((id) => id && onOpen(id));
+    const open = (data: unknown) => void push.acceptedDestination(data)
+      .then((target) => { if (active && target) onOpen(target); }).catch(() => {});
     const tapped = Notifications.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data));
-    void Notifications.getLastNotificationResponseAsync().then((r) => r && open(r.notification.request.content.data));
+    void Notifications.getLastNotificationResponseAsync().then((r) => r && open(r.notification.request.content.data)).catch(() => {});
     return () => {
+      active = false;
       received.remove();
       tapped.remove();
     };

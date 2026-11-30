@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   let payload;
   try { payload = await req.json(); } catch (_) { return json({ error: "invalid JSON" }, 400); }
   if (!payload || typeof payload !== "object") return json({ error: "invalid message" }, 400);
-  const { captain_id, admins, title, body, tag, url, icon, order_id, marketer_user } = payload;
+  const { captain_id, admins, title, body, tag, url, icon, order_id, pickup_id, marketer_user } = payload;
   if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
   if (marketer_user !== undefined) {
     // A marketer's order update: her own bound devices only, native only (the marketer app has no web push).
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
     let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
     for (const device of devices || []) {
       try {
-        const result = await sendFcm(device, { title, body, tag, order_id });
+        const result = await sendFcm(device, { title, body, tag, order_id, pickup_id, url });
         if (result.ok) fcm_sent++;
         else if (result.unregistered) {
           await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)

@@ -9,6 +9,7 @@ import { deliveredCustomers, deliveredPoints, orderMoment, profitRate, recentOrd
 import { decodeHomeLayout, deliveredSales } from "../src/live/storefront/personalHome.ts";
 import { walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
 import { customerPriceRange, profitChoices, purchasePreview } from "../src/live/storefront/pricing.ts";
+import { readAppearance } from "../src/design/appearance.ts";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 
 const catalogue: Catalog = {
@@ -47,6 +48,8 @@ test("the customer preview counts quantity, treats zero as saved and rejects inc
 test("stored storefront settings preserve old defaults and decode each saved choice", () => {
   const defaults = {
     priceDisplay: "piece", accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
+    homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
+    haptics: true, navSwipe: true,
     categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
   };
   assert.deepEqual(readStorefrontOptions(), defaults);
@@ -54,6 +57,13 @@ test("stored storefront settings preserve old defaults and decode each saved cho
     { ...defaults, priceDisplay: "customer", pausePromotions: true });
   assert.deepEqual(readStorefrontOptions({ accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } }),
     { ...defaults, accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } });
+  assert.deepEqual(readStorefrontOptions({ haptics: false, navSwipe: false }), { ...defaults, haptics: false, navSwipe: false });
+});
+
+test("home task preferences preserve hidden selections and reject unknown task kinds", () => {
+  assert.deepEqual(readStorefrontOptions({ homeTaskKinds: [] }).homeTaskKinds, []);
+  assert.deepEqual(readStorefrontOptions({ homeTaskKinds: ["pickup", "pricing", "pickup"] }).homeTaskKinds, ["pickup", "pricing"]);
+  assert.equal(readStorefrontOptions({ homePickupShortcut: true }).homePickupShortcut, true);
 });
 
 test("catalogue search folds Arabic spelling and combines price/category/favorites without changing admin order", () => {
@@ -165,4 +175,14 @@ test("contact links: a call for any number, WhatsApp only for a Syrian mobile, w
   assert.equal(callLink("12"), undefined);
   const link = whatsappLink("0933111222", orderMessage("ريم", 1205))!;
   assert.match(decodeURIComponent(link.split("?text=")[1]), /ريم.*1205/);
+});
+
+
+test("appearance upgrades retain an old theme and accept a single serialized preferences object", () => {
+  assert.deepEqual(readAppearance("rose"), { theme: "rose", textSize: "normal", corners: "soft" });
+  const saved = { theme: "night", textSize: "larger", corners: "crisp" };
+  assert.deepEqual(readAppearance(saved), saved);
+  assert.deepEqual(readAppearance(JSON.stringify(saved)), saved);
+  assert.deepEqual(readAppearance({ theme: "unknown", textSize: "x", corners: null }),
+    { theme: "nature", textSize: "normal", corners: "soft" });
 });

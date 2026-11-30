@@ -104,6 +104,8 @@ jobs:
           ref: ${{ steps.id.outputs.commit }}
           path: source
           persist-credentials: false
+      - name: At least 25 documented design items before signing a new update
+        run: node source/scripts/verify-marketer-design-gate.cjs
       - name: The candidate was built from main
         run: |
           set -euo pipefail

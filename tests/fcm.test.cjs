@@ -66,3 +66,16 @@ test('a marketer message goes only to the marketer package and shows lock-screen
   assert.deepEqual([m.android.notification.title, m.android.notification.body, m.android.notification.visibility], ['تحديث طلبك رقم 12', 'قيد التوصيل', 'PRIVATE']);
   assert.equal(m.data.binding_id, 'b1'); assert.match(m.data.url, /order=00000000-0000-0000-0000-000000000009/);
 });
+
+
+test('marketer pickup notification keeps the reference and falls back to the activity center',async()=>{
+ const {notificationUrl}=await import('../supabase/functions/_shared/fcm.ts');
+ const id='00112233-4455-4677-8899-aabbccddeeff';
+ const url=new URL(notificationUrl('marketer',{pickup_id:id,title:'طلب قبض 12',body:'تم التسليم'}),'https://test.invalid');
+ assert.equal(url.pathname,'/marketer.html');
+ assert.equal(url.searchParams.get('pickup'),id);
+ assert.equal(url.searchParams.get('notification'),'1');
+ const generic=new URL(notificationUrl('marketer',{title:'تحديث',body:'متاح'}),'https://test.invalid');
+ assert.equal(generic.searchParams.get('notification'),'1');
+ assert.equal(generic.searchParams.has('order'),false);
+});

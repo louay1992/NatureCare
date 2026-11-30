@@ -26,23 +26,37 @@ export type Withdrawal = {
   request_no?: number | null; fee?: number; net?: number; stage?: string | null;
   area_id?: string | null; area?: string | null; captain?: string | null;
   decided_at?: string | null; note?: string | null;
+  recipient_name?: string | null; recipient_phone?: string | null; recipient_note?: string | null;
+  events?: { kind: string; note?: string | null; at: string }[];
+  revision?: number; cancelled_by_owner?: boolean; stage_note?: string | null; stage_at?: string | null;
 };
-const pickupStages: Record<string, string> = { in_progress: "قيد التوصيل", no_answer: "لم يتم الرد", closed: "مغلق", other: "ملاحظة من الكابتن" };
+const pickupStages: Record<string, string> = { in_progress: "قيد التنفيذ", no_answer: "لم يتم الرد", closed: "مغلق", other: "ملاحظة من الكابتن" };
 function pickupState(request: Withdrawal) {
+  if (request.cancelled_by_owner) return "ملغى بطلبك";
   if (request.status === "paid" && request.area_id) return "تم التسليم";
   if (request.status !== "pending" || request.fee == null) return paymentStates[request.status] ?? "الحالة غير متاحة";
-  return request.stage ? pickupStages[request.stage] ?? "قيد المتابعة" : request.captain ? "أُسند للكابتن" : "بانتظار الإسناد";
+  if (request.stage) return pickupStages[request.stage] ?? "قيد التنفيذ";
+  return request.captain ? "قيد الانتظار" : "قيد الانتظار · بانتظار الإسناد";
 }
 
 export type WalletStatement = {
   balance: number;
   held: number;
-  settings: { enabled: boolean; min: number; note: string; fee?: number };
+  settings: { enabled: boolean; min: number; note: string; fee?: number; pickup_version?: number };
+  recipient?: { name: string; phone: string };
   last_area?: Place | null;
   entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string }[];
   withdrawals: Withdrawal[];
 };
 export type WalletRecord = { id: string; family: LedgerKind; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal };
+
+export function pickupRecords(withdrawals: Withdrawal[]): WalletRecord[] {
+  return withdrawals.map((w) => ({
+    id: w.id, family: "withdrawals", label: "طلب قبض", state: pickupState(w),
+    reference: w.request_no ? `طلب قبض ${w.request_no}` : undefined,
+    amount: w.amount, at: w.decided_at ?? w.requested_at, requested: w.requested_at, status: w.status, detail: w.note, withdrawal: w,
+  }));
+}
 
 export function walletRecords(statement: WalletStatement, filter: WalletFilter): WalletRecord[] {
   const ledger = statement.entries.filter((e) => e.kind !== "withdrawal").map((e): WalletRecord => {
@@ -51,11 +65,6 @@ export function walletRecords(statement: WalletStatement, filter: WalletFilter):
     return { id: String(e.id), family, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
       amount: e.amount, at: e.at, detail: e.reason };
   });
-  const requests: WalletRecord[] = statement.withdrawals.map((w) => ({
-    id: w.id, family: "withdrawals", label: "طلب قبض", state: pickupState(w),
-    reference: w.request_no ? `طلب قبض ${w.request_no}` : undefined,
-    amount: w.amount, at: w.decided_at ?? w.requested_at, requested: w.requested_at, status: w.status, detail: w.note, withdrawal: w,
-  }));
-  return [...ledger, ...requests].filter((row) => filter === "all" || row.family === filter)
+  return [...ledger, ...pickupRecords(statement.withdrawals)].filter((row) => filter === "all" || row.family === filter)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

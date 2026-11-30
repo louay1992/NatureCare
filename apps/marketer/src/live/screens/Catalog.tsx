@@ -8,6 +8,7 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { collectionProducts, type Catalog, type Item, type Product } from "../model";
 import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
+import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 
@@ -56,7 +57,8 @@ function Filters({ filters, display, close, apply }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false }: {
+  loading?: boolean;
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -100,6 +102,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const hasFilters = Boolean(query || active || category || current);
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, display.sort]);
   const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
+
+  if (loading && !catalog.products.length) return <CatalogSkeleton kind="products" productView={display.view} />;
 
   const toolbar = (
     <View>

@@ -2,8 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
 import { ArrowDownToLine, ArrowUpCircle } from "lucide-react-native";
-import { AppState, Platform, Pressable, StyleSheet, Switch, View } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
+import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { Sheet, rtlRow } from "../storefront/controls";
