@@ -150,10 +150,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
   const pop = useCallback(() => {
+    if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
     if (confirmationId) { setConfirmationId(undefined); setLayers([]); setTab("orders"); }
     else setLayers((ls) => ls.slice(0, -1));
-  }, [confirmationId]);
-  const go = (t: Tab) => { setConfirmationId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false); };
+  }, [confirmationId, layers]);
+  const go = (t: Tab) => {
+    if (layers.some((layer) => layer.k === "wallet")) setUpdatedAt(Date.now());
+    setConfirmationId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false);
+  };
   const browse = (id: string) => { setCategory(id); setBrowsingProducts(true); go("products"); };
   const openCheckout = () => {
     setConfirmationId(undefined);

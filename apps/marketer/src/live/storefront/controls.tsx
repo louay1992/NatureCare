@@ -77,7 +77,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
             <IconButton icon={X} label="إغلاق" disabled={busy} onPress={close} />
           </View>
           <KeyboardFocus.Provider value={reveal}>
-            <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+            <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
               contentContainerStyle={styles.sheetContent} style={{ flexShrink: 1 }}>
               {children}
             </ScrollView>

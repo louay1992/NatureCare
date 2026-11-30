@@ -200,6 +200,7 @@ const server = http.createServer((q, r) => {
     await page.waitForTimeout(800);
     return page.screenshot({ path: path.join(out, n + ".png") });
   };
+  try {
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
@@ -513,6 +514,7 @@ const server = http.createServer((q, r) => {
   await page.getByText("إيداع مسجل", { exact: true }).waitFor();
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "فتح كشف الرصيد من بطاقتي", exact: true }).getByText(/115,000/).waitFor();
   await page.getByRole("button", { name: "العملاء", exact: true }).click();
   await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
   await page.getByRole("button", { name: "طلب 103، ريم القبّاني", exact: true }).click();
@@ -538,6 +540,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
   const bell = page.getByRole("button", { name: /^الإشعارات، 2/ });
   await bell.click();
+  await page.getByRole("heading", { name: "الإشعارات", exact: true }).waitFor();
   assert.equal(await page.getByRole("heading", { name: "الإشعارات", exact: true }).count(), 1, "the notification surface has one title");
   await shot("10b-notification-center");
   await page.getByRole("button", { name: "نقاط", exact: true }).click();
@@ -704,6 +707,15 @@ const server = http.createServer((q, r) => {
   assert.equal(imageBytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.ok(imageBytes.readUInt32BE(16) >= 240 && imageBytes.readUInt32BE(20) >= 180);
   console.log("page errors:", errors.length ? errors : "none");
-  await browser.close(); server.close();
-  if (errors.length) process.exit(1);
+  if (errors.length) throw Error(errors.join("\n"));
+  } catch (problem) {
+    await Promise.allSettled([
+      page.screenshot({ path: path.join(out, "99-failure.png") }),
+      page.content().then((html) => fs.writeFileSync(path.join(out, "99-failure.html"), html)),
+    ]);
+    console.error(problem);
+    process.exitCode = 1;
+  } finally {
+    await browser.close(); server.close();
+  }
 });

@@ -160,16 +160,12 @@ def focused_above_ime(field_label):
     field = find_input(field_label)
     l, top, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
     windows = sh("dumpsys window windows")
-    frames = []
-    for block in re.split(r"(?=Window #\d+)", windows):
-        if "InputMethod" not in block or "mHasSurface=true" not in block:
-            continue
-        frames.extend(re.findall(r"mFrame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block))
-    candidates = [tuple(map(int, frame)) for frame in frames if int(frame[3]) > int(frame[1]) > 0]
-    if not candidates:
+    from keyboard_geometry import keyboard_content_top
+    try:
+        keyboard_top = keyboard_content_top(windows)
+    except ValueError:
         open(os.path.join(OUT, "keyboard-window-debug.txt"), "w").write(windows)
         raise AssertionError("No visible IME frame found; inspect the window evidence")
-    keyboard_top = min(frame[1] for frame in candidates)
     assert top >= 0 and bottom > top and bottom + 4 <= keyboard_top, (field_label, top, bottom, keyboard_top)
     return {"field": field_label, "top": top, "bottom": bottom, "keyboard_top": keyboard_top}
 
@@ -543,6 +539,7 @@ def _():
     type_into("المبلغ بالليرة السورية", "25")
     amount_keyboard = focused_above_ime("المبلغ بالليرة السورية")
     scroll_above_ime("صافي ما تستلمينه", amount_keyboard["keyboard_top"])
+    assert keyboard_shown(), "The summary must be reachable while the keyboard remains open"
     shot("18a-pickup-amount-keyboard")
     tap("إخفاء لوحة المفاتيح", exact=True)
     assert not keyboard_shown()
