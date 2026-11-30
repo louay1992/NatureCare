@@ -154,7 +154,7 @@ export function OrderCard({
       </View>
       {/* The name opens the order; a separate, clearly drawn control expands it in place (roadmap ع12). */}
       <View style={[s.row, styles.identity]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minHeight: 44, paddingVertical: 8, justifyContent: "center" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minHeight: 44, paddingVertical: 8, paddingHorizontal: 6, justifyContent: "center" }}>
           <Text style={styles.name}>{o.customer_name}</Text>
         </Pressable>
         <Pressable
