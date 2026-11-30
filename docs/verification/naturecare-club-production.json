@@ -1,0 +1,43 @@
+{
+  "project": "kppfaheorfkpifihjcpw",
+  "source_commit": "d7de9471ac59feb54d5d5b8c912750e220b5d75a",
+  "checked_at": "2026-11-30T20:31:48.787204+00:00",
+  "migration": {
+    "version": "20261201001000",
+    "name": "naturecare_club",
+    "source_bytes": 37221,
+    "source_sha256": "f98173b2daf08ecd400d9ecf2c0d4205c1d4c3349439c16b0865cbc3be3bd195",
+    "source_matches": true
+  },
+  "club_functions": {
+    "count": 23,
+    "passed": true,
+    "missing_or_changed": [],
+    "unexpected_or_changed": []
+  },
+  "club_table_policies": {
+    "count": 7,
+    "passed": true,
+    "missing_or_changed": [],
+    "unexpected_or_changed": []
+  },
+  "deployment_option": "Run and enable RLS",
+  "production_fixture_records_created": false,
+  "anonymous_rpc_checks": [
+    {
+      "rpc": "marketer_club_refresh",
+      "status": 401,
+      "code": "42501"
+    },
+    {
+      "rpc": "captain_club_rewards",
+      "status": 401,
+      "code": "42501"
+    },
+    {
+      "rpc": "admin_marketer_programme",
+      "status": 401,
+      "code": "42501"
+    }
+  ]
+}

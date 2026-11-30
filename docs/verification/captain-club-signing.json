@@ -1,0 +1,29 @@
+{
+  "package": "net.naturecare.delivery.captain",
+  "version": "3.5.0",
+  "version_code": 35000,
+  "source_commit": "cdf3aac07ae2a09d15f0cc6eb08b8c53aa85a993",
+  "build_run": 46505397889,
+  "unsigned_sha256": "7302cfb532cd9a665f520e7cedfbbbd1deb9f9335105635a1036054da30c50a2",
+  "signed_sha256": "fffb579c99068d293593be0a4ef528016493e37e249ac761ff0a8d430cb1e60e",
+  "certificate_sha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+  "bytes": 52420776,
+  "v2": true,
+  "v3": true,
+  "zipalign_16kb": true,
+  "source_zip_sha256": "84e548a22ebd7054bb915bb5113031fbfd33123ee5242da709072aac5e8cfd22",
+  "published": false,
+  "physical_arm_upgrade_tested": false,
+  "source_tree": "a03ebc4b992603048c5c75b04781dce146d55c4a",
+  "acceptance_runs": {
+    "native_build": 46505397889,
+    "android15_transfers": 46505398641,
+    "browser": "job 142154170722"
+  },
+  "main_merge_commit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
+  "main_tree_matches_build": true,
+  "draft_release_id": 463936025,
+  "draft_assets_verified": true,
+  "public_publication_approval": "required_after_automatic_approval_review_rejection",
+  "update_feed_changed": false
+}

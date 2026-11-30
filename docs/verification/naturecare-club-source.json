@@ -1,0 +1,7 @@
+{
+  "migration": "20261201001000_naturecare_club.sql",
+  "source_sha256": "f98173b2daf08ecd400d9ecf2c0d4205c1d4c3349439c16b0865cbc3be3bd195",
+  "source_bytes": 37221,
+  "functions": 23,
+  "protected_tables": 7
+}
