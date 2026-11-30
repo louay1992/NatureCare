@@ -46,6 +46,8 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
       - run: npm ci
+      - name: Verify keyboard geometry parsing against the observed Android window formats
+        run: python3 -m unittest discover -s tests/acceptance -p 'keyboard_geometry_test.py'
       - name: Shared journey over HTTP (registration, approval, order, console, captain, stock, collection, recovery)
         run: node tests/acceptance/journey.mjs acceptance-report
       - uses: actions/setup-java@v4

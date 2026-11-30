@@ -9,6 +9,7 @@ import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
 import { timing } from "../design/motion";
+import { AccessMark } from "./AccessGate";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
 
@@ -67,6 +68,7 @@ export function AuthScreen({
     <AuthFrame title="تسجيل الدخول" subtitle="تطبيق المسوّقات">
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <Banner tone="info" message={notice} />}
+      <View style={{ alignItems: "center", paddingBottom: space.sm }}><AccessMark compact busy={busy} /><Txt kind="small" tone="onHero">كل ما تحتاجينه لبيع أسهل ومتابعة أوضح</Txt></View>
       <View style={{ gap: space.lg }}>
         <Field
           label="رقم الموبايل"

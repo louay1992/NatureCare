@@ -1,3 +1,4 @@
+import { readAccountCard, type AccountCardOptions } from "./accountCard.ts";
 import type { PriceDisplay } from "./pricing.ts";
 import { readPickupPreference, type PickupPreference } from "./fulfilment.ts";
 
@@ -13,6 +14,7 @@ export type StorefrontOptions = {
   liveTracking: boolean;
   trackingProfit: boolean;
   priceDisplay: PriceDisplay;
+  accountCard: AccountCardOptions;
   accountLayout: "profile" | "shortcuts";
   pausePromotions: boolean;
   haptics: boolean;
@@ -30,7 +32,8 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
   return {
     liveTracking: input?.liveTracking !== false,
     trackingProfit: input?.trackingProfit === true,
-    priceDisplay: input?.priceDisplay === "customer" ? "customer" : "piece",
+    priceDisplay: input?.priceDisplay === "piece" ? "piece" : "customer",
+    accountCard: readAccountCard(input?.accountCard),
     accountLayout: input?.accountLayout === "shortcuts" ? "shortcuts" : "profile",
     pausePromotions: input?.pausePromotions === true,
     haptics: input?.haptics !== false,

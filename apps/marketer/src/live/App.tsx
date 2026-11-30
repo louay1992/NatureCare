@@ -12,7 +12,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
-import { Banner, Button, Card, Txt } from "../design/kit";
+import { Banner, Button } from "../design/kit";
 import { vault } from "./vault";
 import { color, space } from "../design/tokens";
 import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
@@ -21,6 +21,7 @@ import { Shell } from "./Shell";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
+import { AccessGate } from "./AccessGate";
 import { AuthScreen, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
 import { RegisterScreen } from "./RegisterScreen";
@@ -49,6 +50,9 @@ function Home() {
   const [registering, setRegistering] = useState(false);
   const [cachedAt, setCachedAt] = useState<number>();
   const [savedLogin, setSavedLogin] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const [preferPassword, setPreferPassword] = useState(false);
+  const biometricOwner = useRef<string | undefined>(undefined);
   const [locks, setLocks] = useState<LocalLocks | null>(null);
   const [locked, setLocked] = useState(false);
   const sessionRef = useRef<Session | null>(null);
@@ -108,7 +112,7 @@ function Home() {
   }, []);
   useEffect(() => {
     let active = true;
-    void hasBiometricLogin(server.sessionKey).then((enabled) => { if (active) setSavedLogin(enabled); }).catch(() => {});
+    void hasBiometricLogin(server.sessionKey).then((enabled) => { if (active) setSavedLogin(enabled); }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
     const { data } = client.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       const id = next?.user.id || "";
@@ -169,7 +173,8 @@ function Home() {
         const configured = { ...noLocks, ...options };
         lockRef.current = configured;
         setLocks(configured);
-        setLocked(configured.app);
+        setLocked(configured.app && biometricOwner.current !== current);
+        biometricOwner.current = undefined;
       }).catch(() => {
         if (active) fail("تعذّر قراءة حماية الحساب على هذا الجهاز.");
       });
@@ -216,6 +221,7 @@ function Home() {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw error;
       setSavedLogin(false);
+      setPreferPassword(false);
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
     } catch (e) {
       throw Error(loginError((e as Error).message));
@@ -230,6 +236,7 @@ function Home() {
       const tokens = await unlockBiometricLogin(server.sessionKey);
       const result = await client.auth.setSession(tokens);
       if (result.error || !result.data.session) throw Error("تعذّرت استعادة الجلسة. تحققي من الاتصال أو ادخلي بكلمة المرور.");
+      biometricOwner.current = result.data.session.user.id;
     } catch (problem) {
       clearUnlock();
       const message = (problem as Error).message;
@@ -260,7 +267,7 @@ function Home() {
     setLocks(updated);
   }
   const leaveGate = () => { void logout().catch((problem: Error) => fail(problem.message)); };
-  if (!authReady) return <BrandLoading />;
+  if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
   if (session && snapshot?.profile.membership === "approved" && !locks) return (
@@ -268,20 +275,16 @@ function Home() {
       {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <BrandLoading />}
     </View>
   );
-  if (session && snapshot?.profile.membership === "approved" && locked) return (
-    <View style={{ flex: 1, justifyContent: "center", padding: space.lg }}>
-      <Card>
-        <Txt kind="title">التطبيق مقفل</Txt>
-        {!!error && <Banner tone="warning" message={error} />}
-        <Button title="فتح التطبيق" loading={busy} onPress={() => {
-          setBusy(true);
-          void confirmOnDevice("فتح تطبيق NatureCare").then((ok) => { if (ok) { fail(""); setLocked(false); } })
-            .catch(() => fail("تعذّر التحقق من رمز الجهاز.")).finally(() => setBusy(false));
-        }} />
-        <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} />
-      </Card>
-    </View>
-  );
+  if (session && snapshot?.profile.membership === "approved" && locked) return <AccessGate
+    name={snapshot.profile.name} busy={busy} error={error} logout={leaveGate} unlock={() => {
+      if (signing.current) return;
+      signing.current = true; setBusy(true); fail("");
+      void confirmOnDevice("فتح تطبيق NatureCare").then((ok) => {
+        if (ok) { fail(""); setLocked(false); }
+        else fail("أُلغي التحقق. يمكنك المحاولة مجدداً.");
+      }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
+        .finally(() => { signing.current = false; setBusy(false); });
+    }} />;
   if (session && snapshot?.profile.membership === "approved" && locks)
     return (
       <View style={{ flex: 1 }}>
@@ -317,6 +320,8 @@ function Home() {
         onLogout={leaveGate}
       />
     );
+  if (savedLogin && !preferPassword) return <AccessGate saved busy={busy} error={error}
+    unlock={() => void loginWithBiometric()} password={() => { fail(""); setPreferPassword(true); }} />;
   if (registering)
     return (
       <RegisterScreen
