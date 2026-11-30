@@ -56,3 +56,13 @@ The existing administrator application retains its previous signing identity.
 - Static upgrade comparison against the published 3.2.0 (`daacfe6d…22c1`, re-downloaded from the release): same package and certificate, versionCode 32000 → 33000, same minSdk and ABIs, identical 33 permissions and 31 manifest components. Not a signed upgrade on an ARM phone.
 - Native transfer acceptance `46424403493` passed on the #55 head `b915497` (same Captain tree `b7b10a9`), including the home-bar snapshot with the raised «+» whole.
 - Delivered to the owner with the source ZIP of the merge commit, `SHA256SUMS` and a verification report. Publishing needs the owner to create `captain-v3.3.0`; then `android-releases/latest.json` is updated.
+
+## Verified 3.4.0 build (signed, not yet published)
+
+- Source: main `8e217d0788c092a46a166bcabb7b3fb064847dd4` (merge of #65, head `72b2922`). Build run `46481892492`, job `production-candidate`; exact build checkout `ac3e6c1d31775a30166c1151655a7ffb2de344e3` (GitHub's test merge of `72b2922` into `3e81383`), whose whole tree `7d68ae6` equals the merge commit's.
+- Unsigned candidate SHA-256: `273da9497881ccf0429342a72490efa6356b7cc9775de737b285894a71a8ea70` (matches the build's own `SHA256SUMS`).
+- Signed `Delivery-Captain-3.4.0.apk` (Claude): 52,412,584 bytes; SHA-256 `8a03e3e038bd623a40b6471c9abdd1b6172732b1700fda2bef91d220eeac8484`. v2 and v3 signatures, one signer, the approved certificate `a4e18905…6b62`; zipalign verified. The keystore was decrypted into a private tmpfs directory, its SHA-256 `412d0338…` checked, and the plaintext shredded right after signing.
+- Package/version: `net.naturecare.delivery.captain`, 3.4.0, versionCode 34000, minSdk 24, targetSdk 36, arm64-v8a and armeabi-v7a.
+- Static upgrade comparison against 3.3.0 (`5e24c8d1…114e`): same package and certificate, versionCode 33000 → 34000, same minSdk and ABIs, identical 33 permissions and 31 manifest components. Not a signed upgrade on an ARM phone.
+- Native transfer acceptance `46481892339` and marketer acceptance `46481891599` passed on the #65 head.
+- Delivered to the owner with the source ZIP of the merge commit (SHA-256 `15615891e755408b85984ec89428ff46d18be02b439c341dd5b153c71a3f3a0b`), `SHA256SUMS` and a verification report. Publishing needs the owner to create `captain-v3.4.0` (and `captain-v3.3.0` if 3.3.0 is still wanted); then `android-releases/latest.json` is updated.
