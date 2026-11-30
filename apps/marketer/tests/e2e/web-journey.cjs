@@ -18,6 +18,9 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 let submitted = 0;
+let modern = false, priceDecision = null, resolved = false, noticeRead = false;
+const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name: "ريم أحمد", status: "pending",
+  captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
 let savedProfit = {};
 let homeLayout = { cards: [], goal: null };
@@ -81,6 +84,33 @@ const server = http.createServer((q, r) => {
       const {p_cards, p_goal} = JSON.parse(r.request().postData());
       homeLayout = { cards: p_cards, goal: p_goal };
       return j(null);
+    }
+    if (modern && u.pathname.endsWith("/marketer_order_edit_requests")) return j(priceDecision ? [] : [request]);
+    if (u.pathname.endsWith("/marketer_decide_order_edit")) {
+      priceDecision = JSON.parse(r.request().postData());
+      return j({ status: "approved", total: 119000 });
+    }
+    if (modern && u.pathname.endsWith("/marketer_activity")) return j({
+      notices: [{ id: "notice-1", kind: "order", title: "طلب 101", body: "تحديث من الكابتن", order_id: "o1", created_at: new Date().toISOString(), read_at: noticeRead ? new Date().toISOString() : null }],
+      unread: noticeRead ? 0 : 1,
+      followups: resolved ? [] : [{ id: "attempt-1", order_id: "o1", opened_at: new Date().toISOString() }],
+    });
+    if (u.pathname.endsWith("/marketer_read_notice")) { noticeRead = true; return j(null); }
+    if (u.pathname.endsWith("/marketer_confirm_customer")) { resolved = true; return j(null); }
+    if (u.pathname.endsWith("/marketer_repeat_order")) return j({
+      province: "pr1", area: "a1", customer: { name: "ريم القبّاني", phone: "0933100199", address: "شارع المزة القديم", note: "" },
+      items: [{ product_id: "p1", qty: 2, profit: 1000 }],
+    });
+    if (u.pathname.endsWith("/marketer_programme")) return j({ available: 30, expiring: 5, debt: 0, rewards: [], lots: [], claims: [],
+      goals: [{ id: "goal-1", title: "هدف العناية", progress: 2, target: 5, reward: "منتج هدية", ends_at: "2026-12-12T08:00:00Z" }] });
+    if (u.pathname.endsWith("/marketer_request_pickup")) {
+      const input = JSON.parse(r.request().postData());
+      assert.deepEqual([input.p_area, input.p_amount, input.p_fee], ["a1", 20000, 5000]);
+      statement.balance -= input.p_amount;
+      statement.held += input.p_amount;
+      statement.withdrawals.unshift({ id: input.p_id, request_no: 45, amount: 20000, fee: 5000, net: 15000, captain: "سامي",
+        area: "المزة", area_id: "a1", status: "paid", requested_at: new Date().toISOString(), decided_at: new Date().toISOString() });
+      return j(statement);
     }
     if (u.pathname.endsWith("/earnings_my_statement")) return j(statement);
     if (u.pathname.endsWith("/earnings_request_withdrawal")) {
@@ -203,6 +233,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
   await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
+  await page.getByRole("button", { name: "كل المنتجات", exact: true }).click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
   await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(700); await shot("03-products");
@@ -309,12 +340,11 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).click();
   const amount = page.getByRole("textbox", { name: "المبلغ بالليرة السورية", exact: true });
   await amount.fill("130000");
-  await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
-  await page.getByText("أدخلي مبلغاً ضمن الحدّ الأدنى ورصيدك المتاح.", { exact: true }).waitFor();
+  assert.ok(await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).isDisabled());
   assert.equal(withdrawalIds.size, 0);
   await amount.fill("5000");
   await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
-  await page.getByText("استُلم طلب القبض. المبلغ محجوز حتى قرار الإدارة.", { exact: true }).waitFor();
+  await page.getByText("استُلم طلب القبض وحُجز المبلغ.", { exact: true }).waitFor();
   assert.equal(withdrawalIds.size, 1);
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByText("تم الصرف", { exact: true }).waitFor();
@@ -335,6 +365,61 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "حفظ التغيير", exact: true }).click();
   await page.getByText("حُفظ الاسم.", { exact: true }).waitFor();
   await shot("09-account-settings");
+  // Verify the new surfaces with the same ordinary navigation as the released app.
+  modern = true;
+  await page.reload();
+  await page.getByRole("button", { name: "مراجعة المنتجات المضافة", exact: true }).click();
+  await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)", exact: true }).fill("2000");
+  await page.getByRole("button", { name: "اعتماد الربح والإضافات", exact: true }).click();
+  await page.getByText("اعتُمدت الإضافات", { exact: true }).waitFor();
+  assert.deepEqual(priceDecision.p_profits, { p2: 2000 });
+  await shot("10-pricing-confirmed");
+  await page.getByRole("button", { name: "رجوع إلى الطلب", exact: true }).click();
+  await page.getByText("مراحل الطلب", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  await page.getByRole("button", { name: /^الإشعارات، 1/ }).click();
+  await page.getByRole("button", { name: "فتح التفاصيل", exact: true }).click();
+  await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).click();
+  await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).waitFor({ state: "hidden" });
+  assert.ok(resolved && noticeRead);
+  await account.click();
+  await page.getByRole("button", { name: "النقاط والأهداف", exact: true }).click();
+  await page.getByText("هدف العناية", { exact: true }).waitFor();
+  await shot("11-programme");
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  statement.settings.fee = 5000;
+  await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
+  await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).click();
+  await page.getByRole("button", { name: "المزة", exact: true }).click();
+  await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
+  await amount.fill("٢٠٠٠٠");
+  await page.getByText(/15,000/).filter({ visible: true }).last().waitFor();
+  await shot("12-pickup-preview");
+  await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
+  await page.getByText(/استُلم طلب القبض رقم 45/).waitFor();
+  await page.getByRole("button", { name: /طلب قبض، طلب قبض 45/ }).click();
+  await page.getByText("إيصال طلب القبض رقم 45", { exact: true }).waitFor();
+  await shot("13-pickup-receipt");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "العملاء", exact: true }).click();
+  await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
+  await page.getByRole("button", { name: "اطلبي له مجدداً", exact: true }).click();
+  await page.getByRole("button", { name: "إنشاء مسودة من الطلب", exact: true }).click();
+  await page.getByRole("button", { name: "إتمام الطلب", exact: true }).waitFor();
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await page.getByRole("button", { name: "كل المنتجات", exact: true }).click();
+  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
+  await page.getByRole("button", { name: "مشاركة المنتج", exact: true }).click();
+  await page.getByRole("button", { name: "حفظ الصورة", exact: true }).waitFor();
+  await shot("14-share-card");
+  const savedCard = page.waitForEvent("download");
+  await page.getByRole("button", { name: "حفظ الصورة", exact: true }).click();
+  const savedFile = await savedCard;
+  assert.equal(savedFile.suggestedFilename(), "NatureCare-product.png");
+  const imageBytes = fs.readFileSync(await savedFile.path());
+  assert.equal(imageBytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.ok(imageBytes.readUInt32BE(16) >= 240 && imageBytes.readUInt32BE(20) >= 180);
   console.log("page errors:", errors.length ? errors : "none");
   await browser.close(); server.close();
   if (errors.length) process.exit(1);

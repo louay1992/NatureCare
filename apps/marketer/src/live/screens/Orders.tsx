@@ -185,7 +185,9 @@ function Timeline({ order }: { order: Order }) {
   );
 }
 
-export function OrderDetail({ order: o, hideAmounts, onRefresh, busy }: { order: Order; hideAmounts: boolean; onRefresh: () => void; busy: boolean }) {
+export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards }: {
+  order: Order; hideAmounts: boolean; onRefresh: () => void; busy: boolean; actionCards?: React.ReactNode;
+}) {
   const orderStyles = useOrderStyles();
   const pr = orderProfit(o);
   const moment = orderMoment(o);
@@ -210,6 +212,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy }: { order:
         <Txt tone="soft">{o.customer_address}</Txt>
         {!!o.customer_note && <Row label="ملاحظة الطلب" value={o.customer_note} tone="soft" />}
       </Card>
+      {actionCards}
       <Timeline order={o} />
       <Card>
         <Txt kind="heading">البنود</Txt>

@@ -6,6 +6,7 @@ import {practice,accountForm} from './console-practice.js';
 import {ROUTES,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {manageMarketerHomeCards} from './console-home-cards.js';
+import {manageSalesProgramme} from './console-sales-programme.js';
 import {manageAppLogos} from './console-branding.js';
 import {icon,button,badge,empty,shell,renderPage} from './console-views.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine} from './console-forms.js';
@@ -215,6 +216,11 @@ async function loadAudit(){
 let catalogueRead=0,studioTimer,studioFiles=new Map(),studioMode='card';
 async function loadCatalogue(){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';if(state.route==='catalogue')render();
+ void backend.read('marketer_programme_settings','id').then(()=>true,()=>false).then(available=>{
+  if(read!==catalogueRead||snapshot!==generation||c.programme===available)return;
+  c.programme=available;
+  if(state.route==='catalogue'&&!c.loading)paintCatalogue();
+ });
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation)c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=e.message||'تعذر تحميل الكتالوج.';}
  finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();}}
@@ -1024,6 +1030,11 @@ document.addEventListener('click',async e=>{
  if(a==='app-logos'&&state.user&&!busy){
    editor=null;dirty=false;closePopovers();
    manageAppLogos({sheet,backend,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
+   return;
+ }
+ if(a==='sales-programme'&&state.user&&state.catalogue.programme&&!busy){
+   editor=null;dirty=false;closePopovers();
+   manageSalesProgramme({sheet,backend,data:state.data,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;
  }
  if(a==='marketer-home-cards'&&state.user&&!busy){

@@ -356,17 +356,23 @@ export function Banner({
   message,
   tone = "warning",
   action,
+  animate = true,
 }: {
   message: string;
   tone?: Tone;
   action?: { title: string; onPress: () => void };
+  animate?: boolean;
 }) {
   const tones = useTones();
   const t = tones[tone];
+  const Container = animate ? Animated.View : View;
+  const motion = animate ? {
+    entering: FadeIn.duration(180).reduceMotion(ReduceMotion.System),
+    exiting: FadeOut.duration(120).reduceMotion(ReduceMotion.System),
+  } : {};
   return (
-    <Animated.View
-      entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
-      exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}
+    <Container
+      {...motion}
       accessibilityLiveRegion="polite"
       style={{ backgroundColor: t.bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}
     >
@@ -377,7 +383,7 @@ export function Banner({
         </Text>
       </View>
       {action && <Button small variant="ghost" title={action.title} onPress={action.onPress} />}
-    </Animated.View>
+    </Container>
   );
 }
 

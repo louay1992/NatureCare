@@ -1,3 +1,4 @@
+import { recentCustomerOrder } from "../storefront/activity";
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -6,7 +7,7 @@ import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { checkoutCustomer, type Catalog, type Item, type Place, type Product } from "../model";
+import { checkoutCustomer, type Catalog, type Item, type Order, type Place, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton } from "../storefront/controls";
 import { ProfitInput } from "../storefront/ProfitInput";
@@ -171,15 +172,18 @@ function Pick({ title, values, current, onChange }: { title: string; values: Pla
 }
 
 type KnownCustomer = { name: string; phone: string; address?: string | null };
-export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [] }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[] }) {
+export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void }) {
   const color = usePalette();
   const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
   const [fieldError, setFieldError] = useState("");
+  const [duplicateApproved, setDuplicateApproved] = useState("");
   const c = sales.customer;
   const set = (k: keyof typeof c, v: string) => sales.editCustomer({ ...c, [k]: v });
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
   const steps = ["الزبون", "العنوان", "المراجعة"];
+  const previous = sales.pending ? undefined : recentCustomerOrder(orders, c.phone);
+  const duplicate = previous && previous.id !== duplicateApproved ? previous : undefined;
   function next() {
     setFieldError("");
     try {
@@ -254,7 +258,13 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
               </>
             )
           )}
-          <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : "تأكيد وإرسال الطلب"} loading={busy} disabled={!sales.ready || (!q && !sales.pending)} onPress={() => void confirm()} />
+          {duplicate && <Card tone="gold">
+            <Txt kind="heading">للزبون طلب سابق اليوم</Txt>
+            <Txt>طلب {duplicate.order_no}</Txt>
+            {openOrder && <Button title="عرض الطلب السابق" small variant="ghost" onPress={() => openOrder(duplicate.id)} />}
+            <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
+          </Card>}
+          <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : "تأكيد وإرسال الطلب"} loading={busy} disabled={!sales.ready || !!duplicate || (!q && !sales.pending)} onPress={() => void confirm()} />
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStep(2); }} />}
         </Card>
       )}

@@ -41,7 +41,9 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
   await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({enabled:true,min:1000,fee:5000})]);
 
   await t.test('a request keeps the fee of its day and goes to the captain of the chosen area',async()=>{
-   await as('Mira');let s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100000,area]);
+   await as('Mira');
+   await assert.rejects(one('select marketer_request_pickup($1,$2,$3,$4)',[id(401),100000,area,4900]), /تغيّرت أجرة/);
+   let s=await one('select marketer_request_pickup($1,$2,$3,$4)',[id(401),100000,area,5000]);
    const w=s.withdrawals[0];
    assert.deepEqual([Number(w.amount),Number(w.fee),Number(w.net),w.captain,w.area,w.stage],[100000,5000,95000,'Sami','Mazza',null]);
    assert.deepEqual([Number(s.balance),Number(s.held),Number(s.settings.fee)],[200000,100000,5000]);
@@ -49,7 +51,11 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    assert.equal((await raw(`select count(*)::int n from notifications where captain_id='${id(2)}' and kind='withdrawal'`))[0].n,1);
    s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100000,area]);assert.equal(s.withdrawals.length,1,'a lost reply does not double the request');
    await as('admin');await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({fee:7000})]);
-   await as('Mira');await assert.rejects(one('select earnings_request_withdrawal($1,$2,$3)',[id(402),7000,area]),/يتجاوز أجرة/);
+   await as('Mira');
+   const exact=await one('select marketer_request_pickup($1,$2,$3,$4)',[id(401),100000,area,5000]);
+   assert.equal(exact.withdrawals.length,1,'the exact fee and request key can be retried after a tariff change');
+   assert.ok((await one('select marketer_activity()')).notices.some(n=>n.pickup_id===id(401)&&n.kind==='pickup'));
+   await assert.rejects(one('select earnings_request_withdrawal($1,$2,$3)',[id(402),7000,area]),/يتجاوز أجرة/);
    s=await one('select earnings_request_withdrawal($1,$2)',[id(403),20000]);
    const old=s.withdrawals.find(x=>x.id===id(401)),fresh=s.withdrawals.find(x=>x.id===id(403));
    assert.equal(Number(old.fee),5000,'a fee change never touches earlier requests');

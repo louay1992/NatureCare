@@ -30,6 +30,7 @@ export type Place = {
   name: string;
   province_id?: string;
   delivery_fee?: number;
+  image_url?: string | null;
 };
 export type Catalog = {
   products: Product[];

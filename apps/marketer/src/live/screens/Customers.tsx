@@ -2,22 +2,24 @@ import React, { useMemo, useState } from "react";
 import { ChevronLeft, UserRound } from "lucide-react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Empty, Field, Txt } from "../../design/kit";
+import { Button, Empty, Field, Txt } from "../../design/kit";
 import { formatDate, formatPhone, isolateLtr } from "../../design/format";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { localPhone, type Order } from "../model";
+import { latestOrder } from "../storefront/activity";
 import { deliveredCustomers } from "../storefront/orderHistory";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { OrderCard } from "./Orders";
 
-export function CustomersScreen({ orders, details, openCustomer, openOrder, hideAmounts }: {
+export function CustomersScreen({ orders, details, openCustomer, openOrder, repeat, hideAmounts }: {
   orders: Order[];
   details?: string;
   openCustomer: (phone: string) => void;
   openOrder: (id: string) => void;
+  repeat: (order: Order) => void;
   hideAmounts: boolean;
 }) {
   const color = usePalette();
@@ -28,6 +30,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, hide
   const matching = customers.filter(({ name, phone }) => fold(name).includes(fold(query)) || phone.includes(localPhone(query)));
   if (details) {
     if (!customer) return <Empty title="الزبون غير متاح" />;
+    const previous = latestOrder(customer.orders);
     return (
       <FlashList data={customer.orders} keyExtractor={(order) => order.id}
         contentContainerStyle={styles.list}
@@ -42,6 +45,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, hide
               <ContactButtons name={customer.name} phone={customer.phone} dark />
             </View>
             {!!customer.address && <Txt kind="small" tone="onHero">{customer.address}</Txt>}
+            {previous && <Button title="اطلبي له مجدداً" small onPress={() => repeat(previous)} />}
             <Txt kind="small" tone="onHero">{customer.delivered} طلبات مسلّمة من {customer.orders.length}</Txt>
           </View>
         }

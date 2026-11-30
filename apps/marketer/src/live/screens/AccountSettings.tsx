@@ -1,3 +1,4 @@
+import { ProtectionSettings, type Protection } from "./Protection";
 import React, { useEffect, useState } from "react";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -70,7 +71,7 @@ function EditAccount({ field, account, close, saved }: {
   );
 }
 
-export function AccountSettings({ profile, onChanged }: { profile: Profile; onChanged: () => void }) {
+export function AccountSettings({ profile, onChanged, protection }: { profile: Profile; onChanged: () => void; protection: Protection }) {
   const color = usePalette();
   const styles = useStyles();
   const [account, setAccount] = useState<Account | null>(null);
@@ -128,6 +129,7 @@ export function AccountSettings({ profile, onChanged }: { profile: Profile; onCh
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ProtectionSettings protection={protection} />
       <View style={styles.hero}>
         <View style={styles.avatar}>
           {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" /> : <UserRound size={37} color={color.brand} />}

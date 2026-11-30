@@ -226,7 +226,13 @@ def _():
     type_into("الاسم الكامل", "Device Marketer")
     type_into("رقم الموبايل", NEW_PHONE)
     hide_keyboard()
-    tap("دمشق", exact=True)
+    try:
+        tap("دمشق", exact=True)
+    except RuntimeError:
+        if not visible("تعذّر تحميل المحافظات"):
+            raise
+        tap("إعادة المحاولة", exact=True)
+        tap("دمشق", exact=True, timeout=40)
     type_into("كلمة المرور", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
     type_into("كود الفريق", fx["code"].lower())
@@ -264,6 +270,7 @@ def _():
 def _():
     tap("إنشاء طلب جديد", exact=True)
     find("سلة المنتجات فارغة", timeout=4)
+    tap("كل المنتجات", exact=True)
     find("كريم مرطّب")
     shot("05-products")
     tap("كريم مرطّب")
@@ -303,24 +310,22 @@ def _():
     return {}
 
 
-@step("connection drops at send: no duplicate; after reconnecting the same send is confirmed once")
+@step("connection drops at send: the queued order is sent once automatically after reconnecting")
 def _():
     owner = psql("select id from auth.users where email='%s@sales.naturecare.local'" % NEW_PHONE)
     sh("svc wifi disable")
     sh("svc data disable")
-    time.sleep(2)
-    tap("تأكيد وإرسال الطلب")
-    time.sleep(6)
-    shot("09-offline-send")
-    sent_offline = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
-    sh("svc wifi enable")
-    sh("svc data enable")
-    time.sleep(6)
-    if visible("تأكيد الإرسال والتحقق", timeout=6):
-        tap("تأكيد الإرسال والتحقق")
-    else:
+    try:
+        time.sleep(2)
         tap("تأكيد وإرسال الطلب")
-    find("استلم النظام طلبك", timeout=40)
+        time.sleep(6)
+        shot("09-offline-send")
+        sent_offline = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
+    finally:
+        sh("svc wifi enable")
+        sh("svc data enable")
+    assert sent_offline == 0, "the emulator must be offline when the order is queued"
+    find("استلم النظام طلبك", timeout=65)
     shot("10-order-sent")
     total = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
     assert total == 1, "exactly one order, found %d" % total
@@ -362,6 +367,7 @@ def _():
     find("أهلاً", timeout=40)
     shot("12-font-1.6-home")
     tap("المنتجات", exact=True)
+    tap("كل المنتجات", exact=True)
     tap("كريم مرطّب")
     scroll_to("ربحك لكل قطعة")
     shot("13-font-1.6-product")
@@ -389,6 +395,7 @@ def _():
 @step("keyboard: the focused field stays visible above the keyboard")
 def _():
     tap("المنتجات", exact=True)
+    tap("كل المنتجات", exact=True)
     adb("shell", "input tap %d %d" % center(find_input("بحث")))
     time.sleep(1)
     shown = keyboard_shown()
@@ -411,7 +418,7 @@ def _():
     return {"refresh_seconds": took}
 
 
-@step("sign out: the device is unbound and the sign-in screen returns")
+@step("sign out of the new account and return to sign-in")
 def _():
     tap("حسابي", exact=True)
     scroll_to("تسجيل الخروج")
@@ -424,6 +431,80 @@ def _():
     find("تسجيل الدخول", timeout=30)
     shot("16-signed-out")
     return {}
+
+
+@step("sign in as the prepared marketer for the independent pricing and pickup checks")
+def _():
+    # Start the financial checks from a clean local session even if registration or checkout failed.
+    assert "Success" in sh("pm clear " + PKG)
+    launch()
+    find("تسجيل الدخول", timeout=30)
+    type_into("رقم الموبايل", fx["phone"])
+    type_into("كلمة المرور", fx["password"])
+    hide_keyboard()
+    scroll_to("دخول")
+    tap("دخول", exact=True)
+    find("منتجات بانتظار تسعيرك", timeout=60)
+    return {"prepared_account": True}
+
+
+@step("captain pricing request: approve on Android and open the revised order")
+def _():
+    tap("الرئيسية", exact=True)
+    scroll_to("مراجعة المنتجات المضافة")
+    tap("مراجعة المنتجات المضافة", exact=True)
+    scroll_to("ربحك لكل قطعة")
+    type_into("ربحك لكل قطعة (ل.س)", "2")
+    hide_keyboard()
+    scroll_to("اعتماد الربح والإضافات")
+    tap("اعتماد الربح والإضافات", exact=True)
+    find("اعتُمدت الإضافات")
+    shot("17-pricing-approved")
+    assert psql("select status from naturecare_private.order_edit_requests where id='%s'" % fx["pricing"]) == "approved"
+    tap("رجوع إلى الطلب", exact=True)
+    scroll_to("مراحل الطلب")
+    return {"approved": True}
+
+
+@step("Android pickup: select area, review net, and show the receipt after captain delivery")
+def _():
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
+    tap("حسابي", exact=True)
+    scroll_to("الرصيد وكشف الحركات")
+    tap("الرصيد وكشف الحركات", exact=True)
+    scroll_to("طلب قبض جديد")
+    tap("طلب قبض جديد", exact=True)
+    scroll_to("المزة")
+    tap("المزة", exact=True)
+    scroll_to("متابعة إلى المبلغ")
+    tap("متابعة إلى المبلغ", exact=True)
+    type_into("المبلغ بالليرة السورية", "25")
+    hide_keyboard()
+    scroll_to("المبلغ الذي تستلمينه")
+    shot("18-pickup-net")
+    scroll_to("إرسال طلب القبض")
+    tap("إرسال طلب القبض", exact=True)
+    find("استُلم طلب القبض رقم")
+    request, number, amount, fee, net = psql(
+        "select id,request_no,amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
+        "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"]
+    ).split("|")
+    assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
+    captain = login("0955000001@captain.local", fx["password"])
+    api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
+    receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
+    assert receipt["custody_before"] - receipt["custody_after"] == 25, receipt
+    tap("رجوع", exact=True)
+    scroll_to("الرصيد وكشف الحركات")
+    tap("الرصيد وكشف الحركات", exact=True)
+    row = "طلب قبض، طلب قبض " + number
+    scroll_to(row)
+    tap(row, exact=True)
+    find("إيصال طلب القبض رقم " + number)
+    find("صافي الاستلام")
+    shot("19-pickup-receipt")
+    return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25}
 
 
 ok = all(r[0] for r in results)

@@ -1,6 +1,7 @@
 import { escapeHTML as E } from "./console-model.js";
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
+import { damascusInput, damascusTime } from "./console-sales-programme.js";
 
 const table = "marketer_home_cards";
 const kinds = [
@@ -29,7 +30,7 @@ function targetField(type, value, data) {
     ${options.map((item) => option(item.id, item.name, value)).join("")}</select></label>`;
 }
 
-function editor(card, data) {
+function editor(card, data, scheduled) {
   return `<form id="home-card-editor" class="form-grid">
     <label class="field"><span>عنوان البطاقة</span><input name="name" required maxlength="72" value="${E(card.name)}"></label>
     <label class="field"><span>ترتيب العرض</span><input name="position" type="number" min="0" max="999" required value="${E(card.position ?? 0)}"></label>
@@ -38,6 +39,10 @@ function editor(card, data) {
     <label class="field"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(card.image_url)}" placeholder="https://"></label>
     <label class="field"><span>نوع الوجهة</span><select name="target_type">${kinds.map(([id, name]) => option(id, name, card.target_type || "none")).join("")}</select></label>
     <div data-home-card-target>${targetField(card.target_type || "none", card.target_value || "", data)}</div>
+    ${scheduled ? `<label class="field"><span>بداية العرض بتوقيت دمشق</span><input name="starts_at" type="datetime-local" value="${E(damascusInput(card.starts_at))}"></label>
+    <label class="field"><span>نهاية العرض بتوقيت دمشق</span><input name="ends_at" type="datetime-local" value="${E(damascusInput(card.ends_at))}"></label>
+    <label class="field"><span>الجمهور بالفريق</span><select name="team_id"><option value="">كل الفرق</option>${(data.teams ?? []).map((team) => option(team.id,team.name,card.team_id)).join("")}</select></label>
+    <label class="field"><span>الجمهور بالمحافظة</span><select name="province_id"><option value="">كل المحافظات</option>${(data.provinces ?? []).map((place) => option(place.id,place.name,card.province_id)).join("")}</select></label>` : ""}
     <label class="check-field wide"><input type="checkbox" name="published"${card.published ? " checked" : ""}><span>نشر البطاقة في رئيسية المسوّقة</span></label>
     <div class="form-error wide" role="alert" data-home-card-error></div>
     <div class="button-row wide"><button type="submit" class="button primary">حفظ البطاقة</button></div>
@@ -47,7 +52,7 @@ function editor(card, data) {
 export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, setBusy }) {
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
-  let cards = [], selected = { id: crypto.randomUUID() }, saving = false;
+  let cards = [], selected = { id: crypto.randomUUID() }, saving = false, scheduled = false;
   const heading = sheetHead("إعلانات التطبيقات", "البطاقات المنشورة تظهر في رئيسية تطبيق المسوّقة حسب ترتيب العرض.");
   const current = () => sheet.open && !signal.aborted;
 
@@ -61,14 +66,14 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
       <section class="detail-block"><div class="panel-head"><h3>بطاقات رئيسية المسوّقة</h3>
       <button class="button secondary" type="button" data-home-card-new>${icon("plus")} بطاقة جديدة</button></div>
       <div class="list">${rows || "<p>لا توجد بطاقات بعد.</p>"}</div></section>
-      <section class="detail-block"><h3>${selected.name ? "تعديل البطاقة" : "بطاقة جديدة"}</h3>${editor(selected, data)}</section>
+      <section class="detail-block"><h3>${selected.name ? "تعديل البطاقة" : "بطاقة جديدة"}</h3>${editor(selected, data, scheduled)}</section>
     </div>`;
   }
 
   show(heading + '<div class="sheet-body"><p role="status">جارٍ تحميل البطاقات…</p></div>');
   sheet.addEventListener("close", () => lifecycle.abort(), { once: true, signal });
-  void backend.read(table, "*", "position,id").then((rows) => {
-    if (current()) { cards = rows; render(); }
+  void Promise.all([backend.read(table, "*", "position,id"), backend.read("marketer_programme_settings", "id").then(() => true, () => false)]).then(([rows, canSchedule]) => {
+    if (current()) { cards = rows; scheduled = canSchedule; render(); }
   }).catch(() => {
     if (current()) sheet.innerHTML = heading + '<div class="sheet-body"><p role="alert">تعذّر جلب البطاقات. أعد فتح القسم بعد تحديث اللوحة.</p></div>';
   });
@@ -119,6 +124,12 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
         id: selected.id, name, description: String(fields.get("description") || "").trim(),
         image_url: image, target_type: type, target_value: destination, position: Number(fields.get("position")),
         published: fields.has("published"),
+        ...(scheduled ? {
+          starts_at: damascusTime(String(fields.get("starts_at") || "")),
+          ends_at: damascusTime(String(fields.get("ends_at") || "")),
+          team_id: fields.get("team_id") || null,
+          province_id: fields.get("province_id") || null,
+        } : {}),
       };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
       if (writeError) throw Error("تعذّر حفظ البطاقة. تحققي من الرابط والوجهة وحاولي مجدداً.");

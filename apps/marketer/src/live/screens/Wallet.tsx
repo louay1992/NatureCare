@@ -3,26 +3,26 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-n
 import { FlashList } from "@shopify/flash-list";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, Gift, ReceiptText, RotateCcw, Wallet as WalletIcon } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { randomUUID } from "expo-crypto";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
-import { Banner, Button, Empty, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Empty, Row, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { formatDate, formatMoney, formatDay } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { askForWithdrawal, loadWallet } from "../account";
-import { ServerError } from "../api";
-import { digits } from "../model";
+import { loadWallet } from "../account";
+import type { Catalog } from "../model";
+import type { PickupPreference } from "../storefront/fulfilment";
+import { WithdrawalForm, type PendingPickup } from "./WithdrawalForm";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { walletFilters, walletRecords, type WalletFilter, type WalletRecord, type WalletStatement } from "../storefront/walletRecords";
 
 const flowIcons = { sales: ArrowDownLeft, rewards: Gift, deductions: ArrowUpRight, returns: RotateCcw,
   withdrawals: ArrowUpRight, deposits: ArrowDownLeft, other: ReceiptText };
-type Pending = { id: string; amount: number };
 const filterKeys = Object.keys(walletFilters) as WalletFilter[];
 
-export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidden: boolean; onChange: () => void }) {
+export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout }: {
+  owner: string; hidden: boolean; catalog: Catalog; preference: PickupPreference; onChange: () => void; receiptId?: string; requirePayout: boolean;
+}) {
   const color = usePalette();
   const styles = useStyles();
   const [statement, setStatement] = useState<WalletStatement | null>(null);
@@ -31,27 +31,28 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useState<PendingPickup | null>(null);
   const [notice, setNotice] = useState("");
   const [retries, setRetries] = useState(0);
   const key = "withdrawal." + owner;
   useEffect(() => {
     let active = true;
-    void Promise.all([loadWallet(), vault.get<Pending>(key)]).then(([wallet, draft]) => {
+    void Promise.all([loadWallet(), vault.get<PendingPickup>(key)]).then(([wallet, draft]) => {
       if (!active) return;
       setStatement(wallet);
+      if (receiptId && wallet) setSelected(walletRecords(wallet, "withdrawals").find((row) => row.id === receiptId) ?? null);
       setPending(draft ?? null);
       setFailed(false);
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [key, retries]);
+  }, [key, retries, receiptId]);
   const records = useMemo(() => statement ? walletRecords(statement, filter) : [], [statement, filter]);
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
   const reload = () => { setLoading(true); setRetries((value) => value + 1); };
 
   return (
     <View style={styles.screen}>
-      <Animated.View key={filter} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={styles.screen}>
+      <View style={styles.screen}>
         <FlashList data={records} keyExtractor={(row) => row.family + ":" + row.id}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
           contentContainerStyle={styles.page}
@@ -67,9 +68,10 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
                 </Txt>
                 {statement && <Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt>}
               </LinearGradient>
-              {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} />}
-              {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." />}
-              {!!notice && <Banner tone="success" message={notice} />}
+              {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
+              {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
+              {/* The acknowledgement must render immediately when the Android submission sheet closes. */}
+              {!!notice && <Banner tone="success" message={notice} animate={false} />}
               {statement && (pending || statement.settings?.enabled) && (
                 <Button title={pending ? "التحقق من طلب القبض" : "طلب قبض جديد"} onPress={() => setWithdraw(true)}
                   disabled={!pending && (failed || statement.balance <= 0)} />
@@ -104,70 +106,31 @@ export function WalletScreen({ owner, hidden, onChange }: { owner: string; hidde
             </Pressable>
           )}
         />
-      </Animated.View>
+      </View>
       {selected && <Sheet title={selected.label} onClose={() => setSelected(null)}>
         <Row label="المبلغ" value={money(selected.amount)} strong />
         {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
         {!!selected.state && <Row label="الحالة" value={selected.state} />}
+        {selected.withdrawal?.area && <Row label="المنطقة" value={selected.withdrawal.area} />}
+        {selected.withdrawal?.captain && <Row label="الكابتن" value={selected.withdrawal.captain} />}
+        {selected.withdrawal?.fee != null && <Row label="أجرة التوصيل" value={money(selected.withdrawal.fee)} />}
+        {selected.withdrawal?.net != null && <Row label={selected.status === "paid" ? "صافي الاستلام" : "الصافي عند التسليم"}
+          value={money(selected.withdrawal.net)} strong /> }
+        {selected.status === "paid" && selected.withdrawal?.request_no && <Banner tone="success" message={`إيصال طلب القبض رقم ${selected.withdrawal.request_no}`} animate={false} /> }
         {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
         {selected.at !== selected.requested && <Row label={selected.state ? "تاريخ القرار" : "تاريخ الحركة"} value={formatDate(selected.at)} />}
         {!!selected.detail && <Row label="السبب أو الملاحظة" value={selected.detail} />}
       </Sheet>}
       {withdraw && statement && <WithdrawalForm statement={statement} existing={pending} hidden={hidden} storageKey={key}
+        catalog={catalog} preference={preference} requirePayout={requirePayout} onReview={setStatement}
         close={() => setWithdraw(false)} onPending={setPending}
-        done={(next) => {
+        done={(next, request) => {
           setStatement(next);
-          setNotice("استُلم طلب القبض. المبلغ محجوز حتى قرار الإدارة.");
+          setNotice(request?.request_no ? `استُلم طلب القبض رقم ${request.request_no}، وحُجز كامل المبلغ.` : "استُلم طلب القبض وحُجز المبلغ.");
           setWithdraw(false);
           onChange();
         }} />}
     </View>
-  );
-}
-
-function WithdrawalForm({ statement, existing, storageKey, hidden, close, onPending, done }: {
-  statement: WalletStatement; existing: Pending | null; storageKey: string; hidden: boolean; close: () => void;
-  onPending: (value: Pending | null) => void; done: (statement: WalletStatement) => void;
-}) {
-  const [value, setValue] = useState(existing?.amount.toString() ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function send() {
-    if (busy) return;
-    const draft = existing ?? { id: randomUUID(), amount: Number(digits(value.trim()).replace("٫", ".")) };
-    if (!existing && (!Number.isFinite(draft.amount) || draft.amount <= 0 || draft.amount > statement.balance ||
-        Math.abs(draft.amount * 100 - Math.round(draft.amount * 100)) > 1e-7 || draft.amount < statement.settings.min)) {
-      setError("أدخلي مبلغاً ضمن الحدّ الأدنى ورصيدك المتاح.");
-      return;
-    }
-    setError("");
-    setBusy(true);
-    try {
-      await vault.set(storageKey, draft);
-      onPending(draft);
-      const next = await askForWithdrawal(draft.id, draft.amount);
-      await vault.remove(storageKey).catch(() => {});
-      onPending(null);
-      done(next);
-    } catch (problem) {
-      if (problem instanceof ServerError && problem.definitive) {
-        await vault.remove(storageKey).catch(() => {});
-        onPending(null);
-      }
-      setError((problem as Error).message || "تعذّر التحقق من طلب القبض. حاولي مجدداً.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Sheet title={existing ? "التحقق من طلب القبض" : "طلب قبض"} onClose={() => { if (!busy) close(); }}>
-      <Row label="الرصيد المتاح" value={hidden ? "••••" : formatMoney(statement.balance)} />
-      {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
-      <Field label="المبلغ بالليرة السورية" ltr value={value} onChangeText={setValue} keyboardType="decimal-pad"
-        editable={!existing && !busy} hint={!hidden && statement.settings?.min ? "الحد الأدنى " + formatMoney(statement.settings.min) : undefined} />
-      {!!error && <Banner tone="warning" message={error} />}
-      <Button send title={existing ? "التحقق من الطلب السابق" : "إرسال طلب القبض"} loading={busy} onPress={() => void send()} />
-    </Sheet>
   );
 }
 

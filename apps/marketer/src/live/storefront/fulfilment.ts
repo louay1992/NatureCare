@@ -1,0 +1,45 @@
+import { digits, type Place, type Product } from "../model.ts";
+
+export type PricingLine = { product_id: string; name: string; qty: number; price: number; max_profit: number };
+export type PricingRequest = {
+  id: string;
+  order_id: string;
+  order_no: number;
+  customer_name: string;
+  status: string;
+  captain: string;
+  created_at: string;
+  note?: string | null;
+  items: PricingLine[];
+};
+
+export function pricingProduct(line: PricingLine): Product {
+  return {
+    id: line.product_id, name: line.name, price: line.price, max_profit: line.max_profit,
+    category_id: "", description: "", max_order_qty: null, media: [],
+  };
+}
+
+export type PickupPreference = { mode: "last" | "none" | "fixed"; area?: string };
+
+export function readPickupPreference(value?: Partial<PickupPreference>): PickupPreference {
+  if (value?.mode === "fixed" && typeof value.area === "string") return { mode: "fixed", area: value.area };
+  return { mode: value?.mode === "none" ? "none" : "last" };
+}
+
+export function suggestedArea(prefs: PickupPreference, places: Place[], lastArea?: Place | null) {
+  const area = prefs.mode === "fixed" ? prefs.area : prefs.mode === "last" ? lastArea?.id : undefined;
+  return places.find((place) => place.id === area);
+}
+
+export function pickupAmount(text: string, balance: number, minimum: number, fee: number) {
+  const formatted = digits(text.trim()).replaceAll("٬", ",");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(formatted)) return undefined;
+  const amount = Number(formatted.replaceAll(",", ""));
+  if (!Number.isSafeInteger(Math.round(amount * 100)) || amount <= fee || amount < minimum || amount > balance) return undefined;
+  return amount;
+}
+
+export function netPickup(amount: number, fee: number) {
+  return (Math.round(amount * 100) - Math.round(fee * 100)) / 100;
+}

@@ -56,7 +56,7 @@ function Filters({ filters, display, close, apply }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -65,6 +65,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   quickAdd: (p: Product) => void;
   category: string;
   setCategory: (id: string) => void;
+  openCategories: () => void;
   display: CatalogueDisplay;
   setDisplay: (value: CatalogueDisplay) => void;
   hideAmounts: boolean;
@@ -74,7 +75,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const scrollToolbar = width > height && width >= 500 && height < 470;
   const [query, setQuery] = useState("");
   const [collection, setCollection] = useState("");
   const search = useDeferredValue(query);
@@ -99,8 +101,11 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, display.sort]);
   const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
 
-  return (
-    <View style={styles.flex}>
+  const toolbar = (
+    <View>
+      <View style={styles.categoryButton}>
+        <Button small title="التصنيفات" variant="ghost" onPress={openCategories} />
+      </View>
       <View style={styles.searchArea}>
         <View style={styles.searchBox}>
           <Search size={20} color={color.inkSoft} />
@@ -136,8 +141,15 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         )}
         {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={styles.sortInfo}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
       </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.flex}>
+      {!scrollToolbar && toolbar}
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
         keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
+        ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={
           <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
             action={hasFilters ? { title: "عرض كل المنتجات", onPress: reset } : { title: "تحديث الكتالوج", onPress: onRetry }} />
@@ -165,6 +177,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   collectionActive: { backgroundColor: color.brand },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
+  categoryButton: { paddingHorizontal: space.md, paddingVertical: space.xs },
   collectionDescription: { paddingHorizontal: space.lg, marginTop: space.xs },
   flex: { flex: 1 },
   searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.md },

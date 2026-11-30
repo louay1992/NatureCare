@@ -2,6 +2,8 @@ import { Buffer } from "buffer";
 import { client, server, requestRpc, rpc } from "./api";
 import { createClient } from "@supabase/supabase-js";
 import { decodeHomeLayout, type HomeLayout } from "./storefront/personalHome";
+import type { Activity, RepeatOrder } from "./storefront/activity";
+import type { PricingRequest } from "./storefront/fulfilment";
 import type { WalletStatement } from "./storefront/walletRecords";
 
 export type Account = { id: string; name: string; phone: string; avatar_path: string | null };
@@ -27,8 +29,34 @@ export async function loadWallet(): Promise<WalletStatement | null> {
   }
   return data as WalletStatement;
 }
-export const askForWithdrawal = (id: string, amount: number) =>
-  rpc<WalletStatement>("earnings_request_withdrawal", { p_id: id, p_amount: amount });
+export const askForWithdrawal = (id: string, amount: number, area?: string, fee?: number) =>
+  area && fee != null
+    ? rpc<WalletStatement>("marketer_request_pickup", { p_id: id, p_amount: amount, p_area: area, p_fee: fee })
+    : rpc<WalletStatement>("earnings_request_withdrawal", area ? { p_id: id, p_amount: amount, p_area: area } : { p_id: id, p_amount: amount });
+
+export async function loadActivity(): Promise<Activity | undefined> {
+  const { data, error } = await requestRpc("marketer_activity");
+  if (error?.code === "PGRST202") return undefined;
+  if (error) throw Error("تعذّر تحميل الإشعارات. أعيدي المحاولة.");
+  if (!data || !Array.isArray(data.notices) || !Array.isArray(data.followups)) return undefined;
+  return data as Activity;
+}
+
+export const readNotice = (id: string | null) => rpc<void>("marketer_read_notice", { p_notice: id });
+export const confirmCustomer = (order: string, attempt: string) =>
+  rpc<void>("marketer_confirm_customer", { p_order: order, p_attempt: attempt });
+export const loadRepeatOrder = (order: string) => rpc<RepeatOrder>("marketer_repeat_order", { p_order: order });
+
+export async function pendingPricing(): Promise<PricingRequest[]> {
+  const { data, error } = await requestRpc("marketer_order_edit_requests");
+  if (error && error.code !== "PGRST202") throw Error("تعذّر تحميل طلبات التسعير.");
+  return Array.isArray(data) ? data : [];
+}
+
+export const decidePricing = (id: string, accept: boolean, profits: Record<string, number>, note: string, remember: boolean) =>
+  rpc<{ status: "approved" | "rejected"; total?: number }>("marketer_decide_order_edit", {
+    p_request: id, p_accept: accept, p_profits: profits, p_note: note || null, p_remember: remember,
+  });
 
 const photos = () => client.storage.from("marketer-avatars");
 export async function avatarUrl(path: string | null) {
