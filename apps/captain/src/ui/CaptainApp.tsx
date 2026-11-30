@@ -1069,11 +1069,13 @@ function AppContent() {
           onReturn={(w, reason) => run(() => api.returnWithdrawal(w.id, reason), "أُعيد طلب القبض للإدارة", false)}
           onDeliver={async (w) => {
             try {
-              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net)));
+              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net), w.revision));
               show("سُلّم مبلغ القبض");
               return receipt;
             } catch (e) {
               show((e as Error).message, true);
+              // A refused delivery may mean the recipient changed: show the current request.
+              void model.refresh().catch(() => {});
               throw e;
             }
           }}

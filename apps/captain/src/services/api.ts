@@ -288,8 +288,15 @@ export const api = {
   async returnWithdrawal(id: string, reason: string) {
     return unwrap(await client.rpc("captain_return_withdrawal", { p_id: id, p_reason: reason.trim() }));
   },
-  async deliverWithdrawal(id: string, net: number) {
-    return unwrap<WithdrawalReceipt>(await client.rpc("captain_deliver_withdrawal", { p_id: id, p_expected_net: net }));
+  // With a revision (pickup workspace, #51) the delivery confirms the recipient the captain saw; a request the marketer
+  // changed since then is refused instead of paid. Servers without it keep the original call.
+  async deliverWithdrawal(id: string, net: number, revision?: number) {
+    const expected = { p_id: id, p_expected_net: net };
+    return unwrap<WithdrawalReceipt>(
+      await (typeof revision === "number" && Number.isInteger(revision) && revision >= 0
+        ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: revision })
+        : client.rpc("captain_deliver_withdrawal", expected)),
+    );
   },
   async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string) {
     return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number }>(

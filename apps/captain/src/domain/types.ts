@@ -196,6 +196,8 @@ export interface CatalogProduct {
 }
 export interface Withdrawal {
   id: string;
+  /** Pickup revision (migration 20261130002200); a changed recipient or area raises it. */
+  revision?: number;
   request_no: number;
   name: string;
   phone?: string | null;

@@ -132,7 +132,7 @@ const http = require("node:http");
   let withdrawals = {
     custody: 150000,
     fees_total: 0,
-    open: [{ id: "w7", request_no: 7, name: "ميرا", phone: "0900000201", area: "المزة", amount: 100000, fee: 5000, net: 95000,
+    open: [{ id: "w7", revision: process.env.CAPTAIN_LEGACY_PICKUP === "1" ? undefined : 3, request_no: 7, name: "ميرا", phone: "0900000201", area: "المزة", amount: 100000, fee: 5000, net: 95000,
       stage: null, stage_note: null, requested_at: now(), assigned_at: now() }],
     done: [],
   };
@@ -356,7 +356,7 @@ const http = require("node:http");
     } else if (p.endsWith("/captain_withdrawal_stage")) {
       withdrawals = { ...withdrawals, open: withdrawals.open.map((w) => (w.id === body.p_id ? { ...w, stage: body.p_stage } : w)) };
       result = {};
-    } else if (p.endsWith("/captain_deliver_withdrawal")) {
+    } else if (p.endsWith("/captain_deliver_withdrawal") || p.endsWith("/captain_confirm_pickup")) {
       const w = withdrawals.open.find((x) => x.id === body.p_id);
       const receipt = { request_no: w.request_no, name: w.name, amount: w.amount, fee: w.fee, net: w.net, custody_before: withdrawals.custody, custody_after: withdrawals.custody - w.amount, delivered_at: now() };
       withdrawals = { custody: receipt.custody_after, fees_total: w.fee, open: [], done: [{ ...receipt, id: w.id, area: w.area }] };
@@ -1061,8 +1061,10 @@ const http = require("node:http");
     await page.getByTestId("withdrawal-deliver-7").click();
     await page.getByTestId("withdrawal-hold-7").click({ delay: 3200 });
     await page.getByTestId("withdrawal-receipt").waitFor();
-    const deliveredCash = calls.filter((c) => c.path.endsWith("/captain_deliver_withdrawal"));
-    assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net], [1, 95000]);
+    // With a revision the delivery confirms the recipient the captain saw (#51); without one it keeps the original call.
+    const legacyPickup = process.env.CAPTAIN_LEGACY_PICKUP === "1";
+    const deliveredCash = calls.filter((c) => c.path.endsWith(legacyPickup ? "/captain_deliver_withdrawal" : "/captain_confirm_pickup"));
+    assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net, deliveredCash[0].body.p_revision], [1, 95000, legacyPickup ? undefined : 3]);
     await page.screenshot({ path: path.join(out, "withdrawal-receipt.png") });
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
