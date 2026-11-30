@@ -15,6 +15,7 @@ import type { Overview } from "../overview";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { priceDisplayLabels } from "../storefront/pricing";
 import type { StorefrontOptions } from "../storefront/preferences";
+import { notificationProblem } from "../notificationProblem";
 
 // One settings row: icon, title, optional detail, and a chevron when it opens something.
 function SettingsRow({ icon: Icon, title, label, detail, value, onPress, danger, busy, trailing }: {
@@ -158,6 +159,7 @@ function Notifications() {
   const [state, setState] = useState<{ configured: boolean; bound: boolean; permission: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retryEnabled, setRetryEnabled] = useState(false);
   const running = useRef(false);
   useEffect(() => {
     let active = true;
@@ -166,18 +168,21 @@ function Notifications() {
     const listener = AppState.addEventListener("change", (status) => { if (status === "active") inspect(); });
     return () => { active = false; listener.remove(); };
   }, []);
-  const toggle = async () => {
+  const toggle = async (enabled = !state?.bound) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setError("");
+    setRetryEnabled(enabled);
     try {
-      if (state?.bound) await push.disable();
-      else await push.enable();
-      setState(await push.status());
+      if (enabled) await push.enable();
+      else await push.disable();
     } catch (e) {
-      setError((e as Error).message);
+      setError(notificationProblem(e));
     } finally {
+      // Native cleanup can complete before a later surface update fails. Show the
+      // actual binding, and retry the requested operation rather than flipping it.
+      await push.status().then(setState).catch(() => {});
       running.current = false;
       setBusy(false);
     }
@@ -192,7 +197,7 @@ function Notifications() {
           <Switch accessibilityLabel="إشعارات الطلبات" disabled={!state?.configured || busy} value={!!state?.bound}
             onValueChange={() => void toggle()} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
-      {!!error && <Banner tone="danger" message={error} />}
+      {!!error && <Banner tone="danger" message={error} action={{ title: "إعادة المحاولة", onPress: () => void toggle(retryEnabled) }} />}
     </View>
   );
 }

@@ -494,6 +494,48 @@ def _():
     return {"refresh_seconds": took}
 
 
+@step("home widget: pin to launcher, save preferences and theme, survive restart")
+def _():
+    tap("حسابي", exact=True)
+    scroll_to("تفضيلات العرض")
+    tap("تفضيلات العرض", exact=True)
+    scroll_to("إضافة ويجيت التوصيل للشاشة الرئيسية")
+    tap("إضافة ويجيت التوصيل للشاشة الرئيسية", exact=True)
+    find("Add to Home screen", timeout=30)
+    tap("Add", exact=True)
+    adb("shell", "input keyevent KEYCODE_HOME")
+    find("متابعة طلباتك", timeout=30)
+    assert not any("Couldn't add widget" in label(n) or "Something went wrong" in label(n) for n in nodes(dump()))
+    shot("15a-widget-added")
+    launch()
+    # Pinning leaves the preferences sheet open. Change a tracking preference
+    # with the launcher widget already installed, as in the owner's recordings.
+    scroll_to("بطاقة مباشرة على شاشة القفل")
+    tap("بطاقة مباشرة على شاشة القفل", exact=True)
+    scroll_to("اعتماد التفضيلات")
+    tap("اعتماد التفضيلات", exact=True)
+    find("حسابي", timeout=30)
+    scroll_to("مظهر التطبيق")
+    tap("مظهر التطبيق", exact=True)
+    scroll_to("أزرق وغرافيت")
+    tap("أزرق وغرافيت", exact=True)
+    scroll_to("اعتماد المظهر")
+    tap("اعتماد المظهر", exact=True)
+    scroll_to("تأكيد حفظ المظهر")
+    tap("تأكيد حفظ المظهر", exact=True)
+    find("حسابي", timeout=30)
+    shot("15b-settings-with-widget")
+    adb("shell", "am force-stop " + PKG)
+    launch()
+    find("حسابي", timeout=30)
+    adb("shell", "input keyevent KEYCODE_HOME")
+    find("متابعة طلباتك", timeout=30)
+    assert not any("Couldn't add widget" in label(n) for n in nodes(dump()))
+    shot("15c-widget-after-restart")
+    launch()
+    return {"launcher_widget_added": True, "preferences_saved_with_widget": True, "theme_saved_with_widget": True, "cold_restart": True}
+
+
 @step("sign out of the new account and return to sign-in")
 def _():
     tap("حسابي", exact=True)
