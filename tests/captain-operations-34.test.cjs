@@ -222,6 +222,18 @@ test('captain 3.4 operations',async t=>{
    assert.equal(Number(pk.custody),await ledger(cap1));assert.deepEqual(pk.rows,[]);
   });
 
+  await t.test('the ledger rebuilds from orders and payments (owner restore) and never blocks removing a captain',async()=>{
+   const before=await ledger(cap1);
+   assert.ok(Number((await raw('select naturecare_private.rebuild_custody() n'))[0].n)>0);
+   assert.equal(await ledger(cap1),await balance(cap1));assert.equal(await ledger(cap1),before);
+   assert.equal(await ledger(cap2),await balance(cap2));
+   await raw(`insert into captains(id,name,phone,email,delivery_fee) values('${id(70)}','Temp','0944000070','temp@test',0)`);
+   await raw(`insert into captain_payments(captain_id,amount,note) values('${id(70)}',10,'x')`);
+   await raw(`delete from captain_payments where captain_id='${id(70)}'`);
+   await raw(`delete from captains where id='${id(70)}'`);
+   assert.equal(Number((await raw(`select count(*) n from naturecare_private.custody_entries where captain_id='${id(70)}'`))[0].n),0);
+  });
+
   await t.test('new tables deny direct client access',async()=>{
    for(const table of ['naturecare_private.custody_entries','naturecare_private.order_followups','naturecare_private.order_revisions',
     'naturecare_private.order_decisions','naturecare_private.captain_rounds','naturecare_private.captain_settings']){
