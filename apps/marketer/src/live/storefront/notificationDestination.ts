@@ -14,3 +14,15 @@ export function notificationDestination(value: unknown): NotificationDestination
     return url.searchParams.get("notification") === "1" ? { kind: "activity" } : null;
   } catch { return null; }
 }
+
+export function trackingDestination(value: string): { binding: string; destination: NotificationDestination } | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "naturecare-marketer:" || url.hostname !== "tracking") return null;
+    const binding = url.searchParams.get("binding");
+    const order = url.searchParams.get("order");
+    const destination = order ? notificationDestination(`/marketer?order=${encodeURIComponent(order)}`) :
+      notificationDestination(url.searchParams.get("destination") || "/marketer?notification=1");
+    return binding && destination ? { binding, destination } : null;
+  } catch { return null; }
+}

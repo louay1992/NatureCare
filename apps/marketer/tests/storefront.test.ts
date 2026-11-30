@@ -45,14 +45,16 @@ test("the customer preview counts quantity, treats zero as saved and rejects inc
   assert.equal(profitChoices(0.29)[1].amount, 0.15);
 });
 
-test("stored storefront settings preserve old defaults and decode each saved choice", () => {
+test("new installs use customer prices while saved choices and current navigation survive upgrades", () => {
   const defaults = {
-    priceDisplay: "piece", accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
+    liveTracking: true, trackingProfit: false,
+    priceDisplay: "customer", accountCard: { style: "wallet", balance: true, held: true, points: true, expected: false }, accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
     homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
     haptics: true, navSwipe: true,
     categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
   };
   assert.deepEqual(readStorefrontOptions(), defaults);
+  assert.equal(readStorefrontOptions({ priceDisplay: "piece" }).priceDisplay, "piece");
   assert.deepEqual(readStorefrontOptions({ priceDisplay: "customer", pausePromotions: true }),
     { ...defaults, priceDisplay: "customer", pausePromotions: true });
   assert.deepEqual(readStorefrontOptions({ accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } }),

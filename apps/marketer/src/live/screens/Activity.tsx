@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
-import { Bell, CalendarClock, CircleCheck, PackageCheck, ReceiptText, Tag } from "lucide-react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { ArrowLeft, Bell, CalendarClock, CircleCheck, PackageCheck, ReceiptText, Tag } from "lucide-react-native";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList } from "@shopify/flash-list";
 import { Banner, Button, Card, Chip, Empty, Skeleton, Txt } from "../../design/kit";
@@ -11,17 +11,22 @@ import { requestRpc } from "../api";
 import type { Order } from "../model";
 import type { Activity, Followup, Notice, NoticeKind } from "../storefront/activity";
 import { ContactButtons } from "../storefront/ContactButtons";
+import { StatusBadge } from "../parts";
+import { hasNoticeDestination, noticeHeading, noticeStatus, type NoticeViewMemory } from "../storefront/noticePresentation";
 import { rtlRow } from "../storefront/controls";
 
 const kinds = { order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام" };
 const icons = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell };
 
-export function ActivityScreen({ activity, reload, open, markAll, loading = false, loadError = "" }: {
+export function ActivityScreen({ activity, reload, open, markAll, loading = false, loadError = "", memory, onMemoryChange }: {
+  memory?: NoticeViewMemory; onMemoryChange?: (value: NoticeViewMemory) => void;
   activity?: Activity; loading?: boolean; loadError?: string; reload: () => Promise<void>; open: (notice: Notice) => Promise<boolean | void>; markAll: () => Promise<void>;
 }) {
   const color = usePalette();
-  const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
-  const [kind, setKind] = useState<NoticeKind>();
+  const [filter, setFilter] = useState<"all" | "unread" | "read">(memory?.filter ?? "all");
+  const [kind, setKind] = useState<NoticeKind | undefined>(memory?.kind);
+  const list = useRef<React.ComponentRef<typeof FlashList<Notice>>>(null);
+  const initialOffset = useRef(memory?.offset ?? 0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -62,39 +67,62 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   }
   const entries = notices.filter((notice) =>
     (!kind || notice.kind === kind) && (filter === "all" || !!notice.read_at === (filter === "read")));
-  return <FlashList data={entries} keyExtractor={(notice) => notice.id} contentContainerStyle={styles.page}
+  function chooseRead(next: NoticeViewMemory["filter"]) {
+    setFilter(next);
+    onMemoryChange?.({ filter: next, kind, offset: 0 });
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }
+  function chooseKind(next?: NoticeKind) {
+    setKind(next);
+    onMemoryChange?.({ filter, kind: next, offset: 0 });
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }
+  return <FlashList ref={list} data={entries} keyExtractor={(notice) => notice.id} contentContainerStyle={styles.page} style={{ flex: 1, width: "100%" }}
+    scrollEventThrottle={80} onScroll={({ nativeEvent }) => onMemoryChange?.({ filter, kind, offset: nativeEvent.contentOffset.y })}
+    onLoad={() => { if (initialOffset.current) list.current?.scrollToOffset({ offset: initialOffset.current, animated: false }); }}
     refreshControl={<RefreshControl refreshing={busy || loading} onRefresh={() => void act(refreshInbox)} tintColor={color.brand} />}
     ListHeaderComponent={<View style={styles.header}>
-      <Txt kind="heading" accessibilityRole="header">الإشعارات {activity?.unread ? `· ${activity.unread} غير مقروء` : ""}</Txt>
       <View style={styles.options}>
-        <Chip title="الكل" radio active={filter === "all"} onPress={() => setFilter("all")} />
-        <Chip title="غير المقروء" radio active={filter === "unread"} onPress={() => setFilter("unread")} />
-        <Chip title="المقروء" radio active={filter === "read"} onPress={() => setFilter("read")} />
+        <Chip title="الكل" radio active={filter === "all"} onPress={() => chooseRead("all")} />
+        <Chip title="غير المقروء" radio active={filter === "unread"} onPress={() => chooseRead("unread")} />
+        <Chip title="المقروء" radio active={filter === "read"} onPress={() => chooseRead("read")} />
       </View>
-      <View style={styles.options}>
-        {Object.entries(kinds).map(([key, title]) => <Chip key={key} title={title} active={kind === key} onPress={() => setKind(kind === key ? undefined : key as NoticeKind)} />)}
+      <ScrollView horizontal fadingEdgeLength={24} showsHorizontalScrollIndicator={false} style={{ direction: "rtl" }} contentContainerStyle={styles.kindRail}>
+        <Chip title="كل الأنواع" active={!kind} onPress={() => chooseKind(undefined)} />
+        {Object.entries(kinds).map(([key, title]) => <Chip key={key} title={title} active={kind === key} onPress={() => chooseKind(key as NoticeKind)} />)}
+      </ScrollView>
+      <View style={styles.heading}>
+        <Txt kind="caption" tone="soft" style={styles.flex}>{entries.length} إشعار في هذا العرض</Txt>
+        {!!activity?.unread && <Pressable accessibilityRole="button" accessibilityLabel="تعليم الجميع كمقروء" disabled={busy}
+          onPress={() => void act(readAll)} style={styles.readAll}><Txt kind="small" tone="brand">قراءة الجميع</Txt></Pressable>}
       </View>
-      {!!activity?.unread && <>
-        <Button title="تعليم الجميع كمقروء" variant="ghost" small loading={busy} onPress={() => void act(readAll)} />
-        <Txt kind="caption" tone="soft">يشمل جميع إشعارات الحساب، بما فيها الفئات الأخرى.</Txt>
-      </>}
+      {!!kind && !!activity?.unread && <Txt kind="caption" tone="soft">قراءة الجميع تشمل كل الأنواع.</Txt>}
       {!!(error || loadError) && <Banner tone="warning" message={error || loadError} action={{ title: "إعادة المحاولة", onPress: () => void act(refreshInbox) }} />}
-      {!activity && loading && <><Skeleton height={110} /><Skeleton height={110} /><Skeleton height={110} /></>}
+      {!activity && loading && <><Skeleton height={92} /><Skeleton height={92} /><Skeleton height={92} /></>}
     </View>}
     ListEmptyComponent={!loading && !(error || loadError) ? <Empty title={activity ? "لا توجد إشعارات في هذا العرض" : "صندوق الإشعارات غير متاح"} /> : undefined}
     renderItem={({ item: notice }) => {
       const Icon = icons[notice.kind] ?? Bell;
-      return <View style={styles.record}><Card>
+      const state = noticeStatus(notice);
+      const destination = hasNoticeDestination(notice);
+      return <Pressable accessibilityRole="button" accessibilityLabel={`${noticeHeading(notice)}، ${notice.read_at ? "مقروء" : "غير مقروء"}، ${destination ? "فتح التفاصيل" : "تحديد كمقروء"}`}
+        accessibilityState={{ disabled: busy || (!!notice.read_at && !destination) }}
+        disabled={busy || (!!notice.read_at && !destination)} onPress={() => void act(() => openNotice(notice))}
+        style={({ pressed }) => [styles.record, { borderColor: notice.read_at ? color.line : color.brand, backgroundColor: pressed ? color.brandSoft : color.surface }]}>
         <View style={styles.heading}>
-          <Icon color={color.brand} size={20} />
-          <Txt kind="heading" style={styles.flex}>{notice.title}</Txt>
-          {!notice.read_at && <Txt kind="caption" tone="brand">جديد</Txt>}
+          <View style={[styles.typeIcon, { backgroundColor: color.brandSoft }]}><Icon color={color.brand} size={19} /></View>
+          <View style={styles.flex}>
+            <Txt kind="small" style={{ fontWeight: "700" }}>{noticeHeading(notice)}</Txt>
+            {!state && <Txt kind="caption" tone="soft">{notice.body}</Txt>}
+          </View>
+          {destination && <ArrowLeft color={color.brand} size={18} />}
         </View>
-        <Txt kind="small">{notice.body}</Txt>
-        <Txt kind="caption" tone="soft">{formatDate(notice.created_at)}</Txt>
-        <Button title={notice.order_id || notice.pickup_id ? "فتح التفاصيل" : "تحديد كمقروء"} small variant="ghost"
-          disabled={busy || (!!notice.read_at && !notice.order_id && !notice.pickup_id)} onPress={() => void act(() => openNotice(notice))} />
-      </Card></View>;
+        <View style={styles.heading}>
+          {state && <StatusBadge status={state} />}
+          {!notice.read_at && <Txt kind="caption" tone="brand">غير مقروء</Txt>}
+          <Txt kind="caption" tone="soft" style={styles.flex}>{formatDate(notice.created_at)}</Txt>
+        </View>
+      </Pressable>;
     }}
     ListFooterComponent={<View style={styles.footer}>
       {activity && activity.notices.length >= 100 && !exhausted && <Button title="تحميل إشعارات أقدم" variant="secondary" disabled={loading || busy} onPress={() => void act(olderPage)} />}
@@ -128,9 +156,12 @@ export function FollowupCard({ task, order, confirm }: { task: Followup; order: 
   </Animated.View>;
 }
 const styles = StyleSheet.create({
-  page: { padding: space.lg },
-  header: { gap: space.md, paddingBottom: space.md },
-  record: { marginBottom: space.md },
+  page: { padding: space.md },
+  header: { gap: space.xs, paddingBottom: space.sm },
+  record: { marginBottom: space.sm, borderWidth: 1, borderRadius: 18, padding: space.md, gap: space.sm },
+  kindRail: { flexDirection: "row", gap: space.xs },
+  readAll: { minHeight: 48, justifyContent: "center", paddingHorizontal: space.sm },
+  typeIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   footer: { gap: space.sm, paddingVertical: space.md },
   heading: { ...rtlRow, gap: space.sm },
   options: { ...rtlRow, flexWrap: "wrap", gap: space.xs },

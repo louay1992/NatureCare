@@ -3,13 +3,13 @@ import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { CircleAlert, CircleCheck, Clock3, Package, ShoppingBag, ShoppingBasket } from "lucide-react-native";
+import { CircleAlert, CircleCheck, Clock3, Package } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { Badge, Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
-import { MotionIcon } from "../design/MotionIcon";
+import { CartMark } from "../design/CartMark";
 import { statuses, type Product } from "./model";
 
 export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
@@ -78,7 +78,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
 }
 
 // Cart entry in the header: the count pops when it changes (not when reduced motion is on).
-export function CartButton({ count, onPress, icon = "bag" }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"] }) {
+export function CartButton({ count, onPress, icon = "bag", compact = false }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean }) {
   const color = usePalette();
   const reduced = useReducedMotion();
   const pop = useSharedValue(1);
@@ -95,13 +95,13 @@ export function CartButton({ count, onPress, icon = "bag" }: { count: number; on
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
-        <MotionIcon icon={{ bag: ShoppingBag, basket: ShoppingBasket, box: Package }[icon]} size={18} strokeWidth={1.8} color={color.brand} pressed={pressed} selected={count > 0} />
-        <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>
+        <CartMark count={count} icon={icon} pressed={pressed} />
+        {!compact && <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
         {count > 0 && (
-          <Animated.View style={[style, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
-            <Txt kind="caption" tone="onBrand" style={{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }}>{count}</Txt>
+          <Animated.View style={[style, compact && { position: "absolute", top: -2, left: -3 }, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
+            <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1} style={{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }}>{count}</Txt>
           </Animated.View>
         )}
       </>}

@@ -1,6 +1,6 @@
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
-export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string };
-export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string };
+export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean };
+export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown> };
 const DEFAULT_FCM_PROJECT_ID = "naturecare-a7173";
 
 export function parseFcmAccount(raw: string | undefined, expectedProjectId?: string): FcmAccount | null {
@@ -85,13 +85,12 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
       body: JSON.stringify({ message: { token: device.fcm_token,
         // Data-only messages let Android reject a queued message after account changes.
         data: { title: payload.title, body: payload.body, tag: payload.tag || "", binding_id: device.binding_id,
-          app_scope: device.app_scope, url: notificationUrl(device.app_scope, payload, appOrigin) },
-        android: device.app_scope === "marketer"
-          // The marketer app has no custom receiver: Android shows the notification itself. Its text is lock-screen
-          // safe (order number and status only); the app checks the binding and the order before opening it.
+          app_scope: device.app_scope, ...(device.live_tracking && payload.tracking ? { kind: "order_tracking", tracking: JSON.stringify(payload.tracking) } : {}), url: notificationUrl(device.app_scope, payload, appOrigin) },
+        android: device.app_scope === "marketer" && !device.live_tracking
+          // Older marketer versions retain their system notification. Opted-in installations use the native receiver.
           ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope),
             notification: { title: payload.title, body: payload.body, channel_id: "order_updates", tag: payload.tag || undefined, visibility: "PRIVATE" } }
-          : { priority: "HIGH", ttl: "86400s", restricted_package_name: packageFor(device.app_scope) }
+          : { priority: "HIGH", ttl: device.app_scope === "marketer" ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope) }
       } }), signal: AbortSignal.timeout(10000)
     });
     const result = await response.json();

@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <application>
+    <receiver android:name="net.naturecare.marketer.tracking.TrackingWidget" android:exported="false" android:label="متابعة طلبات NatureCare">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/nc_tracking_widget" />
+    </receiver>
+    <receiver android:name="net.naturecare.marketer.tracking.TrackingActionReceiver" android:exported="false" />
+    <receiver android:name="net.naturecare.marketer.tracking.TrackingBootReceiver" android:exported="false">
+      <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+    </receiver>
+  </application>
+</manifest>

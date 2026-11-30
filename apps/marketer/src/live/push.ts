@@ -5,6 +5,7 @@ import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import { client, server } from "./api";
 import { notificationDestination, type NotificationDestination } from "./storefront/notificationDestination";
+import { tracking } from "./tracking";
 import { vault } from "./vault";
 
 // Order notifications on this phone. One installation id and secret per install; the server binds it to the
@@ -74,9 +75,11 @@ export const push = {
     if (!result.saved || result.account_id !== owner || !result.binding_id) throw Error("لم يُحفظ ربط الجهاز لحسابك.");
     if ((await client.auth.getSession()).data.session?.user.id !== owner) throw Error("تغيّر الحساب أثناء الربط.");
     await vault.set(KEY, { ...d, owner, binding: result.binding_id, pendingUnbind: false });
+    await tracking.restore();
   },
   // Called before sign-out: the server stops targeting this phone. If offline, it is retried before the next bind.
   async disable() {
+    tracking.clear();
     const d = await vault.get<Device>(KEY);
     if (!d?.binding && !d?.pendingUnbind) return;
     const pending = { ...d, owner: undefined, binding: undefined, pendingUnbind: true };
@@ -107,6 +110,7 @@ export const push = {
   listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
     if (Platform.OS === "web") return () => {};
     let active = true;
+    const stopTracking = tracking.listen(onOpen, onReceived);
     const received = Notifications.addNotificationReceivedListener((n) => {
       void push.acceptedDestination(n.request.content.data).then((target) => { if (active && target) onReceived(); }).catch(() => {});
     });
@@ -116,6 +120,7 @@ export const push = {
     void Notifications.getLastNotificationResponseAsync().then((r) => r && open(r.notification.request.content.data)).catch(() => {});
     return () => {
       active = false;
+      stopTracking();
       received.remove();
       tapped.remove();
     };

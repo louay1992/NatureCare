@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
+import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
   Pressable,
@@ -98,6 +99,7 @@ export function Button({
   send = false,
   accent = false,
   completed = false,
+  icon: Icon,
 }: {
   title: string;
   onPress: () => void;
@@ -110,6 +112,7 @@ export function Button({
   send?: boolean;
   accent?: boolean;
   completed?: boolean;
+  icon?: LucideIcon;
 }) {
   const color = usePalette();
   const look = useLook();
@@ -173,6 +176,7 @@ export function Button({
           end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: 0.18 }]} />}
         {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
         {loading && <ActivityIndicator color={l.fg} size="small" />}
+        {Icon && !loading && !completed && <Icon size={19} color={l.fg} aria-hidden />}
         {completed && <SuccessCheck size={24} ink={l.fg} />}
         {!(send && loading) && <Text
           maxFontSizeMultiplier={1.5}
@@ -212,6 +216,7 @@ export function Field({
   const textScale = useTextScale();
   const [shown, setShown] = useState(false);
   const [focus, setFocus] = useState(false);
+  const reveal = useContext(KeyboardFocus);
   return (
     <View style={{ gap: space.xs }}>
       <Txt kind="small" tone="soft">
@@ -239,6 +244,7 @@ export function Field({
           placeholderTextColor={color.inkFaint}
           onFocus={(e) => {
             setFocus(true);
+            reveal();
             props.onFocus?.(e);
           }}
           onBlur={(e) => {

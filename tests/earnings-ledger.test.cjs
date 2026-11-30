@@ -59,7 +59,20 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    const snap=(await db.query('select manager_share::numeric m,deputy_share::numeric d,manager_auth_id,deputy_auth_id from order_price_snapshots')).rows[0];
    assert.deepEqual([Number(snap.m),Number(snap.d),snap.manager_auth_id,snap.deputy_auth_id],[2,1,who('manager').uid,who('deputy').uid],'the leaders’ shares are saved on the order line');
    assert.equal(await balance('marketer'),0,'nothing is due before delivery');
+   await as('marketer');
+   let feed = (await one('select marketer_live_orders()')).orders;
+   assert.equal(feed.find(x=>x.id===first).started,false);
+   assert.equal(feed.find(x=>x.id===first).profit_recorded,false);
+   await assert.rejects(one('select marketer_live_order_snapshot($1,$2)',[who('marketer').uid,first]),/permission denied/);
    await deliver(first);
+   await as('marketer'); feed=(await one('select marketer_live_orders()')).orders;
+   const tracking=feed.find(x=>x.id===first);
+   assert.equal(tracking.status,'delivered'); assert.equal(tracking.started,true);
+   assert.equal(Number(tracking.profit),20); assert.equal(tracking.profit_recorded,true);
+   assert.ok(tracking.revision>0);
+   for(const field of ['customer_name','customer_phone','customer_address','captain_id']) assert.equal(tracking[field],undefined);
+   await one("select marketer_save_home_preferences(array['tracking','balance'],null)");
+   assert.deepEqual((await one('select marketer_home_preferences()')).cards,['tracking','balance']);
    assert.deepEqual([await balance('marketer'),await balance('supervisor'),await balance('manager'),await balance('deputy')],[20,20,4,2]);
    // The same order cannot be credited again: a repeated delivery is refused.
    await as('captain');await assert.rejects(one('select deliver_order($1,null)',[first]),/جاهز/);
