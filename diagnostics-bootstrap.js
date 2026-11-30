@@ -17,6 +17,15 @@
  const factory=supabase.createClient;
  supabase.createClient=function(url,key,options={}){
   const instance=factory.call(this,url,key,{...options,global:{...options.global,fetch:measuredFetch}});client=instance;
+  // PostgREST reports many failed RPCs as resolved {error} values. Keep its fluent builder intact.
+  const rpc=instance.rpc?.bind(instance);
+  if(rpc)instance.rpc=function(operation,...args){
+   const result=rpc(operation,...args),then=result?.then?.bind(result);
+   const observe=value=>{if(value?.error)capture(value.error,{category:'api_failure',operation});return value;};
+   if(result instanceof Promise)return then(observe);
+   if(then)result.then=function(...handlers){return then(observe).then(...handlers);};
+   return result;
+  };
   let changed=false;
   instance.auth.onAuthStateChange?.((_event,session)=>{changed=true;reporter?.identify(session?.user.id||null);});
   void instance.auth.getSession().then(({data})=>{if(!changed)reporter?.identify(data.session?.user.id||null);}).catch(()=>{});
