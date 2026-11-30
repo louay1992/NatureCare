@@ -1,5 +1,5 @@
 import { useAnimatedValue } from "./animation";
-import { Pull, Stagger, UpdateBanner, type Refresh } from "./motion";
+import { Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
 import React, {
   useEffect,
@@ -1732,6 +1732,8 @@ function AppContent() {
                 onLayout={(e) =>
                   setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
                 }
+                // Android draws by elevation, not order: without a higher layer the animated page covers whatever
+                // rises out of the bar (the raised «+» and the circular indicator were cut at the bar's edge, 3.2.0).
                 style={{
                   backgroundColor: colors.card,
                   borderTopWidth: 1,
@@ -1739,6 +1741,13 @@ function AppContent() {
                   paddingVertical: 6,
                   paddingHorizontal: 8,
                   alignItems: "center",
+                  overflow: "visible",
+                  zIndex: 20,
+                  elevation: 16,
+                  shadowColor: colors.navy,
+                  shadowOpacity: 0.08,
+                  shadowRadius: 10,
+                  shadowOffset: { width: 0, height: -3 },
                 }}
               >
                 <View
@@ -1746,6 +1755,7 @@ function AppContent() {
                     width: "100%",
                     maxWidth: 520,
                     flexDirection: "row-reverse",
+                    overflow: "visible",
                   }}
                 >
                   {prefs.navStyle === "orb" ? (
@@ -1813,13 +1823,15 @@ function AppContent() {
                       {prefs.navStyle === "orb" && active === id ? (
                         <View style={{ height: 24 }} />
                       ) : (
-                        <Icon
-                          name={icon}
-                          color={active === id ? colors.primary : colors.muted}
-                          size={prefs.navStyle === "compact" ? 22 : 24}
-                        />
+                        <TabIcon on={active === id}>
+                          <Icon
+                            name={icon}
+                            color={active === id ? colors.primary : colors.muted}
+                            size={prefs.navStyle === "compact" ? 22 : 24}
+                          />
+                        </TabIcon>
                       )}
-                      {(prefs.navStyle !== "orb" || active === id) && (
+                      {(
                         <Text
                           style={{
                             fontSize: prefs.navStyle === "compact" ? 11 : 12,
