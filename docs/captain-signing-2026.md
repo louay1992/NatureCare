@@ -34,3 +34,10 @@ The existing administrator application retains its previous signing identity.
 - Package/version: `net.naturecare.delivery.captain`, 3.0.0, versionCode 30000, Android 7+, arm64-v8a and armeabi-v7a.
 - Upgrade from 2.1.5 (`84096ae7…f2b7`), checked statically: same package, certificate, minSdk and ABIs; higher versionCode; identical 33 permissions and 27 components; the only new entries are the two bundled Arabic fonts. Installing over 2.1.5 on a real phone remains a device check.
 - Published 30 November 2026 as [captain-v3.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.0.0) (tag on main `794483fa6769b734d4820c3cf42c5f0cbdb36e26`, whose `apps/captain` tree equals the build source). The owner uploaded the asset; the session re-downloaded it from GitHub and from both site paths and got the same SHA-256. `android-releases/latest.json` announces it from `d75a0fa`.
+
+## Verified 3.2.0 build
+
+- Merged in PR #52 at main `95b2253e93b8c9d6aad0fc64c3989990f46e444c`; CI run `46360257247` on `fb3ca16` (all checks green). The `apps/captain` tree (`0cfc986`) is identical on main.
+- Unsigned candidate SHA-256 `c175cbe96a627068ebf92d04d5b020e27f8eb6bf7a43fd378f4d63700d3963d3`.
+- Signed `Delivery-Captain-3.2.0.apk` SHA-256 `53a1b826ad482adb3d63dd93bbae78381bbb372e6e99ec70fedccb6ded382e4a`, v2 + v3, identity `a4e18905…6b62`; keystore `412d0338…` checked, plaintext shredded.
+- 3.2.0 / 32000 over 3.0.0 / 30000: same package, certificate, minSdk and ABIs; identical 33 permissions and 27 components.
