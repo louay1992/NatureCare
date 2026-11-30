@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pull } from "./motion";
 import { BackHandler, ScrollView, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { api } from "../services/api";
@@ -8,10 +9,10 @@ import { Button, Card, Empty, Sheet, Text, useTheme } from "./primitives";
 const pageSize = 50;
 const errorMessage = (e: unknown) => e instanceof Error ? e.message : "تعذّر إكمال العملية. حاول مجدداً.";
 const title = (t: TransferRow | TransferDetails) => `مناقلة #${t.transfer_no}`;
-const time = (value:string) => new Date(value).toLocaleString("ar-SY",{timeZone:"Asia/Damascus",dateStyle:"short",timeStyle:"short"});
+const time = (value:string) => new Date(value).toLocaleString("ar-SY-u-nu-latn",{timeZone:"Asia/Damascus",dateStyle:"short",timeStyle:"short"});
 
-export function StockTransfers({ readonly, header, onStockChanged }: {
-  readonly:boolean; header?: React.ReactNode; onStockChanged:()=>void;
+export function StockTransfers({ readonly, header, onStockChanged, stamp }: {
+  readonly:boolean; header?: React.ReactNode; onStockChanged:()=>void; stamp?: number;
 }) {
   const { colors,s } = useTheme();
   const [page,setPage] = useState<{rows:TransferRow[];total:number;offset:number}>();
@@ -40,6 +41,14 @@ export function StockTransfers({ readonly, header, onStockChanged }: {
     if(!readonly)queueMicrotask(()=>{if(active)void load();});
     return ()=>{active=false;cancelRead();};
   },[load,readonly,cancelRead]);
+  // The header's refresh reloads this list too, at the page the captain is on.
+  const offset=useRef(0), stamped=useRef(stamp);
+  useEffect(()=>{offset.current=page?.offset??0;},[page]);
+  useEffect(()=>{
+    if(stamped.current===stamp)return;
+    stamped.current=stamp;
+    if(!readonly)queueMicrotask(()=>void load(offset.current));
+  },[stamp,readonly,load]);
   useEffect(()=>{
     if(!detail)return;
     const handler=BackHandler.addEventListener("hardwareBackPress",()=>{
@@ -66,13 +75,13 @@ export function StockTransfers({ readonly, header, onStockChanged }: {
   }
 
   return <View style={{flex:1}} testID="stock-transfers-screen">
+    <Pull refresh={readonly?undefined:{refreshing:loading&&!!page,onRefresh:()=>void load(page?.offset)}}>
     <ScrollView contentContainerStyle={s.content}>
       {header}
       <Card style={{gap:8}}><Text style={s.heading}>المناقلات الواردة</Text>
         <Text style={s.muted}>الشحنات المرسلة إلى مستودعك وإيصالات استلامها.</Text></Card>
       {readonly?<Text style={s.muted}>اتصل بالإنترنت لعرض المناقلات وتأكيد الاستلام.</Text>:
         <>
-          <Button label="تحديث المناقلات" outline disabled={loading||opening} onPress={()=>void load(page?.offset)} />
           {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
           {loading&&!page?<Text accessibilityLiveRegion="polite">جارٍ تحميل المناقلات…</Text>:null}
           {!error&&!loading&&!page?.rows.length?<Empty title="لا توجد مناقلات واردة" detail="تظهر هنا الشحنات المسندة إليك بعد خروجها من المستودع الرئيسي." />:null}
@@ -90,6 +99,7 @@ export function StockTransfers({ readonly, header, onStockChanged }: {
           </View>:null}
         </>}
     </ScrollView>
+    </Pull>
     {detail&&editing?<ReceiptForm key={detail.id+":"+detail.revision} transfer={detail} readonly={readonly}
       setBusy={value=>{receiptInFlight.current=value;}} close={()=>setEditing(false)} saved={()=>{
         setNotice("حُفظ الاستلام وحُدّث مخزون القطع السليمة.");

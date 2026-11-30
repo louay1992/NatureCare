@@ -1,23 +1,23 @@
 import React, { useEffect, useState } from "react";
+import { ThemeStudio } from "./ThemeStudio";
+import { Pull, Stagger, type Refresh } from "./motion";
 import {
   ScrollView,
   View,
   Pressable,
   TextInput,
-  type ScrollViewProps,
 } from "react-native";
 import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
 import type { Snapshot, Statement } from "../domain/types";
-import { themeIds, type Preferences } from "../domain/preferences";
-import { palettes } from "./palettes";
+import type { Preferences } from "../domain/preferences";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
 export function AccountScreen({
   data,
   hideBalance = false,
   onToggleBalance,
-  refreshControl,
+  refresh,
   onLedger,
   onStock,
   footer,
@@ -25,7 +25,7 @@ export function AccountScreen({
   data: Snapshot;
   hideBalance?: boolean;
   onToggleBalance: () => void;
-  refreshControl?: ScrollViewProps["refreshControl"];
+  refresh?: Refresh;
   onLedger: (key: "orders" | "pay" | "fees") => void;
   onStock: () => void;
   footer?: React.ReactNode;
@@ -34,11 +34,8 @@ export function AccountScreen({
   const b = data.balance,
     currency = data.settings.currency || "";
   return (
-    <ScrollView
-      refreshControl={refreshControl}
-      contentContainerStyle={s.content}
-      testID="account-screen"
-    >
+    <Pull refresh={refresh}>
+    <ScrollView contentContainerStyle={s.content} testID="account-screen">
       <View style={s.row}>
         <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>
           حسابي
@@ -155,6 +152,7 @@ export function AccountScreen({
       </Card>
       {footer}
     </ScrollView>
+    </Pull>
   );
 }
 /** Deliveries per day this week (Code & Chill sales board): today in gold, every value also as text. */
@@ -166,8 +164,8 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
     const d = new Date(today.getTime() - (6 - i) * 86400000);
     return {
       key: day(d),
-      label: i === 6 ? "اليوم" : new Intl.DateTimeFormat("ar-SY", { day: "numeric", timeZone: "Asia/Damascus" }).format(d),
-      name: new Intl.DateTimeFormat("ar-SY", { weekday: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(d),
+      label: i === 6 ? "اليوم" : new Intl.DateTimeFormat("ar-SY-u-nu-latn", { day: "numeric", timeZone: "Asia/Damascus" }).format(d),
+      name: new Intl.DateTimeFormat("ar-SY-u-nu-latn", { weekday: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(d),
     };
   });
   const counts = Object.fromEntries(days.map((d) => [d.key, 0]));
@@ -203,9 +201,11 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
 export function StockScreen({
   data,
   header,
+  refresh,
 }: {
   data: Snapshot;
   header?: React.ReactNode;
+  refresh?: Refresh;
 }) {
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
@@ -226,6 +226,7 @@ export function StockScreen({
         a.products.name.localeCompare(b.products.name, "ar"),
     );
   return (
+    <Pull refresh={refresh}>
     <ScrollView contentContainerStyle={s.content}>
       {header}
       <Hero
@@ -286,7 +287,8 @@ export function StockScreen({
                   ? colors.warning
                   : colors.green;
           return (
-            <Card key={i.product_id || n} style={s.row}>
+            <Stagger key={i.product_id || n} index={n} group="stock">
+            <Card style={s.row}>
               <View
                 style={{
                   backgroundColor: c + "18",
@@ -331,6 +333,7 @@ export function StockScreen({
                 </Text>
               </View>
             </Card>
+            </Stagger>
           );
         })
       ) : (
@@ -339,6 +342,7 @@ export function StockScreen({
         />
       )}
     </ScrollView>
+    </Pull>
   );
 }
 export function LedgerScreen({
@@ -422,9 +426,9 @@ export function LedgerScreen({
     groups = new Map<string, { title: string; rows: any[]; sum: number }>();
   for (const r of ordered.slice(0, limit)) {
     const d = new Date(timestamp(r)),
-      key = d.toLocaleDateString("ar-SY"),
+      key = d.toLocaleDateString("ar-SY-u-nu-latn"),
       g = groups.get(key) || {
-        title: d.toLocaleDateString("ar-SY", {
+        title: d.toLocaleDateString("ar-SY-u-nu-latn", {
           weekday: "long",
           day: "numeric",
           month: "long",
@@ -535,175 +539,112 @@ export function PreferencesScreen({
   backLabel?: string;
 }) {
   const { colors, s } = useTheme();
-  const choice = (
-    key: keyof Preferences,
-    title: string,
-    options: [string, string][],
-  ) => (
-    <Card key={key}>
-      <Text style={{ fontWeight: "700", marginBottom: 10 }}>{title}</Text>
-      <View style={[s.row, { flexWrap: "wrap" }]}>
-        {options.map(([k, label]) => (
-          <Pressable
-            key={k}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: value[key] === k }}
-            onPress={() => onChange({ [key]: k })}
-            style={[
-              s.chip,
-              {
-                borderWidth: 1,
-                borderColor: value[key] === k ? colors.primary : colors.border,
-                backgroundColor: value[key] === k ? colors.soft : colors.card,
-              },
-            ]}
-          >
-            <Icon name={value[key] === k ? "checkc" : "box"} size={17} />
-            <Text style={{ fontSize: 14 }}>{label}</Text>
-          </Pressable>
-        ))}
+  // One choice is a row of radio chips; the chosen chip carries the check, the others no icon (roadmap ع6).
+  const choice = (key: keyof Preferences, title: string, options: [string, string][], hint?: string) => (
+    <View key={key} style={{ gap: 8 }}>
+      <Text style={{ fontWeight: "700" }}>{title}</Text>
+      <View accessibilityRole="radiogroup" style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
+        {options.map(([k, label]) => {
+          const on = value[key] === k;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange({ [key]: k })}
+              style={[s.chip, { borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card }]}
+            >
+              {on && <Icon name="check" size={16} />}
+              <Text style={{ fontSize: 14, fontWeight: on ? "700" : "400" }}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
+      {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
+    </View>
+  );
+  const toggle = (key: "haptics" | "hideBalance" | "privateProfit", label: string, hint?: string) => (
+    <View key={key} style={{ gap: 4 }}>
+      <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
+        <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
+        <FlexSwitch testID={key === "privateProfit" ? "pref-private-profit" : undefined} label={label} value={value[key]} onChange={(v) => onChange({ [key]: v })} />
+      </View>
+      {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
+    </View>
+  );
+  const section = (title: string, icon: string, children: React.ReactNode) => (
+    <Card style={{ gap: 16 }}>
+      <View style={[s.row, { gap: 10 }]}>
+        <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={icon} size={18} />
+        </View>
+        <Text accessibilityRole="header" style={[s.heading, { flex: 1 }]}>
+          {title}
+        </Text>
+      </View>
+      {children}
     </Card>
   );
   return (
     <ScrollView contentContainerStyle={s.content}>
       <BackBar label={backLabel} onPress={onBack} title="تفضيلات الكابتن" />
-      <Card style={{ gap: 10 }}>
-        <Text accessibilityRole="header" style={s.heading}>
-          مظهر التطبيق
-        </Text>
-        {themeIds.map((id) => {
-          const palette = palettes[id];
-          const selected = value.theme === id;
-          return (
-            <Pressable
-              key={id}
-              testID={"theme-" + id}
-              accessibilityRole="radio"
-              accessibilityLabel={palette.name}
-              accessibilityState={{ checked: selected }}
-              onPress={() => onChange({ theme: id })}
-              style={[
-                s.row,
-                {
-                  minHeight: 52,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  backgroundColor: selected ? colors.soft : colors.card,
-                  borderWidth: 1,
-                  borderColor: selected ? colors.primary : colors.border,
-                  borderRadius: 12,
-                },
-              ]}
-            >
-              <Icon name={selected ? "checkc" : "eye"} size={18} />
-              <Text style={{ flex: 1, fontWeight: "700" }}>{palette.name}</Text>
-              <View
-                style={{
-                  width: 72,
-                  height: 20,
-                  borderRadius: 6,
-                  overflow: "hidden",
-                  flexDirection: "row",
-                  flexShrink: 0,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
-              >
-                <View style={{ flex: 6, backgroundColor: palette.bg }} />
-                <View style={{ flex: 3, backgroundColor: palette.navy }} />
-                <View style={{ flex: 1, backgroundColor: palette.accent }} />
-              </View>
-            </Pressable>
-          );
-        })}
-        <Text style={s.muted}>٦٠٪ للخلفيات، ٣٠٪ للون الداعم، ١٠٪ للإبراز.</Text>
-      </Card>
-      {choice("deliveryHold", "تأكيد التسليم", [
-        ["2", "ثانيتان"],
-        ["3", "٣ ثوانٍ"],
-        ["5", "٥ ثوانٍ"],
-        ["tap", "زر تأكيد"],
-      ])}
-      {choice("basketView", "شكل سلة المنتجات", [
-        ["list", "قائمة"],
-        ["tiles", "بطاقات"],
-        ["progress", "حسب الجاهزية"],
-      ])}
-      {choice("basketCount", "طريقة عرض عدّاد سلة المنتجات", [
-        ["kinds", "عدد الأصناف المتبقية"],
-        ["units", "إجمالي القطع المتبقية"],
-      ])}
-      {choice("cards", "عرض بطاقات الطلبات", [
-        ["compact", "مختصرة وواضحة"],
-        ["detailed", "مفصلة"],
-      ])}
-      {choice("sort", "ترتيب الطلبات", [
-        ["newest", "الأحدث أولًا"],
-        ["oldest", "الأقدم أولًا"],
-        ["area", "حسب العنوان"],
-      ])}
-      {choice("motion", "الأنيميشن", [
-        ["full", "كامل"],
-        ["reduced", "حركة مخففة"],
-      ])}
-      {choice("font", "حجم النص", [
-        ["normal", "عادي"],
-        ["large", "كبير"],
-      ])}
-      {choice("home", "الشاشة الأولى", [
-        ["home", "لوحة اليوم"],
-        ["orders", "طلباتي"],
-        ["account", "حسابي"],
-      ])}
-      {choice("basketSide", "مكان زر سلة المنتجات", [
-        ["left", "يسار"],
-        ["right", "يمين"],
-      ])}
-      <Card>
-        {(["haptics", "hideBalance"] as const).map((key) => (
-          <View
-            key={key}
-            style={[
-              s.row,
-              { justifyContent: "space-between", paddingVertical: 9 },
-            ]}
-          >
-            <Text style={{ flex: 1 }}>
-              {key === "haptics"
-                ? "الاهتزاز عند التفاعل"
-                : "إخفاء الرصيد على الشاشة"}
-            </Text>
-            <FlexSwitch
-              value={value[key]}
-              onChange={(v) => onChange({ [key]: v })}
-              label={key === "haptics" ? "الاهتزاز عند التفاعل" : "إخفاء الرصيد على الشاشة"}
-            />
-          </View>
-        ))}
-      </Card>
-      <Card style={{ gap: 6 }}>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={{ flex: 1, fontWeight: "700" }}>إضافة ربحي على طلبات البيع الخاصة</Text>
-          <FlexSwitch
-            testID="pref-private-profit"
-            label="إضافة ربحي على طلبات البيع الخاصة"
-            value={value.privateProfit}
-            onChange={(v) => onChange({ privateProfit: v })}
-          />
-        </View>
-        <Text style={s.muted}>
-          {value.privateProfit
+      {section("المظهر", "sparkle", <ThemeStudio value={{ theme: value.theme, font: value.font }} onApply={(look) => onChange(look)} />)}
+      {section("الطلبات", "box", <>
+        {choice("home", "الشاشة الأولى", [
+          ["home", "اليوم"],
+          ["orders", "الطلبات"],
+          ["account", "حسابي"],
+        ])}
+        {choice("cards", "بطاقات الطلبات", [
+          ["compact", "مختصرة"],
+          ["detailed", "مفصلة"],
+        ])}
+        {choice("sort", "الترتيب", [
+          ["newest", "الأحدث أولاً"],
+          ["oldest", "الأقدم أولاً"],
+          ["area", "حسب العنوان"],
+        ])}
+      </>)}
+      {section("التسليم والتجهيز", "truck", <>
+        {choice("deliveryHold", "تأكيد التسليم", [
+          ["2", "ثانيتان"],
+          ["3", "3 ثوانٍ"],
+          ["5", "5 ثوانٍ"],
+          ["tap", "زر تأكيد"],
+        ], "الضغط المطوّل يمنع التسليم بالخطأ. «زر تأكيد» يناسب قارئ الشاشة.")}
+        {choice("basketView", "شكل سلة التجهيز", [
+          ["list", "قائمة"],
+          ["tiles", "بطاقات"],
+          ["progress", "حسب الجاهزية"],
+        ])}
+        {choice("basketCount", "عدّاد السلة", [
+          ["kinds", "الأصناف المتبقية"],
+          ["units", "القطع المتبقية"],
+        ])}
+        {choice("basketSide", "مكان زر السلة", [
+          ["left", "يسار"],
+          ["right", "يمين"],
+        ])}
+      </>)}
+      {section("الحركة والاهتزاز", "refresh", <>
+        {choice("motion", "الحركة", [
+          ["full", "كاملة"],
+          ["reduced", "مخففة"],
+        ], "تتبع الحركة المخففة إعداد الجهاز أيضاً.")}
+        {toggle("haptics", "الاهتزاز عند التفاعل")}
+      </>)}
+      {section("المال", "wallet", <>
+        {toggle("hideBalance", "إخفاء الرصيد على الشاشة")}
+        {toggle(
+          "privateProfit",
+          "إضافة ربحي على طلبات البيع الخاصة",
+          value.privateProfit
             ? "تكتب ربحك لكل منتج ضمن سقفه عند البيع من زر «+»، ويحفظه التطبيق في «أرباحي الخاصة»."
-            : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح."}
-        </Text>
-      </Card>
-      <Button
-        label="إعادة التفضيلات للقيم الافتراضية"
-        outline
-        icon="undo"
-        onPress={onReset}
-      />
+            : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.",
+        )}
+      </>)}
+      <Button label="إعادة التفضيلات للقيم الافتراضية" outline icon="undo" onPress={onReset} />
     </ScrollView>
   );
 }

@@ -1,12 +1,16 @@
 import React, { useContext, useState } from "react";
 import {
+  AccessibilityInfo,
   Pressable,
   View,
   Linking,
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { Text, Icon, Button, useTheme, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
+import { canEditItems, canHandOff } from "../domain/operations";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
   date,
@@ -32,6 +36,8 @@ export function OrderCard({
   onDetail,
   onStatus,
   onError,
+  onHandoff,
+  onEdit,
 }: {
   order: Order;
   currency: string;
@@ -45,6 +51,8 @@ export function OrderCard({
   onDetail: (o: Order) => void;
   onStatus: (o: Order) => void;
   onError: (e: string) => void;
+  onHandoff?: (o: Order) => void;
+  onEdit?: (o: Order) => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -100,16 +108,35 @@ export function OrderCard({
     void Linking.openURL(url).catch(() => onError("تعذّر فتح الرابط"));
   };
   const t = toneColors(colors, k.tone);
+  const copy = (value: string, what: string) =>
+    void Clipboard.setStringAsync(value)
+      .then(() => AccessibilityInfo.announceForAccessibility?.("نُسخ " + what))
+      .catch(() => onError("تعذّر النسخ"));
+  // The same actions the card and its details offer, in one menu (long press or «⋯»).
+  const actions: MenuAction[] = [
+    ...contactButtons.filter((b) => b.url).map((b) => ({ label: b.label, icon: b.icon, onPress: () => link(b.url!) })),
+    ...(o.customer_phone ? [{ label: "نسخ الرقم", icon: "copy", onPress: () => copy(o.customer_phone, "الرقم") }] : []),
+    ...(address ? [{ label: "نسخ العنوان", icon: "copy", onPress: () => copy(address, "العنوان") }] : []),
+    { label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
+    ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
+    ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
+    ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
+  ];
   return (
+    <LongPressMenu title={`الطلب #${o.order_no} · ${o.customer_name}`} actions={actions}>
+      {(openMenu) => (
     <View testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy }]}>
-      <View style={[s.row, { justifyContent: "space-between" }]}>
+      <View style={[s.row, { justifyContent: "space-between", gap: 6 }]}>
         <View style={[s.row, { backgroundColor: t.fill, borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
           <Icon name={k.icon} size={14} color={t.ink} />
           <Text style={[styles.badge, { color: t.ink }]}>{k.label}</Text>
         </View>
-        <Text style={[styles.caption, { color: colors.muted }]}>
+        <Text style={[styles.caption, { color: colors.muted, flex: 1 }]}>
           #{o.order_no} · {date(o.created_at)}
         </Text>
+        <View style={{ marginVertical: -10, marginLeft: -8 }}>
+          <MoreButton label={"إجراءات الطلب " + o.order_no} onPress={openMenu} />
+        </View>
       </View>
       <Pressable
         accessibilityRole="button"
@@ -242,6 +269,8 @@ export function OrderCard({
         </View>
       )}
     </View>
+      )}
+    </LongPressMenu>
   );
 }
 

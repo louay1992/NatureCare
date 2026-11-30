@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Stagger } from "./motion";
 import { View, Pressable } from "react-native";
 import {
   Text,
@@ -27,7 +28,8 @@ const byKind: Record<string, string> = {
 };
 const categories = [
   ["all", "الكل", "bell"],
-  ["unread", "غير مقروء", "bell"],
+  ["unread", "غير المقروء", "bell"],
+  ["read", "المقروء", "check"],
   ["orders", "الطلبات", "box"],
   ["status", "الحالات", "truck"],
   ["notes", "الملاحظات", "note"],
@@ -65,7 +67,7 @@ export function NotificationsPanel({
   const rows = data.notifications.filter(
     (n) =>
       filter === "all" ||
-      (filter === "unread" ? unread(n) : byKind[n.kind] === filter),
+      (filter === "unread" ? unread(n) : filter === "read" ? !unread(n) : byKind[n.kind] === filter),
   );
   const read = (ids: string[]) => {
     if (readonly || busy || !ids.length) return;
@@ -79,7 +81,7 @@ export function NotificationsPanel({
       >
         <Text style={[s.muted, { flex: 1 }]} accessibilityLiveRegion="polite">
           {unseen.length
-            ? unseen.length + " إشعار غير مقروء"
+            ? unseen.length + " غير مقروء"
             : "كل الإشعارات مقروءة"}
         </Text>
         {!!unseen.length && (
@@ -92,7 +94,7 @@ export function NotificationsPanel({
           />
         )}
       </View>
-      <RtlStrip contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
+      <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
         {categories.map(([key, label]) => (
           <Pressable
             key={key}
@@ -124,7 +126,7 @@ export function NotificationsPanel({
         </Text>
       )}
       {rows.length ? (
-        rows.slice(0, limit).map((n) => {
+        rows.slice(0, limit).map((n, index) => {
           const isUnread = unread(n);
           const open = expanded === n.id;
           const category = categories.find(([key]) => key === byKind[n.kind]);
@@ -145,8 +147,8 @@ export function NotificationsPanel({
                   ? colors.successFill
                   : colors.soft;
           return (
+            <Stagger key={n.id} index={index} group="notifications">
             <Card
-              key={n.id}
               style={{
                 padding: 0,
                 gap: 0,
@@ -216,6 +218,7 @@ export function NotificationsPanel({
                 </View>
               )}
             </Card>
+            </Stagger>
           );
         })
       ) : (

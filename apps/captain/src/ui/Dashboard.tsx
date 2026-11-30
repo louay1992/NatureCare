@@ -1,13 +1,14 @@
 // "Today": the next order with everything needed to act on it, what needs the captain's action, today's counts,
 // the orders after the next one, and the custody. One gold action per screen (60/30/10): the hero's main button.
+import { Pull, type Refresh } from "./motion";
 import React from "react";
-import { Linking, Pressable, ScrollView, View, type ScrollViewProps } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Button, Icon, RollingNumber, StatusBadge, Text, useTheme } from "./primitives";
 import { followupStatuses, mapLink, money, phone, statuses, whatsapp, type OrderFilter } from "../domain/model";
 import type { Order, Snapshot, Status } from "../domain/types";
 
-const workDate = new Intl.DateTimeFormat("ar-SY", {
+const workDate = new Intl.DateTimeFormat("ar-SY-u-nu-latn", {
   weekday: "long",
   day: "numeric",
   month: "long",
@@ -26,7 +27,7 @@ export function Dashboard({
   onBasket,
   onOrder,
   onAction,
-  refreshControl,
+  refresh,
   top,
 }: {
   data: Snapshot;
@@ -38,7 +39,7 @@ export function Dashboard({
   onBasket: () => void;
   onOrder: (o: Order) => void;
   onAction?: (o: Order, to: Status) => void;
-  refreshControl?: ScrollViewProps["refreshControl"];
+  refresh?: Refresh;
   top?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
@@ -66,7 +67,8 @@ export function Dashboard({
   ] as const;
   const open = (url: string | null) => url && void Linking.openURL(url).catch(() => {});
   return (
-    <ScrollView refreshControl={refreshControl} contentContainerStyle={s.content} testID="dashboard-screen">
+    <Pull refresh={refresh}>
+    <ScrollView contentContainerStyle={s.content} testID="dashboard-screen">
       <View style={{ gap: 2 }}>
         <Text style={s.muted}>{workDate.format(new Date())}</Text>
         <Text accessibilityRole="header" style={s.pageTitle}>
@@ -177,20 +179,27 @@ export function Dashboard({
         </View>
       )}
 
-      <View style={[s.row, { alignItems: "stretch", gap: 8 }]}>
+      {/* Two by two, so every label reads in full on a 360 screen and with large text (roadmap ع2). */}
+      <View style={[s.row, { flexWrap: "wrap", alignItems: "stretch", gap: 8 }]}>
         {counts.map(({ status, label, count, icon }) => (
           <Pressable
             key={status}
             accessibilityRole="button"
             accessibilityLabel={label + "، " + count + " طلب"}
             onPress={() => onOrders(status)}
-            style={({ pressed }) => [s.card, { flex: 1, minWidth: 0, padding: 10, gap: 2, alignItems: "flex-end", backgroundColor: pressed ? colors.soft : colors.card }]}
+            style={({ pressed }) => [
+              s.card,
+              s.row,
+              { flexBasis: "47%", flexGrow: 1, minWidth: 0, padding: 12, gap: 10, backgroundColor: pressed ? colors.soft : colors.card },
+            ]}
           >
-            <Icon name={icon} size={18} color={colors.primary} />
-            <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 20, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }} />
-            <Text numberOfLines={1} style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>
-              {label}
-            </Text>
+            <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <Icon name={icon} size={20} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 20, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }} />
+              <Text style={[s.muted, { fontSize: 13, lineHeight: 22 }]}>{label}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
@@ -244,5 +253,6 @@ export function Dashboard({
       </Pressable>
       {preparationTotal > 0 && !prepare && <Button label="سلة المنتجات · جاهزة" outline icon="checkc" onPress={onBasket} />}
     </ScrollView>
+    </Pull>
   );
 }

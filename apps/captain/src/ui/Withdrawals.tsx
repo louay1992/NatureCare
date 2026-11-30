@@ -1,5 +1,6 @@
 // Cash withdrawal requests assigned to the captain: the full amount, what he pays, his fee, and whether his custody
 // covers the full amount. Delivery is a deliberate hold; the receipt shows custody before and after.
+import { Pull, type Refresh } from "./motion";
 import React, { useState } from "react";
 import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Button, Card, Empty, Icon, StatusBadge, Text, useTheme } from "./primitives";
@@ -17,7 +18,7 @@ export function WithdrawalsScreen({
   prefs,
   readonly,
   busy,
-  refreshControl,
+  refresh,
   onStage,
   onReturn,
   onDeliver,
@@ -28,7 +29,7 @@ export function WithdrawalsScreen({
   prefs: Preferences;
   readonly: boolean;
   busy: boolean;
-  refreshControl?: React.ReactElement<any>;
+  refresh?: Refresh;
   onStage: (w: Withdrawal, stage: Stage, note: string) => Promise<void>;
   onReturn: (w: Withdrawal, reason: string) => Promise<void>;
   onDeliver: (w: Withdrawal) => Promise<WithdrawalReceipt | void>;
@@ -44,13 +45,13 @@ export function WithdrawalsScreen({
   };
   if (!book)
     return (
-      <ScrollView contentContainerStyle={s.content} refreshControl={refreshControl}>
+      <Pull refresh={refresh}><ScrollView contentContainerStyle={s.content}>
         <Text accessibilityRole="header" style={s.pageTitle}>طلبات القبض</Text>
         <Empty title="طلبات القبض غير متاحة بعد" detail="تظهر هنا عندما تفعّلها الإدارة على الخادم." />
-      </ScrollView>
+      </ScrollView></Pull>
     );
   return (
-    <ScrollView contentContainerStyle={s.content} refreshControl={refreshControl} keyboardShouldPersistTaps="handled">
+    <Pull refresh={refresh}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={s.pageTitle}>طلبات القبض</Text>
       <Card style={{ gap: 6 }}>
         <Text style={s.muted}>عهدتك الآن (المتبقي عليك للإدارة)</Text>
@@ -106,7 +107,7 @@ export function WithdrawalsScreen({
             </Text>
           </Card>
         ))}
-    </ScrollView>
+    </ScrollView></Pull>
   );
 }
 
@@ -248,8 +249,9 @@ function WithdrawalCard({
             onPress={() => setMode("deliver")}
           />
           <View style={s.row}>
-            <Button style={{ flex: 1 }} label="الحالة" icon="note" outline disabled={readonly || busy} onPress={() => setMode("stage")} />
-            <Button style={{ flex: 1 }} label="إرجاع للإدارة" icon="undo" outline disabled={readonly || busy} onPress={() => setMode("return")} />
+            {/* Two outlined buttons share a 360 row: text only, so «إرجاع للإدارة» reads in full (roadmap ع5). */}
+            <Button style={{ flex: 1 }} label="الحالة" outline disabled={readonly || busy} onPress={() => setMode("stage")} />
+            <Button style={{ flex: 1 }} label="إرجاع للإدارة" outline disabled={readonly || busy} onPress={() => setMode("return")} />
           </View>
         </View>
       )}

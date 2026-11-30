@@ -118,7 +118,7 @@ export function HoldToConfirm({
   const holdLabel =
     holdSeconds === 2
       ? "اضغط مطوّلًا لثانيتين"
-      : "اضغط مطوّلًا " + holdSeconds.toLocaleString("ar-SY") + " ثوانٍ";
+      : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ";
   if (!holdSeconds)
     return (
       <Button

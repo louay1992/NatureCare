@@ -717,8 +717,22 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
+    // Live preview: choosing a theme changes only the preview until «اعتماد»; «تجاهل» drops it.
+    await page.getByTestId("theme-night").click();
+    await page.getByTestId("theme-preview").waitFor();
+    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
+    const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
+    await page.getByTestId("theme-discard").click();
+    await page.waitForFunction(() => {
+      const c = (id) => getComputedStyle(document.querySelector('[data-testid="' + id + '"]')).backgroundColor;
+      return c("theme-preview") === c("captain-theme-cedar");
+    });
+    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
+    await page.screenshot({ path: path.join(out, "theme-preview.png") });
     for (const theme of ["coast", "night", "cedar"]) {
       await page.getByTestId("theme-" + theme).click();
+      await page.getByTestId("theme-apply").click();
       await page.getByTestId("captain-theme-" + theme).waitFor();
       await page.getByTestId("tab-home").click();
       await home.waitFor();
@@ -731,7 +745,8 @@ const http = require("node:http");
         .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
         .click();
     }
-    await page.getByRole("radio", { name: "كبير", exact: true }).click();
+    await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
+    await page.getByTestId("theme-apply").click();
     await page.getByRole("radio", { name: "مفصلة", exact: true }).click();
     await page.getByTestId("tab-orders").click();
     await layout("large text detailed cards");
@@ -774,9 +789,10 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    await page.getByRole("radio", { name: "عادي", exact: true }).click();
+    await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
+    await page.getByTestId("theme-apply").click();
     await page
-      .getByRole("radio", { name: "مختصرة وواضحة", exact: true })
+      .getByRole("radio", { name: "مختصرة", exact: true })
       .click();
     await page.getByTestId("tab-orders").click();
     orders = originalOrders;
@@ -1002,7 +1018,7 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    await page.getByRole("radio", { name: /إجمالي القطع المتبقية/ }).click();
+    await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("basket-button").waitFor();
     assert.match(
@@ -1078,11 +1094,51 @@ const http = require("node:http");
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
     await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
     await page.screenshot({ path: path.join(out, "private-profits.png") });
+    // ---- Captain 3.1.0 motions ----
+    // «⋯» opens the order's context menu; its actions do what the card's own buttons do.
+    await page.getByTestId("tab-orders").click();
+    const menuCard = page.locator('[data-testid^="order-0000"]').first();
+    await menuCard.waitFor();
+    await menuCard.getByRole("button", { name: /^إجراءات الطلب / }).click();
+    const menu = page.getByTestId("context-menu");
+    await menu.waitFor();
+    for (const item of ["اتصال", "نسخ الرقم", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "context-menu.png") });
+    await menu.getByRole("menuitem", { name: "تفاصيل الطلب", exact: true }).click();
+    await page.getByTestId("order-products").waitFor();
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
+    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    // Pull to refresh: a short pull does nothing, a full pull refreshes once and the list settles back.
+    const reads = () => calls.filter((c) => c.path.endsWith("/captain_workbench")).length;
+    const box = await page.getByRole("heading", { name: "الطلبات", exact: true }).boundingBox();
+    const drag = async (distance) => {
+      await page.mouse.move(box.x + box.width / 2, box.y + 4);
+      await page.mouse.down();
+      // A finger reports small steps; so does this drag.
+      for (let d = 8; d <= distance; d += 8) await page.mouse.move(box.x + box.width / 2, box.y + 4 + d);
+      await page.mouse.up();
+    };
+    let before = reads();
+    await drag(80);
+    await page.waitForTimeout(600);
+    assert.equal(reads(), before, "a short pull does not refresh");
+    // A mouse drag selects text on the web, and pressing on a selection starts a native drag; touch has neither.
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    await drag(260);
+    for (let i = 0; i < 40 && reads() === before; i++) await page.waitForTimeout(100);
+    assert.ok(reads() > before, "a full pull refreshes");
+    await page.waitForTimeout(900);
+    assert.equal(
+      await page.getByTestId("pull-indicator").evaluate((e) => Number(getComputedStyle(e).opacity)),
+      0,
+      "the list settles back after the refresh",
+    );
     await page.getByTestId("tab-account").click();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
     await page.getByTestId("theme-night").click();
+    await page.getByTestId("theme-apply").click();
     await page.getByTestId("captain-theme-night").waitFor();
     // React Native Web AppState binds to document visibility, just like native uses its lifecycle.
     sessionCutoff = true;
@@ -1111,7 +1167,7 @@ const http = require("node:http");
     await renewing;
     finishRenewal();
     await page
-      .getByRole("heading", { name: "مظهر التطبيق", exact: true })
+      .getByRole("heading", { name: "المظهر", exact: true })
       .waitFor();
     await page.reload();
     await home.waitFor();
@@ -1155,7 +1211,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: 3.1.0 context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

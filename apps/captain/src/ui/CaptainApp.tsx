@@ -1,4 +1,5 @@
 import { useAnimatedValue } from "./animation";
+import { Pull, Stagger, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
 import React, {
   useEffect,
@@ -19,7 +20,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  RefreshControl,
   Dimensions,
   Switch,
   StyleSheet,
@@ -628,15 +628,7 @@ function AppContent() {
       setRefreshing(false);
     }
   };
-  const refreshControl = (
-    <RefreshControl
-      refreshing={refreshing}
-      onRefresh={() => void refreshData()}
-      colors={[colors.action, colors.accent]}
-      progressBackgroundColor={colors.card}
-      tintColor={colors.primary}
-    />
-  );
+  const refreshControl: Refresh = { refreshing, onRefresh: () => void refreshData() };
   const openBell = () => {
     setToast(null);
     root.current?.measureInWindow((rootX, rootY) => {
@@ -758,7 +750,7 @@ function AppContent() {
           remaining={remaining}
           preparationTotal={preparationTotal}
           hideBalance={prefs.hideBalance}
-          refreshControl={refreshControl}
+          refresh={refreshControl}
           onOrders={(status) => {
             setQuery("");
             setFilter(status);
@@ -788,6 +780,7 @@ function AppContent() {
     } else if (screen === "orders") {
       const filtered = filteredOrders;
       page = (
+        <Pull refresh={refreshControl}>
         <FlatList
           ref={list}
           data={filtered.slice(0, limit)}
@@ -795,7 +788,6 @@ function AppContent() {
           extraData={prefs}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          refreshControl={refreshControl}
           contentContainerStyle={[
             s.content,
             { gap: 0, paddingBottom: filter === "in_delivery" ? 112 : 32 },
@@ -825,7 +817,7 @@ function AppContent() {
                   <Icon name="sliders" size={20} />
                 </Pressable>
               </View>
-              <RtlStrip contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
+              <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
                 {/* Choice overload: four common states first, the rest behind «المزيد» (Motion UI laws). */}
                 {[
                   ...filters.filter(({ key }) => primaryFilters.includes(key) || (showMoreFilters && !primaryFilters.includes(key) && (key !== "returned" || filter === key || counts.returned))),
@@ -946,7 +938,8 @@ function AppContent() {
               </View>
             </View>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
+            <Stagger index={index} group="orders">
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
@@ -962,8 +955,11 @@ function AppContent() {
               onAction={(o, k) => changeStatus(o, k)}
               onDetail={(o) => setOverlay({ kind: "details", order: o })}
               onStatus={(o) => setOverlay({ kind: "status", order: o })}
+              onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
+              onEdit={(o) => setOverlay({ kind: "edit", order: o })}
               onError={(m) => show(m, true)}
             />
+            </Stagger>
           )}
           ListEmptyComponent={
             <View style={{ gap: 12 }}>
@@ -994,6 +990,7 @@ function AppContent() {
             ) : undefined
           }
         />
+        </Pull>
       );
     } else if (screen === "sale") {
       page = (
@@ -1016,7 +1013,7 @@ function AppContent() {
           readonly={model.readonly}
           busy={model.busy}
           hideBalance={prefs.hideBalance}
-          refreshControl={refreshControl}
+          refresh={refreshControl}
           onStage={(w, stage, note) => run(() => api.withdrawalStage(w.id, stage, note), "حُفظت حالة طلب القبض", false)}
           onReturn={(w, reason) => run(() => api.returnWithdrawal(w.id, reason), "أُعيد طلب القبض للإدارة", false)}
           onDeliver={async (w) => {
@@ -1043,7 +1040,7 @@ function AppContent() {
               .savePreferences({ hideBalance: !prefs.hideBalance })
               .catch((e) => show(e.message, true))
           }
-          refreshControl={refreshControl}
+          refresh={refreshControl}
           onLedger={(key) => {
             setLedger(key);
             navigate("ledger");
@@ -1075,7 +1072,7 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen data={data} header={stockHeader} />;
+      page = <StockScreen data={data} header={stockHeader} refresh={refreshControl} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
@@ -1083,6 +1080,7 @@ function AppContent() {
         warehouse={data.captain.warehouse_id}
         readonly={model.readonly}
         header={stockHeader}
+        stamp={data.savedAt}
       /> : <View style={s.content}>
         {stockHeader}
         <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
@@ -1092,6 +1090,7 @@ function AppContent() {
         key={data.owner+":"+data.captain.warehouse_id}
         readonly={model.readonly}
         header={stockHeader}
+        stamp={data.savedAt}
         onStockChanged={()=>{void model.refresh();}}
       /> : <View style={s.content}>
         {stockHeader}
@@ -1647,30 +1646,12 @@ function AppContent() {
                 </Pressable>
               )}
               {release && screen !== "updates" && (
-                <Pressable
-                  accessibilityRole="button"
+                <UpdateBanner
+                  label={updates.installing ? "جارٍ فتح التثبيت" : updates.downloading ? "جارٍ تنزيل التحديث" : updates.isReady ? "جاهز للتثبيت" : "تحديث متاح"}
+                  version={release.versionName}
+                  active={!updates.downloading && !updates.installing && !overlay && !confirmation && !updatePrompt}
                   onPress={() => navigate("updates")}
-                  style={[
-                    s.row,
-                    {
-                      backgroundColor: colors.soft,
-                      paddingHorizontal: 16,
-                      paddingVertical: 8,
-                      minHeight: 44,
-                    },
-                  ]}
-                >
-                  <Icon name="refresh" size={18} />
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
-                    {updates.isReady
-                      ? "جاهز للتثبيت · "
-                      : updates.downloading
-                        ? "جارٍ تنزيل التحديث · "
-                        : "تحديث متاح · "}
-                    {release.versionName}
-                  </Text>
-                  <Icon name="chev" size={16} />
-                </Pressable>
+                />
               )}
               <View
                 style={{
