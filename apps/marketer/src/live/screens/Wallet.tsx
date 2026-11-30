@@ -71,7 +71,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
               </LinearGradient>
               {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} />}
               {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." />}
-              {!!notice && <Banner tone="success" message={notice} />}
+              {/* The acknowledgement must render immediately when the Android submission sheet closes. */}
+              {!!notice && <Banner tone="success" message={notice} animate={false} />}
               {statement && (pending || statement.settings?.enabled) && (
                 <Button title={pending ? "التحقق من طلب القبض" : "طلب قبض جديد"} onPress={() => setWithdraw(true)}
                   disabled={!pending && (failed || statement.balance <= 0)} />
@@ -116,7 +117,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         {selected.withdrawal?.fee != null && <Row label="أجرة التوصيل" value={money(selected.withdrawal.fee)} />}
         {selected.withdrawal?.net != null && <Row label={selected.status === "paid" ? "صافي الاستلام" : "الصافي عند التسليم"}
           value={money(selected.withdrawal.net)} strong /> }
-        {selected.status === "paid" && selected.withdrawal?.request_no && <Banner tone="success" message={`إيصال طلب القبض رقم ${selected.withdrawal.request_no}`} /> }
+        {selected.status === "paid" && selected.withdrawal?.request_no && <Banner tone="success" message={`إيصال طلب القبض رقم ${selected.withdrawal.request_no}`} animate={false} /> }
         {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
         {selected.at !== selected.requested && <Row label={selected.state ? "تاريخ القرار" : "تاريخ الحركة"} value={formatDate(selected.at)} />}
         {!!selected.detail && <Row label="السبب أو الملاحظة" value={selected.detail} />}
