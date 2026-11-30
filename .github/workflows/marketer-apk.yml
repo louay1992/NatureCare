@@ -3,6 +3,8 @@ name: Build connected marketer APK
 # the release certificate is applied offline. Only runs when the app or its build inputs change.
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml']
   push:
     branches: [main]
     paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml']

@@ -11,9 +11,11 @@ import { Txt } from "../../design/kit";
 export function ClubGarden({
   progress,
   compact = false,
+  personalTarget = false,
 }: {
   progress: number;
   compact?: boolean;
+  personalTarget?: boolean;
 }) {
   const c = usePalette(),
     growth = useSharedValue(0);
@@ -70,7 +72,7 @@ export function ClubGarden({
               : "بداية تنمو معكِ"}
         </Txt>
         <Txt kind="caption" tone="soft">
-          {Math.round(progress * 100)}٪ من هدفك الحالي
+          {Math.round(progress * 100)}٪ {personalTarget ? "من هدفك الحالي" : "نحو المستوى التالي"}
         </Txt>
       </View>
     </View>

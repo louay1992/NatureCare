@@ -667,6 +667,7 @@ export function ProgrammeScreen({
                     )}
                     {data.preferences?.garden !== "hide" && (
                       <ClubGarden
+                        personalTarget={!!target?.available_now}
                         progress={gardenProgress}
                         compact={data.preferences?.garden !== "show"}
                       />
