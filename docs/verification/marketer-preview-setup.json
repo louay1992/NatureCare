@@ -19,7 +19,8 @@
       "GOOGLE_SERVICES_FILE",
       "EXPO_PUBLIC_MARKETER_PREVIEW",
       "EXPO_PUBLIC_SUPABASE_URL",
-      "MARKETER_PREVIEW_BUILD_NUMBER"
+      "MARKETER_PREVIEW_BUILD_NUMBER",
+      "EXPO_PUBLIC_SUPABASE_KEY"
     ],
     "first_preview_build_number": 10300,
     "android_keystore_created": true
@@ -27,12 +28,15 @@
   "supabase": {
     "project_ref": "hhlxiiflagorbnodmhed",
     "organization_id": "nxzpuwpzmlscxewfugoe",
-    "mcp_access": "denied",
+    "mcp_access": "connected_then_internal_missing_link_id",
     "cli_authenticated": false,
-    "public_key_available": false,
-    "schema_provisioned_by_this_task": false,
+    "public_key_available": true,
+    "schema_provisioned_by_this_task": "partial: first of 83 migrations only",
     "functions_deployed_by_this_task": false,
-    "fcm_backend_flag_required": "NATURECARE_PREVIEW=1"
+    "fcm_backend_flag_required": "NATURECARE_PREVIEW=1",
+    "migration_journal_verified": false,
+    "first_applied_source": "20261124121350_delivery_captains_schema.sql",
+    "next_step": "Restore ChatGPT Supabase link; inspect journal before continuing. Rewrite push_config.fn_url to preview immediately after push infra migration before seeding."
   },
   "validation": {
     "marketer_typecheck": true,
@@ -41,7 +45,15 @@
     "fcm_tests": 9,
     "repository_tests": 262
   },
-  "apk_build": null,
+  "apk_build": {
+    "id": "e51e893b-d083-49bb-b7ce-689317bc5cbb",
+    "status": "IN_PROGRESS",
+    "source_commit": "ffc1582bed6db9fc30c61d9b39db76a3f841763c",
+    "runtime": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+    "version": "1.3.0",
+    "version_code": 10300,
+    "url": "https://expo.dev/accounts/louaydars-team/projects/louay-darweesh/builds/e51e893b-d083-49bb-b7ce-689317bc5cbb"
+  },
   "ota_publication": null,
   "phone_acceptance": null,
   "production_changed": false

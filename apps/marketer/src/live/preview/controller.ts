@@ -9,7 +9,7 @@ export type PreviewDriver = {
 
 // Checking/downloading cannot restart the app. A separate explicit confirmation calls restart().
 export class PreviewController {
-  private value: PreviewState = { phase: "idle", message: "افحصي آخر تعديلات المعاينة" };
+  private value: PreviewState = { phase: "idle", message: "التحديثات السريعة جاهزة؛ اجلبِي آخر تعديل" };
   private listeners = new Set<() => void>();
   private driver: PreviewDriver;
   constructor(driver: PreviewDriver) { this.driver = driver; }
