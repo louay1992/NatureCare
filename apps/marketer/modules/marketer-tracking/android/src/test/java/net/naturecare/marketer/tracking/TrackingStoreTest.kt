@@ -47,6 +47,15 @@ class TrackingStoreTest {
     assertFalse(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("ربح"))
     assertFalse(store.showProfit())
   }
+  @Test fun notificationUsesTheSelectedThemeAndKeepsOptedInNoteOutOfPublicVersion() {
+    store.configure(true,false,true,"""{"from":"#00495F","to":"#00698C","ink":"#FFFFFF","muted":"#D9EDF4"}""",true)
+    store.accept("marketer","binding-a",row(3,"other").copy(note="يرجى تحديد موعد جديد"))
+    val notification=context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+    assertEquals(android.graphics.Color.parseColor("#00698C"),notification.color)
+    assertNotNull(notification.getLargeIcon())
+    assertTrue(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("يرجى تحديد"))
+    assertFalse(notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("يرجى تحديد"))
+  }
   @Test fun authoritativeRemovalRejectsAQueuedPush() {
     store.accept("marketer","binding-a",row(1));store.sync("marketer","binding-a",emptyList())
     assertTrue(store.rows().isEmpty());assertFalse(store.accept("marketer","binding-a",row(2)))

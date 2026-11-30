@@ -50,6 +50,8 @@ def login(email, password):
 
 def dump():
     for _ in range(3):
+        # A failed hierarchy dump must never reuse the previous screen.
+        adb("shell", "rm -f /sdcard/ui.xml", check=False)
         adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
         xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
         if xml.strip().startswith("<?xml"):

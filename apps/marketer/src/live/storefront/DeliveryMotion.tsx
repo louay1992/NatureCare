@@ -13,7 +13,7 @@ export function DeliveryMotion({ status, ink, size = 58 }: { status: TrackingSta
   useEffect(() => {
     phase.set(0);
     if (!reduced) {
-      if (status === "in_delivery") phase.set(withRepeat(withSequence(ReduceMotion.System, timing(1, 850), timing(0, 850)), -1));
+      if (status === "in_delivery") phase.set(withRepeat(withSequence(ReduceMotion.System, timing(1, 850), timing(0, 850), withDelay(2300, timing(0, 1))), -1));
       else if (["no_answer", "closed", "other"].includes(status))
         phase.set(withRepeat(withSequence(ReduceMotion.System, timing(1, 220), timing(-1, 220), timing(0, 220), withDelay(2300, timing(0, 1))), -1));
       else phase.set(timing(1, 350));
@@ -27,7 +27,7 @@ export function DeliveryMotion({ status, ink, size = 58 }: { status: TrackingSta
   ] }));
   const road = useAnimatedStyle(() => ({ transform: [{ translateX: phase.get() * 12 }], opacity: 0.4 + Math.abs(phase.get()) * 0.3 }));
   const Icon = deliveryIcons[status];
-  return <View style={[styles.stage, { width: size + 22, height: size + 22 }]} accessible={false} pointerEvents="none">
+  return <View style={[styles.stage, { width: size + 22, height: size + 22 }]} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
     <View style={[styles.halo, { borderColor: ink }]} />
     <Animated.View style={symbol}><Icon size={size} strokeWidth={1.35} color={ink} /></Animated.View>
     {status === "in_delivery" && <Animated.View style={[styles.road, road]}>{[0, 1, 2].map((i) => <View key={i} style={[styles.dash, { backgroundColor: ink }]} />)}</Animated.View>}

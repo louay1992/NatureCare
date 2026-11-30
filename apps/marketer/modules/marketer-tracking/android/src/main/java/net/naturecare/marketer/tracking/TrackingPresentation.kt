@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -52,16 +55,20 @@ object TrackingPresentation {
       "${row.label} · ربحك ${money(row.profit)}" else row.label
     val title = "طلبك رقم ${row.number}"
     val palette = store.palette()
+    val largeIcon=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+    val canvas=Canvas(largeIcon)
+    canvas.drawRoundRect(0f,0f,96f,96f,26f,26f,Paint(Paint.ANTI_ALIAS_FLAG).apply { color=palette.to })
+    context.getDrawable(TrackingRoute.icon(row.status))?.mutate()?.apply { setTint(palette.ink);setBounds(18,18,78,78);draw(canvas) }
     val route = TrackingRoute.states(row.status)
     val current = route.indexOf(row.status).coerceAtLeast(0)
     val note = if (store.showNotes() && row.status == "other") row.note else null
     val detail = listOfNotNull(statusText,note,route.joinToString(" ← ") { TrackingRoute.label(it) }).joinToString("\n")
     val safe = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
-      .setContentTitle(title).setContentText(row.label).setContentIntent(launch(context, row.id))
+      .setLargeIcon(largeIcon).setContentTitle(title).setContentText(row.label).setContentIntent(launch(context, row.id))
       .setColor(palette.to).setOngoing(!row.terminal).setProgress(if (row.terminal) 0 else route.lastIndex, current, false)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
     val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
-      .setContentTitle(title).setContentText(if (note.isNullOrBlank()) statusText else "$statusText · $note").setContentIntent(launch(context, row.id))
+      .setLargeIcon(largeIcon).setContentTitle(title).setContentText(if (note.isNullOrBlank()) statusText else "$statusText · $note").setContentIntent(launch(context, row.id))
       .setColor(palette.to).setOnlyAlertOnce(!alert || !row.terminal)
       .setGroup("nc-live-orders").setOngoing(!row.terminal).setAutoCancel(row.terminal).setWhen(row.updatedAt).setShowWhen(true)
       .setPublicVersion(safe).setVisibility(if (store.showProfit() || store.showNotes()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
