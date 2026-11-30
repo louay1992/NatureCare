@@ -59,7 +59,7 @@ object TrackingPresentation {
     val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.nc_tracking_leaf)
       .setContentTitle(title).setContentText(statusText).setContentIntent(launch(context, row.id))
       .setColor(Color.rgb(15, 74, 43)).setOnlyAlertOnce(!alert || !row.terminal)
-      .setOngoing(!row.terminal).setAutoCancel(row.terminal).setWhen(row.updatedAt).setShowWhen(true)
+      .setGroup("nc-live-orders").setOngoing(!row.terminal).setAutoCancel(row.terminal).setWhen(row.updatedAt).setShowWhen(true)
       .setPublicVersion(safe).setVisibility(if (store.showProfit()) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
       .setDeleteIntent(action(context, row.id))
     if (!row.terminal) {

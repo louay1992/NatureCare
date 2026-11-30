@@ -9,7 +9,6 @@ android {
   testOptions { unitTests.includeAndroidResources = true }
 }
 dependencies {
-  api project(':expo-notifications')
   api 'com.google.firebase:firebase-messaging:25.0.1'
   implementation 'androidx.core:core:1.17.0'
   testImplementation 'junit:junit:4.13.2'

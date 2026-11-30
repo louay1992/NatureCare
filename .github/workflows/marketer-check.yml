@@ -37,7 +37,10 @@ jobs:
         run: npm run export:android
       - run: npx playwright install --with-deps chromium
       - name: Sign-in, catalogue, cart, one single send and orders in a browser (fake server)
-        run: npm run e2e
+        run: |
+          npm run export:web
+          TRACKING_JOURNEY=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=812 node tests/e2e/web-journey.cjs dist out/shots/tracking-375
+          TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/tracking-landscape
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,11 +1,11 @@
 package net.naturecare.marketer.tracking
 
 import com.google.firebase.messaging.RemoteMessage
-import expo.modules.notifications.service.ExpoFirebaseMessagingService
+import com.google.firebase.messaging.FirebaseMessagingService
 import org.json.JSONObject
 
 /** Completes in the FCM callback; no React runtime, auth refresh, socket or continuous service is needed. */
-class MarketerPushService : ExpoFirebaseMessagingService() {
+class MarketerPushService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) = synchronized(TrackingStore.lock) {
     val data = message.data
     val store = TrackingStore(this)
