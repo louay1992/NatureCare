@@ -7,7 +7,7 @@ Writes screenshots, UI dumps and report.md into the output directory. Synthetic 
 
   python3 tests/acceptance/android_journey.py <apk> <fixture.json> <out-dir>
 """
-import json, os, re, subprocess, sys, time, urllib.request
+import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -150,8 +150,24 @@ def type_into(field_label, value):
 
 
 def keyboard_shown():
-    dump_ = sh("dumpsys input_method")
-    return any(k in dump_ for k in ("mInputShown=true", "mIsInputViewShown=true", "isInputViewShown=true", "mImeWindowVis=3"))
+    from keyboard_geometry import keyboard_content_top
+    try:
+        keyboard_content_top(sh("dumpsys window windows"))
+        return True
+    except ValueError:
+        return False
+
+
+def wait_keyboard_hidden():
+    # Dismissal is asynchronous. Observe the actual IME surface rather than
+    # matching an old input_method history entry or sampling the hide animation.
+    end = time.time() + 5
+    while time.time() < end:
+        if not keyboard_shown():
+            return
+        time.sleep(0.2)
+    open(os.path.join(OUT, "keyboard-hide-window-debug.txt"), "w").write(sh("dumpsys window windows"))
+    raise AssertionError("The keyboard remained visibly open after tapping the sheet's hide button")
 
 
 def focused_above_ime(field_label):
@@ -167,7 +183,12 @@ def focused_above_ime(field_label):
         open(os.path.join(OUT, "keyboard-window-debug.txt"), "w").write(windows)
         raise AssertionError("No visible IME frame found; inspect the window evidence")
     assert top >= 0 and bottom > top and bottom + 4 <= keyboard_top, (field_label, top, bottom, keyboard_top)
-    return {"field": field_label, "top": top, "bottom": bottom, "keyboard_top": keyboard_top}
+    measured = {"field": field_label, "top": top, "bottom": bottom, "keyboard_top": keyboard_top}
+    evidence = os.path.join(OUT, "keyboard-measurements.json")
+    previous = json.load(open(evidence)) if os.path.exists(evidence) else []
+    with open(evidence, "w") as output:
+        json.dump(previous + [measured], output, ensure_ascii=False, indent=2)
+    return measured
 
 
 def scroll_above_ime(text, keyboard_top):
@@ -214,6 +235,7 @@ def step(name):
             print("✓", name, facts, flush=True)
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+            open(os.path.join(OUT, "failure-traceback.txt"), "a").write(name + "\n" + traceback.format_exc() + "\n")
             results.append((False, name, {"error": str(e)[:300]}, round(time.time() - start, 1)))
             print("✗", name, e, flush=True)
         return fn
@@ -533,7 +555,7 @@ def _():
     phone_keyboard = focused_above_ime("رقم التواصل")
     shot("18a-pickup-phone-keyboard")
     tap("إخفاء لوحة المفاتيح", exact=True)
-    assert not keyboard_shown()
+    wait_keyboard_hidden()
     scroll_to("متابعة إلى المبلغ")
     tap("متابعة إلى المبلغ", exact=True)
     type_into("المبلغ بالليرة السورية", "25")
@@ -542,7 +564,7 @@ def _():
     assert keyboard_shown(), "The summary must be reachable while the keyboard remains open"
     shot("18a-pickup-amount-keyboard")
     tap("إخفاء لوحة المفاتيح", exact=True)
-    assert not keyboard_shown()
+    wait_keyboard_hidden()
     scroll_to("صافي ما تستلمينه")
     shot("18-pickup-net")
     scroll_to("تأكيد بالضغط")

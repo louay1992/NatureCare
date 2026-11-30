@@ -21,6 +21,10 @@ class KeyboardGeometryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             keyboard_content_top("Window #2 Window{b u0 Application}: mHasSurface=true frame=[0,10][1080,2400] isVisible=true")
 
+    def test_hidden_ime_surface_does_not_count_as_a_visible_keyboard(self):
+        with self.assertRaises(ValueError):
+            keyboard_content_top("Window #2 Window{b u0 InputMethod}: mHasSurface=true frame=[0,1600][1080,2400] Surface: shown=false isVisible=true")
+
 
 if __name__ == "__main__":
     unittest.main()

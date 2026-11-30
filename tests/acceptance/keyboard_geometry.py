@@ -9,6 +9,8 @@ def keyboard_content_top(windows):
             continue
         if "mHasSurface=true" not in block or "isVisible=true" not in block:
             continue
+        if re.search(r"Surface:\s+shown=false", block):
+            continue
         frame = re.search(r"(?:mFrame|\bframe)=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block)
         if not frame:
             continue
