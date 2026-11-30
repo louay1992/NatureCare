@@ -1,0 +1,318 @@
+// Captain operations for the administration: follow-ups (postponed orders and call times), decision requests,
+// round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
+// its lists and record the administration's answers.
+import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
+import {icon,button,badge,empty,panelHead} from './console-views.js';
+
+export const OPS_ROUTES=['followups','decisions','rounds'];
+export const OPS_PAGE=50;
+export const blankCaptainOps=()=>({
+ followups:{filter:'postponed',offset:0,result:null,loading:false,error:''},
+ decisions:{status:'open',offset:0,result:null,loading:false,error:''},
+ rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
+ summary:null
+});
+
+const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
+const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['closed','مغلقة']];
+const ROUND_TABS=[['submitted','بانتظار المراجعة'],['acknowledged','روجعت'],['all','كل الجولات']];
+const FOLLOWUP_REASONS={customer_request:'طلب الزبون',not_available:'الزبون غير متاح',no_answer:'لم يرد',unreachable:'تعذّر الوصول إليه',other:'سبب آخر'};
+const OUTCOMES={agreed:'اتفق مع الزبون',no_answer:'لم يرد',call_again:'اتصال لاحق',cancel_requested:'الزبون يطلب الإلغاء'};
+const EVENTS={created:'أُنشئت المتابعة',changed:'تغيّر الموعد',cancelled:'أُلغيت المتابعة',snoozed:'تأجيل التذكير',resumed:'استُؤنف التوصيل',outcome:'نتيجة اتصال',transferred:'انتقلت إلى كابتن آخر'};
+export const DECISION_REASONS={price:'السعر',address:'العنوان',products:'المنتجات',refused:'رفض الزبون',damaged:'تلف في البضاعة',other:'سبب آخر'};
+const DECISION_STATES={open:['بانتظار الرد','amber'],answered:['تم الرد','blue'],closed:['مغلق','gray']};
+const ROUND_STATES={submitted:['بانتظار المراجعة','amber'],acknowledged:['روجعت','green']};
+const ORDER_STATUS={new:'جديد',assigned:'مسند',in_delivery:'قيد التوصيل',delivered:'تم التسليم',cancelled:'ملغى',no_answer:'لم يرد',closed:'مغلق',other:'ملاحظة أخرى',returned:'مرتجع',rejected:'مرفوض'};
+const ACTORS={admin:'الإدارة',marketer:'المسوّقة',captain:'الكابتن',system:'النظام',baseline:'النظام',other:'مستخدم'};
+const FIELDS={address:'العنوان',map_url:'رابط الموقع',governorate:'المحافظة (نص)',province:'المحافظة',area:'المنطقة',total:'المبلغ المطلوب',items_total:'قيمة المنتجات',delivery_fee:'أجرة التوصيل',items:'المنتجات'};
+const MONEY_FIELDS=new Set(['total','items_total','delivery_fee']);
+
+// Damascus time, like the rest of the console.
+const valid=v=>v&&Number.isFinite(Date.parse(v));
+const dayKey=v=>new Date(v).toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'});
+const clock=v=>valid(v)?new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',hour:'numeric',minute:'2-digit'}).format(new Date(v)):'—';
+export function deliveryWindow(from,to){
+ if(!valid(from))return '—';
+ if(!valid(to)||to===from)return date(from);
+ return date(from)+' – '+(dayKey(from)===dayKey(to)?clock(to):date(to));
+}
+const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value==null||value===''?'—':value}</dd></div>`;
+const tabs=(label,list,current,counts,action)=>`<div class="segmented ops-tabs" role="tablist" aria-label="${E(label)}">${list.map(([k,l])=>{
+ const n=counts&&counts[k]!=null?Number(counts[k]):null;
+ return `<button type="button" role="tab" aria-selected="${k===current}" class="button secondary ${k===current?'selected':''}" data-action="${action}" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${N(n)}</b>`}</button>`;
+}).join('')}</div>`;
+const pager=(slice,action)=>{
+ const rows=slice.result?.rows?.length||0;
+ if(!slice.offset&&rows<OPS_PAGE)return '';
+ return `<div class="inventory-pager"><span>${N(slice.offset+1)}–${N(slice.offset+rows)}</span><div>
+  <button class="button secondary" type="button" data-action="${action}" data-value="prev"${slice.offset<=0?' disabled':''}>السابق</button>
+  <button class="button secondary" type="button" data-action="${action}" data-value="next"${rows<OPS_PAGE?' disabled':''}>التالي</button></div></div>`;
+};
+const status=(slice,what)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`
+ :slice.loading?`<p class="padded" role="status" aria-live="polite">جارٍ تحميل ${E(what)}…</p>`:'';
+const ops=s=>s.captainOps||blankCaptainOps();
+
+// ---- Follow-ups ----
+function followupPlace(f,many){
+ const area=f.area?`<b>${E(f.area)}</b>`:'';
+ const province=f.province&&(many||!f.area)?`<small>${E(f.province)}</small>`:'';
+ return area+province||'—';
+}
+function confirmedBadge(f){
+ if(f.kind!=='postpone')return '—';
+ return f.confirmed?badge('مؤكد','green'):badge('مقترح','amber');
+}
+function followupFlags(f){
+ const flags=[];
+ if(f.escalated)flags.push(badge('مُصعّد للإدارة','red'));
+ if(f.kind==='postpone'&&f.delivery_due)flags.push(badge('تجاوز بداية الفترة','amber'));
+ else if(f.due)flags.push(badge('مستحق الآن','blue'));
+ return flags.join(' ')||'—';
+}
+export function followupsPage(s){
+ const st=ops(s).followups,res=st.result,rows=res?.rows||[];
+ const many=new Set(rows.map(f=>f.province).filter(Boolean)).size>1;
+ const table=rows.length?`<div class="table-scroll"><table class="ops-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>الكابتن</th><th>المنطقة</th><th>السبب</th><th>فترة التوصيل</th><th>موعد الاتصال</th><th>مرات التأجيل</th><th>تنبيه</th></tr></thead>
+  <tbody>${rows.map(f=>`<tr data-ops-followup="${E(f.id)}">
+   <td><button type="button" class="button text" data-action="ops-followup" data-value="${E(f.id)}" aria-label="سجل متابعة الطلب #${E(f.order_no)}"><span dir="ltr">#${E(f.order_no)}</span></button><small>${f.kind==='call'?'تذكير اتصال':'تأجيل توصيل'}</small></td>
+   <td><b>${E(f.customer||'—')}</b></td><td>${E(f.captain||'—')}</td><td>${followupPlace(f,many)}</td>
+   <td>${E(FOLLOWUP_REASONS[f.reason]||(f.kind==='call'?'اتصال لاحق':'—'))}</td>
+   <td>${f.kind==='postpone'?`<span>${E(deliveryWindow(f.deliver_from,f.deliver_to))}</span><div class="ops-confirm">${confirmedBadge(f)}</div>`:'—'}</td>
+   <td>${E(date(f.due_at))}</td>
+   <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>${pager(st,'ops-page')}`
+  :res&&!st.loading&&!st.error?empty('لا توجد متابعات في هذا القسم','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar">${tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab')}</div>
+  ${status(st,'المتابعات')}${table}</section>`;
+}
+function eventText(v){
+ const d=v.data||{},parts=[];
+ if(d.deliver_from)parts.push('التوصيل '+deliveryWindow(d.deliver_from,d.deliver_to));
+ if(d.remind_at)parts.push('التذكير '+date(d.remind_at));
+ if(d.due_at)parts.push('الموعد '+date(d.due_at));
+ if(d.minutes)parts.push(N(d.minutes)+' دقيقة');
+ if('confirmed' in d&&d.deliver_from)parts.push(d.confirmed?'مؤكد':'مقترح');
+ if(d.reason&&FOLLOWUP_REASONS[d.reason])parts.push(FOLLOWUP_REASONS[d.reason]);
+ if(d.outcome)parts.push(OUTCOMES[d.outcome]||d.outcome);
+ if(d.next_due)parts.push('الاتصال التالي '+date(d.next_due));
+ if(d.note)parts.push(d.note);
+ return parts.join(' · ');
+}
+export function followupSheet(f){
+ const events=Array.isArray(f.events)?f.events:[];
+ return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">متابعة الطلب <bdi dir="ltr">#${E(f.order_no)}</bdi></h2><p>${E(f.customer||'')} · ${E(f.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ <div class="sheet-body">
+  <div class="button-row">${badge(f.kind==='call'?'تذكير اتصال':'تأجيل توصيل','blue')}${f.kind==='postpone'?confirmedBadge(f):''}${f.escalated?badge('مُصعّد للإدارة','red'):''}</div>
+  <dl class="transfer-facts">
+   ${fact('الكابتن',E(f.captain))}${fact('المنطقة',E([f.area,f.province].filter(Boolean).join(' · ')))}
+   ${fact('حالة الطلب',E(ORDER_STATUS[f.order_status]||f.order_status))}${fact('السبب',E(FOLLOWUP_REASONS[f.reason]||''))}
+   ${f.kind==='postpone'?fact('فترة التوصيل',E(deliveryWindow(f.deliver_from,f.deliver_to)))+fact('مرات التأجيل',N(f.postpone_count||0)):''}
+   ${fact(f.kind==='call'?'موعد الاتصال':'تذكير الكابتن',E(date(f.due_at)))}
+   ${f.first_due_at&&f.kind==='postpone'?fact('أول موعد اتُّفق عليه',E(date(f.first_due_at))):''}
+   ${f.outcome?fact('آخر نتيجة',E(OUTCOMES[f.outcome]||f.outcome)):''}
+  </dl>
+  ${f.note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن الداخلية:</b> ${E(f.note)}</span></p>`:''}
+  ${f.shared_note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة تراها المسوّقة:</b> ${E(f.shared_note)}</span></p>`:''}
+  <section class="detail-block ops-events"><h3>سجل المتابعة</h3>${events.length?`<ol class="ops-timeline">${events.map(v=>`<li><b>${E(EVENTS[v.kind]||v.kind)}</b><span>${E(ACTORS[v.actor_kind]||'')} · ${E(date(v.at))}</span>${eventText(v)?`<small>${E(eventText(v))}</small>`:''}</li>`).join('')}</ol>`:'<p class="muted">لا أحداث مسجّلة بعد.</p>'}</section>
+ </div><footer class="sheet-footer">${button('عرض الطلب','order',f.order_id,'secondary','package')}${button('تم','close','','primary')}</footer>`;
+}
+
+// ---- Decision requests ----
+export function decisionsPage(s){
+ const st=ops(s).decisions,res=st.result,rows=res?.rows||[];
+ const list=rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=DECISION_STATES[d.status]||['—','gray'];return `<article class="list-row ops-decision">
+  <span class="round-icon ${tone}">${icon('note-pencil')}</span>
+  <div class="grow"><h3>طلب <bdi dir="ltr">#${E(d.order_no)}</bdi> · ${E(DECISION_REASONS[d.reason]||d.reason)} ${badge(label,tone)}</h3>
+   <p>${E(['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:'',date(d.created_at)].filter(Boolean).join(' · '))}</p>
+   ${d.note?`<p class="ops-note">${E(d.note)}</p>`:''}
+   ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
+  ${button(d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب','ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
+  :res&&!st.loading&&!st.error?empty('لا توجد طلبات في هذا القسم','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعاراً. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar">${tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab')}</div>
+  ${status(st,'الطلبات')}${list}</section>`;
+}
+export function decisionSheet(d){
+ const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed';
+ const body=`<div class="sheet-body">${badge(label,tone)}
+  <dl class="transfer-facts">${fact('الطلب','<bdi dir="ltr">#'+E(d.order_no)+'</bdi>')}${fact('الكابتن',E(d.captain))}${fact('الزبون',E(d.customer))}
+   ${fact('مبلغ الطلب',d.total==null?'—':E(M(d.total)))}${fact('حالة الطلب',E(ORDER_STATUS[d.order_status]||d.order_status))}
+   ${fact('السبب',E(DECISION_REASONS[d.reason]||d.reason))}${fact('وقت الطلب',E(date(d.created_at)))}</dl>
+  <section class="detail-block"><h3>ما يحتاجه الكابتن</h3><p class="ops-note">${E(d.note||'—')}</p></section>
+  ${d.answer?`<section class="detail-block"><h3>الرد السابق</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:''}
+  ${open?`<label class="field wide"><span>${d.answer?'رد جديد يحل محل السابق':'رد الإدارة'}</span><textarea name="answer" rows="4" maxlength="1000" aria-describedby="ops-form-error"></textarea></label>
+   <p class="info-note">${icon('shield-check')} يصل الرد إلى الكابتن إشعاراً ويظهر في الطلب لديه. «إرسال وإغلاق» يغلق الطلب فلا ينتظر رداً آخر.</p>`:''}
+  <div id="ops-form-error" class="form-error" role="alert"></div></div>`;
+ const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">طلب قرار · الطلب <bdi dir="ltr">#${E(d.order_no)}</bdi></h2><p>${E(DECISION_REASONS[d.reason]||'')} · ${E(d.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ if(!open)return head+body+`<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'secondary','package')}${button('تم','close','','primary')}</footer>`;
+ return head+`<form id="ops-decision-form" data-id="${E(d.id)}" novalidate>${body}<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'text','package')}
+  <button type="submit" class="button secondary" value="send">${icon('check')}<span>إرسال الرد</span></button>
+  <button type="submit" class="button primary" value="close">${icon('check-circle')}<span>إرسال وإغلاق</span></button></footer></form>`;
+}
+
+// ---- Round closings ----
+const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة راجعت ملخص الجولة فقط، ولا يستلم نقداً ولا بضاعة. تُستلم الدفعات من «التحصيل والحسابات»، والطرود المرتجعة عبر مسار المرتجعات والمستودع.';
+export function roundsPage(s){
+ const st=ops(s).rounds,res=st.result,rows=res?.rows||[],captains=s.data?.captains||[];
+ const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:null;
+ const list=rows.length?`<div class="list">${rows.map(r=>{const [label,tone]=ROUND_STATES[r.status]||['—','gray'],sn=r.snapshot||{},m=sn.money||{};return `<article class="list-row ops-round">
+  <span class="round-icon ${tone}">${icon('check-circle')}</span>
+  <div class="grow"><h3>الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'—')} ${badge(label,tone)}</h3>
+   <p>${E(deliveryWindow(r.period_from,r.period_to))} · ${N((sn.delivered||[]).length)} مسلّم · ${N((sn.postponed||[]).length)} مؤجل · ${N((sn.returns||[]).length)} للإرجاع</p></div>
+  <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
+  ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
+  :res&&!st.loading&&!st.error?empty('لا توجد جولات في هذا القسم','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar">${tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab')}
+   <label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label></div>
+  <p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
+  ${status(st,'الجولات')}${list}</section>`;
+}
+export function roundSheet(r){
+ const sn=r.snapshot||{},m=sn.money||{},cur=sn.currency||'ل.س',money=v=>E(M(v??0,cur)),acknowledged=r.status==='acknowledged';
+ const [label,tone]=ROUND_STATES[r.status]||['—','gray'];
+ const section=(title,rows,line,none,extra='')=>`<section class="detail-block"><h3>${E(title)} <small>(${N(rows.length)})</small></h3>${rows.length?rows.map(line).join(''):`<p class="muted">${E(none)}</p>`}${extra}</section>`;
+ const delivered=section('الطلبات المسلّمة',sn.delivered||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(date(o.at))}</small></div><strong>${money(o.amount)}</strong></div>`,'لم يسلّم طلبات في هذه الجولة.');
+ const postponed=section('الطلبات المؤجلة',sn.postponed||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(deliveryWindow(o.deliver_from,o.deliver_to))}</small></div>${o.confirmed?badge('مؤكد','green'):badge('مقترح','amber')}</div>`,'لا طلبات مؤجلة.');
+ const returns=section('طرود يعيدها الكابتن',sn.returns||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(ORDER_STATUS[o.status]||o.status)} · ${E(date(o.at))}</small></div><b>${N(o.pieces||0)} قطعة</b></div>`,'لا طرود للإرجاع.',
+  `<p class="info-note">${icon('shield-check')} تُستلم الطرود عبر مسار المرتجعات والمستودع، والنقد عبر استلام الدفعات. هذه القائمة للمراجعة فقط.</p>`);
+ const moneyRows=[['رصيد العهدة عند البداية',m.opening,''],['تحصيلات الطلبات',m.collections,'+'],['طلبات قبض صرفها الكابتن',m.pickups,'−'],['دفعات سلّمها للإدارة',m.payments,'−'],['تسويات',m.adjustments,'±']];
+ const moneyBlock=`<section class="detail-block ops-money"><h3>حركة العهدة خلال الجولة</h3>${moneyRows.map(([k,v,sign])=>`<div class="line-item"><span>${sign?`<span class="ops-sign" aria-hidden="true">${sign}</span> `:''}${E(k)}</span><b>${money(v)}</b></div>`).join('')}
+  <div class="line-item total"><b>رصيد العهدة عند الإقفال</b><strong>${money(m.closing)}</strong></div>
+  <div class="line-item"><span>دفعات استُلمت بعد الإقفال</span><b>${money(r.paid_since)}</b></div><div class="line-item"><span>عهدة الكابتن الآن</span><b>${money(r.custody_now)}</b></div></section>`;
+ const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>${E(deliveryWindow(r.period_from,r.period_to))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const review=acknowledged?`<section class="detail-block"><h3>المراجعة</h3><p>روجعت ${E(date(r.acknowledged_at))}</p>${r.admin_note?`<p class="ops-note">${E(r.admin_note)}</p>`:''}</section>`
+  :`<label class="field wide"><span>ملاحظة للكابتن (اختيارية)</span><textarea name="note" rows="3" maxlength="500"></textarea></label>`;
+ const body=`<div class="sheet-body">${badge(label,tone)}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
+  ${delivered}${postponed}${returns}${moneyBlock}${review}<div id="ops-form-error" class="form-error" role="alert"></div></div>`;
+ if(acknowledged)return head+body+`<footer class="sheet-footer">${button('تم','close','','primary')}</footer>`;
+ return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}<footer class="sheet-footer">${button('إلغاء','close','','secondary')}
+  <button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button></footer></form>`;
+}
+
+// ---- Order edit log, inside the order sheet ----
+function itemsChange(before,after){
+ const key=i=>i.product_id||i.name,list=a=>Array.isArray(a)?a:[];
+ const was=new Map(list(before).map(i=>[key(i),i])),now=new Map(list(after).map(i=>[key(i),i])),lines=[];
+ for(const [k,i] of now){
+  const old=was.get(k);
+  if(!old)lines.push(`أُضيف ${i.name||'منتج'} × ${N(i.qty)} بسعر ${M(i.unit_price)}`);
+  else{
+   const parts=[];
+   if(Number(old.qty)!==Number(i.qty))parts.push(`الكمية ${N(old.qty)} ← ${N(i.qty)}`);
+   if(Number(old.unit_price)!==Number(i.unit_price))parts.push(`سعر القطعة ${M(old.unit_price)} ← ${M(i.unit_price)}`);
+   if(parts.length)lines.push(`${i.name||old.name||'منتج'}: ${parts.join('، ')}`);
+  }
+ }
+ for(const [k,i] of was)if(!now.has(k))lines.push(`أُزيل ${i.name||'منتج'} × ${N(i.qty)}`);
+ return lines;
+}
+const plain=(field,v)=>v==null||v===''?'—':MONEY_FIELDS.has(field)?M(v):String(v);
+export function revisionsBlock(revisions){
+ const rows=(Array.isArray(revisions)?revisions:[]).filter(r=>Array.isArray(r?.changes)&&r.changes.length);
+ if(!rows.length)return '';
+ return `<section class="detail-block order-revisions"><h3>سجل التعديلات</h3><ol class="ops-revisions">${rows.map(r=>`<li>
+  <div class="ops-revision-head"><b>التعديل ${N(r.revision)}</b><span>${E(ACTORS[r.actor_kind]||r.actor_kind||'')}${r.actor_name?' · '+E(r.actor_name):''}</span><small>${E(date(r.at))}</small></div>
+  ${r.reason?`<p class="ops-note"><b>السبب:</b> ${E(r.reason)}</p>`:''}
+  <ul class="ops-changes">${r.changes.map(c=>c.field==='items'
+   ?`<li><span>${E(FIELDS.items)}</span><div>${itemsChange(c.before,c.after).map(t=>`<p>${E(t)}</p>`).join('')||'—'}</div></li>`
+   :`<li><span>${E(FIELDS[c.field]||c.field)}</span><div><bdi class="ops-before">${E(plain(c.field,c.before))}</bdi> ← <bdi class="ops-after">${E(plain(c.field,c.after))}</bdi></div></li>`).join('')}</ul></li>`).join('')}</ol></section>`;
+}
+
+// ---- Home: what needs the administration from the captains ----
+export function opsHomePanel(summary){
+ if(!summary)return '';
+ const items=[
+  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:N(summary.decisions)+' طلب قرار من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',label:'فتح طلبات القرار',value:'decisions:open'},
+  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:N(summary.rounds)+' جولة مقفلة بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',label:'مراجعة الجولات',value:'rounds:submitted'},
+  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:N(summary.overdue)+' طلب مؤجل بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',label:'عرض المتأخرة',value:'followups:overdue'}
+ ].filter(Boolean);
+ if(!items.length)return '';
+ return `<section class="panel attention-panel" aria-label="متابعة الكباتن">${panelHead('من الكباتن','طلبات القرار والجولات المقفلة والتأجيلات المتأخرة.')}
+  <div class="attention-list">${items.map(x=>`<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(x.icon)}</span><div><h3>${E(x.title)}</h3><p>${E(x.text)}</p></div>${button(x.label,'ops-open',x.value,'secondary','arrow-left')}</article>`).join('')}</div></section>`;
+}
+
+// ---- Controller: reads, actions and forms. The console passes what it owns (state, sheet, session checks). ----
+export function captainOps(ctx){
+ const {state,backend,sheet}=ctx,reads={followups:0,decisions:0,rounds:0};
+ let summaryRead=0;
+ const slice=route=>state.captainOps[route];
+ const paint=route=>{
+  if(state.route!==route)return;
+  const active=document.activeElement,key=active?.closest?.('#page')&&active.dataset?.action?[active.dataset.action,active.dataset.value]:null;
+  ctx.render();
+  if(key)document.querySelector(`#page [data-action="${key[0]}"][data-value="${CSS.escape(key[1]||'')}"]`)?.focus({preventScroll:true});
+ };
+ async function load(route){
+  if(!OPS_ROUTES.includes(route)||!state.user)return;
+  const st=slice(route),read=++reads[route],session=ctx.session();
+  st.loading=true;st.error='';paint(route);
+  try{
+   const result=route==='followups'?await backend.followups(st.filter,st.offset)
+    :route==='decisions'?await backend.decisions(st.status,st.offset):await backend.rounds(st.captain||null,st.status,st.offset);
+   if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذر قراءة القائمة. حدّث الصفحة بعد قليل.');
+   if(read===reads[route]&&session===ctx.session())st.result=result;
+  }catch(e){if(read===reads[route]&&session===ctx.session())st.error=e.message||'تعذر التحميل.';}
+  finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
+ }
+ async function loadSummary(){
+  if(!state.user)return;
+  const read=++summaryRead,session=ctx.session();
+  const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
+  if(read!==summaryRead||session!==ctx.session())return;
+  const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
+  state.captainOps.summary={decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue)};
+  const slot=document.querySelector('[data-captain-ops-slot]');
+  if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=opsHomePanel(state.captainOps.summary);
+ }
+ const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
+ function setFilter(route,value){
+  const st=slice(route);
+  if(route==='followups')st.filter=value;else st.status=value;
+  st.offset=0;st.result=null;void load(route);
+ }
+ async function click(a,v){
+  const route=state.route;
+  if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;st.offset=0;st.result=null;ctx.navigate(target);return;}
+  if(a==='ops-refresh'){void load(route);return;}
+  if(a==='ops-tab'){setFilter(route,v);return;}
+  if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
+  if(a==='ops-followup'){const f=row('followups',v);if(f)ctx.openSheet(followupSheet(f));return;}
+  if(a==='ops-decision'){const d=row('decisions',v);if(d)ctx.openSheet(decisionSheet(d));return;}
+  if(a==='ops-round'){const r=row('rounds',v);if(r)ctx.openSheet(roundSheet(r));}
+ }
+ async function save(form,run,done){
+  if(ctx.isBusy())return;
+  const error=form.querySelector('#ops-form-error'),controls=[...form.querySelectorAll('textarea,button[type=submit]')].filter(c=>!c.disabled);
+  const session=ctx.session();
+  ctx.setBusy(true);error.textContent='';form.setAttribute('aria-busy','true');controls.forEach(c=>c.disabled=true);
+  try{
+   if(!await ctx.verifyAccess()||session!==ctx.session())return;
+   await run();
+   if(session!==ctx.session())return;
+   ctx.setBusy(false);ctx.setDirty(false);await ctx.closeSheet();ctx.notify(done);
+   void load(state.route);void loadSummary();
+  }catch(e){
+   if(session===ctx.session()&&form.isConnected){error.textContent=e.message||'تعذر الحفظ. أعد المحاولة.';controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
+  }finally{ctx.setBusy(false);}
+ }
+ async function submit(form,submitter){
+  if(form.id==='ops-decision-form'){
+   const answer=form.elements.answer.value.trim(),close=submitter?.value==='close';
+   if(!answer){form.querySelector('#ops-form-error').textContent='اكتب الرد أولاً.';form.elements.answer.focus();return true;}
+   await save(form,()=>backend.answerDecision(form.dataset.id,answer,close),close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.');
+   return true;
+  }
+  if(form.id==='ops-round-form'){
+   const note=form.elements.note.value.trim();
+   await save(form,()=>backend.ackRound(form.dataset.id,note),'سُجّلت مراجعة الجولة.');
+   return true;
+  }
+  return false;
+ }
+ document.addEventListener('input',e=>{if(e.target.closest?.('#ops-decision-form,#ops-round-form'))ctx.setDirty(true);});
+ document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
+ // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
+ document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;const f=row('followups',tr.dataset.opsFollowup);if(f)ctx.openSheet(followupSheet(f));});
+ return {load,loadSummary,click,submit};
+}

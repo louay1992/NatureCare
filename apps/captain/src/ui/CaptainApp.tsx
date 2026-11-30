@@ -56,7 +56,9 @@ import {
   type Anchor,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, barTabs, parseTabs } from "../domain/navigation";
+import { activeTab, barTabs, hiddenDestinations, parseTabs, tabCatalog } from "../domain/navigation";
+import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
+import { RoundCloseScreen } from "./RoundClose";
 import { BiometricGate } from "./BiometricGate";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
@@ -105,6 +107,10 @@ import {
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
 type Screen =
+  | "finance-log"
+  | "statement"
+  | "round"
+  | "hub"
   | "home"
   | "orders"
   | "account"
@@ -207,6 +213,8 @@ function AppContent() {
     [confirmationError, setConfirmationError] = useState(""),
     [changingOrder, setChangingOrder] = useState<string | null>(null),
     [now, setNow] = useState(() => new Date().getTime()),
+    [ledgerQuery, setLedgerQuery] = useState<{ from?: string; to?: string; kind?: string | null }>({}),
+    [statementKind, setStatementKind] = useState<"all" | "pickups" | "payments" | "wages">("all"),
     [scrolling, setScrolling] = useState(false),
     [deep, setDeep] = useState(false),
     [baseline, setBaseline] = useState<{ key: string; known: Set<string> } | null>(null),
@@ -449,7 +457,7 @@ function AppContent() {
         setScreen("settings");
         return true;
       }
-      if (screen === "settings") {
+      if (screen === "settings" || screen === "hub" || screen === "finance-log" || screen === "statement" || screen === "round") {
         setScreen("account");
         return true;
       }
@@ -1291,7 +1299,55 @@ function AppContent() {
       );
     } else if (screen === "profits") {
       page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
-    } else if (screen === "account")
+    } else if (screen === "account" && data.operations)
+      page = (
+        <FinanceCenter
+          captain={data.captain.name}
+          currency={currency}
+          hidden={prefs.hideBalance}
+          refresh={refreshControl}
+          onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
+          onHub={() => navigate("hub")}
+          onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }}
+          onStatement={(k) => { setStatementKind(k || "all"); navigate("statement"); }}
+          onRound={() => navigate("round")}
+          onPickups={() => navigate("withdrawals")}
+        />
+      );
+    else if (screen === "finance-log")
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} />;
+    else if (screen === "statement")
+      page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigate("account")} />;
+    else if (screen === "round")
+      page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)}
+        onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
+    else if (screen === "hub")
+      // «المزيد»: settings, preferences and every destination that is not on the captain's bar (the stock never hides).
+      page = (
+        <ScrollView contentContainerStyle={s.content} testID="hub-screen">
+          <View style={[s.row, { gap: 8 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى حسابي" onPress={() => navigate("account")} style={s.iconButton}><Icon name="back" size={20} /></Pressable>
+            <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>المزيد والإعدادات</Text>
+          </View>
+          {hiddenDestinations(myTabs, prefs.privateProfit).length > 0 && <Text style={[s.muted, { fontWeight: "700" }]}>وجهات ليست في شريطك</Text>}
+          {hiddenDestinations(myTabs, prefs.privateProfit).map((id) =>
+            menu(id === "withdrawals" && data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : tabCatalog[id].label === "القبض" ? "طلبات القبض" : tabCatalog[id].label,
+              tabCatalog[id].icon, () => navigate(id as Screen)))}
+          {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
+          <Text style={[s.muted, { fontWeight: "700" }]}>الحساب والتطبيق</Text>
+          {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
+          {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}
+          <Card style={s.row}>
+            <Image source={require("../../assets/captain-192.png")} style={{ width: 48, height: 48, borderRadius: 14 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
+              <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
+            </View>
+          </Card>
+          <Text style={[s.muted, { textAlign: "center" }]}>NatureCare · {appVersion}{config.preview ? " · معاينة" : ""}</Text>
+        </ScrollView>
+      );
+    else if (screen === "account")
       page = (
         <AccountScreen
           data={data}

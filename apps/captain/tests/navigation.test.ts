@@ -42,3 +42,15 @@ test("saved preferences normalise the bar", () => {
   assert.equal(normalizePreferences({ navTabs: "withdrawals,orders" }).navTabs, "withdrawals,orders,account,home");
   assert.equal(normalizePreferences({ navPlus: false }).navPlus, false);
 });
+
+import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34 } from "../src/domain/navigation.ts";
+test("every destination stays reachable for every preset (bar or «المزيد»)", () => {
+  for (const privateProfit of [false, true]) {
+    for (const p of presets34) {
+      const bar = parse34(p.tabs.join(","), privateProfit);
+      const reachable = new Set([...bar, ...hiddenDestinations(bar, privateProfit)]);
+      for (const id of ids34) if (id !== "profits" || privateProfit) assert.ok(reachable.has(id), `${p.id}: ${id}`);
+    }
+  }
+  assert.ok(hiddenDestinations(["home", "orders", "withdrawals", "account"], false).includes("stock"), "the stock stays reachable when «القبض» replaces it");
+});
