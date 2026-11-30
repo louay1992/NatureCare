@@ -1807,5 +1807,51 @@
       "remaining": "طلبات القبض والاستبدال تحمل مراجع؛ بقي فقد الرد وإعادة فتح الهاتف وقفل مالي وتبديل حساب.",
       "resume_when": "عند متابعة هذه الدفعة أو إضافة واجهة تستخدم المكوّن أو العقد نفسه."
     }
-  ]
+  ],
+  "release_evidence": {
+    "released_on": "2026-11-30",
+    "timezone": "Asia/Damascus",
+    "source_commit": "c7c7821531895f9ce1fba724a832de6172b3a885",
+    "marketer": {
+      "version": "1.2.6",
+      "build": 10206,
+      "tag": "marketer-v1.2.6",
+      "apk_sha256": "528b4b38174878f33738b935c56f75950e85f8f81171bc8d94d7f8f528f9311d",
+      "certificate_sha256": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+      "build_run": 46370203065,
+      "android_11_15_install_run": 46372201587,
+      "sign_upgrade_publish_run": 46372639770,
+      "upgrade_from": "1.2.4",
+      "full_android_acceptance_runs": [
+        46367353451,
+        46369794441
+      ]
+    },
+    "captain": {
+      "version": "3.2.0",
+      "build": 32000,
+      "tag": "captain-v3.2.0",
+      "apk_sha256": "daacfe6d8036e75ec88da964feadf284302cde47360767ba4507ef0f412022c1",
+      "transfer_android_run": 46369794327,
+      "signed_phone_upgrade_tested": false
+    },
+    "production": {
+      "verification_run": 46370203117,
+      "netlify_deploy": "6b0d1e916b7d11e588b517bc",
+      "static_files_matched": 91,
+      "static_files_total": 91,
+      "migration_022_sha256": "9f7b341c54ed23aff80129147f2940053b16fde15521e6e11932fd1c2a6ff23d",
+      "migration_023_sha256": "e00c8148cc3f4ca63aed549e25741824ceb71e3a75cf814846548b38290facb7",
+      "push_source_matches": true,
+      "direct_anonymous_access_denied": true
+    },
+    "physical_device_checks_pending": [
+      "TalkBack",
+      "strong biometrics and cancellation",
+      "media and sharing",
+      "background push on physical device",
+      "in-app installation on physical device"
+    ],
+    "counts_unchanged": true
+  }
 }
