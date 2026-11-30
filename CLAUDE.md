@@ -7,6 +7,9 @@ For any work that changes how something looks, moves or is interacted with (mark
 1. Use the project skill `ui-ux-pro-max` (`.claude/skills/ui-ux-pro-max`). Query it for the topic and the stack
    (`--stack react-native` for the apps), and run its pre-delivery checklist (`references/pro-rules.md`) before
    handing over. Keep NatureCare's own palette and fonts; do not adopt the skill's default colours.
+   The Uizze `ui-design` skill (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) complements it for
+   composition, state design, motion and critique. `ui-ux-pro-max` and the references below stay binding; Uizze's paid
+   reference search is optional and must never receive project data.
 2. Follow the owner's binding design references: `docs/naturecare-apps-design-reference.ar.md`,
    `docs/naturecare-development-plan.ar.md` (section 8 has the motion specs), and the adoption status and component
    specs in `docs/ui-ux-reference-adoption.ar.md`.
