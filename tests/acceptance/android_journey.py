@@ -7,7 +7,7 @@ Writes screenshots, UI dumps and report.md into the output directory. Synthetic 
 
   python3 tests/acceptance/android_journey.py <apk> <fixture.json> <out-dir>
 """
-import json, os, re, subprocess, sys, time, urllib.request
+import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -150,8 +150,35 @@ def type_into(field_label, value):
 
 
 def keyboard_shown():
-    dump_ = sh("dumpsys input_method")
-    return any(k in dump_ for k in ("mInputShown=true", "mIsInputViewShown=true", "isInputViewShown=true", "mImeWindowVis=3"))
+    # input_method also contains historical true flags after dismissal. Read the
+    # currently visible window, using the same geometry as the occlusion check.
+    from keyboard_geometry import keyboard_content_top
+    try:
+        keyboard_content_top(sh("dumpsys window windows"))
+        return True
+    except ValueError:
+        return False
+
+
+def wait_keyboard_hidden():
+    end = time.time() + 5
+    while time.time() < end:
+        if not keyboard_shown():
+            return
+        time.sleep(0.2)
+    raise AssertionError("The visible IME window remained open after tapping hide keyboard")
+
+
+def find_home(timeout=40):
+    # A delivery journey replaces the welcome slide. Selection is independent
+    # of whichever announcement/personal card is currently shown.
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in nodes(dump()):
+            if n.get("content-desc") == "الرئيسية" and n.get("selected") == "true" and on_screen(n):
+                return n
+        time.sleep(0.5)
+    raise RuntimeError("The home tab did not become selected")
 
 
 def focused_above_ime(field_label):
@@ -214,8 +241,8 @@ def step(name):
             print("✓", name, facts, flush=True)
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            results.append((False, name, {"error": str(e)[:300]}, round(time.time() - start, 1)))
-            print("✗", name, e, flush=True)
+            results.append((False, name, {"error": repr(e)[:300], "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
+            print("✗", name, repr(e), traceback.format_exc(), flush=True)
         return fn
     return wrap
 
@@ -292,7 +319,7 @@ def _():
     m = next(x for x in team["members"] if x["phone"] == NEW_PHONE)
     api("/rest/v1/rpc/commerce_decide_member", {"p_member": m["id"], "p_approve": True}, sup)
     tap("تحديث الحالة")
-    find("أهلاً", timeout=40)
+    find_home()
     shot("04-home")
     return {}
 
@@ -301,7 +328,7 @@ def _():
 def _():
     sh("am force-stop " + PKG)
     launch()
-    find("أهلاً", timeout=40)
+    find_home()
     return {}
 
 
@@ -395,10 +422,11 @@ def _():
     sh("input keyevent KEYCODE_BACK")
     find("طلباتي")
     sh("input keyevent KEYCODE_BACK")
-    find("أهلاً")
+    find_home()
     sh("input keyevent KEYCODE_BACK")
     time.sleep(2)
     top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+    assert PKG not in top, "Back from the selected home tab did not leave the app"
     launch()
     return {"left_app": PKG not in top}
 
@@ -406,18 +434,20 @@ def _():
 @step("large text (font scale 1.6): home, product and orders stay usable")
 def _():
     sh("settings put system font_scale 1.6")
-    sh("am force-stop " + PKG)
-    launch()
-    find("أهلاً", timeout=40)
-    shot("12-font-1.6-home")
-    tap("المنتجات", exact=True)
-    tap("كل المنتجات", exact=True)
-    tap("كريم مرطّب")
-    scroll_to("ربحك لكل قطعة")
-    shot("13-font-1.6-product")
-    sh("input keyevent KEYCODE_BACK")
-    sh("settings put system font_scale 1.0")
-    return {"unlabelled_controls": unlabelled_controls()}
+    try:
+        sh("am force-stop " + PKG)
+        launch()
+        find_home()
+        shot("12-font-1.6-home")
+        tap("المنتجات", exact=True)
+        tap("كل المنتجات", exact=True)
+        tap("كريم مرطّب")
+        scroll_to("ربحك لكل قطعة")
+        shot("13-font-1.6-product")
+        sh("input keyevent KEYCODE_BACK")
+        return {"unlabelled_controls": unlabelled_controls()}
+    finally:
+        sh("settings put system font_scale 1.0")
 
 
 @step("reduced motion (system animations off): navigation still works")
@@ -533,7 +563,7 @@ def _():
     phone_keyboard = focused_above_ime("رقم التواصل")
     shot("18a-pickup-phone-keyboard")
     tap("إخفاء لوحة المفاتيح", exact=True)
-    assert not keyboard_shown()
+    wait_keyboard_hidden()
     scroll_to("متابعة إلى المبلغ")
     tap("متابعة إلى المبلغ", exact=True)
     type_into("المبلغ بالليرة السورية", "25")
@@ -542,7 +572,7 @@ def _():
     assert keyboard_shown(), "The summary must be reachable while the keyboard remains open"
     shot("18a-pickup-amount-keyboard")
     tap("إخفاء لوحة المفاتيح", exact=True)
-    assert not keyboard_shown()
+    wait_keyboard_hidden()
     scroll_to("صافي ما تستلمينه")
     shot("18-pickup-net")
     scroll_to("تأكيد بالضغط")
