@@ -39,6 +39,7 @@ test("each theme keeps the main text, surfaces, and accent controls at 4.5:1 or 
     assert.ok(contrast(p.inkSoft, p.ivory) >= 4.5, name + " text on screen");
     assert.ok(contrast(p.brand, p.brandSoft) >= 4.5, name + " tinted control");
     assert.ok(contrast(p.onBrand, p.brand) >= 4.5, name + " primary action");
+    assert.ok(contrast(p.surface, p.danger) >= 4.5, name + " unread notification badge");
     assert.ok(contrast(accentInk(name), p.gold) >= 4.5, name + " accent control");
   }
   assert.equal(readThemeName("unavailable"), "nature");

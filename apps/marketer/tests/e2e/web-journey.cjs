@@ -13,7 +13,7 @@ const exp = Math.floor(Date.now() / 1000) + 3600;
 const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated" })}.sig`;
 const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "0912345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const img = "https://img.test/p.png";
-const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: "وصف " + name + " طويل يتجاوز سطراً واحداً ليختبر التفاف النص العربي داخل البطاقة", price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
+const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: ("وصف " + name + " طويل يتجاوز سطراً واحداً ليختبر التفاف النص العربي داخل البطاقة. ").repeat(4), price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
 const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة" }, { id: "c2", name: "العناية بالشعر" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }],
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
@@ -306,6 +306,12 @@ const server = http.createServer((q, r) => {
   await promotions.click();
   await promotions.click();
   assert.equal(await promotions.isChecked(), false, "rapid changes keep the accepted state");
+  for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
+    const option = page.getByRole("switch", { name, exact: true });
+    assert.equal(await option.isChecked(), true);
+    await option.click();
+    assert.equal(await option.isChecked(), false);
+  }
   await page.getByRole("button", { name: "اعتماد التفضيلات", exact: true }).click();
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
@@ -343,10 +349,17 @@ const server = http.createServer((q, r) => {
   await page.getByText("ربح هذا المنتج محفوظ للطلبات القادمة.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedProfit.p1, 5000);
+  await page.getByRole("button", { name: "عرض المزيد", exact: true }).click();
+  await page.getByRole("button", { name: "عرض أقل", exact: true }).waitFor();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
+  assert.equal(await page.getByRole("button", { name: "عرض أقل", exact: true }).getAttribute("aria-expanded"), "true");
   await addToCart.click();
+  const added = page.getByRole("button", { name: "أُضيف إلى السلة", exact: true });
+  await added.waitFor();
+  assert.ok(await added.isDisabled(), "the confirmed add cannot run twice");
+  await page.getByRole("button", { name: "عرض السلة", exact: true }).click();
   await page.waitForSelector("text=إتمام الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
   const checkout = page.getByRole("button", { name: "إتمام الطلب", exact: true });
@@ -392,7 +405,10 @@ const server = http.createServer((q, r) => {
   await retry.click();
   await page.waitForSelector("text=استلم النظام طلبك");
   await page.waitForSelector("text=أُرسل الطلب");
+  assert.ok(await page.getByRole("button", { name: "أُرسل الطلب", exact: true }).isDisabled());
+  await page.getByText("55,000 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(500); await shot("07-order-sent");
+  await page.getByRole("button", { name: "فتح تفاصيل الطلب", exact: true }).click();
   assert.equal(submitted, 1);
   assert.equal(submissionIds.length, 3);
   assert.equal(new Set(submissionIds).size, 1);
@@ -404,14 +420,41 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).isChecked());
   assert.ok(await page.getByRole("radio", { name: "الاختصارات أولاً", exact: true }).isChecked());
   assert.equal(await page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true }).isChecked(), false);
+  for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
+    assert.equal(await page.getByRole("switch", { name, exact: true }).isChecked(), false);
+  }
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  for (const name of ["ناتشر كير", "زيتوني وعاجي", "وردي وسماوي", "أزرق وغرافيت", "باذنجاني وضبابي", "بنفسجي وذهبي", "ليلي"]) {
+    const swatch = page.getByRole("radio", { name, exact: true });
+    await swatch.click();
+    assert.ok(await swatch.isChecked());
+    await page.getByText(`معاينة ${name}`, { exact: true }).waitFor();
+  }
+  await page.getByRole("textbox", { name: "جرّبي الكتابة بهذا المظهر", exact: true }).fill("معاينة ليلية");
+  await page.getByRole("button", { name: "جرّبي الزر", exact: true }).click();
+  await page.getByText("هكذا تظهر رسالة التأكيد في المظهر المختار.", { exact: true }).waitFor();
+  await shot("08b-night-preview");
   await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).click();
+  await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+  await page.getByRole("radio", { name: "حادة", exact: true }).click();
   await page.getByText("معاينة وردي وسماوي", { exact: true }).waitFor();
   await shot("08b-appearance");
   await page.getByRole("button", { name: "اعتماد المظهر", exact: true }).click();
+  for (const value of ["وردي وسماوي", "أكبر", "حادة"]) {
+    await page.getByText(value, { exact: true }).filter({ visible: true }).last().waitFor();
+  }
   await page.getByRole("button", { name: "تأكيد حفظ المظهر", exact: true }).click();
   await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
+  assert.ok(await page.getByRole("radio", { name: "أكبر", exact: true }).isChecked());
+  assert.ok(await page.getByRole("radio", { name: "حادة", exact: true }).isChecked());
+  await page.getByRole("radio", { name: "ناتشر كير", exact: true }).click();
+  await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
+  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
   await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
   await shot("08c-wallet");

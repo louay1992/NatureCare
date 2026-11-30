@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Check, Package } from "lucide-react-native";
 import Animated, { ReduceMotion, ZoomIn } from "react-native-reanimated";
-import { Banner, Button, Card, Chip, Txt } from "../../design/kit";
+import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { schemes, themeNames } from "../../design/palettes";
 import { cornerStyles, defaultAppearance, textSizes, type AppearanceOptions } from "../../design/appearance";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -22,8 +22,15 @@ export function Appearance({ current, preview, save, close }: {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [sample, setSample] = useState("ناتشر كير");
+  const [samplePressed, setSamplePressed] = useState(false);
   const saving = useRef(false);
-  const changed = draft.theme !== current.theme || draft.textSize !== current.textSize || draft.corners !== current.corners;
+  const changes = [
+    { label: "الألوان", before: schemes[current.theme].label, after: schemes[draft.theme].label },
+    { label: "حجم النص", before: textSizes[current.textSize], after: textSizes[draft.textSize] },
+    { label: "الحواف", before: cornerStyles[current.corners], after: cornerStyles[draft.corners] },
+  ].filter((change) => change.before !== change.after);
+  const changed = changes.length > 0;
   function update(value: AppearanceOptions) {
     setDraft(value);
     setReview(false);
@@ -52,6 +59,9 @@ export function Appearance({ current, preview, save, close }: {
             <Txt tone="brand">{formatMoney(45000)}</Txt>
           </View>
         </Card>
+        <Field label="جرّبي الكتابة بهذا المظهر" value={sample} onChangeText={setSample} editable={!busy} maxLength={70} />
+        <Button title="جرّبي الزر" disabled={busy} onPress={() => setSamplePressed(!samplePressed)} />
+        {samplePressed && <Banner tone="success" message="هكذا تظهر رسالة التأكيد في المظهر المختار." />}
       </View>
       <Txt kind="heading" accessibilityRole="header">الألوان</Txt>
       <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel="الألوان">
@@ -85,9 +95,14 @@ export function Appearance({ current, preview, save, close }: {
       {failed && <Banner tone="danger" message="تعذّر حفظ المظهر على هذا الهاتف. حاولي مجدداً." />}
       {review && <Card>
         <Txt kind="heading">راجعي المظهر المختار</Txt>
-        <Txt>{schemes[draft.theme].label} · {textSizes[draft.textSize]} · {cornerStyles[draft.corners]}</Txt>
+        {changes.map((change) => <View key={change.label} style={{ gap: space.xs }}>
+          <Txt kind="small" tone="brand">{change.label}</Txt>
+          <Row label="الحالي" value={change.before} />
+          <Row label="الجديد" value={change.after} strong />
+        </View>)}
         <Button title="تأكيد حفظ المظهر" loading={busy} onPress={() => void apply()} />
       </Card>}
+      {changed && <Txt kind="small" tone="brand" accessibilityLiveRegion="polite">{changes.length} تغييرات بانتظار الاعتماد</Txt>}
       <Button title="اعتماد المظهر" disabled={!changed || busy} onPress={() => setReview(true)} />
       <View style={styles.options}>
         <Button title="تجاهل التغييرات" variant="ghost" small disabled={busy} onPress={close} />

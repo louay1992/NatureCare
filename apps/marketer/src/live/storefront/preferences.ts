@@ -13,6 +13,8 @@ export type StorefrontOptions = {
   priceDisplay: PriceDisplay;
   accountLayout: "profile" | "shortcuts";
   pausePromotions: boolean;
+  haptics: boolean;
+  navSwipe: boolean;
   homeTaskKinds: HomeTaskKind[];
   homePickupShortcut: boolean;
   pickup: PickupPreference;
@@ -27,6 +29,8 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
     priceDisplay: input?.priceDisplay === "customer" ? "customer" : "piece",
     accountLayout: input?.accountLayout === "shortcuts" ? "shortcuts" : "profile",
     pausePromotions: input?.pausePromotions === true,
+    haptics: input?.haptics !== false,
+    navSwipe: input?.navSwipe !== false,
     homeTaskKinds: Array.isArray(input?.homeTaskKinds) ? [...new Set(input.homeTaskKinds.filter((kind) => homeTaskKinds.includes(kind)))] : [...homeTaskKinds],
     homePickupShortcut: input?.homePickupShortcut === true,
     pickup: readPickupPreference(input?.pickup),

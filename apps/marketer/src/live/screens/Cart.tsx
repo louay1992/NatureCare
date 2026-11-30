@@ -1,12 +1,13 @@
 import { recentCustomerOrder } from "../storefront/activity";
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
+import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
-import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Place, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { timing } from "../../design/motion";
@@ -187,13 +188,14 @@ function Pick({ title, values, current, onChange }: { title: string; values: Pla
 }
 
 type KnownCustomer = { name: string; phone: string; address?: string | null };
-export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void }) {
+export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, backToOrders, refresh }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; backToOrders?: () => void; refresh?: () => void }) {
   const color = usePalette();
   const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
   const [showAllCustomers, setShowAllCustomers] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
+  const [shareError, setShareError] = useState("");
   const c = sales.customer;
   const set = (k: keyof typeof c, v: string) => sales.editCustomer({ ...c, [k]: v });
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
@@ -212,6 +214,28 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         void run(async () => { await sales.review(); setStep(3); });
       }
     } catch (e) { setFieldError((e as Error).message); }
+  }
+  if (confirmationId) {
+    const placed = orders.find((order) => order.id === confirmationId);
+    return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
+      {placed ? <Receipt title={`استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
+        { label: "الزبون", value: placed.customer_name },
+        { label: "المبلغ الإجمالي", value: hide(placed.total), strong: true },
+        { label: "أجرة التوصيل", value: hide(placed.delivery_fee) },
+        { label: "التاريخ", value: formatDate(placed.created_at) },
+      ]}>
+        <Button title="مشاركة تأكيد الطلب" variant="ghost" onPress={() => {
+          setShareError("");
+          void Share.share({ message: `NatureCare · طلب ${placed.order_no}\n${placed.customer_name}\n${hide(placed.total)}\n${formatDate(placed.created_at)}` })
+            .catch(() => setShareError("تعذّرت المشاركة. حاولي مجدداً."));
+        }} />
+      </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل رقمه وتفاصيله." />}
+      {!!shareError && <Banner tone="warning" message={shareError} />}
+      <Button send completed title="أُرسل الطلب" onPress={() => {}} />
+      {placed && openOrder && <Button title="فتح تفاصيل الطلب" onPress={() => openOrder(confirmationId)} />}
+      {!placed && refresh && <Button title="تحديث تفاصيل الطلب" variant="secondary" onPress={refresh} loading={busy} />}
+      {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
+    </ScrollView>;
   }
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">

@@ -298,6 +298,9 @@ def _():
     shot("06-product")
     scroll_to("أضيفي إلى السلة")
     tap("أضيفي إلى السلة", exact=True)
+    find("أُضيف إلى السلة")
+    scroll_to("عرض السلة")
+    tap("عرض السلة", exact=True)
     find("إتمام الطلب")
     shot("07-cart")
     tap("المنتجات", exact=True)
@@ -336,6 +339,8 @@ def _():
     assert sent_offline == 0, "the emulator must be offline when the order is queued"
     find("استلم النظام طلبك", timeout=65)
     shot("10-order-sent")
+    scroll_to("فتح تفاصيل الطلب")
+    tap("فتح تفاصيل الطلب", exact=True)
     total = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
     assert total == 1, "exactly one order, found %d" % total
     state["order"] = psql("select o.id from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner)
@@ -485,7 +490,9 @@ def _():
     scroll_to("إنشاء طلب قبض")
     tap("إنشاء طلب قبض", exact=True)
     scroll_to("اسم المستلم")
-    type_into("اسم المستلم", "مستلمة القبض")
+    # Android's shell input command cannot synthesize Arabic key events. Keep the device
+    # snapshot check with an ASCII fixture; the browser journey separately submits an Arabic name.
+    type_into("اسم المستلم", "Pickup Recipient")
     type_into("رقم التواصل", "0933123456")
     hide_keyboard()
     scroll_to("المزة")
@@ -505,7 +512,7 @@ def _():
     ).split("|")
     assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
     recipient = psql("select recipient_name||'|'||recipient_phone from naturecare_private.withdrawals where id='%s'" % request)
-    assert recipient == "مستلمة القبض|0933123456", recipient
+    assert recipient == "Pickup Recipient|0933123456", recipient
     captain = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
     receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)

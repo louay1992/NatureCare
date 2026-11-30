@@ -49,6 +49,7 @@ test("stored storefront settings preserve old defaults and decode each saved cho
   const defaults = {
     priceDisplay: "piece", accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
     homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
+    haptics: true, navSwipe: true,
     categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
   };
   assert.deepEqual(readStorefrontOptions(), defaults);
@@ -56,6 +57,7 @@ test("stored storefront settings preserve old defaults and decode each saved cho
     { ...defaults, priceDisplay: "customer", pausePromotions: true });
   assert.deepEqual(readStorefrontOptions({ accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } }),
     { ...defaults, accountLayout: "shortcuts", tabMode: "compact", pickup: { mode: "fixed", area: "known" } });
+  assert.deepEqual(readStorefrontOptions({ haptics: false, navSwipe: false }), { ...defaults, haptics: false, navSwipe: false });
 });
 
 test("home task preferences preserve hidden selections and reject unknown task kinds", () => {

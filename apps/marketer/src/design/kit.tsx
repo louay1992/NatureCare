@@ -18,7 +18,8 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
+import { useFeedback } from "./Feedback";
+import { SuccessCheck } from "./SuccessCheck";
 import { LinearGradient } from "expo-linear-gradient";
 import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-native";
 import { MotionIcon } from "./MotionIcon";
@@ -96,6 +97,7 @@ export function Button({
   hint,
   send = false,
   accent = false,
+  completed = false,
 }: {
   title: string;
   onPress: () => void;
@@ -107,9 +109,11 @@ export function Button({
   hint?: string;
   send?: boolean;
   accent?: boolean;
+  completed?: boolean;
 }) {
   const color = usePalette();
   const look = useLook();
+  const feedback = useFeedback();
   const corners = useCorners();
   const textScale = useTextScale();
   const onAccent = accentInk(useThemeName());
@@ -130,7 +134,7 @@ export function Button({
     if (send) launch.set(timing(loading ? 1 : 0, loading ? 270 : 180));
   }, [send, loading, launch]);
   const l = accent ? { bg: color.gold, fg: onAccent, border: color.gold } : look[variant];
-  const off = disabled || loading;
+  const off = disabled || loading || completed;
   return (
     <Animated.View style={[press, send && { width: "100%", alignItems: "center" }, style]}
       onLayout={send ? (event) => availableWidth.set(event.nativeEvent.layout.width) : undefined}>
@@ -144,7 +148,7 @@ export function Button({
         onPressIn={() => { scale.set(timing(0.97, 90)); depth.set(timing(2, 90)); }}
         onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}
         onPress={() => {
-          void Haptics.selectionAsync().catch(() => {});
+          feedback();
           onPress();
         }}
         style={{
@@ -169,13 +173,14 @@ export function Button({
           end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: 0.18 }]} />}
         {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
         {loading && <ActivityIndicator color={l.fg} size="small" />}
+        {completed && <SuccessCheck size={24} ink={l.fg} />}
         {!(send && loading) && <Text
           maxFontSizeMultiplier={1.5}
           style={{ fontFamily: font.bold, fontSize: Math.round((small ? 14 : 17) * textScale), lineHeight: Math.round(26 * textScale), color: l.fg, textAlign: "center", flexShrink: 1 }}
         >
           {title}
         </Text>}
-        {send && !loading && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
+        {send && !loading && !completed && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
       </Pressable>
       </Animated.View>
     </Animated.View>

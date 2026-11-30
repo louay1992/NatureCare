@@ -73,11 +73,22 @@ export function StorefrontSettings({ current, areas, save, close }: {
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
       <Txt kind="heading" accessibilityRole="header">شكل القائمة السفلية</Txt>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>الاهتزاز عند التفاعل</Txt>
+        <Switch accessibilityLabel="الاهتزاز عند التفاعل" value={draft.haptics} disabled={busy}
+          onValueChange={(haptics) => setDraft({ ...draft, haptics })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>السحب بين التبويبات</Txt>
+        <Switch accessibilityLabel="السحب بين التبويبات" value={draft.navSwipe} disabled={busy}
+          onValueChange={(navSwipe) => setDraft({ ...draft, navSwipe })} trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <Txt kind="caption" tone="soft">يبقى التنقل بالضغط متاحاً دائماً. يعمل السحب مع المؤشر الدائري.</Txt>
       <View style={styles.options}>
         {(Object.keys(tabModes) as StorefrontOptions["tabMode"][]).map((mode) => <Chip key={mode} radio title={tabModes[mode]}
           active={draft.tabMode === mode} disabled={busy} onPress={() => setDraft({ ...draft, tabMode: mode })} />)}
       </View>
-      <BottomNav mode={draft.tabMode} selected={tab} select={setTab} newOrder={() => setTab("products")} orderDisabled={busy} disabled={busy} attention={false} />
+      <BottomNav mode={draft.tabMode} swipeEnabled={draft.navSwipe} selected={tab} select={setTab} newOrder={() => setTab("products")} orderDisabled={busy} disabled={busy} attention={false} />
       <Txt kind="heading">حركة التنقل</Txt>
       <View style={styles.options}>
         {(Object.keys(transitions) as StorefrontOptions["transition"][]).map((transition) => <Chip key={transition} title={transitions[transition]} radio

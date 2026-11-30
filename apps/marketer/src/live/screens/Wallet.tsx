@@ -4,7 +4,7 @@ import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, Gift, ReceiptText, RotateCcw, Wallet as WalletIcon } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Banner, Button, Chip, Empty, Row, Txt } from "../../design/kit";
+import { Banner, Button, Chip, Empty, Row, Skeleton, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { cancelPickup } from "../pickupApi";
 import { confirmOnDevice } from "../authProtection";
@@ -132,6 +132,11 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                 {statement && <Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt>}
               </LinearGradient>
               {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
+              {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
+                <Skeleton height={48} />
+                <Skeleton height={76} />
+                <Skeleton height={76} />
+              </View>}
               {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
               {/* The acknowledgement must render immediately when the Android submission sheet closes. */}
               {!!notice && <Banner tone="success" message={notice} animate={false} />}

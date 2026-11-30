@@ -3,7 +3,7 @@ import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
 import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
-import * as Haptics from "expo-haptics";
+import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
 import { timing } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
@@ -88,9 +88,10 @@ function NavTab({ Icon, label, active, disabled, attention, floating, onPress }:
   );
 }
 
-export function BottomNav({ selected, disabled, orderDisabled, attention, select, newOrder, mode = "original" }: {
+export function BottomNav({ selected, disabled, orderDisabled, attention, select, newOrder, mode = "original", swipeEnabled = true }: {
   selected: Tab | null;
   mode?: StorefrontOptions["tabMode"];
+  swipeEnabled?: boolean;
   disabled: boolean;
   orderDisabled: boolean;
   attention: boolean;
@@ -99,6 +100,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
 }) {
   const color = usePalette();
   const inkOnAccent = accentInk(useThemeName());
+  const feedback = useFeedback();
   const styles = useStyles();
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const current = tabs.findIndex((tab) => tab.key === selected);
@@ -110,7 +112,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const swipe = useMemo(() => {
     const reset = () => cursor.set(timing(navigationCenter(layout.width, current), 230));
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => mode === "curve" && !disabled && current >= 0 &&
+      onMoveShouldSetPanResponder: (_, gesture) => swipeEnabled && mode === "curve" && !disabled && current >= 0 &&
         Math.abs(gesture.dx) > 14 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
       onPanResponderGrant: () => { dragOrigin.set(cursor.get()); },
       onPanResponderMove: (_, gesture) => {
@@ -126,7 +128,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
       onPanResponderTerminate: reset,
       onPanResponderTerminationRequest: () => true,
     });
-  }, [current, cursor, disabled, dragOrigin, layout.height, layout.width, mode, select]);
+  }, [current, cursor, disabled, dragOrigin, layout.height, layout.width, mode, select, swipeEnabled]);
   useEffect(() => {
     if (current >= 0 && layout.width > 0) {
       const target = navigationCenter(layout.width, current);
@@ -191,7 +193,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             disabled={orderDisabled}
             onPressIn={() => press.set(timing(1, 100))}
             onPressOut={() => press.set(timing(0, 210))}
-            onPress={() => { void Haptics.selectionAsync().catch(() => {}); newOrder(); }}
+            onPress={() => { feedback(); newOrder(); }}
             style={[styles.action, mode === "compact" && styles.compactActionBody, orderDisabled && styles.pressed]}
           >
             <Animated.View style={[styles.actionCircle, mode === "compact" && styles.smallCircle, actionMotion]}>

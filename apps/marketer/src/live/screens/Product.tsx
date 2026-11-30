@@ -14,6 +14,7 @@ import { ProfitInput } from "../storefront/ProfitInput";
 import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
+export type ProductViewMemory = { expanded: boolean; offset: number };
 
 function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void) {
   const [qty, setQty] = useState(current?.qty ?? 1);
@@ -22,6 +23,7 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   const submitted = useRef(false);
   const source = useRef<React.ComponentRef<typeof View>>(null);
   const [submitError, setSubmitError] = useState("");
+  const [saved, setSaved] = useState("");
   const preview = purchasePreview(product, qty, profit);
   function submit() {
     if (!preview.line || submitted.current) return;
@@ -30,6 +32,7 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     function finish(origin?: CartOrigin) {
       try {
         save(item, origin);
+        setSaved(current ? "حُفظ تعديل السلة" : "أُضيف إلى السلة");
         Keyboard.dismiss();
       } catch (e) {
         submitted.current = false;
@@ -44,9 +47,9 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     });
   }
   return {
-    qty, profit, preview, submitError, submit, source,
-    setQty: (value: number) => { submitted.current = false; setQty(value); setSubmitError(""); },
-    setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); },
+    qty, profit, preview, submitError, submit, source, saved,
+    setQty: (value: number) => { submitted.current = false; setQty(value); setSubmitError(""); setSaved(""); },
+    setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); setSaved(""); },
   };
 }
 
@@ -122,7 +125,7 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
   );
 }
 
-export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close }: SalesProps & { close: () => void }) {
+export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close, openCart }: SalesProps & { close: () => void; openCart: () => void }) {
   const styles = useStyles();
   const { source, ...purchase } = usePurchase(product, current, remembered, save);
   return (
@@ -139,12 +142,16 @@ export function QuickProduct({ product, current, save, hideAmounts, priceDisplay
       <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
       <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
       {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
-      <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} disabled={!purchase.preview.line} onPress={purchase.submit} />
+      <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
+      {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
     </Sheet>
   );
 }
 
-export function ProductScreen({ product, current, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open }: SalesProps & {
+export function ProductScreen({ product, current, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart }: SalesProps & {
+  memory?: ProductViewMemory;
+  rememberView?: (value: ProductViewMemory) => void;
+  openCart: () => void;
   category?: string;
   favorite: boolean;
   toggleFavorite: () => void;
@@ -154,7 +161,10 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
 }) {
   const styles = useStyles();
   const { source, ...purchase } = usePurchase(product, current, remembered, save);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(memory?.expanded ?? false);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
+  const restored = useRef(false);
   const [longDescription, setLongDescription] = useState(false);
   const [sharing, setSharing] = useState(false);
   const { width, fontScale } = useWindowDimensions();
@@ -166,7 +176,17 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
 
   return (
     <View style={styles.page}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+        scrollEventThrottle={100} onScroll={(event) => {
+          if (!restored.current) return;
+          lastView.current = { ...lastView.current, offset: event.nativeEvent.contentOffset.y };
+          rememberView?.(lastView.current);
+        }} onContentSizeChange={(_, height) => {
+          if (!restored.current && height >= lastView.current.offset) {
+            restored.current = true;
+            scroll.current?.scrollTo({ y: lastView.current.offset, animated: false });
+          }
+        }}>
         <Gallery product={product} height={height} originRef={source} />
         <View style={styles.productTitle}>
           <View style={styles.flex}>
@@ -200,7 +220,11 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
               if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
             }}>{base}</Txt>
             {(longDescription || base.length > 110) && (
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.more}>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => {
+                setExpanded(!expanded);
+                lastView.current = { ...lastView.current, expanded: !expanded };
+                rememberView?.(lastView.current);
+              }} style={styles.more}>
                 <Txt tone="brand" kind="small" style={styles.bold}>{expanded ? "عرض أقل" : "عرض المزيد"}</Txt>
               </Pressable>
             )}
@@ -241,7 +265,8 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
           <Txt kind="heading" tone="brand">{total == null ? "—" : formatMoney(total)}</Txt>
         </View>
         <View style={!stackedAction && styles.actionButton}>
-          <Button title={current ? "تحديث السلة" : "أضيفي إلى السلة"} disabled={!purchase.preview.line} onPress={purchase.submit} />
+          <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
+          {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
         </View>
       </View>
     </View>

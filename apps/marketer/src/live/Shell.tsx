@@ -2,13 +2,14 @@ import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AppState, BackHandler, Share, StyleSheet, View } from "react-native";
-import { Bell, ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
+import { AppState, BackHandler, StyleSheet, View } from "react-native";
+import { ChevronRight, ShoppingBag, SlidersHorizontal } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFly, type CartFlight } from "./storefront/CartFly";
-import type { CartOrigin } from "./screens/Product";
-import { Receipt } from "../design/Receipt";
+import type { CartOrigin, ProductViewMemory } from "./screens/Product";
+import { FeedbackProvider } from "../design/Feedback";
+import { NotificationBell } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
@@ -16,7 +17,7 @@ import { useChrome } from "../design/Chrome";
 import { vault } from "./vault";
 import { confirmOnDevice } from "./authProtection";
 import type { Protection } from "./screens/Protection";
-import { formatDate, formatMoney } from "../design/format";
+import { formatDate } from "../design/format";
 import { useSales } from "./sales";
 import { CartButton, needsFollowUp } from "./parts";
 import { push as notifications } from "./push";
@@ -110,6 +111,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
   const [customerList, setCustomerList] = useState<CustomerListState>({ query: "", offset: 0 });
+  const [productViews, setProductViews] = useState<Record<string, ProductViewMemory>>({});
   const [repeat, setRepeat] = useState<Order>();
   const [repeatNotes, setRepeatNotes] = useState<string[]>([]);
   const [personal, setPersonal] = useState(defaultHomeLayout);
@@ -121,7 +123,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false, storefront: readStorefrontOptions() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [confirmationId, setConfirmationId] = useState<string>();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const [stale, setStale] = useState(false);
   const locked = useRef(false);
@@ -134,11 +136,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefKey = "prefs." + owner;
   const top = layers[layers.length - 1];
-  const push = useCallback((l: Layer) => setLayers((ls) => [...ls, l]), []);
-  const pop = useCallback(() => setLayers((ls) => ls.slice(0, -1)), []);
-  const go = (t: Tab) => { setTab(t); setLayers([]); setError(""); setNotice(""); setEmptyCartHint(false); };
+  const push = useCallback((l: Layer) => setLayers((ls) =>
+    JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
+  const pop = useCallback(() => {
+    if (confirmationId) { setConfirmationId(undefined); setLayers([]); setTab("orders"); }
+    else setLayers((ls) => ls.slice(0, -1));
+  }, [confirmationId]);
+  const go = (t: Tab) => { setConfirmationId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false); };
   const browse = (id: string) => { setCategory(id); setBrowsingProducts(true); go("products"); };
   const openCheckout = () => {
+    setConfirmationId(undefined);
     setError("");
     setLayers((ls) => ls[ls.length - 1]?.k === "checkout" ? ls : [...ls, { k: "checkout" }]);
   };
@@ -309,9 +316,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     await run(async () => {
       const id = await sales.send();
       await refresh().catch(() => {});
-      setLayers([{ k: "order", id }]);
+      setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
       setTab("orders");
-      setNotice(id);
+      setConfirmationId(id);
     });
   }
 
@@ -397,24 +404,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     });
   }
 
-  const saleReceipt = notice && top?.k === "order" && top.id === notice ? (order ? <Receipt title={`استلم النظام طلبك رقم ${order.order_no}.`} number={order.order_no}
-          rows={[
-            { label: "الزبون", value: order.customer_name },
-            { label: "المبلغ الإجمالي", value: prefs.hideAmounts ? "••••" : formatMoney(order.total), strong: true },
-            { label: "أجرة التوصيل", value: prefs.hideAmounts ? "••••" : formatMoney(order.delivery_fee) },
-            { label: "تاريخ الطلب", value: formatDate(order.created_at) },
-          ]}>
-          <Button title="تم" variant="ghost" small onPress={() => setNotice("")} />
-          <Button title="مشاركة تأكيد الطلب" variant="ghost" small onPress={() => {
-            void Share.share({ message: `NatureCare · طلب ${order.order_no}
-${order.customer_name}
-${prefs.hideAmounts ? "" : formatMoney(order.total)}
-${formatDate(order.created_at)}` }).catch(() => {});
-          }} />
-        </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل تفاصيله." />) : null;
 
   return (
-    <View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
+    <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
       <View style={styles.header}>
         <View style={styles.headerTitle}>
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
@@ -430,11 +422,8 @@ ${formatDate(order.created_at)}` }).catch(() => {});
         </View>
         {/* Customising the home cards sits in the header, not in a row of its own above the cards. */}
         {!top && tab === "home" && <IconButton icon={SlidersHorizontal} label="تخصيص بطاقات الرئيسية" onPress={() => setPersonalOpen(true)} />}
-        {!top && tab === "home" && <View>
-          <IconButton icon={Bell} label={activity?.unread ? `الإشعارات، ${activity.unread} غير مقروء` : "الإشعارات"}
-            onPress={() => { push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />
-          {!!activity?.unread && <View pointerEvents="none" style={styles.unread} />}
-        </View>}
+        {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
+          open={() => { push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
         {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
@@ -477,6 +466,7 @@ ${formatDate(order.created_at)}` }).catch(() => {});
         {top && (
           <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
+              memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
@@ -484,7 +474,8 @@ ${formatDate(order.created_at)}` }).catch(() => {});
               related={relatedOf(catalog, product)}
               sameCategory={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
               open={openProduct}
-              save={(line, origin) => { saveItem(line, origin); push({ k: "cart" }); }} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
+              openCart={() => push({ k: "cart" })}
+              save={saveItem} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen owner={owner} hidden={prefs.hideAmounts || protection.locks.wallet} />}
             {top.k === "activity" && <ActivityScreen activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
@@ -498,8 +489,13 @@ ${formatDate(order.created_at)}` }).catch(() => {});
               <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
                 browse={() => browse(category)} checkout={openCheckout} />
             </>}
-            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders} openOrder={(id) => push({ k: "order", id })} />}
-            {top.k === "order" && (order ? <OrderDetail order={order} actionCards={<>{saleReceipt}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
+            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
+              confirmationId={confirmationId} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
+              openOrder={(id) => {
+                if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
+                else push({ k: "order", id });
+              }} />}
+            {top.k === "order" && (order ? <OrderDetail order={order} actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>
         )}
         {emptyCartHint && !top && tab === "products" && (
@@ -517,7 +513,7 @@ ${formatDate(order.created_at)}` }).catch(() => {});
         </Animated.View>
       )}
       {top?.k !== "product" && top?.k !== "checkout" && (
-        <BottomNav mode={prefs.storefront.tabMode} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
+        <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
       {flight && <CartFly key={flight.origin.x + ":" + flight.origin.y + ":" + cartCount} flight={flight} done={clearFlight} />}
@@ -527,11 +523,11 @@ ${formatDate(order.created_at)}` }).catch(() => {});
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay}
           remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           close={() => setQuick(null)}
+          openCart={() => { setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {
             if (!catalog.products.some((item) => item.id === quick.id)) throw Error("لم يعد هذا المنتج متاحاً في الكتالوج.");
             saveItem(line, origin);
             setAdded(quick.name);
-            setQuick(null);
           }} />
       )}
       {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
@@ -565,7 +561,7 @@ ${formatDate(order.created_at)}` }).catch(() => {});
         <Button title="تسجيل الخروج" onPress={() => confirmLogout()} variant="danger" loading={busy} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
-    </View>
+    </View></FeedbackProvider>
   );
 }
 
