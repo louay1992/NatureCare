@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ThemeStudio } from "./ThemeStudio";
+import { NavEditor } from "./NavEditor";
 import { Pull, Stagger, type Refresh } from "./motion";
 import {
   Image,
@@ -10,7 +11,8 @@ import {
 } from "react-native";
 import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
 import { date, money } from "../domain/model";
-import type { Snapshot, Statement, Stock } from "../domain/types";
+import type { Order, Snapshot, Statement, Stock } from "../domain/types";
+import { OrderCard } from "./OrderCard";
 import type { Preferences } from "../domain/preferences";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
@@ -492,6 +494,26 @@ export function LedgerScreen({
     </ScrollView>
   );
 }
+// Sample order for the card preview in preferences (no real customer).
+const sampleOrder = {
+  id: "preview",
+  order_no: 128,
+  captain_id: "",
+  status: "in_delivery",
+  customer_name: "سارة أحمد",
+  customer_phone: "0944000000",
+  customer_address: "دمشق، المزة، شارع الجلاء، بناء 4",
+  total: 65000,
+  items_total: 60000,
+  delivery_fee: 5000,
+  created_at: new Date().toISOString(),
+  status_at: new Date().toISOString(),
+  note: "يرجى الاتصال قبل الوصول",
+  order_items: [
+    { id: "p1", product_id: "p1", qty: 2, unit_price: 25000, list_price: 25000, products: { name: "مجموعة العناية اليومية" } },
+    { id: "p2", product_id: "p2", qty: 1, unit_price: 10000, list_price: 10000, products: { name: "زيت الأرغان" } },
+  ],
+} as unknown as Order;
 export function PreferencesScreen({
   value,
   onChange,
@@ -531,7 +553,7 @@ export function PreferencesScreen({
       {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
     </View>
   );
-  const toggle = (key: "haptics" | "hideBalance" | "privateProfit", label: string, hint?: string) => (
+  const toggle = (key: "haptics" | "hideBalance" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems", label: string, hint?: string) => (
     <View key={key} style={{ gap: 4 }}>
       <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
         <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
@@ -557,15 +579,46 @@ export function PreferencesScreen({
     <ScrollView contentContainerStyle={s.content}>
       <BackBar label={backLabel} onPress={onBack} title="تفضيلات الكابتن" />
       {section("المظهر", "sparkle", <ThemeStudio value={{ theme: value.theme, font: value.font, navStyle: value.navStyle }} onApply={(look) => onChange(look)} />)}
+      {section("القائمة السفلية", "home", <NavEditor navTabs={value.navTabs} navPlus={value.navPlus} privateProfit={value.privateProfit} onApply={(next) => onChange(next)} />)}
+      {section("بطاقات الطلبات", "receipt", <>
+        {/* A real card with sample data, drawn with the captain's current choices. */}
+        <View testID="card-preview" pointerEvents="none" accessibilityLabel="معاينة بطاقة الطلب" style={{ backgroundColor: colors.bg, borderRadius: 18, padding: 8 }}>
+          <OrderCard
+            key={value.cardDensity + value.cards}
+            order={sampleOrder}
+            currency="ل.س"
+            business=""
+            country=""
+            captain=""
+            requests={[]}
+            changing={false}
+            actionsDisabled={false}
+            onAction={() => {}}
+            onDetail={() => {}}
+            onStatus={() => {}}
+            onError={() => {}}
+          />
+        </View>
+        {choice("cardDensity", "الكثافة", [
+          ["comfortable", "مريحة (طلبان)"],
+          ["compact", "متوسطة (3 طلبات)"],
+          ["dense", "مكثّفة (4 طلبات)"],
+        ], "عدد الطلبات الظاهرة في الشاشة على هاتف عادي.")}
+        <Text style={{ fontWeight: "700" }}>ما تعرضه البطاقة</Text>
+        {toggle("cardAddress", "العنوان")}
+        {toggle("cardNote", "ملاحظة الطلب")}
+        {toggle("cardContacts", "أزرار الاتصال وواتساب والخريطة", value.cardDensity === "dense" ? "في المكثّفة يظهر الاتصال، والبقية في «⋯»." : undefined)}
+        {toggle("cardItems", "أسماء المنتجات وكمياتها")}
+      </>)}
       {section("الطلبات", "box", <>
         {choice("home", "الشاشة الأولى", [
           ["home", "اليوم"],
           ["orders", "الطلبات"],
           ["account", "حسابي"],
         ])}
-        {choice("cards", "بطاقات الطلبات", [
-          ["compact", "مختصرة"],
-          ["detailed", "مفصلة"],
+        {choice("cards", "منتجات الطلب على البطاقة", [
+          ["compact", "مطوية"],
+          ["detailed", "مفتوحة"],
         ])}
         {choice("sort", "الترتيب", [
           ["newest", "الأحدث أولاً"],

@@ -136,57 +136,152 @@ export function OrderCard({
     ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
   ];
+  // Density (3.3.0): comfortable ≈ 2 cards a screen, compact ≈ 3, dense ≈ 4 on a 360 phone.
+  const density = prefs.cardDensity,
+    dense = density === "dense",
+    comfy = density === "comfortable";
+  const nameSize = dense ? 16 : comfy ? 20 : 18,
+    amountSize = dense ? 17 : comfy ? 20 : 18,
+    btn = comfy ? 48 : 44,
+    room = width / (fontScale * (prefs.font === "large" ? 1.15 : 1)),
+    // How many contact buttons fit beside the main action: 3 from 380, call and WhatsApp from 350, else the call.
+    contactsShown = comfy ? 3 : dense || room < 350 ? 1 : room < 380 ? 2 : 3;
+  const showAddress = prefs.cardAddress,
+    showNote = prefs.cardNote,
+    showContacts = prefs.cardContacts,
+    showItems = prefs.cardItems,
+    note = o.note?.trim();
+  const created = new Date(o.created_at);
+  // Today's orders show the time only; older ones the short date and time.
+  const when = Number.isFinite(created.getTime()) && created.toDateString() === new Date().toDateString()
+    ? created.toLocaleTimeString("ar-SY-u-nu-latn", { hour: "numeric", minute: "2-digit" })
+    : date(o.created_at);
+  const badge = (
+    <View style={[s.row, { backgroundColor: t.fill, borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4, flexShrink: 0 }]}>
+      <Icon name={k.icon} size={14} color={t.ink} />
+      <Text style={[styles.badge, { color: t.ink }]}>{k.label}</Text>
+    </View>
+  );
+  // Comfortable cards keep the labelled «المنتجات» chip; compact and dense a 44 chevron that turns.
+  const expand = comfy ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
+      accessibilityState={{ expanded: full }}
+      onPress={() => setExpanded(!expanded)}
+      hitSlop={4}
+      style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed || full ? colors.soft : "transparent", borderWidth: 1, borderColor: colors.border }]}
+    >
+      <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>{full ? "أقل" : "المنتجات"}</Text>
+      <Turn open={full}>
+        <Icon name="chev" size={14} color={colors.primary} />
+      </Turn>
+    </Pressable>
+  ) : (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
+      accessibilityState={{ expanded: full }}
+      onPress={() => setExpanded(!expanded)}
+      style={({ pressed }) => [{ width: 44, height: 44, marginVertical: -10, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: pressed || full ? colors.soft : "transparent" }]}
+    >
+      <Turn open={full}>
+        <Icon name="chev" size={16} color={colors.primary} />
+      </Turn>
+    </Pressable>
+  );
   return (
     <LongPressMenu title={`الطلب #${o.order_no} · ${o.customer_name}`} actions={actions}>
       {(openMenu) => (
-    <View testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy }]}>
-      <View style={[s.row, { justifyContent: "space-between", gap: 6 }]}>
-        <View style={[s.row, { backgroundColor: t.fill, borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
-          <Icon name={k.icon} size={14} color={t.ink} />
-          <Text style={[styles.badge, { color: t.ink }]}>{k.label}</Text>
-        </View>
-        <Text style={[styles.caption, { color: colors.muted, flex: 1 }]}>
-          #{o.order_no} · {date(o.created_at)}
-        </Text>
-        <View style={{ marginVertical: -10, marginLeft: -8 }}>
-          <MoreButton label={"إجراءات الطلب " + o.order_no} onPress={openMenu} />
-        </View>
-      </View>
-      {/* The name opens the order; a separate, clearly drawn control expands it in place (roadmap ع12). */}
-      <View style={[s.row, styles.identity]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minHeight: 44, paddingVertical: 8, paddingHorizontal: 6, justifyContent: "center" }}>
-          <Text style={styles.name}>{o.customer_name}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
-          accessibilityState={{ expanded: full }}
-          onPress={() => setExpanded(!expanded)}
-          hitSlop={4}
-          style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed || full ? colors.soft : "transparent", borderWidth: 1, borderColor: colors.border }]}
-        >
-          <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>{full ? "أقل" : "المنتجات"}</Text>
-          <Turn open={full}>
-            <Icon name="chev" size={14} color={colors.primary} />
-          </Turn>
-        </Pressable>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityHint="يفتح تفاصيل الطلب كاملة" onPress={() => onDetail(o)} style={[styles.location, wideText && styles.largeTextLocation]}>
-        <View style={[s.row, styles.line]}>
-          <Icon name="pin" size={15} color={colors.muted} />
-          <Text style={[styles.address, { color: colors.muted }]}>{address || "لا يوجد عنوان مسجّل"}</Text>
-        </View>
-        {!!o.note?.trim() && (
-          <View style={[s.row, styles.line, { backgroundColor: colors.warningFill, borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
-            <Icon name="note" size={15} color={colors.warning} />
-            {/* Named «ملاحظة الطلب» everywhere the note appears (2.1.5); shown once, open or closed. */}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.warning }}>ملاحظة الطلب</Text>
-              <Text style={[styles.note, { color: colors.warning }]}>{o.note.trim()}</Text>
-            </View>
+    <View testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 }]}>
+      {/* Head: state, number · time · pieces, and the menu. Dense cards fold this into the name row. */}
+      {!dense && (
+        <View style={[s.row, { justifyContent: "space-between", gap: 6, minHeight: 28 }]}>
+          {badge}
+          <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, flex: 1 }]}>
+            #{o.order_no} · {when}
+          </Text>
+          {!comfy && expand}
+          <View style={{ marginVertical: -10, marginLeft: -8 }}>
+            <MoreButton label={"إجراءات الطلب " + o.order_no} onPress={openMenu} />
           </View>
-        )}
-      </Pressable>
+        </View>
+      )}
+      {/* Identity: the name opens the order; the amount sits beside it (one loud element each). */}
+      <View style={[s.row, { gap: 8, minHeight: 44 }]}>
+        {dense && <View accessibilityLabel={k.label} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.ink }} />}
+        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
+          {/* Never cut: the name is how the captain tells orders apart. */}
+          <Text style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7) }]}>
+            {o.customer_name}
+          </Text>
+          {dense && (
+            <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, fontSize: 11, lineHeight: 18 }]}>
+              #{o.order_no} · {when} · {k.label}
+            </Text>
+          )}
+        </Pressable>
+        <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%" }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(o.total, currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
+            {money(o.total, currency)}
+          </Text>
+          <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
+            {isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
+          </Text>
+        </View>
+      </View>
+      {/* Dense: one line of where to go, with the expand and the menu at its end. */}
+      {dense && (
+        <View style={[s.row, { gap: 6, minHeight: 28 }]}>
+          <Icon name="pin" size={14} color={colors.muted} />
+          <Text numberOfLines={1} style={[styles.caption, { flex: 1, minWidth: 0, color: colors.muted, fontSize: 13, lineHeight: 22 }]}>
+            {showAddress ? address || "لا يوجد عنوان مسجّل" : o.governorate || ""}
+          </Text>
+          {showNote && !!note && (
+            <View accessible accessibilityLabel={"ملاحظة الطلب: " + note} style={[s.row, { gap: 4, backgroundColor: colors.warningFill, borderRadius: 10, paddingHorizontal: 6 }]}>
+              <Icon name="note" size={13} color={colors.warning} />
+              <Text style={{ fontSize: 11, lineHeight: 20, fontWeight: "700", color: colors.warning }}>ملاحظة</Text>
+            </View>
+          )}
+          {expand}
+          <View style={{ marginVertical: -10, marginLeft: -8 }}>
+            <MoreButton label={"إجراءات الطلب " + o.order_no} onPress={openMenu} />
+          </View>
+        </View>
+      )}
+      {comfy && <View style={[s.row, { justifyContent: "flex-start" }]}>{expand}</View>}
+      {/* Where to go and what the marketer asked; one line each except in the comfortable card. */}
+      {!dense && (showAddress || (showNote && !!note)) && (
+        // Comfortable cards show the full address as a way into the order; compact and dense show one line, and the
+        // name or «⋯» opens the order.
+        <Pressable disabled={!comfy} accessibilityRole={comfy ? "button" : undefined} accessibilityHint={comfy ? "يفتح تفاصيل الطلب كاملة" : undefined} onPress={() => onDetail(o)} style={[styles.location, wideText && styles.largeTextLocation, !comfy && { paddingVertical: 0, gap: 2 }]}>
+          {showAddress && (
+            <View style={[s.row, styles.line]}>
+              <Icon name="pin" size={15} color={colors.muted} />
+              <Text numberOfLines={comfy ? undefined : 1} style={[styles.address, { color: colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
+                {address || "لا يوجد عنوان مسجّل"}
+              </Text>
+            </View>
+          )}
+          {showNote && !!note && (
+            <View style={[s.row, styles.line, { backgroundColor: colors.warningFill, borderRadius: comfy ? 12 : 8, padding: comfy ? 8 : 0, paddingHorizontal: comfy ? 8 : 6, alignItems: comfy ? "flex-start" : "center" }]}>
+              <Icon name="note" size={15} color={colors.warning} />
+              {/* Named «ملاحظة الطلب» everywhere the note appears (2.1.5); shown once, open or closed. */}
+              <View style={comfy ? { flex: 1, minWidth: 0 } : [s.row, { flex: 1, minWidth: 0, gap: 6 }]}>
+                <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.warning }}>ملاحظة الطلب</Text>
+                <Text numberOfLines={comfy ? undefined : 1} style={[styles.note, { color: colors.warning }]}>
+                  {note}
+                </Text>
+              </View>
+            </View>
+          )}
+        </Pressable>
+      )}
+      {showItems && (
+        <Text numberOfLines={comfy ? 3 : 1} style={[styles.caption, { color: colors.text, fontSize: 13, lineHeight: 22 }]}>
+          {o.order_items.map((i) => `${i.qty}× ${i.products.name}`).join("، ")}
+        </Text>
+      )}
       {full && (
         <Motion identity={o.id + "expanded"} fill={false}>
           <View style={{ gap: 10 }}>
@@ -225,33 +320,9 @@ export function OrderCard({
           </View>
         </Motion>
       )}
-      <View style={[s.row, { justifyContent: "space-between", borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 10, gap: 8 }]}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[styles.caption, { color: colors.muted }]}>
-            {isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
-          </Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(o.total, currency), 20) }]}>
-            {money(o.total, currency)}
-          </Text>
-        </View>
-        <View style={[s.row, { gap: 6 }]}>
-          {contactButtons.map(({ label, icon, url }) => (
-            <Pressable
-              key={icon}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              disabled={!url}
-              accessibilityState={{ disabled: !url }}
-              onPress={() => url && link(url)}
-              style={({ pressed }) => [styles.contact, { backgroundColor: colors.soft, opacity: !url ? 0.35 : pressed ? 0.65 : 1 }]}
-            >
-              <Icon name={icon} color={colors.primary} size={20} />
-            </Pressable>
-          ))}
-        </View>
-      </View>
-      {(action || isOpen) && (
-        <View style={[s.row, { gap: 8 }]}>
+      {/* Actions: the stage's main action, the state, and the contacts the captain keeps on his cards. */}
+      {(action || isOpen || showContacts) && (
+        <View style={[s.row, { gap: 6, borderTopWidth: comfy ? StyleSheet.hairlineWidth : 0, borderColor: colors.border, paddingTop: comfy ? 10 : 2 }]}>
           {action && (
             <Pressable
               accessibilityRole="button"
@@ -259,10 +330,10 @@ export function OrderCard({
               disabled={actionsDisabled}
               accessibilityState={{ disabled: actionsDisabled }}
               onPress={() => onAction(o, action)}
-              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, paddingHorizontal: 10, backgroundColor: colors.action, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, minHeight: btn, paddingHorizontal: 10, backgroundColor: colors.action, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
               <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color="#fff" size={18} />
-              <Text numberOfLines={1} style={[styles.actionText, { color: "#fff" }]}>{actionLabel}</Text>
+              <Text numberOfLines={1} style={[styles.actionText, { color: "#fff", flexShrink: 1 }]}>{actionLabel}</Text>
             </Pressable>
           )}
           {isOpen && (
@@ -271,12 +342,34 @@ export function OrderCard({
               accessibilityLabel="تغيير حالة الطلب"
               accessibilityHint="يفتح الحالات وملاحظة الكابتن"
               onPress={() => onStatus(o)}
-              style={({ pressed }) => [s.row, styles.action, { flexGrow: action ? 0 : 1, flexShrink: 0, paddingHorizontal: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, comfy ? { flexGrow: action ? 0 : 1, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
             >
               <Icon name="note" color={colors.primary} size={18} />
-              <Text numberOfLines={1} style={[styles.actionText, { color: colors.primary, flexShrink: 0 }]}>الحالة</Text>
+              {comfy && (
+                <Text numberOfLines={1} style={[styles.actionText, { color: colors.primary, flexShrink: 0 }]}>
+                  الحالة
+                </Text>
+              )}
             </Pressable>
           )}
+          {!action && <View style={{ flex: 1 }} />}
+          {showContacts &&
+            contactButtons
+              // Dense cards and narrow screens keep fewer buttons; the rest stay in «⋯».
+              .slice(0, contactsShown)
+              .map(({ label, icon, url }) => (
+                <Pressable
+                  key={icon}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  disabled={!url}
+                  accessibilityState={{ disabled: !url }}
+                  onPress={() => url && link(url)}
+                  style={({ pressed }) => [styles.contact, { width: btn, height: btn, backgroundColor: colors.soft, opacity: !url ? 0.35 : pressed ? 0.65 : 1 }]}
+                >
+                  <Icon name={icon} color={colors.primary} size={20} />
+                </Pressable>
+              ))}
         </View>
       )}
     </View>

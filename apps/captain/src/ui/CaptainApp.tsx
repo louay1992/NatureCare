@@ -55,6 +55,7 @@ import {
   type Anchor,
 } from "./primitives";
 import { Login } from "./Login";
+import { activeTab, barTabs, parseTabs } from "../domain/navigation";
 import { BiometricGate } from "./BiometricGate";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
@@ -133,14 +134,6 @@ interface Confirmation {
   delivery?: Order;
   work: () => Promise<void> | void;
 }
-// Four tabs and the raised "+" in the middle: today, orders, + private sale, stock, account.
-const tabs = [
-  ["home", "اليوم", "home"],
-  ["orders", "الطلبات", "box"],
-  ["sale", "بيع خاص", "plus"],
-  ["stock", "المخزون", "store"],
-  ["account", "حسابي", "wallet"],
-] as const;
 const primaryFilters: OrderFilter[] = ["assigned", "in_delivery", "followup", "delivered"];
 const filters: { key: OrderFilter; label: string }[] = [
   ...statusFilters
@@ -233,15 +226,14 @@ function AppContent() {
     [navWidth, setNavWidth] = useState(0),
     shake = useAnimatedValue(0),
     transition = useAnimatedValue(0);
-  const active =
-    screen === "home" || screen === "orders" || screen === "sale"
-      ? screen
-      : screen === "withdrawals"
-        ? "orders"
-        : ["stock", "stock-invoices", "stock-transfers"].includes(screen)
-          ? "stock"
-          : "account";
-  const index = tabs.length - 1 - tabs.findIndex(([id]) => id === active);
+  // The captain's own bar (3.3.0): his four tabs in his order, with the «+» in the middle when he keeps it.
+  const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
+  const tabs = barTabs(myTabs, prefs.navPlus);
+  const tabCount = tabs.length;
+  const active = activeTab(screen, myTabs);
+  // A count rides with its tab wherever the captain put it.
+  const badgeFor = (id: string) => (id === "orders" ? activeCount : id === "withdrawals" ? data?.withdrawals?.open.length || 0 : 0);
+  const index = Math.max(0, tabs.length - 1 - tabs.findIndex(([id]) => id === active));
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
   const unread =
@@ -299,10 +291,10 @@ function AppContent() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    if (!motion) navPos.setValue((navWidth / tabs.length) * index);
+    if (!motion) navPos.setValue((navWidth / tabCount) * index);
     else
       Animated.spring(navPos, {
-        toValue: (navWidth / tabs.length) * index,
+        toValue: (navWidth / tabCount) * index,
         damping: 24,
         stiffness: 230,
         useNativeDriver: Platform.OS !== "web",
@@ -313,7 +305,7 @@ function AppContent() {
       duration: 260,
       useNativeDriver: Platform.OS !== "web",
     }).start();
-  }, [screen, index, navWidth, motion, navPos, transition]);
+  }, [screen, index, navWidth, motion, navPos, transition, tabCount]);
   useEffect(() => {
     shake.setValue(0);
     // The bell swings once when a new notification arrives (Motion UI 6: ±24°, settles in 760 ms), not on a loop.
@@ -1106,6 +1098,7 @@ function AppContent() {
                 "cash",
                 () => navigate("withdrawals"),
               )}
+              {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
               {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
               {menu("الإعدادات", "lock", () => navigate("settings"))}
@@ -1842,7 +1835,7 @@ function AppContent() {
                           {label}
                         </Text>
                       )}
-                      {id === "orders" && activeCount > 0 && (
+                      {badgeFor(id) > 0 && (
                         <View
                           style={{
                             position: "absolute",
@@ -1862,7 +1855,7 @@ function AppContent() {
                               textAlign: "center",
                             }}
                           >
-                            {activeCount > 99 ? "99+" : activeCount}
+                            {badgeFor(id) > 99 ? "99+" : badgeFor(id)}
                           </Text>
                         </View>
                       )}
