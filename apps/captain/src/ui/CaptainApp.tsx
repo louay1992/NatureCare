@@ -1582,6 +1582,11 @@ function AppContent() {
                 overlay || confirmation || updatePrompt,
               )}
             >
+              {/* The blur target is a native Android view that clips each child to its own box, so whatever rose out
+                  of the bar (the raised «+», the circular indicator) was cut at the bar's top edge on the phone, at
+                  any elevation. One plain React Native view in between lets the bar draw above itself; it must not
+                  be flattened away. */}
+              <View collapsable={false} style={{ flex: 1 }}>
               <View
                 style={{
                   paddingHorizontal: 16,
@@ -1733,8 +1738,8 @@ function AppContent() {
                 onLayout={(e) =>
                   setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
                 }
-                // Android draws by elevation, not order: without a higher layer the animated page covers whatever
-                // rises out of the bar (the raised «+» and the circular indicator were cut at the bar's edge, 3.2.0).
+                // Above the page, so what rises out of the bar (the raised «+», the circular indicator) is not covered
+                // by it. The clipping seen on phones came from the blur target; see the plain view above.
                 style={{
                   backgroundColor: colors.card,
                   borderTopWidth: 1,
@@ -1862,6 +1867,7 @@ function AppContent() {
                     </Pressable>
                   ))}
                 </View>
+              </View>
               </View>
             </BlurTargetView>
             {motion && (
