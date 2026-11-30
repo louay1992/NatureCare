@@ -86,4 +86,22 @@ class TrackingStoreTest {
     assertEquals(Notification.VISIBILITY_PRIVATE,manager.activeNotifications.single().notification.visibility)
   }
 
+  @Test fun disablingOnlyTheLiveCardKeepsOrdinaryOrderNotificationsAndRejectsLateMessagesAfterLogout() {
+    store.configure(false,false)
+    val service=Robolectric.buildService(MarketerPushService::class.java).create()
+    fun send(revision: Long) = service.get().onMessageReceived(RemoteMessage.Builder("test").setData(mapOf(
+      "app_scope" to "marketer","binding_id" to "binding-a","kind" to "order_tracking",
+      "tracking" to row(revision).json().toString(),"title" to "طلبك رقم 42","body" to "قيد التوصيل",
+      "tag" to "order:42","url" to "https://naturecare-operations.netlify.app/marketer?order=$id")).build())
+    send(1)
+    val manager=context.getSystemService(NotificationManager::class.java)
+    assertEquals(1,manager.activeNotifications.size)
+    assertEquals("nc-generic:order:42",manager.activeNotifications.single().tag)
+    assertEquals(0,manager.activeNotifications.single().notification.flags and Notification.FLAG_ONGOING_EVENT)
+    store.clear()
+    send(2)
+    assertTrue(manager.activeNotifications.isEmpty())
+    service.destroy()
+  }
+
 }
