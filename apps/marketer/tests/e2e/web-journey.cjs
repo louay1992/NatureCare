@@ -583,6 +583,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("heading", { name: "الإشعارات", exact: true }).waitFor();
   assert.equal(await page.getByRole("heading", { name: "الإشعارات", exact: true }).count(), 1, "the notification surface has one title");
   await shot("10b-notification-center");
+  const noticeCard = await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).boundingBox();
+  assert.ok(noticeCard.width >= page.viewportSize().width - 60, "notification cards measure the full surface after the bell transition");
   await page.getByRole("button", { name: "نقاط", exact: true }).click();
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).count(), 0);
