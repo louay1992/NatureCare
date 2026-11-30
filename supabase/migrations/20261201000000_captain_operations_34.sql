@@ -353,7 +353,7 @@ begin
     'custody', naturecare_private.custody_balance(me), 'currency', naturecare_private.currency_label(),
     'counts', (select coalesce(jsonb_object_agg(state, n), '{}'::jsonb) from (select state, count(*) n from mine group by state) c),
     'total', (select count(*) from mine where p_state = 'all' or state = p_state),
-    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'request_no', w.request_no, 'state', w.state,
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'request_no', w.request_no, 'state', w.state, 'revision', w.revision,
         'name', coalesce(w.recipient_name, naturecare_private.person_name(w.user_id)),
         'phone', case when w.status = 'pending' then (select phone from naturecare_private.staff_accounts where user_id = w.user_id) end,
         'area', a.name, 'amount', w.amount, 'fee', w.fee, 'net', w.amount - w.fee, 'stage', w.stage, 'stage_note', w.stage_note,
@@ -963,7 +963,13 @@ begin
         and exists (select 1 from naturecare_private.order_revisions r where r.order_id = o.id and r.changes is not null)), '[]'::jsonb),
     'decisions', coalesce((select jsonb_agg(naturecare_private.decision_json(d) order by d.created_at desc)
       from naturecare_private.order_decisions d where d.captain_id = me and (d.status = 'open' or d.created_at > now() - interval '7 days')), '[]'::jsonb),
-    'settings', public.captain_get_settings());
+    'settings', public.captain_get_settings(),
+    -- Names for grouping by area: the areas and provinces of the captain's open orders.
+    'areas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name, 'province_id', p.id, 'province', p.name)
+        order by p.name, a.name) from public.delivery_areas a left join public.delivery_provinces p on p.id = a.province_id
+      where a.id in (select area_id from public.orders where captain_id = me and status in ('assigned','in_delivery','no_answer','closed','other'))), '[]'::jsonb),
+    'provinces', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name) from public.delivery_provinces p
+      where p.id in (select province_id from public.orders where captain_id = me and status in ('assigned','in_delivery','no_answer','closed','other'))), '[]'::jsonb));
 end $$;
 
 -- ───────────────────────── 9. Round closing ─────────────────────────
