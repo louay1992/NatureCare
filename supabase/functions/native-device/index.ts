@@ -9,7 +9,7 @@ const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth:
 const serviceAccount = parseFcmAccount(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON"));
 const appOrigin = Deno.env.get("APP_ORIGIN");
 const send = serviceAccount ? createFcmSender(serviceAccount, fetch, appOrigin) : async () => { throw new Error("FCM_NOT_CONFIGURED"); };
-serveWithDiagnostics(nativeDeviceHandler({
+serveWithDiagnostics("native-device", nativeDeviceHandler({
   configured: !!serviceAccount,
   allowedOrigin: appOrigin,
   action: async params => await db.rpc("native_device_action", params),

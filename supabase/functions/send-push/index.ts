@@ -36,7 +36,7 @@ async function cfg() {
   return m;
 }
 
-serveWithDiagnostics(async (req) => {
+serveWithDiagnostics("send-push", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "GET" && req.method !== "POST") return json({ error: "method" }, 405);
   const c = await cfg();

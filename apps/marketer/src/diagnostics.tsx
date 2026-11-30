@@ -5,10 +5,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
 import { createReporter, observeGlobals, safeToken } from "../../../diagnostics-core.js";
 const config = Constants.expoConfig;
-const native = Platform.OS === "android" ? requireOptionalNativeModule<{context(route:string,operation:string):void;persist(event:string):void}>("NatureCareDiagnostics") : null;
+const native = Platform.OS === "android" ? requireOptionalNativeModule<{context(route:string,operation:string):void;persist(event:string):void;deviceInfo():{model:string;os:string}}>("NatureCareDiagnostics") : null;
+let device={model:"unknown",os:Platform.OS+"-"+String(Platform.Version)};
+try{device=native?.deviceInfo()||device;}catch{}
 let client: any;
 let currentRoute="startup",currentOperation="startup";
-const info={app:"marketer",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":config?.extra?.delivery?.preview?"preview":"production",commit:config?.extra?.sourceCommit||null,os:Platform.OS,device:"unknown"};
+const info={app:"marketer",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":config?.extra?.delivery?.preview?"preview":"production",commit:config?.extra?.sourceCommit||null,os:device.os,device:device.model};
 const endpoint=(process.env.EXPO_PUBLIC_SUPABASE_URL || "https://kppfaheorfkpifihjcpw.supabase.co") + "/functions/v1/app-diagnostics";
 export const diagnostics=createReporter({storage:AsyncStorage,info,events:globalThis,persist:event=>{try{event.severity==="fatal"&&native?.persist(JSON.stringify(event));}catch{}},
  send:async(event,actor)=>{

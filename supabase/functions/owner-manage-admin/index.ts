@@ -10,5 +10,5 @@ const service=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,option
 const publicClient=createClient(url,anon,options);
 const allowedOrigin=normalizeOrigin(Deno.env.get("APP_ORIGIN"));
 const userClient=(jwt:string)=>createClient(url,anon,{...options,global:{headers:{Authorization:"Bearer "+jwt}}});
-serveWithDiagnostics(createOwnerAccountHandler({allowedOrigin,service,userClient,
+serveWithDiagnostics("owner-manage-admin", createOwnerAccountHandler({allowedOrigin,service,userClient,
  invite:createOwnerInviteHandler({allowedOrigin,service,publicAuth:publicClient.auth,userClient})}));

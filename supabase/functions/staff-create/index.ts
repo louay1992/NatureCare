@@ -5,7 +5,7 @@ import {corsHeaders, passwordProblem} from "../_shared/admin-set-password.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const options = {auth: {persistSession: false, autoRefreshToken: false}};
-serveWithDiagnostics(async req => {
+serveWithDiagnostics("staff-create", async req => {
   const origin = businessRequestOrigin(req.headers.get("origin"), Deno.env.get("APP_ORIGIN"));
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});

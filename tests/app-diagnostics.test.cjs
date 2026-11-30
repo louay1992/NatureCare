@@ -64,3 +64,9 @@ test('Hermes rejected promises are observed in release mode and previous fatal h
  observeGlobals(reporter,target);tracker.onUnhandled(1,new TypeError('Customer Alice'));handler(new Error('SECRET'),true);
  await reporter.ready;await new Promise(r=>setTimeout(r,25));await reporter.flush();reporter.stop();assert.equal(previous,1);assert.equal(deliveries.length,2);assert(!JSON.stringify(deliveries).includes('Alice'));assert(!JSON.stringify(deliveries).includes('SECRET'));
 });
+
+test('temporary ingestion failures request a retry instead of discarding a valid report',async()=>{
+ const {diagnosticsHandler}=await import('../supabase/functions/_shared/app-diagnostics.ts');const handler=diagnosticsHandler({authenticate:async()=>null,ingest:async()=>{throw Error('temporary database failure');}});
+ assert.equal((await handler(new Request('https://diagnostics.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(base())}))).status,503);
+ assert.equal((await handler(new Request('https://diagnostics.test',{method:'POST',headers:{'content-type':'application/json'},body:'{bad'}))).status,400);
+});

@@ -20,7 +20,7 @@ async function clientKey(req: Request) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
 
-serveWithDiagnostics(async req => {
+serveWithDiagnostics("marketer-register", async req => {
   // A native app sends no Origin; a browser must come from a NatureCare origin.
   const sent = req.headers.get("origin");
   const origin = sent ? businessRequestOrigin(sent, Deno.env.get("APP_ORIGIN")) : "*";

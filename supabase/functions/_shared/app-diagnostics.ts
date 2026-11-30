@@ -9,14 +9,17 @@ export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<stri
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return reply(405,{error:'METHOD'});
   if(!req.headers.get('content-type')?.includes('application/json'))return reply(415,{error:'CONTENT_TYPE'});
+  let event;
   try{
    if(Number(req.headers.get('content-length'))>24000)return reply(413,{error:'SIZE'});
    // Bound chunked requests too. Never decode or log an unbounded body.
    const reader=req.body?.getReader();let total=0;const chunks:Uint8Array[]=[];
    if(reader)for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>24000){await reader.cancel();return reply(413,{error:'SIZE'});}chunks.push(value);}
    const bytes=new Uint8Array(total);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}
-   const event=normalizeDiagnostic(JSON.parse(new TextDecoder().decode(bytes)));
+   event=normalizeDiagnostic(JSON.parse(new TextDecoder().decode(bytes)));
    if(!event.event_id||!event.installation||!['marketer','captain','console','owner','staff','diagnostics','server'].includes(event.app))return reply(400,{error:'EVENT'});
+  }catch{return reply(400,{error:'INVALID_DIAGNOSTIC'});}
+  try{
    let actor=null;const jwt=req.headers.get('authorization')?.replace(/^Bearer\s+/i,'');
    if(jwt){actor=await deps.authenticate(jwt);if(!actor)return reply(401,{error:'SESSION'});}
    const ip=req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()||'unknown';
@@ -24,6 +27,6 @@ export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<stri
    const source=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
    const result=await deps.ingest(event,actor,source);
    return reply(result.limited?429:202,result);
-  }catch{return reply(400,{error:'INVALID_DIAGNOSTIC'});}
+  }catch{return reply(503,{error:'DIAGNOSTICS_UNAVAILABLE'});}
  };
 }

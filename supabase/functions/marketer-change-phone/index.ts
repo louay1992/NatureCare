@@ -9,7 +9,7 @@ const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const accountAlias = /^09[0-9]{8}@sales\.naturecare\.local$/;
 
-serveWithDiagnostics(async (request) => {
+serveWithDiagnostics("marketer-change-phone", async (request) => {
   const sent = request.headers.get("origin");
   const origin = sent ? businessRequestOrigin(sent, Deno.env.get("APP_ORIGIN")) : "*";
   const headers = corsHeaders(origin || "");

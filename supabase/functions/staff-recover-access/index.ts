@@ -26,7 +26,7 @@ export function temporaryPassword(length = 12) {
   return out.join("").replace(/(.{4})(?=.)/g, "$1-");
 }
 
-serveWithDiagnostics(async req => {
+serveWithDiagnostics("staff-recover-access", async req => {
   const origin = businessRequestOrigin(req.headers.get("origin"), Deno.env.get("APP_ORIGIN"));
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});
