@@ -163,7 +163,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
   const trackingNavigation = slide.personal === "tracking" && slides.length > 1 ? <View style={styles.compactControls} testID="tracking-card-navigation">
     <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={()=>advance(-1,true)}/>
-    <View accessible accessibilityLabel={`البطاقة ${index+1} من ${slides.length}`}><Txt kind="caption" tone="onHero">{index+1} / {slides.length}</Txt></View>
+    <View accessible accessibilityLabel={`البطاقة ${index+1} من ${slides.length}`}><Txt kind="caption" tone="onHero">{index+1} من {slides.length}</Txt></View>
     <IconButton icon={ChevronLeft} label="البطاقة التالية" dark onPress={()=>advance(1,true)}/>
   </View> : undefined;
   return (
