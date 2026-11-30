@@ -47,7 +47,7 @@ session = post('/auth/v1/token?grant_type=password', {'email':'acceptance-admin@
 token = session['access_token']
 directory = post('/rest/v1/rpc/diagnostics_directory', {'p_filters':{'app':'marketer','environment':'acceptance'}}, token)
 assert any(row['id'] == event['issue'] for row in directory['rows']), directory
-details = post('/rest/v1/rpc/diagnostics_details', {'p_id':event['issue']}, token)
+details = post('/rest/v1/rpc/diagnostics_details', {'p_issue':event['issue']}, token)
 assert any(row['id'] == event['id'] for row in details['events']), details
 (out / 'diagnostics.json').write_text(json.dumps({'event':event,'dashboard_total':directory['total'],'without_user_action':True}, indent=2))
 (out / 'report.md').write_text('## Automatic Android diagnostics\n\nPASS: actual APK uncaught native crash → private disk queue → automatic restart delivery → local Edge Function → PostgreSQL → dashboard directory and details. No Send Report action.\n')
