@@ -286,10 +286,12 @@ const server = http.createServer((q, r) => {
     trackingFeed = [{...live,status:"no_answer",revision:5}];
     await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");
+    await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
     await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();
     await page.getByRole("button",{name:"حفظ ترتيب البطاقات",exact:true}).click();
     await page.getByRole("heading",{name:"تخصيص بطاقات الرئيسية",exact:true}).waitFor({state:"hidden"});
+    await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
     assert.equal(await page.getByTestId("order-tracking-card").count(),0);
     assert.deepEqual(homeLayout.cards,[]);
     trackingFeed = []; await page.reload(); await page.getByRole("heading",{name:"أهلاً ليلى",exact:true}).waitFor();
