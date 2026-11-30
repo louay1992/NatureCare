@@ -54,7 +54,7 @@ jobs:
       EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-      GOOGLE_SERVICES_FILE: ${{ runner.temp }}/marketer-preview-firebase.json
+      GOOGLE_SERVICES_FILE: /tmp/marketer-preview-firebase.json
       PREVIEW_MESSAGE: ${{ inputs.message }}
     steps:
       - uses: actions/checkout@v4
