@@ -28,6 +28,8 @@ export function Dashboard({
   onOrder,
   onAction,
   onStock,
+  followups,
+  onFollowups,
   refresh,
   top,
 }: {
@@ -42,6 +44,9 @@ export function Dashboard({
   onAction?: (o: Order, to: Status) => void;
   /** Opens the stock tab filtered to what ran out (or ran low). */
   onStock?: (filter: "out" | "low") => void;
+  /** 3.4: follow-ups needing the captain today (due calls, postponed deliveries due today, late ones). */
+  followups?: { due: number; today: number; late: number; total: number };
+  onFollowups?: (filter: "followup" | "postponed") => void;
   refresh?: Refresh;
   top?: React.ReactNode;
 }) {
@@ -66,7 +71,8 @@ export function Dashboard({
   const out = data.stock.filter((i) => free(i) <= 0),
     lowStock = data.stock.filter((i) => free(i) > 0 && free(i) <= low),
     short = [...out, ...lowStock];
-  const needsAction = prepare || short.length > 0;
+  const follow = followups && followups.due + followups.today + followups.late > 0 ? followups : null;
+  const needsAction = prepare || short.length > 0 || !!follow;
   const counts = [
     { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
     { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "truck" },
@@ -158,6 +164,25 @@ export function Dashboard({
       {needsAction && (
         <View style={{ gap: 10 }}>
           <Text style={s.heading}>يحتاج تصرفك</Text>
+          {follow && (
+            // The late before the coming: overdue and due first, then today's postponed deliveries.
+            <Pressable testID="today-followups" accessibilityRole="button" accessibilityLabel={`${follow.total} طلب يحتاج متابعتك اليوم، افتح المتابعة`}
+              onPress={() => onFollowups?.(follow.due || follow.late ? "followup" : "postponed")}
+              style={({ pressed }) => [s.card, { gap: 6, borderWidth: 1, borderColor: follow.due || follow.late ? colors.red + "55" : colors.border, backgroundColor: pressed ? colors.soft : colors.card }]}>
+              <View style={s.row}>
+                <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: follow.due || follow.late ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="hourglass" size={20} color={follow.due || follow.late ? colors.red : colors.primary} />
+                </View>
+                <Text style={{ fontWeight: "700", flex: 1 }}>{follow.total} {follow.total === 1 ? "طلب يحتاج متابعتك اليوم" : "طلبات تحتاج متابعتك اليوم"}</Text>
+                <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={16} color={colors.muted} /></View>
+              </View>
+              <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                {follow.due > 0 && <StatusBadge label={follow.due + " اتصال مستحق"} tone="danger" />}
+                {follow.late > 0 && <StatusBadge label={follow.late + " حان موعدها"} tone="danger" />}
+                {follow.today > 0 && <StatusBadge label={follow.today + " توصيل اليوم"} tone="info" />}
+              </View>
+            </Pressable>
+          )}
           {prepare && (
             <Pressable accessibilityRole="button" accessibilityLabel="افتح سلة التجهيز" onPress={onBasket} style={[s.card, { gap: 8 }]}>
               <View style={s.row}>

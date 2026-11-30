@@ -1,0 +1,105 @@
+// A fuel-pump counter: each digit is a wheel; when the value drops the lower wheels spin more, then settle.
+// The custody button floats in a corner of the pickups screen and shows «−100,000» rising from it after a delivery.
+import React, { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View } from "react-native";
+import { Text, useMotion, useTheme } from "./primitives";
+import { useAnimatedValue } from "./animation";
+import { money } from "../domain/model";
+
+const native = Platform.OS !== "web";
+const H = 26;
+
+function Wheel({ digit, turns, delay, ink }: { digit: number; turns: number; delay: number; ink: string }) {
+  const motion = useMotion();
+  const pos = useAnimatedValue(-(20 + digit) * H);
+  const last = useRef(digit);
+  useEffect(() => {
+    const from = last.current;
+    last.current = digit;
+    if (from === digit && turns === 0) return;
+    if (!motion) { pos.setValue(-(20 + digit) * H); return; }
+    // Down-counting: start a few rows up and roll to the new digit in the middle strip.
+    pos.setValue(-(20 + from) * H);
+    Animated.timing(pos, { toValue: -(20 + digit) * H - turns * 10 * H, duration: 900 + turns * 250, delay, easing: Easing.out(Easing.cubic), useNativeDriver: native })
+      .start(() => pos.setValue(-(20 + digit) * H));
+  }, [digit, turns, delay, motion, pos]);
+  return (
+    <View style={{ height: H, width: 15, overflow: "hidden" }}>
+      <Animated.View style={{ transform: [{ translateY: pos }] }}>
+        {Array.from({ length: 50 }, (_, i) => (
+          <Text key={i} style={{ height: H, lineHeight: H, fontSize: 19, fontWeight: "700", color: ink, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+            {(i % 10 + 10) % 10}
+          </Text>
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
+
+export function Odometer({ value, ink }: { value: number; ink: string }) {
+  const [spin, setSpin] = useState({ value, turns: [] as number[] });
+  if (spin.value !== value) {
+    // How far each wheel travels: the units most, the thousands a little, like a pump.
+    const a = String(Math.round(Math.abs(spin.value))), b = String(Math.round(Math.abs(value)));
+    const len = Math.max(a.length, b.length);
+    setSpin({ value, turns: Array.from({ length: len }, (_, i) => (a !== b ? Math.max(0, 2 - Math.floor((len - 1 - i) / 2)) : 0)) });
+  }
+  const digits = String(Math.round(Math.abs(value)));
+  const groups: React.ReactNode[] = [];
+  for (let i = 0; i < digits.length; i++) {
+    const fromRight = digits.length - i;
+    groups.push(<Wheel key={i + "-" + digits.length} digit={Number(digits[i])} turns={spin.turns[i + (spin.turns.length - digits.length)] || 0} delay={(digits.length - i) * 40} ink={ink} />);
+    if (fromRight > 1 && fromRight % 3 === 1) groups.push(<Text key={"c" + i} style={{ fontSize: 19, lineHeight: H, color: ink, fontWeight: "700" }}>,</Text>);
+  }
+  return <View style={{ flexDirection: "row", direction: "ltr" }} accessible={false}>{value < 0 && <Text style={{ fontSize: 19, lineHeight: H, color: ink }}>-</Text>}{groups}</View>;
+}
+
+/** The floating custody counter. `drop` (a number) makes «−amount» rise from it once. */
+export function CustodyFab({ value, currency, hidden, drop, onPress, onLayoutWindow }: {
+  value: number; currency: string; hidden: boolean; drop: { id: number; amount: number } | null;
+  onPress: () => void; onLayoutWindow?: (r: { x: number; y: number }) => void;
+}) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const rise = useAnimatedValue(0), pop = useAnimatedValue(1);
+  const ref = useRef<React.ElementRef<typeof View>>(null);
+  useEffect(() => {
+    if (!drop) return;
+    AccessibilityInfo.announceForAccessibility?.(`نقصت عهدتك ${money(drop.amount, currency)}`);
+    if (!motion) return;
+    rise.setValue(0);
+    Animated.parallel([
+      Animated.timing(rise, { toValue: 1, duration: 1500, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+      Animated.sequence([
+        Animated.timing(pop, { toValue: 1.12, duration: 140, useNativeDriver: native }),
+        Animated.spring(pop, { toValue: 1, speed: 16, bounciness: 10, useNativeDriver: native }),
+      ]),
+    ]).start();
+  }, [drop, motion, rise, pop, currency]);
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 16, bottom: 18, alignItems: "flex-start" }}>
+      {drop && (
+        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 10, bottom: 54, opacity: motion ? rise.interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 1, 1, 0] }) : 1,
+          transform: [{ translateY: motion ? rise.interpolate({ inputRange: [0, 1], outputRange: [6, -46] }) : 0 }] }}>
+          <Text testID="custody-drop" style={{ color: colors.red, fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }}>−{money(drop.amount, currency)}</Text>
+        </Animated.View>
+      )}
+      <Animated.View style={{ transform: [{ scale: pop }] }}>
+        <Pressable
+          ref={ref}
+          testID="custody-fab"
+          accessibilityRole="button"
+          accessibilityLabel={hidden ? "عهدتك مخفية، افتح حسابي" : `عهدتك الآن ${money(value, currency)}، افتح حسابي`}
+          onPress={onPress}
+          onLayout={() => ref.current?.measureInWindow((x: number, y: number) => onLayoutWindow?.({ x, y }))}
+          style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 24,
+            backgroundColor: colors.navy, opacity: pressed ? 0.9 : 1, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 })}
+        >
+          <Text style={{ color: "#fff", fontSize: 12, opacity: 0.8 }}>عهدتك</Text>
+          {hidden ? <Text style={{ color: "#fff", fontWeight: "700", fontSize: 19 }}>••••</Text> : <Odometer value={value} ink="#fff" />}
+          {!hidden && <Text style={{ color: "#fff", fontSize: 12, opacity: 0.8 }}>{currency}</Text>}
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
+}

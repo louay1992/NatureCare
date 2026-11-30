@@ -1,0 +1,64 @@
+{
+  "source_commit": "efd71f4d2598ee0960007379134e40a56351f3c7",
+  "protected_signing_run": "46475202572",
+  "apk_sha256": "6eb62bf5a10717eb8d8c9f971594374d1fc87075ef2c13ec669807254ff0d292",
+  "source_sha256": "aa7cf917bfe9439045d5d46986365de3b6e36235c36429e501e7e9aa48f36a1a",
+  "certificate_sha256": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+  "anonymous_public_feed": true,
+  "update_from_10206": {
+    "version": "1.2.9",
+    "code": 10209,
+    "size": 78850589,
+    "sha256": "6eb62bf5a10717eb8d8c9f971594374d1fc87075ef2c13ec669807254ff0d292"
+  },
+  "update_from_10208": {
+    "version": "1.2.9",
+    "code": 10209,
+    "size": 78850589,
+    "sha256": "6eb62bf5a10717eb8d8c9f971594374d1fc87075ef2c13ec669807254ff0d292"
+  },
+  "update_from_10209": null,
+  "published_asset_download_hashes_verified": true,
+  "publication_run": 46490688170,
+  "release_id": 463810543,
+  "release_url": "https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.2.9",
+  "tag": "marketer-v1.2.9",
+  "published_at": "2026-11-30T19:00:25Z",
+  "source_matches_current_marketer_app_at_main": "8e217d0788c092a46a166bcabb7b3fb064847dd4",
+  "main_has_separate_captain_34_changes": true,
+  "publisher_workflow_temporary_not_merged": true,
+  "artifacts": [
+    {
+      "name": "NatureCare-Marketer-1.2.9-source.zip",
+      "id": 814013385,
+      "size": 12568799,
+      "digest": "sha256:aa7cf917bfe9439045d5d46986365de3b6e36235c36429e501e7e9aa48f36a1a",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.2.9/NatureCare-Marketer-1.2.9-source.zip"
+    },
+    {
+      "name": "NatureCare-Marketer-1.2.9.apk",
+      "id": 814013390,
+      "size": 78850589,
+      "digest": "sha256:6eb62bf5a10717eb8d8c9f971594374d1fc87075ef2c13ec669807254ff0d292",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.2.9/NatureCare-Marketer-1.2.9.apk"
+    },
+    {
+      "name": "SHA256SUMS",
+      "id": 814013384,
+      "size": 199,
+      "digest": "sha256:e731591558c7cdeebf8af787595cae3c79956674a177f640d9784a8126906149",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.2.9/SHA256SUMS"
+    },
+    {
+      "name": "SOURCE_COMMIT.txt",
+      "id": 814013396,
+      "size": 41,
+      "digest": "sha256:197503bb9d68d875808a46001afa086a74adccbfb8034706a465ea1dc282b430",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.2.9/SOURCE_COMMIT.txt"
+    }
+  ],
+  "proof_artifact": {
+    "id": 15410968951,
+    "sha256": "5c6fc77baee01e09430fc273062b4cd5f6f2a95f60526d551b9f1af5d4a0b878"
+  }
+}

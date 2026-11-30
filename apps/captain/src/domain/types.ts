@@ -40,6 +40,10 @@ export interface Order {
   note?: string;
   restored_at?: string | null;
   list_total?: number;
+  area_id?: string | null;
+  province_id?: string | null;
+  /** Captain 3.4: raised by every material edit after dispatch; delivery confirms it. */
+  content_revision?: number;
   order_items: Item[];
 }
 export interface Captain {
@@ -118,6 +122,8 @@ export interface Snapshot {
   subscription: Subscription;
   workbench?: Workbench;
   withdrawals?: WithdrawalBook;
+  /** Captain 3.4: follow-ups, edit revisions, decisions, settings and area names (absent before the server update). */
+  operations?: import("./operations34").Operations;
   savedAt: number;
   tokenUntil: number;
 }

@@ -72,6 +72,9 @@ const http = require("node:http");
     renewalStarted = resolve;
   });
   let readNotifications = [];
+  // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
+  let ops34 = null;
+  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
   const base = {
@@ -374,6 +377,46 @@ const http = require("node:http");
       result = { days: body.p_days, orders: 1, pieces: 2, revenue: 55000, owed: 50000, profit: 5000, open: 0,
         products: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 2, revenue: 55000, profit: 5000 }], by_day: [{ day: "2026-11-29", orders: 1, profit: 5000 }] };
     else if (p.endsWith("/native-device")) result = { ok: true };
+    else if (ops34Names.test(p)) {
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+      if (!ops34) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
+      const name = p.split("/").pop(), o = ops34;
+      const fail = (message, details) => route.fulfill({ status: 400, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "P0001", message, details: details ? JSON.stringify(details) : null }) });
+      if (name === "captain_operations") result = { now: now(), followups: o.followups, revisions: o.revisions, decisions: o.decisions, settings: o.settings, areas: o.areas, provinces: [] };
+      else if (name === "captain_order_revisions") result = { revision: o.revision, seen: o.seen, revisions: [{ revision: 2, actor_kind: "admin", actor_name: "مدير العمليات", reason: "خصم متفق عليه", changes: o.revisions[0]?.changes?.length ? o.revisions[0].changes : o.lastChanges, at: now() }] };
+      else if (name === "captain_ack_revision") { o.seen = body.p_revision; o.revisions = o.revisions.map((r) => ({ ...r, seen: body.p_revision, changes: [] })); result = {}; }
+      else if (name === "captain_deliver_order") {
+        if (body.p_expected_revision !== o.revision) return fail("تغيّر الطلب أثناء التأكيد؛ راجع البيانات الجديدة ثم أكّد التسليم", { code: "revision_changed", revision: o.revision, total: 60000 });
+        orders = orders.map((x) => (x.id === body.p_order ? { ...x, status: "delivered" } : x));
+        result = { status: "delivered", revision: o.revision, owed: 60000 };
+      } else if (name === "captain_set_call_reminder") {
+        const f = { id: "f-call-" + body.p_order.slice(-2), order_id: body.p_order, kind: "call", status: "open", due_at: body.p_due, postpone_count: 0, version: (body.p_expected_version || 0) + 1 };
+        o.followups = [...o.followups.filter((x) => !(x.order_id === body.p_order && x.kind === "call")), f]; result = f;
+      } else if (name === "captain_snooze_followup") { o.followups = o.followups.map((x) => (x.id === body.p_id ? { ...x, due_at: new Date(Date.now() + body.p_minutes * 60000).toISOString(), version: x.version + 1 } : x)); result = o.followups.find((x) => x.id === body.p_id); }
+      else if (name === "captain_cancel_followup") { o.followups = o.followups.filter((x) => x.id !== body.p_id); result = { id: body.p_id, status: "cancelled", version: 9 }; }
+      else if (name === "captain_postpone_order") {
+        const f = { id: "f-pp-" + body.p_order.slice(-2), order_id: body.p_order, kind: "postpone", status: "open", due_at: body.p_remind_at, deliver_from: body.p_deliver_from, deliver_to: body.p_deliver_to, confirmed: body.p_confirmed, reason: body.p_reason, shared_note: body.p_shared_note, postpone_count: 1, version: 1 };
+        o.followups = [...o.followups.filter((x) => x.order_id !== body.p_order), f]; result = f;
+      } else if (name === "captain_resume_order") { o.followups = o.followups.filter((x) => !(x.order_id === body.p_order && x.kind === "postpone")); result = { status: "done" }; }
+      else if (name === "captain_followup_outcome") { result = { ...o.followups.find((x) => x.id === body.p_id), outcome: body.p_outcome }; }
+      else if (name === "captain_request_decision") { const d = { id: "d1", order_id: body.p_order, order_no: 0, reason: body.p_reason, note: body.p_note, status: "open", seen: false, created_at: now() }; o.decisions = [d]; result = d; }
+      else if (name === "captain_seen_decision") { o.decisions = o.decisions.map((d) => ({ ...d, seen: true })); result = o.decisions[0]; }
+      else if (name === "captain_save_settings") { o.settings = { ...o.settings, ...body.p_data }; for (const k of Object.keys(body.p_data)) if (k.endsWith("_default")) delete o.settings[k.replace("_default", "")], delete o.settings[k]; result = o.settings; }
+      else if (name === "captain_pickups") {
+        const rows = [...withdrawals.open.map((w) => ({ ...w, state: w.stage || "new" })), ...(withdrawals.done || []).map((d) => ({ ...d, state: "delivered", requested_at: d.delivered_at, decided_at: d.delivered_at }))];
+        const counts = {}; for (const r of rows) counts[r.state] = (counts[r.state] || 0) + 1;
+        const shown = rows.filter((r) => body.p_state === "all" || r.state === body.p_state);
+        result = { custody: withdrawals.custody, currency: "ل.س", counts, total: shown.length, rows: shown };
+      } else if (name === "captain_account_overview") result = o.overview;
+      else if (name === "captain_custody_log") {
+        const all = o.ledger, f = all.filter((r) => (!body.p_kind || r.kind === body.p_kind) && (!body.p_direction || (body.p_direction === "in" ? r.amount > 0 : r.amount < 0)));
+        const tot = (list) => ({ count: list.length, in: list.filter((r) => r.amount > 0).reduce((n, r) => n + r.amount, 0), out: -list.filter((r) => r.amount < 0).reduce((n, r) => n + r.amount, 0), net: list.reduce((n, r) => n + r.amount, 0) });
+        result = { currency: "ل.س", from: body.p_from, to: body.p_to, as_of: now(), current: true, opening: 500000, closing: 350000, day: tot(all), filtered: tot(f), rows: body.p_desc ? f.slice().reverse() : f };
+      } else if (name === "captain_custody_entry") result = { ...o.ledger.find((r) => r.seq === body.p_seq), why: "انخفضت عهدتك 50,000 ل.س بعد تسليم طلب القبض رقم 4: صافي 48,000 للمسوّقة وأجرة 2,000 لك.", reference: "NC-C-" + body.p_seq, backfilled: false };
+      else if (name === "captain_issue_statement") result = { reference: "NC-ST-12", statement_no: 12, kind: body.p_kind, captain: "محمد التجريبي", captain_code: "captain1", from: body.p_from, to: body.p_to, currency: "ل.س", issued_at: now(), opening: 500000, closing: 350000, total_in: 100000, total_out: 250000, rows: o.ledger };
+      else if (name === "captain_round_preview") result = o.round;
+      else if (name === "captain_close_round") { if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت الحركات منذ فتح المراجعة", { code: "round_changed" }); result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "submitted", snapshot: o.round, created_at: now() }; }
+    }
     else {
       errors.push("Unexpected endpoint " + p);
       result = [];
@@ -1293,6 +1336,135 @@ const http = require("node:http");
       .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
       .click();
     await page.getByTestId("basket-button").waitFor();
+
+    // ───── Captain 3.4 on an updated server ─────
+    const norm = (v) => v.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, "");
+    const t = orders.find((o) => o.status === "in_delivery" && o.order_source !== "captain_sale");
+    assert.ok(t, "an order in delivery for the 3.4 checks");
+    orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 1, area_id: "a1", total: 60000 } : o));
+    const later = new Date(Date.now() + 86400000).toISOString();
+    const ledgerRows = [
+      { seq: 11, at: now(), kind: "collection", title: "تحصيل طلب", amount: 100000, currency: "ل.س", direction: "in", before: 500000, after: 600000, source: "live", status: "posted", order_no: 1235, party: "سارة أحمد" },
+      { seq: 12, at: now(), kind: "pickup_payout", title: "صرف طلب قبض", amount: -50000, currency: "ل.س", direction: "out", before: 600000, after: 550000, source: "live", status: "posted", request_no: 4, party: "ميرا", fee: 2000, net: 48000 },
+      { seq: 13, at: now(), kind: "admin_payment", title: "تسديد للإدارة", amount: -200000, currency: "ل.س", direction: "out", before: 550000, after: 350000, source: "live", status: "posted", party: "الإدارة" },
+    ];
+    ops34 = {
+      revision: 2, seen: null, lastChanges: [{ field: "total", before: 65000, after: 60000 }],
+      followups: [], decisions: [], settings: {}, areas: [{ id: "a1", name: "المزة", province: "دمشق" }],
+      revisions: [{ order_id: t.id, revision: 2, seen: null, changes: [{ field: "total", before: 65000, after: 60000 }] }],
+      ledger: ledgerRows,
+      overview: { currency: "ل.س", balance: 350000, as_of: now(), from: "2026-12-01", to: "2026-12-01", opening: 500000, closing: 350000,
+        flow: { count: 3, in: 100000, out: 250000, net: -150000 }, orders: { count: 1, value: 100000, collected: 100000 },
+        pickups: { count: 1, deducted: 50000, net: 48000, fees: 2000 }, payments: { count: 1, total: 200000 }, wages: { delivery: 5000, pickup: 2000, paid: null },
+        adjustments: { count: 0, total: 0 }, days: [{ day: "2026-12-01", delivered: 1 }], recent: ledgerRows.slice().reverse(), backfilled_until: null },
+      round: { captain: "محمد التجريبي", from: now(), to: now(), currency: "ل.س", last_seq: 13, delivered: [{ order_id: t.id, order_no: 1235, customer: "سارة أحمد", amount: 100000, at: now() }],
+        postponed: [], returns: [], money: { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 350000 }, previous: null },
+    };
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    // Edit after dispatch: one compact alert, a before/after comparison, an acknowledgement tied to the revision.
+    const revPill = page.getByTestId("ops-rev-" + t.id);
+    await revPill.waitFor();
+    assert.match(norm(await revPill.innerText()), /المطلوب صار 60,000 ل\.س بدل 65,000 ل\.س/);
+    await page.screenshot({ path: path.join(out, "ops-revision-pill.png") });
+    // A delivery confirmed on the old revision is refused and shows what changed.
+    await page.getByTestId("order-" + t.id).getByRole("button", { name: "تم التسليم", exact: true }).click();
+    await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
+    await page.getByText("تغيّر الطلب أثناء التأكيد", { exact: true }).waitFor();
+    assert.equal(orders.find((o) => o.id === t.id).status, "in_delivery", "the stale confirmation collects nothing");
+    await page.screenshot({ path: path.join(out, "ops-revision-conflict.png") });
+    await page.getByTestId("revision-ack").click();
+    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_ack_revision")).at(-1).body.p_revision, 2);
+    orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 2 } : o));
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    assert.equal(await page.getByTestId("ops-rev-" + t.id).count(), 0, "the acknowledged revision clears the alert");
+    // Grouping by area inside «قيد التوصيل».
+    await page.getByTestId("group-area").click();
+    await page.getByTestId("area-a1").waitFor();
+    assert.match(norm(await page.getByTestId("area-a1").innerText()), /المزة/);
+    await page.screenshot({ path: path.join(out, "ops-group-area.png") });
+    await page.getByTestId("area-a1").click();
+    await page.getByTestId("order-" + t.id).waitFor({ state: "detached" });
+    await page.getByTestId("area-a1").click();
+    await page.getByTestId("order-" + t.id).waitFor();
+    await page.getByTestId("group-area").click();
+    await page.getByTestId("area-a1").waitFor({ state: "detached" });
+    await page.waitForTimeout(400);
+    // New orders wait behind «طلبات جديدة (N)»; the list does not move.
+    const fresh = { ...t, id: "00000000-0000-0000-0000-00000000f299", order_no: 1299, customer_name: "زبون جديد", content_revision: 1 };
+    orders = [...orders, fresh];
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("fresh-orders").waitFor();
+    assert.match(norm(await page.getByTestId("fresh-orders").innerText()), /طلبات جديدة \(1\)/);
+    assert.equal(await page.getByTestId("order-" + fresh.id).count(), 0, "the new order is not inserted while working");
+    await page.screenshot({ path: path.join(out, "ops-fresh-badge.png") });
+    await page.getByTestId("fresh-orders").click();
+    await page.getByTestId("order-" + fresh.id).waitFor();
+    // «لم يتم الرد»: the WhatsApp offer once after the save, then «ذكّرني أتصل».
+    await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "تغيير حالة الطلب", exact: true }).click();
+    await page.getByTestId("sheet-panel").getByRole("radio", { name: "لم يتم الرد" }).click();
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "حفظ", exact: true }).click();
+    await page.getByText("إبلاغ الزبون عبر واتساب؟", { exact: true }).waitFor();
+    assert.match(await page.getByTestId("wa-text").inputValue(), /مرحباً زبون جديد/);
+    assert.match(await page.getByTestId("wa-text").inputValue(), /رقم 1299/);
+    await page.screenshot({ path: path.join(out, "ops-whatsapp.png") });
+    await page.getByRole("button", { name: "لاحقاً", exact: true }).click();
+    await page.getByRole("button", { name: "حالة لم يتم الرد", exact: true }).click().catch(async () => {
+      await page.getByRole("button", { name: "المزيد من الحالات", exact: true }).click();
+      await page.getByRole("button", { name: /حالة لم يتم الرد/ }).click();
+    });
+    await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "إجراءات الطلب 1299", exact: true }).click();
+    await page.getByRole("menuitem", { name: "ذكّرني أتصل" }).click().catch(() => page.getByText("ذكّرني أتصل", { exact: true }).click());
+    await page.getByTestId("call-30").click();
+    await page.getByTestId("call-save").click();
+    await page.getByTestId("ops-call-" + fresh.id).waitFor();
+    assert.match(norm(await page.getByTestId("ops-call-" + fresh.id).innerText()), /متابعة اليوم، /);
+    assert.ok(new Date(calls.filter((c) => c.path.endsWith("/captain_set_call_reminder")).at(-1).body.p_due) > new Date(Date.now() + 25 * 60000));
+    assert.equal(orders.find((o) => o.id === fresh.id).status, "no_answer", "a reminder never changes the status");
+    await page.screenshot({ path: path.join(out, "ops-call-reminder.png") });
+    // «حسابي» as the financial centre, the day ledger with balances before/after, a receipt and a statement.
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("how-formed").waitFor();
+    await page.screenshot({ path: path.join(out, "ops-finance.png") });
+    await page.getByTestId("shortcut-سجل اليوم").click();
+    await page.getByTestId("ledger-row-12").waitFor();
+    assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /قبل 600,000 ل\.س/);
+    assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /بعد 550,000 ل\.س/);
+    await page.screenshot({ path: path.join(out, "ops-ledger.png") });
+    await page.getByTestId("ledger-row-12").click();
+    await page.getByTestId("entry-receipt").getByText(/صافي 48,000 للمسوّقة وأجرة 2,000/).waitFor();
+    await page.screenshot({ path: path.join(out, "ops-entry-receipt.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await page.getByTestId("shortcut-كشف حساب").click();
+    await page.getByTestId("statement-preview").click();
+    await page.getByTestId("statement-doc").getByText("NC-ST-12", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "ops-statement.png") });
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    // Round closing: review, then a numbered statement; nothing moves cash or stock.
+    await page.getByTestId("close-round").click();
+    await page.getByTestId("round-closing").waitFor();
+    assert.match(norm(await page.getByTestId("round-closing").innerText()), /350,000/);
+    await page.screenshot({ path: path.join(out, "ops-round.png") });
+    await page.getByTestId("round-submit").click();
+    await page.getByTestId("round-done").getByText("الجولة رقم 5", { exact: true }).waitFor();
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_close_round")).at(-1).body.p_expected_last_seq, 13);
+    await page.screenshot({ path: path.join(out, "ops-round-done.png") });
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    // «المزيد»: destinations that are not on the bar stay reachable.
+    await page.getByTestId("open-hub").click();
+    await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
+    await page.screenshot({ path: path.join(out, "ops-hub.png") });
+    // Pickups: every state as a filter, the floating custody counter.
+    await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).click();
+    await page.getByTestId("pickup-filter-all").waitFor();
+    await page.getByTestId("custody-fab").waitFor();
+    await page.screenshot({ path: path.join(out, "ops-pickups.png") });
+    ops34 = null;
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("tab-orders").click();
+    await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
+    await page.getByTestId("basket-button").waitFor();
     networkDown = true;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
@@ -1327,7 +1499,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

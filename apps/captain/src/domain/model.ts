@@ -23,7 +23,7 @@ export const statusFilters: Status[] = [
   "returned",
 ];
 export const followupStatuses: Status[] = ["no_answer", "closed", "other"];
-export type OrderFilter = Status | "followup";
+export type OrderFilter = Status | "followup" | "postponed";
 export const openStatuses: Status[] = [
   "assigned",
   "in_delivery",
