@@ -1,0 +1,34 @@
+{
+  "package": "net.naturecare.marketer",
+  "version": "1.3.0",
+  "version_code": 10300,
+  "source_commit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
+  "build_run": 46509825452,
+  "installation_run": 46511878191,
+  "candidate_sha256": "8387a0bafc837b1a32db8515f620bd5816787ddadbbce915b25800f2fa5ba11d",
+  "candidate_signature": "debug_only_not_a_release_deliverable",
+  "results": [
+    {
+      "build_run": "46509825452",
+      "commit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
+      "sha256": "8387a0bafc837b1a32db8515f620bd5816787ddadbbce915b25800f2fa5ba11d",
+      "version_code": 10300,
+      "api": 30
+    },
+    {
+      "build_run": "46509825452",
+      "commit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
+      "sha256": "8387a0bafc837b1a32db8515f620bd5816787ddadbbce915b25800f2fa5ba11d",
+      "version_code": 10300,
+      "api": 35
+    }
+  ],
+  "signing_run": 46512347197,
+  "signing_status": "waiting_for_protected_environment_review",
+  "signing_environment": "marketer-release",
+  "publish_requested": false,
+  "previous_release_tag": "marketer-v1.2.9",
+  "signed_upgrade_tested": false,
+  "published": false,
+  "physical_arm_upgrade_tested": false
+}

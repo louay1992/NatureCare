@@ -1,0 +1,44 @@
+{
+  "site_id": "d6a64e60-7e18-43d0-b9c8-91a9b7ab5d07",
+  "deploy_id": "6b0de0d7b94c39c27f89004b",
+  "source_commit": "88522f88de4f121c60c3e85aa7abfdc0e9465dbf",
+  "origin": "https://dashboard.nature-care.net",
+  "scope": "Club module, console entry and its direct shared interface assets; excludes Android downloads and serverless function archives",
+  "files": [
+    {
+      "path": "/console.html",
+      "sha256": "51dc3c4d54a75817f2180b1da539e196260a77fd95b12249bacce84518f7bb82",
+      "bytes": 1338
+    },
+    {
+      "path": "/console-sales-programme.js",
+      "sha256": "a9d3ef653ca443f15d538c7d28d97b3fa76d426d410eb2c95ffe5c295cad1c7e",
+      "bytes": 21327
+    },
+    {
+      "path": "/console-catalogue.js",
+      "sha256": "ab450d62c0bca698e27f36e8354b524137594965775d95a8d129d15cfb67631d",
+      "bytes": 37960
+    },
+    {
+      "path": "/console-app.js",
+      "sha256": "b6d27bb4e977be04e8464da4f5dd734a680946ffae63ad5309a2f2c4c5ca3220",
+      "bytes": 112491
+    },
+    {
+      "path": "/console-model.js",
+      "sha256": "fb47ef425996762bdebfe9eff49348116af719876ddfcca9774bcb3bf4968987",
+      "bytes": 10404
+    },
+    {
+      "path": "/console-forms.js",
+      "sha256": "66cccc273fdde04203524a37ff2551e36a1723298db5ac08b36f9bd4d7ae3e53",
+      "bytes": 25984
+    },
+    {
+      "path": "/console.css",
+      "sha256": "2342574e68383ad36314a103e3c8cf88948451950588c0c7ab3995fd8ef0fc6d",
+      "bytes": 72670
+    }
+  ]
+}
