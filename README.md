@@ -94,4 +94,4 @@ node tests/staff-flow-e2e-browser.cjs
 - [النسخ الاحتياطي والاستعادة من Backblaze](docs/production-backups.md)
 - [صلاحيات الاشتراك](docs/subscription-management.md)
 
-ميزة قيد القبول: [نادي NatureCare](docs/naturecare-club-recovery.ar.md) للنقاط والمكافآت، مصدرها في[#67](https://github.com/louay1992/NatureCare/pull/67). لم تُنشر الميزة أو إصداراتها المحجوزة بعد.
+دُمج [نادي NatureCare للنقاط والمكافآت](docs/naturecare-club-recovery.ar.md) في [#67](https://github.com/louay1992/NatureCare/pull/67)، ونُشرت قاعدة بياناته وواجهة الإدارة مع مطابقة المصدر. المسوّقة 1.3.0 اجتازت تثبيت Android 11/15 وتنتظر مراجعة التوقيع المحمي؛ الكابتن 3.5.0 موقّع ومسودة نشره جاهزة. الحزمتان غير منشورتين للعامة وقناتا التحديث ما زالتا على الإصدارين السابقين.
