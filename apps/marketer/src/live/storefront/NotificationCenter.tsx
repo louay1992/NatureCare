@@ -33,7 +33,7 @@ export function NotificationCenter({ origin, unread, close, children }: { origin
       { scaleY: interpolate(progress.get(), [0, 1], [(origin?.height ?? 48) / height, 1]) },
     ],
   }));
-  const content = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [0, 0.35, 1], [0, 0, 1]) }));
+  const content = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [0, 0.55, 1], [0, 0, 1]) }));
   function dismiss() {
     if (closing.current) return;
     closing.current = true;
@@ -47,15 +47,18 @@ export function NotificationCenter({ origin, unread, close, children }: { origin
   return <Modal transparent statusBarTranslucent animationType="none" onRequestClose={dismiss}>
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, backdrop]}><Pressable accessibilityLabel="إغلاق الإشعارات" accessibilityRole="button" onPress={dismiss} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} /></Animated.View>
-      <Animated.View style={[styles.surface, { left, top, width, height, backgroundColor: color.ivory, borderColor: color.line }, surface]}>
-        <Animated.View style={[styles.fill, content]}>
+      {/* Transform the background only. A list measured inside a scaled view would cache
+          the bell-sized width and keep its cards narrow after the animation ends. */}
+      <Animated.View pointerEvents="none" style={[styles.surface, { left, top, width, height, backgroundColor: color.ivory, borderColor: color.line }, surface]} />
+      <Animated.View style={[styles.surface, { left, top, width, height, borderColor: color.line }, content]}>
+        <View style={styles.fill}>
           <View style={[styles.header, { borderColor: color.line, backgroundColor: color.surface }]}>
             <View style={[styles.mark, { backgroundColor: color.brandSoft }]}><Bell color={color.brand} size={24} /></View>
             <View style={styles.fill}><Txt kind="heading" accessibilityRole="header">الإشعارات</Txt><Txt kind="caption" tone="soft">{unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt></View>
             <IconButton icon={X} label="إغلاق مركز الإشعارات" onPress={dismiss} />
           </View>
           {children}
-        </Animated.View>
+        </View>
       </Animated.View>
     </View>
   </Modal>;

@@ -77,7 +77,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     onMemoryChange?.({ filter, kind: next, offset: 0 });
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }
-  return <FlashList ref={list} data={entries} keyExtractor={(notice) => notice.id} contentContainerStyle={styles.page}
+  return <FlashList ref={list} data={entries} keyExtractor={(notice) => notice.id} contentContainerStyle={styles.page} style={{ flex: 1, width: "100%" }}
     scrollEventThrottle={80} onScroll={({ nativeEvent }) => onMemoryChange?.({ filter, kind, offset: nativeEvent.contentOffset.y })}
     onLoad={() => { if (initialOffset.current) list.current?.scrollToOffset({ offset: initialOffset.current, animated: false }); }}
     refreshControl={<RefreshControl refreshing={busy || loading} onRefresh={() => void act(refreshInbox)} tintColor={color.brand} />}
