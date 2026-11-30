@@ -18,6 +18,12 @@ export function stockQuery(state, offset=state.offset, limit=STOCK_PAGE_SIZE) {
 
 const stockStates = {low:['منخفض','amber'],out:['نفد','red'],ok:['متوفر','green']};
 export const invoiceStates = {pending:['بانتظار الاعتماد','amber'],approved:['معتمدة','green'],rejected:['مرفوضة','red']};
+// A captain's own invoice (captain 3.3.0 sends it from the product gallery with this source) is told apart from the
+// administration's, so it is clear who brought the goods in.
+export const SELF_INVOICE_SOURCE='فاتورة ذاتية من الكابتن';
+export const selfInvoice = invoice => invoice?.submitted_by_admin===false&&!invoice.legacy;
+export const invoiceOrigin = invoice => selfInvoice(invoice)?badge('ذاتية · كابتن','blue'):'';
+export const invoiceSource = invoice => invoice.source===SELF_INVOICE_SOURCE?'':invoice.source;
 const movementKinds = {invoice:'إدخال فاتورة',adjust:'تسوية جرد',sale:'صرف بيع',return:'مرتجع',
   transfer_in:'مناقلة واردة',transfer_out:'مناقلة صادرة'};
 
@@ -109,8 +115,8 @@ export function invoiceWorkspace(s, scoped=false) {
     ${select('الحالة','status',[['all','كل الحالات'],...Object.entries(invoiceStates).map(([key,labels])=>[key,labels[0]])],inv.status,'invoice')}</div>
     ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
       inv.page?.rows.length?`<div class="table-scroll stock-data"><table><thead><tr><th>رقم الفاتورة والمرجع</th><th>المستودع</th><th>المُرسل</th><th>تاريخ الاستلام</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>
-      ${inv.page.rows.map(row=>`<tr><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E(row.invoice_no?row.reference+' · '+row.source:row.source)}</small></td>
-        <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
+      ${inv.page.rows.map(row=>`<tr${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
+        <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}
       </tbody></table></div>${stockPager(inv.page.total,inv.offset,'invoice-page')}`:empty('لا توجد فواتير مطابقة','أضف فاتورة أو غيّر التصفية.')}</section>`;
 }

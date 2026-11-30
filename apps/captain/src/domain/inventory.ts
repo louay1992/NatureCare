@@ -1,4 +1,4 @@
-export type InvoiceProduct = { id: string; name: string; code: string };
+export type InvoiceProduct = { id: string; name: string; code: string; image?: string | null; category?: string | null };
 export type InvoiceStatus = "pending" | "approved" | "rejected";
 export type StockInvoice = {
   id: string;
@@ -46,11 +46,21 @@ export function inventoryDate() {
   }).format(new Date());
 }
 
+/**
+ * A captain's own invoice (3.3.0): the captain only picks products and counts from the gallery. The reference, source
+ * and date the server still asks for are filled here, the reference from the draft id so a retry of the same draft
+ * stays the same invoice. The console shows the invoice as the captain's own and finds them by this source.
+ */
+export const selfInvoiceSource = "فاتورة ذاتية من الكابتن";
+export const selfInvoiceReference = (id: string) => "ذاتية-" + id.replace(/-/g, "").slice(0, 8).toUpperCase();
+
 export function invoicePayload(draft: InvoiceDraft, warehouse: string) {
-  const reference = draft.reference.trim(), source = draft.source.trim(), note = draft.note.trim();
+  const reference = draft.reference.trim() || selfInvoiceReference(draft.id),
+    source = draft.source.trim() || selfInvoiceSource,
+    note = draft.note.trim();
   if (!reference || reference.length > 60 || !source || source.length > 100 || note.length > 500)
     throw Error("أدخل مرجع الفاتورة ومصدر البضاعة وتحقق من طول الملاحظة.");
-  const day = draft.receivedOn.trim();
+  const day = draft.receivedOn.trim() || inventoryDate();
   const parsed = new Date(day);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(parsed.valueOf()) ||
     parsed.toISOString().slice(0,10)!==day || day>inventoryDate())

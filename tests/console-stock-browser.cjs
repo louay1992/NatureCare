@@ -15,7 +15,7 @@ const fixture=`
  const mainWarehouse={id:'main',name:'المستودع الرئيسي',is_main:true};
  const transfers=[];
  const invoices=[{id:'cap1',invoice_no:101,warehouse_id:'w1',warehouse_name:warehouse.name,reference:'CAP-101',source:'المورد',received_on:'2026-11-28',
-   submitter_name:'كابتن المزة',status:'pending',created_at:'2026-11-29T08:00:00Z',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
+   submitter_name:'كابتن المزة',submitted_by_admin:false,status:'pending',created_at:'2026-11-29T08:00:00Z',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
  window.showCaptainInvoice=false;
  const session={user:{id:'u1',email:'qa@example.test'},access_token:'fixture'};
  const answer=data=>Promise.resolve({data,error:null});
@@ -165,6 +165,9 @@ const fixture=`
   assert.ok((await queue.textContent()).includes('كابتن المزة · مستودع المزة'));
   await queue.getByRole('button',{name:'مراجعة الفاتورة'}).click();
   await sheet.getByRole('heading',{name:'فاتورة #101',exact:true}).waitFor();
+  // A captain's own invoice is marked as such (captain 3.3.0).
+  await sheet.getByText('ذاتية · كابتن',{exact:true}).waitFor();
+  assert.ok((await queue.textContent()).includes('فاتورة ذاتية'));
   await sheet.getByRole('button',{name:'اعتماد المخزون'}).click();
   await sheet.getByText('معتمدة',{exact:true}).waitFor();
   assert.deepEqual((await last('admin_decide_inventory_invoice')).p_expected,{p521:521});
@@ -173,6 +176,9 @@ const fixture=`
   await page.locator('.nav-item[href$="#stock"]').click();
   await main.getByRole('button',{name:'الفواتير',exact:true}).click();
   await main.getByText('#101',{exact:true}).waitFor();
+  const selfRow=main.locator('tr.self-invoice');
+  assert.equal(await selfRow.count(),1,'only the captain invoice is marked as self');
+  await selfRow.getByText('ذاتية · كابتن',{exact:true}).waitFor();
   await main.getByRole('button',{name:'إضافة فاتورة'}).click();
   const form=sheet.locator('#inventory-invoice-form');
   assert.equal(await form.locator('[name=warehouse]').inputValue(),'w1');

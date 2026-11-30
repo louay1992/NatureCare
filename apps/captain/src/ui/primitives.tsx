@@ -120,6 +120,23 @@ export function fitFont(text: string, base: number) {
 
 // The Arabic face has no Latin letters. Android falls back to Roboto by itself; the web needs the stack spelled out (roadmap ع8).
 const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
+/**
+ * A bottom-bar label. It stays on one line and shrinks to fit its slot rather than wrap or cut off ("بيع خا…" on a
+ * narrow phone with large system text); the system text size is capped so five slots still fit at 360dp.
+ */
+export function TabLabel({ children, color, size = 12 }: { children: string; color: string; size?: number }) {
+  return (
+    <Text
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}
+      maxFontSizeMultiplier={1.25}
+      style={{ fontSize: size, fontWeight: "700", color, textAlign: "center", alignSelf: "stretch", paddingHorizontal: 2 }}
+    >
+      {children}
+    </Text>
+  );
+}
 export function Text({ style, ...props }: TextProps) {
   const { prefs } = useContext(UiContext);
   const { s } = useTheme();
@@ -635,12 +652,15 @@ export function Sheet({
   onClose,
   closeDisabled = false,
   anchor,
+  footer,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   closeDisabled?: boolean;
   anchor?: Anchor;
+  /** Actions that stay in view under the scrolling content, so a long sheet never hides its main button. */
+  footer?: React.ReactNode;
 }) {
   const { s } = useTheme();
   const { height, width } = useWindowDimensions(),
@@ -802,6 +822,7 @@ export function Sheet({
           >
             {children}
           </ScrollView>
+          {footer && <View style={s.sheetFooter}>{footer}</View>}
         </Animated.View>
       </KeyboardAvoidingView>
     </View>
@@ -881,6 +902,14 @@ const createStyles = (colors: Palette) =>
       shadowRadius: 25,
       shadowOpacity: 0.22,
       elevation: 20,
+    },
+    sheetFooter: {
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 14,
+      borderTopWidth: 1,
+      borderColor: colors.border,
+      gap: 10,
     },
     sheetHeading: {
       padding: 16,
