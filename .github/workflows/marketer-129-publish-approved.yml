@@ -127,14 +127,23 @@ jobs:
           import assert from 'node:assert/strict';
           import {pathToFileURL} from 'node:url';
           const {checkRelease,newerRelease}=await import(pathToFileURL(process.cwd()+'/source/apps/marketer/src/live/updates/releases.ts'));
-          let feed;
+          let feed; let lastStatus;
           const request=async(url,init)=>{
             const r=await fetch(url,init); const body=await r.text();
+            lastStatus=r.status;
+            if(!r.ok) console.error(JSON.stringify({http_status:r.status,response_url:r.url,remaining:r.headers.get('x-ratelimit-remaining'),reset:r.headers.get('x-ratelimit-reset'),message:body.slice(0,500)}));
             if(r.ok) { feed=JSON.parse(body); fs.writeFileSync('proof/public-feed.json',body); }
             return {ok:r.ok,url:r.url,text:async()=>body};
           };
           const expected={version:'1.2.9',code:10209,size:78850589,sha256:process.env.APK_SHA};
-          const actual=await checkRelease(10206,request);
+          let actual;
+          for(let attempt=1;attempt<=3;attempt++) {
+            try { actual=await checkRelease(10206,request); break; }
+            catch(error) {
+              if(attempt===3 || ![403,429,502,503,504].includes(lastStatus)) throw error;
+              await new Promise(resolve=>setTimeout(resolve,15000));
+            }
+          }
           assert.deepEqual(actual,expected);
           assert.deepEqual(newerRelease(feed,10208),expected);
           assert.equal(newerRelease(feed,10209),null);
