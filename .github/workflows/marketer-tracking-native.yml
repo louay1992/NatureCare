@@ -66,4 +66,6 @@ jobs:
         if: always()
         with:
           name: marketer-tracking-native-results
-          path: apps/marketer/modules/marketer-tracking/android/build/reports/tests/
+          path: |
+            apps/marketer/modules/marketer-tracking/android/build/reports/tests/
+            apps/marketer/modules/naturecare-diagnostics/android/build/reports/tests/
