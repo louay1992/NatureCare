@@ -408,8 +408,12 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("button", { name: "حفظ التعديل", exact: true }).isDisabled());
   await page.getByRole("button", { name: "إلغاء التعديل", exact: true }).click();
   assert.ok(await checkout.isEnabled());
+  await page.getByTestId("cart-state").getByText("1", { exact: true }).waitFor();
   await page.getByRole("button", { name: /^إزالة كريم مرطّب من السلة$/ }).click();
+  await page.getByTestId("cart-state").getByText("0", { exact: true }).waitFor();
+  assert.equal(await page.getByTestId("cart-state").getAttribute("aria-label"), "السلة، 0 قطعة", "the cart mark stays visible to react to deletion");
   await page.getByRole("button", { name: "تراجع", exact: true }).click();
+  await page.getByTestId("cart-state").getByText("1", { exact: true }).waitFor();
   await checkout.waitFor();
   await account.click();
   await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
