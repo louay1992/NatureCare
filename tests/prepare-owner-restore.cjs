@@ -39,5 +39,19 @@ const {Client}=require('pg'),{bootstrap,id}=require('./database-fixture.cjs');
   await db.query(`insert into order_submissions(actor_id,request_id,fingerprint,order_id)
    values('${id(902)}','${id(931)}',decode('01','hex'),'${id(21)}')`);
  }
+ // Snapshot peer journal: a confirmed cash handover between the two captains, later reversed, posted on both sides
+ // (net zero, so the test can still archive a captain after the snapshot).
+ if((await db.query("select to_regclass('naturecare_private.peer_transfers') as peer")).rows[0].peer){
+  await db.query(`update naturecare_private.peer_settings set cash_enabled=true where id;
+   insert into naturecare_private.peer_transfers(id,kind,sender_id,receiver_id,sender_name,receiver_name,status,revision,amount,currency,handed_over,accepted_at)
+    values('${id(951)}','cash','${id(11)}','${id(12)}','Archive captain','Snapshot current captain','reversed',3,4,'ل.س',true,now());
+   insert into naturecare_private.peer_events(transfer_id,request_id,revision,action,payload,actor_id,actor_name,status,result,postings,snapshot) values
+    ('${id(951)}','${id(952)}',1,'send','{}','${id(902)}','Archive captain','pending','{}',null,'{}'),
+    ('${id(951)}','${id(953)}',2,'accept','{}','${id(902)}','Snapshot current captain','accepted','{}',
+     '[{"captain_id":"${id(11)}","amount":-4,"kind":"peer_out"},{"captain_id":"${id(12)}","amount":4,"kind":"peer_in"}]','{}'),
+    ('${id(951)}','${id(954)}',3,'reverse','{}','${id(902)}','الإدارة','reversed','{}',
+     '[{"captain_id":"${id(11)}","amount":4,"kind":"peer_reverse_in"},{"captain_id":"${id(12)}","amount":-4,"kind":"peer_reverse_out"}]','{}');
+   select naturecare_private.rebuild_custody();`);
+ }
  }finally{await db.end();}
  }finally{await admin.end();}})().catch(e=>{console.error(e);process.exitCode=1;});
