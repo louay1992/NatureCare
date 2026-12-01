@@ -19,7 +19,8 @@
     "captain_typecheck": true,
     "captain_lint": {
       "errors": 0,
-      "warnings": 0
+      "warnings": 5,
+      "scope": "Five inherited warnings in browser.cjs and navigation.test.ts; no lint errors."
     },
     "root_syntax_rpc_build": true,
     "independent_sql": {
@@ -240,6 +241,23 @@
       "targeted_samples_passed": 20,
       "full_captain_browser_passed": true,
       "application_source_unchanged": true
+    },
+    "native_diagnostics_preview_profile": {
+      "observed_commit": "7482d91bfbd2ee6c1e59b136596daab81b50c5f3",
+      "run_id": 46657327544,
+      "job_id": 142677525289,
+      "artifact_id": 15494885460,
+      "actual_native_crash_delivered": true,
+      "delivered_build": 35091,
+      "incorrect_expected_build": 35005,
+      "failed_phase": "event_assertions",
+      "failed_line": 178,
+      "cause": "The preview APK build-step environment did not persist to the diagnostic step; captain_build read the production configuration although the tested package was the preview package.",
+      "fix": "Read the preview profile explicitly in captain_build; preserve build/environment/platform, native crash and dashboard assertions and the existing 70-second delivery deadline.",
+      "regression": "Execute the actual helper against the real preview package configuration with CAPTAIN_PREVIEW absent, 0 and 1; the unfixed helper returns 35005 outside the preview build step, and the fixed helper returns 35091.",
+      "diagnostics_tests_passed": 18,
+      "application_sql_and_workflows_unchanged": true,
+      "final_ci_evidence_location": "Pull request #92 description and completion comment; results must match its current head."
     }
   }
 }
