@@ -1,7 +1,7 @@
 {
   "date_damascus": "2026-12-01",
   "android_package": "net.naturecare.marketer.preview",
-  "base_main": "bf1059c1745acdb6a3117b95a0cfce12d814f54e",
+  "base_main": "b833a04a5120d1321a708cf6668c5c9c5610ab06",
   "firebase": {
     "project_id": "naturecare-a7173",
     "android_app_id": "1:688378510819:android:c68fa82dc9cc026eddb4d6",
@@ -28,15 +28,20 @@
   "supabase": {
     "project_ref": "hhlxiiflagorbnodmhed",
     "organization_id": "nxzpuwpzmlscxewfugoe",
-    "mcp_access": "connected_then_internal_missing_link_id",
+    "mcp_access": "connected_named_naturecare_preview",
     "cli_authenticated": false,
     "public_key_available": true,
-    "schema_provisioned_by_this_task": "partial: first of 83 migrations only",
-    "functions_deployed_by_this_task": false,
+    "schema_provisioned_by_this_task": "complete: 83 source migrations verified",
+    "functions_deployed_by_this_task": true,
     "fcm_backend_flag_required": "NATURECARE_PREVIEW=1",
-    "migration_journal_verified": false,
+    "migration_journal_verified": true,
     "first_applied_source": "20261124121350_delivery_captains_schema.sql",
-    "next_step": "Restore ChatGPT Supabase link; inspect journal before continuing. Rewrite push_config.fn_url to preview immediately after push infra migration before seeding."
+    "next_step": "Configure preview server FCM credentials and NATURECARE_PREVIEW=1, then accept device delivery; hosted console/captain UI acceptance remains.",
+    "schema_migration_count": 83,
+    "all_source_md5_match": true,
+    "functions_source_verified": 10,
+    "observed_existing_before_resume": 71,
+    "newly_applied_after_resume": 12
   },
   "validation": {
     "marketer_typecheck": true,
@@ -48,8 +53,12 @@
     "repository_failures_after_main_merge": 0,
     "project_check_after_main_merge": true,
     "python_compile": true,
-    "design_reference_version": "1.27",
-    "design_reference_matches_attached_project_source": true
+    "design_reference_version": "1.28",
+    "design_reference_matches_attached_project_source": false,
+    "remote_project_source_sync": "pending browser availability",
+    "reference_saved_to_library": true,
+    "reference_library_version": 27,
+    "followup_checks": "marketer-preview-followup-checks.json"
   },
   "apk_build": {
     "id": "e51e893b-d083-49bb-b7ce-689317bc5cbb",
@@ -104,8 +113,14 @@
       "cold_start_retains_update": true,
       "recheck_reports_current": true
     },
-    "business_backend": "not exercised: Supabase MCP link lost after the first migration",
+    "business_backend": "passed: 13 real HTTP acceptance stages on the hosted isolated preview backend; see marketer-preview-hosted-business-result.json",
     "fcm_delivery": false
   },
-  "production_changed": false
+  "production_changed": false,
+  "fcm_server_probe": {
+    "request_id": 1,
+    "http_status": 200,
+    "fcm_sent": 0,
+    "native_error": "FCM_NOT_CONFIGURED"
+  }
 }

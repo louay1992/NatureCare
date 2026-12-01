@@ -34,7 +34,7 @@
 | قاعدة التدريب | Netlify Database عبر `/api/training` | مستقلة تمامًا عن التشغيل |
 | الويب | Netlify، مشروع `naturecare-operations` | يبني `dist/` من `main` |
 | مشروع Supabase الآخر «الإدارة وكابتن التوصيل» (`jabapvnmfdflysxfxwwf`) | — | **ليس جزءًا من NatureCare ولا يُستخدم. لا يُلمس.** |
-| بيئة القبول | Supabase `hhlxiiflagorbnodmhed` في NatureCare Preview Free | قيد التهيئة؛ أول ترحيل فقط، لا بيانات أو وظائف بعد |
+| بيئة القبول | Supabase `hhlxiiflagorbnodmhed` في NatureCare Preview Free | مكتمل83 ترحيلاً و10 وظائف بمطابقة المصدر؛13 مرحلة قبولHTTP اصطناعية ناجحة؛FCM وواجهات الويب المستقلة والهاتف الفعلي في الانتظار |
 | النسخ الاحتياطي | Backblaze B2 | يوميًا 05:00 بتوقيت دمشق، وعامل عمليات المالك كل 5 دقائق |
 
 ## النطاقات
