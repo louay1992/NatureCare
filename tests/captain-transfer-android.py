@@ -147,11 +147,12 @@ def tap(label, **kwargs):
     time.sleep(0.4)
 
 
-def hold(label, seconds=4, **kwargs):
-    """A long press on a hold-to-confirm control: a swipe that does not move, kept past the captain's hold time."""
+def hold(label, seconds=3.4, **kwargs):
+    """A long press on a hold-to-confirm control (default hold 3 s): released just after it confirms, so the finger
+    is not still down when the form closes and the release cannot land on the control underneath."""
     x, y = find(label, **kwargs)
     shell(f'input swipe {x} {y} {x} {y} {int(seconds * 1000)}')
-    time.sleep(0.4)
+    time.sleep(1)
 
 
 def enter(label, value, move=None):
