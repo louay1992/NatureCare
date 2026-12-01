@@ -9,7 +9,7 @@ export type PreviewDriver = {
 };
 // Download and apply are deliberately different actions. No update can interrupt a transaction.
 export class PreviewController {
-  private value:PreviewState={phase:"idle",message:"بيانات اختبار مستقلة عن العمل الفعلي"};
+  private value:PreviewState={phase:"idle",message:"التحديثات السريعة جاهزة؛ اجلب آخر تعديل"};
   private listeners=new Set<()=>void>();
   private pendingUpdate=false;
   private driver:PreviewDriver;
