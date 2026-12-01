@@ -19,17 +19,17 @@ test("followup exposes only shared fields and handles null or malformed optional
 
 test("delivery window uses Damascus, Latin digits and explicit confirmed/proposed text", () => {
   const read = readOrderFollowup(followup)!;
-  assert.equal(deliveryWindow(read), "التوصيل الخميس 11:00–13:00");
+  assert.equal(deliveryWindow(read), "التوصيل الخميس \u202A11:00–13:00\u202C", "the whole numeric range stays LTR inside Arabic text");
   assert.equal(followupConfirmation(read), "مؤكد مع الزبون");
   assert.equal(followupConfirmation({ ...read, confirmed: false }), "موعد مقترح — يحتاج تنسيقاً");
   assert.equal(reviewDate(read.deliver_from), "2026/12/03 · 11:00");
-  assert.equal(deliveryWindow({ ...read, deliver_from: "2026-12-02T21:00:00Z", deliver_to: "2026-12-02T22:30:00Z" }), "التوصيل الخميس 00:00–01:30");
-  assert.equal(deliveryWindow({ ...read, deliver_from: "2026-12-03T20:30:00Z", deliver_to: "2026-12-03T22:00:00Z" }), "التوصيل الخميس 23:30–الجمعة 01:00");
+  assert.equal(deliveryWindow({ ...read, deliver_from: "2026-12-02T21:00:00Z", deliver_to: "2026-12-02T22:30:00Z" }), "التوصيل الخميس \u202A00:00–01:30\u202C");
+  assert.equal(deliveryWindow({ ...read, deliver_from: "2026-12-03T20:30:00Z", deliver_to: "2026-12-03T22:00:00Z" }), "التوصيل الخميس \u202A23:30\u202C–الجمعة \u202A01:00\u202C");
 });
 
 test("missing or reversed delivery end does not invent a delivery window", () => {
   const read = readOrderFollowup(followup)!;
-  for (const deliver_to of [null, read.deliver_from, "2026-12-03T07:00:00Z", "broken"]) assert.equal(deliveryWindow({ ...read, deliver_to }), "التوصيل الخميس 11:00");
+  for (const deliver_to of [null, read.deliver_from, "2026-12-03T07:00:00Z", "broken"]) assert.equal(deliveryWindow({ ...read, deliver_to }), "التوصيل الخميس \u202A11:00\u202C");
   assert.equal(deliveryWindow({ ...read, deliver_from: null }), "موعد التوصيل لم يُحدد بعد");
   assert.equal(reviewDate(null), "الوقت غير متاح");
 });

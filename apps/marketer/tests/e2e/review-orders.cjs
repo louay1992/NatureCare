@@ -56,7 +56,7 @@ async function runOrderReview({ page, shot, out, fixture }) {
   await visibleText("حالة غير معروفة").waitFor();
   assert.equal(await visibleText("مؤجل").count(), 0, "recycled cells do not retain another order's followup");
   await search.fill("101");
-  await visibleText("التوصيل الخميس 11:00–13:00").waitFor();
+  await visibleText("التوصيل الخميس \u202A11:00–13:00\u202C").waitFor();
   await visibleText("موعد مقترح — يحتاج تنسيقاً").waitFor();
   const card = page.getByRole("button", { name: /^طلب 101، ريم أحمد،/ });
   const label = await card.getAttribute("aria-label");
@@ -65,31 +65,36 @@ async function runOrderReview({ page, shot, out, fixture }) {
   mark("card shows proposed Damascus window and shared note; unknown/prototype status is safe");
   await card.click();
   await page.getByRole("heading", { name: "سجل التعديلات", exact: true }).waitFor();
-  await visibleText("التوصيل الخميس 11:00–13:00").waitFor();
+  await visibleText("التوصيل الخميس \u202A11:00–13:00\u202C").waitFor();
   assert.doesNotMatch(await page.locator("body").innerText(), /CAPTAIN_PRIVATE_NOTE_MUST_NOT_RENDER/);
   const edit4 = page.getByRole("button", { name: /^تفاصيل التعديل 4،/ });
+  assert.equal(await edit4.getAttribute("aria-expanded"), "false", "revision starts with collapsed semantics");
   await edit4.click();
   for (const text of ["أضيف · صابون", "حُذف · سيروم", "تغيّرت الكمية · كريم مرطب للعناية بالبشرة الجافة والحساسة", "تغيّر السعر · كريم مرطب للعناية بالبشرة الجافة والحساسة"]) {
     await visibleText(text).waitFor();
   }
+  assert.equal(await edit4.getAttribute("aria-expanded"), "true", "visible revision details announce expanded semantics");
   assert.match(await edit4.innerText(), /سارة الإدارة.*2026\/12\/01 · 11:00.*تصحيح المنتجات/s);
   assert.equal(await page.getByRole("button", { name: /^تفاصيل التعديل 1،/ }).count(), 0, "baseline snapshot is not an edit");
+  await visibleText("تغيّرت الكمية · كريم مرطب للعناية بالبشرة الجافة والحساسة").scrollIntoViewIfNeeded();
+  await shot("order-review-02-item-differences");
   const changedAddress = visibleText("كفرسوسة - الشارع الرئيسي - البناء المقابل للمركز - الطابق الثالث");
   await changedAddress.scrollIntoViewIfNeeded();
   const bounds = await changedAddress.boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width + 1, "long Arabic address stays within viewport");
   assert.ok(await visibleText("0 ل.س").count() > 0, "zero delivery fee is preserved");
-  await shot("order-review-02-item-differences");
+  await shot("order-review-02b-address-zero-fee");
   mark("revision actor/time/reason and independent item add/remove/quantity/price before-after render correctly");
   fixture.confirmed = true;
   await button("تحديث الحالة").click();
   await visibleText("مؤكد مع الزبون").waitFor();
+  await visibleText("مؤكد مع الزبون").scrollIntoViewIfNeeded();
   await shot("order-review-03-confirmed-detail");
   mark("refresh obtains confirmed followup without altering the order status or price");
   for (const mode of ["missing", "null"]) {
     fixture.mode = mode;
     await button("تحديث الحالة").click();
-    await visibleText("التوصيل الخميس 11:00–13:00").waitFor({ state: "hidden" });
+    await visibleText("التوصيل الخميس \u202A11:00–13:00\u202C").waitFor({ state: "hidden" });
     await page.getByRole("heading", { name: "سجل التعديلات", exact: true }).waitFor({ state: "hidden" });
     assert.doesNotMatch(await page.locator("body").innerText(), /تعذّر تحميل (موعد التوصيل|سجل التعديلات)/);
   }

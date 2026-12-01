@@ -63,7 +63,7 @@ function RevisionEntry({ revision, hideAmounts }: { revision: OrderRevision; hid
   const lines = revision.changes.flatMap(revisionLines);
   const title = revision.revision == null ? "تفاصيل التعديل" : `تفاصيل التعديل ${revision.revision}`;
   return <View style={styles.entry}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}، ${revisionActor(revision)}، ${reviewDate(revision.at)}، ${revision.reason ? `السبب ${revision.reason}` : "السبب غير مسجل"}`} accessibilityState={{ expanded }}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}، ${revisionActor(revision)}، ${reviewDate(revision.at)}، ${revision.reason ? `السبب ${revision.reason}` : "السبب غير مسجل"}`} accessibilityState={{ expanded }} aria-expanded={expanded}
       onPress={() => setExpanded((value) => !value)} style={({ pressed }) => [styles.entryButton, pressed && styles.pressed]}>
       <View style={styles.flex}>
         <Txt kind="small" style={styles.bold}>{revisionActor(revision)}</Txt>

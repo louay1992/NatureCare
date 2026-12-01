@@ -37,7 +37,7 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
         keyboardType="decimal-pad" maxLength={26} autoFocus={autoFocus}
         hint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`}
         error={value.trim() ? problem : undefined} />
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
         {({ pressed }) => <><MotionIcon icon={Sparkles} size={16} color={colors.brand} pressed={pressed} selected={expanded} />
         <Txt kind="small" tone="brand" style={styles.label}>ساعدني بالاختيار</Txt>

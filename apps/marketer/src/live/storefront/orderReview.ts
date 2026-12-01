@@ -1,4 +1,4 @@
-import { formatMoney, formatQty } from "../../design/format.ts";
+import { formatMoney, formatQty, isolateLtr } from "../../design/format.ts";
 
 export type OrderFollowup = {
   postponed: true;
@@ -66,8 +66,10 @@ export function deliveryWindow(followup: OrderFollowup): string {
   const from = damascusParts(followup.deliver_from), to = damascusParts(followup.deliver_to);
   if (!from) return "موعد التوصيل لم يُحدد بعد";
   // An absent/invalid end is not a two-hour window. Never invent one.
-  if (!to || Date.parse(followup.deliver_to!) <= Date.parse(followup.deliver_from!)) return `التوصيل ${from.day} ${from.time}`;
-  return `التوصيل ${from.day} ${from.time}–${from.date === to.date ? "" : `${to.day} `}${to.time}`;
+  if (!to || Date.parse(followup.deliver_to!) <= Date.parse(followup.deliver_from!)) return `التوصيل ${from.day} ${isolateLtr(from.time)}`;
+  // Keep the complete numeric range together; RTL text otherwise renders its endpoints backwards.
+  if (from.date === to.date) return `التوصيل ${from.day} ${isolateLtr(`${from.time}–${to.time}`)}`;
+  return `التوصيل ${from.day} ${isolateLtr(from.time)}–${to.day} ${isolateLtr(to.time)}`;
 }
 export function followupConfirmation(followup: OrderFollowup): string {
   return followup.confirmed ? "مؤكد مع الزبون" : "موعد مقترح — يحتاج تنسيقاً";
