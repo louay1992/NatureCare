@@ -6,7 +6,7 @@ begin;
 -- 4. A gift handled by a captain no longer blocks removing that captain.
 -- 5. A cancelled or rejected challenge prize can be claimed again.
 -- 6. Replaying "returned" is idempotent like "cancel".
--- 7. Ended challenges stop costing the admin programme load after their 14-day claim window.
+-- 7. Ended challenges leave the marketer screen and the admin programme load after their 14-day claim window.
 -- 8. Deleting a product collection used by the club gives a clear message.
 
 -- 4. Same rule as 20261201000100_captain_ledger_restore.sql for private captain references.
@@ -40,7 +40,7 @@ declare member uuid:=naturecare_private.member_id();team uuid;doc jsonb;prefs js
  'next_expiry',(select min(expires_at) from naturecare_private.marketer_point_lots where member_id=member and remaining>0 and reversed_at is null and expires_at>now()),
  'target',(select (to_jsonb(r)-'company_cost')||jsonb_build_object('available_now',r.active and r.quantity>0 and(r.starts_at is null or r.starts_at<=now()) and(r.ends_at is null or r.ends_at>now())) from public.marketer_rewards r join naturecare_private.marketer_club_preferences p on p.target_reward=r.id where p.member_id=member),
  'claims',coalesce((select jsonb_agg(to_jsonb(c)-'member_id'||(naturecare_private.club_fulfilment_public(f)-'claim_id') order by c.created_at desc) from(select * from naturecare_private.marketer_reward_claims where member_id=member order by created_at desc limit 100)c join naturecare_private.marketer_reward_fulfilment f on f.claim_id=c.id),'[]'),
- 'goals',coalesce((select jsonb_agg(to_jsonb(g)||naturecare_private.club_goal_progress(g.id,member)||jsonb_build_object('prize',(select to_jsonb(r)-'company_cost' from public.marketer_rewards r where r.id=g.reward_id),'claim_id',(select claim_id from naturecare_private.marketer_club_goal_awards where member_id=member and goal_id=g.id)) order by g.ends_at) from public.marketer_sales_goals g where g.active and g.starts_at<=now() and(g.team_id is null or g.team_id=team)),'[]'));
+ 'goals',coalesce((select jsonb_agg(to_jsonb(g)||naturecare_private.club_goal_progress(g.id,member)||jsonb_build_object('prize',(select to_jsonb(r)-'company_cost' from public.marketer_rewards r where r.id=g.reward_id),'claim_id',(select claim_id from naturecare_private.marketer_club_goal_awards where member_id=member and goal_id=g.id)) order by g.ends_at) from public.marketer_sales_goals g where g.active and g.starts_at<=now() and g.ends_at>now()-interval '14 days' and(g.team_id is null or g.team_id=team)),'[]'));
 end $$;
 
 create or replace function public.captain_club_rewards() returns jsonb language plpgsql stable security definer set search_path='' as $$
@@ -135,7 +135,10 @@ begin
   where(g.product_id is not null and not exists(select 1 from public.products p where p.id=g.product_id))
    or(g.collection_id is not null and not exists(select 1 from public.product_collections x where x.id=g.collection_id))
    or(g.team_id is not null and not exists(select 1 from public.sales_teams t where t.id=g.team_id));
- update public.marketer_rewards r set product_id=null,active=false where product_id is not null and not exists(select 1 from public.products p where p.id=r.product_id);
+ -- A product reward must name its product (check constraint), so one whose product is gone is kept, switched off,
+ -- as a gift record for the claims that reference it.
+ update public.marketer_rewards r set kind='gift',product_id=null,active=false,description=left(r.description||' (المنتج غير موجود بعد الاستعادة)',600)
+  where product_id is not null and not exists(select 1 from public.products p where p.id=r.product_id);
  -- An open gift whose product, warehouse or captain is gone goes back to the admin queue.
  update naturecare_private.marketer_reward_fulfilment f set
   stage=case when f.stage in('preparing','with_captain') then 'pending' else f.stage end,

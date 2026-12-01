@@ -82,5 +82,45 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   assert.equal(Number(await one(main,'select count(*) from stock_movements where stock_transfer_id=$1',[transfer])),3);
   assert.equal(Number(await one(main,'select remaining from stock_transfer_items where transfer_id=$1',[transfer])),2);
   console.log('Real PostgreSQL verified: transfers share the sales stock lock; concurrent shipment and receipt retries post once; stale receipts cannot overwrite the count.');
+
+  // NatureCare Club under real concurrency: points, the last reward unit, the last gift stock unit, delivery and challenges.
+  await main.query('reset role');
+  await main.query("insert into naturecare_private.marketer_point_lots(order_id,member_id,earned,remaining,earned_at,expires_at) values($1,$2,100,100,now(),now()+interval '30 days') on conflict(order_id) do update set earned=100,remaining=100,debt_payment=0,reversed_at=null,expires_at=now()+interval '30 days'",[winner,id(9)]);
+  await main.query("delete from naturecare_private.marketer_point_lots where member_id=$1 and order_id<>$2",[id(9),winner]);
+  await main.query(`insert into marketer_rewards(id,name,kind,points,product_id,quantity,active) values
+   ('${id(60)}','Last unit','gift',10,null,1,true),('${id(61)}','Sixty A','gift',60,null,5,true),('${id(62)}','Sixty B','gift',60,null,5,true),
+   ('${id(63)}','Product gift','product',1,'${id(1)}',5,true)`);
+  await main.query("insert into marketer_sales_goals(id,title,reward,target,starts_at,ends_at,active,metric,reward_id) values($1,'Race goal','prize',1,now()-interval '30 days',now()+interval '1 day',true,'orders',$2)",[id(64),id(63)]);
+  const recipient=JSON.stringify({name:'Disposable recipient',phone:'0933000000',address:'Disposable address 10'});
+  await Promise.all([a,b].map(c=>as(c,'marketer@test')));
+  const redeem=(c,claim,reward,points)=>tx(c,'select marketer_club_redeem($1,$2,$3,$4::jsonb)',[claim,reward,points,recipient]);
+  let r=await Promise.allSettled([redeem(a,id(70),id(60),10),redeem(b,id(71),id(60),10)]);
+  assert.equal(r.filter(x=>x.status==='fulfilled').length,1,'only one marketer request can take the last reward unit');
+  assert.match(r.find(x=>x.status==='rejected').reason.message,/غير متاح/);
+  r=await Promise.allSettled([redeem(a,id(72),id(61),60),redeem(b,id(73),id(62),60)]);
+  assert.equal(r.filter(x=>x.status==='fulfilled').length,1,'90 points cannot pay two rewards of 60');
+  assert.match(r.find(x=>x.status==='rejected').reason.message,/لا تكفي/);
+  await Promise.all([redeem(a,id(74),id(63),1),redeem(b,id(74),id(63),1)]);
+  assert.equal(Number(await one(main,'select count(*) from naturecare_private.marketer_reward_claims where id=$1',[id(74)])),1,'the same claim submitted twice is one claim');
+  assert.equal(Number(await one(main,"select coalesce(sum(remaining),0) from naturecare_private.marketer_point_lots where member_id=$1",[id(9)])),100-10-60-1);
+  await redeem(a,id(75),id(63),1);
+  await main.query('reset role');await main.query('update stock set qty=(select coalesce(sum(qty),0) from stock_reservations where warehouse_id=$1 and product_id=$2)+1 where warehouse_id=$1 and product_id=$2',[id(3),id(1)]);
+  await Promise.all([a,b].map(c=>as(c,'boss@test')));
+  const action=(c,claim,revision,act,captain=null,note='')=>tx(c,'select club_reward_action($1,$2,$3,$4,$5)',[claim,revision,act,captain,note]);
+  r=await Promise.allSettled([action(a,id(74),0,'prepare',id(2)),action(b,id(75),0,'prepare',id(2))]);
+  assert.equal(r.filter(x=>x.status==='fulfilled').length,1,'two gifts cannot hold the last stock unit');
+  assert.match(r.find(x=>x.status==='rejected').reason.message,/لا يكفي/);
+  const prepared=r[0].status==='fulfilled'?id(74):id(75);
+  await action(a,prepared,1,'dispatch');
+  const physical=Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)]));
+  await Promise.all([a,b].map(c=>as(c,'captain@test')));
+  const delivered=await Promise.allSettled([action(a,prepared,2,'deliver'),action(b,prepared,2,'deliver')]);
+  assert.ok(delivered.every(x=>x.status==='fulfilled'),'a delivery retry is answered, not refused');
+  assert.equal(Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)])),physical-1,'the gift leaves stock once');
+  assert.equal(Number(await one(main,'select count(*) from stock_movements where note like $1',['تسليم جائزة النادي #%'])),1);
+  await Promise.all([a,b].map(c=>as(c,'marketer@test')));
+  await Promise.allSettled([tx(a,'select marketer_claim_goal($1,$2,$3::jsonb)',[id(76),id(64),recipient]),tx(b,'select marketer_claim_goal($1,$2,$3::jsonb)',[id(77),id(64),recipient])]);
+  assert.equal(Number(await one(main,'select count(*) from naturecare_private.marketer_club_goal_awards where goal_id=$1',[id(64)])),1,'one challenge prize under concurrent claims');
+  console.log('Real PostgreSQL verified: the Club cannot oversell the last reward unit or spend points twice, a repeated claim is one claim, gifts cannot share the last stock unit, delivery deducts once and a challenge pays one prize.');
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
