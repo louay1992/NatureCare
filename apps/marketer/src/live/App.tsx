@@ -1,5 +1,6 @@
 import { PersonalShop } from "./screens/PersonalShop";
-import { ThemeProvider } from "../design/Theme";
+import { personalOrders } from "./personalOrders";
+import { personalShopOpen, personalUnavailable } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -301,7 +302,7 @@ function Home() {
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><PersonalShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} /><Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate}/></View></ThemeProvider>;
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} /><Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate}/></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
@@ -372,5 +373,26 @@ export default function App() {
         </Chrome.Provider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>
+  );
+}
+
+/** Leaders use this app only for personal purchases from the balance (#91): offered while the administration enables
+ *  them, or while a held purchase still needs follow-up. */
+function LeaderShop({ owner, walletLock, requireVerification }: { owner: string; walletLock: boolean; requireVerification: boolean }) {
+  const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void personalOrders.context().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
+      .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
+    return () => { current = false; };
+  }, [owner, attempt]);
+  if (access.open === undefined) return <BrandLoading />;
+  if (access.open) return <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />;
+  return (
+    <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
+      <Banner tone="info" message={access.error || personalUnavailable} />
+      <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
+    </View>
   );
 }

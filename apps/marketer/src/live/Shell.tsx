@@ -38,6 +38,8 @@ import { useOrderTracking } from "./storefront/useOrderTracking";
 import { tracking } from "./tracking";
 import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
 import { PersonalShop } from "./screens/PersonalShop";
+import { personalOrders } from "./personalOrders";
+import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { ProgrammeScreen } from "./screens/Programme";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
@@ -145,6 +147,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [stale, setStale] = useState(false);
   const reducedTrackingMotion = useReducedMotion();
   const liveOrders = useOrderTracking(owner, orders, updatedAt, !!cachedAt || stale);
+  // «طلب لنفسي» appears only while the administration enables it (or a held purchase still needs follow-up).
+  const [personalShop, setPersonalShop] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void personalOrders.context().then((context) => { if (current) setPersonalShop(personalShopOpen(context)); })
+      .catch((problem: { connection?: boolean }) => { if (current && !problem?.connection) setPersonalShop(false); });
+    return () => { current = false; };
+  }, [owner, updatedAt]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
     tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, reducedTrackingMotion);
@@ -506,7 +516,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <AccountScreen overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
-            openPersonalShop={() => push({ k: "personalShop" })} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openPersonalShop={personalShop ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
         {top && top.k !== "activity" && (
