@@ -261,14 +261,34 @@ def focused_above_ime(field_label):
 
 def scroll_above_ime(text, keyboard_top):
     for _ in range(8):
-        for node in nodes(dump()):
-            if text in label(node) and on_screen(node):
-                bounds = list(map(int, re.findall(r"\d+", node.get("bounds"))))
-                if bounds[3] <= keyboard_top:
-                    return
-        start = max(420, keyboard_top - 100)
-        finish = max(280, start - 600)
-        adb("shell", f"input swipe 95 {start} 95 {finish} 300")
+        root = dump()
+        parents = {child: parent for parent in root.iter() for child in parent}
+        target = next((node for node in nodes(root) if text in label(node)), None)
+        assert target is not None, "No summary node in the current UI hierarchy: " + text
+        scroll = parents.get(target)
+        while scroll is not None and scroll.get("class") != "android.widget.ScrollView":
+            scroll = parents.get(scroll)
+        assert scroll is not None, "The summary has no containing ScrollView: " + text
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", scroll.get("bounds")))
+        top, bottom = max(0, top), min(bottom, keyboard_top)
+        target_left, target_top, target_right, target_bottom = map(int, re.findall(r"-?\d+", target.get("bounds")))
+        # UIAutomator clips child bounds at the scroll viewport, sometimes to
+        # inverted rectangles. Require a complete rectangle clear of every edge.
+        if (target_right - target_left >= 24 and target_bottom - target_top >= 24
+                and target_left >= left + 4 and target_right <= right - 4
+                and target_top >= top + 4 and target_bottom <= bottom - 4):
+            return
+        assert right - left > 40 and bottom - top > 40, "No usable scroll viewport above the keyboard"
+        assert scroll.get("scrollable") == "true", "The clipped summary's container is not scrollable"
+        # The sticky confirmation footer sits above the IME but outside this
+        # ScrollView. Both ends of the gesture must stay inside the actual body.
+        inset = min(80, max(8, (bottom - top) // 10))
+        x = (left + right) // 2
+        if target_top < top + 4:
+            start, finish = top + inset, min(bottom - inset, top + inset + 600)
+        else:
+            start, finish = bottom - inset, max(top + inset, bottom - inset - 600)
+        adb("shell", f"input swipe {x} {start} {x} {finish} 300")
         time.sleep(0.4)
     raise AssertionError("Cannot reach the pickup summary above the keyboard: " + text)
 
