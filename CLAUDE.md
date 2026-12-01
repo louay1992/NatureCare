@@ -9,6 +9,12 @@ including progress notes. Code, commit messages and English-language docs stay a
 marketer app, console, site, previews and releases. ChatGPT no longer works on it. Do not wait for it, hand work to it
 or write prompts for it.
 
+**Releases (owner's standing rule):** this cloud session cannot create GitHub releases, so the owner publishes them.
+With every signed build, give the owner a direct prefilled link:
+`https://github.com/louay1992/NatureCare/releases/new?tag=…&target=<full merge SHA>&title=…&body=…&prerelease=0`.
+Fill the tag, target, title and body (version, versionCode, package, SHA-256, certificate SHA-256, source), all
+URL-encoded. The owner only attaches the APK and presses Publish.
+
 **Merging (owner's standing rule):** merge without asking, once every check is green and there is no conflict with
 `main`. Verify both carefully before each merge.
 

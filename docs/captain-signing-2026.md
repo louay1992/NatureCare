@@ -99,7 +99,7 @@ The existing administrator application retains its previous signing identity.
 - The app's own `checkReleaseFeeds`, run against the production feeds, offers 3.5.5 to installed 34000 and 35004, and nothing to 35005.
 - `personal_orders_enabled` stays `false` until captains have updated, a marketer build with the entry gating fix ships, and the owner decides.
 
-## Verified 3.6.0 build (signed, not yet published)
+## Verified 3.6.0 build (published)
 
 - Source: main `ef275d1f28ce9c7957bea9fdb105374b22f8dab6` (merge of #100: captain peer operations with review fixes). Build run `46728160391`, job `production-candidate`; build checkout `243daa81a2c289e6e8c70f3d70573f07be8eff04`, whose whole tree `2cb8c87` equals the merge commit's.
 - Unsigned candidate SHA-256: `fdcf859291b987637cd3db6fe619d6dda76c77cb588b1c5172949942b477bfbe` (matches the build's own `SHA256SUMS`).
@@ -108,3 +108,7 @@ The existing administrator application retains its previous signing identity.
 - Static upgrade comparison against 3.5.5 (`d76f496c…580e`): same package and certificate, versionCode 35005 → 36000, identical 33 permissions and 35 manifest components.
 - Production database: migrations `20261201174459`…`20261201174505` and `20261201180000` applied in one transaction after a dry run (custody ledger equals `captain_balances`; `stock_enabled` and `cash_enabled` false). Peer features stay hidden in the app until enabled.
 - Delivered to the owner with the source ZIP of the merge commit (SHA-256 `8e6651d289163459bb4751c7f0791374780d217d36f6796025a57bcf37007f3e`), `SHA256SUMS`, a verification report and release steps.
+- Published 1 December 2026 as [captain-v3.6.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.6.0) (release `465384171`), tag on main `ef275d1`, created by the owner from a prefilled link; asset `819082143`. Claude re-downloaded it: byte-identical to the signed APK (`59342d55…2863`).
+- Feed commit `a0774d9` on `android-releases` announces 36000. The raw GitHub feed and `/downloads/latest.json` both serve it, and `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256.
+- The app's own `checkReleaseFeeds`, run against the production feeds, offers 3.6.0 to installed 35004 and 35005, and nothing to 36000.
+- Peer features (`stock_enabled`, `cash_enabled`) stay off until the owner enables them.
