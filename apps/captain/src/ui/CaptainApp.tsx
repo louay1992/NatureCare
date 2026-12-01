@@ -78,6 +78,7 @@ import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ApkUpdate } from "./ApkUpdate";
+import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
 import {ClubRewards} from "./ClubRewards";
@@ -1610,7 +1611,7 @@ function AppContent() {
               <ApkUpdate release={release} updates={updates} busy={model.busy} />
             )}
           </Card>
-          {Updates.isEnabled && (
+          {Updates.isEnabled && !config.quickPreview && (
             <Card style={{ gap: 12 }}>
               <Text style={{ fontWeight: "700" }}>تحديث الواجهات</Text>
               <Button
@@ -1840,6 +1841,7 @@ function AppContent() {
               : "dark"
           }
         />
+        <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.gate === "checking" ? (
           <LinearGradient
             colors={[colors.navy, colors.primary]}

@@ -8,7 +8,9 @@ vm.runInNewContext(
   scope,
 );
 const sharedPreview = process.env.NATURECARE_SHARED_PREVIEW === "1";
-const delivery = sharedPreview
+const quickPreview = process.env.CAPTAIN_QUICK_PREVIEW === "1";
+const previewProject = require("./preview-project.json");
+const delivery = sharedPreview || quickPreview
   ? require("../../scripts/shared-preview-config.cjs").loadPreview()
   : scope.DELIVERY_CONFIG;
 if (!delivery?.supabaseUrl?.startsWith("https://") || !delivery.supabaseAnonKey)
@@ -16,7 +18,7 @@ if (!delivery?.supabaseUrl?.startsWith("https://") || !delivery.supabaseAnonKey)
 const google =
   process.env.GOOGLE_SERVICES_FILE ||
   path.join(__dirname, "firebase-client.public.json");
-const preview = sharedPreview || process.env.CAPTAIN_PREVIEW === "1";
+const preview = quickPreview || sharedPreview || process.env.CAPTAIN_PREVIEW === "1";
 const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
 const firebaseConfigured = !preview && fs.existsSync(google);
 if (firebaseConfigured) {
@@ -32,17 +34,18 @@ if (process.env.CAPTAIN_REQUIRE_FIREBASE === "1" && !firebaseConfigured)
   throw Error("Production captain builds require the existing Firebase configuration");
 module.exports = {
   expo: {
-    name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
-    slug: "naturecare-captain",
-    version: "3.5.3",
+    name: quickPreview ? "كابتن NatureCare — معاينة" : preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
+    slug: quickPreview ? previewProject.slug : "naturecare-captain",
+    ...(quickPreview ? {owner:previewProject.owner} : {}),
+    version: quickPreview ? previewProject.version : "3.5.3",
     orientation: "default",
-    scheme: sharedPreview ? "naturecare-captain-preview" : "naturecare-captain",
+    scheme: sharedPreview || quickPreview ? "naturecare-captain-preview" : "naturecare-captain",
     icon: "./assets/captain-512.png",
     userInterfaceStyle: "light",
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: 35003,
+      versionCode: quickPreview ? previewProject.versionCode : 35003,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }
@@ -58,18 +61,18 @@ module.exports = {
               host: new URL(delivery.appOrigin).host,
               pathPrefix: "/captain",
             },
-            {
+            ...(!preview ? [{
               scheme: "https",
               host: "applications.nature-care.net",
               pathPrefix: "/captain",
-            },
+            }] : []),
           ],
           category: ["BROWSABLE", "DEFAULT"],
         },
       ],
     },
     ios: {
-      bundleIdentifier: "net.naturecare.delivery.captain",
+      bundleIdentifier: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
       supportsTablet: true,
     },
     plugins: [
@@ -95,17 +98,21 @@ module.exports = {
       ],
     ],
     runtimeVersion: { policy: "fingerprint" },
-    updates: !sharedPreview && process.env.CAPTAIN_OTA_URL
+    updates: quickPreview && previewProject.projectId
+      ? {enabled:true,url:"https://u.expo.dev/"+previewProject.projectId,checkAutomatically:"NEVER",fallbackToCacheTimeout:0,requestHeaders:{"expo-channel-name":previewProject.channel}}
+      : !quickPreview && !sharedPreview && process.env.CAPTAIN_OTA_URL
       ? { url: process.env.CAPTAIN_OTA_URL, checkAutomatically: "ON_LOAD" }
       : { enabled: false },
     extra: {
-      sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT,
+      sourceCommit:quickPreview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT,
+      ...(quickPreview && previewProject.projectId ? {eas:{projectId:previewProject.projectId}} : {}),
       delivery: {
         ...delivery,
         // This deployment has its own package and release feed. The shared
         // applications domain currently serves the older app.hhyyw packages.
         downloadOrigin: delivery.appOrigin,
         preview,
+        ...(quickPreview ? {quickPreview:true,previewChannel:previewProject.channel} : {}),
         firebaseConfigured,
       },
     },

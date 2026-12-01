@@ -7,6 +7,8 @@ export interface DeliveryConfig {
   preview: boolean;
   firebaseConfigured: boolean;
   sessionNamespace?: string;
+  quickPreview?: boolean;
+  previewChannel?: string;
 }
 export const config = Constants.expoConfig?.extra?.delivery as DeliveryConfig;
 if (!config?.supabaseUrl || !config.supabaseAnonKey)
