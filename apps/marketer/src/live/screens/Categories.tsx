@@ -1,3 +1,4 @@
+import { RtlRail } from "../storefront/RtlRail";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
@@ -69,9 +70,9 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
     </View>
     <Button title="كل المنتجات" small variant="secondary" onPress={() => browse("")} />
     {!items.length ? <Empty title="لا توجد تصنيفات مطابقة" />
-      : layout === "rail" ? <ScrollView horizontal fadingEdgeLength={20} showsHorizontalScrollIndicator={false} decelerationRate="fast"
+      : layout === "rail" ? <RtlRail fadingEdgeLength={20} decelerationRate="fast"
           snapToInterval={railWidth + space.md} snapToAlignment="start" disableIntervalMomentum
-          contentContainerStyle={styles.railRow}>{items}</ScrollView>
+          contentContainerStyle={styles.railRow}>{items}</RtlRail>
         : <Animated.View key={layout} entering={FadeInUp.duration(160).reduceMotion(ReduceMotion.System)} style={layout === "grid" ? styles.gridRow : styles.listRow}>{items}</Animated.View>}
   </ScrollView>;
 }

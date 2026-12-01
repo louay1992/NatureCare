@@ -8,6 +8,13 @@ export function orderMoment(order: Order) {
   return { label: "تاريخ الطلب", date: order.created_at };
 }
 
+export function latestOrderMoment(order: Order) {
+  if (order.status_at && Number.isFinite(Date.parse(order.status_at))) return { label: "آخر حالة", date: order.status_at };
+  const terminal = ["delivered", "cancelled", "returned"].includes(order.status) ? orderMoment(order) : undefined;
+  if (terminal?.date && Number.isFinite(Date.parse(terminal.date))) return terminal;
+  return { label: "إنشاء الطلب", date: order.created_at };
+}
+
 function milliseconds(date?: string | null) {
   const time = date ? Date.parse(date) : NaN;
   return Number.isFinite(time) ? time : -Infinity;

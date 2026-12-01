@@ -65,6 +65,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
   return (
     <View style={styles.flex}>
       <View style={styles.search}>
+        <Txt kind="caption" tone="soft">{matching.length} زبون · السجل مبني على الطلبات المسلّمة</Txt>
         <Field label="بحث عن زبون" value={query} onChangeText={setQuery} placeholder="الاسم أو رقم الموبايل" />
       </View>
       <FlashList ref={listRef} data={matching}

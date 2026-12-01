@@ -27,6 +27,7 @@ import { AccessGate } from "./AccessGate";
 import { ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
+import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, type LocalLocks } from "./authProtection";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
@@ -357,6 +358,7 @@ export default function App() {
     <DiagnosticBoundary><SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <StatusBar style={chrome.dark ? "light" : "dark"} />
+        {(loaded || fontError) && <PreviewTools />}
         <Chrome.Provider value={report}>
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
         </Chrome.Provider>

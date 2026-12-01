@@ -147,6 +147,7 @@ export function UpdateProvider({ children, production }: { children: React.React
             <Switch accessibilityLabel="تنزيل تلقائي على Wi-Fi" value={autoWifi} onValueChange={setPreference} trackColor={{ true: color.brand }} />
           </View>
           {!!offer && phase !== "current" && <Txt kind="heading">الإصدار {offer.version} · {Math.ceil(offer.size / (1024 * 1024))} م.ب</Txt>}
+          {!!offer?.notes && phase !== "current" && <View style={{ gap: space.xs }}><Txt kind="small" tone="brand">ما الجديد</Txt><Txt kind="small" tone="soft">{offer.notes}</Txt></View>}
           {phase === "checking" && <Txt tone="soft" accessibilityLiveRegion="polite">جارٍ التحقق من التحديث…</Txt>}
           {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">التطبيق محدّث.</Txt>}
           {phase === "downloading" && (

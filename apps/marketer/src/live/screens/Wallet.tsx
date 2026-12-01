@@ -1,10 +1,13 @@
+import { damascusDay, recentDays } from "../storefront/calendar";
+import { fold } from "../storefront/catalogue";
+import { RtlRail } from "../storefront/RtlRail";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, Share, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
 import { ArrowUpRight, ChevronLeft, LockKeyhole, Wallet as WalletIcon } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Badge, Banner, Button, Card, Chip, Empty, Row, Skeleton, Txt } from "../../design/kit";
+import { Badge, Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { cancelPickup } from "../pickupApi";
 import { confirmOnDevice } from "../authProtection";
@@ -45,6 +48,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const cancelOperation = useRef<string | undefined>(undefined);
   const cancelRunning = useRef(false);
   const [statement, setStatement] = useState<WalletStatement | null>(null);
+  const [query, setQuery] = useState("");
+  const [period, setPeriod] = useState<"all" | "week" | "month">("all");
   const [filter, setFilter] = useState<WalletFilter>("all");
   const [pickupFilter, setPickupFilter] = useState<PickupFilter>("all");
   const [selected, setSelected] = useState<WalletRecord | null>(null);
@@ -71,10 +76,12 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   }, [key, retries, receiptId, pickups]);
   const records = useMemo(() => {
     if (!statement) return [];
-    if (!pickups) return walletRecords(statement, filter);
-    return pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
+    const rows = !pickups ? walletRecords(statement, filter) : pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
       (pickupFilter === "cancelled" ? row.withdrawal?.cancelled_by_owner : row.status === pickupFilter && !row.withdrawal?.cancelled_by_owner));
-  }, [statement, pickups, filter, pickupFilter]);
+    const from = period === "all" ? "" : recentDays(period === "week" ? 7 : 30).from;
+    return rows.filter((row) => (!query || fold([row.reference, row.label, row.state].filter(Boolean).join(" ")).includes(fold(query))) &&
+      (!from || (Number.isFinite(Date.parse(row.at)) && damascusDay(new Date(row.at)) >= from)));
+  }, [statement, pickups, filter, pickupFilter, query, period]);
   const disabledReason = !statement || !statement.settings?.enabled ? "إنشاء طلبات القبض غير مفعّل من الإدارة حالياً."
     : statement.balance <= 0 ? "تحتاجين إلى رصيد متاح لإنشاء طلب قبض."
     : statement.balance < statement.settings.min || statement.balance <= (statement.settings.fee ?? 0)
@@ -133,7 +140,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                   <MotionIcon icon={WalletIcon} size={23} color={color.goldSoft} />
                   <Txt kind="small" tone="onHero">الرصيد المتاح</Txt>
                 </View>
-                <Txt kind="display" tone="onHero" accessibilityRole="header">
+                <Txt kind="title" tone="onHero" accessibilityRole="header">
                   {statement ? money(statement.balance) : loading ? "جارٍ التحميل…" : "الرصيد غير متاح"}
                 </Txt>
                 {statement && <View style={styles.held}><LockKeyhole size={16} color={color.heroMuted} /><Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt></View>}
@@ -161,17 +168,23 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                 </Pressable>
               </View>
               {statement && !pending && !!disabledReason && <Txt kind="small" tone="soft">{disabledReason}</Txt>}
+              {statement && <>
+                <Field label="بحث في السجل" value={query} onChangeText={setQuery} placeholder="رقم العملية أو نوع الحركة" />
+                <View style={styles.titleRow}>
+                  {([['all', 'كل الفترات'], ['week', '٧ أيام'], ['month', '٣٠ يوماً']] as const).map(([key, title]) => <Chip key={key} title={title} active={period === key} onPress={() => setPeriod(key)} />)}
+                </View>
+              </>}
               {pickups && statement && <>
                 <Txt kind="title" accessibilityRole="header">سجل طلبات القبض</Txt>
                 {statement.withdrawals.length >= 50 && <Txt kind="caption" tone="soft">يعرض السجل أحدث ٥٠ طلب قبض.</Txt>}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rtlScroll} contentContainerStyle={styles.filters} testID="pickup-filter-strip">
+                <RtlRail contentContainerStyle={styles.filters} testID="pickup-filter-strip">
                   {pickupFilterKeys.map((status) => <Chip key={status} title={pickupFilters[status]}
                     active={pickupFilter === status} onPress={() => setPickupFilter(status)} />)}
-                </ScrollView>
+                </RtlRail>
               </>}
               {!pickups && statement && <>
                 <Txt kind="title" accessibilityRole="header">كشف الحركات</Txt>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rtlScroll} contentContainerStyle={styles.filters}>
+                <RtlRail contentContainerStyle={styles.filters}>
                   {filterKeys.map((category) => (
                     <Pressable key={category} accessibilityRole="button" accessibilityLabel={walletFilters[category]}
                       accessibilityState={{ selected: category === filter }} onPress={() => setFilter(category)}
@@ -179,7 +192,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                       <Txt kind="small" tone={filter === category ? "onBrand" : "brand"}>{walletFilters[category]}</Txt>
                     </Pressable>
                   ))}
-                </ScrollView>
+                </RtlRail>
               </>}
             </View>
           }
@@ -191,7 +204,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                 <MoneyFlowIcon row={item} pressed={pressed} />
                 <View style={styles.recordText}>
                   <Txt kind="small" style={styles.bold} numberOfLines={1}>{pickups ? item.reference ?? item.label : item.label}</Txt>
-                  <Txt kind="caption" tone="soft" numberOfLines={1}>{pickups ? [item.state, formatDay(item.requested ?? item.at)].join(" · ") : [item.reference, item.state ?? (item.reference ? formatDay(item.at) : formatDate(item.at))].filter(Boolean).join(" · ")}</Txt>
+                  <Txt kind="caption" tone="soft" numberOfLines={1}>{pickups ? [item.state, formatDay(item.at)].join(" · ") : [item.reference, item.state ?? (item.reference ? formatDay(item.at) : formatDate(item.at))].filter(Boolean).join(" · ")}</Txt>
                   {pickups && item.withdrawal?.net != null && <Txt kind="caption" tone="soft">الصافي {money(item.withdrawal.net)}</Txt>}
                 </View>
                 <View style={styles.amountColumn}>

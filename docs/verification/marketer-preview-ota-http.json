@@ -1,0 +1,13 @@
+{
+  "id": "01a22ea3-405c-73f2-8592-26c3650482b3",
+  "runtime": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+  "channel": "marketer-preview",
+  "manifest_status": 200,
+  "asset_status": 200,
+  "asset_hash_verified": true,
+  "asset_bytes": 5747152,
+  "incompatible_status": 204,
+  "incompatible_received_update": false,
+  "device_applied": true,
+  "device_workflow": "01a22eb2-48bb-7b2f-b449-da82f56b44fa"
+}

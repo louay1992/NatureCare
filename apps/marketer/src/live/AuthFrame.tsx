@@ -57,7 +57,7 @@ function AuthLayout({ title, subtitle, alternate, publicAuth, children }: {
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.scroll,publicAuth && styles.publicScroll]}>
         <View style={[styles.column,publicAuth && styles.publicColumn]}>
           <View style={[styles.identity,publicAuth && styles.publicIdentity]}>
-            <View style={[styles.seal,publicAuth && {backgroundColor:color.surface,borderColor:color.line}]}><LiveBrandMark size={48} label="شعار NatureCare" /></View>
+            <View style={[styles.seal,publicAuth && {backgroundColor:color.surface,borderColor:color.line}]}><LiveBrandMark animated size={48} label="شعار NatureCare" /></View>
             <View style={styles.identityText}>
               <Txt kind="display" tone={publicAuth ? "brand" : "onHero"} style={styles.wordmark}>NatureCare</Txt>
               <Txt kind="small" style={[styles.subtitle,publicAuth && {color:color.inkSoft}]}>{subtitle}</Txt>

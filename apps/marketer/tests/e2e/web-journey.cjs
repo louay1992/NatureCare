@@ -62,6 +62,7 @@ const server = http.createServer((q, r) => {
     reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference",
     deviceScaleFactor: 2,
     locale: "ar",
+    ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -214,7 +215,7 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
-    if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
+    if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date(Date.now() - 30000).toISOString(), kind: "status" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
     if (u.pathname.endsWith("/commerce_submit_order")) {
       const packet = JSON.parse(r.request().postData());
@@ -232,6 +233,7 @@ const server = http.createServer((q, r) => {
   const shot = async (n) => {
     // Include the 700 ms receipt transition in visual evidence, rather than capturing a half-faded screen.
     await page.waitForTimeout(800);
+    console.log("capture:", n);
     return page.screenshot({ path: path.join(out, n + ".png") });
   };
   try {
@@ -391,6 +393,7 @@ const server = http.createServer((q, r) => {
   assert.doesNotMatch(await cardWallet.textContent(), /120,000/, "hiding the balance removes its displayed number");
   await page.getByRole("button", { name: "إظهار المبالغ", exact: true }).click();
   await page.getByRole("button", { name: "تفضيلات العرض", exact: true }).click();
+  await page.getByRole("radio", { name: "التنقل والحركة", exact: true }).click();
   await page.getByRole("radio", { name: "المؤشر الدائري", exact: true }).click();
   const navPreview = page.getByTestId("bottom-navigation").last();
   const activePath = navPreview.getByTestId("bottom-navigation-outline");
@@ -416,6 +419,7 @@ const server = http.createServer((q, r) => {
   await shot("nav-compact");
   await page.getByRole("radio", { name: "الحالي", exact: true }).click();
 
+  await page.getByRole("radio", { name: "العرض", exact: true }).click();
   await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).click();
   await page.getByRole("radio", { name: "الاختصارات أولاً", exact: true }).click();
   const promotions = page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true });
@@ -428,6 +432,7 @@ const server = http.createServer((q, r) => {
   await promotions.click();
   await promotions.click();
   assert.equal(await promotions.isChecked(), false, "rapid changes keep the accepted state");
+  await page.getByRole("radio", { name: "التنقل والحركة", exact: true }).click();
   for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
     const option = page.getByRole("switch", { name, exact: true });
     assert.equal(await option.isChecked(), true);
@@ -515,10 +520,20 @@ const server = http.createServer((q, r) => {
   await newOrder.click();
   await checkout.click();
   await page.getByRole("heading", { name: "إتمام الطلب", exact: true }).waitFor();
+  await page.getByRole("button", { name: "اختاري زبون سابق", exact: true }).click();
+  await page.getByRole("textbox", { name: "بحث في زبون سابق", exact: true }).fill("٠٩٣٣١٠٠١٩٩");
+  await page.getByText("\u202A0933 100 199\u202C", { exact: true }).waitFor();
+  await shot("05b-customer-picker");
+  await page.getByRole("radio", { name: "ريم القبّاني", exact: true }).click();
+  assert.equal(await page.getByRole("textbox", { name: "رقم موبايل الزبون", exact: true }).inputValue(), "0933100199");
   await page.fill('input[aria-label="اسم الزبون"]', "سلمى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000111");
   await page.click('[aria-label="التالي"]');
-  await page.getByRole("button", { name: "دمشق", exact: true }).click(); await page.getByRole("button", { name: "المزة", exact: true }).click();
+  await page.getByRole("button", { name: "اختاري المحافظة", exact: true }).click();
+  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
+  await page.getByRole("button", { name: "اختاري المنطقة", exact: true }).click();
+  await page.getByRole("textbox", { name: "بحث في المنطقة", exact: true }).fill("مزة");
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
   await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "شارع المزة بجانب الجامع");
   await page.click('[aria-label="مراجعة السعر وأجرة التوصيل"]');
   await page.waitForSelector("text=المطلوب من الزبون");
@@ -546,6 +561,26 @@ const server = http.createServer((q, r) => {
   assert.equal(submitted, 1);
   assert.equal(submissionIds.length, 3);
   assert.equal(new Set(submissionIds).size, 1);
+  await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
+  await page.getByRole("button", { name: "تصفية وترتيب", exact: true }).click();
+  await page.getByRole("button", { name: "من تاريخ", exact: true }).click();
+  await page.getByRole("button", { name: "الشهر السابق", exact: true }).click();
+  await page.getByRole("button", { name: "الشهر التالي", exact: true }).click();
+  await shot("07a-calendar");
+  await page.getByRole("button", { name: "اليوم", exact: true }).last().click();
+  await page.getByRole("button", { name: "تطبيق التصفية", exact: true }).click();
+  await page.getByRole("textbox", { name: "بحث", exact: true }).fill("سلمى");
+  await shot("07b-orders-compact");
+  await page.getByRole("button", { name: "طلب 102، سلمى", exact: true }).click();
+  await shot("07c-order-detail");
+  await page.getByRole("button", { name: "عرض كل المراحل (3)", exact: true }).click();
+  assert.equal(await page.getByText("أُرسل الطلب", { exact: true }).filter({ visible: true }).count(), 1);
+  await page.getByRole("button", { name: "اختصار المراحل", exact: true }).click();
+  assert.equal(await page.getByText("أُرسل الطلب", { exact: true }).filter({ visible: true }).count(), 0);
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  assert.equal(await page.getByRole("textbox", { name: "بحث", exact: true }).inputValue(), "سلمى");
+  await page.getByRole("textbox", { name: "بحث", exact: true }).fill("");
+
   await page.click('[role=tab]:has-text("حسابي")');
   await page.waitForSelector("text=أرباحي");
   await page.getByText("سعر الزبون من – إلى", { exact: true }).filter({ visible: true }).waitFor();
@@ -554,10 +589,14 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("radio", { name: "سعر الزبون من – إلى", exact: true }).isChecked());
   assert.ok(await page.getByRole("radio", { name: "الاختصارات أولاً", exact: true }).isChecked());
   assert.equal(await page.getByRole("switch", { name: "تحريك الإعلانات تلقائياً", exact: true }).isChecked(), false);
+  await page.getByRole("radio", { name: "التنقل والحركة", exact: true }).click();
   for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
     assert.equal(await page.getByRole("switch", { name, exact: true }).isChecked(), false);
   }
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
   for (const name of ["ناتشر كير", "زيتوني وعاجي", "وردي وسماوي", "أزرق وغرافيت", "باذنجاني وضبابي", "بنفسجي وذهبي", "ليلي"]) {
     const swatch = page.getByRole("radio", { name, exact: true });
@@ -575,10 +614,6 @@ const server = http.createServer((q, r) => {
   await page.getByText("معاينة وردي وسماوي", { exact: true }).waitFor();
   await shot("08b-appearance");
   await page.getByRole("button", { name: "اعتماد المظهر", exact: true }).click();
-  for (const value of ["وردي وسماوي", "أكبر", "حادة"]) {
-    await page.getByText(value, { exact: true }).filter({ visible: true }).last().waitFor();
-  }
-  await page.getByRole("button", { name: "تأكيد حفظ المظهر", exact: true }).click();
   await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
   assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
@@ -592,6 +627,11 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
   await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
   await shot("08c-wallet");
+  await page.getByRole("textbox", { name: "بحث في السجل", exact: true }).fill("إيداع");
+  await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "ربح طلب مسلّم، طلب 103", exact: true }).count(), 0);
+  await page.getByRole("textbox", { name: "بحث في السجل", exact: true }).fill("");
+
   await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).click();
   const amount = page.getByRole("textbox", { name: "المبلغ بالليرة السورية", exact: true });
   await amount.fill("130000");
@@ -620,6 +660,7 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="الاسم الكامل"]', "ليلى أحمد");
   await page.getByRole("button", { name: "حفظ التغيير", exact: true }).click();
   await page.getByText("حُفظ الاسم.", { exact: true }).waitFor();
+  await page.getByText("\u202A0912 345 678\u202C", { exact: true }).waitFor();
   await shot("09-account-settings");
   // Verify the new surfaces with the same ordinary navigation as the released app.
   modern = true;

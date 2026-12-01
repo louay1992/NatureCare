@@ -1,5 +1,7 @@
+import { damascusDay } from "../storefront/calendar";
+import { RtlRail } from "../storefront/RtlRail";
 import React, { useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { ArrowLeft, Bell, CalendarClock, CircleCheck, PackageCheck, ReceiptText, Tag } from "lucide-react-native";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList } from "@shopify/flash-list";
@@ -14,6 +16,15 @@ import { ContactButtons } from "../storefront/ContactButtons";
 import { StatusBadge } from "../parts";
 import { hasNoticeDestination, noticeHeading, noticeStatus, type NoticeViewMemory } from "../storefront/noticePresentation";
 import { rtlRow } from "../storefront/controls";
+
+function noticeDay(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "إشعارات سابقة";
+  const today = damascusDay(), day = damascusDay(date);
+  if (day === today) return "اليوم";
+  const yesterday = new Date(today + "T12:00:00Z"); yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return day === damascusDay(yesterday) ? "أمس" : new Intl.DateTimeFormat("ar-SY", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Damascus" }).format(date);
+}
 
 const kinds = { order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام" };
 const icons = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell };
@@ -87,10 +98,10 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
         <Chip title="غير المقروء" radio active={filter === "unread"} onPress={() => chooseRead("unread")} />
         <Chip title="المقروء" radio active={filter === "read"} onPress={() => chooseRead("read")} />
       </View>
-      <ScrollView horizontal fadingEdgeLength={24} showsHorizontalScrollIndicator={false} style={{ direction: "rtl" }} contentContainerStyle={styles.kindRail}>
+      <RtlRail fadingEdgeLength={24} contentContainerStyle={styles.kindRail}>
         <Chip title="كل الأنواع" active={!kind} onPress={() => chooseKind(undefined)} />
         {Object.entries(kinds).map(([key, title]) => <Chip key={key} title={title} active={kind === key} onPress={() => chooseKind(key as NoticeKind)} />)}
-      </ScrollView>
+      </RtlRail>
       <View style={styles.heading}>
         <Txt kind="caption" tone="soft" style={styles.flex}>{entries.length} إشعار في هذا العرض</Txt>
         {!!activity?.unread && <Pressable accessibilityRole="button" accessibilityLabel="تعليم الجميع كمقروء" disabled={busy}
@@ -101,11 +112,12 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
       {!activity && loading && <><Skeleton height={92} /><Skeleton height={92} /><Skeleton height={92} /></>}
     </View>}
     ListEmptyComponent={!loading && !(error || loadError) ? <Empty title={activity ? "لا توجد إشعارات في هذا العرض" : "صندوق الإشعارات غير متاح"} /> : undefined}
-    renderItem={({ item: notice }) => {
+    renderItem={({ item: notice, index }) => {
       const Icon = icons[notice.kind] ?? Bell;
       const state = noticeStatus(notice);
       const destination = hasNoticeDestination(notice);
-      return <Pressable accessibilityRole="button" accessibilityLabel={`${noticeHeading(notice)}، ${notice.read_at ? "مقروء" : "غير مقروء"}، ${destination ? "فتح التفاصيل" : "تحديد كمقروء"}`}
+      const day = noticeDay(notice.created_at), previous = index ? noticeDay(entries[index - 1].created_at) : "";
+      return <View>{day !== previous && <Txt kind="small" tone="soft" accessibilityRole="header" style={{ marginTop: space.md, marginBottom: space.sm }}>{day}</Txt>}<Pressable accessibilityRole="button" accessibilityLabel={`${noticeHeading(notice)}، ${notice.read_at ? "مقروء" : "غير مقروء"}، ${destination ? "فتح التفاصيل" : "تحديد كمقروء"}`}
         accessibilityState={{ disabled: busy || (!!notice.read_at && !destination) }}
         disabled={busy || (!!notice.read_at && !destination)} onPress={() => void act(() => openNotice(notice))}
         style={({ pressed }) => [styles.record, { borderColor: notice.read_at ? color.line : color.brand, backgroundColor: pressed ? color.brandSoft : color.surface }]}>
@@ -122,7 +134,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
           {!notice.read_at && <Txt kind="caption" tone="brand">غير مقروء</Txt>}
           <Txt kind="caption" tone="soft" style={styles.flex}>{formatDate(notice.created_at)}</Txt>
         </View>
-      </Pressable>;
+      </Pressable></View>;
     }}
     ListFooterComponent={<View style={styles.footer}>
       {activity && activity.notices.length >= 100 && !exhausted && <Button title="تحميل إشعارات أقدم" variant="secondary" disabled={loading || busy} onPress={() => void act(olderPage)} />}

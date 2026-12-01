@@ -130,7 +130,11 @@ export function QuickProduct({ product, current, save, hideAmounts, priceDisplay
   const styles = useStyles();
   const { source, ...purchase } = usePurchase(product, current, remembered, save);
   return (
-    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close}>
+    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} footer={<>
+      <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
+      <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
+      {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
+    </>}>
       <View style={styles.quickTitle}>
         <View ref={source} collapsable={false} style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
         <View style={styles.flex}>
@@ -141,10 +145,7 @@ export function QuickProduct({ product, current, save, hideAmounts, priceDisplay
         </View>
       </View>
       <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
-      <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
       {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
-      <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
-      {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
     </Sheet>
   );
 }

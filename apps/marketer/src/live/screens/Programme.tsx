@@ -1,3 +1,4 @@
+import { RtlRail } from "../storefront/RtlRail";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Pressable,
@@ -371,7 +372,7 @@ export function ProgrammeScreen({
           <Star color={c.goldSoft} size={28} aria-hidden />
         </View>
         <View style={s.row}>
-          <Txt kind="display" tone="onHero">
+          <Txt kind="title" tone="onHero">
             {data ? data.available.toLocaleString("ar-SY") : "—"}
           </Txt>
           <Txt kind="small" tone="onHero">
@@ -516,11 +517,7 @@ export function ProgrammeScreen({
                   onChangeText={setSearch}
                   placeholder="منتج، حقيبة، رصيد…"
                 />
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.strip}
-                >
+                <RtlRail contentContainerStyle={s.strip}>
                   {(Object.keys(rewardFilters) as RewardFilter[]).map((id) => (
                     <Chip
                       key={id}
@@ -529,11 +526,12 @@ export function ProgrammeScreen({
                       onPress={() => setFilter(id)}
                     />
                   ))}
-                </ScrollView>
+                </RtlRail>
                 {!offers.length && (
                   <Empty
                     title="لا توجد مكافآت في هذا العرض"
                     body="جرّبي قسماً آخر أو تابعي الجوائز التي تضيفها الإدارة."
+                    action={search || filter !== "all" ? { title: "عرض كل المكافآت", onPress: () => { setSearch(""); setFilter("all"); } } : undefined}
                   />
                 )}
                 <View style={s.grid}>
@@ -786,11 +784,7 @@ export function ProgrammeScreen({
             )}
             {tab === "history" && (
               <>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.strip}
-                >
+                <RtlRail contentContainerStyle={s.strip}>
                   {(Object.keys(pointFilters) as PointsFilter[]).map((id) => (
                     <Chip
                       key={id}
@@ -799,7 +793,7 @@ export function ProgrammeScreen({
                       onPress={() => setHistoryFilter(id)}
                     />
                   ))}
-                </ScrollView>
+                </RtlRail>
                 {!history.length && (
                   <Empty title="لا توجد حركات في هذه الفئة" />
                 )}
@@ -1094,7 +1088,7 @@ export function ProgrammeScreen({
 const useStyles = themedStyles((c) =>
   StyleSheet.create({
     page: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
-    hero: { padding: space.lg, gap: space.sm, borderRadius: radius.xl },
+    hero: { padding: space.md, gap: space.sm, borderRadius: radius.xl },
     heroMetrics: {
       borderTopWidth: 1,
       borderTopColor: c.heroMuted,

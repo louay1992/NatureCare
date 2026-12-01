@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Check, Package } from "lucide-react-native";
 import Animated, { ReduceMotion, ZoomIn } from "react-native-reanimated";
-import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Card, Chip, Field, Txt } from "../../design/kit";
 import { schemes, themeNames } from "../../design/palettes";
 import { cornerStyles, defaultAppearance, textSizes, type AppearanceOptions } from "../../design/appearance";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -19,7 +19,6 @@ export function Appearance({ current, preview, save, close }: {
   const color = usePalette();
   const styles = useStyles();
   const [draft, setDraft] = useState(current);
-  const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sample, setSample] = useState("ناتشر كير");
@@ -33,7 +32,6 @@ export function Appearance({ current, preview, save, close }: {
   const changed = changes.length > 0;
   function update(value: AppearanceOptions) {
     setDraft(value);
-    setReview(false);
     setFailed(false);
     preview(value);
   }
@@ -47,7 +45,10 @@ export function Appearance({ current, preview, save, close }: {
     finally { saving.current = false; setBusy(false); }
   }
   return (
-    <Sheet title="مظهر التطبيق" busy={busy} onClose={close}>
+    <Sheet title="مظهر التطبيق" busy={busy} onClose={close} footer={<>
+      {changed && <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite">{changes.map((change) => `${change.label}: ${change.after}`).join(" · ")}</Txt>}
+      <Button title="اعتماد المظهر" loading={busy} disabled={!changed} onPress={() => void apply()} />
+    </>}>
       <View style={styles.preview}>
         {draft.theme === "night" && <Animated.View pointerEvents="none" entering={ZoomIn.duration(360).reduceMotion(ReduceMotion.System)}
           style={styles.nightReveal} />}
@@ -93,17 +94,6 @@ export function Appearance({ current, preview, save, close }: {
             disabled={busy} onPress={() => update({ ...draft, corners })} />)}
       </View>
       {failed && <Banner tone="danger" message="تعذّر حفظ المظهر على هذا الهاتف. حاولي مجدداً." />}
-      {review && <Card>
-        <Txt kind="heading">راجعي المظهر المختار</Txt>
-        {changes.map((change) => <View key={change.label} style={{ gap: space.xs }}>
-          <Txt kind="small" tone="brand">{change.label}</Txt>
-          <Row label="الحالي" value={change.before} />
-          <Row label="الجديد" value={change.after} strong />
-        </View>)}
-        <Button title="تأكيد حفظ المظهر" loading={busy} onPress={() => void apply()} />
-      </Card>}
-      {changed && <Txt kind="small" tone="brand" accessibilityLiveRegion="polite">{changes.length} تغييرات بانتظار الاعتماد</Txt>}
-      <Button title="اعتماد المظهر" disabled={!changed || busy} onPress={() => setReview(true)} />
       <View style={styles.options}>
         <Button title="تجاهل التغييرات" variant="ghost" small disabled={busy} onPress={close} />
         <Button title="استعادة الافتراضي" variant="ghost" small disabled={busy} onPress={() => update(defaultAppearance)} />

@@ -46,6 +46,7 @@ export function AuthScreen({
 }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [attempt, setAttempt] = useState<{ phone: string; password: string }>();
   const [touched, setTouched] = useState(false);
   const [help, setHelp] = useState(false);
   const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -60,6 +61,7 @@ export function AuthScreen({
   const submit = () => {
     setTouched(true);
     if (busy || phoneProblem(phone) || !password) return;
+    setAttempt({ phone, password });
     onLogin(localPhone(phone), password);
   };
   return (
@@ -101,7 +103,7 @@ export function AuthScreen({
           />
         </Animated.View>
       </View>
-      {!!error && <Banner tone="danger" message={error} />}
+      {!!error && attempt?.phone === phone && attempt?.password === password && <Banner tone="danger" message={error} />}
       <View style={{ gap: space.xs, marginTop: space.lg }}>
         <AuthAction loading={busy} onPress={submit} />
         <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />

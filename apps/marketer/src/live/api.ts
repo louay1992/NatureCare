@@ -9,6 +9,7 @@ export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
   EXPO_PUBLIC_SUPABASE_KEY: process.env.EXPO_PUBLIC_SUPABASE_KEY,
   EXPO_PUBLIC_ACCEPTANCE_LOCAL: process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL,
+  EXPO_PUBLIC_MARKETER_PREVIEW: process.env.EXPO_PUBLIC_MARKETER_PREVIEW,
 });
 export const client = createClient(server.url, server.key, {
   global: {fetch:diagnosticFetch},

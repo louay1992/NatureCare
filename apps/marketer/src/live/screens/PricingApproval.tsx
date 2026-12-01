@@ -97,6 +97,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
           <Chip title="احفظي الربح لهذه المنتجات" active={remember} onPress={() => setRemember(!remember)} />
           {currentTotal != null && <Row label="إجمالي الطلب قبل الإضافة" value={money(currentTotal)} />}
           <Row label="قيمة الإضافات" value={valid ? money(addedTotal) : "—"} />
+          <Row label="الزيادة في ربحك المتوقع" value={valid ? money(lines.reduce((sum, item) => sum + (item.amount ?? 0) * item.line.qty, 0)) : "—"} tone="success" />
           {currentTotal != null && <Row label="إجمالي الطلب بعد الإضافة" value={valid ? money(currentTotal + addedTotal) : "—"} strong />}
         </>}
         {!!error && <Banner tone="danger" message={error} animate={false} />}

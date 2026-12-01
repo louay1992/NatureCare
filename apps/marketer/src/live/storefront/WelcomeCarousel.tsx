@@ -200,7 +200,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
               <Leaf color={color.gold} size={16} />
               <Txt kind="caption" tone="onHero" numberOfLines={1} style={styles.eyebrowText}>{welcome ? profile.team || "NatureCare" : greeting}</Txt>
             </View>
-            <Txt kind={welcome ? "display" : "title"} tone="onHero" accessibilityRole="header" numberOfLines={2}>{slide.title}</Txt>
+            <Txt kind="title" tone="onHero" accessibilityRole="header" numberOfLines={2}>{slide.title}</Txt>
             {!!slide.description && <Txt kind="small" tone="onHero" numberOfLines={2} style={styles.description}>{slide.description}</Txt>}
             {slide.action && (
               <View style={styles.cta}>
@@ -251,7 +251,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   peekCopy: { flex: 1, padding: space.lg, justifyContent: "center" },
   peekFade: { position: "absolute", top: 0, bottom: 0, left: 0, width: 22 },
   hero: { borderRadius: 24, backgroundColor: color.heroFrom, overflow: "hidden" },
-  slide: { ...rtlRow, alignItems: "stretch", minHeight: 148, overflow: "hidden" },
+  slide: { ...rtlRow, alignItems: "stretch", minHeight: 132, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.lg, justifyContent: "center", gap: space.xs },
   eyebrow: { ...rtlRow, gap: space.xs },
   eyebrowText: { flexShrink: 1, color: color.heroMuted },
@@ -260,7 +260,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     borderRadius: radius.pill, backgroundColor: color.onHero, paddingHorizontal: space.md, marginTop: space.xs },
   pressed: { opacity: 0.78 },
   description: { maxWidth: 282, alignSelf: "flex-end" },
-  art: { width: "37%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
+  art: { width: "29%", justifyContent: "center", alignItems: "center", padding: space.sm, paddingLeft: space.md },
   halo: { position: "absolute", width: "120%", aspectRatio: 1, borderRadius: radius.pill, backgroundColor: "rgba(237,240,197,0.14)", left: "-30%", top: "-38%" },
   cover: { width: "100%", aspectRatio: 1, maxHeight: 140, borderRadius: radius.lg },
   compactControls: { ...rtlRow, gap: 2, borderRadius: radius.pill, backgroundColor:"rgba(255,255,255,0.06)" },
