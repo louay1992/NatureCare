@@ -5,6 +5,8 @@ The exact official fixture and isolated preview are installed; only the preview
 package is cleared. No backend login or data mutation is needed. Targets pin the exact APK hash and published update UUID.
 """
 import hashlib
+import datetime
+import zipfile
 import json
 import os
 import pathlib
@@ -102,6 +104,12 @@ try:
                         "--retry", "2", apk_url, "--output", str(apk)],
                        check=True, timeout=180)
     assert hashlib.sha256(apk.read_bytes()).hexdigest() == target["apk_sha256"]
+    with zipfile.ZipFile(apk) as archive:
+        embedded=json.loads(archive.read("assets/app.manifest"))
+    assert embedded["id"]==target["embedded_update_id"]
+    if target.get("update_created_at"):
+        published=datetime.datetime.fromisoformat(target["update_created_at"].replace("Z","+00:00")).timestamp()*1000
+        assert published>embedded["commitTime"], "OTA must be newer than embedded JavaScript"
     record("Verified the exact signed EAS APK; SHA-256 matches")
     tools = sorted((pathlib.Path(os.environ["ANDROID_HOME"]) / "build-tools").glob("*/apksigner"))
     assert tools, "Android signing tools not found"
@@ -110,9 +118,12 @@ try:
     (out / "preview-signature.txt").write_text(cert)
     match = re.search(r"certificate SHA-256 digest: ([a-fA-F0-9]+)", cert)
     assert match
+    assert re.search(r"Verified using v2.*true",cert)
     preview_certificate = match.group(1).lower()
     assert preview_certificate != "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62"
     assert "CN=Android Debug" not in cert
+    if target.get("certificate_sha256"):
+        assert preview_certificate==target["certificate_sha256"], "Preview signing identity changed"
     official = out / "official.apk"
     subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error", official_url, "--output", str(official)], check=True, timeout=240)
     assert hashlib.sha256(official.read_bytes()).hexdigest() == official_hash
@@ -128,6 +139,8 @@ try:
     adb("shell", "pm", "clear", pkg)
     details = adb("shell", "dumpsys", "package", pkg)
     assert "versionCode=" + str(target["version_code"]) + " " in details
+    installed_preview_path=adb("shell","pm","path",pkg).strip().removeprefix("package:")
+    assert target["apk_sha256"] in adb("shell","sha256sum",installed_preview_path)
     (out / "package.txt").write_text(details)
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
