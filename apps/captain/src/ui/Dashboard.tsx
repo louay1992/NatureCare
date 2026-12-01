@@ -426,8 +426,8 @@ export function Dashboard({
           <View style={{ gap: 8 }}>
             <View style={[s.row, { gap: 8 }]}>
               <Text style={s.heading}>يحتاج تصرفك</Text>
-              <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: urgentFollow || out.length ? colors.red : colors.warning, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: "#fff", fontSize: 12, lineHeight: 18, fontWeight: "700" }}>{actionCount}</Text>
+              <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: urgentFollow || out.length ? colors.dangerFill : colors.warningFill, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: urgentFollow || out.length ? colors.red : colors.warning, fontSize: 12, lineHeight: 18, fontWeight: "700" }}>{actionCount}</Text>
               </View>
             </View>
             <View style={[s.card, { padding: 0, overflow: "hidden" }]}>
