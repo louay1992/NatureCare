@@ -87,8 +87,10 @@
     "captain_release_id": 464100859,
     "captain_tag_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
     "captain_feed_commit": "c5772973701fcd685de4877a3e278cf1979a2e6a",
-    "marketer_131_published": false,
-    "marketer_publication_blocker": "Automatic approval review rejected the public GitHub publication because explicit authorization for this public release was not established. Signing and upgrade completed with publish=false."
+    "marketer_131_published": true,
+    "marketer_publication_blocker": null,
+    "marketer_release_id": 464289993,
+    "marketer_publication_followup": "Owner explicitly authorized public publication and source replacement on 2026-12-01; verified in marketer-131-publication-20261201.json"
   },
   "limitations": [
     "NDK and ANR device acceptance not performed",
