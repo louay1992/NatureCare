@@ -105,11 +105,21 @@ jobs:
       - name: Summary
         if: always()
         run: |
+          set -o pipefail
           cat acceptance-report/journey.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
-          adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt || true
+          adb_state="$(timeout --kill-after=2s 5s adb get-state 2>/dev/null || true)"
+          if [[ "$adb_state" == device ]]; then
+            if ! timeout --kill-after=2s 15s adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt; then
+              printf '%s\n' 'Logcat collection was incomplete or timed out; any captured output is redacted.' >> acceptance-report/device/logcat.txt
+              printf '%s\n' '- Android logcat collection was incomplete or timed out; see the partial redacted artifact.' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            printf '%s\n' 'Logcat unavailable: no online Android device; the emulator may not have started.' > acceptance-report/device/logcat.txt
+            printf '%s\n' '- Android logcat unavailable: no online device; earlier build or emulator failures remain failures.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
