@@ -152,6 +152,14 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   assert.equal(Number(await one(main,'select sum(amount) from captain_payments where wallet_order_id=$1',[walletOrder])),7);
   assert.equal(Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)])),100);
   await main.query('reset role');await one(main,'select naturecare_private.personal_restore_validate()');
-  console.log('Real PostgreSQL verified: wallet return revisions serialize, exact retries post once, partial/full return races refund all goods once, reverse only their saved shares and preserve the captain fee.');
+  // A lost-reply retry racing its original submission (looked up before the account check) still makes one order and one hold.
+  await Promise.all([a,b].map(c=>as(c,'marketer@test')));
+  const raceQuote=await one(a,'select personal_order_quote($1,$2,$3::jsonb)',[id(7),id(5),walletItems]);
+  const raceArgs=[id(9407),raceQuote.revision,id(7),id(5),customer,walletItems];
+  const submitted=await Promise.all([a,b].map(c=>tx(c,'select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',raceArgs)));
+  assert.equal(submitted[0],submitted[1],'one personal order for one request id');
+  assert.equal(Number(await one(main,"select count(*) from naturecare_private.ledger_entries where order_id=$1 and kind='personal_order_hold'",[submitted[0]])),1);
+  assert.equal(Number(await one(main,'select balance from captain_balances where captain_id=$1',[id(2)])),Number(await one(main,'select naturecare_private.custody_balance($1)',[id(2)])),'captain balance stays the custody ledger');
+  console.log('Real PostgreSQL verified: wallet return revisions serialize, exact retries post once, partial/full return races refund all goods once, reverse only their saved shares and preserve the captain fee; a racing submission retry makes one order and one hold.');
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
