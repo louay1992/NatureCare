@@ -14,7 +14,7 @@ function eas(args,output){
  const r=spawnSync('npx',['--yes','eas-cli@27.11.0',...args],{cwd:app,env,encoding:'utf8',maxBuffer:64*1024*1024});
  if(r.stderr)process.stderr.write(r.stderr);
  if(r.status!==0){if(r.stdout)process.stderr.write(r.stdout);process.exit(r.status||1);}
- if(output){const dir=path.join(app,'out/quick-preview');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,output),r.stdout);fs.writeFileSync(path.join(dir,'SOURCE_COMMIT.txt'),sha+'\n');}
+ if(output){const dir=path.join(app,'out/quick-preview');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,output),r.stdout);fs.writeFileSync(path.join(dir,output.replace(/\.json$/,'-SOURCE_COMMIT.txt')),sha+'\n');fs.writeFileSync(path.join(dir,'SOURCE_COMMIT.txt'),sha+'\n');}
  else process.stdout.write(r.stdout);
 }
 if(command==='build')eas(['build','--profile','quick-preview','--platform','android','--non-interactive','--no-wait','--json'],'build.json');

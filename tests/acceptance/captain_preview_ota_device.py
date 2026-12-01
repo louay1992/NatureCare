@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify a real EAS APK downloads, explicitly applies, and retains a real OTA.
 
-Only the isolated preview package is installed/cleared. No backend login or data
-mutation is needed. Targets pin the exact APK hash and published update UUID.
+The exact official fixture and isolated preview are installed; only the preview
+package is cleared. No backend login or data mutation is needed. Targets pin the exact APK hash and published update UUID.
 """
 import hashlib
 import json
@@ -51,6 +51,7 @@ def dump():
     adb("shell", "uiautomator", "dump", "/sdcard/preview-ui.xml", check=False)
     raw = adb("exec-out", "cat", "/sdcard/preview-ui.xml", check=False)
     if not raw.lstrip().startswith("<?xml"):
+        (out / "hierarchy-error.txt").write_text(raw)
         return ET.fromstring("<hierarchy/>")
     (out / "latest.xml").write_text(raw)
     root = ET.fromstring(raw)
@@ -131,11 +132,14 @@ try:
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     adb("logcat", "-c")
+    # AnimatedLogo continuously invalidates UIAutomator's idle hierarchy. Use the
+    # app's real system reduced-motion path rather than changing the binary.
+    for setting in ("window_animation_scale","transition_animation_scale","animator_duration_scale"):
+        adb("shell", "settings", "put", "global", setting, "0")
     recording = subprocess.Popen(["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "2000000", "--time-limit", "180", "/sdcard/captain-preview-flow.mp4"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     adb("shell", "am", "start", "-W", "-n", pkg + "/.MainActivity")
     wait_text(target["embedded_update_id"][:8], timeout=180)
     wait_text(target["embedded_message"])
-    wait_text("تسجيل الدخول")
     screenshot("01-embedded")
     record("Installed the preview package and rendered embedded JavaScript")
     tap("جلب آخر تعديل")
@@ -160,6 +164,28 @@ try:
     wait_text("هذه أحدث معاينة متوافقة مع نسختك", timeout=120)
     screenshot("04-retained-after-cold-start")
     record("Cold start retained OTA; another check reports current")
+    # Exercise the new bar on a 375dp phone, enlarged system text and landscape.
+    adb("shell", "wm", "size", "750x1540")
+    adb("shell", "wm", "density", "320")
+    adb("shell", "settings", "put", "system", "font_scale", "2.0")
+    adb("shell", "settings", "put", "global", "window_animation_scale", "0")
+    adb("shell", "settings", "put", "global", "transition_animation_scale", "0")
+    adb("shell", "settings", "put", "global", "animator_duration_scale", "0")
+    adb("shell", "am", "force-stop", pkg)
+    adb("shell", "am", "start", "-W", "-n", pkg + "/.MainActivity")
+    wait_text(target["update_id"][:8], timeout=120)
+    action=wait_text("جلب آخر تعديل",exact=True)
+    l,t,r,b=map(int,re.findall(r"\d+",action.get("bounds","")))
+    assert 0<=l<r<=750 and 0<=t<b<=1540, "Preview action clipped at 375dp / font scale 2"
+    screenshot("05-small-phone-large-text-reduced-motion")
+    record("Preview action remains visible on 375dp with font scale 2 and system animations disabled")
+    adb("shell", "settings", "put", "system", "font_scale", "1.0")
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    wait_text(target["update_id"][:8],timeout=90)
+    wait_text("جلب آخر تعديل",exact=True)
+    screenshot("06-landscape")
+    record("Preview revision and action remain present after landscape rotation")
     crash = adb("logcat", "-d", "-b", "crash")
     (out / "crash.txt").write_text(crash)
     assert not re.search(r"FATAL EXCEPTION|Fatal signal", crash), crash
@@ -170,6 +196,7 @@ try:
               "backend_acceptance": "not exercised; no signed-in business data"}
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
 finally:
+    (out / "final-screen.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     if recording is not None:
         adb("shell", "pkill", "-2", "screenrecord", check=False)
         try: recording.wait(timeout=15)

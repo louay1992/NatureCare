@@ -9,7 +9,7 @@ jobs:
       - uses: eas/download_build
         id: apk
         with:
-          build_id: 82c8fb2f-5831-44c1-bc5c-899f0e3cd0ea
+          build_id: 507dbfa7-8451-4dad-9b93-1355500c9678
           extensions: [apk]
       - name: Start Android 15 and verify the real update
         run: |
@@ -28,7 +28,7 @@ jobs:
           export ANDROID_USER_HOME="$PWD/preview-android-user"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$manager/avdmanager" create avd --name captainpreview --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          echo no | "$manager/avdmanager" create avd --name captainpreview --package 'system-images;android-35;google_apis;x86_64'
           if [[ ! -s "$ANDROID_AVD_HOME/captainpreview.ini" ]]; then
             ini=$(find "$HOME" "$PWD" -type f -name captainpreview.ini -print -quit)
             test -n "$ini"
