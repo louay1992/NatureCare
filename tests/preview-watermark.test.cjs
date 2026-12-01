@@ -179,6 +179,35 @@ test('API failures and required status checks stop publication without leaking r
   } finally { repo.close(); }
 });
 
+test('a read survives one dead pooled socket after EAS; a POST is never repeated and only a symbolic code is reported', async () => {
+  const repo = repository();
+  try {
+    const env = repo.env(), remote = api([]);
+    const receipt = await reservePreviewWatermark(repo.checkout, 'captain-preview', repo.commits[2], { env, fetch: remote.fetch });
+    const socket = () => Object.assign(TypeError('fetch failed ' + env.GH_TOKEN), { cause: { code: 'UND_ERR_SOCKET' } });
+    let dropped = 0;
+    const onceDead = async (url, init) => {
+      if (init.method === 'GET' && !dropped++) throw socket();
+      return remote.fetch(url, init);
+    };
+    await finishPreviewWatermark(receipt, 'success', { env, fetch: onceDead });
+    assert.equal(dropped, 2, 'the first read failed and was attempted again');
+    assert.deepEqual(remote.statuses.map((value) => value.state), ['in_progress', 'success']);
+    const posts = [];
+    const deadPost = async (url, init) => {
+      if (init.method === 'POST') { posts.push(url); throw socket(); }
+      return remote.fetch(url, init);
+    };
+    const second = await reservePreviewWatermark(repo.checkout, 'captain-preview', repo.commits[2], { env, fetch: remote.fetch });
+    await assert.rejects(finishPreviewWatermark(second, 'failure', { env, fetch: deadPost }), (error) => {
+      assert.match(error.message, /GitHub API is unavailable; publication is blocked \(UND_ERR_SOCKET\)/);
+      assert.ok(!error.message.includes(env.GH_TOKEN), 'no error message or credential is echoed');
+      return true;
+    });
+    assert.equal(posts.length, 1, 'a status POST is never repeated');
+  } finally { repo.close(); }
+});
+
 test('final statuses cannot be applied to a different run, channel or mutated receipt', async () => {
   const repo = repository();
   try {

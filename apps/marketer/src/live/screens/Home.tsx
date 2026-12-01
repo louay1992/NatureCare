@@ -35,7 +35,8 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false }: {
+export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry }: {
+  offersEntry?: React.ReactNode;
   trackingRows?: OrderTracking[];
   trackingStale?: boolean;
   owner: string;
@@ -106,6 +107,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   }
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+      {offersEntry}
       {taskCount > 0 && <View style={styles.actionSection}>
         <View style={styles.titleLine}>
           <View style={styles.followTitle}>
