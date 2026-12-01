@@ -1,7 +1,7 @@
 import { recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Share, Switch, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
@@ -20,6 +20,9 @@ import { SearchSelect } from "../storefront/SearchSelect";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
+import { confirmOnDevice } from "../authProtection";
+import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
+import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -187,14 +190,38 @@ function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
 
 // ---- Checkout: customer -> place -> review/confirm ---------------------------------------------------------
 type KnownCustomer = { name: string; phone: string; address?: string | null };
-export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, backToOrders, refresh }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; backToOrders?: () => void; refresh?: () => void }) {
+export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void }) {
   const color = usePalette();
-  const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
+  const [step, setStep] = useState(sales.pending ? 3 : sales.quote || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? 3 : 1);
   const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const [shareError, setShareError] = useState("");
   const c = sales.customer;
+  const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
+  // The balance and role prices are read once the checkout opens; the toggle appears only while the administration enables it.
+  const [context, setContext] = useState<PersonalContext | null>(null);
+  const [contextFailed, setContextFailed] = useState(false);
+  const [walletOrders, setWalletOrders] = useState<PersonalOrder[]>();
+  useEffect(() => {
+    let live = true;
+    personalOrders.context().then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
+    return () => { live = false; };
+  }, [sales.fromBalance, confirmationId]);
+  useEffect(() => {
+    if (!confirmationId || !confirmationWallet) return;
+    let live = true;
+    personalOrders.list().then((value) => { if (live) setWalletOrders(value); }).catch(() => {});
+    return () => { live = false; };
+  }, [confirmationId, confirmationWallet]);
+  const canPayFromBalance = !!context && context.enabled === true && context.role === "marketer";
+  const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
+  async function toggleBalance(on: boolean) {
+    setFieldError("");
+    if (on && walletLocked && !(await confirmOnDevice("استخدام رصيدك المالي في الطلب"))) return;
+    sales.setFromBalance(on);
+    if (on && autofill && context) sales.editCustomer({ ...c, name: c.name || context.name, phone: c.phone || localPhone(context.phone) });
+  }
   const set = (k: keyof typeof c, v: string) => { setFieldError(""); sales.editCustomer({ ...c, [k]: v }); };
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
@@ -212,6 +239,21 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         void run(async () => { await sales.review(); setStep(3); });
       }
     } catch (e) { setFieldError((e as Error).message); }
+  }
+  if (confirmationId && confirmationWallet) {
+    const placed = walletOrders?.find((order) => order.id === confirmationId);
+    return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
+      {placed ? <Receipt title={`استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
+        { label: "الزبون", value: placed.customer_name },
+        { label: "خُصم من رصيدك", value: hide(placed.total), strong: true },
+        { label: "أجرة التوصيل", value: hide(placed.delivery_fee) },
+        { label: "الحالة", value: personalOrderState(placed.state) },
+        { label: "التاريخ", value: formatDate(placed.created_at) },
+      ]} /> : <Banner tone="success" message="استلم النظام طلبك وحجز ثمنه من رصيدك. جارٍ تحميل رقمه وتفاصيله." />}
+      <Button send completed title="أُرسل الطلب" onPress={() => {}} />
+      {openWalletOrders && <Button title="سجل طلباتي من الرصيد" onPress={openWalletOrders} />}
+      {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
+    </ScrollView>;
   }
   if (confirmationId) {
     const placed = orders.find((order) => order.id === confirmationId);
@@ -249,6 +291,22 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
       {step === 1 && (
         <Card style={{ gap: space.md }}>
+          {(canPayFromBalance || sales.fromBalance) && <View style={{ gap: space.sm }}>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: space.md, minHeight: touch }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt style={{ fontFamily: "ArabicBold" }}>اطلب وادفع من رصيدي</Txt>
+                <Txt kind="caption" tone="soft">بسعر الكلفة دون ربحك، ويُخصم من رصيدك المالي.</Txt>
+              </View>
+              <Switch accessibilityLabel="اطلب وادفع من رصيدي" value={sales.fromBalance} disabled={busy}
+                onValueChange={(on) => void toggleBalance(on)} trackColor={{ true: color.brand, false: color.lineStrong }} />
+            </View>
+            {sales.fromBalance && <Banner tone="info" message={balanceNotice} />}
+            {sales.fromBalance && !estimate && !contextFailed && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ قراءة رصيدك…</Txt>}
+            {sales.fromBalance && contextFailed && <Banner tone="warning" message="تعذّرت قراءة رصيدك الآن. تحققي من الاتصال ثم أعيدي المحاولة." />}
+            {estimate && !estimate.short && <Row label="رصيدك المتاح" value={hide(estimate.available)} />}
+            {estimate && !estimate.short && <Row label={estimate.fee == null ? "ثمن المنتجات (قبل التوصيل)" : "ثمن الطلب مع التوصيل"} value={hide(estimate.fee == null ? estimate.items : estimate.total)} />}
+            {estimate?.short && <Banner tone="danger" message={balanceShort} />}
+          </View>}
           {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
             options={customers.map((customer) => ({ id: customer.phone, name: customer.name, detail: isolateLtr(formatPhone(customer.phone)), keywords: localPhone(customer.phone) }))}
             onChange={(phone) => { const customer = customers.find((item) => item.phone === phone); if (customer) {
@@ -258,7 +316,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
           <Field error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
           <Field error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
-          <Button title="التالي" onPress={next} />
+          <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
         </Card>
       )}
       {step === 2 && (
@@ -267,7 +325,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
           {!!sales.province && <SearchSelect label="المنطقة" options={catalog.areas.filter((a) => a.province_id === sales.province)} value={sales.area} error={fieldError && !sales.area ? "اختاري المنطقة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(sales.province, id); }} />}
           <Field error={fieldError && c.address.trim().length < 3 ? "اكتبي عنواناً تفصيلياً" : undefined} label="العنوان التفصيلي" multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />
           <Field label="ملاحظة للكابتن (اختياري)" multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
-          <Button title="مراجعة السعر وأجرة التوصيل" loading={busy} onPress={next} />
+          {estimate?.short && <Banner tone="danger" message={balanceShort} />}
+          <Button title="مراجعة السعر وأجرة التوصيل" loading={busy} disabled={!!estimate?.short} onPress={next} />
           <Button variant="ghost" title="رجوع" onPress={() => setStep(1)} />
         </Card>
       )}
@@ -275,6 +334,22 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         <Card style={{ gap: space.sm }}>
           {sales.pending ? (
             <Banner tone="warning" message="هذا طلب سبق إرساله ولم يصلنا تأكيده. اضغطي للتحقق من نفس الإرسال، ولن يُنشأ طلب ثانٍ." />
+          ) : wallet ? (
+            sales.balanceQuote && (
+              <>
+                <Txt kind="title">مراجعة الطلب</Txt>
+                <Banner tone="info" message={balanceNotice} />
+                <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
+                <Txt tone="soft">{c.address}</Txt>
+                {sales.balanceQuote.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
+                <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />
+                <Row label="أجرة التوصيل" value={hide(sales.balanceQuote.delivery_fee)} />
+                <Row label="يُخصم من رصيدك" value={hide(sales.balanceQuote.total)} strong tone="brand" />
+                <Row label="رصيدك المتاح" value={hide(sales.balanceQuote.available)} />
+                <Row label="المتبقي بعد الطلب" value={hide(sales.balanceQuote.remaining)} />
+                {sales.balanceQuote.remaining < 0 && <Banner tone="danger" message={balanceShort} />}
+              </>
+            )
           ) : (
             q && (
               <>
@@ -295,7 +370,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
             {openOrder && <Button title="عرض الطلب السابق" small variant="ghost" onPress={() => openOrder(duplicate.id)} />}
             <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
           </Card>}
-          <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : "تأكيد وإرسال الطلب"} loading={busy} disabled={!sales.ready || !!duplicate || (!q && !sales.pending)} onPress={() => void confirm()} />
+          <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
+            disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void confirm()} />
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStep(2); }} />}
         </Card>
       )}

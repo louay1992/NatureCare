@@ -47,6 +47,7 @@ type Draft = {
   customer: Customer;
 };
 export function PersonalShop({
+  initialView,
   owner,
   hidden = false,
   walletLock = false,
@@ -54,6 +55,7 @@ export function PersonalShop({
   onChanged,
   onClose,
 }: {
+  initialView?: "shop" | "history";
   owner: string;
   hidden?: boolean;
   walletLock?: boolean;
@@ -77,7 +79,7 @@ export function PersonalShop({
     [ready, setReady] = useState(false);
   const [quote, setQuote] = useState<PersonalQuote>(),
     [pending, setPending] = useState<PersonalPacket | null>(null);
-  const [view, setView] = useState<"shop" | "checkout" | "history">("shop"),
+  const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),

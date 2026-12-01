@@ -3,9 +3,11 @@ import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Customer, type Item, type Quote, type Submission } from "./model";
 import { service, ServerError } from "./api";
 import { vault } from "./vault";
+import { personalOrders, type PersonalPacket, type PersonalQuote } from "./personalOrders";
+import { balanceShort } from "./balance";
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
-type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null };
+type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string };
 
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
 // is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
@@ -16,7 +18,11 @@ export function useSales(owner: string) {
   const [province, setProvince] = useState("");
   const [area, setArea] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [pending, setPending] = useState<Submission | null>(null);
+  const [pending, setPending] = useState<Submission | PersonalPacket | null>(null);
+  // "اطلب وادفع من رصيدي": the same cart and customer, priced and settled through the personal-order functions.
+  const [fromBalance, setFromBalanceState] = useState(false);
+  const [balanceQuote, setBalanceQuote] = useState<PersonalQuote | null>(null);
+  const [balanceTeam, setBalanceTeam] = useState("");
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
   const mounted = useRef(true);
@@ -26,7 +32,7 @@ export function useSales(owner: string) {
 
   useEffect(() => {
     mounted.current = true;
-    Promise.all([vault.get<Submission>(sendKey), vault.get<Draft>(draftKey)])
+    Promise.all([vault.get<Submission | PersonalPacket>(sendKey), vault.get<Draft>(draftKey)])
       .then(([p, d]) => {
         if (!mounted.current) return;
         if (d) {
@@ -35,6 +41,9 @@ export function useSales(owner: string) {
           setProvince(d.province);
           setArea(d.area);
           setQuote(d.quote ?? null);
+          setFromBalanceState(d.fromBalance === true);
+          setBalanceQuote(d.balanceQuote ?? null);
+          setBalanceTeam(d.balanceTeam ?? "");
         }
         if (p) setPending(p);
         setReady(true);
@@ -52,48 +61,70 @@ export function useSales(owner: string) {
   }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    void saveDraft({ cart, customer, province, area, quote }).then(() => {
+    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam }).then(() => {
       if (mounted.current) setStorageError("");
     }).catch(() => {
       if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
     });
-  }, [ready, pending, cart, customer, province, area, quote, saveDraft]);
+  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, saveDraft]);
 
   async function flushDraft() {
     if (!ready || pending) {
       await saves.current;
       return;
     }
-    await saveDraft({ cart, customer, province, area, quote });
+    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam });
   }
 
+  const forget = useCallback(() => {
+    setQuote(null);
+    setBalanceQuote(null);
+  }, []);
   const changeCart = useCallback((next: Item[]) => {
     setCart(next);
-    setQuote(null);
-  }, []);
+    forget();
+  }, [forget]);
   const upsert = useCallback((line: Item) => {
     setCart((items) => items.some((item) => item.product_id === line.product_id)
       ? items.map((item) => item.product_id === line.product_id ? line : item)
       : [...items, line]);
-    setQuote(null);
-  }, []);
+    forget();
+  }, [forget]);
   const remove = useCallback((id: string) => {
     setCart((items) => items.filter((item) => item.product_id !== id));
-    setQuote(null);
-  }, []);
+    forget();
+  }, [forget]);
   const setPlace = (p: string, a: string) => {
     setProvince(p);
     setArea(a);
-    setQuote(null);
+    forget();
   };
   const editCustomer = (c: Customer) => {
     setCustomer(c);
-    setQuote(null);
+    forget();
+  };
+  const setFromBalance = (on: boolean) => {
+    setFromBalanceState(on);
+    forget();
+  };
+  const clearQuote = (q: Quote | null) => {
+    setQuote(q);
+    if (!q) setBalanceQuote(null);
   };
 
   async function review() {
     checkoutCustomer(customer);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
+    if (fromBalance) {
+      const context = await personalOrders.context();
+      if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
+      if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
+      const q = await personalOrders.quote(context.team_id, area, cart.map((item) => ({ product_id: item.product_id, qty: item.qty })));
+      setBalanceTeam(context.team_id);
+      setBalanceQuote(q);
+      if (q.remaining < 0) throw Error(balanceShort);
+      return q;
+    }
     const q = await service.quote(province, area, cart);
     setQuote(q);
     return q;
@@ -103,29 +134,45 @@ export function useSales(owner: string) {
   async function send(): Promise<string> {
     let packet = pending;
     if (!packet) {
-      if (!quote) throw Error("راجعي تفاصيل الطلب أولاً.");
-      packet = {
-        p_request: randomUUID(),
-        p_revision: quote.revision,
-        p_province: province,
-        p_area: area,
-        p_customer: checkoutCustomer(customer),
-        p_items: cart,
-      };
+      if (fromBalance) {
+        if (!balanceQuote || !balanceTeam) throw Error("راجعي تفاصيل الطلب أولاً.");
+        if (balanceQuote.remaining < 0) throw Error(balanceShort);
+        packet = {
+          p_request: randomUUID(),
+          p_revision: balanceQuote.revision,
+          p_team: balanceTeam,
+          p_area: area,
+          p_customer: checkoutCustomer(customer),
+          p_items: cart.map((item) => ({ product_id: item.product_id, qty: item.qty })),
+        };
+      } else {
+        if (!quote) throw Error("راجعي تفاصيل الطلب أولاً.");
+        packet = {
+          p_request: randomUUID(),
+          p_revision: quote.revision,
+          p_province: province,
+          p_area: area,
+          p_customer: checkoutCustomer(customer),
+          p_items: cart,
+        };
+      }
       await vault.set(sendKey, packet);
       setPending(packet);
     }
     let id: string;
     try {
-      id = await service.submit(packet);
+      id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet);
     } catch (e) {
       if (e instanceof ServerError && e.definitive) {
         await vault.remove(sendKey);
-        setCart(packet.p_items);
+        // The cart (with its profits) is still in memory; the wallet packet carries no profit, so it only restores the customer.
+        if (!("p_team" in packet)) {
+          setCart(packet.p_items);
+          setProvince(packet.p_province);
+          setArea(packet.p_area);
+        }
         setCustomer(packet.p_customer);
-        setProvince(packet.p_province);
-        setArea(packet.p_area);
-        setQuote(null);
+        forget();
         setPending(null);
       }
       throw e;
@@ -135,11 +182,12 @@ export function useSales(owner: string) {
     await vault.remove(draftKey);
     await vault.remove(sendKey);
     setPending(null);
+    setFromBalanceState(false);
     changeCart([]);
     setCustomer(blankCustomer());
     return id;
   }
 
-  return { cart, customer, province, area, quote, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote, review, send, flushDraft };
+  return { cart, customer, province, area, quote, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, flushDraft };
 }
 export type Sales = ReturnType<typeof useSales>;
