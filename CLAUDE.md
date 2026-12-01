@@ -13,6 +13,10 @@ or write prompts for it.
 customers yet, so do not hold back a feature, a migration or a setting waiting for users to update or adopt it.
 Production data is test data, but still never expose it or delete it without the owner.
 
+**Batching (owner's standing rule):** merge every change into `main` as soon as it is ready (the console and site
+deploy from it; apply migrations to production with it). Build app releases only when the owner asks, as one build
+carrying all accumulated changes. Do not offer a build after each change.
+
 **Releases (owner's standing rule):** this cloud session cannot create GitHub releases, so the owner publishes them.
 With every signed build, give the owner a direct prefilled link:
 `https://github.com/louay1992/NatureCare/releases/new?tag=…&target=<full merge SHA>&title=…&body=…&prerelease=0`.
