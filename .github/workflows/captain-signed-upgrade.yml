@@ -1,0 +1,83 @@
+name: Verify preserved Captain 3.5.3 signed upgrade
+on:
+  push:
+    branches: ['verify/captain-353-signed']
+permissions:
+  contents: write # GitHub requires this to download the owner's existing draft assets.
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE: net.naturecare.delivery.captain
+      CERT: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Download the preserved signed APK and the previous published version
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api -H 'Accept: application/octet-stream' repos/louay1992/NatureCare/releases/assets/815017643 > captain-353.apk
+          echo '91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344  captain-353.apk' | sha256sum -c -
+          gh release download captain-v3.5.2 --repo "$GITHUB_REPOSITORY" --pattern Delivery-Captain-3.5.2.apk --output captain-352.apk
+          echo 'eaf99ce4e746d8699909b12e60fe241a5f97b9f2b27d0319881e7fa701df9b10  captain-352.apk' | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          for version in 352 353; do
+            "$tools/apksigner" verify --verbose --print-certs "captain-$version.apk" > "evidence/signature-$version.txt"
+            test "$(grep -m1 'certificate SHA-256 digest' "evidence/signature-$version.txt" | awk '{print $NF}')" = "$CERT"
+            "$tools/aapt2" dump badging "captain-$version.apk" > "evidence/badging-$version.txt"
+          done
+          grep -F "package: name='$PACKAGE' versionCode='35003' versionName='3.5.3'" evidence/badging-353.txt
+      - name: Start Android 15 with the standard Google system image
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Upgrade the exact signed APK without rebuilding or resigning
+        run: |
+          set -euo pipefail
+          adb shell getprop ro.product.cpu.abilist > evidence/device-abis.txt
+          adb install captain-352.apk
+          adb shell am start -W -n "$PACKAGE/.MainActivity"
+          adb install -r captain-353.apk
+          test "$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)" = 35003
+          adb logcat -c
+          adb shell am start -W -n "$PACKAGE/.MainActivity"
+          for attempt in $(seq 1 40); do
+            adb shell uiautomator dump /sdcard/captain-ui.xml >/dev/null 2>&1 || true
+            adb exec-out cat /sdcard/captain-ui.xml > evidence/after-upgrade.xml || true
+            if grep -q 'رقم الموبايل\|تسجيل الدخول\|أهلاً\|كلمة المرور' evidence/after-upgrade.xml; then
+              adb logcat -d -b crash > evidence/crash-log.txt
+              test ! -s evidence/crash-log.txt
+              printf '%s\n' '{"from":35002,"to":35003,"sha256":"91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344","signed_upgrade":true,"sign_in_rendered":true,"physical_phone":false}' > evidence/result.json
+              exit 0
+            fi
+            sleep 2
+          done
+          adb logcat -d -b crash > evidence/crash-log.txt
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captain-353-preserved-signed-upgrade
+          path: evidence/
+          retention-days: 30
