@@ -7,5 +7,11 @@
   "previous_build_id": "5dc4cc7b-750e-4583-a4ad-f5da50041783",
   "previous_version_code": 10301,
   "previous_apk_sha256": "1604a6b750927b60cef231f1479b9eae96a8a8dce6204eff3c4bad8a1ad907a5",
-  "app_source": "5ac10e1901a983464620e9b44d1d1be8ba18a36f"
+  "app_source": "5ac10e1901a983464620e9b44d1d1be8ba18a36f",
+  "official_fixture": {
+    "package": "net.naturecare.marketer",
+    "version_code": 10301,
+    "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.3.1/NatureCare-Marketer-1.3.1.apk",
+    "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+  }
 }

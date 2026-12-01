@@ -7,5 +7,11 @@
   "previous_build_id": "507dbfa7-8451-4dad-9b93-1355500c9678",
   "previous_version_code": 35004,
   "previous_apk_sha256": "dab7ddf4f071bc21cd6abab4b30bdab19b849b4410933bc1905a18c5eb6a08b6",
-  "app_source": "5ac10e1901a983464620e9b44d1d1be8ba18a36f"
+  "app_source": "5ac10e1901a983464620e9b44d1d1be8ba18a36f",
+  "official_fixture": {
+    "package": "net.naturecare.delivery.captain",
+    "version_code": 35005,
+    "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.5/Delivery-Captain-3.5.5.apk",
+    "sha256": "d76f496cb31716126a822540d89cbd9d2b025e1ae36f25060813167b0809580e"
+  }
 }

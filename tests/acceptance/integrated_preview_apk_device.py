@@ -73,6 +73,15 @@ def screenshot(name):
 
 
 try:
+    fixture = target['official_fixture']
+    assert fixture['package'] == pkg.removesuffix('.preview')
+    assert fixture['url'].startswith('https://github.com/louay1992/NatureCare/releases/download/')
+    official = out.parent / 'official-coexistence-fixture.apk'
+    subprocess.run(['curl', '--fail', '--location', '--silent', '--show-error', fixture['url'], '--output', str(official)], check=True, timeout=180)
+    assert hashlib.sha256(official.read_bytes()).hexdigest() == fixture['sha256']
+    adb('install', '-r', str(official))
+    assert 'versionCode=' + str(fixture['version_code']) + ' ' in adb('shell', 'dumpsys', 'package', fixture['package'])
+    record('Installed the independently pinned official package before the isolated preview')
     adb('install', '-r', str(old))
     details = adb('shell', 'dumpsys', 'package', pkg)
     assert 'versionCode=' + str(target['previous_version_code']) + ' ' in details
@@ -94,6 +103,8 @@ try:
     wait_login(120)
     screenshot('02-cold-start')
     record('The upgraded preview cold-started successfully a second time')
+    assert 'versionCode=' + str(fixture['version_code']) + ' ' in adb('shell', 'dumpsys', 'package', fixture['package'])
+    record('The official package remained installed at its original version beside the new preview')
     crash = adb('logcat', '-d', '-b', 'crash')
     (out / 'crash.txt').write_text(crash)
     assert not re.search(r'FATAL EXCEPTION|Fatal signal', crash), crash
@@ -107,3 +118,4 @@ finally:
     screenshot('final')
     (out / 'logcat.txt').write_text(adb('logcat', '-d', check=False))
     (out / 'steps.json').write_text(json.dumps(steps, ensure_ascii=False, indent=2) + '\n')
+    (out.parent / 'official-coexistence-fixture.apk').unlink(missing_ok=True)
