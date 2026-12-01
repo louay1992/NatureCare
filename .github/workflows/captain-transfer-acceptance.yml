@@ -15,6 +15,7 @@ jobs:
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       SUPABASE_CLI: supabase@2.122.1
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +55,7 @@ jobs:
         working-directory: apps/captain
         env:
           CAPTAIN_PREVIEW: '1'
+          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
         run: |
           set -euo pipefail
           node <<'JS'
@@ -119,11 +121,14 @@ jobs:
           adb shell settings put global animator_duration_scale 0
       - name: Confirm two receipts and the resulting stock on the device
         run: python3 tests/captain-transfer-android.py "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" captain-android-report
+      - name: Actual captain crash automatically reaches the dashboard after restart
+        run: python3 tests/acceptance/android_diagnostics.py "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" captain-android-report/diagnostics captain
       - name: Collect device evidence
         if: always()
         run: |
           mkdir -p captain-android-report
           cat captain-android-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat captain-android-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS > captain-android-report/logcat.txt 2>/dev/null || true
           timeout 15 adb exec-out screencap -p > captain-android-report/last-screen.png 2>/dev/null || rm -f captain-android-report/last-screen.png
           cp "$RUNNER_TEMP/captain-emulator.log" captain-android-report/emulator.txt 2>/dev/null || true

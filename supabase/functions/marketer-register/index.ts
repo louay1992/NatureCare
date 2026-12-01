@@ -1,3 +1,4 @@
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Self-registration of a marketer from the mobile app. Public endpoint (no session yet); the app never holds a
 // service key. The database judges the request (team code, team state, phone, existing account, rate limits) and
 // issues a short ticket; this function then creates the Auth identity <phone>@sales.naturecare.local with the
@@ -19,7 +20,7 @@ async function clientKey(req: Request) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
 
-Deno.serve(async req => {
+serveWithDiagnostics("marketer-register", async req => {
   // A native app sends no Origin; a browser must come from a NatureCare origin.
   const sent = req.headers.get("origin");
   const origin = sent ? businessRequestOrigin(sent, Deno.env.get("APP_ORIGIN")) : "*";

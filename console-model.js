@@ -6,7 +6,7 @@ export const ROUTES = [
   ['invoices','فواتير المنتجات','list','العمليات'], ['transfers','مناقلات المستودعات','package','العمليات'],
   ['finance','التحصيل والحسابات','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['points','النقاط والاستبدال','star-four','النمو'], ['investments','الاستثمار','plant','النمو'],
-  ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
+  ['diagnostics','أخطاء التطبيقات','warning-circle','النظام'], ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
 ];
 export const ORDER_STATES = {

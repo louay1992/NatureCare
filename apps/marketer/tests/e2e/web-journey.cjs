@@ -72,6 +72,12 @@ const server = http.createServer((q, r) => {
   await page.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
+      const event = r.request().postDataJSON();
+      assert.equal(event.app, 'marketer');
+      assert.ok(event.event_id && !('message' in event) && !('request' in event));
+      return j({accepted:true},202);
+    }
     if (u.pathname.endsWith("/auth/v1/token")) {
       const body = JSON.parse(r.request().postData() || "{}");
       return body.password === "good" || body.password === "Secret-pass1" ? j({ access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user }) : j({ error_description: "Invalid login credentials", error: "invalid_grant" }, 400);

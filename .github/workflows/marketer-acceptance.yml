@@ -20,6 +20,7 @@ jobs:
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       SUPABASE_CLI: supabase@2.122.1
     steps:
       - uses: actions/checkout@v4
@@ -97,6 +98,8 @@ jobs:
           timeout 180 adb wait-for-device
           for attempt in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
           adb shell getprop ro.build.version.release
+      - name: Actual native crash automatically reaches the dashboard after restart
+        run: python3 tests/acceptance/android_diagnostics.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/diagnostics
       - name: Device journey on the emulator
         run: python3 tests/acceptance/android_journey.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/device-fixture.json acceptance-report/device
       - name: Summary
@@ -104,6 +107,7 @@ jobs:
         run: |
           cat acceptance-report/journey.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           adb logcat -d > acceptance-report/device/logcat.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()

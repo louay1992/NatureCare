@@ -169,6 +169,12 @@ const http = require("node:http");
     const p = u.pathname,
       body = req.postDataJSON?.() || {};
     calls.push({ path: p, body });
+    if (p === '/functions/v1/app-diagnostics') {
+      assert.equal(body.app, 'captain');
+      assert.ok(body.event_id && body.operation);
+      assert.ok(!('message' in body) && !('request' in body));
+      return route.fulfill({ status: 202, contentType: 'application/json', body: '{"accepted":true}' });
+    }
     let result;
     if (p.endsWith("/token")) {
       if (body.email) owner = body.email.startsWith("098") ? "u2" : "u1";
@@ -1431,7 +1437,10 @@ const http = require("node:http");
     await page.getByTestId("call-30").click();
     await page.getByTestId("call-save").click();
     await page.getByTestId("ops-call-" + fresh.id).waitFor();
-    assert.match(norm(await page.getByTestId("ops-call-" + fresh.id).innerText()), /متابعة اليوم، /);
+    const due = calls.filter((c) => c.path.endsWith("/captain_set_call_reminder")).at(-1).body.p_due;
+    const calendarDay = value => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+    const reminderDay = calendarDay(due) === calendarDay(Date.now()) ? 'اليوم' : 'غداً';
+    assert.ok(norm(await page.getByTestId("ops-call-" + fresh.id).innerText()).includes('متابعة ' + reminderDay + '، '), 'The reminder label follows its actual Damascus calendar day, including midnight');
     assert.ok(new Date(calls.filter((c) => c.path.endsWith("/captain_set_call_reminder")).at(-1).body.p_due) > new Date(Date.now() + 25 * 60000));
     assert.equal(orders.find((o) => o.id === fresh.id).status, "no_answer", "a reminder never changes the status");
     await page.screenshot({ path: path.join(out, "ops-call-reminder.png") });

@@ -1,6 +1,7 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const path = require("node:path");
 const config = getDefaultConfig(__dirname);
+config.watchFolders=[...(config.watchFolders||[]),path.resolve(__dirname,"../..")];
 
 // The isolated Android journey exercises the real permission UI, device handler,
 // authentication and SQL binding without authenticating an emulator with Google.

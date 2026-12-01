@@ -1,7 +1,7 @@
 name: Check marketer native tracking
 on:
   pull_request:
-    paths: ['apps/marketer/**', '.github/workflows/marketer-tracking-native.yml']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', '.github/workflows/marketer-tracking-native.yml']
 permissions:
   contents: read
 concurrency:
@@ -17,6 +17,7 @@ jobs:
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,9 +61,11 @@ jobs:
           GRADLE
       - name: Compile native tracking and test version ordering, logout and lock-screen privacy
         working-directory: apps/marketer/android
-        run: ./gradlew :marketer-tracking:testDebugUnitTest :app:processReleaseMainManifest --init-script "$RUNNER_TEMP/robolectric-central.gradle" --no-daemon --max-workers=2
+        run: ./gradlew :naturecare-diagnostics:testDebugUnitTest :marketer-tracking:testDebugUnitTest :app:processReleaseMainManifest --init-script "$RUNNER_TEMP/robolectric-central.gradle" --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: marketer-tracking-native-results
-          path: apps/marketer/modules/marketer-tracking/android/build/reports/tests/
+          path: |
+            apps/marketer/modules/marketer-tracking/android/build/reports/tests/
+            apps/marketer/modules/naturecare-diagnostics/android/build/reports/tests/

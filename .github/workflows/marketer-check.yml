@@ -2,7 +2,7 @@ name: Check marketer app
 # A quick check on every pull request that touches the marketer app. The slow native build runs only on main.
 on:
   pull_request:
-    paths: ['apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml']
 permissions:
   contents: read
 concurrency:
@@ -18,6 +18,7 @@ jobs:
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:

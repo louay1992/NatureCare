@@ -1,0 +1,374 @@
+{
+  "source_commit": "4d76e2a07d1b0ec1f83711fe5b9ce3819525ce81",
+  "migration": {
+    "functions": {
+      "passed": true,
+      "missing_or_changed": [],
+      "unexpected_or_changed": []
+    },
+    "migration": {
+      "name": "app_diagnostics",
+      "version": "20261201001100",
+      "source_bytes": 11956,
+      "source_sha256": "e76ef6131b46487276a28338c712c07bffe1311eff0dd25926b3627d206578de",
+      "source_matches": true
+    },
+    "checked_at": "2026-11-30T22:57:05.761542+00:00",
+    "source_commit": "4d76e2a07d1b0ec1f83711fe5b9ce3819525ce81",
+    "tables_and_security": {
+      "passed": true,
+      "missing_or_changed": [],
+      "unexpected_or_changed": []
+    }
+  },
+  "edge_functions": [
+    {
+      "id": "569c7542-5988-4d3c-b259-5c231f8e2857",
+      "slug": "app-diagnostics",
+      "name": "app-diagnostics",
+      "status": "ACTIVE",
+      "version": 1,
+      "created_at": 1796079433433,
+      "updated_at": 1796079433433,
+      "verify_jwt": false,
+      "import_map": false,
+      "entrypoint_path": "/tmp/user_fn_kppfaheorfkpifihjcpw_569c7542-5988-4d3c-b259-5c231f8e2857_1/source/app-diagnostics/index.ts",
+      "ezbr_sha256": "c31ba0d6a6ac0713efc59c981247febb22816f94087f92b9eb127027576c290f",
+      "files": [
+        {
+          "name": "app-diagnostics/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/app-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "admin-set-password",
+      "id": "6aeffb45-562a-422c-8ff6-4c5004bae0d9",
+      "version": 7,
+      "status": "ACTIVE",
+      "ezbr_sha256": "c4ec59d9d62659da96503de916017dbf5bcffba5bccf94eb9e27ad202cdb32ff",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "admin-set-password/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "marketer-change-phone",
+      "id": "2c773399-7421-4998-8bb4-ae3d2e37dccd",
+      "version": 2,
+      "status": "ACTIVE",
+      "ezbr_sha256": "f31099218538827548f5f7154b22ec12281026111c906be3c60fd254944a28b7",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "marketer-change-phone/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "marketer-register",
+      "id": "83c471e7-49b5-4f61-a1a7-e1168a8c8132",
+      "version": 2,
+      "status": "ACTIVE",
+      "ezbr_sha256": "49ec2de0ad55e8c1fd8c7a236775d1c7515ef80a7361c792a5f6235611155844",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "marketer-register/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "native-device",
+      "id": "1f2d2599-7a30-4494-8639-fcf235804bf5",
+      "version": 7,
+      "status": "ACTIVE",
+      "ezbr_sha256": "544a32ce38619d9b3aaa16c1cb50fb6069bc724d84eb7a74979d769b91c062e1",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "native-device/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/fcm.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/native-device.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "owner-invite-admin",
+      "id": "31f1702b-7a90-4b74-87a9-4712cb3118f9",
+      "version": 7,
+      "status": "ACTIVE",
+      "ezbr_sha256": "7d70c324bf8a6ff7e0f4deefd684ec9cae1aa51fc81feb3bf176b0f5e8c0ad2b",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "owner-invite-admin/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/owner-invite-admin.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "owner-manage-admin",
+      "id": "e60019f0-724f-419c-b76e-d206800b59d1",
+      "version": 7,
+      "status": "ACTIVE",
+      "ezbr_sha256": "a5bd832eb9e64a31ede3343a25053f61e10d643ecafa05cdc9902fbd693e9fe5",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "owner-manage-admin/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/owner-invite-admin.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/owner-manage-admin.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "send-push",
+      "id": "44ccd7ab-3792-4ad3-9dd3-f6c3dd6be938",
+      "version": 12,
+      "status": "ACTIVE",
+      "ezbr_sha256": "924e1ddf7a19c4c1594485823c1242fa00cf1c374953ea3792fc7f0a02e43d8d",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "send-push/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/fcm.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/web-push-delivery.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "staff-create",
+      "id": "c4dc354d-585b-460e-a3ff-b3ec48791dba",
+      "version": 3,
+      "status": "ACTIVE",
+      "ezbr_sha256": "3fcaa615d6336e7fd3c6ee214b2cc74211f41e9a60659cd08b8f73c0925bd3a8",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "staff-create/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "staff-recover-access",
+      "id": "0594d88f-48f2-4ee0-816a-6d8621ae7afd",
+      "version": 2,
+      "status": "ACTIVE",
+      "ezbr_sha256": "74357e19f17073f771d39f4deaf6f3d59edbfc4da4569eaf32985b90589f9162",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "staff-recover-access/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/admin-set-password.ts",
+          "match": true
+        }
+      ]
+    },
+    {
+      "name": "webpage-text",
+      "id": "bac9699e-a6d9-4cb5-8aa3-a3399dd6a961",
+      "version": 6,
+      "status": "ACTIVE",
+      "ezbr_sha256": "4f0ebe1e13b3fbaf2b769a97cd901e244101426870a39528eb92e3aba5e193b6",
+      "source_matches": true,
+      "files": [
+        {
+          "name": "webpage-text/index.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/serve-diagnostics.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/diagnostics-core.js",
+          "match": true
+        },
+        {
+          "name": "_shared/webpage-text.ts",
+          "match": true
+        },
+        {
+          "name": "_shared/app-origins.ts",
+          "match": true
+        }
+      ]
+    }
+  ],
+  "verification_note": "PostgreSQL17 has column attnotnull without PostgreSQL18 named NOT NULL pg_constraint rows; normalized those redundant metadata rows only. Columns, all substantive constraints, RLS, privileges, function body hashes and exact migration SHA pass."
+}

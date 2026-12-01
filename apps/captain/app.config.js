@@ -14,6 +14,7 @@ const google =
   process.env.GOOGLE_SERVICES_FILE ||
   path.join(__dirname, "firebase-client.public.json");
 const preview = process.env.CAPTAIN_PREVIEW === "1";
+const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
 const firebaseConfigured = !preview && fs.existsSync(google);
 if (firebaseConfigured) {
   const firebase = JSON.parse(fs.readFileSync(google, "utf8"));
@@ -30,7 +31,7 @@ module.exports = {
   expo: {
     name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
     slug: "naturecare-captain",
-    version: "3.5.2",
+    version: "3.5.3",
     orientation: "default",
     scheme: "naturecare-captain",
     icon: "./assets/captain-512.png",
@@ -38,7 +39,7 @@ module.exports = {
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: 35002,
+      versionCode: 35003,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }
@@ -69,6 +70,7 @@ module.exports = {
       supportsTablet: true,
     },
     plugins: [
+      ["../../packages/diagnostics-native/plugin.cjs", {url:delivery.supabaseUrl,key:delivery.supabaseAnonKey,environment:acceptance?"acceptance":preview?"preview":"production"}],
       "expo-router",
       "expo-font",
       [
@@ -94,6 +96,7 @@ module.exports = {
       ? { url: process.env.CAPTAIN_OTA_URL, checkAutomatically: "ON_LOAD" }
       : { enabled: false },
     extra: {
+      sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT,
       delivery: {
         ...delivery,
         // This deployment has its own package and release feed. The shared

@@ -1,3 +1,4 @@
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { createFcmSender, parseFcmAccount } from "../_shared/fcm.ts";
@@ -35,7 +36,7 @@ async function cfg() {
   return m;
 }
 
-Deno.serve(async (req) => {
+serveWithDiagnostics("send-push", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "GET" && req.method !== "POST") return json({ error: "method" }, 405);
   const c = await cfg();

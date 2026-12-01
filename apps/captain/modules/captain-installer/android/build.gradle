@@ -17,6 +17,7 @@ android {
   testOptions { unitTests.includeAndroidResources = true }
 }
 dependencies {
+  implementation project(':naturecare-diagnostics')
   // The app manifest references our public Firebase service subclass. Export
   // its superclass so the app compiler and release lint can resolve the chain.
   api 'com.google.firebase:firebase-messaging:25.0.1'

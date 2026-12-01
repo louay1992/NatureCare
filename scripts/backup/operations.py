@@ -682,6 +682,9 @@ def main():
                 verify_new_backup(db)
             with db.cursor() as cur:
                 cur.execute("update owner_private.backup_jobs set result=result-'url' where result?'url' and finished_at<now()-interval '10 minutes'")
+                cur.execute("select to_regprocedure('public.diagnostics_cleanup()') is not null")
+                if cur.fetchone()[0]:
+                    cur.execute('select public.diagnostics_cleanup()')
                 cur.execute('update owner_private.runtime_state set worker_last_success_at=now(),worker_error_code=null where id')
             db.commit()
         except Exception as error:

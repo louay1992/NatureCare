@@ -1,3 +1,4 @@
+import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -353,13 +354,13 @@ export default function App() {
   const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false });
   const report = useCallback((page: string, dark: boolean) => setChrome((c) => (c.page === page && c.dark === dark ? c : { page, dark })), []);
   return (
-    <SafeAreaProvider>
+    <DiagnosticBoundary><SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <StatusBar style={chrome.dark ? "light" : "dark"} />
         <Chrome.Provider value={report}>
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
         </Chrome.Provider>
       </SafeAreaView>
-    </SafeAreaProvider>
+    </SafeAreaProvider></DiagnosticBoundary>
   );
 }

@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0f766e">
 <title>إدارة الاشتراك — لوحة المالك</title><link rel="icon" href="/icons/admin-192.png">
 <link rel="stylesheet" href="/admin-subscription.css"><link rel="stylesheet" href="/owner.css">
-<script src="/app-config.js" defer></script><script src="/vendor/supabase.js" defer></script><script src="/auth-session.js" defer></script><script src="/subscription-utils.js" defer></script><script src="/owner-invitations.js" defer></script><script src="/owner-dashboard.js" defer></script><script src="/owner-operations.js" defer></script>
+<script src="/app-config.js" defer></script><script src="/vendor/supabase.js" defer></script><script src="/diagnostics-bootstrap.js" defer></script><script src="/auth-session.js" defer></script><script src="/subscription-utils.js" defer></script><script src="/owner-invitations.js" defer></script><script src="/owner-dashboard.js" defer></script><script src="/owner-operations.js" defer></script>
 <script src="/owner-mfa.js" defer></script><script src="/owner-app.js" defer></script>
 </head>
 <body>
@@ -18,7 +18,7 @@
  <div class="owner-brand" aria-hidden="true">◈</div><span class="subscription-kicker">لوحة المالك</span><h1>تعيين كلمة المرور</h1><p>اختر كلمة مرور لحساب المالك. استخدم 8 أحرف على الأقل.</p>
  <form id="owner-recovery-form" class="owner-panel"><fieldset id="owner-recovery-fields" disabled><label>كلمة المرور الجديدة<input id="owner-new-password" type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="128" required></label><label>تأكيد كلمة المرور<input id="owner-confirm-password" type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="128" required></label><button class="b" id="owner-password-save" type="submit">حفظ كلمة المرور</button></fieldset><button class="b secondary owner-reset-request" type="button" id="owner-recovery-exit">إلغاء وتسجيل الخروج</button></form>
 </section>
-<section id="owner-dashboard" class="owner-dashboard" hidden>
+<section id="owner-dashboard" class="owner-dashboard" hidden><a class="owner-button" href="/diagnostics.html?owner=1">مركز أخطاء التطبيقات</a>
  <header class="owner-header"><div><span class="subscription-kicker">لوحة المالك · نظام إدارة التوصيل والمستودعات</span><h1>إدارة المشروع والاشتراك</h1><p>تابع الاشتراك والحسابات والنسخ الاحتياطية وموارد المشروع.</p></div><button id="owner-logout" class="b secondary" type="button">تسجيل الخروج</button></header>
  <nav class="owner-nav" aria-label="أقسام لوحة المالك"><a href="#owner-overview">نظرة عامة</a><a href="#owner-terms">بيانات الاشتراك</a><a href="#owner-accounts">حسابات الإداريين</a><a href="#owner-operations">النسخ والموارد</a><a href="#owner-activity">سجل التعديلات</a></nav>
  <div class="owner-actions"><span id="owner-updated" class="owner-muted">جارٍ تحميل البيانات…</span><button id="owner-refresh" class="b secondary" type="button">تحديث البيانات</button></div>

@@ -1,10 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const {execFileSync}=require('node:child_process');
+const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim();
+const sourceBuild=Number(execFileSync('git',['show','-s','--format=%ct','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim());
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'dist');
 const captainFiles = [
-  'captain.html', 'captain-app.js', 'captain.css', 'manifest-captain.json',
+  'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'captain-app.js', 'captain.css', 'manifest-captain.json',
   'app-config.js', 'auth-session.js', 'native-push.js', 'app-updates.js', 'app-updates.css',
   'push-client.js', 'push-diagnostics.js', 'notification-center.js', 'notification-center.css',
   'mobile-ui.js', 'mobile.css', 'app-refresh.js', 'app-refresh.css', 'offline-data.js',
@@ -15,7 +18,7 @@ const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
-files.push('console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
+files.push('console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
   'mobile-number.js','staff-fields.js', 'staff-access.html','staff-access.js','console-forms.js', 'console-order-create.js', 'console-views.js', 'console-users.js', 'console-teams.js', 'console-orders.js', 'console-catalogue.js', 'console-home.js', 'console-practice.js', 'console-training.html',
   'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-branding.js', 'console-captain-ops.js');
 for (const name of fs.readdirSync(path.join(root, 'console-assets'))) files.push('console-assets/' + name);
@@ -26,9 +29,11 @@ fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
 for (const file of files) {
   const destination = path.join(output, file);
+  const source = path.join(root, file === 'diagnostics-core.js' ? 'supabase/functions/_shared/diagnostics-core.js' : file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n'));
-  else fs.copyFileSync(path.join(root, file), destination);
+  if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(source,'utf8').replaceAll('\r\n','\n'));
+  else fs.copyFileSync(source, destination);
+  if(file.endsWith('.html'))fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}"></head>`));
 }
 fs.copyFileSync(require.resolve('exceljs/dist/exceljs.min.js'),path.join(output,'vendor/exceljs.min.js'));
 fs.copyFileSync(require.resolve('exceljs/LICENSE'),path.join(output,'vendor/EXCELJS-LICENSE.txt'));

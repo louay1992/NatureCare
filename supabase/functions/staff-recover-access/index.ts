@@ -1,3 +1,4 @@
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Administrator-assisted access recovery for sales accounts. Only a full administrator, from a NatureCare
 // console origin, with a written reason. The server generates a random one-time password, sets it, and returns it
 // once (no-store) for the administrator to hand over in person. The old password is never read or shown, no fixed
@@ -25,7 +26,7 @@ export function temporaryPassword(length = 12) {
   return out.join("").replace(/(.{4})(?=.)/g, "$1-");
 }
 
-Deno.serve(async req => {
+serveWithDiagnostics("staff-recover-access", async req => {
   const origin = businessRequestOrigin(req.headers.get("origin"), Deno.env.get("APP_ORIGIN"));
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});

@@ -1,3 +1,4 @@
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Change only the signed-in marketer's synthetic login alias after rechecking her current password.
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { businessRequestOrigin } from "../_shared/app-origins.ts";
@@ -8,7 +9,7 @@ const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const accountAlias = /^09[0-9]{8}@sales\.naturecare\.local$/;
 
-Deno.serve(async (request) => {
+serveWithDiagnostics("marketer-change-phone", async (request) => {
   const sent = request.headers.get("origin");
   const origin = sent ? businessRequestOrigin(sent, Deno.env.get("APP_ORIGIN")) : "*";
   const headers = corsHeaders(origin || "");
