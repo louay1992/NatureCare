@@ -1,0 +1,29 @@
+{
+  "source_commit": "3d8ba724fccdd680950afe1a9398b4c17fdb9884",
+  "package": "net.naturecare.marketer",
+  "version": "1.3.2",
+  "version_code": 10302,
+  "certificate_sha256": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+  "source_files_matched_to_git": 1079,
+  "files": [
+    {
+      "file": "NatureCare-Marketer-1.3.2.apk",
+      "bytes": 82219255,
+      "sha256": "daa9e52ffc97f2927fa161bf7dc2db482cd97dbd3c2bde2c2430adb983e0028a"
+    },
+    {
+      "file": "NatureCare-Marketer-1.3.2-source.zip",
+      "bytes": 14269410,
+      "sha256": "0be5c6154a2872d4718e59bc10714301e5f3258d3fb1606ba5286dd4403ad5f0"
+    }
+  ],
+  "checksum_manifest_verification": "exactly one APK and one source ZIP, each listed once and SHA-256 checked; no external paths or symlinks",
+  "signature_verification": "embedded v2 certificate independently matched here; this script does not cryptographically verify APK signatures",
+  "package_identity_verification": "expected package and version matched to CI-generated badging.txt; this script does not decode the APK manifest",
+  "independent_ci_evidence_required": {
+    "cryptographic_signature": "successful protected sign job, apksigner verification log and matching signed artifact digest",
+    "candidate_installation": "successful matching main build and Android API 30/35 install runs; result.json must match candidate build_run, commit, APK SHA-256 and version code",
+    "signed_upgrade": "successful upgrade job from the same release run, showing replacement install and launch of build 10302; signed artifact existence alone does not prove upgrade success"
+  },
+  "independent_ci_evidence_verified_by_this_script": false
+}
