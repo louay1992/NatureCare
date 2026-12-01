@@ -99,7 +99,15 @@ module.exports = {
     ],
     runtimeVersion: { policy: "fingerprint" },
     updates: quickPreview && previewProject.projectId
-      ? {enabled:true,url:"https://u.expo.dev/"+previewProject.projectId,checkAutomatically:"NEVER",fallbackToCacheTimeout:0,requestHeaders:{"expo-channel-name":previewProject.channel}}
+      ? {
+          enabled: true,
+          url: "https://u.expo.dev/" + previewProject.projectId,
+          checkAutomatically: "NEVER",
+          fallbackToCacheTimeout: 0,
+          requestHeaders: { "expo-channel-name": previewProject.channel },
+          codeSigningCertificate: "./certs/preview-ota.pem",
+          codeSigningMetadata: { keyid: "captain-preview-20261201", alg: "rsa-v1_5-sha256" },
+        }
       : !quickPreview && !sharedPreview && process.env.CAPTAIN_OTA_URL
       ? { url: process.env.CAPTAIN_OTA_URL, checkAutomatically: "ON_LOAD" }
       : { enabled: false },
