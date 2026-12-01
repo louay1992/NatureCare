@@ -5,18 +5,18 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 function createOrderReviewFixture(orders) {
-  const state = { mode: "available", confirmed: false, requests: [], orders };
+  const state = { mode: "available", modes: {}, confirmed: false, requests: [], orders };
   orders.push({ ...orders[0], id: "future-status", order_no: 109, customer_name: "زبونة اختبار الحالة", status: "__proto__" });
   const followup = { postponed: true, deliver_from: "2026-12-03T08:00:00Z", deliver_to: "2026-12-03T10:00:00Z",
     shared_note: "التسليم من الباب الشرقي بعد التنسيق مع الزبون", internal_note: "CAPTAIN_PRIVATE_NOTE_MUST_NOT_RENDER", call_at: "2026-12-03T07:30:00Z" };
   const a = { product_id: "p1", name: "كريم مرطب للعناية بالبشرة الجافة والحساسة", qty: 2, unit_price: 30000 };
   const b = { product_id: "p2", name: "سيروم", qty: 1, unit_price: 20000 };
   const c = { product_id: "p3", name: "صابون", qty: 3, unit_price: 5000 };
-  state.response = (name, order) => {
-    state.requests.push({ name, order, mode: state.mode });
-    if (state.mode === "missing") return { data: { code: "PGRST202", message: "not installed" }, status: 404 };
-    if (state.mode === "failure") return { data: { code: "503", message: "offline fixture" }, status: 503 };
-    if (state.mode === "null" || order !== "o1") return { data: null, status: 200 };
+  state.response = (name, order, mode = state.modes[name] ?? state.mode) => {
+    state.requests.push({ name, order, mode });
+    if (mode === "missing") return { data: { code: "PGRST202", message: "not installed" }, status: 404 };
+    if (mode === "failure") return { data: { code: "503", message: "offline fixture" }, status: 503 };
+    if (mode === "null" || order !== "o1") return { data: null, status: 200 };
     if (name === "marketer_order_followup") return { data: { ...followup, confirmed: state.confirmed }, status: 200 };
     return { data: { revision: 4, revisions: [
       { revision: 4, actor_kind: "admin", actor_name: "سارة الإدارة", at: "2026-12-01T08:00:00Z", reason: "تصحيح المنتجات بطلب الزبون", changes: [
@@ -99,16 +99,64 @@ async function runOrderReview({ page, shot, out, fixture }) {
     assert.doesNotMatch(await page.locator("body").innerText(), /تعذّر تحميل (موعد التوصيل|سجل التعديلات)/);
   }
   mark("null and PGRST202 hide unavailable features with no visible error");
-  fixture.mode = "failure";
-  await button("تحديث الحالة").click();
-  await button("إعادة تحميل الموعد").waitFor();
-  await button("إعادة تحميل التعديلات").waitFor();
   fixture.mode = "available";
-  await button("إعادة تحميل الموعد").click();
-  await button("إعادة تحميل التعديلات").click();
-  await visibleText("مؤكد مع الزبون").waitFor();
-  await edit4.waitFor();
-  mark("network failure offers retry and recovers both independent read-only sections");
+  for (const { rpc, retryLabel, ready, otherReady } of [
+    { rpc: "marketer_order_followup", retryLabel: "إعادة تحميل الموعد", ready: visibleText("مؤكد مع الزبون"), otherReady: edit4 },
+    { rpc: "marketer_order_revisions", retryLabel: "إعادة تحميل التعديلات", ready: edit4, otherReady: visibleText("مؤكد مع الزبون") },
+  ]) {
+    fixture.modes[rpc] = "failure";
+    const probeKey = "__naturecareOrderReviewRetry";
+    // A normal background refresh must not recover this endpoint before its
+    // retry button is actually clicked. Observe the real click; do not dispatch
+    // it or alter the app's event handlers, polling, or animations.
+    await page.evaluate(({ key, label }) => {
+      const probe = { clicks: 0 };
+      probe.listener = (event) => {
+        if (event.isTrusted && event.target instanceof Element
+          && event.target.closest('[role="button"]')?.getAttribute("aria-label") === label) probe.clicks += 1;
+      };
+      window[key] = probe;
+      document.addEventListener("click", probe.listener, true);
+    }, { key: probeKey, label: retryLabel });
+    const pattern = `**/rest/v1/rpc/${rpc}`;
+    const pending = new Set();
+    const respond = (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const task = (async () => {
+        const clicked = await page.evaluate((key) => window[key].clicks > 0, probeKey);
+        const result = fixture.response(rpc, route.request().postDataJSON().p_order, clicked ? "available" : "failure");
+        await route.fulfill({ status: result.status, contentType: "application/json", body: JSON.stringify(result.data),
+          headers: { "access-control-allow-origin": "*" } });
+      })();
+      pending.add(task);
+      return task.finally(() => pending.delete(task));
+    };
+    await page.route(pattern, respond);
+    try {
+      await button("تحديث الحالة").click();
+      const retry = button(retryLabel);
+      await retry.waitFor();
+      await otherReady.waitFor();
+      assert.ok(fixture.requests.some((request) => request.name === rpc && request.order === "o1" && request.mode === "failure"));
+      const start = fixture.requests.length;
+      await retry.click();
+      await ready.waitFor();
+      await retry.waitFor({ state: "hidden" });
+      await otherReady.waitFor();
+      assert.equal(await page.evaluate((key) => window[key].clicks, probeKey), 1, "recovery follows one real retry click");
+      assert.ok(fixture.requests.slice(start).some((request) => request.name === rpc && request.order === "o1" && request.mode === "available"),
+        "the clicked section sends a new request and receives its successful response");
+      mark(`${rpc}: network failure offers its own retry; the real click recovers it while the other section remains available`);
+    } finally {
+      fixture.modes[rpc] = "available";
+      await page.unroute(pattern, respond);
+      await Promise.all([...pending]);
+      await page.evaluate((key) => {
+        document.removeEventListener("click", window[key].listener, true);
+        delete window[key];
+      }, probeKey);
+    }
+  }
   report.requests = fixture.requests;
   report.loadedBundle = await page.locator('script[src*="_expo/static/js/web/"]').first().getAttribute("src");
   fs.writeFileSync(path.join(out, "order-review-result.json"), JSON.stringify(report, null, 2) + "\n");

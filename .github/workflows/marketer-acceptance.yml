@@ -108,7 +108,8 @@ jobs:
           cat acceptance-report/journey.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
-          adb logcat -d > acceptance-report/device/logcat.txt 2>/dev/null || true
+          mkdir -p acceptance-report/device
+          adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
