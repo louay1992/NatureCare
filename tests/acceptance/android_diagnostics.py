@@ -9,7 +9,12 @@ assert re.fullmatch(r'http://(127\.0\.0\.1|localhost):54321', api), 'Isolated ac
 assert urlsplit(os.environ['DB_URL']).hostname in ('localhost','127.0.0.1','::1'), 'Isolated database only'
 app = sys.argv[3] if len(sys.argv) > 3 else 'marketer'
 assert app in ('marketer','captain')
-pkg, build = ('net.naturecare.marketer',10301) if app == 'marketer' else ('net.naturecare.delivery.captain.preview',35003)
+def captain_build():
+    # The Captain acceptance APK carries the versionCode of apps/captain/app.config.js.
+    root = pathlib.Path(__file__).resolve().parents[2]
+    return int(subprocess.run(['node', '-p', "const c=require('./apps/captain/app.config.js');(c.expo||c).android.versionCode"],
+        cwd=root, text=True, capture_output=True, timeout=30, check=True).stdout.strip())
+pkg, build = ('net.naturecare.marketer',10301) if app == 'marketer' else ('net.naturecare.delivery.captain.preview',captain_build())
 out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 
 def adb(*args):
