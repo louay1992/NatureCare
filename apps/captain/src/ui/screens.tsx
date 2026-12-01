@@ -14,6 +14,7 @@ import { OrderCard } from "./OrderCard";
 import type { Preferences } from "../domain/preferences";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
+import { ListLoading } from "./Loading";
 export function AccountScreen({
   data,
   hideBalance = false,
@@ -322,7 +323,7 @@ export function LedgerScreen({
         value={money(total, currency)}
         icon={pay ? "cash" : fees ? "truck" : "box"}
       />
-      {loading && <Text style={s.muted}>جارٍ تحميل كشف الحساب الكامل…</Text>}
+      {loading && <ListLoading label="جارٍ تحميل كشف الحساب الكامل" count={records.length ? 1 : 3} />}
       {error && (
         <View style={s.notice}>
           <Text>{error}</Text>

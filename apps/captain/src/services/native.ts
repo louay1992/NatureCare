@@ -19,6 +19,9 @@ interface CaptainNative {
   /** Optional on builds before 3.7: masks amounts in system notifications. */
   setNotificationPrivacy?(hideAmounts: boolean): Promise<boolean>;
   legacyState(): Promise<{ session?: string | null; signedOut?: boolean; read: boolean }>;
+  /** Optional on builds before 3.7: the enabled occasion launcher alias, and switching to another one. */
+  currentIcon?(names: string[]): string;
+  applyIcon?(name: string, names: string[]): boolean;
 }
 export const native = Platform.OS === "android"
   ? requireOptionalNativeModule<CaptainNative>("CaptainInstaller") : null;

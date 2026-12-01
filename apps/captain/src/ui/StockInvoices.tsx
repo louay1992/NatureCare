@@ -10,6 +10,7 @@ import {
 } from "../domain/inventory";
 import { Button, Card, Empty, Icon, RtlStrip, Sheet, Text, useTheme } from "./primitives";
 import type { CatalogProduct } from "../domain/types";
+import { ListLoading } from "./Loading";
 
 const SIZE = 50;
 const message = (e: unknown) => e instanceof Error ? e.message : "تعذر إكمال العملية. حاول مجدداً.";
@@ -102,7 +103,7 @@ export function StockInvoices({ owner, warehouse, readonly, header, stamp }: {
       <>
         {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
         <Text style={s.heading}>فواتيري</Text>
-        {loading&&!result?<Text style={s.muted}>جارٍ تحميل الفواتير…</Text>:null}
+        {loading&&!result?<ListLoading label="جارٍ تحميل الفواتير" />:null}
         {!loading&&!error&&!result?.rows.length?<Empty title="لا توجد فواتير بعد" detail="تظهر هنا فواتيرك وفواتير الإدارة لمستودعك." />:null}
         {result?.rows.map(row=><Card key={row.id} style={{gap:6}}>
           <View style={s.row}><Text style={[s.heading,{flex:1}]}>{invoiceTitle(row)}</Text>
@@ -265,7 +266,7 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
         <Text style={{color:category===c?"#fff":colors.text,fontSize:14}}>{c||"الكل"}</Text>
       </Pressable>)}
     </RtlStrip>}
-    {!catalog&&!catalogError&&<Text style={s.muted}>جارٍ تحميل المعرض…</Text>}
+    {!catalog&&!catalogError&&<ListLoading label="جارٍ تحميل المعرض" count={3} lines={1} amount={false} />}
     {!!catalogError&&<View style={{gap:8}}>
       <Text accessibilityRole="alert" style={{color:colors.red}}>{catalogError}</Text>
       <Button label="إعادة المحاولة" outline onPress={()=>{setCatalogError("");setAttempt(n=>n+1);}} />

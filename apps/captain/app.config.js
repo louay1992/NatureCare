@@ -98,6 +98,7 @@ module.exports = {
       "./plugins/with-release-signing.js",
       "./plugins/with-layout-direction.js",
       "./plugins/with-native-push.js",
+      "./plugins/occasion-icons.js",
       "expo-secure-store",
       "expo-sharing",
       [

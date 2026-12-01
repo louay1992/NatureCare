@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import { applyNotificationPrivacy } from "./native";
+import { reportAppVersion } from "./deviceReport";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
 import { vault, authStorage } from "./vault";
@@ -267,6 +268,9 @@ export function useCaptain() {
   }, [assign, clear, guard, persist]);
   // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
   useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
+  // Management sees which build each captain runs (console → الكباتن → إصدارات التطبيق).
+  const owner = snapshot?.owner;
+  useEffect(() => { if (!readonly) reportAppVersion(owner); }, [owner, readonly]);
   useEffect(() => {
     void refresh();
     const canSync = () => AppState.currentState === "active";
@@ -305,6 +309,7 @@ export function useCaptain() {
     const app = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         client.auth.startAutoRefresh();
+        reportAppVersion(current.current?.owner);
         void NetInfo.refresh().catch(() => {});
         revalidate();
         void refresh();

@@ -1,12 +1,13 @@
 // Hand an order to another captain of the same governorate, and answer offers made to me.
 // The sender stays responsible until the receiver accepts (server rule); this screen only shapes the choice.
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, TextInput, View } from "react-native";
+import { Linking, Pressable, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Button, Card, Icon, Text, useTheme } from "./primitives";
 import { api } from "../services/api";
 import { money, ascii } from "../domain/model";
 import type { HandoffCandidate, IncomingHandoff, Order } from "../domain/types";
+import { ListLoading } from "./Loading";
 
 export function HandoffForm({
   order,
@@ -58,7 +59,7 @@ export function HandoffForm({
       {error || readonly ? (
         <Text style={{ color: colors.red }}>{error || "الإسناد يحتاج اتصالًا بالخادم"}</Text>
       ) : list === null ? (
-        <ActivityIndicator color={colors.primary} />
+        <ListLoading label="جارٍ تحميل الكباتن" count={3} lines={1} amount={false} />
       ) : !shown.length ? (
         <Text style={s.muted}>لا يوجد كابتن فعّال آخر في المحافظة نفسها.</Text>
       ) : (

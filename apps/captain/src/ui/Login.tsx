@@ -11,11 +11,11 @@ import {
   Pressable,
   Keyboard,
   KeyboardAvoidingView,
-  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, Icon, Button, useTheme, useMotion } from "./primitives";
+import { BrandImage } from "../services/branding";
 export function Login({
   busy,
   error,
@@ -146,8 +146,7 @@ export function Login({
                 ],
               }}
             >
-              <Image
-                source={require("../../assets/captain-512.png")}
+              <BrandImage
                 accessibilityLabel="دراجة توصيل NatureCare"
                 resizeMode="contain"
                 style={{

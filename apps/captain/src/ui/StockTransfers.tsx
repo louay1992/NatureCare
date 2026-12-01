@@ -6,6 +6,7 @@ import { api } from "../services/api";
 import { receiptFields, receiptPayload, transferLabels, type ReceiptDraft, type TransferRow, type TransferDetails } from "../domain/transfers";
 import { Button, Card, Empty, Sheet, Text, UiContext, useTheme } from "./primitives";
 import { HoldToConfirm } from "./DeliveryConfirm";
+import { ListLoading } from "./Loading";
 
 const pageSize = 50;
 const errorMessage = (e: unknown) => e instanceof Error ? e.message : "تعذّر إكمال العملية. حاول مجدداً.";
@@ -84,7 +85,7 @@ export function StockTransfers({ readonly, header, onStockChanged, stamp }: {
       {readonly?<Text style={s.muted}>اتصل بالإنترنت لعرض المناقلات وتأكيد الاستلام.</Text>:
         <>
           {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-          {loading&&!page?<Text accessibilityLiveRegion="polite">جارٍ تحميل المناقلات…</Text>:null}
+          {loading&&!page?<ListLoading label="جارٍ تحميل المناقلات" />:null}
           {!error&&!loading&&!page?.rows.length?<Empty title="لا توجد مناقلات واردة" detail="تظهر هنا الشحنات المسندة إليك بعد خروجها من المستودع الرئيسي." />:null}
           {page?.rows.map(t=><Card style={{gap:8}} key={t.id}>
             <Text style={s.heading}>{title(t)}</Text>

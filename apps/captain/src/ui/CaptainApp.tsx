@@ -15,7 +15,6 @@ import {
   Animated,
   BackHandler,
   FlatList,
-  Image,
   Linking,
   Platform,
   Pressable,
@@ -112,6 +111,7 @@ import {
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
+import { BrandImage } from "../services/branding";
 type Screen =
   | "finance-log"
   | "statement"
@@ -1406,7 +1406,7 @@ function AppContent() {
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}
           <Card style={s.row}>
-            <Image source={require("../../assets/captain-192.png")} style={{ width: 48, height: 48, borderRadius: 14 }} />
+            <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
               <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
@@ -1443,7 +1443,7 @@ function AppContent() {
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
               {menu("الإعدادات", "lock", () => navigate("settings"))}
               <Card style={s.row}>
-                <Image source={require("../../assets/captain-192.png")} style={{ width: 48, height: 48, borderRadius: 14 }} />
+                <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
                   <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
@@ -1972,8 +1972,7 @@ function AppContent() {
                 }}
               >
                 <View style={s.row}>
-                  <Image
-                    source={require("../../assets/captain-192.png")}
+                  <BrandImage
                     accessibilityLabel="NatureCare كابتن التوصيل"
                     style={{ width: 40, height: 40, borderRadius: 12 }}
                   />
