@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "sourceCommit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
-  "generatedAt": "2026-12-01T00:25:29.744Z",
+  "generatedAt": "2026-12-01T00:25:59.113Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
