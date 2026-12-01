@@ -47,8 +47,8 @@ test("preview keeps the source version but has an isolated identity, feed and na
   assert.notEqual(config.scheme, base.scheme);
   assert.equal(config.updates.requestHeaders["expo-channel-name"], "marketer-preview");
   assert.equal(config.updates.checkAutomatically, "NEVER");
-  assert.equal(config.updates.codeSigningCertificate, "./certs/preview-ota.pem");
-  assert.deepEqual(config.updates.codeSigningMetadata, { keyid: "marketer-preview-20261201", alg: "rsa-v1_5-sha256" });
+  assert.equal(config.updates.codeSigningCertificate, undefined);
+  assert.equal(config.updates.codeSigningMetadata, undefined);
   assert.deepEqual(config.runtimeVersion, { policy: "fingerprint" });
   assert.equal(base.android.package, "net.naturecare.marketer");
   assert.equal(previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: String(base.android.versionCode) }).android.versionCode, base.android.versionCode);

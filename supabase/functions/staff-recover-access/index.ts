@@ -1,3 +1,4 @@
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Administrator-assisted access recovery for sales accounts. Only a full administrator, from a NatureCare
 // console origin, with a written reason. The server generates a random one-time password, sets it, and returns it
@@ -27,7 +28,7 @@ export function temporaryPassword(length = 12) {
 }
 
 serveWithDiagnostics("staff-recover-access", async req => {
-  const origin = businessRequestOrigin(req.headers.get("origin"), Deno.env.get("APP_ORIGIN"));
+  const origin = businessRequestOrigin(req.headers.get("origin"), runtimeSettings(Deno.env).appOrigin);
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});
   if (!origin || !req.headers.get("origin")) return reply({error: "غير مسموح"}, 403);

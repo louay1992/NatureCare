@@ -46,11 +46,11 @@ export function notificationUrl(scope: string, payload: PushPayload, appOrigin?:
 }
 
 // Each app scope is its own Android package; a token can never be used for another app's messages.
-export function packageFor(scope: string) {
-  return scope === "marketer" ? "net.naturecare.marketer" : "net.naturecare.delivery." + scope;
+export function packageFor(scope: string, preview = false) {
+  return (scope === "marketer" ? "net.naturecare.marketer" : "net.naturecare.delivery." + scope) + (preview ? ".preview" : "");
 }
 
-export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch, appOrigin?: string) {
+export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch, appOrigin?: string, preview = false) {
   let cached: { token: string; until: number } | null = null;
   let refreshing: Promise<string> | null = null;
   async function authorize(): Promise<string> {
@@ -91,9 +91,9 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
           app_scope: device.app_scope, ...(device.live_tracking && payload.tracking ? { kind: "order_tracking", tracking: JSON.stringify(tracking) } : {}), url: notificationUrl(device.app_scope, payload, appOrigin) },
         android: device.app_scope === "marketer" && !device.live_tracking
           // Older marketer versions retain their system notification. Opted-in installations use the native receiver.
-          ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope),
+          ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope, preview),
             notification: { title: payload.title, body: payload.body, channel_id: "order_updates", tag: payload.tag || undefined, visibility: "PRIVATE" } }
-          : { priority: "HIGH", ttl: device.app_scope === "marketer" ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope) }
+          : { priority: "HIGH", ttl: device.app_scope === "marketer" ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope, preview) }
       } }), signal: AbortSignal.timeout(10000)
     });
     const result = await response.json();

@@ -1,0 +1,18 @@
+{
+  "project_id": "appgprj_6b0e53ada8448191905d16a493a9fd35",
+  "deployment_id": "appgdep_6b0e583024a88191a9876b1c21d069d5",
+  "status": "succeeded",
+  "url": "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
+  "site_version": 1,
+  "site_source": "3e66713cc43a38b96fd82dd53fc762c40b57a06a",
+  "app_source": "f22873f0cd35af4b4463124fe10e3d5fc6e62ef5",
+  "archive": {
+    "archive_format": "tar",
+    "content_hash": "sha256:25a44a406e471875aa2c60c191e6671ffef7fc632ffb31da27bc91c0804d8f46",
+    "size_bytes": 9226240,
+    "file_count": 172
+  },
+  "owner_only": true,
+  "live_browser": "Private owner Sign in with ChatGPT gate rendered; authenticated UI not exercised",
+  "local_browser": "Hub, console login and captain login rendered"
+}

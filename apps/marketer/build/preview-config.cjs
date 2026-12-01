@@ -25,8 +25,6 @@ module.exports = function previewConfig(config, env) {
     runtimeVersion: { policy: "fingerprint" },
     updates: {
       enabled: true,
-      codeSigningCertificate: "./certs/preview-ota.pem",
-      codeSigningMetadata: { keyid: "marketer-preview-20261201", alg: "rsa-v1_5-sha256" },
       url: "https://u.expo.dev/" + project.projectId,
       requestHeaders: { "expo-channel-name": "marketer-preview" },
       // Fetch/apply are deliberate actions in PreviewTools, never a reload in the middle of a transaction.

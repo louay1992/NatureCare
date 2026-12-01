@@ -498,25 +498,33 @@ export function FlexSwitch({ value, onChange, label, testID }: { value: boolean;
 export function RollingNumber({ value, format, style }: { value: number; format: (n: number) => string; style?: TextProps["style"] }) {
   const motion = useMotion();
   const [shown, setShown] = useState(value);
+  const [precision, setPrecision] = useState(Number.isInteger(value) ? 0 : 2);
   const from = useRef(value);
   useEffect(() => {
     if (!motion || from.current === value) {
       from.current = value;
       setShown(value);
+      setPrecision(Number.isInteger(value) ? 0 : 2);
       return;
     }
     const start = from.current, delta = value - start, began = Date.now();
-    let frame = 0;
+    // Whole-number counters keep their integer steps. Custody may contain cents after a peer transfer, including
+    // a transition from/to a whole amount: never round the final money away while its accessible name stays exact.
+    setPrecision(Number.isInteger(start) && Number.isInteger(value) ? 0 : 2);
+    let frame = 0, active = true;
     const tick = () => {
+      if (!active) return;
       const t = Math.min(1, (Date.now() - began) / 400);
-      setShown(start + delta * (1 - Math.pow(1 - t, 3)));
+      const next = t === 1 ? value : start + delta * (1 - Math.pow(1 - t, 3));
+      from.current = next;
+      setShown(next);
       if (t < 1) frame = requestAnimationFrame(tick);
-      else from.current = value;
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => { active = false; cancelAnimationFrame(frame); };
   }, [value, motion]);
-  return <Text style={style} accessibilityLabel={format(value)}>{format(Math.round(shown))}</Text>;
+  const rounded = precision ? Math.round(shown * 100) / 100 : Math.round(shown);
+  return <Text style={style} accessibilityLabel={format(value)}>{format(rounded)}</Text>;
 }
 export function Card({
   children,

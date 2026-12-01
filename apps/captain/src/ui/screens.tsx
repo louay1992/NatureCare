@@ -119,6 +119,19 @@ export function AccountScreen({
           </Pressable>
         ))}
       </Card>
+      {/* The balance above includes cash moved between captains; show it so the totals reconcile. */}
+      {!!Number(b?.peer_net) && (
+        <Card style={{ gap: 4 }}>
+          <View style={[s.row, { gap: 10 }]}>
+            <Icon name="swap" color={colors.primary} />
+            <Text style={{ flex: 1, fontSize: 14, color: colors.muted }}>صافي تحويلات العهدة بين الكباتن</Text>
+            <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+              {hideBalance ? "••••" : (Number(b?.peer_net) > 0 ? "+" : "−") + money(Math.abs(Number(b?.peer_net)), currency)}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 13, color: colors.muted }}>داخل في «المتبقي عليّ تسليمه للإدارة» أعلاه.</Text>
+        </Card>
+      )}
       <WeekBars orders={data.orders} />
       <Card>
         <Text style={{ fontWeight: "700", marginBottom: 10 }}>

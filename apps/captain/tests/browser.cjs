@@ -391,6 +391,10 @@ const http = require("node:http");
       result = { days: body.p_days, orders: 1, pieces: 2, revenue: 55000, owed: 50000, profit: 5000, open: 0,
         products: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 2, revenue: 55000, profit: 5000 }], by_day: [{ day: "2026-11-29", orders: 1, profit: 5000 }] };
     else if (p.endsWith("/native-device")) result = { ok: true };
+    else if (/\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
+      // A deployed 3.4 server has no peer operations yet: optional attention must not break login or the dashboard.
+      return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
+    }
     else if (ops34Names.test(p)) {
       const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
       if (!ops34) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
@@ -662,6 +666,12 @@ const http = require("node:http");
     const compactCard = page.getByTestId("order-" + id);
     const control = (label) =>
       compactCard.getByRole("button", { name: label, exact: true });
+    const waitForResponsiveContacts = async (width) => {
+      // useWindowDimensions commits after the viewport event. These controls
+      // establish that React has applied the new width before geometry is read.
+      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
+      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
+    };
     assert.equal(
       await compactCard.getByText(base.customer_phone, { exact: true }).count(),
       0,
@@ -674,11 +684,7 @@ const http = require("node:http");
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      // useWindowDimensions updates React after the viewport event. Wait for the
-      // responsive contact controls before measuring the primary action, rather
-      // than inspecting the previous width's row during that render transition.
-      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
-      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
+      await waitForResponsiveContacts(width);
       await layout("collapsed card " + width);
       // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
       const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 350 ? 1 : width < 380 ? 2 : 3);
@@ -786,6 +792,7 @@ const http = require("node:http");
       { width: 844, height: 390 },
     ]) {
       await page.setViewportSize(viewport);
+      await waitForResponsiveContacts(viewport.width);
       await layout("orders " + viewport.width);
       await page.screenshot({
         path: path.join(out, "audit-orders-" + viewport.width + ".png"),
@@ -1447,6 +1454,27 @@ const http = require("node:http");
     // «حسابي» as the financial centre, the day ledger with balances before/after, a receipt and a statement.
     await page.getByTestId("tab-account").click();
     await page.getByTestId("how-formed").waitFor();
+    // Peer cash transfers can leave cents in custody. The real financial centre must agree visually with its
+    // accessible value after a fractional -> whole -> fractional update and a superseded animation target.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const financeBalance = async (value, period, settle = true) => {
+      ops34.overview = { ...ops34.overview, balance: value, as_of: now() };
+      await page.getByTestId("account-screen").getByRole("radio", { name: period, exact: true }).click();
+      const expected = value.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "\u00a0ل.س";
+      await page.getByTestId("account-screen").getByLabel(expected, { exact: true }).waitFor();
+      if (settle) await page.waitForFunction((text) => {
+        const number = Array.from(document.querySelectorAll('[aria-label]')).find(el => el.getAttribute('aria-label') === text);
+        return number?.textContent === text;
+      }, expected, { timeout: 3000 });
+    };
+    await financeBalance(500.25, "آخر 7 أيام");
+    await financeBalance(501, "هذا الشهر");
+    await financeBalance(501.75, "اليوم");
+    await financeBalance(520.25, "آخر 7 أيام", false);
+    await financeBalance(530.75, "هذا الشهر");
+    await page.screenshot({ path: path.join(out, "ops-finance-cents.png") });
+    await financeBalance(350000, "اليوم");
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.screenshot({ path: path.join(out, "ops-finance.png") });
     await page.getByTestId("shortcut-سجل اليوم").click();
     await page.getByTestId("ledger-row-12").waitFor();

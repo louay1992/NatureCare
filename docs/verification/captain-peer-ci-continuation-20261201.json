@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "verified_at_damascus": "2026-12-01",
+  "pull_request": 92,
+  "branch": "feat/captain-peer-transfers",
+  "runtime_source": "a056eac02a64cda6f54f94c60eb33aa97392e7ad",
+  "runtime_source_tree": "63021c78841b959f15e1a955d6a743ac419d3cad",
+  "tested_github_merge": "977daa6a6246533921e84a74f97f6711b24b6cff",
+  "tested_github_merge_tree": "63021c78841b959f15e1a955d6a743ac419d3cad",
+  "main_documentation_integrated": "cfe05c6c31f4c55459ec12370b80f235963d6cc9",
+  "integration_scope": {
+    "documentation_only": true,
+    "runtime_sql_and_workflows_unchanged": true,
+    "conflict": "docs/agent-handoff.ar.md",
+    "both_previous_handoff_entries_preserved_in_full": true,
+    "design_reference_version": "1.44",
+    "design_reference_sha256": "3dfdaf5a3e12b4a470375823d6f53061b4d40a2a4764c19e602ec8c2e4d70383",
+    "design_reference_matches_project_source": true
+  },
+  "local_after_main_integration": {
+    "project_check": "passed",
+    "javascript_sources": 171,
+    "client_rpcs": 84,
+    "tests": 333,
+    "passed": 333,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "duration_ms": 197279.909099,
+    "diff_check": "passed"
+  },
+  "runtime_head_ci": {
+    "head": "a056eac02a64cda6f54f94c60eb33aa97392e7ad",
+    "peer_sql_and_web": {
+      "run_id": 46661234885,
+      "job_id": 142691030868,
+      "conclusion": "success",
+      "scope": "Isolated peer SQL, concurrent PostgreSQL connections, captain React Native Web, administration and home alerts."
+    },
+    "captain_android": {
+      "run_id": 46661236659,
+      "job_id": 142691042617,
+      "conclusion": "success",
+      "scope": "Existing warehouse transfer receipts plus native crash/relaunch/report delivery to diagnostics dashboard APIs on isolated acceptance Android 15.",
+      "new_peer_native_journey_proven": false,
+      "artifact_id": 15496132150,
+      "artifact_zip_sha256": "f4df002b84c09a19849c999c7de663621060cc956b3ed5637d2c60905be84518",
+      "artifact_digest_source": "GitHub artifact metadata; archive bytes not downloaded during this continuation."
+    },
+    "browser_retry": {
+      "run_id": 46661233914,
+      "initial_failed_job_id": 142691025915,
+      "failed_step": "Install browser test tools",
+      "cause": "Ubuntu fonts-ipafont-gothic and fonts-freefont-ttf downloads failed before application export or tests.",
+      "retry_job_id": 142703122507,
+      "source_or_assertions_changed_for_retry": false,
+      "final_result_location": "Pull request #92 description and checks; a retry request is not a success result.",
+      "conclusion": "success",
+      "run_attempt": 2
+    }
+  },
+  "ci_preview_artifact": {
+    "artifact_id": 15496690008,
+    "artifact_name": "NatureCare-Captain-React-Native-Preview",
+    "artifact_zip_sha256": "40d0ef3525cdec71d18133b10d95cbadf8acc80e75c35343a8222e0d18f8b054",
+    "purpose": "Build evidence only, not a phone-delivery artifact.",
+    "isolated_shared_preview_backend": false,
+    "ota_enabled": false,
+    "owner_delivery": false,
+    "reason": "CAPTAIN_PREVIEW changes application identity only in this branch. The generic CI build reads delivery from app-config.js. The protected isolated preview is a separate integration path.",
+    "artifact_digest_source": "GitHub artifact metadata; archive bytes not downloaded during this continuation."
+  },
+  "final_head_acceptance": {
+    "evidence_location": "https://github.com/louay1992/NatureCare/pull/92",
+    "requires_exact_head_ci": true,
+    "prior_head_success_does_not_imply_final_head_success": true
+  },
+  "delivery_scope": {
+    "visual_preview": "Existing 28-screen report and 44.52-second recording; application source unchanged by this continuation.",
+    "production_changed": false,
+    "merged_to_main": false,
+    "shared_preview_changed": false,
+    "apk_delivered": false,
+    "ota_published": false
+  },
+  "remaining_before_enablement": [
+    "Protected #83 preview identity, backend and signing integration; the generic CI preview APK is not a substitute.",
+    "Authorized preview migrations and private Storage policies, then actual proof upload and signed read.",
+    "New peer cash and stock journeys on native Android, including keyboard, TalkBack, DocumentPicker, installation and upgrade.",
+    "Test the joint #91/#92 financial tree before enabling both features together.",
+    "The existing guard blocks partial business restore before deletion when peer history exists; it does not implement a peer partial restore."
+  ]
+}

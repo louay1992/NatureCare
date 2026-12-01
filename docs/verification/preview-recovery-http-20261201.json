@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "project": "hhlxiiflagorbnodmhed",
+  "productionTouched": false,
+  "transport": "Live Supabase Auth and PostgREST",
+  "steps": [
+    {
+      "name": "seed isolated sales balances",
+      "passed": true
+    },
+    {
+      "name": "four roles read live eligible purchase contexts",
+      "passed": true
+    },
+    {
+      "name": "purchase quote submit hold and exact retry",
+      "passed": true,
+      "order": "6888df5a-f0b8-4e19-8bef-65ec5cc57845",
+      "total": 282
+    },
+    {
+      "name": "live delivery zero cash and one retained captain fee",
+      "passed": true
+    },
+    {
+      "name": "live cash peer send accept exact retry and conserved custody",
+      "passed": true,
+      "transfer": "7d822fdf-4565-468e-b9c8-63f446bc02ed"
+    },
+    {
+      "name": "live peer stock send and recipient acceptance",
+      "passed": true,
+      "transfer": "d3d400d9-d94f-455a-8c07-ae0d1a3b4ed7"
+    },
+    {
+      "name": "live partial return refunds one item and retains captain fee",
+      "passed": true,
+      "returnReceipt": "ef183336-92a3-4860-8241-c432d0584b0a"
+    },
+    {
+      "name": "live round combines wallet fee and peer transfers",
+      "passed": true
+    }
+  ],
+  "startedAt": "2026-12-01T18:23:00.402Z",
+  "passed": true,
+  "finishedAt": "2026-12-01T18:23:12.236Z",
+  "appSource": "5ac10e1901a983464620e9b44d1d1be8ba18a36f"
+}

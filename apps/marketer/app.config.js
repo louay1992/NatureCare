@@ -8,6 +8,8 @@ const { isDeepStrictEqual } = require("node:util");
 
 module.exports = ({ config }) => {
   const preview = process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1";
+  const sharedPreview = process.env.NATURECARE_SHARED_PREVIEW === "1";
+  if (sharedPreview && !preview) throw Error("Shared web preview must use the isolated marketer variant.");
   if (preview) config = require("./build/preview-config.cjs")(config, process.env);
   const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, preview ? "firebase-preview.public.json" : "firebase-client.public.json");
   if (preview && !fs.existsSync(google)) throw Error("Preview needs its own Firebase Android configuration for net.naturecare.marketer.preview; never reuse the production client.");
@@ -32,5 +34,6 @@ module.exports = ({ config }) => {
     plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview?"preview":acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
     extra: { ...config.extra, firebaseConfigured, marketerPreview: preview, sourceCommit: preview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
+    experiments: { ...config.experiments, ...(sharedPreview ? { baseUrl: "/marketer" } : {}) },
   };
 };

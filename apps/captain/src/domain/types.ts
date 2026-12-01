@@ -72,6 +72,8 @@ export interface Balance {
   paid_total: number;
   fees_total: number;
   wallet_fees_total?: number;
+  /** Net cash moved to (+) or from (−) this captain by peer transfers; included in balance (absent before peer operations). */
+  peer_net?: number | null;
 }
 export interface Stock {
   product_id?: string;
@@ -100,6 +102,8 @@ export interface Notice {
   title: string;
   body: string;
   order_id?: string;
+  peer_transfer_id?: string;
+  peer_stock_request_id?: string;
   created_at: string;
   read_by: string[];
 }
@@ -129,6 +133,9 @@ export interface Snapshot {
   withdrawals?: WithdrawalBook;
   /** Captain 3.4: follow-ups, edit revisions, decisions, settings and area names (absent before the server update). */
   operations?: import("./operations34").Operations;
+  peerAttention?: number;
+  /** The server has the peer operations RPCs (absent until its migrations are applied). */
+  peerAvailable?: boolean;
   savedAt: number;
   tokenUntil: number;
 }

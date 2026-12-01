@@ -65,8 +65,8 @@ jobs:
           if (process.env.CAPTAIN_PREVIEW !== '1' || !process.env.PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
             throw Error('An isolated preview and a publishable key are required');
           }
-          const marker = 'const delivery = scope.DELIVERY_CONFIG;';
-          if (!file.includes(marker)) throw Error('Shared configuration entry changed');
+          const marker = /const delivery = sharedPreview \|\| quickPreview\s*\? require\("\.\.\/\.\.\/scripts\/shared-preview-config\.cjs"\)\.loadPreview\(\)\s*:\s*scope\.DELIVERY_CONFIG;/;
+          if (!marker.test(file)) throw Error('Shared configuration entry changed');
           const delivery = 'const delivery = { ...scope.DELIVERY_CONFIG, supabaseUrl: "http://10.0.2.2:54321", supabaseAnonKey: ' + JSON.stringify(process.env.PUBLISHABLE_KEY) + ' };';
           fs.writeFileSync(path, file.replace(marker, delivery).replace('startsWith("https://")', 'startsWith("http://10.0.2.2:")'));
           JS

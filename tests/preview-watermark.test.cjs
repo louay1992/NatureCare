@@ -213,13 +213,13 @@ for (const app of ['marketer', 'captain']) {
       const events = [], errors = [], sha = 'a'.repeat(40), privateOutput = 'do-not-print-private-output';
       const root = path.resolve(__dirname, '..');
       const receipt = { id: 1, sha, channel: app + '-preview', runId: '1001' };
-      const spec = { channel: receipt.channel, certificate: '/public-certificate.pem', versionCode: 10302 };
+      const spec = { channel: receipt.channel, versionCode: 10302 };
       let release;
       const waiting = new Promise((resolve) => { release = resolve; });
       const runner = {
         argv: ['node', app + '-preview.cjs', 'update'],
         env: { EXPO_PUBLIC_MARKETER_PREVIEW: '1', EXPO_TOKEN: 'test-expo-token',
-          MARKETER_PREVIEW_BUILD_NUMBER: String(spec.versionCode), PREVIEW_SIGNING_KEY_PATH: '/runner-temp/test.pem' },
+          MARKETER_PREVIEW_BUILD_NUMBER: String(spec.versionCode) },
         exit() { assert.fail('process.exit must not interrupt an awaited watermark status'); },
       };
       const imports = {
@@ -230,13 +230,13 @@ for (const app of ['marketer', 'captain']) {
           return { status: 1, stderr: privateOutput, stdout: '', error: Error(privateOutput) };
         } },
         './preview-publish-guard.cjs': {
-          assertReviewedMain: () => ({ commit: sha }), validateSigningKey: () => ({ certificateSha256: 'certificate' }),
+          assertReviewedMain: () => ({ commit: sha }),
         },
         './shared-preview-config.cjs': { loadPreview: () => ({ supabaseUrl: 'https://preview.test', supabaseAnonKey: 'public-key' }) },
         './verify-preview-runtime.cjs': {
           previewSpec: () => spec, configEnvironment: () => ({}),
           readPreviewEnvironment: async () => [], validateRemoteEnvironment() {}, previewSyncCommands: () => [],
-          verifyPreviewRuntime: async () => ({ certificateSha256: 'certificate' }),
+          verifyPreviewRuntime: async () => ({ customOtaSigning: false }),
           previewPublishCommand: () => ['update'],
         },
         './preview-watermark.cjs': {

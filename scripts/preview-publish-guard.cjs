@@ -1,8 +1,6 @@
 // Shared preview publication gates. Keep secrets out of every returned value and error.
 const fs = require('node:fs');
-const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { X509Certificate, createPrivateKey, createHash, randomBytes, sign, verify, constants } = require('node:crypto');
 
 const REPOSITORY = 'louay1992/NatureCare';
 const WORKFLOW = REPOSITORY + '/.github/workflows/marketer-preview.yml@refs/heads/main';
@@ -14,11 +12,6 @@ function fail(reason) {
 function realFilePath(value, description) {
   if (typeof value !== 'string' || !value.trim()) fail(description + ' is missing.');
   try { return fs.realpathSync(value); } catch { fail(description + ' is unavailable.'); }
-}
-
-function inside(directory, file) {
-  const relative = path.relative(directory, file);
-  return relative !== '' && !relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative);
 }
 
 function git(root, args, env) {
@@ -61,57 +54,4 @@ function assertReviewedMain(root, env = process.env) {
   return { commit: current, repository: REPOSITORY, branch: 'main' };
 }
 
-/** The private OTA key exists only in RUNNER_TEMP, with mode 0600, and is never returned or logged. */
-function validateSigningKey(certFile, keyPath, { root = process.cwd(), env = process.env } = {}) {
-  const checkout = realFilePath(root, 'Checkout');
-  const runnerTemp = realFilePath(env.RUNNER_TEMP, 'RUNNER_TEMP');
-  let directory;
-  try { directory = fs.statSync(runnerTemp); } catch { fail('RUNNER_TEMP is unavailable.'); }
-  if (!directory.isDirectory()) fail('RUNNER_TEMP must be a directory.');
-  const privatePath = realFilePath(keyPath, 'Private signing key');
-  if (!inside(runnerTemp, privatePath) || inside(checkout, privatePath) || privatePath === checkout)
-    fail('the private signing key must be outside the checkout and inside RUNNER_TEMP.');
-  let keyStat;
-  try {
-    const entry = fs.lstatSync(keyPath);
-    if (entry.isSymbolicLink()) fail('the private signing key must be a regular file, not a link.');
-    keyStat = fs.statSync(privatePath);
-  } catch (error) {
-    if (error.message.startsWith('Preview publication refused:')) throw error;
-    fail('the private signing key is unavailable.');
-  }
-  if (!keyStat.isFile() || keyStat.nlink !== 1 || (keyStat.mode & 0o7777) !== 0o600)
-    fail('the private signing key must be a single regular file with permissions 0600.');
-  const certificatePath = realFilePath(certFile, 'Public signing certificate');
-  let certificate, privateKey;
-  try {
-    certificate = new X509Certificate(fs.readFileSync(certificatePath));
-    privateKey = createPrivateKey(fs.readFileSync(privatePath));
-  } catch { fail('the certificate or private signing key is invalid.'); }
-  const now = Date.now(), validFrom = Date.parse(certificate.validFrom), validTo = Date.parse(certificate.validTo);
-  if (!Number.isFinite(validFrom) || !Number.isFinite(validTo) || now < validFrom || now >= validTo)
-    fail('the signing certificate is not currently valid.');
-  const publicKey = certificate.publicKey;
-  if (certificate.subject === certificate.issuer && !certificate.verify(publicKey))
-    fail('the public signing certificate signature is invalid.');
-  if (privateKey.asymmetricKeyType !== 'rsa' || publicKey.asymmetricKeyType !== 'rsa' ||
-      (privateKey.asymmetricKeyDetails?.modulusLength || 0) < 2048 || (publicKey.asymmetricKeyDetails?.modulusLength || 0) < 2048)
-    fail('OTA signing requires an RSA key of at least 2048 bits.');
-  try {
-    const challenge = randomBytes(32);
-    const signature = sign('sha256', challenge, { key: privateKey, padding: constants.RSA_PKCS1_PADDING });
-    if (!verify('sha256', challenge, { key: publicKey, padding: constants.RSA_PKCS1_PADDING }, signature))
-      fail('the private signing key does not match the public certificate.');
-  } catch (error) {
-    if (error.message.startsWith('Preview publication refused:')) throw error;
-    fail('the signing certificate and key could not be verified.');
-  }
-  return {
-    certificateSha256: createHash('sha256').update(certificate.raw).digest('hex'),
-    publicKeySha256: createHash('sha256').update(publicKey.export({ type: 'spki', format: 'der' })).digest('hex'),
-    algorithm: 'rsa-v1_5-sha256', modulusLength: publicKey.asymmetricKeyDetails.modulusLength,
-    validTo: new Date(validTo).toISOString(),
-  };
-}
-
-module.exports = { assertReviewedMain, validateSigningKey };
+module.exports = { assertReviewedMain };

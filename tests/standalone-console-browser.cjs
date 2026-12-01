@@ -160,7 +160,7 @@ window.supabase={createClient:()=>({
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));
      assert.equal(new Set(destinations).size,destinations.length);
      for(const url of destinations){
-       assert.match(url,/^\/console#[a-z]+$/);
+       assert.match(url,/^\/console#[a-z]+(?:-[a-z]+)*$/);
        await page.locator('.sidebar nav a[href="'+url+'"]').click();
        await page.locator('.nav-item[aria-current="page"][href="'+url+'"]').waitFor();
        await page.locator('#page h1').waitFor();

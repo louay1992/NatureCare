@@ -1,0 +1,56 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {seedPeerFixture,peerFixture:f,peerAs,peerOne:one,peerAction,id,userId,claims}=require('./captain-peer-fixture.cjs');
+const {seedAccount}=require('./database-fixture.cjs');
+
+test('wallet delivery fees, partial returns and peer cash survive one shared ledger and rebuild',async()=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const email='integrated-buyer@example.test',buyer=userId(email);
+ const asBuyer=async()=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);};
+ try{
+  await seedPeerFixture(db);await seedAccount(db,email);
+  await db.query("insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone,province_id) values($1,$2,$3,'supervisor','صاحبة المعاينة','0999700010',$4)",[buyer,id(8100),userId(f.emails.admin),f.province]);
+  await peerAs(db,'admin');
+  const save=(kind,key,data)=>one(db,'select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
+  const category=await save('category',null,{name:'تكامل المعاينة'});
+  await save('limits',null,{min:5,max:15});
+  const area=await save('area',null,{name:'منطقة التكامل',province_id:f.province,delivery_fee:5000});
+  await one(db,'select save_captain_areas($1,$2,$3)',[f.sender,[area],[]]);
+  const team=await save('team',null,{name:'فريق التكامل',join_code:'INTEGRATED26',supervisor_email:email,default_margin:10});
+  await save('product',f.product,{category_id:category,profit_cap:20,published:true,description:'منتج',media:[]});
+  await one(db,'select earnings_save_settings($1::jsonb)',[JSON.stringify({enabled:true,personal_orders_enabled:true})]);
+  await one(db,"select earnings_admin_adjust($1,$2,'reward',500000,'رصيد المعاينة')",[id(8101),buyer]);
+  await asBuyer();
+  const items=JSON.stringify([{product_id:f.product,qty:2}]);
+  const quote=await one(db,'select personal_order_quote($1,$2,$3::jsonb)',[team,area,items]);
+  assert.equal(Number(quote.total),205000);
+  const order=await one(db,'select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(8102),quote.revision,team,area,JSON.stringify({name:'المستلمة',phone:'0999700010',address:'عنوان المعاينة',note:''}),items]);
+  await peerAs(db,'sender');
+  await one(db,"select set_order_status($1,'in_delivery',null)",[order]);
+  await one(db,'select deliver_order($1,null)',[order]);
+  const transfer=id(8110);
+  await peerAction(db,transfer,8111,0,'send',{kind:'cash',receiver_id:f.receiver,amount:500000,currency:'ل.س',note:'تكامل'});
+  await peerAs(db,'receiver');await peerAction(db,transfer,8112,1,'accept');
+  await peerAs(db,'sender');
+  let overview=await one(db,'select captain_account_overview()'),round=await one(db,'select captain_round_preview()');
+  assert.equal(overview.balance,495000);assert.equal(overview.wallet_fees,5000);assert.equal(overview.peer_out,500000);
+  assert.equal(overview.payments.total,0);assert.equal(overview.wages.delivery,5000);
+  assert.equal(round.money.wallet_fees,5000);assert.equal(round.money.peer_out,500000);assert.equal(round.money.closing,495000);
+  const log=await one(db,'select captain_custody_log()');
+  assert.equal(log.rows.find(r=>r.kind==='wallet_delivery_fee').title,'أجرة توصيل طلب مدفوع من الرصيد');
+  await peerAs(db,'admin');
+  const context=await one(db,'select personal_return_context($1)',[order]);
+  await one(db,'select personal_return_submit($1,$2,$3,$4::jsonb,$5,true)',[id(8120),order,context.revision,JSON.stringify([{item_id:context.items[0].item_id,qty:1}]),'قطعة مرتجعة']);
+  await db.exec('reset role');
+  assert.equal(Number(await one(db,'select naturecare_private.ledger_balance($1)',[buyer])),395000);
+  assert.equal(Number(await one(db,'select qty from stock where warehouse_id=$1 and product_id=$2',[f.source,f.product])),49);
+  await one(db,'select naturecare_private.rebuild_custody()');
+  await peerAs(db,'sender');overview=await one(db,'select captain_account_overview()');round=await one(db,'select captain_round_preview()');
+  assert.equal(overview.balance,495000);assert.equal(overview.wallet_fees,5000);assert.equal(overview.peer_out,500000);
+  assert.equal(round.money.wallet_fees,5000);assert.equal(round.money.peer_out,500000);
+  await peerAs(db,'admin');
+  const balances=(await db.query('select balance,fees_total from captain_balances')).rows;
+  assert.equal(balances.reduce((sum,row)=>sum+Number(row.balance),0),1195000);
+  assert.equal(balances.reduce((sum,row)=>sum+Number(row.fees_total),0),5000);
+ }finally{await db.close();}
+});

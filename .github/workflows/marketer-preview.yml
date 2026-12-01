@@ -1,4 +1,4 @@
-name: Reviewed preview APKs and signed OTA
+name: Reviewed preview APKs and Expo OTA
 on:
   pull_request:
     paths: ['apps/marketer/**', 'apps/captain/preview-project.json', 'apps/captain/app.config.js', 'scripts/*preview*', 'tests/preview-*.test.cjs', 'config/shared-preview.public.json', '.github/workflows/marketer-preview.yml']
@@ -11,7 +11,7 @@ on:
         default: marketer
         required: true
       operation:
-        description: Build a signed preview APK, or publish a signed compatible update
+        description: Build a signed preview APK, or publish a compatible Expo update
         type: choice
         options: [build, update]
         required: true
@@ -61,7 +61,7 @@ jobs:
       PREVIEW_APP: ${{ inputs.app }}
       PREVIEW_MESSAGE: ${{ inputs.message }}
       EXPO_PUBLIC_MARKETER_PREVIEW: ${{ inputs.app == 'marketer' && '1' || '0' }}
-      MARKETER_PREVIEW_BUILD_NUMBER: '10302'
+      MARKETER_PREVIEW_BUILD_NUMBER: '10303'
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
     steps:
@@ -79,24 +79,11 @@ jobs:
         run: |
           case "$PREVIEW_APP" in marketer|captain) ;; *) exit 1 ;; esac
           node -e "require('./scripts/preview-publish-guard.cjs').assertReviewedMain(process.cwd())"
-          printf 'PREVIEW_SIGNING_KEY_PATH=%s/preview-signing.pem\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: npm ci
         working-directory: apps/${{ inputs.app }}
       - name: Verify the selected app before deployment
         working-directory: apps/${{ inputs.app }}
         run: npm run typecheck && npm run lint && npm test
-      - name: Load the private OTA key only from this protected environment
-        env:
-          OTA_PRIVATE_KEY: ${{ secrets[inputs.app == 'marketer' && 'MARKETER_OTA_PRIVATE_KEY' || 'CAPTAIN_OTA_PRIVATE_KEY'] }}
-        run: |
-          node - <<'JS'
-          const fs = require('node:fs');
-          if (!process.env.OTA_PRIVATE_KEY) throw Error('The protected preview environment needs this app’s OTA private key.');
-          fs.writeFileSync(process.env.PREVIEW_SIGNING_KEY_PATH, process.env.OTA_PRIVATE_KEY, { mode: 0o600, flag: 'wx' });
-          require('./scripts/preview-publish-guard.cjs').validateSigningKey(
-            `apps/${process.env.PREVIEW_APP}/certs/preview-ota.pem`, process.env.PREVIEW_SIGNING_KEY_PATH,
-            { root: process.cwd() });
-          JS
       - name: Build or publish through the same protected path
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,7 +105,3 @@ jobs:
             apps/marketer/out/preview/
             apps/captain/out/quick-preview/
           if-no-files-found: error
-      - name: Remove the private key even after a failed operation
-        if: always()
-        run: |
-          if [ -f "$PREVIEW_SIGNING_KEY_PATH" ]; then shred -u "$PREVIEW_SIGNING_KEY_PATH"; fi

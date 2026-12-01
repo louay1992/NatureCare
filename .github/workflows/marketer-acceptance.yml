@@ -78,7 +78,7 @@ jobs:
           export EXPO_PUBLIC_SUPABASE_KEY="$PUBLISHABLE_KEY"
           npm ci
           npx --no-install expo prebuild --platform android --no-install
-          (cd android && ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          (cd android && ./gradlew :app:assembleRelease --refresh-dependencies --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
           mkdir -p ../../acceptance-report
           cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-report/NatureCare-Marketer-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-report/NatureCare-Marketer-acceptance.apk | head -3

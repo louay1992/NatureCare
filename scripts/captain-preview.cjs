@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { assertReviewedMain, validateSigningKey } = require('./preview-publish-guard.cjs');
+const { assertReviewedMain } = require('./preview-publish-guard.cjs');
 const { reservePreviewWatermark, finishPreviewWatermark } = require('./preview-watermark.cjs');
 const { previewSpec, readPreviewEnvironment, validateRemoteEnvironment, configEnvironment,
   verifyPreviewRuntime, previewSyncCommands, previewPublishCommand } = require('./verify-preview-runtime.cjs');
@@ -35,20 +35,17 @@ async function main() {
       '--output', path.join(root, 'artifacts/captain-preview-archive'), '--force']);
     return;
   }
-  const signing = validateSigningKey(spec.certificate, process.env.PREVIEW_SIGNING_KEY_PATH, { root });
   if (!process.env.EXPO_TOKEN) throw Error('The protected preview environment needs EXPO_TOKEN.');
   // Update the known public variant/provenance only; never upload a signing key or server secret.
   validateRemoteEnvironment(spec, await readPreviewEnvironment(spec), { beforeSync: true });
   assertReviewedMain(root);
   for (const args of previewSyncCommands(spec)) eas(args);
-  const resolved = await verifyPreviewRuntime(spec);
-  if (resolved.certificateSha256 !== signing.certificateSha256) throw Error('The reviewed public certificate changed during verification.');
+  await verifyPreviewRuntime(spec);
   assertReviewedMain(root);
   const receipt = await reservePreviewWatermark(root, spec.channel, sha);
   try {
     assertReviewedMain(root);
-    validateSigningKey(spec.certificate, process.env.PREVIEW_SIGNING_KEY_PATH, { root });
-    eas(previewPublishCommand(spec, command, process.env.PREVIEW_SIGNING_KEY_PATH, process.env.PREVIEW_MESSAGE), command + '.json');
+    eas(previewPublishCommand(spec, command, process.env.PREVIEW_MESSAGE), command + '.json');
     await finishPreviewWatermark(receipt, 'success');
   } catch (error) {
     try { await finishPreviewWatermark(receipt, 'failure'); }
