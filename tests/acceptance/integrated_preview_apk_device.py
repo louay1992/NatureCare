@@ -90,10 +90,19 @@ try:
     details = adb('shell', 'dumpsys', 'package', pkg)
     assert 'versionCode=' + str(target['version_code']) + ' ' in details
     (out / 'package.txt').write_text(details)
+    installed = adb('shell', 'pm', 'path', pkg).strip().removeprefix('package:')
+    assert target['apk_sha256'] in adb('shell', 'sha256sum', installed)
     record('Android accepted the signed in-place upgrade to the exact new version')
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     adb('shell', 'wm', 'dismiss-keyguard')
     adb('logcat', '-c')
+    if pkg == 'net.naturecare.delivery.captain.preview':
+        # The existing captain acceptance established that the continuously animated
+        # logo prevents UIAutomator's idle dump. Use the real Android reduced-motion
+        # preference, without changing application code or the distributed APK.
+        for setting in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
+            adb('shell', 'settings', 'put', 'global', setting, '0')
+        record('Used the system reduced-motion path for stable captain UI hierarchy capture')
     adb('shell', 'am', 'start', '-W', '-n', pkg + '/.MainActivity')
     wait_login()
     screenshot('01-upgraded-login')
@@ -104,6 +113,8 @@ try:
     screenshot('02-cold-start')
     record('The upgraded preview cold-started successfully a second time')
     assert 'versionCode=' + str(fixture['version_code']) + ' ' in adb('shell', 'dumpsys', 'package', fixture['package'])
+    installed_official = adb('shell', 'pm', 'path', fixture['package']).strip().removeprefix('package:')
+    assert fixture['sha256'] in adb('shell', 'sha256sum', installed_official)
     record('The official package remained installed at its original version beside the new preview')
     crash = adb('logcat', '-d', '-b', 'crash')
     (out / 'crash.txt').write_text(crash)
