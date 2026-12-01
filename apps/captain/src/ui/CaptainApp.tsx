@@ -252,7 +252,7 @@ function AppContent() {
     [showMoreFilters, setShowMoreFilters] = useState(false),
     // 3.7: the lens sheet of the current state, and the arranging mode with its unsaved order.
     [lensOpen, setLensOpen] = useState(false),
-    [arrangeHint, setArrangeHint] = useState<"" | "hold" | "tap">(""),
+    [arrangeHint, setArrangeHint] = useState<{ kind: "" | "hold" | "tap"; at: number }>({ kind: "", at: 0 }),
     [arrange, setArrange] = useState<null | { tab: "orders" | "areas" | "states"; orders: string[]; areas: string[]; states: string[] }>(null);
   const lastUnread = useRef(0);
   const cartAnchor = useRef<View | null>(null),
@@ -1214,7 +1214,7 @@ function AppContent() {
                     {!isDefaultLens(lensKey, lens) && <View testID="lens-dot" style={{ position: "absolute", top: 8, left: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />}
                   </Pressable>
                   {!query.trim() && filter !== "postponed" && lensKey !== "done" && (
-                    <HoldToArrange testID="arrange-hold" onHint={setArrangeHint} onStart={() => startArrange(grouped && lens.sort !== "manual" ? "areas" : "orders")} />
+                    <HoldToArrange testID="arrange-hold" onHint={(kind, at = 0) => setArrangeHint({ kind, at })} onStart={() => startArrange(grouped && lens.sort !== "manual" ? "areas" : "orders")} />
                   )}
                   <Pressable
                     accessibilityRole="button"
@@ -2527,8 +2527,8 @@ function AppContent() {
           </>
         )}
         {/* Above the bottom bar and the basket button: never under the finger, never clipped by the header. */}
-        <ArrangeHint kind={arrangeHint} bottom={insets.bottom + 150} />
-        {toast && !arrangeHint && !updatePrompt && !confirmation && (!overlay || toast.error) && (
+        <ArrangeHint kind={arrangeHint.kind} at={arrangeHint.at} bottom={insets.bottom + 150} />
+        {toast && !arrangeHint.kind && !updatePrompt && !confirmation && (!overlay || toast.error) && (
           <View
             pointerEvents="none"
             accessibilityLiveRegion="polite"

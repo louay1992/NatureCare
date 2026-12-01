@@ -10,7 +10,7 @@
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing as REasing, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -23,7 +23,7 @@ import {
 import type { Order } from "../domain/types";
 
 const native = Platform.OS !== "web";
-const AnimatedCircle = RNAnimated.createAnimatedComponent(Circle);
+const RingCircle = Animated.createAnimatedComponent(Circle);
 
 function useTick() {
   const { prefs } = React.useContext(UiContext);
@@ -291,6 +291,10 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
             </ScrollView>
           )}
         </View>
+        <View style={[s.row, { gap: 8, justifyContent: "space-between" }]} testID="plan-preview">
+          <Text style={[s.muted, { fontSize: 13 }]}>على البطاقة:</Text>
+          {note.trim() || eta ? <PlanBadge order={{ captain_note: note, captain_eta: eta }} /> : <StatusBadge label="بلا خطة" tone="neutral" />}
+        </View>
         <View style={{ gap: 8 }}>
           <Text style={{ fontWeight: "700" }}>وقتك (اختياري)</Text>
           <View style={[s.row, { flexWrap: "wrap", gap: 8 }]} accessibilityRole="radiogroup">
@@ -303,7 +307,8 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
           </View>
           {mode === "custom" && (
             <View style={[s.card, { gap: 10, padding: 12 }]} testID="plan-clock">
-              <View style={s.row}>
+              {/* A time reads hour:minute from left to right even in Arabic («٤:١٥»), as on the card badge. */}
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 {stepper("الساعة", toHindi(hour), () => setHour(step(hour, -1, 1, 12)), () => setHour(step(hour, 1, 1, 12)))}
                 <Text style={{ fontSize: 26, fontWeight: "700", marginTop: 16 }}>:</Text>
                 {stepper("الدقائق", toHindi(String(minute).padStart(2, "0")), () => setMinute(step(minute, -5, 0, 55)), () => setMinute(step(minute, 5, 0, 55)))}
@@ -319,10 +324,6 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
             </View>
           )}
         </View>
-        <View style={{ gap: 6 }}>
-          <Text style={[s.muted, { fontSize: 13 }]}>هكذا تظهر على البطاقة</Text>
-          {note.trim() || eta ? <PlanBadge order={{ captain_note: note, captain_eta: eta }} /> : <StatusBadge label="بلا خطة" tone="neutral" />}
-        </View>
       </View>
     </Sheet>
   );
@@ -332,7 +333,8 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
  *  the finger's way); letting go early changes nothing, and a short tap leaves a one-line reminder for a moment. */
 export function HoldToArrange({ onStart, onHint, label = "ترتيب يدوي", testID }: {
   onStart: () => void;
-  onHint: (kind: "" | "hold" | "tap") => void;
+  /** «hold» carries the moment the press began, so the hint's ring ends exactly when arranging starts. */
+  onHint: (kind: "" | "hold" | "tap", at?: number) => void;
   label?: string;
   testID?: string;
 }) {
@@ -345,7 +347,7 @@ export function HoldToArrange({ onStart, onHint, label = "ترتيب يدوي", 
   const begin = () => {
     clear();
     done.current = false;
-    onHint("hold");
+    onHint("hold", Date.now());
     timers.current.push(setTimeout(() => {
       done.current = true;
       tick("success");
@@ -367,33 +369,36 @@ export function HoldToArrange({ onStart, onHint, label = "ترتيب يدوي", 
   );
 }
 
-/** The hold hint: a filling ring with the seconds left («٢ ← ١»), or a one-line reminder after a short tap. */
-export function ArrangeHint({ kind, bottom }: { kind: "" | "hold" | "tap"; bottom: number }) {
+/** The hold hint: a ring filling to the moment arranging starts, with the seconds left («٢ ← ١»), or a one-line reminder
+ *  after a short tap. The ring runs on the UI thread and is timed from the press itself, not from this render. */
+export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; at: number; bottom: number }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
-  const fill = useAnimatedValue(0);
+  const fill = useSharedValue(0);
   const shown = useAnimatedValue(0);
   const [left, setLeft] = useState(2);
   const [visible, setVisible] = useState<"" | "hold" | "tap">("");
+  const r = 9, c = 2 * Math.PI * r;
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: c * (1 - fill.get()) }));
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
+    const timers: ReturnType<typeof setTimeout>[] = [];
     if (kind) {
       queueMicrotask(() => setVisible(kind));
       RNAnimated.timing(shown, { toValue: 1, duration: motion ? 140 : 0, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
     } else {
       RNAnimated.timing(shown, { toValue: 0, duration: motion ? 120 : 0, easing: Easing.in(Easing.quad), useNativeDriver: native }).start();
-      t = setTimeout(() => setVisible(""), motion ? 130 : 0);
+      timers.push(setTimeout(() => setVisible(""), motion ? 130 : 0));
     }
     if (kind === "hold") {
-      queueMicrotask(() => setLeft(2));
-      fill.setValue(0);
-      RNAnimated.timing(fill, { toValue: 1, duration: 2000, easing: Easing.linear, useNativeDriver: false }).start();
-      t = setTimeout(() => setLeft(1), 1000);
+      const spent = Math.min(2000, Math.max(0, Date.now() - at));
+      fill.set(spent / 2000);
+      fill.set(withTiming(1, { duration: 2000 - spent, easing: REasing.linear }));
+      queueMicrotask(() => setLeft(spent < 1000 ? 2 : 1));
+      if (spent < 1000) timers.push(setTimeout(() => setLeft(1), 1000 - spent));
     }
-    return () => { if (t) clearTimeout(t); fill.stopAnimation(); };
-  }, [kind, motion, fill, shown]);
+    return () => { timers.forEach(clearTimeout); cancelAnimation(fill); };
+  }, [kind, at, motion, fill, shown]);
   if (!visible) return null;
-  const r = 9, c = 2 * Math.PI * r;
   return (
     <RNAnimated.View pointerEvents="none" testID="arrange-hint" accessibilityLiveRegion="polite"
       style={{ position: "absolute", bottom, alignSelf: "center", opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
@@ -402,8 +407,8 @@ export function ArrangeHint({ kind, bottom }: { kind: "" | "hold" | "tap"; botto
           <View style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}>
             <Svg width={22} height={22} style={{ position: "absolute" }}>
               <Circle cx={11} cy={11} r={r} stroke="rgba(255,255,255,.25)" strokeWidth={2.5} fill="none" />
-              <AnimatedCircle cx={11} cy={11} r={r} stroke={colors.accent} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeDasharray={`${c} ${c}`}
-                strokeDashoffset={fill.interpolate({ inputRange: [0, 1], outputRange: [c, 0] })} transform="rotate(-90 11 11)" />
+              <RingCircle cx={11} cy={11} r={r} stroke={colors.accent} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeDasharray={`${c} ${c}`}
+                animatedProps={ring} transform="rotate(-90 11 11)" />
             </Svg>
             <Text style={{ color: "#FFFAF0", fontSize: 11, fontWeight: "700" }}>{toHindi(left)}</Text>
           </View>
@@ -422,16 +427,19 @@ export function ArrangePanel({ items, mode, onChange }: { items: ArrangeItem[]; 
   const active = useSharedValue(-1);
   const hover = useSharedValue(-1);
   const instant = useSharedValue(0);
+  // While a dropped row is still settling, no other handle can be picked up.
+  const settling = useSharedValue(0);
   const order = items.map((i) => i.id).join(",");
   // A committed move: before the new order paints, the drag ends and the neighbours drop their shift at once (their
-  // `top` already moved), so nothing jumps back for a frame.
+  // slots move in the same frame), so nothing jumps back.
   useLayoutEffect(() => {
     instant.set(1);
     active.set(-1);
     hover.set(-1);
+    settling.set(0);
     const frame = requestAnimationFrame(() => { instant.set(0); });
     return () => cancelAnimationFrame(frame);
-  }, [order, instant, active, hover]);
+  }, [order, instant, active, hover, settling]);
   const move = (from: number, to: number) => {
     if (from === to) return;
     const next = items.map((i) => i.id);
@@ -442,15 +450,16 @@ export function ArrangePanel({ items, mode, onChange }: { items: ArrangeItem[]; 
   return (
     <View style={{ height: items.length * STEP - GAP }} testID="arrange-panel">
       {items.map((item, index) => (
-        <ArrangeRow key={item.id} item={item} index={index} count={items.length} mode={mode} active={active} hover={hover} instant={instant} onMove={move} />
+        <ArrangeRow key={item.id} item={item} index={index} count={items.length} mode={mode} active={active} hover={hover} instant={instant} settling={settling} onMove={move} />
       ))}
     </View>
   );
 }
 
-function ArrangeRow({ item, index, count, mode, active, hover, instant, onMove }: {
+type Shared = ReturnType<typeof useSharedValue<number>>;
+function ArrangeRow({ item, index, count, mode, active, hover, instant, settling, onMove }: {
   item: ArrangeItem; index: number; count: number; mode: "drag" | "arrows";
-  active: ReturnType<typeof useSharedValue<number>>; hover: ReturnType<typeof useSharedValue<number>>; instant: ReturnType<typeof useSharedValue<number>>;
+  active: Shared; hover: Shared; instant: Shared; settling: Shared;
   onMove: (from: number, to: number) => void;
 }) {
   const { colors, s } = useTheme();
@@ -458,49 +467,69 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, onMove }
   const tick = useTick();
   const dy = useSharedValue(0);
   const lift = useSharedValue(0);
-  // The dragged row lands at its new index: its offset is spent before that paint.
+  // The row's slot lives on the UI thread, so its position and its spent offset change in the same frame.
+  const slot = useSharedValue(index);
   useLayoutEffect(() => {
+    slot.set(index);
     dy.set(0);
     lift.set(0);
-  }, [index, dy, lift]);
+  }, [index, slot, dy, lift]);
   const settle = (from: number, to: number) => {
     onMove(from, to);
     tick();
   };
   const pan = Gesture.Pan()
+    // The handle owns the touch at once (no competition with the list's scroll), unless a drop is still settling.
+    .manualActivation(true)
+    .onTouchesDown((_e, manager) => {
+      if (settling.get()) manager.fail();
+      else manager.activate();
+    })
     .onStart(() => {
-      active.set(index);
-      hover.set(index);
+      active.set(slot.get());
+      hover.set(slot.get());
       lift.set(motion ? withTiming(1, { duration: 150 }) : 1);
     })
     .onUpdate((e) => {
       dy.set(e.translationY);
-      hover.set(Math.max(0, Math.min(count - 1, index + Math.round(e.translationY / STEP))));
+      hover.set(Math.max(0, Math.min(count - 1, slot.get() + Math.round(e.translationY / STEP))));
     })
-    .onEnd(() => {
-      const to = hover.get();
-      if (to === index) {
-        // Dropped where it started: it simply settles back.
-        dy.set(motion ? withSpring(0, { duration: 300, dampingRatio: 0.8 }) : 0);
-        lift.set(motion ? withTiming(0, { duration: 150 }) : 0);
+    .onEnd((e, success) => {
+      const from = slot.get();
+      // A cancelled drag (the system took the touch) goes back where it was.
+      const to = success ? hover.get() : from;
+      settling.set(1);
+      lift.set(motion ? withTiming(0, { duration: 150 }) : 0);
+      const back = () => {
         active.set(-1);
         hover.set(-1);
+        settling.set(0);
+      };
+      if (to === from) {
+        // Dropped where it started: it springs back above its neighbours, then lets go.
+        if (motion) dy.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }, () => { back(); }));
+        else { dy.set(0); back(); }
         return;
       }
-      // A spring carries the row onto its slot, then the new order is committed (the reset happens before it paints).
-      if (motion) dy.set(withSpring((to - index) * STEP, { duration: 300, dampingRatio: 0.8 }, () => { runOnJS(settle)(index, to); }));
-      else runOnJS(settle)(index, to);
+      // A spring carries the row onto its slot with the finger's speed, then the new order is committed (the reset
+      // happens before it paints). An interrupted spring commits nothing.
+      if (motion) {
+        dy.set(withSpring((to - from) * STEP, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }, (finished) => {
+          if (finished) runOnJS(settle)(from, to);
+          else { dy.set(0); back(); }
+        }));
+      } else runOnJS(settle)(from, to);
     });
   const style = useAnimatedStyle(() => {
-    const a = active.get(), h = hover.get();
+    const a = active.get(), h = hover.get(), at = slot.get();
     let shift = 0;
-    if (a >= 0 && a !== index) {
-      if (a < index && h >= index) shift = -STEP;
-      else if (a > index && h <= index) shift = STEP;
+    if (a >= 0 && a !== at) {
+      if (a < at && h >= at) shift = -STEP;
+      else if (a > at && h <= at) shift = STEP;
     }
-    const mine = a === index;
+    const mine = a === at;
     return {
-      top: index * STEP,
+      top: at * STEP,
       zIndex: mine ? 10 : 0,
       transform: [
         { translateY: mine ? dy.get() : motion && !instant.get() ? withTiming(shift, { duration: 200 }) : shift },
