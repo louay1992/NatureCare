@@ -19,7 +19,9 @@ test('captain stock levels: on hand, reserved, available, image, own warehouse o
     ('${id(2)}','Sami','0944000001','${emails.cap1}','${id(3)}','${userId(emails.cap1)}',0),
     ('${id(6)}','Nour','0944000002','${emails.cap2}','${id(5)}','${userId(emails.cap2)}',0);
    insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(1)}',5),('${id(3)}','${id(4)}',3),('${id(5)}','${id(1)}',9);`);
+  await db.exec(`insert into product_categories(id,name) values('${id(7)}','Creams');update products set category_id='${id(7)}' where id='${id(1)}';`);
   await as('cap1');
+  assert.deepEqual((await one('select captain_stock()')).rows.map(r=>[r.name,r.category]),[['Oil',null],['Rose','Creams']],'each row carries its category name');
   assert.deepEqual(await rows(),[['Oil',3,0,null],['Rose',5,0,'https://img.test/rose.jpg']]);
   const sale=await one('select captain_sale_submit($1,$2::jsonb,null)',[id(80),JSON.stringify([{product_id:id(1),qty:2,profit:0}])]);
   assert.deepEqual(await rows(),[['Oil',3,0,null],['Rose',5,2,'https://img.test/rose.jpg']],'an order in delivery reserves; on hand is unchanged');
