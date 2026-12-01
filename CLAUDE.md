@@ -9,6 +9,10 @@ including progress notes. Code, commit messages and English-language docs stay a
 marketer app, console, site, previews and releases. ChatGPT no longer works on it. Do not wait for it, hand work to it
 or write prompts for it.
 
+**Project stage (owner, 1 December 2026):** NatureCare is still in development. There are no live captains, marketers or
+customers yet, so do not hold back a feature, a migration or a setting waiting for users to update or adopt it.
+Production data is test data, but still never expose it or delete it without the owner.
+
 **Releases (owner's standing rule):** this cloud session cannot create GitHub releases, so the owner publishes them.
 With every signed build, give the owner a direct prefilled link:
 `https://github.com/louay1992/NatureCare/releases/new?tag=…&target=<full merge SHA>&title=…&body=…&prerelease=0`.
