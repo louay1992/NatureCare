@@ -1,0 +1,145 @@
+{
+  "project_ref": "hhlxiiflagorbnodmhed",
+  "at": "2026-12-01T00:10:07.255Z",
+  "passed": true,
+  "transport": "real Supabase Auth, PostgREST and deployed Edge Functions",
+  "steps": [
+    {
+      "name": "real administrator sign-in",
+      "ok": true,
+      "ms": 5630,
+      "facts": {
+        "confirmed": true
+      }
+    },
+    {
+      "name": "console configures catalogue, province, delivery area and stock",
+      "ok": true,
+      "ms": 5600,
+      "facts": {
+        "products": 1,
+        "stock": 20,
+        "delivery_fee": 7
+      }
+    },
+    {
+      "name": "Edge creates captain and supervisor with normal Auth accounts",
+      "ok": true,
+      "ms": 2857,
+      "facts": {
+        "captain_created": true,
+        "manager_created": true,
+        "supervisor_created": true
+      }
+    },
+    {
+      "name": "self-registration rejects invalid team and creates pending marketer",
+      "ok": true,
+      "ms": 3525,
+      "facts": {
+        "pending": true,
+        "invalid_code_rejected": true
+      }
+    },
+    {
+      "name": "supervisor approval enables the correctly priced catalogue",
+      "ok": true,
+      "ms": 724,
+      "facts": {
+        "price": 110,
+        "profit_cap": 22,
+        "cost_hidden": true
+      }
+    },
+    {
+      "name": "one request creates one assigned order even when repeated",
+      "ok": true,
+      "ms": 830,
+      "facts": {
+        "order_no": 1,
+        "total": 247,
+        "status": "assigned",
+        "idempotent": true
+      }
+    },
+    {
+      "name": "console and assigned captain read the same order",
+      "ok": true,
+      "ms": 412,
+      "facts": {
+        "console": true,
+        "captain": true
+      }
+    },
+    {
+      "name": "in-delivery reserves stock and delivery issues it once",
+      "ok": true,
+      "ms": 1511,
+      "facts": {
+        "stock": 18,
+        "reserved": 0,
+        "captain_due": 240,
+        "duplicate_delivery_rejected": true
+      }
+    },
+    {
+      "name": "delivery credits the saved marketer and supervisor profits",
+      "ok": true,
+      "ms": 557,
+      "facts": {
+        "marketer": 20,
+        "supervisor": 20,
+        "profit_entries": 1,
+        "withdrawal_off_enforced": true
+      }
+    },
+    {
+      "name": "pickup reserves full amount and reaches console and captain",
+      "ok": true,
+      "ms": 1360,
+      "facts": {
+        "request_no": 1,
+        "held": 100,
+        "net": 95,
+        "fee": 5,
+        "console": true,
+        "captain": true
+      }
+    },
+    {
+      "name": "pickup delivery releases hold and debits captain custody exactly once",
+      "ok": true,
+      "ms": 1252,
+      "facts": {
+        "paid": true,
+        "custody_before": 240,
+        "custody_after": 140,
+        "held": 0,
+        "duplicate_receipt_idempotent": true
+      }
+    },
+    {
+      "name": "pickup edit and cancellation restore the held balance once",
+      "ok": true,
+      "ms": 1214,
+      "facts": {
+        "balance_restored": 70,
+        "edit_idempotent": true,
+        "cancel_idempotent": true
+      }
+    },
+    {
+      "name": "role separation and unauthenticated access are enforced",
+      "ok": true,
+      "ms": 2296,
+      "facts": {
+        "admin_rpc_denied": true,
+        "anonymous_business_data_denied": true,
+        "push_secret_required": true
+      }
+    }
+  ],
+  "physical_device": false,
+  "fcm_delivery": false,
+  "web_ui": false
+}

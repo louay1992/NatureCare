@@ -1,0 +1,24 @@
+{
+  "first_workflow_id": "01a23028-5749-7c24-b1ad-71ee444d49b6",
+  "first_status": "FAILURE",
+  "passed_steps": [
+    "exact APK SHA256",
+    "previous preview APK SHA256",
+    "signed Android upgrade 10300 to 10301",
+    "embedded UUID and preview01 rendered"
+  ],
+  "failed_step": "OTA download: native selection rejected older update",
+  "embedded_at_utc": "2026-12-01T05:35:36.266Z",
+  "old_ota_at_utc": "2026-12-01T05:35:19.397Z",
+  "latest_ui_status": "هذه أحدث معاينة متوافقة مع نسختك",
+  "fix": "Republished identical original update assets after embedded timestamp; no APK or compatibility change",
+  "republished_update_id": "01a23030-5aa9-7df6-a963-11ae5e0cc83c",
+  "republished_at_utc": "2026-12-01T06:00:05.033Z",
+  "full_project_retest_upload": "blocked by automatic approval review",
+  "safer_retest": "seven-file runner; no application sources, backend configuration or credentials",
+  "runner_first_workflow_id": "01a23034-0f54-7870-8962-df59c655e3ef",
+  "runner_first_status": "FAILURE",
+  "runner_first_failure": "AVD setup: pixel_6 device profile unavailable; before installing APK",
+  "runner_fix": "Use default AVD profile; validated by EAS CLI",
+  "production_changed": false
+}

@@ -1,34 +1,54 @@
-import React, { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { AppState, StyleSheet, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import Animated, { ReduceMotion, useAnimatedProps, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 import { LiveBrandMark } from "../live/BrandLogo";
 import { themedStyles, usePalette } from "./Theme";
 import { Txt } from "./kit";
 import { space } from "./tokens";
+import { motionDuration } from "./motion";
 
 const Outline = Animated.createAnimatedComponent(Rect);
-export function BrandLoading({ label = "جارٍ فتح NatureCare…" }: { label?: string }) {
+export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact = false, size = 58, onHero = false }: {
+  label?: string; compact?: boolean; size?: number; onHero?: boolean;
+}) {
   const color = usePalette();
   const styles = useStyles();
+  const reduced = useReducedMotion();
+  const [active, setActive] = useState(AppState.currentState === "active");
   const progress = useSharedValue(0);
+  const frame = size + 22;
+  const side = frame - 8;
+  const corner = frame * 0.275;
+  const perimeter = 4 * (side - 2 * corner) + 2 * Math.PI * corner;
   useEffect(() => {
-    progress.set(withRepeat(withTiming(280, { duration: 1600, easing: Easing.linear,
+    const listener = AppState.addEventListener("change", (state) => setActive(state === "active"));
+    return () => listener.remove();
+  }, []);
+  useEffect(() => {
+    cancelAnimation(progress);
+    progress.set(0);
+    if (!active || reduced) return;
+    progress.set(withRepeat(withTiming(1, { duration: motionDuration.waiting, easing: Easing.linear,
       reduceMotion: ReduceMotion.System }), -1, false, undefined, ReduceMotion.System));
-  }, [progress]);
-  const traced = useAnimatedProps(() => ({ strokeDashoffset: -progress.get() }));
-  return <View style={styles.scene} accessibilityRole="progressbar" accessibilityLabel={label}>
-    <View style={styles.mark}>
-      <LiveBrandMark size={58} />
-      <Svg width={80} height={80} style={StyleSheet.absoluteFill} aria-hidden>
-        <Outline x={4} y={4} width={72} height={72} rx={22} fill="none" stroke={color.brand}
-          strokeWidth={2} strokeDasharray="46 234" animatedProps={traced} />
+    return () => cancelAnimation(progress);
+  }, [active, progress, reduced]);
+  const traced = useAnimatedProps(() => ({ strokeDashoffset: -progress.get() * perimeter }));
+  return <View style={[styles.scene, compact && styles.compact, onHero && styles.onHero]} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>
+    <View style={{ width: frame, height: frame, alignItems: "center", justifyContent: "center" }}>
+      <LiveBrandMark size={size} animated />
+      <Svg width={frame} height={frame} style={StyleSheet.absoluteFill} aria-hidden>
+        <Rect x={4} y={4} width={side} height={side} rx={corner} fill="none" stroke={onHero ? color.heroMuted : color.brandSoft} strokeWidth={1} />
+        <Outline x={4} y={4} width={side} height={side} rx={corner} fill="none" stroke={onHero ? color.goldSoft : color.brand}
+          strokeWidth={2} strokeDasharray={`${perimeter * 0.17} ${perimeter * 0.83}`} animatedProps={traced} />
       </Svg>
     </View>
-    <Txt tone="soft">{label}</Txt>
+    <Txt kind={compact ? "caption" : "body"} tone={onHero ? "onHero" : "soft"} style={compact && styles.label}>{label}</Txt>
   </View>;
 }
 const useStyles = themedStyles((color) => StyleSheet.create({
   scene: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.lg, padding: space.xl, backgroundColor: color.ivory },
-  mark: { width: 80, height: 80, alignItems: "center", justifyContent: "center" },
+  compact: { flex: 0, flexDirection: "row-reverse", justifyContent: "flex-start", padding: 0, gap: space.sm },
+  onHero: { backgroundColor: "transparent" },
+  label: { flexShrink: 1 },
 }));

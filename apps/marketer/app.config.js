@@ -4,9 +4,13 @@
 // its google-services.json as firebase-client.public.json next to this file (it holds no secret).
 const fs = require("node:fs");
 const path = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 
 module.exports = ({ config }) => {
-  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, "firebase-client.public.json");
+  const preview = process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1";
+  if (preview) config = require("./build/preview-config.cjs")(config, process.env);
+  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, preview ? "firebase-preview.public.json" : "firebase-client.public.json");
+  if (preview && !fs.existsSync(google)) throw Error("Preview needs its own Firebase Android configuration for net.naturecare.marketer.preview; never reuse the production client.");
   let firebaseConfigured = false;
   if (fs.existsSync(google)) {
     const firebase = JSON.parse(fs.readFileSync(google, "utf8"));
@@ -15,15 +19,18 @@ module.exports = ({ config }) => {
       !firebase.client?.some((c) => c.client_info?.android_client_info?.package_name === config.android.package)
     )
       throw Error("Firebase must be the NatureCare project with an Android app for " + config.android.package);
+    if (preview && !isDeepStrictEqual(firebase, JSON.parse(fs.readFileSync(path.join(__dirname, "firebase-preview.public.json"), "utf8"))))
+      throw Error("Preview Firebase must match the reviewed public client file.");
     firebaseConfigured = true;
   }
   // Only an acceptance build that talks to the local stack over plain HTTP allows cleartext traffic.
   const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
   return {
     ...config,
+    updates: preview ? config.updates : { enabled: false },
     name: acceptance ? config.name + " (قبول)" : config.name,
-    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
+    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview?"preview":acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
-    extra: { ...config.extra, firebaseConfigured, sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT },
+    extra: { ...config.extra, firebaseConfigured, marketerPreview: preview, sourceCommit: preview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
   };
 };

@@ -12,6 +12,8 @@ import { push } from "../push";
 import { tracking, trackingSupported } from "../tracking";
 import { notificationProblem } from "../notificationProblem";
 import { BottomNav, type Tab } from "./BottomNav";
+import { SearchSelect } from "./SearchSelect";
+import { RtlRail } from "./RtlRail";
 import { rtlRow, Sheet } from "./controls";
 
 export function StorefrontSettings({ current, areas, save, close }: {
@@ -23,6 +25,7 @@ export function StorefrontSettings({ current, areas, save, close }: {
   const color = usePalette();
   const styles = useStyles();
   const [draft, setDraft] = useState(current);
+  const [section, setSection] = useState("display");
   const [tab, setTab] = useState<Tab>("home");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,7 +43,15 @@ export function StorefrontSettings({ current, areas, save, close }: {
     finally { saving.current = false; setBusy(false); }
   }
   return (
-    <Sheet title="تفضيلات العرض" busy={busy} onClose={close}>
+    <Sheet title="تفضيلات العرض" busy={busy} onClose={close} footer={<>
+      {!!error && <Banner tone="danger" message={error} />}
+      <Button title="اعتماد التفضيلات" loading={busy} onPress={() => void apply()} />
+    </>}>
+      <RtlRail contentContainerStyle={{ gap: space.sm }}>
+        {([['display','العرض'],['home','الرئيسية'],['navigation','التنقل والحركة'],['tracking','متابعة التوصيل'],['pickup','القبض']] as const).map(([key, title]) => <Chip key={key} title={title} radio active={section === key} onPress={() => setSection(key)} />)}
+      </RtlRail>
+      {section === "display" && <>
+
       <Txt kind="heading" accessibilityRole="header">صيغة السعر في الكتالوج</Txt>
       <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel="صيغة السعر في الكتالوج">
         {(["piece", "customer"] as PriceDisplay[]).map((mode) => (
@@ -61,6 +72,8 @@ export function StorefrontSettings({ current, areas, save, close }: {
           onValueChange={(enabled) => setDraft({ ...draft, pausePromotions: !enabled })}
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
+      </>}
+      {section === "tracking" && <>
       <Txt kind="heading" accessibilityRole="header">متابعة التوصيل على الهاتف</Txt>
       <View style={styles.switchRow}>
         <Txt style={styles.switchLabel}>بطاقة مباشرة على شاشة القفل</Txt>
@@ -83,6 +96,8 @@ export function StorefrontSettings({ current, areas, save, close }: {
         onPress={() => { void push.enable().catch((problem: unknown) => setError(notificationProblem(problem))); }} />}
       {trackingSupported && <Button title="إضافة ويجيت التوصيل للشاشة الرئيسية" variant="secondary" disabled={busy}
         onPress={() => { void tracking.pinWidget().catch((problem: Error) => setError(problem.message)); }} />}
+      </>}
+      {section === "home" && <>
       <Txt kind="heading" accessibilityRole="header">مهام الرئيسية</Txt>
       {(homeTaskKinds).map((kind) => <View key={kind} style={styles.switchRow}>
         <Txt style={styles.switchLabel}>{homeTaskLabels[kind]}</Txt>
@@ -97,6 +112,15 @@ export function StorefrontSettings({ current, areas, save, close }: {
           onValueChange={(enabled) => setDraft({ ...draft, homePickupShortcut: enabled })}
           trackColor={{ true: color.brand, false: color.lineStrong }} />
       </View>
+      </>}
+      {section === "display" && <>
+      <Txt kind="heading" accessibilityRole="header">بطاقات الطلبات</Txt>
+      <View style={styles.options}>
+        <Chip title="مختصرة" radio active={draft.orderDensity === "compact"} disabled={busy} onPress={() => setDraft({ ...draft, orderDensity: "compact" })} />
+        <Chip title="تفصيلية" radio active={draft.orderDensity === "detailed"} disabled={busy} onPress={() => setDraft({ ...draft, orderDensity: "detailed" })} />
+      </View>
+      </>}
+      {section === "navigation" && <>
       <Txt kind="heading" accessibilityRole="header">شكل القائمة السفلية</Txt>
       <View style={styles.switchRow}>
         <Txt style={styles.switchLabel}>الاهتزاز عند التفاعل</Txt>
@@ -124,18 +148,17 @@ export function StorefrontSettings({ current, areas, save, close }: {
         {(Object.keys(cartIcons) as StorefrontOptions["cartIcon"][]).map((cartIcon) => <Chip key={cartIcon} title={cartIcons[cartIcon]} radio
           active={draft.cartIcon === cartIcon} disabled={busy} onPress={() => setDraft({ ...draft, cartIcon })} />)}
       </View>
+      </>}
+      {section === "pickup" && <>
       <Txt kind="heading" accessibilityRole="header">اقتراح منطقة القبض</Txt>
       <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel="اقتراح منطقة القبض">
         <Chip title="آخر منطقة" radio active={draft.pickup.mode === "last"} disabled={busy} onPress={() => pickup("last")} />
         <Chip title="منطقة ثابتة" radio active={draft.pickup.mode === "fixed"} disabled={busy || !areas.length} onPress={() => pickup("fixed")} />
         <Chip title="بلا اقتراح" radio active={draft.pickup.mode === "none"} disabled={busy} onPress={() => pickup("none")} />
       </View>
-      {draft.pickup.mode === "fixed" && <View style={styles.options}>
-        {areas.map((area) => <Chip key={area.id} title={area.name} radio active={draft.pickup.area === area.id} disabled={busy}
-          onPress={() => setDraft({ ...draft, pickup: { mode: "fixed", area: area.id } })} />)}
-      </View>}
-      {!!error && <Banner tone="danger" message={error} />}
-      <Button title="اعتماد التفضيلات" loading={busy} onPress={() => void apply()} />
+      {draft.pickup.mode === "fixed" && <SearchSelect label="منطقة القبض الثابتة" value={draft.pickup.area ?? ""} options={areas} disabled={busy}
+        onChange={(area) => setDraft({ ...draft, pickup: { mode: "fixed", area } })} />}
+      </>}
       <Button title="استعادة الافتراضي" variant="ghost" disabled={busy} onPress={() => setDraft(readStorefrontOptions())} />
     </Sheet>
   );

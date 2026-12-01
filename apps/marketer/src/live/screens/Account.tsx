@@ -80,11 +80,11 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
   const shortcutsFirst = storefront.accountLayout === "shortcuts";
   const earnings = (
     <SettingsGroup title="أرباحي">
-      <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={wallet ? hide(wallet.balance) : undefined}
+      <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
       <SettingsRow icon={ReceiptText} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
       <SettingsRow title="نادي NatureCare · النقاط والمكافآت" icon={Gift} onPress={openProgramme} />
-      <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />
+      {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
     </SettingsGroup>
   );
   const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
@@ -115,7 +115,16 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         <SettingsRow icon={LogOut} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
-      {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy}>
+      {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy} footer={<>
+        {!!cardError && <Banner tone="danger" message={cardError} />}
+        <Button title="اعتماد البطاقة" loading={cardBusy} onPress={() => {
+          if (cardBusy) return;
+          setCardBusy(true); setCardError("");
+          void saveCard(cardDraft).then(() => setCardDraft(undefined)).catch(() => setCardError("تعذّر حفظ البطاقة. أعيدي المحاولة."))
+            .finally(() => setCardBusy(false));
+        }} />
+        <Button title="تجاهل التغييرات" variant="ghost" disabled={cardBusy} onPress={() => setCardDraft(undefined)} />
+      </>}>
         <Txt kind="small" tone="soft">معاينة مباشرة؛ تُحفظ خيارات البطاقة لهذا الحساب فقط بعد الاعتماد.</Txt>
         <ProfileCard preview profile={profile} photo={photo} overview={overview} options={cardDraft} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />
@@ -126,14 +135,6 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         {cardDraft.style !== "minimal" && ([['balance', 'الرصيد المالي'], ['points', 'رصيد النقاط'], ['held', 'المحجوز للقبض'], ['expected', 'ربح الطلبات الجارية']] as const).map(([key, title]) =>
           <View key={key} style={styles.row}><Txt style={styles.rowText}>{title}</Txt><Switch value={cardDraft[key]} accessibilityLabel={`إظهار ${title} في بطاقتي`} disabled={cardBusy}
             onValueChange={(value) => setCardDraft({ ...cardDraft, [key]: value })} /></View>)}
-        {!!cardError && <Banner tone="danger" message={cardError} />}
-        <Button title="اعتماد البطاقة" loading={cardBusy} onPress={() => {
-          if (cardBusy) return;
-          setCardBusy(true); setCardError("");
-          void saveCard(cardDraft).then(() => setCardDraft(undefined)).catch(() => setCardError("تعذّر حفظ البطاقة. أعيدي المحاولة."))
-            .finally(() => setCardBusy(false));
-        }} />
-        <Button title="تجاهل التغييرات" variant="ghost" disabled={cardBusy} onPress={() => setCardDraft(undefined)} />
       </Sheet>}
     </ScrollView>
   );

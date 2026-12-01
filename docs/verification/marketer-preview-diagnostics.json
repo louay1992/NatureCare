@@ -1,0 +1,76 @@
+{
+  "project": "hhlxiiflagorbnodmhed",
+  "production_changed": false,
+  "event_id": "1c13effc-c2ee-43ce-b086-214322af50e7",
+  "installation": "afd8e420-5825-44a4-bab0-24702b753674",
+  "checks": {
+    "ingest": [
+      202,
+      {
+        "accepted": true
+      }
+    ],
+    "deduplicate": [
+      202,
+      {
+        "accepted": true,
+        "duplicate": true
+      }
+    ],
+    "bad_origin": [
+      403,
+      {
+        "error": "ORIGIN"
+      }
+    ],
+    "invalid_session": [
+      401,
+      {
+        "error": "SESSION"
+      }
+    ],
+    "get_method": [
+      405,
+      {
+        "error": "METHOD"
+      }
+    ],
+    "invalid_event": [
+      400,
+      {
+        "error": "EVENT"
+      }
+    ]
+  },
+  "created_at": "2026-12-01T04:54:12.602452+00:00",
+  "migration_count": 84,
+  "all_migration_text_md5_match": true,
+  "diagnostics_function_bodies_match": 7,
+  "edge_functions_active": 11,
+  "diagnostics_edge_source": [
+    {
+      "path": "supabase/functions/app-diagnostics/index.ts",
+      "sha256": "d8d6b67da8c45e89a6f97cd9571c9e0d2d7548890b440719e5ab1a22d38898cc"
+    },
+    {
+      "path": "supabase/functions/_shared/app-diagnostics.ts",
+      "sha256": "ef866e67d335e244e25c018a1c9caee71df679c44ba6709f2acfbb02c4eb3e36"
+    },
+    {
+      "path": "supabase/functions/_shared/diagnostics-core.js",
+      "sha256": "175771db38a8c5d0667c34c59af5494c670d8609725f1182ec8f6a736a3f061d"
+    },
+    {
+      "path": "supabase/functions/_shared/app-origins.ts",
+      "sha256": "aba309a70d9720e8d17ba6673cf9f7d23b21176925ba484f42b100f1a871816a"
+    }
+  ],
+  "edge_files_readback_match": true,
+  "rls_tables": 5,
+  "ingested_records": 1,
+  "issue_occurrences": 1,
+  "actor": null,
+  "personal_probe_fields_dropped": true,
+  "diagnostics_grants_added": 0,
+  "business_data_modified": false
+}

@@ -1,7 +1,11 @@
 {
+  "cli": { "appVersionSource": "local" },
   "build": {
     "preview": {
+      "environment": "preview",
+      "channel": "marketer-preview",
       "distribution": "internal",
+      "env": { "EXPO_PUBLIC_MARKETER_PREVIEW": "1" },
       "android": { "buildType": "apk" }
     },
     "production": { "autoIncrement": true }

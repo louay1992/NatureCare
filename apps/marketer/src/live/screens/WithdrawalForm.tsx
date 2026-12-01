@@ -133,7 +133,15 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   }
 
   return (
-    <Sheet expanded title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} onClose={close} busy={busy}>
+    <Sheet expanded title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} onClose={close} busy={busy} footer={step === "amount" ? <>
+        {useSlide ? <>
+          <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || !canSend} busy={busy} confirm={() => void send()} />
+          <View style={styles.confirm}>
+            <PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} />
+          </View>
+        </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
+          disabled={!canSend} onPress={() => void send()} />}
+      </> : undefined}>
       {needsArea && !retry && <View style={styles.steps} accessible
         accessibilityLabel={step === "delivery" ? "الخطوة الأولى، بيانات التسليم" : "الخطوة الثانية، المبلغ والتأكيد"}>
         {(["delivery", "amount"] as const).map((part) => <View key={part} style={[styles.step, step === part && styles.activeStep]}>
@@ -231,13 +239,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
         </Card>
         {!!error && <Banner tone="warning" message={error} animate={false} />}
-        {useSlide ? <>
-          <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || !canSend} busy={busy} confirm={() => void send()} />
-          <View style={styles.confirm}>
-            <PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} />
-          </View>
-        </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
-          disabled={!canSend} onPress={() => void send()} />}
+
       </View>}
     </Sheet>
   );

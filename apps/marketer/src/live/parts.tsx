@@ -10,7 +10,7 @@ import { radius, space, touch } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
 import { CartMark } from "../design/CartMark";
-import { statuses, type Product } from "./model";
+import { orderStatusLabel, type Product } from "./model";
 
 export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
 export const coverOf = (p: Product) =>
@@ -27,8 +27,8 @@ const statusTone: Record<string, "success" | "warning" | "danger" | "neutral"> =
 };
 const statusIcon = { success: CircleCheck, warning: Clock3, danger: CircleAlert, neutral: Package };
 export function StatusBadge({ status }: { status: string }) {
-  const tone = statusTone[status] ?? "neutral";
-  return <Badge title={statuses[status] || status} tone={tone} icon={statusIcon[tone]} />;
+  const tone = Object.hasOwn(statusTone, status) ? statusTone[status] : "neutral";
+  return <Badge title={orderStatusLabel(status)} tone={tone} icon={statusIcon[tone]} />;
 }
 // Statuses that need the marketer's attention (the captain could not finish, or nobody picked the order up yet).
 export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);

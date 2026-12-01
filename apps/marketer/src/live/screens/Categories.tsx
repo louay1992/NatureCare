@@ -1,9 +1,11 @@
+import { RtlRail } from "../storefront/RtlRail";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
-import { ArrowLeft, Layers3 } from "lucide-react-native";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
-import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
+import { ArrowLeft, Grid2X2, Layers3, List, Rows3, Search, ShoppingBag } from "lucide-react-native";
+import { Empty, Field, Txt } from "../../design/kit";
+import { MotionIcon } from "../../design/MotionIcon";
+import { StateReveal } from "../../design/StateReveal";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
 import type { Catalog } from "../model";
@@ -25,6 +27,7 @@ function CategoryPhoto({ image, fallback, label, style }: { image?: string; fall
 }
 
 const layouts = { grid: "شبكة", rail: "بطاقات", list: "قائمة" } as const;
+const layoutIcons = { grid: Grid2X2, rail: Rows3, list: List } as const;
 export type CategoryLayout = keyof typeof layouts;
 
 export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false }: {
@@ -57,32 +60,53 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
     <CategoryPhoto key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
       style={layout === "list" ? styles.thumb : undefined} />
     <View style={styles.text}>
-      <Txt kind="heading" numberOfLines={2}>{item.name}</Txt>
-      <Txt kind="caption" tone="soft">{item.count} منتجات</Txt>
+      <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
+      <Txt kind="caption" tone="soft">{item.count === 1 ? "منتج واحد" : `${item.count} منتجات`}</Txt>
     </View>
     {layout === "list" && <ArrowLeft color={color.brand} size={18} />}
   </Pressable>);
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
-    <Field label="البحث في التصنيفات" value={query} onChangeText={setQuery} />
-    <View style={styles.control}>
-      {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Chip key={option} radio title={layouts[option]} active={option === layout} onPress={() => setLayout(option)} />)}
+    <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery} />
+    <View style={styles.toolbar}>
+      <Pressable accessibilityRole="button" accessibilityLabel="كل المنتجات" onPress={() => browse("")}
+        style={({ pressed }) => [styles.allProducts, pressed && styles.pressed]}>
+        <ShoppingBag size={18} color={color.brand} aria-hidden />
+        <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
+        <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
+        <ArrowLeft size={16} color={color.brand} aria-hidden />
+      </Pressable>
+      <View style={styles.control} accessible accessibilityRole="radiogroup" accessibilityLabel="طريقة عرض التصنيفات">
+        {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Pressable key={option} accessible importantForAccessibility="yes" accessibilityRole="radio"
+          accessibilityLabel={layouts[option]} accessibilityState={{ checked: option === layout }} aria-checked={option === layout} onPress={() => setLayout(option)}
+          style={({ pressed }) => [styles.layoutOption, option === layout && styles.layoutSelected, pressed && styles.pressed]}>
+          {({ pressed }) => <MotionIcon icon={layoutIcons[option]} selected={option === layout} pressed={pressed}
+            size={18} color={option === layout ? color.onBrand : color.inkSoft} />}
+        </Pressable>)}
+      </View>
     </View>
-    <Button title="كل المنتجات" small variant="secondary" onPress={() => browse("")} />
-    {!items.length ? <Empty title="لا توجد تصنيفات مطابقة" />
-      : layout === "rail" ? <ScrollView horizontal fadingEdgeLength={20} showsHorizontalScrollIndicator={false} decelerationRate="fast"
+    {!items.length ? <Empty title={query ? "لا توجد تصنيفات مطابقة" : "التصنيفات قيد التجهيز"}
+      body={query ? "جرّبي اسم صنف آخر أو امسحي البحث." : "ستظهر هنا أصناف المنتجات المتاحة من الإدارة."}
+      action={query ? { title: "مسح البحث", onPress: () => setQuery("") } : undefined} />
+      : layout === "rail" ? <RtlRail fadingEdgeLength={20} decelerationRate="fast"
           snapToInterval={railWidth + space.md} snapToAlignment="start" disableIntervalMomentum
-          contentContainerStyle={styles.railRow}>{items}</ScrollView>
-        : <Animated.View key={layout} entering={FadeInUp.duration(160).reduceMotion(ReduceMotion.System)} style={layout === "grid" ? styles.gridRow : styles.listRow}>{items}</Animated.View>}
+          contentContainerStyle={styles.railRow}>{items}</RtlRail>
+        : <StateReveal stateKey={layout} style={layout === "grid" ? styles.gridRow : styles.listRow}>{items}</StateReveal>}
   </ScrollView>;
 }
 
-const useStyles = themedStyles((color) => StyleSheet.create({
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
   page: { padding: space.lg, gap: space.md },
-  control: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
+  toolbar: { ...rtlRow, alignItems: "stretch", flexWrap: "wrap", gap: space.sm },
+  toolbarCopy: { flex: 1, minWidth: 0 },
+  allProducts: { ...rtlRow, flexGrow: 1, minHeight: touch, paddingHorizontal: space.md, gap: space.sm,
+    borderRadius: corners.md, backgroundColor: color.brandSoft },
+  control: { ...rtlRow, gap: 0, borderRadius: corners.md, backgroundColor: color.surfaceAlt, padding: 0 },
+  layoutOption: { width: touch, minHeight: touch, borderRadius: corners.md, alignItems: "center", justifyContent: "center" },
+  layoutSelected: { backgroundColor: color.brand },
   gridRow: { ...rtlRow, alignItems: "stretch", flexWrap: "wrap", justifyContent: "space-between", rowGap: space.md },
   listRow: { gap: space.sm },
   railRow: { flexDirection: "row-reverse", gap: space.md },
-  tile: { minHeight: touch, overflow: "hidden", borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
+  tile: { minHeight: touch, overflow: "hidden", borderRadius: corners.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   picture: { height: 102, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   thumb: { width: 64, height: 60, borderRadius: radius.md },
   text: { flex: 1, minWidth: 0, padding: space.md },

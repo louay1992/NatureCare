@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T12:41:16Z",
+  "date_damascus": "2026-12-01",
+  "preview_project": "hhlxiiflagorbnodmhed",
+  "preview_project_status": "ACTIVE_HEALTHY",
+  "expected_production_project": "kppfaheorfkpifihjcpw",
+  "credential_source": "The owner's existing private preview login file; its link and contents are deliberately not included here.",
+  "preview_auth_accounts": 5,
+  "preview_password_accounts": 5,
+  "matching_saved_preview_credentials": 5,
+  "unsupported_or_passwordless_accounts": 0,
+  "comparison_method": "Read-only aggregate SQL: pgcrypto crypt(candidate, stored bcrypt hash) equals the stored hash. No hashes were returned.",
+  "production_comparison_status": "blocked_by_unavailable_authorized_connection",
+  "production_project_metadata_request": "permission denied",
+  "production_project_found_in_connected_project_inventories": false,
+  "production_database_queries_executed": false,
+  "credentials_modified": false,
+  "server_functions_modified": false,
+  "database_output_aggregates_only": true,
+  "credentials_written_to_repository": false,
+  "conclusion": "The five preview accounts match the private preview login file. Non-reuse of production passwords has not been established and remains an explicit handoff item."
+}

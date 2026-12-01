@@ -12,7 +12,8 @@ import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 
-function Filters({ filters, display, close, apply }: {
+function Filters({ filters, display, close, apply, countResults }: {
+  countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
   filters: CatalogueFilters;
   display: CatalogueDisplay;
   close: () => void;
@@ -24,6 +25,10 @@ function Filters({ filters, display, close, apply }: {
   const [minimum, setMinimum] = useState(filters.minimum?.toString() ?? "");
   const [maximum, setMaximum] = useState(filters.maximum?.toString() ?? "");
   const [error, setError] = useState("");
+  let count: number | null = null;
+  try { const low = priceBound(minimum), high = priceBound(maximum);
+    if (low == null || high == null || low <= high) count = countResults({ onlyFavorites, minimum: low, maximum: high }, draft);
+  } catch { /* Invalid drafts are explained when applying. */ }
   function submit() {
     try {
       const low = priceBound(minimum), high = priceBound(maximum);
@@ -34,7 +39,7 @@ function Filters({ filters, display, close, apply }: {
     }
   }
   return (
-    <Sheet title="تصفية وترتيب المنتجات" onClose={close}>
+    <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={<Button title={count == null ? "عرض النتائج" : `عرض النتائج (${count})`} onPress={submit} />}>
       <Txt kind="heading">ترتيب العرض</Txt>
       <View style={styles.options}>
         {sorts.map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
@@ -47,11 +52,10 @@ function Filters({ filters, display, close, apply }: {
       </View>
       <Txt kind="heading">نطاق سعر القطعة (ل.س)</Txt>
       <View style={styles.bounds}>
-        <View style={styles.flex}><Field label="من" value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" ltr /></View>
-        <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={setMaximum} keyboardType="decimal-pad" ltr /></View>
+        <View style={styles.flex}><Field label="من" value={minimum} onChangeText={(text) => { setMinimum(text); setError(""); }} keyboardType="decimal-pad" ltr /></View>
+        <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={(text) => { setMaximum(text); setError(""); }} keyboardType="decimal-pad" ltr /></View>
       </View>
       {!!error && <Txt tone="danger" accessibilityRole="alert">{error}</Txt>}
-      <Button title="عرض النتائج" onPress={submit} />
       <Button title="إعادة الضبط" variant="ghost" onPress={() => apply(defaultFilters, defaultDisplay)} />
     </Sheet>
   );
@@ -107,9 +111,6 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
 
   const toolbar = (
     <View>
-      <View style={styles.categoryButton}>
-        <Button small title="التصنيفات" variant="ghost" onPress={openCategories} />
-      </View>
       <View style={styles.searchArea}>
         <View style={styles.searchBox}>
           <Search size={20} color={color.inkSoft} />
@@ -138,6 +139,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
+        <Pressable accessibilityRole="button" onPress={openCategories} style={styles.sortInfo}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>
         {(active > 0 || display.sort !== "default") && (
           <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={styles.sortInfo}>
             <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === display.sort)?.label}</Txt>
@@ -170,7 +172,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
         )} />
-      {choosing && <Filters filters={filters} display={display} close={() => setChoosing(false)}
+      {choosing && <Filters filters={filters} display={display} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds).length} close={() => setChoosing(false)}
         apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setChoosing(false); }} />}
     </View>
   );
@@ -181,10 +183,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   collectionActive: { backgroundColor: color.brand },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
-  categoryButton: { paddingHorizontal: space.md, paddingVertical: space.xs },
   collectionDescription: { paddingHorizontal: space.lg, marginTop: space.xs },
   flex: { flex: 1 },
-  searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.md },
+  searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginTop: space.sm, marginBottom: space.sm },
   searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.fieldLine, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
   searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", paddingHorizontal: space.xs },
   resultsBar: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xs, minHeight: 32 },

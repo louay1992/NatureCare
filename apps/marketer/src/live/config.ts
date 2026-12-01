@@ -16,9 +16,13 @@ export function resolveServer(env: {
   EXPO_PUBLIC_SUPABASE_URL?: string;
   EXPO_PUBLIC_SUPABASE_KEY?: string;
   EXPO_PUBLIC_ACCEPTANCE_LOCAL?: string;
+  EXPO_PUBLIC_MARKETER_PREVIEW?: string;
 }): Server {
   const url = env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
   const key = env.EXPO_PUBLIC_SUPABASE_KEY?.trim();
+  const preview = env.EXPO_PUBLIC_MARKETER_PREVIEW === "1";
+  if (preview && (!url || !key || url === PRODUCTION.url || env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1"))
+    throw Error("نسخة المعاينة تحتاج بيئة اختبار مستقلة؛ الاتصال ببيانات التشغيل غير مسموح.");
   // An isolated acceptance stack started by the Supabase CLI on the build machine (reached from the Android
   // emulator at 10.0.2.2). Only an explicitly flagged acceptance build accepts it; a release build never does.
   if (env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1") {
@@ -55,7 +59,7 @@ export function resolveServer(env: {
     url,
     key,
     production: false,
-    label: "بيئة قبول — لا تستخدمي بيانات حقيقية",
-    sessionKey: SESSION_KEY + "-" + ref,
+    label: preview ? "نسخة معاينة — بيانات اختبار فقط" : "بيئة قبول — لا تستخدمي بيانات حقيقية",
+    sessionKey: SESSION_KEY + (preview ? "-preview-" : "-") + ref,
   };
 }

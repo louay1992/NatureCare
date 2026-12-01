@@ -95,3 +95,5 @@ node tests/staff-flow-e2e-browser.cjs
 - [صلاحيات الاشتراك](docs/subscription-management.md)
 
 دُمج [نادي NatureCare للنقاط والمكافآت](docs/naturecare-club-recovery.ar.md) في [#67](https://github.com/louay1992/NatureCare/pull/67)، ونُشرت قاعدة بياناته وواجهة الإدارة مع مطابقة المصدر. المسوّقة 1.3.0 والكابتن 3.5.0 منشورتان للعامة، وقناتا التحديث متحقَّق منهما؛ [تقرير التسليم](docs/naturecare-club-publication.ar.md).
+
+تحسينات واجهات المسوّقة والحركة الحالية محفوظة في فرع معاينة مستقل، مع القبول المحلي وحدود بناءAPK/OTAفي [دليل معاينةUizze](docs/marketer-uizze-preview.ar.md). لا تمثل نشراً رسمياً لهذه الحزمة.

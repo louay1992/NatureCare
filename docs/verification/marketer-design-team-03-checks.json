@@ -1,0 +1,87 @@
+{
+  "task": "NatureCare marketer design team preview 03",
+  "date_damascus": "2026-12-01",
+  "reference_at_start": "1.36 / library version 35",
+  "branch": "feat/marketer-design-team-03",
+  "base_source": "fd983878",
+  "typecheck": "passed",
+  "eslint": "passed",
+  "marketer_tests": {
+    "passed": 85,
+    "failed": 0
+  },
+  "repository_check": "passed",
+  "repository_tests": {
+    "passed": 272,
+    "failed": 0
+  },
+  "native_fingerprint": "f75b2f793ee64dd6f39e814d110794a67c78f60d",
+  "native_fingerprint_matches_installed_preview_10301": true,
+  "native_dependencies_or_configuration_changed": false,
+  "web_baseline": {
+    "cases": 4,
+    "screenshots": 44,
+    "wallet_round_trips_per_case": 10,
+    "page_errors": 0,
+    "fixture": "synthetic local HTTP, no production mutation"
+  },
+  "final_targeted_recheck": {
+    "passed": true,
+    "cases": 2,
+    "bundle": "0e73b29f1e33df16a0dce32dde08c7eb",
+    "screenshots": 22
+  },
+  "final_full_journey": {
+    "passed": true,
+    "return_code": 0,
+    "page_errors": [],
+    "bundle": "a166d9eb0999b53dadad9195f06ed68f",
+    "screenshots": 36,
+    "fixture": "preview host intercepted entirely locally; no backend writes"
+  },
+  "production_changed": false,
+  "native_arm_talkback_ime_fps": "not certified by browser verification",
+  "actual_preview_recheck": {
+    "passed": true,
+    "viewport": [
+      375,
+      770
+    ],
+    "theme": "rose",
+    "text_size": "larger",
+    "bundle": "a166d9eb0999b53dadad9195f06ed68f",
+    "screenshots": 11,
+    "wallet_http_reads_during_10_round_trips": [
+      2,
+      2
+    ]
+  },
+  "browser_focus": {
+    "passed": true,
+    "input_outline_style": "solid",
+    "input_outline_width": "0px",
+    "parent_focus_border": "2px"
+  },
+  "open_correction": null,
+  "final_profile_check": {
+    "passed": true,
+    "bundle": "531d986be7a36a8e4cc8a8d0fa9b8d91",
+    "viewport": [
+      375,
+      770
+    ],
+    "theme": "rose",
+    "text_size": "larger",
+    "whole_money_line": true,
+    "no_metric_overlap": true,
+    "privacy_geometry_retained": true
+  },
+  "native_ota_acceptance": {
+    "status": "SUCCESS",
+    "workflow": "01a23071-88d4-78b3-ab69-12793ef7be6b",
+    "source_commit": "b02a9dc5be3cc9f25518ce7d87fb59f3636f8fd3",
+    "update_id": "01a2306f-f036-7aa1-a820-88117fa9e552"
+  },
+  "final_team_roles": 15,
+  "reference_saved": "1.39"
+}

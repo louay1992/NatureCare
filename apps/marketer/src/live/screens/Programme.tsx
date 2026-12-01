@@ -1,3 +1,4 @@
+import { RtlRail } from "../storefront/RtlRail";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Pressable,
@@ -8,7 +9,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import {
+  ChevronDown,
   Gift,
+  Search,
   Heart,
   Settings2,
   Star,
@@ -36,10 +39,12 @@ import {
   Skeleton,
   Txt,
 } from "../../design/kit";
+import { ValuePulse } from "../../design/ValuePulse";
+import { StateReveal } from "../../design/StateReveal";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { MotionIcon } from "../../design/MotionIcon";
 import { timing } from "../../design/motion";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { useCorners, usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { radius, space, touch } from "../../design/tokens";
 import {
@@ -59,6 +64,7 @@ import { ClubGarden } from "../storefront/ClubGarden";
 import {
   clubLevel,
   clubRewards,
+  goalClaimAction,
   rewardFilters,
   rewardProgress,
   rewardStages,
@@ -92,6 +98,37 @@ const pointFilters: Record<PointsFilter, string> = {
   expired: "المنتهية",
   reversed: "المعكوسة", released:"تحرير الحجز",
 };
+function ClubTabs({ value, onChange }: { value: keyof typeof tabs; onChange: (value: keyof typeof tabs) => void }) {
+  const c = usePalette();
+  const corners = useCorners();
+  const [width, setWidth] = useState(0);
+  const position = useSharedValue(0);
+  const ids = Object.keys(tabs) as (keyof typeof tabs)[];
+  const index = ids.indexOf(value);
+  useEffect(() => { position.set(timing(index * width / ids.length, 180)); }, [index, width, position, ids.length]);
+  const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: -position.value }] }));
+  return <View accessibilityRole="tablist" onLayout={(event) => setWidth(Math.max(0, event.nativeEvent.layout.width - space.sm))}
+    style={{ flexDirection: "row-reverse", padding: space.xs, borderRadius: corners.md, backgroundColor: c.surfaceAlt, position: "relative" }}>
+    {width > 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: space.xs, bottom: space.xs, right: space.xs,
+      width: width / ids.length, borderRadius: corners.sm, backgroundColor: c.brand }, indicator]} />}
+    {ids.map((id) => <Pressable key={id} accessibilityRole="tab" accessibilityLabel={tabs[id]} accessibilityState={{ selected: value === id }} aria-selected={value === id}
+      onPress={() => onChange(id)} style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", paddingHorizontal: space.xs, paddingVertical: space.sm, opacity: pressed ? 0.7 : 1 })}>
+      <Txt kind="small" style={{ textAlign: "center", fontFamily: "ArabicBold", color: value === id ? c.onBrand : c.inkSoft }}>{tabs[id]}</Txt>
+    </Pressable>)}
+  </View>;
+}
+function ClubEmpty({ filtered, reset, goals }: { filtered: boolean; reset: () => void; goals: () => void }) {
+  const c = usePalette();
+  const corners = useCorners();
+  return <StateReveal><Card style={{ alignItems: "center", gap: space.md, paddingVertical: space.xl }}>
+    <View accessible={false} style={{ width: 64, height: 64, borderRadius: corners.lg, backgroundColor: c.goldSoft, alignItems: "center", justifyContent: "center" }}>
+      <Gift size={30} color={c.goldInk} strokeWidth={1.6} />
+    </View>
+    <Txt kind="heading" style={{ textAlign: "center" }}>{filtered ? "لا مكافآت تطابق بحثك" : "مكافآتكِ القادمة تبدأ هنا"}</Txt>
+    <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{filtered ? "غيّري كلمة البحث أو أعيدي عرض جميع الأقسام." : "تظهر هنا الجوائز التي تتيحها الإدارة. تابعي إنجازكِ وأهدافكِ في هذه الأثناء."}</Txt>
+    <Button small variant="secondary" title={filtered ? "مسح البحث والفلاتر" : "اكتشفي أهدافكِ"} onPress={filtered ? reset : goals} />
+  </Card></StateReveal>;
+}
 function Progress({ value, label }: { value: number; label: string }) {
   const c = usePalette(),
     p = useSharedValue(0);
@@ -198,6 +235,7 @@ export function ProgrammeScreen({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [settings, setSettings] = useState(false),
+    [levelDetails, setLevelDetails] = useState(false),
     [now, setNow] = useState(() => Date.now());
   const running = useRef(false),
     mounted = useRef(true),
@@ -284,6 +322,12 @@ export function ProgrammeScreen({
   }
   async function redeem() {
     if (running.current || (!offer && !pending)) return;
+    if (!pending && goalOffer && goalClaimAction(data?.goals.find((g) => g.id === goalOffer), now) !== "claim") {
+      setOffer(undefined);
+      setGoalOffer(undefined);
+      setError("تغيّر استحقاق جائزة التحدي أو انتهت مهلة المطالبة. حدّثي أهدافكِ لمراجعتها.");
+      return;
+    }
     running.current = true;
     ++generation.current;
     setBusy(true);
@@ -361,33 +405,21 @@ export function ProgrammeScreen({
       <LinearGradient colors={[c.heroFrom, c.heroTo]} style={s.hero}>
         <View style={s.row}>
           <View style={s.flex}>
-            <Txt kind="small" tone="onHero">
-              نادي NatureCare
-            </Txt>
-            <Txt kind="heading" tone="onHero">
-              إنجازكِ يستحق مكافأة
-            </Txt>
+            <Txt kind="small" tone="onHero">نادي NatureCare</Txt>
+            <Txt kind="heading" tone="onHero">كل إنجاز يقرّبكِ</Txt>
           </View>
-          <Star color={c.goldSoft} size={28} aria-hidden />
-        </View>
-        <View style={s.row}>
-          <Txt kind="display" tone="onHero">
-            {data ? data.available.toLocaleString("ar-SY") : "—"}
-          </Txt>
-          <Txt kind="small" tone="onHero">
-            نقطة متاحة
-          </Txt>
-        </View>
-        {hasClub && (
-          <View style={[s.row, s.heroMetrics]}>
-            <Txt kind="small" tone="onHero">
-              متوقعة {data?.expected ?? "—"}
-            </Txt>
-            <Txt kind="small" tone="onHero">
-              محجوزة {data?.reserved ?? "—"}
-            </Txt>
+          <View accessible={false} style={{ width: 48, height: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: c.heroFrom }}>
+            <Star color={c.goldSoft} size={25} strokeWidth={1.6} />
           </View>
-        )}
+        </View>
+        <View style={[s.row, { alignItems: "baseline" }]}>
+          <ValuePulse value={data?.available ?? "—"}><Txt kind="display" tone="onHero">{data ? data.available.toLocaleString("ar-SY") : "—"}</Txt></ValuePulse>
+          <Txt kind="small" tone="onHero">نقطة متاحة</Txt>
+        </View>
+        {hasClub && <View style={s.heroMetrics}>
+          <Txt kind="caption" tone="onHero">متوقعة {data?.expected ?? "—"}</Txt>
+          <Txt kind="caption" tone="onHero">محجوزة {data?.reserved ?? "—"}</Txt>
+        </View>}
       </LinearGradient>
       {loading && !data && (
         <Card>
@@ -441,35 +473,7 @@ export function ProgrammeScreen({
       )}
       {data && (
         <>
-          <View style={s.tabs}>
-            {(Object.keys(tabs) as (keyof typeof tabs)[]).map((id) => (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                accessibilityLabel={tabs[id]}
-                accessibilityState={{ selected: tab === id }}
-                onPress={() => setTab(id)}
-                style={({ pressed }) => [
-                  s.tab,
-                  tab === id && {
-                    backgroundColor: c.brand,
-                    borderColor: c.brand,
-                  },
-                  pressed && s.pressed,
-                ]}
-              >
-                <Txt
-                  kind="small"
-                  style={{
-                    textAlign: "center",
-                    color: tab === id ? c.onBrand : c.ink,
-                  }}
-                >
-                  {tabs[id]}
-                </Txt>
-              </Pressable>
-            ))}
-          </View>
+          <ClubTabs value={tab} onChange={setTab} />
           <Animated.View
             key={tab}
             entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
@@ -511,16 +515,13 @@ export function ProgrammeScreen({
                   </Card>
                 )}
                 <Field
+                  icon={Search}
                   label="ابحثي عن مكافأة"
                   value={search}
                   onChangeText={setSearch}
                   placeholder="منتج، حقيبة، رصيد…"
                 />
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.strip}
-                >
+                <RtlRail contentContainerStyle={s.strip}>
                   {(Object.keys(rewardFilters) as RewardFilter[]).map((id) => (
                     <Chip
                       key={id}
@@ -529,12 +530,10 @@ export function ProgrammeScreen({
                       onPress={() => setFilter(id)}
                     />
                   ))}
-                </ScrollView>
+                </RtlRail>
                 {!offers.length && (
-                  <Empty
-                    title="لا توجد مكافآت في هذا العرض"
-                    body="جرّبي قسماً آخر أو تابعي الجوائز التي تضيفها الإدارة."
-                  />
+                  <ClubEmpty filtered={!!search.trim() || filter !== "all"}
+                    reset={() => { setSearch(""); setFilter("all"); }} goals={() => setTab("goals")} />
                 )}
                 <View style={s.grid}>
                   {offers.map((r, index) => (
@@ -658,10 +657,11 @@ export function ProgrammeScreen({
                         ? `${Math.max(0, level.next.threshold - (data.level_points ?? 0))} نقطة إنجاز للوصول إلى ${level.next.title}`
                         : "وصلتِ إلى أعلى مستوى تقدير"}
                     </Txt>
-                    <Txt kind="caption" tone="soft">
-                      الاستبدال لا يخفض مستواكِ. يُحسب صافي الاكتساب بعد المرتجعات
-                      ضمن الفترة.
-                    </Txt>
+                    <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelDetails }}
+                      onPress={() => setLevelDetails((value) => !value)} style={({ pressed }) => ({ minHeight: touch, flexDirection: "row-reverse", gap: space.sm, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+                      <Txt kind="small" tone="brand">كيف يُحسب مستواي؟</Txt><ChevronDown color={c.brand} size={18} style={{ transform: [{ rotate: levelDetails ? "180deg" : "0deg" }] }} />
+                    </Pressable>
+                    {levelDetails && <StateReveal><Txt kind="caption" tone="soft">الاستبدال لا يخفض مستواكِ. يُحسب صافي الاكتساب بعد المرتجعات ضمن الفترة.</Txt></StateReveal>}
                     {!!level?.current?.benefits && (
                       <Txt kind="small">{level.current.benefits}</Txt>
                     )}
@@ -692,7 +692,7 @@ export function ProgrammeScreen({
                       </Txt>
                     </View>
                     <Txt kind="heading" tone="brand">
-                      {g.progress} / {g.target}
+                      {g.progress.toLocaleString("ar-SY")} من {g.target.toLocaleString("ar-SY")}
                     </Txt>
                     <Progress
                       value={goalProgress(g.progress, g.target) / 100}
@@ -711,13 +711,9 @@ export function ProgrammeScreen({
                         ? "انتهت الفترة"
                         : "الاحتساب من التسليم بعد معالجة المرتجعات"}
                     </Txt>
-                    {g.prize &&
-                      g.progress >= g.target &&
-                      g.eligible !== false &&
-                      !g.claim_id &&
-                      Date.parse(g.ends_at) + 14 * 86400000 > now && (
+                    {goalClaimAction(g, now) === "claim" && (
                         <Button
-                          title="استلام جائزة التحدي"
+                          title="المطالبة بجائزة التحدي"
                           small
                           disabled={busy || !!pending}
                           onPress={() => {
@@ -727,7 +723,7 @@ export function ProgrammeScreen({
                           }}
                         />
                       )}
-                    {g.claim_id && (
+                    {goalClaimAction(g, now) === "track" && (
                       <Button
                         title="متابعة جائزة التحدي"
                         small
@@ -786,11 +782,7 @@ export function ProgrammeScreen({
             )}
             {tab === "history" && (
               <>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.strip}
-                >
+                <RtlRail contentContainerStyle={s.strip}>
                   {(Object.keys(pointFilters) as PointsFilter[]).map((id) => (
                     <Chip
                       key={id}
@@ -799,7 +791,7 @@ export function ProgrammeScreen({
                       onPress={() => setHistoryFilter(id)}
                     />
                   ))}
-                </ScrollView>
+                </RtlRail>
                 {!history.length && (
                   <Empty title="لا توجد حركات في هذه الفئة" />
                 )}
@@ -845,6 +837,32 @@ export function ProgrammeScreen({
           title="مكافأتك من NatureCare"
           busy={busy}
           onClose={() => setOffer(undefined)}
+          footer={<Button
+            title={
+              pending
+                ? "التحقق من الاستبدال السابق"
+                : offer.quantity === 0
+                  ? "الجائزة غير متوفرة"
+                  : offer.points > (data?.available ?? 0)
+                    ? "تحتاجين نقاطاً إضافية"
+                    : "تأكيد الاستبدال"
+            }
+            send
+            loading={busy}
+            disabled={
+              !pending &&
+              (offer.quantity <= 0 ||
+                offer.points > (data?.available ?? 0) ||
+                (hasClub &&
+                  offer.kind !== "cash" &&
+                  !validRecipient(
+                    recipient.name,
+                    recipient.phone,
+                    recipient.address,
+                  )))
+            }
+            onPress={() => void redeem()}
+          />}
         >
           <RewardArt reward={offer} />
           <Txt kind="title">{offer.name}</Txt>
@@ -906,32 +924,7 @@ export function ProgrammeScreen({
             </>
           )}
           {!!error && <Banner tone="warning" message={error} />}
-          <Button
-            title={
-              pending
-                ? "التحقق من الاستبدال السابق"
-                : offer.quantity === 0
-                  ? "الجائزة غير متوفرة"
-                  : offer.points > (data?.available ?? 0)
-                    ? "تحتاجين نقاطاً إضافية"
-                    : "تأكيد الاستبدال"
-            }
-            send
-            loading={busy}
-            disabled={
-              !pending &&
-              (offer.quantity <= 0 ||
-                offer.points > (data?.available ?? 0) ||
-                (hasClub &&
-                  offer.kind !== "cash" &&
-                  !validRecipient(
-                    recipient.name,
-                    recipient.phone,
-                    recipient.address,
-                  )))
-            }
-            onPress={() => void redeem()}
-          />
+
           {hasClub && !goalOffer && (
             <Button
               title={
@@ -1091,15 +1084,15 @@ export function ProgrammeScreen({
     </ScrollView>
   );
 }
-const useStyles = themedStyles((c) =>
+const useStyles = themedStyles((c, corners) =>
   StyleSheet.create({
     page: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
-    hero: { padding: space.lg, gap: space.sm, borderRadius: radius.xl },
+    hero: { padding: space.lg, gap: space.xs, borderRadius: corners.lg },
     heroMetrics: {
-      borderTopWidth: 1,
-      borderTopColor: c.heroMuted,
-      paddingTop: space.md,
-      justifyContent: "space-between",
+      ...rtlRow,
+      flexWrap: "wrap",
+      gap: space.lg,
+      paddingTop: space.xs,
     },
     row: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
     flex: { flex: 1, minWidth: 0 },

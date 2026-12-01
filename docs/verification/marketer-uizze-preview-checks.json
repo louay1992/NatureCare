@@ -1,0 +1,164 @@
+{
+  "date_damascus": "2026-12-01",
+  "verified_at_utc": "2026-12-01T05:05:58.409857+00:00",
+  "ui_source_commit": "0b1fcca9e93727e417ba6cc9d418dbdb1650f717",
+  "base_main": "4c1e7e38b7ffb5ba651b5fbddd88f5e5594c4b53",
+  "preview_base": "25d5c4a062c31712ebed289864bc589a3353558f",
+  "branch": "feat/marketer-uizze-preview",
+  "production_ui_deployed": false,
+  "design_reference": "1.36",
+  "marketer_typecheck": true,
+  "marketer_lint": true,
+  "marketer_tests": {
+    "passed": 85,
+    "failed": 0
+  },
+  "repository_tests": {
+    "passed": 272,
+    "failed": 0
+  },
+  "project_check": true,
+  "web_journeys": [
+    {
+      "width": 390,
+      "height": 800,
+      "captures": 36,
+      "reduced_motion": false,
+      "page_errors": []
+    },
+    {
+      "width": 375,
+      "height": 770,
+      "captures": 36,
+      "reduced_motion": true,
+      "page_errors": []
+    }
+  ],
+  "preview_tools": {
+    "viewports": [
+      [
+        360,
+        720
+      ],
+      [
+        740,
+        410
+      ]
+    ],
+    "reduced_motion": true,
+    "minimum_action_px": 48,
+    "production_requests": 0,
+    "passed": true
+  },
+  "native_export": {
+    "platform": "android",
+    "engine": "Hermes",
+    "passed": true,
+    "is_apk": false,
+    "bundle_sha256": "f21c00fef62bd00737fa4bc4120fe044f90a07326ec5d656f1c055af6cd97c78"
+  },
+  "fingerprint": {
+    "actual": "f75b2f793ee64dd6f39e814d110794a67c78f60d",
+    "stable_with_different_js_commit": true,
+    "old": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+    "new_apk_required": true
+  },
+  "visual": {
+    "receipt": "marketer-uizze-visual-evidence.json",
+    "independent_review": "nothing material across16 inspected restored browser captures",
+    "integrity": {
+      "ok": false,
+      "scope": "NatureCare approved existing-UI refinement; restored0b1fcca, representative web renders only; native acceptance pending",
+      "errors": [
+        "List unresolved issues; a nonempty list cannot pass.",
+        "continuous-motion-review: blocked is not a pass."
+      ],
+      "checkedFiles": 228,
+      "note": "Validates local artifact integrity and declared coverage. It does not judge UI quality or prove visual inspection."
+    },
+    "continuous_motion_review": "blocked; recording and sampled frames only",
+    "native_ui": "Login render and update controls accepted on Android15 only; full screen/motion acceptance pending"
+  },
+  "logs": [
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-unit.log",
+      "sha256": "2064c59a8beb9b224ab658325d581b208218cfcf54385cca6eeae3d4cbdac0e5"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-root-tests.log",
+      "sha256": "2954e130e3cac766cfa2389b4dcaf01c77e82085ce6c32908b3dba4f728e2698"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-project-check.log",
+      "sha256": "dea912e75e6e7718456ab8bd1d13804984c9746d57d9e718bf14dcc4507f94d0"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-journey-390.log",
+      "sha256": "1a1bb0b0815cd184cc0d74a5167c0ee341b0a761e5373f8e52e225a606e12131"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-journey-375.log",
+      "sha256": "1a1bb0b0815cd184cc0d74a5167c0ee341b0a761e5373f8e52e225a606e12131"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-preview-tools.log",
+      "sha256": "35d9903575761d3ac9b39f810f44beed4ab2a12b6d7734e12c3cc69593b380be"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-native-export.log",
+      "sha256": "30f82775b0ec269d32c05141612a2df1beb3da7f4139be00862cb68057598655"
+    },
+    {
+      "path": "/workspace/scratch/ee1c59f94cb2/recovered-evidence-integrity.json",
+      "sha256": "e72d4154867607de65b82b1291dd50b14ddc3ca0d5915c6ba9e3d095d9157482"
+    }
+  ],
+  "backend": "marketer-preview-diagnostics.json",
+  "delivery": {
+    "authorized_at_damascus": "2026-12-01",
+    "github_pr": 82,
+    "apk_build_id": "5dc4cc7b-750e-4583-a4ad-f5da50041783",
+    "apk": "marketer-uizze-apk.json",
+    "ota_http": "marketer-uizze-ota-http.json",
+    "source_zip": "marketer-uizze-source-zip.json",
+    "android_workflow": "01a23037-e4af-7ca0-8f40-eedf55bf5258",
+    "native_acceptance": "Signed APK upgrade and manual OTA passed on Android15 x86_64; full native UI remains pending",
+    "android_result": "marketer-uizze-device-result.json",
+    "superseded_android_workflow": "01a23028-5749-7c24-b1ad-71ee444d49b6",
+    "ota_sequence_fix": "marketer-uizze-ota-sequence-fix.json"
+  },
+  "previous_blockers": [
+    {
+      "action": "GitHub preview branch push",
+      "reason": "Automatic approval review rejected disclosure of unpublished source/configuration to GitHub; explicit destination approval needed."
+    },
+    {
+      "action": "EAS CLI authentication",
+      "reason": "Automatic approval review rejected Developer access renewal for louaydars-team; limited selection ready, no new grant made."
+    },
+    {
+      "action": "Expo APK build and OTA publication",
+      "reason": "No CLI session; prior automatic review also rejected source/config upload without explicit destination approval."
+    },
+    {
+      "action": "New Android/physical phone acceptance",
+      "reason": "No APK/OTA of this UI revision exists yet; old acceptance is historical only."
+    }
+  ],
+  "blocked": [
+    {
+      "action": "Physical owner phone acceptance",
+      "reason": "No direct acceptance on the owner phone yet; Android15 x86_64 upgrade/OTA succeeded."
+    },
+    {
+      "action": "Full native UI, continuous motion and accessibility acceptance",
+      "reason": "Current Android journey covers signed upgrade, login render and manual OTA; keyboard, largest text, TalkBack, biometrics, widgets and ARM remain outside this evidence."
+    }
+  ],
+  "fcm": "Deferred by owner; not configured or accepted in this task",
+  "followup_project_check": {
+    "passed": true,
+    "at_utc": "2026-12-01T06:12:23.813944+00:00",
+    "log_sha256": "dea912e75e6e7718456ab8bd1d13804984c9746d57d9e718bf14dcc4507f94d0"
+  }
+}

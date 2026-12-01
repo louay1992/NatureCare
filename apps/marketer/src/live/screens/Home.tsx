@@ -5,6 +5,7 @@ import { Image } from "expo-image";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText, ShoppingBag } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Txt } from "../../design/kit";
+import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
@@ -21,12 +22,13 @@ import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefr
 import { HomeTrackingCard } from "../storefront/HomeTrackingCard";
 import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
+import { RtlRail } from "../storefront/RtlRail";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   const color = usePalette();
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
       <Txt kind="small" tone="brand" style={styles.bold}>{label}</Txt>
       <ArrowLeft size={15} color={color.brand} />
     </Pressable>
@@ -113,7 +115,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
           </View>
           <HomeLink label={openActions ? "كل المهام" : "الطلبات"} onPress={openActions ?? goOrders} />
         </View>
-        {taskCards[taskIndex]}
+        <Animated.View key={taskKey(taskCards[taskIndex], taskIndex)} entering={FadeInUp.duration(180).reduceMotion(ReduceMotion.System)}>{taskCards[taskIndex]}</Animated.View>
         {taskCount > taskCards.length && <Txt kind="caption" tone="soft">{taskCount - taskCards.length} مهام أخرى متاحة من الإشعارات والطلبات.</Txt>}
         {taskCards.length > 1 && <View style={styles.taskControls}>
           <IconButton icon={ChevronRight} label="المهمة السابقة" onPress={() => changeTask(-1)} />
@@ -123,8 +125,8 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
       </View>}
       {pickupShortcut && openPickups && <Pressable accessibilityRole="button" accessibilityLabel="طلبات القبض" onPress={openPickups}
         style={({ pressed }) => [styles.pickupShortcut, pressed && styles.pressed]}>
-        <ReceiptText size={23} color={color.brand} />
-        <View style={styles.flex}><Txt kind="heading">طلبات القبض</Txt><Txt kind="caption" tone="soft">إنشاء طلب ومتابعة الحالات والإيصالات</Txt></View>
+        <View style={styles.shortcutIcon}><ReceiptText size={20} color={color.brand} aria-hidden /></View>
+        <View style={styles.flex}><Txt kind="body" style={styles.bold}>طلبات القبض</Txt><Txt kind="caption" tone="soft">طلب جديد، متابعة وإيصالات</Txt></View>
         <ArrowLeft size={19} color={color.brand} />
       </Pressable>}
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
@@ -152,25 +154,25 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
           <View style={[styles.titleLine, styles.categoryTitle]}>
             <Txt kind="heading" accessibilityRole="header">تسوّقي حسب الصنف</Txt>
           </View>
-          <ScrollView horizontal={catalog.categories.length > 1} fadingEdgeLength={20} showsHorizontalScrollIndicator={false} style={styles.rtlScroll} contentContainerStyle={styles.homeCategories}>
+          <RtlRail scrollEnabled={catalog.categories.length > 1} fadingEdgeLength={20} contentContainerStyle={styles.homeCategories}>
             {catalog.categories.map((category) => {
               const products = catalog.products.filter((item) => item.category_id === category.id);
               const picture = category.image_url ?? (products[0] && coverOf(products[0]));
               return <Pressable key={category.id} accessibilityRole="button" accessibilityLabel={category.name} onPress={() => browse(category.id)}
-                style={[styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }]}>
-                {picture ? <Image source={picture} contentFit="cover" style={styles.categoryPhoto} /> : <Package color={color.brand} size={26} />}
-                <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length} منتج</Txt></View>
+                style={({ pressed }) => [styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }, pressed && styles.pressed]}>
+                <View style={styles.categoryPhoto}>{picture ? <Image source={picture} contentFit="cover" style={StyleSheet.absoluteFill} /> : <Package color={color.brand} size={24} aria-hidden />}</View>
+                <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length === 1 ? "منتج واحد" : `${products.length} منتجات`}</Txt></View>
                 <ArrowLeft color={color.brand} size={16} />
               </Pressable>;
             })}
-          </ScrollView>
+          </RtlRail>
         </View>
       )}
 
       {catalog.products.length > 0 && (
         <View>
           <View style={styles.titleLine}>
-            <Txt kind="title" accessibilityRole="header">من الكتالوج</Txt>
+            <Txt kind="heading" accessibilityRole="header">من الكتالوج</Txt>
             <HomeLink label="عرض الكل" onPress={() => browse("")} />
           </View>
           <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => setRailSize((size) => ({ ...size, width: nativeEvent.layout.width }))}>
@@ -206,28 +208,29 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
 }
 
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
-  page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.lg },
+  page: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
-  daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, paddingVertical: space.md },
+  daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, paddingVertical: space.md },
   metric: { flex: 1, paddingHorizontal: space.md, gap: 1 },
   metricLabel: { ...rtlRow, gap: 6 },
   divider: { width: 1, backgroundColor: color.line },
   titleLine: { ...rtlRow, justifyContent: "space-between", gap: space.sm, minHeight: touch },
   categoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
-  homeCategories: { paddingHorizontal: space.lg, gap: space.sm, flexDirection: "row" },
-  categoryCard: { ...rtlRow, minHeight: 72, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, padding: space.sm, gap: space.sm },
-  categoryPhoto: { width: 50, height: 50, borderRadius: radius.sm },
+  homeCategories: { paddingHorizontal: space.lg, gap: space.sm, flexDirection: "row", flexGrow: 1 },
+  categoryCard: { ...rtlRow, minHeight: touch + space.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.md, padding: space.sm, gap: space.sm },
+  categoryPhoto: { width: touch, height: touch, borderRadius: corners.sm, overflow: "hidden", backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   categoryTitle: { paddingHorizontal: space.lg },
   link: { ...rtlRow, gap: space.xs, minHeight: touch, paddingHorizontal: space.xs },
   productRailWrap: { marginHorizontal: -space.lg },
   railFade: { position: "absolute", top: 0, bottom: 0, width: space.lg },
   rtlScroll: { direction: "rtl" },
   productRail: { gap: space.sm, paddingHorizontal: space.lg },
-  railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.lg, padding: space.sm, gap: space.xs },
-  railImage: { width: "100%", aspectRatio: 1.2, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  pickupShortcut: { ...rtlRow, padding: space.md, gap: space.md, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: corners.lg, padding: space.sm, gap: space.xs },
+  railImage: { width: "100%", aspectRatio: 1.4, borderRadius: corners.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  pickupShortcut: { ...rtlRow, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.md, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  shortcutIcon: { width: 36, height: 36, borderRadius: corners.sm, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
   actionSection: { gap: space.xs },
   taskControls: { ...rtlRow, justifyContent: "space-between" },
   followTitle: { ...rtlRow, gap: space.sm, flex: 1, minWidth: 0 },

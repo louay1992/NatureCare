@@ -23,6 +23,7 @@ export type StorefrontOptions = {
   homeTaskKinds: HomeTaskKind[];
   homePickupShortcut: boolean;
   pickup: PickupPreference;
+  orderDensity: "compact" | "detailed";
   categoryLayout: "grid" | "rail" | "list";
   tabMode: keyof typeof tabModes;
   transition: keyof typeof transitions;
@@ -43,6 +44,7 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
     homeTaskKinds: Array.isArray(input?.homeTaskKinds) ? [...new Set(input.homeTaskKinds.filter((kind) => homeTaskKinds.includes(kind)))] : [...homeTaskKinds],
     homePickupShortcut: input?.homePickupShortcut === true,
     pickup: readPickupPreference(input?.pickup),
+    orderDensity: input?.orderDensity === "detailed" ? "detailed" : "compact",
     categoryLayout: input?.categoryLayout === "rail" || input?.categoryLayout === "list" ? input.categoryLayout : "grid",
     tabMode: input?.tabMode === "curve" || input?.tabMode === "compact" ? input.tabMode : "original",
     transition: input?.transition === "slide" || input?.transition === "lift" || input?.transition === "expand" ? input.transition : "fade",

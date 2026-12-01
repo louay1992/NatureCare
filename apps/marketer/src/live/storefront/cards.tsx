@@ -3,7 +3,7 @@ import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
 import { Box, Check, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
@@ -13,6 +13,7 @@ import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
 import { categoryCover } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
+import { RtlRail } from "./RtlRail";
 import { customerPriceRange, type PriceDisplay } from "./pricing";
 
 export const mediaInfo = {
@@ -35,7 +36,7 @@ export function Categories({ places, selected, select, includeAll = true, lead }
   const items = includeAll ? [{ id: "", name: "الكل" }, ...places] : places;
   if (!items.length) return null;
   return (
-    <ScrollView horizontal fadingEdgeLength={20} style={styles.rtlScroll} contentContainerStyle={styles.categoryStrip} showsHorizontalScrollIndicator={false}>
+    <RtlRail fadingEdgeLength={20} contentContainerStyle={styles.categoryStrip}>
       {items.map((place, index) => {
         const uri = categoryCover(place);
         const active = selected === place.id;
@@ -50,7 +51,7 @@ export function Categories({ places, selected, select, includeAll = true, lead }
         );
         return includeAll && index === 0 && lead ? <React.Fragment key="all">{chip}{lead}</React.Fragment> : chip;
       })}
-    </ScrollView>
+    </RtlRail>
   );
 }
 
@@ -78,11 +79,11 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay;
 }) {
   const styles = useStyles();
-  const stale = remembered != null && remembered > product.max_profit;
+  const stale = remembered != null && (!Number.isFinite(remembered) || remembered < 0 || remembered > product.max_profit);
   if (display === "customer") {
     return (
       <View style={styles.price}>
-        <Txt kind="small" tone="brand" style={styles.bold}>سعر الزبون {customerPriceRange(product)}</Txt>
+        <Txt kind="small" tone="brand" style={styles.bold}>سعر الزبون {remembered != null && !stale ? formatMoney(product.price + remembered) : customerPriceRange(product)}</Txt>
         {remembered != null && <Txt kind="caption" tone={stale && !hideAmounts ? "warning" : "success"}>
           {hideAmounts ? "ربحك مخفي" : stale ? "راجعي الربح المحفوظ" : `ربحك المحفوظ ${formatMoney(remembered)}`}
         </Txt>}
@@ -92,7 +93,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   return (
     <View style={styles.price}>
       <Txt kind={compact ? "body" : "heading"} tone="brand" numberOfLines={1} style={styles.bold}>
-        {hideAmounts ? "السعر مخفي" : `قبل ربحك ${formatMoney(product.price)}`}
+        {hideAmounts ? "السعر مخفي" : remembered != null && !stale ? `للزبون ${formatMoney(product.price + remembered)}` : `قبل ربحك ${formatMoney(product.price)}`}
       </Txt>
       <Txt kind="caption" tone={stale ? "warning" : "success"} numberOfLines={1}>
         {hideAmounts ? "+ ربح ••••" : stale ? "راجعي الربح المحفوظ" : remembered != null ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(product.max_profit)}`}

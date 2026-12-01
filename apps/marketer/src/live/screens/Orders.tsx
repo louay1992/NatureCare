@@ -6,13 +6,20 @@ import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { orderProfit, statuses, type Order, type OrderEvent } from "../model";
+import { formatDate, formatDay, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { deliveredPoints, orderMoment, profitRate, defaultOrderFilters, filteredOrders, matchesOrder, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
+import { deliveredPoints, latestOrderMoment, profitRate, defaultOrderFilters, filteredOrders, matchesOrder, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
+
+import { DateField } from "../storefront/DateField";
+import { SearchSelect } from "../storefront/SearchSelect";
+import { recentDays } from "../storefront/calendar";
+import { RtlRail } from "../storefront/RtlRail";
+import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
+import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -23,36 +30,48 @@ const groups = [
   { key: "returned", title: "مرتجعة", matches: (s: string) => s === "returned", Icon: RotateCcw },
 ];
 
-export function OrderCard({ order, hideAmounts, open }: {
+export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true }: {
   order: Order;
   hideAmounts: boolean;
   open: () => void;
+  density?: "compact" | "detailed";
+  refreshRevision?: number;
+  loadFollowup?: boolean;
 }) {
   const color = usePalette();
   const orderStyles = useOrderStyles();
-  const moment = orderMoment(order);
+  const moment = latestOrderMoment(order);
   const points = deliveredPoints(order);
   const ended = order.status === "cancelled" || order.status === "returned";
   const closed = ended || order.status === "delivered";
   const shade = ended ? color.dangerSoft : order.status === "delivered" ? color.successSoft : color.brandSoft;
+  const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
+  const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${orderStatusLabel(order.status)}${followupLabel}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
           <Txt kind="heading">طلب {order.order_no}</Txt>
           <Txt kind="small" tone="soft" numberOfLines={2}>{order.customer_name}</Txt>
         </View>
-        <StatusBadge status={order.status} />
+        <View style={{ alignItems: "flex-start", gap: space.xs, maxWidth: "48%" }}>
+          <StatusBadge status={order.status} />
+          {density === "compact" && <Txt kind="caption" tone="soft" accessibilityLabel={`${moment.label}، ${moment.date ? formatDate(moment.date) : "غير متاح"}`}>
+            {moment.label} · {moment.date ? formatDay(moment.date) : "غير متاح"}
+          </Txt>}
+        </View>
       </View>
-      <View style={orderStyles.date}>
+      {density === "detailed" && <View style={orderStyles.date}>
         <CalendarDays size={14} color={color.inkSoft} />
         <Txt kind="caption" tone="soft">{moment.label}{moment.date ? ` · ${formatDate(moment.date)}` : " غير متاح"}</Txt>
-      </View>
+      </View>}
       <View style={orderStyles.row}>
         <Txt kind="caption" tone="soft">{orderQuantity(order)} قطعة</Txt>
         <Txt kind="caption" tone="soft" style={orderStyles.destination} numberOfLines={2}>{[order.province, order.area].filter(Boolean).join(" · ") || "المنطقة غير مسجلة"}</Txt>
       </View>
+      {followup.value && <OrderFollowupView followup={followup.value} compact />}
+      {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
       <View style={[orderStyles.summary, { backgroundColor: shade }]}>
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">إجمالي الطلب</Txt>
@@ -74,7 +93,7 @@ export function OrderCard({ order, hideAmounts, open }: {
   );
 }
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, density = "compact" }: {
   orders: Order[];
   open: (id: string) => void;
   refreshing: boolean;
@@ -83,6 +102,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   error: string;
   hideAmounts: boolean;
   openCustomers: () => void;
+  density?: "compact" | "detailed";
 }) {
   const color = usePalette();
   const orderStyles = useOrderStyles();
@@ -128,8 +148,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
 
       </View>
       <View>
-        <Txt kind="caption" tone="soft" style={{ paddingHorizontal: space.lg }}>مرّري الحالات لعرض الملغاة والمرتجعة</Txt>
-        <ScrollView horizontal fadingEdgeLength={28} style={orderStyles.rtlScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={orderStyles.filters}>
+        <RtlRail fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
           {groups.map(({ key, title, Icon }) => (
             <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${title} (${counts[key]})`}
               accessibilityState={{ selected: key === group }} onPress={() => setGroup(key)}
@@ -138,7 +157,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
               <Txt kind="small" tone={key === group ? "onBrand" : "brand"} style={key === group && orderStyles.bold}>{title} {counts[key]}</Txt>
             </Pressable>
           ))}
-        </ScrollView>
+        </RtlRail>
       </View>
       <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
         <FlashList data={list} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
@@ -146,7 +165,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
           contentContainerStyle={orderStyles.records}
           ListHeaderComponent={updatedAt ? <Txt kind="caption" tone="faint" style={orderStyles.updated}>آخر تحديث {formatDate(new Date(updatedAt).toISOString())}</Txt> : null}
           ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
-          renderItem={({ item }) => <OrderCard order={item} hideAmounts={hideAmounts} open={() => open(item.id)} />} />
+          renderItem={({ item, target }) => <OrderCard order={item} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt}
+            loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
       </Animated.View>
       {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}>
         <Txt kind="heading">الترتيب</Txt>
@@ -154,15 +174,16 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
           {(Object.entries(orderSortLabels) as [OrderSort, string][]).map(([sort, title]) =>
             <Chip key={sort} title={title} active={draft.sort === sort} onPress={() => setDraft({ ...draft, sort })} />)}
         </View>
-        <Txt kind="heading">منطقة التوصيل</Txt>
-        <View style={orderStyles.options}>
-          <Chip title="كل المناطق" active={!draft.area} onPress={() => setDraft({ ...draft, area: "" })} />
-          {regions.map(([id, name]) => <Chip key={id} title={name} active={draft.area === id} onPress={() => setDraft({ ...draft, area: id })} />)}
-        </View>
+        <SearchSelect label="منطقة التوصيل" options={[{ id: "", name: "كل المناطق" }, ...regions.map(([id, name]) => ({ id, name }))]} value={draft.area} onChange={(area) => setDraft({ ...draft, area })} />
         {!regions.length && <Txt kind="small" tone="soft">تتوفر تصفية المنطقة بعد تحميل سجل يحتوي على مناطق الطلبات.</Txt>}
         <Txt kind="small" tone="soft">تاريخ حالة الطلب بتوقيت دمشق. للطلب الجاري يُستخدم تاريخ إنشائه.</Txt>
-        <Field label="من تاريخ" placeholder="2026-11-01" value={draft.from} ltr onChangeText={(from) => setDraft({ ...draft, from })} maxLength={10} />
-        <Field label="حتى تاريخ" placeholder="2026-11-30" value={draft.until} ltr onChangeText={(until) => setDraft({ ...draft, until })} maxLength={10} />
+        <View style={orderStyles.options}>
+          <Chip title="اليوم" active={draft.from === recentDays(1).from && draft.until === recentDays(1).until} onPress={() => setDraft({ ...draft, ...recentDays(1) })} />
+          <Chip title="آخر ٧ أيام" active={draft.from === recentDays(7).from && draft.until === recentDays(7).until} onPress={() => setDraft({ ...draft, ...recentDays(7) })} />
+          <Chip title="كل التواريخ" active={!draft.from && !draft.until} onPress={() => setDraft({ ...draft, from: "", until: "" })} />
+        </View>
+        <DateField label="من تاريخ" value={draft.from} onChange={(from) => { setDraft({ ...draft, from }); setFilterError(""); }} />
+        <DateField label="حتى تاريخ" value={draft.until} onChange={(until) => { setDraft({ ...draft, until }); setFilterError(""); }} />
         {!!filterError && <Banner tone="danger" message={filterError} />}
         <Button title="تطبيق التصفية" onPress={applyFilters} />
         <Button title="إعادة ضبط التصفية" variant="ghost" onPress={() => { setDraft({ ...defaultOrderFilters }); setFilterError(""); }} />
@@ -200,6 +221,7 @@ function Timeline({ order }: { order: Order }) {
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   // Reloaded whenever the order's status changes (after a refresh or a notification).
   useEffect(() => {
     let active = true;
@@ -213,23 +235,26 @@ function Timeline({ order }: { order: Order }) {
         action={{ title: "إعادة تحميل المراحل", onPress: () => { setFailed(false); setRetry((attempt) => attempt + 1); } }} />}
       {!events && !failed && <Txt tone="faint" kind="small">جارٍ التحميل…</Txt>}
       {events?.length === 0 && <Txt tone="soft" kind="small">لا توجد مراحل مسجلة لهذا الطلب حتى الآن.</Txt>}
-      {events?.map((e, n) => (
+      {(expanded ? events : events?.slice(-2))?.map((e, index) => {
+        const n = expanded ? index : Math.max(0, (events?.length ?? 0) - 2) + index;
+        return (
         <Animated.View key={`${e.at}-${n}`}
-          entering={n === events.length - 1 ? FadeIn.duration(240).reduceMotion(ReduceMotion.System) : undefined}
+          entering={n === (events?.length ?? 0) - 1 ? FadeIn.duration(240).reduceMotion(ReduceMotion.System) : undefined}
           style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "flex-start" }}>
           <View style={{ alignItems: "center", width: 14, paddingTop: 8 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: e.status === "delivered" ? color.success :
-              e.status === "cancelled" || e.status === "returned" ? color.danger : n === events.length - 1 ? color.brand : color.lineStrong }} />
-            {n < events.length - 1 && <View style={{ width: 2, height: 30, backgroundColor: color.line }} />}
+              e.status === "cancelled" || e.status === "returned" ? color.danger : n === (events?.length ?? 0) - 1 ? color.brand : color.lineStrong }} />
+            {n < (events?.length ?? 0) - 1 && <View style={{ width: 2, height: 30, backgroundColor: color.line }} />}
           </View>
           <View style={{ flex: 1 }}>
-            <Txt style={{ fontFamily: n === events.length - 1 ? "ArabicBold" : "Arabic" }}>
-              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة" : statuses[e.status] || e.status}
+            <Txt style={{ fontFamily: n === (events?.length ?? 0) - 1 ? "ArabicBold" : "Arabic" }}>
+              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة" : orderStatusLabel(e.status)}
             </Txt>
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>
         </Animated.View>
-      ))}
+      ); })}
+      {(events?.length ?? 0) > 2 && <Button title={expanded ? "اختصار المراحل" : `عرض كل المراحل (${events!.length})`} variant="ghost" small onPress={() => setExpanded(!expanded)} />}
     </Card>
   );
 }
@@ -239,11 +264,12 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
 }) {
   const orderStyles = useOrderStyles();
   const pr = orderProfit(o);
-  const moment = orderMoment(o);
+  const moment = latestOrderMoment(o);
   const points = deliveredPoints(o);
   const rate = profitRate(o);
   const reversed = o.status === "cancelled" || o.status === "returned";
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  const followup = useOrderFollowup(o);
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card>
@@ -251,9 +277,10 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           <Txt kind="title">طلب {o.order_no}</Txt>
           <StatusBadge status={o.status} />
         </View>
+        {actionCards}
         {!!o.assignment_reason && o.status === "new" && <Banner tone="warning" message={o.assignment_reason} />}
         <Row label={moment.label} value={moment.date ? formatDate(moment.date) : "غير متاح"} tone="soft" />
-        {o.status !== "new" && <Row label="إنشاء الطلب" value={formatDate(o.created_at)} tone="soft" />}
+        {moment.date !== o.created_at && <Row label="إنشاء الطلب" value={formatDate(o.created_at)} tone="soft" />}
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
           <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
           <ContactButtons name={o.customer_name} phone={o.customer_phone} orderNo={o.order_no} />
@@ -261,9 +288,12 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {(o.area || o.province) && <Row label="المنطقة" value={[o.province, o.area].filter(Boolean).join(" · ")} tone="soft" />}
         <Txt tone="soft">{o.customer_address}</Txt>
         {!!o.customer_note && <Row label="ملاحظة الطلب" value={o.customer_note} tone="soft" />}
+        {followup.value && <OrderFollowupView followup={followup.value} />}
+        {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
+          action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
-      {actionCards}
       <Timeline order={o} />
+      <OrderRevisionsView order={o} hideAmounts={hideAmounts} />
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => (

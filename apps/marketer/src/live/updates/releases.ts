@@ -2,7 +2,7 @@ const releasesPath = "louay1992/NatureCare/releases";
 export const releaseFeed = `https://api.github.com/repos/${releasesPath}?per_page=30`;
 const maxSize = 220 * 1024 * 1024;
 
-export type MarketerRelease = { version: string; code: number; size: number; sha256: string };
+export type MarketerRelease = { version: string; code: number; size: number; sha256: string; notes?: string };
 
 const object = (value: unknown): Record<string, unknown> | null =>
   typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
@@ -27,7 +27,8 @@ export function newerRelease(value: unknown, installed: number): MarketerRelease
     if (!asset || asset.state !== "uploaded" || asset.browser_download_url !== url ||
       typeof asset.size !== "number" || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxSize ||
       typeof asset.digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) continue;
-    best = { version, code, size: asset.size, sha256: asset.digest.slice(7) };
+    const notes = typeof release.body === "string" ? release.body.replace(/\r/g, "").trim().slice(0, 1200) : "";
+    best = { version, code, size: asset.size, sha256: asset.digest.slice(7), ...(notes ? { notes } : {}) };
   }
   return best;
 }

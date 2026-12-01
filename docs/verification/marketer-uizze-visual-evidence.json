@@ -1,0 +1,1148 @@
+{
+  "schemaVersion": "uizze.visual-evidence.v1",
+  "scope": "NatureCare approved existing-UI refinement; restored0b1fcca, representative web renders only; native acceptance pending",
+  "platform": "web",
+  "sources": [
+    {
+      "path": "../../apps/marketer/app.config.js",
+      "sha256": "c37bbb4411be20deb813e3f648160189f83932066fd41d44e5c49f71475deba4"
+    },
+    {
+      "path": "../../apps/marketer/app.json",
+      "sha256": "d3e626e65e47e97ca7319ea2214aab7606185f511a98d88a957ad9afdb6887c3"
+    },
+    {
+      "path": "../../apps/marketer/assets/fonts/Arabic-Bold.ttf",
+      "sha256": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952"
+    },
+    {
+      "path": "../../apps/marketer/assets/fonts/Arabic-Regular.ttf",
+      "sha256": "504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e"
+    },
+    {
+      "path": "../../apps/marketer/assets/fonts/LICENSE-PlayfairDisplay.txt",
+      "sha256": "566be814f8e96e93dfa16101331557eb6b5467e9e03f627c0910fe93ca12300e"
+    },
+    {
+      "path": "../../apps/marketer/assets/fonts/LICENSE.txt",
+      "sha256": "075f91382875da1c4b491f1facf2586f55448705133264d98ce15cab6211b125"
+    },
+    {
+      "path": "../../apps/marketer/assets/fonts/PlayfairDisplay-Bold.ttf",
+      "sha256": "4f3b87b5aa297eed5e5a48dbd9941356ca0313d4725b02c29a298cb042b7b31b"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/eid-background.png",
+      "sha256": "5df3a85bb370222004daa4a4f16fe0061527a63a5db6f46f212df00b6b7964b3"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/eid-foreground.png",
+      "sha256": "2b78569991197bc54ea2393fc542e17a6b11d9710cab8b9666995b7c76e1dc98"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/eid.png",
+      "sha256": "387bb66a0eea11a558f46e23b7f4c0865ad8d3b25ca826e81b6bb644002936ac"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/mothers-background.png",
+      "sha256": "8c1626c5cd73b4acfb95c8abb4d1c7edb8482026ce4041b4ac324f7e7370b8ef"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/mothers-foreground.png",
+      "sha256": "c2606e787ebbe49ccdb459c95be1ff87bca3a1fffbde43c7c135914cdc86347e"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/mothers.png",
+      "sha256": "dbf6e33fc287904befcc731d265299245be599512e0ba08dbd019f0cb13e894c"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/newyear-background.png",
+      "sha256": "3453c2a642ac1bf9f039634488f596b9cb01b7257f13f10fe66a6a88f65ce762"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/newyear-foreground.png",
+      "sha256": "c29e4184292d5c8f041ed77a058384061c7f3391400338fe1c0a4fe90c4be4d9"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/newyear.png",
+      "sha256": "1fab7a004eccda2200d935d54e4a49435eaf39f477aed282b500e87454a4e5c2"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/ramadan-background.png",
+      "sha256": "263c2d5beeb8848abf602db1dc4db6f733bf17ce1b3e709652cfe99806bfea7e"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/ramadan-foreground.png",
+      "sha256": "06504eab52b8aa30ec0ff1cf278af4321aaea8abbff5fd69ddef420c9ee0368d"
+    },
+    {
+      "path": "../../apps/marketer/assets/icons/ramadan.png",
+      "sha256": "3ed8df5bde4ea841e539b03b430b69848689f905a5c3555a8003c84f8fc1ca9f"
+    },
+    {
+      "path": "../../apps/marketer/assets/marketer-adaptive-background.png",
+      "sha256": "c25dd16a1f5928421580b55fcebe51ef385799e38df25414663d2d5bffe1da6f"
+    },
+    {
+      "path": "../../apps/marketer/assets/marketer-adaptive-foreground.png",
+      "sha256": "72e9ad1aacb2cc1909c7a6e188d22302e401c1a20adaeb8ad5c96d059eadde3f"
+    },
+    {
+      "path": "../../apps/marketer/assets/marketer-icon.png",
+      "sha256": "4da9f7c368840fc4ca8654e79015bf28441fbd135845385ffed92fa62be9744b"
+    },
+    {
+      "path": "../../apps/marketer/assets/marketer-mark.png",
+      "sha256": "2d734a4411c823e80e99b61f7084e1c42eaa1595b6459e56e80c85a0d2fe76f6"
+    },
+    {
+      "path": "../../apps/marketer/assets/marketer-notification.png",
+      "sha256": "f58cf5c151f63669bced86407ce39f6a39393269adb4af39538831db8d533372"
+    },
+    {
+      "path": "../../apps/marketer/assets/marketer-splash.png",
+      "sha256": "286d5d787625334d1f0feb2f183981cd14990550cb5f8717c49ac9df6358a85f"
+    },
+    {
+      "path": "../../apps/marketer/build/preview-config.cjs",
+      "sha256": "d37c97e4db68202cb77cdaea42e209425a02ba415da5e280ddd96d4e36e96c33"
+    },
+    {
+      "path": "../../apps/marketer/metro.config.js",
+      "sha256": "bf6c0937223fbb1b1456546ff58a907b32093c809bf8efaf1694b5a9a34a8133"
+    },
+    {
+      "path": "../../apps/marketer/package-lock.json",
+      "sha256": "b9446103bc7fd43a3b93c7d301910704665ae6ee9c3f25d3f397efe69dc10cd2"
+    },
+    {
+      "path": "../../apps/marketer/package.json",
+      "sha256": "8bc16667a626af4a99d5f560aa92ac045573a46d2a5e0e12233caf7e494bc133"
+    },
+    {
+      "path": "../../apps/marketer/src/design/BrandLoading.tsx",
+      "sha256": "06069ac61d6b9e0814d149a2704be06ad95175adc112557a561b966a6484aa36"
+    },
+    {
+      "path": "../../apps/marketer/src/design/BrandMark.tsx",
+      "sha256": "88348d92bad41bc854baa68378aa70ebb4a1c10040fbbdadcdc44b80328fd016"
+    },
+    {
+      "path": "../../apps/marketer/src/design/CartMark.tsx",
+      "sha256": "b75ca949d552833c57be1c677022bf4fd3dedcd0d1ab51c42b7966999424ca61"
+    },
+    {
+      "path": "../../apps/marketer/src/design/Chrome.tsx",
+      "sha256": "7127c6042685810298bc649945bd43f2e91d578bfad9ecfcb508a1bd1c5405d5"
+    },
+    {
+      "path": "../../apps/marketer/src/design/Feedback.tsx",
+      "sha256": "3a72410f91c0a1c5aeaf914a220ae56b4d54cd3daf43c0ee2f504b808b9f7105"
+    },
+    {
+      "path": "../../apps/marketer/src/design/FlexSwitch.tsx",
+      "sha256": "faabea92a823c1e1084d440813a61034368bb3ab0f336c92d5fd075f39319f5e"
+    },
+    {
+      "path": "../../apps/marketer/src/design/KeyboardFocus.ts",
+      "sha256": "25e21e5f3c02b227a91e9fc8efa4a5a738287bfb777abb5f67dee962106aa464"
+    },
+    {
+      "path": "../../apps/marketer/src/design/MotionIcon.tsx",
+      "sha256": "56683a002185746776e6c26147aa315aec7e7a668172c1615c9810941142f772"
+    },
+    {
+      "path": "../../apps/marketer/src/design/NightDim.tsx",
+      "sha256": "edcb5a303296fc16b2bd48f22dcfacd014c93179ebbb7658cc7eb5ac22b4c18f"
+    },
+    {
+      "path": "../../apps/marketer/src/design/Receipt.tsx",
+      "sha256": "f7838ee03aca5c9f30c0f663f35994467ce7c31e27c21fd54f21de03de225a5f"
+    },
+    {
+      "path": "../../apps/marketer/src/design/RollingAmount.tsx",
+      "sha256": "ea4a53f97c4224f5ca4b133e48a51148ddefd471f2b5d2146a61bafc68bcc933"
+    },
+    {
+      "path": "../../apps/marketer/src/design/StateIcon.tsx",
+      "sha256": "8cd60b1a67efaf175c303e00c4f845e5811b2baa326d48b9779298aa225ffdcc"
+    },
+    {
+      "path": "../../apps/marketer/src/design/SuccessCheck.tsx",
+      "sha256": "53f420ec958696aa0d641df89beb6aee4b91d9159928c7a19b664b55af4c647e"
+    },
+    {
+      "path": "../../apps/marketer/src/design/Theme.tsx",
+      "sha256": "0bacea2e6dfe31af02b74cfeaa391b4b3de79a7dc86a7867de564e03918f3c30"
+    },
+    {
+      "path": "../../apps/marketer/src/design/appearance.ts",
+      "sha256": "5e047790560b0dafd61133e8783743e46368a83d563dcc6c3ada63977e813586"
+    },
+    {
+      "path": "../../apps/marketer/src/design/format.ts",
+      "sha256": "0d436d77648a2f64a718e67ebc8af33d09648f0ab43979e63dffa1940b549648"
+    },
+    {
+      "path": "../../apps/marketer/src/design/kit.tsx",
+      "sha256": "a7f653d5087db2bd610438f3fbe8993f3bb71c59b7a2a2a4cb57f03e79808b3c"
+    },
+    {
+      "path": "../../apps/marketer/src/design/motion.ts",
+      "sha256": "a81e5bbd8efca4a0a7fded1f0ed41261e88053b5b0f9b7fe70f615c2420e960f"
+    },
+    {
+      "path": "../../apps/marketer/src/design/palettes.ts",
+      "sha256": "539617b94d93deaa9129089974415b689a067dd7897164add72b0a1148059933"
+    },
+    {
+      "path": "../../apps/marketer/src/design/tokens.ts",
+      "sha256": "2156a348de2ec4146cf5e0a3d102b06964d866371826ead666df3e0c03a3d732"
+    },
+    {
+      "path": "../../apps/marketer/src/diagnostics.tsx",
+      "sha256": "9e67d23d55c18a7c1449dc00ba6a4b4d03b079c8f1987b5ca16d7e06196c6970"
+    },
+    {
+      "path": "../../apps/marketer/src/live/AccessGate.tsx",
+      "sha256": "e030bc5411ca239293c7f17421ebeb6448586ca92c31425e961d328f8ec12b07"
+    },
+    {
+      "path": "../../apps/marketer/src/live/App.tsx",
+      "sha256": "c380d77ad3213fb88200eb402f03d90a5d22f601c2cc2aa7f6e447ff143518cd"
+    },
+    {
+      "path": "../../apps/marketer/src/live/AuthAction.tsx",
+      "sha256": "74dbcc4236ce285360ed218f0356ad7944b1771dfccfeea6c9cd65f6a27ff886"
+    },
+    {
+      "path": "../../apps/marketer/src/live/AuthFrame.tsx",
+      "sha256": "93528e0096c15e56475424d23252a43100e3ac7dbc7c9e0606c8f12ecccde532"
+    },
+    {
+      "path": "../../apps/marketer/src/live/AuthPages.tsx",
+      "sha256": "44a7d0107cd96accb080d006c9be1099e1feafe06395b35afc5ccf14c5836c31"
+    },
+    {
+      "path": "../../apps/marketer/src/live/AuthScreen.tsx",
+      "sha256": "8873e8e51bd63cfdabd5a76ed7b84d0976dbc1b9d5894844d399b6f0ef4c2ec6"
+    },
+    {
+      "path": "../../apps/marketer/src/live/BrandLogo.tsx",
+      "sha256": "21d30e455d6848d52088e06d5dc8dde283e3144f86b42246991c86eb6ed4cc8d"
+    },
+    {
+      "path": "../../apps/marketer/src/live/RegisterScreen.tsx",
+      "sha256": "62a030d2898573a57bc1dbf0d8f0aa17275da745ae1f2833a5d4ff0f990957c2"
+    },
+    {
+      "path": "../../apps/marketer/src/live/Shell.tsx",
+      "sha256": "ddbbff9e5bc5751a702792cb2a1d5991a4703ca1b4ad67652ab5065121d1c5af"
+    },
+    {
+      "path": "../../apps/marketer/src/live/account.ts",
+      "sha256": "3bf7e4030a1b8b301a64f49a3a59e2ec72b7cdd83372ac680f7bc0b779a43484"
+    },
+    {
+      "path": "../../apps/marketer/src/live/api.ts",
+      "sha256": "dfbd1a20ffc0cca93e27c1c2b3f62c0e2ac02c25f604bac8373c539489b8b6e6"
+    },
+    {
+      "path": "../../apps/marketer/src/live/authProtection.ts",
+      "sha256": "c2cb4a370e5869ffc123fa0c36367479cb4b25b9b3ba7bb7c307baf40ebf0d91"
+    },
+    {
+      "path": "../../apps/marketer/src/live/branding.ts",
+      "sha256": "957514fd2de90b83b68c207a5d3e16dc9c2c564392cd3412135689dc0c428d19"
+    },
+    {
+      "path": "../../apps/marketer/src/live/config.ts",
+      "sha256": "8cd877fb6548563570743d1ba60c9aac8ba06966bbf1aa93c67929d3f2614055"
+    },
+    {
+      "path": "../../apps/marketer/src/live/model.ts",
+      "sha256": "12fab096f3c7bb297e319e23911bafc6fc999cd0f13149fcfb0b5bdce8f09bfc"
+    },
+    {
+      "path": "../../apps/marketer/src/live/notificationProblem.ts",
+      "sha256": "779f1845221d6535f2c48cbc9c9a9d2ad97b3f0bd11c229aca27964baa138544"
+    },
+    {
+      "path": "../../apps/marketer/src/live/occasion-icons.ts",
+      "sha256": "a2b130519b5a51b2ff88681d00fb59171ae9baedccab08ad938d34489fe92518"
+    },
+    {
+      "path": "../../apps/marketer/src/live/overview.ts",
+      "sha256": "b767bdbfd95b371f247fecdfa17f0386bd2e68869f02336c8570bee7ee383947"
+    },
+    {
+      "path": "../../apps/marketer/src/live/parts.tsx",
+      "sha256": "79dc47687a8219c76eca4567ff1932c6a3e4f86471a9f30ae2f6945ec8161ff5"
+    },
+    {
+      "path": "../../apps/marketer/src/live/pickupApi.ts",
+      "sha256": "ab46a9afde45869795e4ac8051906cb7d7435c8bca5bb61e0596ce8eaaa67790"
+    },
+    {
+      "path": "../../apps/marketer/src/live/preview/PreviewTools.tsx",
+      "sha256": "cdc4a7ffa0160ab76b6249129fa2098446e942d2d710292ff064bfc731854422"
+    },
+    {
+      "path": "../../apps/marketer/src/live/preview/controller.ts",
+      "sha256": "f20a6122e639f4d78873b68fedc2693c6dfdc7f96401d8edd32d6e2571cdf904"
+    },
+    {
+      "path": "../../apps/marketer/src/live/programme.ts",
+      "sha256": "fc4b03252589c09d316f5c1f9e010acd555b2eeacbeade0336d6fae7bae185ac"
+    },
+    {
+      "path": "../../apps/marketer/src/live/push.ts",
+      "sha256": "b6189f0d19ed1b3f0fbdd924038ee6a13a4a056412dcf4ea831c836ad6237ffc"
+    },
+    {
+      "path": "../../apps/marketer/src/live/sales.ts",
+      "sha256": "75ad25887c5abecd3366dbbba737d3d26c442af1b79e4af3f912a56f0253fce1"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Account.tsx",
+      "sha256": "f8cfb8682fc16062cd9f10b61a46cf74984cce5834c3791ebdd349bfb4fc796a"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/AccountSettings.tsx",
+      "sha256": "7cf1a141caf9548df958c311f7a4c09781ae5fe16cea4baba02b022401088968"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Activity.tsx",
+      "sha256": "e7328f6615e5e1736098c01d18e98fc19a7643e30fe73b3e213fa30184467b04"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Appearance.tsx",
+      "sha256": "e562e5cac04b41a3d23ea9984e5840c4cf7da52d2102d467413871109d4b2162"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Cart.tsx",
+      "sha256": "3efaaf3854303d4521cfe482ec0050fd82a414ff329ca1dd650f3c685e90bacc"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Catalog.tsx",
+      "sha256": "235e7403bb744100146850378163069d1116f5305ba2319b32b32eeb3eb43b62"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Categories.tsx",
+      "sha256": "6a43d70818b00d3de4e354e40879e3672f96f3ba83ed49c98a278c241f6e7bae"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Customers.tsx",
+      "sha256": "fa9e9f0697770706e29584c5e1d7eec90755cc7197aceee0cce615e757d19adf"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Home.tsx",
+      "sha256": "a7a767d52574635723cc6ec7768635477c504b6c024ed3ef55a19ba93c586860"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Orders.tsx",
+      "sha256": "42c5f827ccea55a49b3433b32d84aa51baa8a1670dbe64ba2c1a50fe5db46738"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/PricingApproval.tsx",
+      "sha256": "2016db8b95a76006f8148900866ca815c70655336c2c306f9fa6136db844d531"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Product.tsx",
+      "sha256": "6322ed11e6431b72349b36977e08e768d1333d908c11f28bcf72cf4034712e2b"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/ProductShare.tsx",
+      "sha256": "e04671cc5161161a38eae937d1e9eb41b2ef853c5a262ded9dfab07a8fda26e7"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Programme.tsx",
+      "sha256": "e7f970430482bf1ac30c6609e6fa3d5265cde91aa1f7484e10bc2f55967c6c66"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Protection.tsx",
+      "sha256": "d345e56aa285da9b86236708c6e229826f72f02012d57a31704ad752b9b8816c"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/Wallet.tsx",
+      "sha256": "6db88b407bb7b2cb94c7d477fcf13f44b29e802981d6704493e7378507edc34c"
+    },
+    {
+      "path": "../../apps/marketer/src/live/screens/WithdrawalForm.tsx",
+      "sha256": "905aa107811359e97f1332caf763669b70d1a44100cd571c2f38d46190e15e94"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/BottomNav.tsx",
+      "sha256": "5f24dc1a011925d734ec96ce2bc9b9c16b327fc42c9d3b75a26f2b9156116efb"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/CartFly.tsx",
+      "sha256": "2e73d35ddadd1eb7b57f55e75cf88d9423f169ac207dca394624abf8fa2ea46d"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/CatalogSkeleton.tsx",
+      "sha256": "b3fbd72575935cb78cb9df1af7be9844701c0b45824d7737e2a61e5383613eb1"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/ClubGarden.tsx",
+      "sha256": "934762d7d4c20439af698afd8780f8ffd669d8814229fad8b6133fec16df52f6"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/ContactButtons.tsx",
+      "sha256": "3b58c66bab72d239278988908373b44d968fddd36ddc2ddfcedc56c75db70047"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/DateField.tsx",
+      "sha256": "d03b0b27e6b63bc07ef768827a28b409139a18f3f0c7fe15540da661bfbeac71"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/DeliveryMotion.tsx",
+      "sha256": "05fd00a97152437ebeee4a629a9853c0304ad253cab9e995a2b0ccbb87f4207e"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/Gallery.tsx",
+      "sha256": "bd0f4e210c3d6d4e46d236b01eee05ab641a8049b3f11e73c62549bcc14a705e"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/HomeTrackingCard.tsx",
+      "sha256": "d53283aed4817f9cf63d3673d78308b252889d93a809161891db60c501cd2ff1"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/MoneyFlowIcon.tsx",
+      "sha256": "e04e6b8e74c729dbe29058a59eb69489325abf4005d45a2d4292aef095fbc1e3"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/NotificationBell.tsx",
+      "sha256": "14431db6c9354484f3a837dff7c3cea2fbadfbe83b1e8b01f6aca19eb18c2ee6"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/NotificationCenter.tsx",
+      "sha256": "c6390c1ecd6605d51af0840a7fd7afb745be9ffe655193f3c55290a8492a16ab"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/OrderTrackingCard.tsx",
+      "sha256": "351b97eb6cd309fa75a7f880811fce3a4126ed495b8002cb6800b12a9dfd4aef"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/Panorama.tsx",
+      "sha256": "05001c764b521021b3cadb29d09b300d75de7f12f560a1e777118ff02a64e5a7"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/PersonalHomeCards.tsx",
+      "sha256": "576642ab2a72f651642a69014869c2ab6f406c6bb1b3875b7d776611f4895609"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/PointCampaign.tsx",
+      "sha256": "5ad5efdce3a42c7e0e810f571ce25571cfb897e59f1c42a64c7efb0edde0848d"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/ProfileCard.tsx",
+      "sha256": "fdc7c0fa5cb925b782488ccf82d86e5bfee2e1c2b3cb1bc8607478a2eff33680"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/ProfitInput.tsx",
+      "sha256": "999a2e34f2c64cc66c73dfa73b06086a9e88085db31247de27a1a8d72922838c"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/RtlRail.tsx",
+      "sha256": "d814dc595ec084a1887f4596581d6d81c0c8659efa4dd2e6853dffd9b4feb287"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/SearchSelect.tsx",
+      "sha256": "18f23a93f5c368a1ef0547f9fba0d170c5abb23ebd01507dd232a36c94dc6292"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/SlideConfirm.tsx",
+      "sha256": "7ff67a4509d1df5c33447f7468b20816a0b874f2bcf4ca3f1766f654d61a06fa"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/StorefrontSettings.tsx",
+      "sha256": "f839a6713fb8b8285566e2fdee8de92f9ea5f972b74933e4b632a3afdeb3df2e"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/TaskAction.tsx",
+      "sha256": "1435e0fe49eefc2c400269727d2b1fdcd16f2fa8c3f18d2c02c80bfbc63e2e57"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+      "sha256": "5f37b570d632cb4ce730d5565577848906eb231706cc6222b3b1fd73432b36c6"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/accountCard.ts",
+      "sha256": "24e06fc053b71d8b5a2b29fdda87630b40284685e2a6fb75f0cd9217378feb98"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/activity.ts",
+      "sha256": "eead5dbe9a7a3291700947e10c8a9dff8dba852847a4efe24063bcd94b9ee3c9"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/calendar.ts",
+      "sha256": "e43bc64f19f6cbba897cbdbcfd9d98fce5a5ac4025d9af5f02ce61dcf4b9031f"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/cards.tsx",
+      "sha256": "43a16fb032d9242ff17930af044fb46ff40f9ebd98ec5c017b6f24acb395c11e"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/catalogue.ts",
+      "sha256": "347b03c23a13497f953876f99671fde89290d435ae3f388ea56754f1e6529e78"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/club.ts",
+      "sha256": "fffa9c820f4260db6b0fdb7b64003261f316d9f64d7fa8df8165b492c695087f"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/contact.ts",
+      "sha256": "8fc21b70a151e28e3dd63e730bb7f9ce0474f9526e2a90fa4a6fc1b33021aa61"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/controls.tsx",
+      "sha256": "088d07603d22da30fe6f5d1361c06858aeb9543cac167d36644a6e7d350956bb"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/fulfilment.ts",
+      "sha256": "91d51ac000fabe49b44f8db414027f337c0a878ece851f7f2991679e76041673"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/homeAttention.ts",
+      "sha256": "3478ffb205ca9c636788b2d52c8d17621d0a53c5c68d33f60fa20c9bbf4154d5"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/homeCards.ts",
+      "sha256": "07c11d4014d3e082e932f3a613d12e1b4f03418b3e686fabf4f95ae6a80f778c"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/media.ts",
+      "sha256": "10f38e0916bccc89fa006ac490da35b961552888d49b335cdb6db21839408838"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/navigationGeometry.ts",
+      "sha256": "51f748aed7659e923b9fb976f3705234ae3b7d2e9b60abf4b33dd0ce73602eec"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/noticeArrival.ts",
+      "sha256": "18e4e6617748f806dcd7de669f81db31686b1f3d9defcda4ada323dd82754424"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/noticePresentation.ts",
+      "sha256": "53c1a18b2b17ffbfb6e9d03572ba04d8cbe9998be2705d422222a3dc18b91210"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/notificationDestination.ts",
+      "sha256": "6ffe70550578593232deb3e4d5577dcce888d47e444614245d38c01d0bc89717"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/orderHistory.ts",
+      "sha256": "7deb2c91dd3b6c708da95c7785f96f4056dd96811f362a2ccff1265425bb5409"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/orderTracking.ts",
+      "sha256": "148ec53f6028a91ff1837538c6e4722cba48fb0c750e3973a00eda7f2e811a4a"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/personalHome.ts",
+      "sha256": "cf71557e8ae83f79f1d5c10a1e5fd8c97f691f93b577f6fa6fd4cafcd50b286b"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/pointsHistory.ts",
+      "sha256": "97a4a41871e6b9d5c10356aa3312d86a1d08043f2dde1cb65ff1e76f3def8914"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/preferences.ts",
+      "sha256": "80caa39de07961770774dbc8083086835bdfb84ff7fabea3caf0f76e74bdd483"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/pricing.ts",
+      "sha256": "a59ae1448b8500d7232a65e570a387b1432c0a366f5b441b4658fa8f784b342b"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/useOrderTracking.ts",
+      "sha256": "ad0b85e1958003bf3db7d80bca70df0750687bf2d3e7206c7c026a260dbfb07d"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/walletFlow.ts",
+      "sha256": "9a454ca89ec1754f5e906b84b69f0269dff1dd32953ece63bd6fb054ec5fc595"
+    },
+    {
+      "path": "../../apps/marketer/src/live/storefront/walletRecords.ts",
+      "sha256": "ddcc347a2f8f8f390edf94754b6adf3dbc10ab5c6723731cd4f6d1f86cc9b43c"
+    },
+    {
+      "path": "../../apps/marketer/src/live/tracking.ts",
+      "sha256": "c5444772749ca09dd4b42a4ebc980a122eea1985175f70f19039e049f43401b7"
+    },
+    {
+      "path": "../../apps/marketer/src/live/updates/Updates.tsx",
+      "sha256": "deb0e972048ffbb5a58cc78a6d94fd0d7e495ae26bf7e72a0c66d74c7e9e216c"
+    },
+    {
+      "path": "../../apps/marketer/src/live/updates/releases.ts",
+      "sha256": "128dea9f533624f7e8f7ad750db4b26045e46e1669fc694580e7ef445e6b9196"
+    },
+    {
+      "path": "../../apps/marketer/src/live/vault.ts",
+      "sha256": "77db75ab8bca3df0ab2e56d5f219200904882daec38464fa2833a84994df9450"
+    },
+    {
+      "path": "../../apps/marketer/src/workspace/surfaces.ts",
+      "sha256": "1a00ae95936857c6e3d02a5c324bcb7e99644f2b72f0024760edbfa61173d3a0"
+    },
+    {
+      "path": "../../packages/diagnostics-native/android/src/main/AndroidManifest.xml",
+      "sha256": "98fb345b1b71460cd2c9563f0afe3681d78ca505e28b71ac39b0467c31d026b8"
+    },
+    {
+      "path": "../../packages/diagnostics-native/android/src/main/java/net/naturecare/diagnostics/DiagnosticsModule.kt",
+      "sha256": "52e1878c4294b1e42efa2d817f0d3f1a5f3dce97083ea087fd9fc80aeab6eb4a"
+    },
+    {
+      "path": "../../packages/diagnostics-native/android/src/main/java/net/naturecare/diagnostics/DiagnosticsProvider.kt",
+      "sha256": "d49a4b7e10d13cc606e023ba7c90afe6558c317fea15e028a11a8f4cb66b54ba"
+    },
+    {
+      "path": "../../packages/diagnostics-native/android/src/main/java/net/naturecare/diagnostics/NativeDiagnostics.kt",
+      "sha256": "0a49cbc257d8349ceb432e251f4d00e52e9fb867709b01a18b92c276b376057e"
+    },
+    {
+      "path": "../../packages/diagnostics-native/android/src/test/java/net/naturecare/diagnostics/NativeDiagnosticsTest.kt",
+      "sha256": "1250b037c03adf1a5cf57066d2d1903b114465c3a83e931bf7a31880a6d8fceb"
+    },
+    {
+      "path": "../../packages/diagnostics-native/plugin.cjs",
+      "sha256": "1c3e671dc8b9c843f4d2f3562af807f4d7e263092a42e33e00f5d93f08d3669e"
+    }
+  ],
+  "comparison": "existing-system",
+  "requiredChecks": [
+    {
+      "id": "web-journey-390",
+      "kind": "interaction"
+    },
+    {
+      "id": "web-journey-375",
+      "kind": "interaction"
+    },
+    {
+      "id": "preview-tools-360",
+      "kind": "interaction"
+    },
+    {
+      "id": "preview-tools-740",
+      "kind": "interaction"
+    },
+    {
+      "id": "continuous-motion-review",
+      "kind": "motion"
+    }
+  ],
+  "checks": [
+    {
+      "id": "web-journey-390",
+      "status": "pass",
+      "state": "Controlled local fixture; Arabic, long names and error/recovery/success states; normal motion setting",
+      "environment": {
+        "kind": "browser",
+        "name": "Chromium (Sparticuz), Playwright1.65.1",
+        "width": 390,
+        "height": 800,
+        "deviceScaleFactor": 2
+      },
+      "observed": "All journey assertions passed and page errors empty. Captures retain foreground forms, RTL rails, readable prices and reachable actions; customer phones remain LTR. Product images are intentionally synthetic placeholders; not an artwork or production-data review.",
+      "steps": [
+        "Open sign-up; submit invalid fields, correct fields and retry",
+        "Sign in, recover from server error and change required password",
+        "Switch navigation styles, interrupt opening and closing preferences, save and cancel appearance",
+        "Filter catalogue, set profit and quantity; add to cart, search customer by full Arabic phone, select area, review and submit",
+        "Open calendar; previous/next/today, compact order search, open detail/back, expand and collapse timeline",
+        "Search wallet loaded records, change period, open notification and resolve pricing action",
+        "Open club target and reward; confirm and inspect synthetic receipt",
+        "Enter pickup data and amount; review net, confirm once and open its receipt"
+      ],
+      "artifacts": [
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/00-register-error.png",
+          "kind": "image",
+          "sha256": "2b485eeec430c18c8f4e5193652b510497ffd15fad90d9a8a1d3384cda2e3b16"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/00-register-pending.png",
+          "kind": "image",
+          "sha256": "5003d256ebcb8b9a192e89441527f94d351d6d6254d9f9482fb552d7261a7779"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/01-login-error.png",
+          "kind": "image",
+          "sha256": "c37f419c80cc5dc5b56c35750d1c640e7e28afae98fbe25645c609f3ad40e330"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/01b-change-password.png",
+          "kind": "image",
+          "sha256": "fe4d3dd7cfb696ccbd17d1f70897d880e76f77c2495b42912c6e1ae8f39685ae"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/02-home.png",
+          "kind": "image",
+          "sha256": "f7e42cf7aa013e2cf4c77e4e2ba92ff4c65f64cc620ee0a705a07c0aa5cd420a"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/02b-personal-goal.png",
+          "kind": "image",
+          "sha256": "6904ccfcfd0fa6c639df1116ff41bf31c0552b064cf2c849f50dc86669bd348d"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/02c-account-card.png",
+          "kind": "image",
+          "sha256": "d586e605fb761f30f7e43a0c3a67709a1e4977745cca3fbde383ccf8848ce471"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/03-products.png",
+          "kind": "image",
+          "sha256": "593f3aa00b77b119020ad565d677806142906a919820ce687cb05948cf35d20b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/04-product-over-limit.png",
+          "kind": "image",
+          "sha256": "ed479b41caff5bafcf3447177fb1dde2cb09bea2bcc1e9d9a1c2b959487e75a2"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/05-cart.png",
+          "kind": "image",
+          "sha256": "83a12221509a5b11f33d9fd60c6f2a16c0bd7cbe5f8c464899268f496757ed46"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/05b-customer-picker.png",
+          "kind": "image",
+          "sha256": "4780b2915989a0c99c7df849c67d23807eafdfec872cd8164c0bf4d983969c01"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/06-review.png",
+          "kind": "image",
+          "sha256": "847fa29232ff8d16216a641bc19b32767a186bb43710db9ea17b65a5d36ed5a2"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/07-order-sent.png",
+          "kind": "image",
+          "sha256": "a624d4ff07eabb23c571a6c17579e99b5a7c0d72e0c9dcc69345b362f566e665"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/07a-calendar.png",
+          "kind": "image",
+          "sha256": "22e797a092455c534eedf6a6a0c36f2f61679758e1b5cfcc752df67558cd425c"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/07b-orders-compact.png",
+          "kind": "image",
+          "sha256": "9d5819d621449dbb1232d290df1a6f3aa05f1db592098e8f8e925e409fe396cc"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/07c-order-detail.png",
+          "kind": "image",
+          "sha256": "aa3bd48e1a6cf684fc75b4710b3202445f846d2467aec37ac2902fad0b9937a7"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/08-account.png",
+          "kind": "image",
+          "sha256": "5796aec95ce978626d3b0d00a447ef09fd1afa223af2adddab78e0448d7b0dfb"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/08b-appearance.png",
+          "kind": "image",
+          "sha256": "7558b21cb0002679552a694745b0982842f997c73150964a30c33248f7e528b3"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/08b-night-preview.png",
+          "kind": "image",
+          "sha256": "e89914c8675a5c2a7d16bd63d40c58f41ed9230851b3af0f336e2a6b8c0c6fa2"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/08c-wallet.png",
+          "kind": "image",
+          "sha256": "ac66e54f7adb1a3060b568feb678690824cf3cc1910a662e98ebc5849d3553d2"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/09-account-settings.png",
+          "kind": "image",
+          "sha256": "afff7e570360a224e829d8dc1f47af0dbf2c82addf92f587970ccf82d58595cf"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/10-pricing-confirmed.png",
+          "kind": "image",
+          "sha256": "a0d167f47987fbafb7a3af83f260424b6fb113eb71c474fa874bda45d613c1c9"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/10b-notification-center.png",
+          "kind": "image",
+          "sha256": "3469993dc45a5ea1eb8a7f030c6eb1c6680188b7f26027ed6f1a36e62c985cad"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/11-programme.png",
+          "kind": "image",
+          "sha256": "c42b28cb5ce201e9796b871b67850d43ac2fadab6233c33d2cc230be0983accb"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/11a-club-target.png",
+          "kind": "image",
+          "sha256": "208593c5ba9c03366490897a88606ec01e195ad74ec44a4af85e3e5c006835f1"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/11b-club-confirmation.png",
+          "kind": "image",
+          "sha256": "fc3120d4cf0110e0f15f0ca719add599f46f14bc85d477c1e87aa9388c2ca191"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/11b-pickup-history.png",
+          "kind": "image",
+          "sha256": "00f4b0cea6106aec6d0544d1e7938a28251cc04a2b7d303e4084da2f81eed303"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/11c-club-receipt.png",
+          "kind": "image",
+          "sha256": "32ece2a6c487c0bfafc96e2d7a379cc674320cc4f21d1b746c22d2360f1790c2"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/11c-pickup-delivery.png",
+          "kind": "image",
+          "sha256": "d9adda91c0884d272cafdbabfaa50f9a415e235df3281685b4b2843a80c683a5"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/12-pickup-preview.png",
+          "kind": "image",
+          "sha256": "4e31caef5e646946a7aa25c8db9fe75857a69875994854762f5c0e3863e3e69f"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/12b-pickup-confirmed.png",
+          "kind": "image",
+          "sha256": "592897a485688d882dbaa6d6e34ffdc589387ca700dd335a183c1315ba79377b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/13-pickup-receipt.png",
+          "kind": "image",
+          "sha256": "4cedbb555fabdd97c9b57b7f43c51f9e8888494697a5d64b016391fda7451530"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/14-share-card.png",
+          "kind": "image",
+          "sha256": "3fe4c9c35d3e5f12e3ad4fcf95be72a862b789dd7cbba02186e278dc12fd3cb9"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/nav-cancelled-gap.png",
+          "kind": "image",
+          "sha256": "90514eeec84803f12adf376c2fda9f6ebbb231254c6f0d60f71933608068e097"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/nav-compact.png",
+          "kind": "image",
+          "sha256": "cc56d6d8c2d5f366e9f96fc1066d49bf280e59fbbd2c694d4aa635f701a94192"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/nav-curve-account.png",
+          "kind": "image",
+          "sha256": "b4f4283c021309fba74805dfe61ec20813cd64005547aded3955d24f132675d8"
+        }
+      ]
+    },
+    {
+      "id": "web-journey-375",
+      "status": "pass",
+      "state": "Controlled local fixture; Arabic, long names and error/recovery/success states; reduced motion",
+      "environment": {
+        "kind": "browser",
+        "name": "Chromium (Sparticuz), Playwright1.65.1",
+        "width": 375,
+        "height": 770,
+        "deviceScaleFactor": 2
+      },
+      "observed": "All journey assertions passed and page errors empty. Captures retain foreground forms, RTL rails, readable prices and reachable actions; customer phones remain LTR. Product images are intentionally synthetic placeholders; not an artwork or production-data review.",
+      "steps": [
+        "Open sign-up; submit invalid fields, correct fields and retry",
+        "Sign in, recover from server error and change required password",
+        "Switch navigation styles, interrupt opening and closing preferences, save and cancel appearance",
+        "Filter catalogue, set profit and quantity; add to cart, search customer by full Arabic phone, select area, review and submit",
+        "Open calendar; previous/next/today, compact order search, open detail/back, expand and collapse timeline",
+        "Search wallet loaded records, change period, open notification and resolve pricing action",
+        "Open club target and reward; confirm and inspect synthetic receipt",
+        "Enter pickup data and amount; review net, confirm once and open its receipt"
+      ],
+      "artifacts": [
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/00-register-error.png",
+          "kind": "image",
+          "sha256": "2a69c5b7389394a62238602e9620f73a665b802f96ea4454c8a1869759b00ed1"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/00-register-pending.png",
+          "kind": "image",
+          "sha256": "63d285f328314446c8bf1b30d2413005ad7a017cd2a2823478991e951833800b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/01-login-error.png",
+          "kind": "image",
+          "sha256": "9c864a7ac0130fb97d32e0485f48151dafe4509985f6e83cdb3943c403daef60"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/01b-change-password.png",
+          "kind": "image",
+          "sha256": "6eb1e038c72597cb8e9d5dc4a4b39e7f848b3e38ea4965ebc4ec4545e87f91b7"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/02-home.png",
+          "kind": "image",
+          "sha256": "9451f1951e22be652c63297696034cbe50bd6169a0cbce8c3235384013bb630b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/02b-personal-goal.png",
+          "kind": "image",
+          "sha256": "50ef69b0f9a40cdb3e454b777e97597c7c9947ecc3d0008f56a5809779aecdbf"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/02c-account-card.png",
+          "kind": "image",
+          "sha256": "23e55832a23e2e40ee897eac4f1c14b02e0ada217df88f552400dedcf00a18d7"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/03-products.png",
+          "kind": "image",
+          "sha256": "d3d4224bc81212b6b25436adfdf479bbeb9b636dea6c0ba55d8db560c158689c"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/04-product-over-limit.png",
+          "kind": "image",
+          "sha256": "853a160636a995649ebd7b8563926c7393096559878012fd58c4bcf1ad0cb0d4"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/05-cart.png",
+          "kind": "image",
+          "sha256": "77f1c61bc068b4ae8468bbe21949f619cea55cf15dce423af712a0234c675caa"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/05b-customer-picker.png",
+          "kind": "image",
+          "sha256": "95d270119dee411127748453f4588dda8203bf42c6b106f1f6eb274c18893bb9"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/06-review.png",
+          "kind": "image",
+          "sha256": "ad9c8d2a1f970729a67599a0380ce8c5a9a90e60a399877e9d375569852eece8"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/07-order-sent.png",
+          "kind": "image",
+          "sha256": "0024bb311a1f6306b08735522fabbf2ff80556e53536833139462545f63530fa"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/07a-calendar.png",
+          "kind": "image",
+          "sha256": "fbb4445722035a5a298d3ee57e068a23fbcdd7968d65d2dbee10a0593f3c6e4e"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/07b-orders-compact.png",
+          "kind": "image",
+          "sha256": "f3bcc70c7116696ba5f07e1388c0fa23939b25e70e40e629ed69022786e86b7b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/07c-order-detail.png",
+          "kind": "image",
+          "sha256": "a72a820d32613ffc48508ee4b98dee1c7eea6a1a26061692b5f2141914a0c788"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/08-account.png",
+          "kind": "image",
+          "sha256": "d896688d3e659d0f8628f077403a61ad09632d221f02891e9fca61497b735323"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/08b-appearance.png",
+          "kind": "image",
+          "sha256": "384237226556d7c6ab9268aa4ca324810174ad225fde5134cb333fb30a92c5e6"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/08b-night-preview.png",
+          "kind": "image",
+          "sha256": "3c182a6d8cf96ae637d750751d595c14ad1de094afe46c798cbb251d9762c078"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/08c-wallet.png",
+          "kind": "image",
+          "sha256": "f32dff74a9e4ec131f9c0b360a38d5d6ca81e3803b092faa69f7e3fb3160be4a"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/09-account-settings.png",
+          "kind": "image",
+          "sha256": "74f77eb4a30c4675db67b90b623ae4081f4da19fe0f2eb60e227c14d70bcf6e2"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/10-pricing-confirmed.png",
+          "kind": "image",
+          "sha256": "5affb89b402a252f075fad8ab8787ad296f5054df7dd14e36f760f462f1bb8f0"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/10b-notification-center.png",
+          "kind": "image",
+          "sha256": "f1b69b10241493f8fd841491c14db9156f32f7e8a961ab72e053285599a0256d"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/11-programme.png",
+          "kind": "image",
+          "sha256": "816df08b86996d74e078f59f1b4b5b6f7b9bac5a4435c836489ee5cc77f327a9"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/11a-club-target.png",
+          "kind": "image",
+          "sha256": "0970cee0adf41f109834350aa80f715d69b316d108289b3d3dad1c3a4551820d"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/11b-club-confirmation.png",
+          "kind": "image",
+          "sha256": "99021cfc58eb9fb2e64e35635420a8c15c12a274696b31baff3aa7cc34b1ae6b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/11b-pickup-history.png",
+          "kind": "image",
+          "sha256": "43ec1c9648ad1df817f90c7038e2910de2b9db99475d34b8ab74dc499c003b8e"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/11c-club-receipt.png",
+          "kind": "image",
+          "sha256": "c0e7cab7a733efdfe043b2013899d106eaae6582dfe07c4aec5c9aa6f493630b"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/11c-pickup-delivery.png",
+          "kind": "image",
+          "sha256": "75288a63837a28396e13fd318dcfaaf66325229d750cd438530380567ea97574"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/12-pickup-preview.png",
+          "kind": "image",
+          "sha256": "f4e38f9637b84c516f7adce8084ff245c007821e813c986a379458c0ed526411"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/12b-pickup-confirmed.png",
+          "kind": "image",
+          "sha256": "db6fccd5bc85a189416a9c96942b0c64feb64ce2cc50c44a4d894bf9d7034d3d"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/13-pickup-receipt.png",
+          "kind": "image",
+          "sha256": "2553912e086a4d8a8104ea8e4fd6a5e3a189272a055d9dac9fe45bcd7d21d35a"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/14-share-card.png",
+          "kind": "image",
+          "sha256": "827294cd6f5617e8834e287db7f88c1d3f7e5ab3026d37cf0692836d5a71a20f"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/nav-cancelled-gap.png",
+          "kind": "image",
+          "sha256": "abada406a095b3ec5a1fdf366c4efa196efe5c7c336d5266e31aa50d32f9878e"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/nav-compact.png",
+          "kind": "image",
+          "sha256": "3a1ff68c8e729dfec75a1af5b5292f8219da6df0a471552e4a1697ce628ae458"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-375/nav-curve-account.png",
+          "kind": "image",
+          "sha256": "883f38a4ef277913583b6f9c165ccf9618589a8219fe8cadb866ce1b071e3dd5"
+        }
+      ]
+    },
+    {
+      "id": "preview-tools-360",
+      "status": "pass",
+      "state": "Isolated preview configuration fixture, reduced motion; synthetic backend inputs",
+      "environment": {
+        "kind": "browser",
+        "name": "Chromium (Sparticuz), Playwright1.65.1",
+        "width": 360,
+        "height": 720
+      },
+      "observed": "Button at least48px and within viewport; no horizontal overflow or production requests. Native-only fetch feedback is explicit.",
+      "steps": [
+        "Open isolated preview fixture",
+        "Verify preview badge reports actual app version",
+        "Press fetch latest change; verify native-only message"
+      ],
+      "artifacts": [
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/marketer-ui/apps/marketer/out/preview-shots/360.png",
+          "kind": "image",
+          "sha256": "036e59b560d03d668f0ac47865c3dc7e146ff8cd3a21a175b1ac352906eb4bd7"
+        }
+      ]
+    },
+    {
+      "id": "preview-tools-740",
+      "status": "pass",
+      "state": "Isolated preview configuration fixture, reduced motion; synthetic backend inputs",
+      "environment": {
+        "kind": "browser",
+        "name": "Chromium (Sparticuz), Playwright1.65.1",
+        "width": 740,
+        "height": 410
+      },
+      "observed": "Button at least48px and within viewport; no horizontal overflow or production requests. Native-only fetch feedback is explicit.",
+      "steps": [
+        "Open isolated preview fixture",
+        "Verify preview badge reports actual app version",
+        "Press fetch latest change; verify native-only message"
+      ],
+      "artifacts": [
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/marketer-ui/apps/marketer/out/preview-shots/740.png",
+          "kind": "image",
+          "sha256": "467388361135822991712c49d3d8e4aa915d4205f1f6cd3b6812d84396364f4a"
+        }
+      ]
+    },
+    {
+      "id": "continuous-motion-review",
+      "status": "blocked",
+      "state": "Recorded75.48second browser journey; transitions sampled in contact sheet",
+      "environment": {
+        "kind": "browser",
+        "name": "Chromium (Sparticuz), Playwright1.65.1",
+        "width": 390,
+        "height": 800
+      },
+      "observed": "Recording and sampled transition frames available; a continuous1x review and native release-device movement/keyboard acceptance were not performed. Do not infer FPS or full native motion acceptance.",
+      "steps": [
+        "Open sign-up; submit invalid fields, correct fields and retry",
+        "Sign in, recover from server error and change required password",
+        "Switch navigation styles, interrupt opening and closing preferences, save and cancel appearance",
+        "Filter catalogue, set profit and quantity; add to cart, search customer by full Arabic phone, select area, review and submit",
+        "Open calendar; previous/next/today, compact order search, open detail/back, expand and collapse timeline",
+        "Search wallet loaded records, change period, open notification and resolve pricing action",
+        "Open club target and reward; confirm and inspect synthetic receipt",
+        "Enter pickup data and amount; review net, confirm once and open its receipt"
+      ],
+      "artifacts": [
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/recovered-shots-390/motion/page@17648e5174384337b5098348ccbb356c.webm",
+          "kind": "video",
+          "sha256": "7e861adf370dd83414940df2bab728bbd845f36806da99cdefeea7c02d7d4a02"
+        },
+        {
+          "path": "/workspace/scratch/ee1c59f94cb2/motion-review-contact.png",
+          "kind": "image",
+          "sha256": "d008c3c8b760d4f4424d0eb28db5928a32f89e99b4b8c25d403183c9a523b341"
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    "Continuous1x motion review and native Android acceptance pending new preview APK; Expo authorization blocked."
+  ],
+  "independent_critique": {
+    "agent": "uizze_critique",
+    "rounds": 1,
+    "result": "nothing material",
+    "inspected_390": 11,
+    "inspected_375": 5,
+    "limitations": "Still browser captures only; no Android or motion verdict."
+  },
+  "native_checks": {
+    "status": "blocked",
+    "reason": "No new APK; no physical device or emulator session for this package revision; no claims for OS keyboard, safe areas, biometric, widgets, FCM, TalkBack or largest system text."
+  },
+  "captured_at_utc": "2026-12-01T05:04:18.316753+00:00"
+}
