@@ -6,9 +6,10 @@ import { AuthScreen } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
 
 /** Turn the visible page at its edge; only the visible form can receive focus or submit. */
-export function AuthPages({ busy, error, environment, onLogin, onRegistered }: {
+export function AuthPages({ busy, error, environment, onLogin, onRegistered, onGoogle }: {
   busy: boolean; error: string; environment?: string;
   onLogin: (phone: string, password: string) => void;
+  onGoogle?: () => void;
   onRegistered: (phone: string, password: string) => Promise<void>;
 }) {
   const [register, setRegister] = useState(false);
@@ -35,7 +36,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered }: {
   return <View style={{flex:1}} testID="auth-pages">
     <Animated.View style={[{flex:1,backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {register ? <RegisterScreen onBack={()=>flip(false)} onRegistered={async(phone,password)=>{setRegister(false);await onRegistered(phone,password);}} /> :
-        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} environment={environment} onLogin={onLogin} />}
+        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} environment={environment} onLogin={onLogin} onGoogle={onGoogle} />}
     </Animated.View>
   </View>;
 }

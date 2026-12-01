@@ -34,6 +34,7 @@ import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, type LocalLocks } from "./authProtection";
+import { googleAvailable, googleError, GoogleCancelled, signInWithGoogle } from "./google";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 type CachedWorkspace = { at: number; snapshot: Snapshot };
@@ -229,6 +230,28 @@ function Home() {
       setBusy(false);
     }
   }
+  // Google sign-in for an account the marketer already linked (google.ts). Hidden until the server offers Google.
+  const [google, setGoogle] = useState(false);
+  useEffect(() => {
+    if (session) return;
+    let active = true;
+    void googleAvailable().then((on) => { if (active) setGoogle(on); });
+    return () => { active = false; };
+  }, [session]);
+  async function loginWithGoogle() {
+    if (signing.current) return;
+    signing.current = true;
+    setBusy(true);
+    fail("");
+    try {
+      await signInWithGoogle();
+    } catch (e) {
+      if (!(e instanceof GoogleCancelled)) fail(googleError((e as Error).message || ""));
+    } finally {
+      signing.current = false;
+      setBusy(false);
+    }
+  }
   async function logout() {
     const current = owner.current;
     try {
@@ -346,7 +369,8 @@ function Home() {
   return <View style={{flex:1}}>
     <UpdateNotice />
     <AuthPages busy={busy} error={error} environment={server.label}
-      onLogin={(phone,password)=>void login(phone,password)} onRegistered={login} />
+      onLogin={(phone,password)=>void login(phone,password)} onRegistered={login}
+      onGoogle={google ? () => void loginWithGoogle() : undefined} />
   </View>;
 }
 export default function App() {

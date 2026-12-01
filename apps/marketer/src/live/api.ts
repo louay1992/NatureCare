@@ -21,6 +21,8 @@ export const client = createClient(server.url, server.key, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
+    // PKCE for the Google browser flow (google.ts); password sign-in is unaffected.
+    flowType: "pkce",
     lock: processLock,
     storage: authStorage,
   },

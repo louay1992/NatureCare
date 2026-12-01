@@ -13,6 +13,11 @@ import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
 
+/** Shown only once the server offers Google and the marketer can use a linked account (docs/google-sign-in.ar.md). */
+function GoogleButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
+  return <Button variant="ghost" title="الدخول بحساب Google المربوط" disabled={disabled} onPress={onPress} />;
+}
+
 export function Brand({ subtitle }: { subtitle: string }) {
   return (
     <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xl }}>
@@ -36,6 +41,7 @@ export function AuthScreen({
   environment,
   onLogin,
   onRegister,
+  onGoogle,
 }: {
   busy: boolean;
   error: string;
@@ -43,6 +49,7 @@ export function AuthScreen({
   environment?: string;
   onLogin: (phone: string, password: string) => void;
   onRegister?: () => void;
+  onGoogle?: () => void;
 }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -106,6 +113,7 @@ export function AuthScreen({
       {!!error && attempt?.phone === phone && attempt?.password === password && <Banner tone="danger" message={error} />}
       <View style={{ gap: space.xs, marginTop: space.lg }}>
         <AuthAction loading={busy} onPress={submit} />
+        {onGoogle && <GoogleButton disabled={busy} onPress={onGoogle} />}
         <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
         {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
         {onRegister && <AuthLink publicAuth title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}

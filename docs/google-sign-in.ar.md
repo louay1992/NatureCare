@@ -42,7 +42,7 @@
 
 ## للمطورين
 
-- `apps/marketer/src/live/google.ts`:
+- `apps/marketer/src/live/google.ts` (ورسائله في `googleErrors.ts`)، والصف في `screens/GoogleAccount.tsx`:
   - الدخول: `signInWithOAuth` مع `skipBrowserRedirect` و`exchangeCodeForSession`.
   - الربط: `linkIdentity`.
   - فك الربط: `unlinkIdentity`.
