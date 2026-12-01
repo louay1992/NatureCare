@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "edd4ad774a899c654a2561d52323449fbfcd1d82",
-  "generatedAt": "2026-12-01T09:09:17.000Z",
+  "sourceCommit": "166987ce9196933dbb112af3005dde533735533a",
+  "generatedAt": "2026-12-01T17:48:41.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.5.4",
-      "versionCode": 35004,
+      "versionName": "3.5.5",
+      "versionCode": 35005,
       "minSdk": 24,
-      "size": 54354978,
-      "sha256": "05c125f6cdaf3989f4e95a00abbcd56654c97d793b8b379caddad910c5e427bf",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.4/Delivery-Captain-3.5.4.apk",
+      "size": 54359074,
+      "sha256": "d76f496cb31716126a822540d89cbd9d2b025e1ae36f25060813167b0809580e",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.5/Delivery-Captain-3.5.5.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "تحسينات وإصلاحات: شاشة جوائز المسوّقات أوضح، مع أيقونة الهدية وزر الرجوع والسحب للتحديث، وتعرض «غير متاحة» عند عدم تفعيل النادي. تقارير الأخطاء أدق ولا تشمل الحالات المتوقعة. يتضمن كل ميزات 3.5 السابقة."
+      "notes": "تجهيز لطلبات المسوّقات المدفوعة من رصيدهن: لا يُطلب منك تحصيل أي مبلغ عليها، وتظهر أجرتك مخصومة من المستحق عليك للشركة، وباسمها في السجل والدفعات ومراجعة الجولة وإقفالها. لا تعديل سعر أو منتجات على هذه الطلبات. يتضمن كل ميزات 3.5 السابقة."
     }
   }
 }
