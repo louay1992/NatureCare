@@ -376,10 +376,11 @@ function AppContent() {
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const [peerBack, setPeerBack] = useState<Screen>("hub");
-  const [peerKind, setPeerKind] = useState<"cash" | "stock">("cash");
+  const [peerKind, setPeerKind] = useState<"cash" | "stock" | undefined>();
   const [peerId, setPeerId] = useState<string>();
   const [peerRequestId, setPeerRequestId] = useState<string>();
-  const openPeer = (kind: "cash" | "stock" = "cash", id?: string, requestId?: string) => {
+  // Without a kind the list opens on every kind, so an incoming stock transfer is never hidden behind a cash filter.
+  const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     setPeerKind(kind);
     setPeerId(id);
     setPeerRequestId(requestId);
@@ -947,7 +948,7 @@ function AppContent() {
   const stockHeader = (
     <View style={{ gap: 12 }}>
       <Text accessibilityRole="header" style={s.pageTitle}>المخزون</Text>
-      <Button label="مناقلة لكابتن" icon="box" outline onPress={() => openPeer("stock")} />
+      {data?.peerAvailable && <Button label="مناقلة لكابتن" icon="box" outline onPress={() => openPeer("stock")} />}
       <SegmentTabs
         items={[
           { key: "stock" as const, label: "الجرد" },
@@ -1375,7 +1376,7 @@ function AppContent() {
           onStatement={(k) => { setStatementKind(k || "all"); navigate("statement"); }}
           onRound={() => navigate("round")}
           onPickups={() => navigate("withdrawals")}
-          onPeer={() => openPeer("cash")}
+          onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
         />
       );
     else if (screen === "finance-log")
@@ -1399,7 +1400,7 @@ function AppContent() {
               tabCatalog[id].icon, () => navigate(id as Screen)))}
           {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
           {menu("جوائز المسوّقات", "gift", () => navigate("club-rewards"))}
-          {menu("عمليات بين الكباتن", "swap", () => openPeer())}
+          {data.peerAvailable && menu("عمليات بين الكباتن", "swap", () => openPeer())}
           <Text style={[s.muted, { fontWeight: "700" }]}>الحساب والتطبيق</Text>
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}

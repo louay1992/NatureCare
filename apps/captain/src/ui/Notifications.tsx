@@ -102,7 +102,7 @@ export function NotificationsPanel({
         )}
       </View>
       <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
-        {categories.map(([key, label]) => (
+        {categories.filter(([key]) => key !== "peers" || data.peerAvailable).map(([key, label]) => (
           <Pressable
             key={key}
             accessibilityRole="button"

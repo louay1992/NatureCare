@@ -30,7 +30,7 @@ export type PeerTransfer = {
 };
 export type PeerDetails = PeerTransfer & {
   items: { product_id: string; name: string; image?: string | null; qty: number; source_before?: number; source_after?: number; destination_before?: number; destination_after?: number }[];
-  events: { action: string; actor: string; date: string; note?: string | null; revision: number }[];
+  events: { action: string; actor: string; date: string; note?: string | null; revision: number; payload?: { actual_amount?: number | string; items?: { product_id: string; qty: number }[] } | null }[];
   own_balance_before: number | null; own_balance_after: number | null;
 };
 export type PeerPage = { rows: PeerTransfer[]; total: number; attention: number; incoming_count: number; stats: { pending: number; disputed: number; overdue: number } };
@@ -143,7 +143,7 @@ export type StockRequestRow = {
 };
 export type StockRequestDetails = StockRequestRow & {
   items: { product_id: string; name: string; image?: string | null; qty: number; available?: number; on_hand?: number; reserved?: number }[];
-  events: { action: string; actor: string; date: string; note?: string | null; revision: number }[];
+  events: { action: string; actor: string; date: string; note?: string | null; revision: number; payload?: { actual_amount?: number | string; items?: { product_id: string; qty: number }[] } | null }[];
 };
 export type StockRequestPage = { rows: StockRequestRow[]; total: number; incoming_count: number };
 export const stockRequestStatus: Record<StockRequestStatus, string> = {
@@ -168,4 +168,13 @@ export function peerRepeatDraft(original: PeerDetails, id: string, request: stri
   if (original.kind !== "stock" || !original.is_sender) throw Error("تتاح إعادة المناقلة للمرسل من سجل مناقلاته.");
   if (id === original.id || id === request) throw Error("تحتاج إعادة المناقلة مراجع جديدة.");
   return { id, request, kind: "stock", receiverId: original.receiver_id, amount: "", quantities: Object.fromEntries(original.items.map(item => [item.product_id, item.qty])), note: "" };
+}
+
+/** What the receiver reported in a dispute (actual cash or counts), for the sender and the receiver to see. */
+export function disputeSummary(event: PeerDetails["events"][number], items: { product_id: string; name: string }[], money: (n: number) => string): string {
+  if (event.action !== "dispute" || !event.payload) return "";
+  if (event.payload.actual_amount != null && event.payload.actual_amount !== "") return "المبلغ المستلم فعلياً: " + money(Number(event.payload.actual_amount));
+  const counts = event.payload.items || [];
+  if (!counts.length) return "";
+  return "الكميات المستلمة فعلياً: " + counts.map(c => `${items.find(i => i.product_id === c.product_id)?.name || "منتج"} × ${c.qty}`).join("، ");
 }

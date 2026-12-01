@@ -49,7 +49,7 @@ jobs:
       - name: Collect preview and provenance
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-3.5.91.apk
+          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-3.6.91.apk
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
           sha256sum out/*.apk > out/SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -106,11 +106,11 @@ jobs:
           test -f "$APK"
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$BT/aapt2" dump badging "$APK" > out/badging.txt
-          grep -q "package: name='net.naturecare.delivery.captain' versionCode='35005' versionName='3.5.5'" out/badging.txt
+          grep -q "package: name='net.naturecare.delivery.captain' versionCode='36000' versionName='3.6.0'" out/badging.txt
           "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > out/manifest.txt
           grep -q 'CaptainPushService' out/manifest.txt
           if java -jar "$BT/lib/apksigner.jar" verify "$APK" >/dev/null 2>&1; then echo 'Production candidate must not use an unexpected signing key'; exit 1; fi
-          cp "$APK" out/NatureCare-Captain-3.5.5-UNSIGNED.apk
+          cp "$APK" out/NatureCare-Captain-3.6.0-UNSIGNED.apk
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
           sha256sum out/*.apk > out/SHA256SUMS
       - uses: actions/upload-artifact@v4

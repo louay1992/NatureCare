@@ -8,7 +8,7 @@ test('captain quick preview has its own package, backend, project and channel; F
  assert.equal(p.extra.delivery.firebaseConfigured,false);assert.equal(p.android.googleServicesFile,undefined);
  assert.equal(p.extra.eas.projectId,'1e881b16-eab1-4f47-953a-2445d24a176f');
  assert.equal(p.updates.url,'https://u.expo.dev/'+p.extra.eas.projectId);assert.equal(p.updates.requestHeaders['expo-channel-name'],'captain-preview');assert.equal(p.updates.checkAutomatically,'NEVER');
- assert.equal(p.android.versionCode,35092);assert.equal(p.version,'3.5.92');assert.equal(p.scheme,'naturecare-captain-preview');
+ assert.equal(p.android.versionCode,36092);assert.equal(p.version,'3.6.92');assert.equal(p.scheme,'naturecare-captain-preview');
  assert.equal(p.updates.codeSigningCertificate,undefined);
  assert.equal(p.updates.codeSigningMetadata,undefined);
  assert.ok(!p.android.intentFilters[0].data.some(d=>d.host==='applications.nature-care.net'));
@@ -19,5 +19,5 @@ test('JavaScript provenance does not alter the preview native configuration or i
  assert.deepEqual(a,b);assert.deepEqual(a.runtimeVersion,{policy:'fingerprint'});
 });
 test('official identity, native version and update behavior retain their existing defaults',()=>{
- const p=config({});assert.equal(p.android.package,'net.naturecare.delivery.captain');assert.equal(p.android.versionCode,35005);assert.equal(p.version,'3.5.5');assert.equal(p.extra.delivery.quickPreview,undefined);assert.equal(p.extra.eas,undefined);assert.equal(p.updates.enabled,false);
+ const p=config({});assert.equal(p.android.package,'net.naturecare.delivery.captain');assert.equal(p.android.versionCode,36000);assert.equal(p.version,'3.6.0');assert.equal(p.extra.delivery.quickPreview,undefined);assert.equal(p.extra.eas,undefined);assert.equal(p.updates.enabled,false);
 });

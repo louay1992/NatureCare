@@ -18,6 +18,7 @@ const adminActions={
  admin_return:{label:'إثبات الإرجاع وفك الحجز',title:'مطابقة عودة الأصول',body:'لا يُفك الحجز إلا بعد التحقق من عدم التسليم أو عودة كامل الأصول إلى المرسل. يحتفظ السجل بكل الأحداث السابقة.',check:'تحققت من عدم التسليم أو عودة كامل الأصول إلى المصدر',flag:'returned',icon:'arrows-clockwise'},
  reverse:{label:'تسجيل حركة عكسية',title:'عكس عملية مستلمة',body:'يُسجّل الخادم حركتين عكسيتين مرتبطتين بالأصل بعد التحقق من توفر النقد أو البضاعة لدى المستلم. يبقى الإيصال الأصلي محفوظاً.',check:'تحققت من إعادة الأصول فعلياً ومن سبب العكس',flag:'returned',icon:'arrows-clockwise'}
 };
+const UNAVAILABLE='العمليات بين الكباتن غير مفعّلة على الخادم بعد.';
 const routeKind=route=>route==='peer-cash'?'cash':'stock';
 const initial=()=>({filters:{status:'all',captain_id:'',province_id:'',currency:'',search:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
 export const blankPeerTransfers=()=>({view:'operations',stock:initial(),cash:initial(),requests:initial(),analytics:{...initial(),filters:{...initial().filters,kind:'all'}},settings:null,policies:null,summary:{status:'idle',counts:null}});
@@ -134,6 +135,15 @@ export function peerTransfersController(ctx){
  const {state,backend,sheet}=ctx,reads={stock:0,cash:0,requests:0,analytics:0};
  let modalRead=0,timer,details=null,operation=null,exporting=false,proofRead=0,proofRows=[],summaryRead=0,summaryInFlight=false;
  const readKey=()=>state.peerTransfers.view==='operations'?routeKind(state.route):state.peerTransfers.view;
+ // A server without the peer migrations answers PGRST202 (or 42883). That is "not installed", not a failure: hide the
+ // two routes and the home panel instead of showing raw PostgREST text.
+ const missing=e=>['PGRST202','42883'].includes(String(e?.code))||/could not find the function/i.test(e?.message||'');
+ function hideRoutes(){document.querySelectorAll('.nav-item').forEach(a=>{if(PEER_ROUTES.includes(a.hash?.slice(1)))a.hidden=true;});}
+ async function call(name,args){
+  const r=await backend.client.rpc(name,args);
+  if(r.error){if(missing(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(r.error.message||'تعذّر تنفيذ العملية.');}
+  state.peerTransfers.available=true;return r.data;
+ }
  const current=()=>state.peerTransfers[readKey()];
  function paint(route){
   if(state.route!==route)return;
@@ -152,7 +162,7 @@ export function peerTransfersController(ctx){
   try{
    if(st.filters.from&&st.filters.to&&st.filters.to<st.filters.from)throw Error('تاريخ النهاية يجب أن يكون بعد البداية.');
    const filters={...st.filters,...(key==='analytics'?{}:{kind:key==='stock'||key==='cash'?st.filters.kind||kind:kind}),direction:'all'};
-   const result=await backend.rpc(key==='analytics'?'peer_transfer_analytics':key==='requests'?'peer_stock_request_page':'peer_transfer_page',{p_filters:filters,...(key==='analytics'?{}:{p_offset:st.offset})});
+   const result=await call(key==='analytics'?'peer_transfer_analytics':key==='requests'?'peer_stock_request_page':'peer_transfer_page',{p_filters:filters,...(key==='analytics'?{}:{p_offset:st.offset})});
    if(key==='analytics'?!result?.summary||!Array.isArray(result.captains)||!Array.isArray(result.products)||!Array.isArray(result.routes):!result||!Array.isArray(result.rows)||!Number.isSafeInteger(result.total)||result.total<0)throw Error('تعذّر قراءة سجل العمليات؛ حدّث الصفحة.');
    if(read===reads[key]&&session===ctx.session())st.result=result;
    if(!state.peerTransfers.settings){
@@ -170,14 +180,13 @@ export function peerTransfersController(ctx){
   if(hadFocus)((action?slot.querySelector(`[data-action="${CSS.escape(action)}"][data-value="${CSS.escape(value||'')}"]`):null)||slot.querySelector('button')||document.getElementById('main'))?.focus({preventScroll:true});
  }
  async function loadSummary({quiet=false}={}){
-  if(!state.user||state.route!=='home'||summaryInFlight||(quiet&&state.peerTransfers.summary.status==='error'))return;
+  if(!state.user||state.route!=='home'||summaryInFlight||state.peerTransfers.available===false||(quiet&&state.peerTransfers.summary.status==='error'))return;
   const read=++summaryRead,session=ctx.session(),summary=state.peerTransfers.summary;summaryInFlight=true;summary.status='loading';paintSummary();
   try{
-   const result=await backend.rpc('peer_transfer_page',{p_filters:{kind:'all',status:'open',direction:'all'},p_offset:0});
-   const stats=result?.stats;if(!stats||!['pending','disputed','overdue'].every(k=>Number.isSafeInteger(stats[k])&&stats[k]>=0))throw Error('summary_unavailable');
+   const stats=await call('peer_transfer_attention');if(!stats||!['pending','disputed','overdue'].every(k=>Number.isSafeInteger(stats[k])&&stats[k]>=0))throw Error('summary_unavailable');
    if(read!==summaryRead||session!==ctx.session())return;
    summary.counts={pending:stats.pending,disputed:stats.disputed,overdue:stats.overdue};summary.status='ready';
-  }catch{if(read===summaryRead&&session===ctx.session()){summary.counts=null;summary.status='error';}}
+  }catch{if(read===summaryRead&&session===ctx.session()){summary.counts=null;summary.status=state.peerTransfers.available===false?'idle':'error';}}
   finally{if(read===summaryRead&&session===ctx.session()){summaryInFlight=false;paintSummary();}}
  }
  async function open(id,notice='',jump=false){
@@ -361,6 +370,7 @@ export function peerTransfersController(ctx){
    const x={stock_enabled:form.elements.stock_enabled.checked,cash_enabled:form.elements.cash_enabled.checked};
    for(const key of ['max_amount','daily_limit','reminder_hours','escalation_hours']){const raw=form.elements[key].value;x[key]=raw===''?null:Number(raw);if(x[key]!=null&&(!Number.isFinite(x[key])||x[key]<=0||(!['max_amount','daily_limit'].includes(key)&&!Number.isInteger(x[key]))||(['max_amount','daily_limit'].includes(key)&&Math.abs(x[key]*100-Math.round(x[key]*100))>0.000001))){error.textContent='أدخل حدوداً موجبة صحيحة أو اتركها غير محددة.';error.focus();return;}}
    if(x.reminder_hours!=null&&x.escalation_hours!=null&&x.escalation_hours<x.reminder_hours){error.textContent='مهلة التصعيد لا تسبق مهلة التذكير.';error.focus();return;}
+   const revision=state.peerTransfers.settings?.revision;if(Number.isSafeInteger(revision))x.revision=revision;
    args={p_settings:x};
   }
   const buttons=[...sheet.querySelectorAll('button,input,select,textarea')].filter(b=>!b.disabled),submit=form.querySelector('[type="submit"]'),old=submit.innerHTML;

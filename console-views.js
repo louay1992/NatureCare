@@ -70,7 +70,9 @@ export function finance(s){
   const action=balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+b.captain_id,'secondary','credit-card'):'';
   const amount=balance<0?M(-balance)+' لصالح الكابتن':M(balance);
   const fees=numeric(b.wallet_fees_total)?`<small>أجور طلبات مدفوعة من الرصيد ${M(b.wallet_fees_total)}</small>`:'';
-  return `<tr><td><b>${E(name(b))}</b></td><td><strong class="amount">${amount}</strong></td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
+  // The balance includes cash moved between captains; show it so the row reconciles with delivered minus paid.
+  const peer=numeric(b.peer_net)?`<small>صافي تحويلات العهدة بين الكباتن ${numeric(b.peer_net)>0?'+':'−'}${M(Math.abs(numeric(b.peer_net)))}</small>`:'';
+  return `<tr><td><b>${E(name(b))}</b></td><td><strong class="amount">${amount}</strong>${peer}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
  }).join('');
  return `<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
  <section class="panel">${panelHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'ابحث باسم الكابتن…')}</div>

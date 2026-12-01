@@ -340,6 +340,7 @@ const methods = {
       withdrawals: optional<WithdrawalBook>(extras[1]),
       operations: validOps(optional<Operations>(extras[3])),
       peerAttention: Number(optional<PeerPage>(extras[4])?.attention || 0) + Number(optional<StockRequestPage>(extras[5])?.total || 0),
+      peerAvailable: optional<PeerPage>(extras[4]) !== undefined,
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

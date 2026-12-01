@@ -10,6 +10,7 @@ import {
   peerActionLabel, peerActualAmount, peerDraftKey, peerMoneyPreview, peerPayload, peerPeriod, peerRepeatDraft, peerStatus, peerUnits, restorePeerDraft,
   type PeerAction, type PeerCaptain, type PeerContext, type PeerDetails, type PeerDirection, type PeerDraft, type PeerFilters, type PeerKind,
   type PeerPage, type PeerProduct, type PeerStatus, type PeerSubmission, type PeerTransfer, type SavedPeerDraft,
+  disputeSummary,
 } from "../domain/peer-transfers";
 import { BackBar, Button, Card, Empty, Icon, RtlStrip, SegmentTabs, Sheet, StatusBadge, Text, UiContext, useTheme } from "./primitives";
 import { StateButton } from "./StateButton";
@@ -20,7 +21,12 @@ import { PeerProof } from "./PeerProof";
 import { PeerStockRequests } from "./PeerStockRequests";
 import { PeerCaptainOption } from "./PeerCaptainOption";
 
-const message = (e: unknown) => e instanceof Error ? e.message : "تعذّر إكمال العملية. حاول مجدداً.";
+// A server without the peer migrations answers PostgREST's English "Could not find the function"; never show that.
+const message = (e: unknown) => {
+  const text = e instanceof Error ? e.message : "";
+  if (/could not find the function|PGRST202|schema cache/i.test(text)) return "العمليات بين الكباتن غير متاحة بعد على الخادم.";
+  return text || "تعذّر إكمال العملية. حاول مجدداً.";
+};
 const when = (date: string) => new Date(date).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", dateStyle: "short", timeStyle: "short" });
 const label = (kind: PeerKind) => kind === "cash" ? "تحويل مالي" : "مناقلة منتجات";
 const newDraft = (kind: PeerKind): PeerDraft => ({ id: randomUUID(), request: randomUUID(), kind, receiverId: "", amount: "", quantities: {}, note: "" });
@@ -222,7 +228,11 @@ export function PeerTransfers({ captainId, ownerId, readonly, hidden, initialKin
       }} reviewCurrent={next => { setCreating(false); setCorrection(undefined); setSaved(null); setResult(undefined); setDetail(next); void load(); }} />}
     {!creating && detail && <PeerDetail key={detail.id} detail={detail} hidden={hidden} readonly={readonly} close={() => setDetail(undefined)} setBusy={setBusy}
       changed={next => { setDetail(next); void load(); onChanged(); }} accepted={next => { setDetail(undefined); setResult(next); void load(); onChanged(); }}
-      correct={() => { setCorrection(detail); setKind(detail.kind); setCreating(true); }} repeat={async () => {
+      // A correction is stored under the single draft key until it is sent; never let it overwrite an unsent draft.
+      correct={() => {
+        if (saved) throw Error("لديك مسودة محفوظة. أكملها أو احذفها أولاً من مركز العمليات، ثم صحّح العملية.");
+        setCorrection(detail); setKind(detail.kind); setCreating(true);
+      }} repeat={async () => {
         if (readonly) throw Error("اتصل بالإنترنت لمراجعة المتاح وإعادة المناقلة.");
         if (saved) throw Error("لديك مسودة محفوظة. أكملها أو احذفها أولاً من مركز العمليات.");
         const draft = peerRepeatDraft(detail, randomUUID(), randomUUID());
@@ -328,6 +338,8 @@ function PeerComposer({ owner, kind, initial, correction, hidden, readonly, pers
   useEffect(() => {
     // Submitted requests are persisted synchronously before the RPC; a delayed draft write must not revive them.
     if (correction || pending) return;
+    const untouched = !draft.receiverId && !draft.amount.trim() && !Object.keys(draft.quantities).length && !draft.note.trim();
+    if (untouched && !initial) return;
     const timer = setTimeout(() => {
       if (settled.current) return;
       void stablePersist.current({ schema: 1, owner, draft, ...(initial?.repeat_source ? { repeat_source: initial.repeat_source } : {}) }).catch(() => {
@@ -335,7 +347,7 @@ function PeerComposer({ owner, kind, initial, correction, hidden, readonly, pers
       });
     }, 160);
     return () => clearTimeout(timer);
-  }, [draft, owner, pending, correction, initial?.repeat_source]);
+  }, [draft, owner, pending, correction, initial]);
   const change = (next: Partial<PeerDraft>) => { if (busy || uncertain) return; setError(""); setDraft(old => ({ ...old, ...next })); };
   async function favorite(captain: PeerCaptain) {
     if (readonly || busy || favoriteBusy) return;
@@ -417,7 +429,7 @@ function PeerComposer({ owner, kind, initial, correction, hidden, readonly, pers
         catch { if (alive.current) setError("انقطع الاتصال قبل استلام النتيجة. حفظنا مرجع الإرسال للتحقق أو إعادة المحاولة بأمان."); }
       } else {
         setPending(undefined); setUncertain(false); setError(message(e));
-        await stablePersist.current(correction ? null : { schema: 1, owner, draft, ...(initial?.repeat_source ? { repeat_source: initial.repeat_source } : {}) }).catch(() => {});
+        await stablePersist.current(correction || submission.action === "correct" ? null : { schema: 1, owner, draft, ...(initial?.repeat_source ? { repeat_source: initial.repeat_source } : {}) }).catch(() => {});
       }
     } finally { inflight.current = false; setBusy(false); if (alive.current) setLocalBusy(false); }
   }
@@ -426,7 +438,7 @@ function PeerComposer({ owner, kind, initial, correction, hidden, readonly, pers
     <View style={{ gap: 8 }}>
       {busy ? <PeerWaiting label={pending?.action === "correct" ? "نحفظ التصحيح" : "نسجّل العملية ونحجزها"} detail="ستظهر النتيجة بعد رد الخادم" /> : uncertain ?
         <><Button label="التحقق واستئناف الإرسال نفسه" onPress={() => void verify()} disabled={readonly} />
-          {recovery ? <Button label="فتح السجل الحالي لإعادة المراجعة" outline disabled={readonly} onPress={() => { settled.current = true; void stablePersist.current(null).then(() => reviewCurrent(recovery)); }} /> :
+          {recovery ? <Button label="فتح السجل الحالي لإعادة المراجعة" outline disabled={readonly} onPress={() => { settled.current = true; void stablePersist.current(null).then(() => reviewCurrent(recovery)).catch(e => { settled.current = false; if (alive.current) setError(message(e)); }); }} /> :
             <Button label="إعادة الإرسال بالمرجع نفسه" outline onPress={() => void submit()} disabled={readonly} />}</> : stage < 2 ?
           <Button testID="peer-review" label={stage === 0 ? "متابعة إلى التفاصيل" : `مراجعة ${kind === "cash" ? "التحويل" : `السلة · ${units} قطعة`}`} icon="chev" disabled={readonly || loading || (!context?.enabled && !correction)} onPress={advance} /> :
           <Button testID="peer-send" label={correction ? "حفظ التصحيح وإعادة المراجعة" : "إرسال وحجز حتى تأكيد المستلم"} icon={kind === "cash" ? "wallet" : "box"} onPress={() => void submit()} disabled={readonly} />}
@@ -557,7 +569,7 @@ function PeerDetail({ detail: initial, hidden, readonly, close, setBusy, changed
   const m = (value: number | null) => hidden ? "••••" : money(value, detail.currency);
   function choose(action: PeerAction) {
     if (busy || readonly) return;
-    if (action === "correct") { correct(); return; }
+    if (action === "correct") { try { correct(); } catch (e) { setError(message(e)); } return; }
     setMode(action); setError(""); setNote(""); setActual(""); setCounts({}); attempt.current = undefined;
     if (action === "accept" && detail.kind === "cash") {
       setAcceptContext(undefined);
@@ -606,6 +618,13 @@ function PeerDetail({ detail: initial, hidden, readonly, close, setBusy, changed
             const next = await api.peerDetails(detail.id);
             if (next.revision > detail.revision) { setDetail(next); setMode(null); if (next.status === "accepted") accepted(next); else changed(next); }
           } catch { /* The same request remains available for a retry. */ }
+        } else {
+          // A definite refusal (for example, the other party changed the operation) shows the current record, so
+          // the next attempt uses its revision instead of failing the same way again.
+          try {
+            const next = await api.peerDetails(detail.id);
+            if (alive.current && next.revision !== detail.revision) { setDetail(next); setMode(null); attempt.current = undefined; changed(next); }
+          } catch { /* Keep the refusal message; the captain can refresh. */ }
         }
       }
     } finally { flight.current = false; if (alive.current) { setLocalBusy(false); setBusy(false); } }
@@ -667,7 +686,7 @@ function PeerDetail({ detail: initial, hidden, readonly, close, setBusy, changed
         {detail.status === "accepted" && <Button label="عرض إيصال العملية" outline icon="receipt" onPress={() => accepted(detail)} />}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: events }} onPress={() => setEvents(!events)} style={[s.row, { minHeight: 48 }]}><Icon name="receipt" size={20} /><Text style={{ flex: 1, fontWeight: "700" }}>سجل الإجراءات ({detail.events.length})</Text><Icon name="chev" size={16} /></Pressable>
         {events && detail.events.map(event => <View key={event.revision} style={{ padding: 12, borderRightWidth: 2, borderColor: colors.border, gap: 3 }}>
-          <Text style={{ fontWeight: "700", fontSize: 14 }}>{peerActionLabel[event.action] || event.action} · {event.actor}</Text><Text style={[s.muted, { fontSize: 13 }]}>{when(event.date)}</Text>{!!event.note && <Text style={{ fontSize: 14 }}>{event.note}</Text>}
+          <Text style={{ fontWeight: "700", fontSize: 14 }}>{peerActionLabel[event.action] || event.action} · {event.actor}</Text><Text style={[s.muted, { fontSize: 13 }]}>{when(event.date)}</Text>{!!disputeSummary(event, detail.items, m) && <Text style={{ fontSize: 14, color: colors.warning }}>{disputeSummary(event, detail.items, m)}</Text>}{!!event.note && <Text style={{ fontSize: 14 }}>{event.note}</Text>}
         </View>)}
         <PeerProof transferId={detail.id} readonly={readonly} />
         {detail.kind === "stock" && detail.is_sender && !["pending", "disputed"].includes(detail.status) && <StateButton label="إعادة المناقلة بمسودة جديدة" outline icon="refresh" disabled={readonly}

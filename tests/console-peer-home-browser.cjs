@@ -8,13 +8,13 @@ let fixture=require('./console-peer-browser-fixture.cjs');
 fixture=fixture.replace("status:'pending',revision:1,amount:[", "overdue:i===0,status:'pending',revision:1,amount:[");
 fixture=fixture.replace("window.calls=[];", "window.peerSummaryMode=new URL(location.href).searchParams.get('summary')||'ok';window.calls=[];");
 fixture=fixture.replace("onAuthStateChange:()=>({})", "onAuthStateChange:fn=>{window.authEvent=fn;return{};},signInWithPassword:async()=>{session.user={id:'second-admin',email:'second-admin@example.test'};return{data:{session},error:null};}");
-fixture=fixture.replace("if(name==='peer_transfer_page'||name==='peer_transfer_export'){", `if(name==='peer_transfer_page'&&args.p_filters?.status==='open'&&args.p_filters?.kind==='all'){
- if(window.peerSummaryMode==='missing')return Promise.resolve({data:null,error:{message:'Could not find the function public.peer_transfer_page in the schema cache'}});
+fixture=fixture.replace("window.calls.push([name,args]);", `window.calls.push([name,args]);
+ if(name==='peer_transfer_attention'){
+ if(window.peerSummaryMode==='missing')return Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function public.peer_transfer_attention without parameters in the schema cache'}});
  if(window.peerSummaryMode==='error')return Promise.resolve({data:null,error:{message:'Network timeout'}});
- if(window.peerSummaryMode==='held')return new Promise(resolve=>window.releasePeerSummary=()=>resolve({data:{stats:{pending:999,disputed:999,overdue:999}},error:null}));
- if(window.peerSummaryMode==='zero')return answer({stats:{pending:0,disputed:0,overdue:0},rows:[],total:0});
- }
- if(name==='peer_transfer_page'||name==='peer_transfer_export'){`);
+ if(window.peerSummaryMode==='held')return new Promise(resolve=>window.releasePeerSummary=()=>resolve({data:{pending:999,disputed:999,overdue:999},error:null}));
+ if(window.peerSummaryMode==='zero')return answer({pending:0,disputed:0,overdue:0});
+ }`);
 
 (async()=>{
  const root=path.resolve('dist'),server=http.createServer(async(req,res)=>{
@@ -56,19 +56,24 @@ fixture=fixture.replace("if(name==='peer_transfer_page'||name==='peer_transfer_e
   await main.getByRole('tab',{name:'تحويلات العهدة',exact:true}).click();await main.locator('[data-peer-row="cash-81"]').waitFor();
   assert.equal(await main.getByRole('tab',{name:'تحويلات العهدة',exact:true}).getAttribute('aria-selected'),'true');
 
-  // Optional-read failures and an old server leave the rest of home usable and show unknown, not zero.
-  for(const mode of ['error','missing']){
-   await page.goto(origin+'/console?summary='+mode+'#home');
-   await panel.getByText('تعذّر التحقق من التنبيهات الآن. راجع المركز أو أعد المحاولة.',{exact:true}).waitFor();
-   assert.equal(await page.locator('.error-panel').count(),0);
-   assert.equal(await page.locator('#login-form').count(),0);
-   assert.doesNotMatch(await panel.textContent(),/0 عملية|لا عمليات/);
-   await main.getByRole('heading',{name:'يحتاج تدخلك',exact:true}).waitFor();
-   await page.evaluate(()=>window.peerSummaryMode='ok');
-   await panel.getByRole('button',{name:'إعادة التحقق',exact:true}).click();await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
-  }
+  // An optional-read failure leaves the rest of home usable and shows unknown, not zero.
+  await page.goto(origin+'/console?summary=error#home');
+  await panel.getByText('تعذّر التحقق من التنبيهات الآن. راجع المركز أو أعد المحاولة.',{exact:true}).waitFor();
+  assert.equal(await page.locator('.error-panel').count(),0);
+  assert.equal(await page.locator('#login-form').count(),0);
+  assert.doesNotMatch(await panel.textContent(),/0 عملية|لا عمليات/);
+  await main.getByRole('heading',{name:'يحتاج تدخلك',exact:true}).waitFor();
+  await page.evaluate(()=>window.peerSummaryMode='ok');
+  await panel.getByRole('button',{name:'إعادة التحقق',exact:true}).click();await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+  // A server without the peer migrations hides the feature: no panel, no raw PostgREST text, no peer routes.
+  await page.goto(origin+'/console?summary=missing#home');
+  await page.waitForFunction(()=>window.calls.some(c=>c[0]==='peer_transfer_attention'));
+  await page.waitForFunction(()=>document.querySelector('.nav-item[href="/console#peer-cash"]')?.hidden===true&&document.querySelector('.nav-item[href="/console#peer-stock"]')?.hidden===true);
+  assert.equal(await panel.textContent(),'');
+  assert.doesNotMatch(await page.locator('#main').textContent(),/Could not find|schema cache/);
+  await main.getByRole('heading',{name:'يحتاج تدخلك',exact:true}).waitFor();
   await page.goto(origin+'/console?summary=zero#home');
-  await page.waitForFunction(()=>window.calls.some(c=>c[0]==='peer_transfer_page'&&c[1].p_filters.status==='open'));
+  await page.waitForFunction(()=>window.calls.some(c=>c[0]==='peer_transfer_attention'));
   await page.waitForFunction(()=>document.querySelector('[data-peer-alerts-slot]').textContent==='');
 
   // A held response after logout and a new administrator sign-in cannot replace the new session's counts.

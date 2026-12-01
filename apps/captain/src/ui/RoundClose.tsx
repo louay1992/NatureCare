@@ -100,7 +100,9 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
               <Pressable testID="round-money" accessibilityRole="button" onPress={() => onLedger({ from: day(p.from), to: day(p.to) })}
                 style={({ pressed }) => [s.card, { gap: 6, opacity: pressed ? 0.9 : 1 }]}>
                 <Text style={{ fontWeight: "700" }}>المطلوب تسليمه للإدارة ({p.currency})</Text>
-                {[["رصيد بداية الجولة", p.money.opening], ["+ التحصيل الفعلي", p.money.collections], ["+ تحويلات الكباتن الواردة", p.money.peer_in || 0], ["− تحويلات الكباتن الصادرة", -(p.money.peer_out || 0)], ["− طلبات القبض المنفذة", -p.money.pickups], ["− التسديدات", -p.money.payments], ["− أجور طلبات مدفوعة من الرصيد", -(p.money.wallet_fees ?? 0)], ["± التسويات", p.money.adjustments]].map(([k, v]) => (
+                {[["رصيد بداية الجولة", p.money.opening], ["+ التحصيل الفعلي", p.money.collections],
+                  // Peer rows only on a server that has peer operations; an older server never reports them as zero.
+                  ...(p.money.peer_in == null ? [] : [["+ تحويلات الكباتن الواردة", p.money.peer_in], ["− تحويلات الكباتن الصادرة", -(p.money.peer_out || 0)]]), ["− طلبات القبض المنفذة", -p.money.pickups], ["− التسديدات", -p.money.payments], ["− أجور طلبات مدفوعة من الرصيد", -(p.money.wallet_fees ?? 0)], ["± التسويات", p.money.adjustments]].map(([k, v]) => (
                   <View key={k as string} style={s.row}><Text style={[s.muted, { flex: 1 }]}>{k as string}</Text><Text style={{ fontVariant: ["tabular-nums"] }}>{m(Number(v))}</Text></View>
                 ))}
                 <View style={s.hr} />

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { peerActualAmount, peerAmount, peerDraftKey, peerMoneyPreview, peerPayload, peerPeriod, peerRepeatDraft, peerStockRequestPayload, restorePeerDraft, type PeerContext, type PeerDetails, type PeerDraft, type StockRequestContext } from "../src/domain/peer-transfers.ts";
+import { disputeSummary, peerActualAmount, peerAmount, peerDraftKey, peerMoneyPreview, peerPayload, peerPeriod, peerRepeatDraft, peerStockRequestPayload, restorePeerDraft, type PeerContext, type PeerDetails, type PeerDraft, type StockRequestContext } from "../src/domain/peer-transfers.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const context: PeerContext = {
@@ -93,4 +93,14 @@ test("repeat creates only a new sender-side draft and retains a source for fresh
   const raw = JSON.stringify({ schema: 1, owner: id(501), draft: repeated, repeat_source: original.id });
   assert.equal(restorePeerDraft(raw, id(501))?.repeat_source, original.id);
   assert.equal(restorePeerDraft(raw.replace(original.id, "not-a-uuid"), id(501)), null);
+});
+
+test("a dispute shows what the receiver actually received, for both captains", () => {
+  const money = (n: number) => n.toLocaleString("en-US") + " ل.س";
+  const items = [{ product_id: "p1", name: "كريم الورد" }, { product_id: "p2", name: "صابون الزيتون" }];
+  assert.equal(disputeSummary({ action: "dispute", actor: "نور", date: "", revision: 2, payload: { actual_amount: "450000" } }, items, money), "المبلغ المستلم فعلياً: 450,000 ل.س");
+  assert.equal(disputeSummary({ action: "dispute", actor: "نور", date: "", revision: 2, payload: { items: [{ product_id: "p1", qty: 3 }, { product_id: "p9", qty: 1 }] } }, items, money),
+    "الكميات المستلمة فعلياً: كريم الورد × 3، منتج × 1");
+  assert.equal(disputeSummary({ action: "dispute", actor: "نور", date: "", revision: 2, payload: {} }, items, money), "");
+  assert.equal(disputeSummary({ action: "accept", actor: "نور", date: "", revision: 2, payload: { actual_amount: 1 } }, items, money), "");
 });
