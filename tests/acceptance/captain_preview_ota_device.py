@@ -198,8 +198,7 @@ try:
     record("Preview action remains visible on 375dp with font scale 2 and system animations disabled")
     adb("shell", "settings", "put", "system", "font_scale", "1.0")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-    adb("shell", "settings", "put", "system", "user_rotation", "1")
-    adb("shell", "wm", "user-rotation", "lock", "1")
+    adb("shell", "wm", "user-rotation", "lock", "0")
     # Pin the actual viewport as landscape too; assert pixels rather than a setting alone.
     adb("shell", "wm", "size", "1540x750")
     adb("shell", "am", "force-stop", pkg)
