@@ -100,12 +100,13 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
               <Pressable testID="round-money" accessibilityRole="button" onPress={() => onLedger({ from: day(p.from), to: day(p.to) })}
                 style={({ pressed }) => [s.card, { gap: 6, opacity: pressed ? 0.9 : 1 }]}>
                 <Text style={{ fontWeight: "700" }}>المطلوب تسليمه للإدارة ({p.currency})</Text>
-                {[["رصيد بداية الجولة", p.money.opening], ["+ التحصيل الفعلي", p.money.collections], ["− طلبات القبض المنفذة", -p.money.pickups], ["− التسديدات", -p.money.payments], ["± التسويات", p.money.adjustments]].map(([k, v]) => (
+                {[["رصيد بداية الجولة", p.money.opening], ["+ التحصيل الفعلي", p.money.collections], ["+ تحويلات الكباتن الواردة", p.money.peer_in || 0], ["− تحويلات الكباتن الصادرة", -(p.money.peer_out || 0)], ["− طلبات القبض المنفذة", -p.money.pickups], ["− التسديدات", -p.money.payments], ["± التسويات", p.money.adjustments]].map(([k, v]) => (
                   <View key={k as string} style={s.row}><Text style={[s.muted, { flex: 1 }]}>{k as string}</Text><Text style={{ fontVariant: ["tabular-nums"] }}>{m(Number(v))}</Text></View>
                 ))}
                 <View style={s.hr} />
                 <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>المطلوب الآن</Text><Text testID="round-closing" style={{ fontWeight: "700", fontSize: 22, fontVariant: ["tabular-nums"] }}>{m(p.money.closing)}</Text></View>
                 <Text style={[s.muted, { fontSize: 12 }]}>من دفتر العهدة. اضغط لعرض الحركات التي كوّنته.</Text>
+                {!!p.pendingPeer?.length && <Text style={[s.muted, { fontSize: 12 }]}>عمليات بين الكباتن بانتظار المطابقة: {p.pendingPeer.length} · تبقى محجوزة بعد الإقفال.</Text>}
               </Pressable>
             </Appear>
           </>

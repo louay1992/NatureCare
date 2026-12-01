@@ -24,6 +24,8 @@ import type {
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
+import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPreferences, StockRequestContext, StockRequestPage, StockRequestDetails } from "../domain/peer-transfers";
+import type { PeerProofIntent, PeerProofRecord } from "../domain/peer-proofs";
 import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
@@ -34,13 +36,15 @@ export { expectedFailure };
 export class ConflictError extends Error {
   constructor(message: string, readonly detail: { code: string; revision?: number; total?: number }) { super(message); }
 }
+const localPeerReview = process.env.EXPO_PUBLIC_PEER_REVIEW === "1" && config.preview
+  && ["127.0.0.1", "localhost"].includes(new URL(config.supabaseUrl).hostname);
 export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
   global: {fetch:diagnosticFetch},
   auth: {
-    storage: authStorage,
-    storageKey: "sb-captain-native-auth",
+    storage: localPeerReview ? undefined : authStorage,
+    storageKey: localPeerReview ? "sb-peer-acceptance-auth" : "sb-captain-native-auth",
     autoRefreshToken: true,
-    persistSession: true,
+    persistSession: !localPeerReview,
     detectSessionInUrl: false,
     lock: processLock,
   },
@@ -83,6 +87,51 @@ function validOps(o: Operations | undefined) {
     ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
 }
 export const api = {
+  async peerStockRequestContext(provider?: string, search = "") {
+    return unwrap<StockRequestContext>(await client.rpc("peer_stock_request_context", { p_provider: provider || null, p_search: search }));
+  },
+  async peerStockRequestPage(filters: Record<string, unknown> = {}, offset = 0) {
+    return unwrap<StockRequestPage>(await client.rpc("peer_stock_request_page", { p_filters: filters, p_offset: offset }));
+  },
+  async peerStockRequestDetails(id: string) {
+    return unwrap<StockRequestDetails>(await client.rpc("peer_stock_request_details", { p_id: id }));
+  },
+  async peerStockRequestAction(id: string, request: string, revision: number, action: string, payload: Record<string, unknown> = {}) {
+    return unwrap<Pick<StockRequestDetails, "id" | "reference" | "status" | "revision">>(await client.rpc("peer_stock_request_action", {
+      p_id: id, p_request: request, p_revision: revision, p_action: action, p_payload: payload,
+    }));
+  },
+  async peerPreferences(captain?: string, favorite?: boolean) {
+    return unwrap<PeerPreferences>(await client.rpc("peer_transfer_preferences", { p_captain: captain || null, p_favorite: favorite ?? null }));
+  },
+  async peerRepeatContext(id: string) {
+    return unwrap<PeerContext>(await client.rpc("peer_transfer_repeat_context", { p_id: id }));
+  },
+  async peerProofs(transfer: string) {
+    return unwrap<PeerProofRecord[]>(await client.rpc("peer_proof_list", { p_transfer: transfer }));
+  },
+  async peerProofIntent(transfer: string, request: string, file: { name: string; mimeType: string; size: number }) {
+    return unwrap<PeerProofIntent>(await client.rpc("peer_proof_intent", {
+      p_transfer: transfer, p_request: request, p_name: file.name, p_mime: file.mimeType, p_size: file.size,
+    }));
+  },
+  async peerProofConfirm(id: string) {
+    return unwrap<PeerProofRecord>(await client.rpc("peer_proof_confirm", { p_id: id }));
+  },
+  async peerContext(kind: PeerKind, search = "") {
+    return unwrap<PeerContext>(await client.rpc("peer_transfer_context", { p_kind: kind, p_search: search }));
+  },
+  async peerPage(filters: PeerFilters = {}, offset = 0) {
+    return unwrap<PeerPage>(await client.rpc("peer_transfer_page", { p_filters: filters, p_offset: offset }));
+  },
+  async peerDetails(id: string) {
+    return unwrap<PeerDetails>(await client.rpc("peer_transfer_details", { p_id: id }));
+  },
+  async peerAction(id: string, request: string, revision: number, action: string, payload: Record<string, unknown> = {}) {
+    return unwrap<Pick<PeerDetails, "id" | "reference" | "revision" | "status">>(await client.rpc("peer_transfer_action", {
+      p_id: id, p_request: request, p_revision: revision, p_action: action, p_payload: payload,
+    }));
+  },
   /** null when the server has no Club yet (older acceptance or preview stacks). */
   async clubRewards(){const rows=optional<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));return rows===undefined?null:rows;},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
@@ -261,6 +310,8 @@ export const api = {
       client.rpc("captain_withdrawals"),
       client.rpc("captain_stock"),
       client.rpc("captain_operations"),
+      client.rpc("peer_transfer_page", { p_filters: { direction: "incoming", status: "open" }, p_offset: 0 }),
+      client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -286,6 +337,7 @@ export const api = {
       workbench: optional<Workbench>(extras[0]),
       withdrawals: optional<WithdrawalBook>(extras[1]),
       operations: validOps(optional<Operations>(extras[3])),
+      peerAttention: Number(optional<PeerPage>(extras[4])?.attention || 0) + Number(optional<StockRequestPage>(extras[5])?.total || 0),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

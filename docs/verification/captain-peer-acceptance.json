@@ -1,0 +1,212 @@
+{
+  "verified_at_damascus": "2026-12-01",
+  "branch": "feat/captain-peer-transfers",
+  "base_commit": "4fa08e22107edd7d22f7859ca61d8ca572d8e0c1",
+  "source_reference": {
+    "document_version": "1.44",
+    "sha256": "3dfdaf5a3e12b4a470375823d6f53061b4d40a2a4764c19e602ec8c2e4d70383",
+    "project_source_file_id": "file_000000009a4881f58c0ee9b5b1045509"
+  },
+  "checks": {
+    "root_unit": {
+      "passed": 332,
+      "failed": 0
+    },
+    "captain_unit": {
+      "passed": 55,
+      "failed": 0
+    },
+    "captain_typecheck": true,
+    "captain_lint": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "root_syntax_rpc_build": true,
+    "independent_sql": {
+      "passed": 15,
+      "failed": 0,
+      "included_in_root_unit": true
+    },
+    "postgres_17_multiconnection": {
+      "passed": 7,
+      "failed": 0
+    },
+    "react_native_web_journeys": {
+      "passed": 12,
+      "failed": 0,
+      "uncaught_page_errors": 0
+    },
+    "admin_core_and_collaboration_browser": true,
+    "admin_home_alerts": {
+      "passed": true,
+      "test": "tests/console-peer-home-browser.cjs",
+      "scope": "Counts, matching state links, unavailable or old backend retry, verified zero, and stale administrator-session response isolation; no uncaught page errors."
+    },
+    "existing_captain_full_browser": true
+  },
+  "migrations": {
+    "20261201005000_captain_peer_transfers.sql": "abfc32f4d7e4ed58d24ed92a1f32ba543f8a17157b7f4d3315ce5f522f594934",
+    "20261201005100_peer_collaboration.sql": "fa3fae4d39fb1e73f5ddd7c9373a8ba305b30c1516c48c8d490e5a85e9bf5e45",
+    "20261201005200_peer_delivery_proofs.sql": "955eddaaa13034d5442801b3b39ec6a0e4bfb9a005f38419edd456baded486ce"
+  },
+  "review_export": {
+    "scope": "React Native web export + isolated actual PostgreSQL RPCs",
+    "screenshots": [
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/01-cash-home-375.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/02-cash-review-exact-cents.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/03-cash-sent-pending.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/04-cash-receive-review.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/05-cash-accepted-receipt.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/14-proof-local-selection.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/15-proof-saved-private.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/06-cash-masked-receipt.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/07-stock-basket.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/08-stock-review.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/09-stock-accepted-receipt.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/16-stock-request-pending-provider.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/17-provider-fulfillment-review.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/18-stock-request-converted.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/19-repeat-draft-current-stock.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/10-night-large-dense-reduced-360.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/11-night-large-receipt-360.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/13-offline-readonly.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/12-landscape-812.png",
+      "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/20-landscape-form-accessible.png"
+    ],
+    "assertions": [
+      "Initial empty, authenticated sender, and 375px RTL surface rendered.",
+      "Arabic decimal input displays exact cents; lost committed reply resolves to one transfer, one send event, and one request identity.",
+      "Receiver review and tap alternative post two opposite custody entries, conserve company total, and show final receipt after confirmation.",
+      "A synthetic PNG is selected, uploaded privately, confirmed by SQL metadata, and opened through a 60-second signed read without moving custody.",
+      "A correction whose request never reached the server stays unresolved despite the original ID existing; verification replays its exact request and saves one edit.",
+      "Product search retains recipient and selected quantities, discards out-of-order results, and preserves 48dp controls; basket acceptance posts stock 50/5 → 48/7, two movements, and releases only that hold.",
+      "Stock request reserves nothing; provider lost-reply recovery creates one transfer and one hold; requester acceptance moves 3 pieces once, 48/7 → 45/10.",
+      "Favourite selection stays separate from recipient selection, incoming cash previews the owner's before/after custody, and repeat opens a new 2-piece draft against current availability 45 without creating another transfer.",
+      "360px night palette, dense cards, large text, reduced motion, masking, and final receipt render within the viewport.",
+      "Browser offline state disables both creation actions and shows the read-only recovery state; reconnect restores the live list.",
+      "Rotating an open cash form to 812×375 preserves a clickable amount field and the visible primary action with large app text; this does not simulate an Android IME.",
+      "Landscape view has no document overflow; no uncaught page errors occurred."
+    ],
+    "limits": [
+      "Browser evidence does not establish Android IME, TalkBack, APK installation, device performance or production delivery."
+    ],
+    "requests": [
+      {
+        "action": "send",
+        "id": "52e0dcd7-923e-4039-b77c-dbc658e6d04d",
+        "request": "ea6a8404-c3f0-477e-ba4f-23712d356eea",
+        "revision": 0
+      },
+      {
+        "action": "send",
+        "id": "52e0dcd7-923e-4039-b77c-dbc658e6d04d",
+        "request": "ea6a8404-c3f0-477e-ba4f-23712d356eea",
+        "revision": 0
+      },
+      {
+        "action": "accept",
+        "id": "52e0dcd7-923e-4039-b77c-dbc658e6d04d",
+        "request": "914641a9-a57b-4882-b963-7cf98c423d2f",
+        "revision": 1
+      },
+      {
+        "action": "send",
+        "id": "d2ddaee1-0667-4923-bdb6-16d7c0f89e04",
+        "request": "efcec78b-e796-40c6-b121-641152dcefc3",
+        "revision": 0
+      },
+      {
+        "action": "correct",
+        "id": "d2ddaee1-0667-4923-bdb6-16d7c0f89e04",
+        "request": "dbb94326-3599-4312-ad48-556647efe178",
+        "revision": 1
+      },
+      {
+        "action": "correct",
+        "id": "d2ddaee1-0667-4923-bdb6-16d7c0f89e04",
+        "request": "dbb94326-3599-4312-ad48-556647efe178",
+        "revision": 1
+      },
+      {
+        "action": "correct",
+        "id": "d2ddaee1-0667-4923-bdb6-16d7c0f89e04",
+        "request": "dbb94326-3599-4312-ad48-556647efe178",
+        "revision": 1
+      },
+      {
+        "action": "send",
+        "id": "40a26471-eb5a-42ca-9b0e-50865ad423f8",
+        "request": "55e2bedb-3064-405d-a0db-35119cfb7b13",
+        "revision": 0
+      },
+      {
+        "action": "accept",
+        "id": "40a26471-eb5a-42ca-9b0e-50865ad423f8",
+        "request": "39a2784f-6955-4e50-be80-b7f9f5d922f9",
+        "revision": 1
+      },
+      {
+        "action": "accept",
+        "id": "f50b8cea-1636-4c41-9a9f-3d40236e9b27",
+        "request": "667e644d-f4e3-4b68-b6da-d2de7e8fb372",
+        "revision": 1
+      }
+    ],
+    "created_at": "2026-12-01T12:48:19.901Z",
+    "video_path": "/workspace/scratch/be15836243a8/NatureCare/apps/captain/test-results/peer-quality/page@e35b9b46b8600d7eb7d3b0d50e4d3c19.webm",
+    "export_scripts": [
+      "/_expo/static/js/web/index-3c6930d07b295d8886752a19003877e8.js"
+    ],
+    "export_bundle_sha256": {
+      "/_expo/static/js/web/index-3c6930d07b295d8886752a19003877e8.js": "dc08330867480ac113cc82be6fc8a1f19212be24745f61728505d408a780fa5e"
+    },
+    "export_index_sha256": "a72e53cc0cf4b195ee9fce40f83091acd6dbb669d26f7475b0f72c2ba2cd1c76",
+    "passed": true
+  },
+  "deployment": {
+    "production_changed": false,
+    "shared_preview_changed": false,
+    "apk_delivered": false,
+    "ota_published": false
+  },
+  "integration_requirements": [
+    "Coordinate captain_balances, wallet delivery fees, Finance/Round/console/backup with #91 on the merged source before enablement.",
+    "PR #84 is now in main and supplies the protected publisher. PR #83 remains a conflicting draft with OTA signing identity and server integration pending; its guards are unchanged.",
+    "Remote proof storage policies require the normal authorized storage-owner deployment path."
+  ],
+  "limits": [
+    "Browser evidence does not establish Android IME, TalkBack, native APK installation or upgrade, device performance or FCM delivery.",
+    "Native DocumentPicker requires a new APK and a new fingerprint; an old preview APK cannot receive this native capability over OTA.",
+    "Private proof policies and local upload/signed-read fixtures passed; real Supabase Storage upload and signed URL delivery on the shared preview have not been exercised."
+  ],
+  "post_main_integration": {
+    "main_commit": "3d8ba724fccdd680950afe1a9398b4c17fdb9884",
+    "merged_pull_request": 84,
+    "captain_sql_and_console_runtime_unchanged": true,
+    "conflicts_resolved": [
+      "docs/naturecare-apps-design-reference.ar.md",
+      "docs/project-map.ar.md"
+    ],
+    "reference_144_preserved_byte_for_byte": true,
+    "root_check_and_build_passed": true,
+    "root_tests_passed": 332,
+    "captain_tests_passed": 55,
+    "captain_typecheck_and_lint_passed": true
+  },
+  "visual_report": {
+    "files": [
+      "NatureCare-Peer-Operations-Preview.html",
+      "NatureCare-Peer-Operations-Demo.mp4"
+    ],
+    "reviewed_screenshots": 28,
+    "video_seconds": 44.52,
+    "report_viewports": [
+      375,
+      1440
+    ],
+    "tabs_keyboard_zoom_focus_and_video_passed": true,
+    "external_requests": 0,
+    "uncaught_page_errors": 0,
+    "scope": "Self-contained report assembled from reviewed actual React Native web screenshots and recording; not a new Android acceptance run."
+  }
+}

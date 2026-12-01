@@ -290,7 +290,8 @@ export function unseen(alert?: RevisionAlert) {
 }
 
 // ───────── Ledger ─────────
-export type LedgerKind = "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal";
+export type LedgerKind = "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal"
+  | "peer_in" | "peer_out" | "peer_reverse_in" | "peer_reverse_out";
 export interface CustodyRow {
   seq: number;
   at: string;
@@ -314,6 +315,8 @@ export interface CustodyRow {
   why?: string;
   reference?: string;
   backfilled?: boolean;
+  peer_transfer_id?: string | null;
+  peer_reference?: string | null;
 }
 export interface Totals { count: number; in: number; out: number; net: number }
 export interface CustodyLog {
@@ -331,6 +334,10 @@ export interface CustodyLog {
 export interface AccountOverview {
   currency: string;
   balance: number;
+  peer_reserved?: number;
+  peer_available?: number;
+  peer_in?: number;
+  peer_out?: number;
   as_of: string;
   from: string;
   to: string;
@@ -368,6 +375,7 @@ export const statementKinds: [StatementDoc["kind"], string][] = [
 ];
 export const ledgerKinds: [string, string][] = [
   ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد للإدارة"], ["adjustment", "تسوية وعكس"],
+  ["peer_in", "تحويل كابتن وارد"], ["peer_out", "تحويل كابتن صادر"],
 ];
 /** closing = opening + in − out (to the cent). */
 export function balanced(log: Pick<CustodyLog, "opening" | "closing" | "day">) {
@@ -384,7 +392,8 @@ export interface RoundSummary {
   delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string }[];
   postponed: { order_id: string; order_no: number; customer: string; deliver_from: string; deliver_to: string; confirmed: boolean }[];
   returns: { order_id: string; order_no: number; customer: string; status: string; at: string; pieces: number }[];
-  money: { opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number };
+  money: { opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number; peer_in?: number; peer_out?: number };
+  pendingPeer?: { id: string; reference: string; kind: string; status: string; amount?: number; currency?: string }[];
   previous?: { round_no: number; at: string; status: string } | null;
 }
 export interface Round {

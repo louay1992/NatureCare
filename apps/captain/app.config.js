@@ -8,6 +8,14 @@ vm.runInNewContext(
   scope,
 );
 const delivery = scope.DELIVERY_CONFIG;
+let acceptanceConfig;
+// A visual acceptance export can only reach a local, disposable API. Production never reads this override.
+if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && process.env.CAPTAIN_ACCEPTANCE_API_URL) {
+  const endpoint = new URL(process.env.CAPTAIN_ACCEPTANCE_API_URL);
+  if (!["127.0.0.1", "localhost"].includes(endpoint.hostname) || process.env.CAPTAIN_PREVIEW !== "1")
+    throw Error("Acceptance APIs must be loopback endpoints in a separate preview");
+  acceptanceConfig = { supabaseUrl: endpoint.origin, supabaseAnonKey: "sb_publishable_peer_acceptance_local_only" };
+}
 if (!delivery?.supabaseUrl?.startsWith("https://") || !delivery.supabaseAnonKey)
   throw Error("Missing shared public backend configuration");
 const google =
@@ -31,7 +39,7 @@ module.exports = {
   expo: {
     name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
     slug: "naturecare-captain",
-    version: "3.5.4",
+    version: preview ? "3.5.91" : "3.5.5",
     orientation: "default",
     scheme: "naturecare-captain",
     icon: "./assets/captain-512.png",
@@ -39,7 +47,7 @@ module.exports = {
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: 35004,
+      versionCode: preview ? 35091 : 35005,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }
@@ -99,6 +107,7 @@ module.exports = {
       sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT,
       delivery: {
         ...delivery,
+        ...acceptanceConfig,
         // This deployment has its own package and release feed. The shared
         // applications domain currently serves the older app.hhyyw packages.
         downloadOrigin: delivery.appOrigin,

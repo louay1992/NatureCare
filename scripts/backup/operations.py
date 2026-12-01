@@ -261,6 +261,11 @@ def prepare_data(production, stage, root, dump):
 
 def apply_data(production, stage, business, copies):
     with production.cursor() as cur:
+        # A snapshot of orders/stock alone cannot rewind a confirmed peer handover or release its live holds.
+        # Refuse before touching any business rows, then let the owner use a complete coordinated recovery.
+        cur.execute("select to_regprocedure('naturecare_private.peer_restore_guard()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.peer_restore_guard()')
         # Business triggers must not send notifications or recalculate historical totals on import.
         cur.execute("set local session_replication_role='replica'")
         cur.execute('create temp table restore_warehouse_assignments on commit drop as select id,captain_id from public.warehouses')
@@ -337,6 +342,11 @@ def apply_data(production, stage, business, copies):
         cur.execute("select to_regprocedure('naturecare_private.club_restore_repair()') is not null")
         if cur.fetchone()[0]:
             cur.execute('select naturecare_private.club_restore_repair()')
+        # A legacy snapshot can omit a later captain while replica mode bypasses cascading foreign keys.
+        # Keep every surviving captain's rules unchanged, and remove only dangling collaboration metadata.
+        cur.execute("select to_regprocedure('naturecare_private.peer_restore_repair()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.peer_restore_repair()')
         cur.execute("set local session_replication_role='origin'")
         # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
         cur.execute("select to_regprocedure('naturecare_private.rebuild_custody()') is not null")
@@ -676,6 +686,16 @@ def main():
                 cur.execute("select to_regprocedure('public.diagnostics_cleanup()') is not null")
                 if cur.fetchone()[0]:
                     cur.execute('select public.diagnostics_cleanup()')
+            db.commit()
+        except Exception:
+            db.rollback()
+        # Reminders are independent of backup success and never settle a transfer or release a hold.
+        try:
+            with db.cursor() as cur:
+                cur.execute("""select to_regprocedure('public.process_peer_transfer_reminders()') is not null
+                    and not exists(select 1 from owner_private.runtime_state where maintenance)""")
+                if cur.fetchone()[0]:
+                    cur.execute('select public.process_peer_transfer_reminders()')
             db.commit()
         except Exception:
             db.rollback()

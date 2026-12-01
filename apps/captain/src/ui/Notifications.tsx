@@ -25,6 +25,8 @@ const byKind: Record<string, string> = {
   payment: "payments",
   price_request: "prices",
   price_decision: "prices",
+  peer_transfer: "peers",
+  peer_stock_request: "peers",
 };
 const categories = [
   ["all", "الكل", "bell"],
@@ -35,6 +37,7 @@ const categories = [
   ["notes", "الملاحظات", "note"],
   ["payments", "الدفعات", "cash"],
   ["prices", "الأسعار", "tag"],
+  ["peers", "بين الكباتن", "box"],
 ];
 
 export function notificationUnread(n: Notice, email?: string) {
@@ -48,6 +51,8 @@ export function NotificationsPanel({
   onRead,
   onOrder,
   onEnable,
+  onPeer,
+  onStockRequest,
 }: {
   data: Snapshot;
   readonly: boolean;
@@ -55,6 +60,8 @@ export function NotificationsPanel({
   onRead: (ids: string[]) => Promise<void>;
   onOrder: (id: string) => void;
   onEnable: () => Promise<void>;
+  onPeer?: (id: string) => void;
+  onStockRequest?: (id: string) => void;
 }) {
   const { colors, s } = useTheme();
   const [filter, setFilter] = useState("all");
@@ -217,6 +224,12 @@ export function NotificationsPanel({
                   />
                 </View>
               )}
+              {open && n.peer_transfer_id && onPeer && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
+                <Button label="عرض العملية بين الكباتن" icon="eye" outline onPress={() => onPeer(n.peer_transfer_id!)} />
+              </View>}
+              {open && n.peer_stock_request_id && onStockRequest && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
+                <Button label="عرض طلب البضاعة" icon="box" outline onPress={() => onStockRequest(n.peer_stock_request_id!)} />
+              </View>}
             </Card>
             </Stagger>
           );
