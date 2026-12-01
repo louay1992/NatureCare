@@ -3,6 +3,8 @@ import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { config } from "./config";
+import {guardPreviewApi} from "../domain/preview";
+import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
 import type {
   Captain,
@@ -80,7 +82,7 @@ function validOps(o: Operations | undefined) {
   return o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.followups) && Array.isArray(o.revisions) && Array.isArray(o.decisions)
     ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
 }
-export const api = {
+const methods = {
   async clubRewards(){return unwrap<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
   // ───── Captain 3.4 ─────
@@ -415,3 +417,5 @@ export const api = {
     return unwrap(await client.rpc("mark_notifications_read", { p_ids: ids }));
   },
 };
+
+export const api = config.quickPreview ? guardPreviewApi(methods,previewOperations) : methods;

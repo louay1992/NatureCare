@@ -1,0 +1,23 @@
+{
+  "app_source": "92688e7275592c397493c8d16d52c0a1a97d94e9",
+  "ota_source": "1986fa1990b1d77e52911a69731abdc24e1bfaed",
+  "expo_project": "1e881b16-eab1-4f47-953a-2445d24a176f",
+  "channel": "captain-preview",
+  "backend_project": "hhlxiiflagorbnodmhed",
+  "package": "net.naturecare.delivery.captain.preview",
+  "version": "3.5.4",
+  "version_code": 35004,
+  "native_fingerprint": "7360806a228985dfd420866ae790ccb92af53414",
+  "fingerprint_stable_after_js_change": true,
+  "firebase": "deferred by owner",
+  "tests": {
+    "captain": 46,
+    "root": 278,
+    "focused": 15,
+    "typecheck": true,
+    "lint_errors": 0,
+    "lint_preexisting_warnings": 5
+  },
+  "build_id": "82c8fb2f-5831-44c1-bc5c-899f0e3cd0ea",
+  "device_acceptance": "pending"
+}

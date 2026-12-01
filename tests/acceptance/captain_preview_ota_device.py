@@ -27,6 +27,7 @@ assert str(uuid.UUID(target["embedded_update_id"])) == target["embedded_update_i
 assert target["embedded_update_id"] != target["update_id"]
 assert re.fullmatch(r"[a-f0-9]{64}", target["apk_sha256"])
 steps = []
+recording = None
 official_pkg = "net.naturecare.delivery.captain"
 official_hash = "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344"
 official_url = "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.3/Delivery-Captain-3.5.3.apk"
@@ -130,6 +131,7 @@ try:
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     adb("logcat", "-c")
+    recording = subprocess.Popen(["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "2000000", "--time-limit", "180", "/sdcard/captain-preview-flow.mp4"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     adb("shell", "am", "start", "-W", "-n", pkg + "/.MainActivity")
     wait_text(target["embedded_update_id"][:8], timeout=180)
     wait_text(target["embedded_message"])
@@ -168,6 +170,11 @@ try:
               "backend_acceptance": "not exercised; no signed-in business data"}
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
 finally:
+    if recording is not None:
+        adb("shell", "pkill", "-2", "screenrecord", check=False)
+        try: recording.wait(timeout=15)
+        except subprocess.TimeoutExpired: recording.terminate()
+        subprocess.run(["adb", "pull", "/sdcard/captain-preview-flow.mp4", str(out / "preview-flow.mp4")], capture_output=True, timeout=60)
     (out / "logcat.txt").write_text(adb("logcat", "-d", check=False))
     (out / "steps.json").write_text(json.dumps(steps, ensure_ascii=False, indent=2))
     # Artifact evidence includes screenshots and hashes, not a duplicate 100MB APK.
