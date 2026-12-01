@@ -26,7 +26,7 @@ function Tools() {
   return <View style={{ backgroundColor: color.ivory, borderBottomWidth: 1, borderColor: color.lineStrong, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.xs }}>
     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
       <View style={{ flex: 1, minWidth: 140 }}>
-        <Txt kind="small">معاينة Uizze 01 · {Constants.expoConfig?.version} · {revision}</Txt>
+        <Txt kind="small">معاينة Uizze 02 · {Constants.expoConfig?.version} · {revision}</Txt>
         <Txt kind="caption" tone="soft" accessibilityLiveRegion="polite">{state.message}</Txt>
       </View>
       <Button small icon={RefreshCw} loading={busy} title={state.phase === "ready" ? "تطبيق المعاينة" : "جلب آخر تعديل"}
