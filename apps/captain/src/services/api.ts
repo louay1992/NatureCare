@@ -1,4 +1,5 @@
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
+import { expectedFailure } from "../domain/errors";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
@@ -29,6 +30,7 @@ import type {
 } from "../domain/operations34";
 
 /** A refusal that carries what changed (an order revision, a round), so the screen can show the difference. */
+export { expectedFailure };
 export class ConflictError extends Error {
   constructor(message: string, readonly detail: { code: string; revision?: number; total?: number }) { super(message); }
 }
@@ -46,9 +48,9 @@ export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
 attachDiagnosticClient(client);
 export class AccessError extends Error {}
 export class NetworkError extends Error {}
-function unwrap<T>(result: { data: T | null; error: any }): T {
+function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
   if (result.error) {
-    diagnostics.capture(result.error,{category:"api_failure"});
+    if (!expectedFailure(result.error, result.status)) diagnostics.capture(result.error,{category:"api_failure"});
     if (/network|fetch|timeout|connection/i.test(result.error.message || ""))
       throw new NetworkError("تعذّر الاتصال بالخادم");
     if (["401", "403", "42501", "PGRST301"].includes(String(result.error.code)))
@@ -81,7 +83,8 @@ function validOps(o: Operations | undefined) {
     ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
 }
 export const api = {
-  async clubRewards(){return unwrap<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));},
+  /** null when the server has no Club yet (older acceptance or preview stacks). */
+  async clubRewards(){const rows=optional<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));return rows===undefined?null:rows;},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
   // ───── Captain 3.4 ─────
   async operations() {

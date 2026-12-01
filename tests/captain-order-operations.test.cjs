@@ -334,5 +334,65 @@ test('captain operations: restore, hand-off, edit lines and marketer approval',a
    end=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(741),id(730),recipient]);assert.equal(end.goals.find(g=>g.id===id(730)).claim_id,id(740));await assert.rejects(one('select club_queue_expiry_notices()'),/permission denied/);
    await as('admin');assert.ok((await one('select admin_marketer_programme()')).goal_results.length>=6);
   });
+  await t.test('club review fixes: no internal fields, recipient at prepare, re-claim, replay, captain removal, restore repair',async()=>{
+   const recipient={name:'Mira',phone:'0933000000',address:'Test street 10'};
+   await raw("update marketer_rewards set company_cost=5000,quantity=10 where id=$1",[id(701)]);
+   // 1. Marketers and captains never see cost, routing or staff identities.
+   await as('Mira');let doc=await one('select marketer_programme()');
+   const leaks=x=>JSON.stringify(x).match(/company_cost|"warehouse_id"|"captain_id"|"actor"/g);
+   assert.equal(leaks(doc.rewards),null);assert.equal(leaks(doc.claims),null);assert.equal(leaks(doc.goals),null);assert.equal(leaks(doc.target),null);
+   assert.ok(doc.claims.length>0&&doc.claims.every(c=>Array.isArray(c.events)));
+   await as('cap1');const tasks=await one('select captain_club_rewards()');assert.ok(tasks.length>0);assert.equal(leaks(tasks),null);assert.ok(tasks.every(x=>x.claim_id));
+   // 2. A claim from an old app has no address: the admin enters the recipient while preparing.
+   await as('Mira');await one('select marketer_redeem($1,$2,10)',[id(750),id(701)]);
+   await raw("insert into captains(id,name,phone,email,warehouse_id,delivery_fee) values($1,'Temp','0944000099','temp-cap@test',$2,0)",[id(11),id(3)]);
+   await as('admin');
+   await assert.rejects(one("select club_reward_action($1,0,'prepare',$2,'')",[id(750),id(11)]),/عنوان/);
+   await assert.rejects(one("select club_reward_action($1,0,'prepare',$2,'',$3::jsonb)",[id(750),id(11),JSON.stringify({...recipient,phone:'12'})]),/راجعي/);
+   let f=await one("select club_reward_action($1,0,'prepare',$2,'',$3::jsonb)",[id(750),id(11),JSON.stringify(recipient)]);
+   assert.equal(f.stage,'preparing');assert.equal(f.address,recipient.address);assert.equal(Number(f.company_cost),5000);
+   // 4. Removing that captain no longer fails on the gift.
+   await raw('delete from captains where id=$1',[id(11)]);
+   assert.equal((await raw('select captain_id from naturecare_private.marketer_reward_fulfilment where claim_id=$1',[id(750)]))[0].captain_id,null);
+   // 5. A cancelled challenge prize can be claimed again; 6. replaying "returned" is idempotent.
+   await as('admin');await one("select club_reward_action($1,0,'cancel',null,'No stock this week')",[id(740)]);
+   await as('Mira');doc=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(742),id(730),JSON.stringify(recipient)]);
+   assert.equal(doc.goals.find(g=>g.id===id(730)).claim_id,id(742));
+   await as('admin');await one("select club_reward_action($1,0,'prepare',$2,'')",[id(742),id(2)]);await one("select club_reward_action($1,1,'dispatch',null,'')",[id(742)]);
+   f=await one("select club_reward_action($1,2,'returned',null,'Gift back at the warehouse')",[id(742)]);assert.equal(f.stage,'rejected');
+   assert.equal((await one("select club_reward_action($1,2,'returned',null,'Gift back at the warehouse')",[id(742)])).stage,'rejected');
+   await as('Mira');assert.equal((await one('select marketer_programme()')).goals.find(g=>g.id===id(730)).claim_id,null);
+   // 7. Challenges past their claim window drop out of the admin load.
+   await as('admin');
+   await one("insert into marketer_sales_goals(id,title,reward,target,starts_at,ends_at,active,metric) values($1,'Old','x',1,now()-interval '60 days',now()-interval '20 days',true,'orders') returning id",[id(760)]);
+   await one("insert into marketer_sales_goals(id,title,reward,target,starts_at,ends_at,active,metric) values($1,'Recent','x',1,now()-interval '60 days',now()-interval '5 days',true,'orders') returning id",[id(761)]);
+   const results=(await one('select admin_marketer_programme()')).goal_results.map(r=>r.goal_id);
+   assert.ok(!results.includes(id(760)));assert.ok(results.includes(id(761)));
+   // 8. A collection used by a campaign cannot be deleted from underneath it.
+   await raw("insert into product_collections(id,name) values($1,'Club set')",[id(770)]);
+   await raw("insert into marketer_point_campaigns(id,title,collection_id,extra_points,starts_at,ends_at) values($1,'Set campaign',$2,5,now(),now()+interval '1 day')",[id(771),id(770)]);
+   await assert.rejects(raw('delete from product_collections where id=$1',[id(770)]),/مستخدمة في حملة/);
+   // 3. Restore repair: rows pointing at things newer than the snapshot are repaired, never fatal.
+   await raw("set session_replication_role='replica'");
+   await raw('insert into naturecare_private.marketer_club_preferences(member_id) values($1)',[id(780)]);
+   await raw('insert into naturecare_private.marketer_reward_favourites values($1,$2)',[id(780),id(701)]);
+   await raw('update naturecare_private.marketer_reward_fulfilment set warehouse_id=$2 where claim_id=$1',[id(750),id(781)]);
+   await raw('delete from product_collections where id=$1',[id(770)]);
+   await raw('select naturecare_private.club_restore_repair()');
+   await raw("set session_replication_role='origin'");
+   assert.equal((await raw('select count(*)::int n from naturecare_private.marketer_club_preferences where member_id=$1',[id(780)]))[0].n,0);
+   assert.equal((await raw('select count(*)::int n from naturecare_private.marketer_reward_favourites where member_id=$1',[id(780)]))[0].n,0);
+   assert.equal((await raw('select count(*)::int n from marketer_point_campaigns where id=$1',[id(771)]))[0].n,0);
+   let row=(await raw('select stage,warehouse_id,captain_id from naturecare_private.marketer_reward_fulfilment where claim_id=$1',[id(750)]))[0];
+   assert.deepEqual([row.stage,row.warehouse_id,row.captain_id],['pending',null,null]);
+   // Short stock after a restore puts the gift back in the queue and tells the admin instead of aborting.
+   await as('admin');f=await one("select club_reward_action($1,$2,'prepare',$3,'')",[id(750),Number((await raw('select revision from naturecare_private.marketer_reward_fulfilment where claim_id=$1',[id(750)]))[0].revision),id(6)]);
+   await raw("set session_replication_role='replica'");await raw('update stock set qty=0 where warehouse_id=$1 and product_id=$2',[id(5),id(4)]);await raw("set session_replication_role='origin'");
+   await raw('select naturecare_private.club_rebuild_reservations()');
+   row=(await raw('select stage,warehouse_id from naturecare_private.marketer_reward_fulfilment where claim_id=$1',[id(750)]))[0];
+   assert.deepEqual([row.stage,row.warehouse_id],['pending',null]);
+   assert.equal((await raw('select count(*)::int n from stock_reservations where club_claim_id=$1',[id(750)]))[0].n,0);
+   assert.ok((await raw("select count(*)::int n from notifications where title like 'جائزة أعيدت إلى الانتظار%'"))[0].n>=1);
+  });
  }finally{await db.close();}
 });

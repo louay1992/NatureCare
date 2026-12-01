@@ -31,7 +31,7 @@ module.exports = {
   expo: {
     name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
     slug: "naturecare-captain",
-    version: "3.5.3",
+    version: "3.5.4",
     orientation: "default",
     scheme: "naturecare-captain",
     icon: "./assets/captain-512.png",
@@ -39,7 +39,7 @@ module.exports = {
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: 35003,
+      versionCode: 35004,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }
@@ -92,9 +92,9 @@ module.exports = {
       ],
     ],
     runtimeVersion: { policy: "fingerprint" },
-    updates: process.env.CAPTAIN_OTA_URL
-      ? { url: process.env.CAPTAIN_OTA_URL, checkAutomatically: "ON_LOAD" }
-      : { enabled: false },
+    // The production app is signed with the release key and only ever updates through a signed APK.
+    // Over-the-air JavaScript is never enabled here (preview builds use their own package and config).
+    updates: { enabled: false },
     extra: {
       sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT,
       delivery: {

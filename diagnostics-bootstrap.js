@@ -7,6 +7,10 @@
  const capture=(error,details={})=>{if(reporter)reporter.capture(error,details);else if(backlog.length<20)backlog.push([error,details]);};
  addEventListener('error',e=>capture(e.error||{name:'ResourceError'},{category:'js_unhandled',severity:'fatal'}));
  addEventListener('unhandledrejection',e=>capture(e.reason,{category:'js_unhandled'}));
+ // Expected outcomes are not defects: permission and session refusals, missing optional functions, business
+ // rules raised by the database, the owner's second-factor gate, and 5xx/408 already reported by measuredFetch.
+ const expectedFailure=value=>{const e=value.error||{},code=String(e.code||''),text=String(e.message||'')+' '+String(e.details||'');
+  return [401,403,408].includes(value.status)||value.status>=500||['42501','PGRST202','P0001','PT403','28000'].includes(code)||/OWNER_MFA_REQUIRED|غير مسموح/.test(text);};
  const original=globalThis.fetch.bind(globalThis);
  function measuredFetch(...args){
   const url=typeof args[0]==='string'?args[0]:args[0]?.url;
@@ -21,7 +25,7 @@
   const rpc=instance.rpc?.bind(instance);
   if(rpc)instance.rpc=function(operation,...args){
    const result=rpc(operation,...args),then=result?.then?.bind(result);
-   const observe=value=>{if(value?.error)capture(value.error,{category:'api_failure',operation});return value;};
+   const observe=value=>{if(value?.error&&!expectedFailure(value))capture(value.error,{category:'api_failure',operation});return value;};
    if(result instanceof Promise)return then(observe);
    if(then)result.then=function(...handlers){return then(observe).then(...handlers);};
    return result;
