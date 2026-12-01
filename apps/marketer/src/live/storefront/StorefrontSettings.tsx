@@ -119,6 +119,14 @@ export function StorefrontSettings({ current, areas, save, close }: {
         <Chip title="مختصرة" radio active={draft.orderDensity === "compact"} disabled={busy} onPress={() => setDraft({ ...draft, orderDensity: "compact" })} />
         <Chip title="تفصيلية" radio active={draft.orderDensity === "detailed"} disabled={busy} onPress={() => setDraft({ ...draft, orderDensity: "detailed" })} />
       </View>
+      <Txt kind="heading" accessibilityRole="header">الدفع من الرصيد</Txt>
+      <View style={styles.switchRow}>
+        <Txt style={styles.switchLabel}>تعبئة اسمي ورقمي عند الطلب من رصيدي</Txt>
+        <Switch accessibilityLabel="تعبئة اسمي ورقمي عند الطلب من رصيدي" value={draft.autofillFromBalance} disabled={busy}
+          onValueChange={(enabled) => setDraft({ ...draft, autofillFromBalance: enabled })}
+          trackColor={{ true: color.brand, false: color.lineStrong }} />
+      </View>
+      <Txt kind="caption" tone="soft">مطفأ افتراضياً: قد تدفعين من رصيدك ويستلم شخص آخر. عند التفعيل تُعبّأ الحقول الفارغة فقط وتبقى قابلة للتعديل.</Txt>
       </>}
       {section === "navigation" && <>
       <Txt kind="heading" accessibilityRole="header">شكل القائمة السفلية</Txt>

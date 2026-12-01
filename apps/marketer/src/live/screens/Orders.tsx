@@ -93,7 +93,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   );
 }
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, density = "compact" }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact" }: {
   orders: Order[];
   open: (id: string) => void;
   refreshing: boolean;
@@ -102,6 +102,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   error: string;
   hideAmounts: boolean;
   openCustomers: () => void;
+  openWalletOrders?: () => void;
   density?: "compact" | "detailed";
 }) {
   const color = usePalette();
@@ -142,6 +143,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         </Pressable>
           <Txt kind="caption" tone="soft" style={orderStyles.flex}>{orderSortLabels[filters.sort]} · {filtered.length} طلب</Txt>
         </View>
+        {openWalletOrders && <Button title="طلباتي من رصيدي" variant="ghost" small onPress={openWalletOrders} />}
         {(filters.area || filters.from || filters.until) && <Txt kind="caption" tone="soft">{[
           regions.find(([id]) => id === filters.area)?.[1], filters.from && 'من ' + filters.from, filters.until && 'حتى ' + filters.until,
         ].filter(Boolean).join(" · ")}</Txt>}

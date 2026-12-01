@@ -22,6 +22,7 @@ export type StorefrontOptions = {
   navSwipe: boolean;
   homeTaskKinds: HomeTaskKind[];
   homePickupShortcut: boolean;
+  autofillFromBalance: boolean;
   pickup: PickupPreference;
   orderDensity: "compact" | "detailed";
   categoryLayout: "grid" | "rail" | "list";
@@ -43,6 +44,7 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
     navSwipe: input?.navSwipe !== false,
     homeTaskKinds: Array.isArray(input?.homeTaskKinds) ? [...new Set(input.homeTaskKinds.filter((kind) => homeTaskKinds.includes(kind)))] : [...homeTaskKinds],
     homePickupShortcut: input?.homePickupShortcut === true,
+    autofillFromBalance: input?.autofillFromBalance === true,
     pickup: readPickupPreference(input?.pickup),
     orderDensity: input?.orderDensity === "detailed" ? "detailed" : "compact",
     categoryLayout: input?.categoryLayout === "rail" || input?.categoryLayout === "list" ? input.categoryLayout : "grid",
