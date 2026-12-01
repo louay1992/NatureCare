@@ -5,6 +5,7 @@ Only the isolated preview package is installed/cleared. No backend login or data
 mutation is needed. Targets pin the exact APK hash and published update UUID.
 """
 import hashlib
+import datetime
 import json
 import os
 import pathlib
@@ -15,6 +16,7 @@ import sys
 import time
 import urllib.parse
 import uuid
+import zipfile
 import xml.etree.ElementTree as ET
 
 target = json.loads(pathlib.Path(sys.argv[1]).read_text())
@@ -62,11 +64,13 @@ def tap_node(node):
     adb("shell", "input", "tap", str((l + r) // 2), str((t + b) // 2))
 
 
-def wait_text(text, timeout=100, exact=False):
+def wait_text(text, timeout=100, exact=False, reject=()):
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         for node in dump().iter("node"):
             labels = (node.get("text", ""), node.get("content-desc", ""))
+            if any(message in label for message in reject for label in labels):
+                raise AssertionError("Unexpected update status: " + " | ".join(labels))
             if any(text == s if exact else text in s for s in labels):
                 return node
         time.sleep(1)
@@ -97,6 +101,13 @@ try:
                         "--retry", "2", apk_url, "--output", str(apk)],
                        check=True, timeout=180)
     assert hashlib.sha256(apk.read_bytes()).hexdigest() == target["apk_sha256"]
+    with zipfile.ZipFile(apk) as archive:
+        embedded = json.loads(archive.read("assets/app.manifest"))
+    assert embedded["id"] == target["embedded_update_id"]
+    if "update_created_at" in target:
+        published = datetime.datetime.fromisoformat(target["update_created_at"].replace("Z", "+00:00"))
+        assert published.timestamp() * 1000 > embedded["commitTime"], "OTA must be newer than the APK's embedded update"
+        record("Published OTA is newer than the exact APK embedded update")
     record("Verified the exact signed EAS APK; SHA-256 matches")
     if len(sys.argv) > 4:
         old_apk = pathlib.Path(sys.argv[4])
@@ -124,7 +135,8 @@ try:
     screenshot("01-embedded")
     record("Installed the preview package and rendered embedded JavaScript")
     tap("جلب آخر تعديل")
-    wait_text("المعاينة جاهزة؛ احفظي عملك قبل تطبيقها", timeout=240)
+    wait_text("المعاينة جاهزة؛ احفظي عملك قبل تطبيقها", timeout=240, reject=(
+        "هذه أحدث معاينة متوافقة مع نسختك", "تعذّر جلب المعاينة"))
     wait_text(target["embedded_update_id"][:8])
     screenshot("02-downloaded-not-applied")
     record("Downloaded compatible OTA; embedded JavaScript stayed active")
@@ -153,6 +165,9 @@ try:
               "abi": adb("shell", "getprop", "ro.product.cpu.abilist").strip(),
               "backend_acceptance": "not exercised; no signed-in business data"}
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+except Exception:
+    screenshot("failure")
+    raise
 finally:
     (out / "logcat.txt").write_text(adb("logcat", "-d", check=False))
     (out / "steps.json").write_text(json.dumps(steps, ensure_ascii=False, indent=2))
