@@ -61,6 +61,7 @@ import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from ".
 import { RoundCloseScreen } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
 import { AnimatedLogo } from "./AnimatedLogo";
+import { KitBridge } from "./KitBridge";
 import { BiometricGate } from "./BiometricGate";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
@@ -1747,6 +1748,8 @@ function AppContent() {
             onOrder={(id) => void openOrder(id)}
             onPeer={(id) => openPeer("cash", id)}
             onStockRequest={(id) => openPeer("stock", undefined, id)}
+            onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
+            onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
@@ -1850,6 +1853,7 @@ function AppContent() {
   }
   return (
     <UiContext.Provider value={{ prefs, motion, blurTarget }}>
+      <KitBridge topInset={insets.top}>
       <View
         ref={root}
         collapsable={false}
@@ -2390,6 +2394,7 @@ function AppContent() {
           </View>
         )}
       </View>
+      </KitBridge>
     </UiContext.Provider>
   );
 }

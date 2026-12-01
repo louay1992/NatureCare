@@ -602,7 +602,9 @@ const http = require("node:http");
     const transferScreen=page.getByTestId("stock-transfers-screen");
     await transferScreen.getByRole("button",{name:"تفاصيل مناقلة 42",exact:true}).click();
     const transferSheet=page.getByTestId("sheet-panel");
-    const receive=transferSheet.getByRole("button",{name:"تأكيد الاستلام",exact:true});
+    // Receipt is confirmed with the same deliberate hold as a delivery (default 3 seconds).
+    const receiveHold=transferSheet.getByTestId("transfer-receive-hold");
+    const receive={click:async()=>{await receiveHold.click({delay:3200});}};
     await transferSheet.getByRole("button",{name:"تسجيل الاستلام",exact:true}).click();
     await transferSheet.getByLabel("سليم مجموعة العناية اليومية",{exact:true}).fill("٦٥");
     await receive.click();

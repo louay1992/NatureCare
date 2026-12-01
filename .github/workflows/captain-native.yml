@@ -1,7 +1,7 @@
 name: Captain React Native builds
 on:
   pull_request:
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/captain/**', '.github/workflows/captain-native.yml', 'app-config.js', 'packages/naturecare-ui/**']
   workflow_dispatch:
 permissions:
   contents: read

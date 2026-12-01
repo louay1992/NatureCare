@@ -457,7 +457,7 @@ export function PreferencesScreen({
       {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
     </View>
   );
-  const toggle = (key: "haptics" | "hideBalance" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems", label: string, hint?: string) => (
+  const toggle = (key: "haptics" | "hideBalance" | "hideNotificationAmounts" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems", label: string, hint?: string) => (
     <View key={key} style={{ gap: 4 }}>
       <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
         <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
@@ -560,6 +560,7 @@ export function PreferencesScreen({
       </>)}
       {section("المال", "wallet", <>
         {toggle("hideBalance", "إخفاء الرصيد على الشاشة")}
+        {toggle("hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", "تظهر المبالغ في الإشعارات «••••» فلا تُقرأ على شاشة القفل، وتراها كاملة داخل التطبيق.")}
         {toggle(
           "privateProfit",
           "إضافة ربحي على طلبات البيع الخاصة",

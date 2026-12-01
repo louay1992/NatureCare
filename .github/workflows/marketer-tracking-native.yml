@@ -1,7 +1,7 @@
 name: Check marketer native tracking
 on:
   pull_request:
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', '.github/workflows/marketer-tracking-native.yml']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', '.github/workflows/marketer-tracking-native.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:

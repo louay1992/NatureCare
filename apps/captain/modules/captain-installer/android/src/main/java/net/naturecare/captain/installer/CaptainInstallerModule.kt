@@ -26,6 +26,10 @@ class CaptainInstallerModule : Module() {
       CaptainPushStore(requireNotNull(appContext.reactContext)).bind(id, secret, token, owner, binding, generation.toLong())
       true
     }
+    AsyncFunction("setNotificationPrivacy") { hideAmounts: Boolean ->
+      CaptainPushService.setHideAmounts(requireNotNull(appContext.reactContext), hideAmounts)
+      true
+    }
     AsyncFunction("clearPushBinding") {
       CaptainPushStore(requireNotNull(appContext.reactContext)).clear()
       true

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
+import { applyNotificationPrivacy } from "./native";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
 import { vault, authStorage } from "./vault";
@@ -264,6 +265,8 @@ export function useCaptain() {
       if (flight.current === work) flight.current = null;
     }
   }, [assign, clear, guard, persist]);
+  // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
+  useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
   useEffect(() => {
     void refresh();
     const canSync = () => AppState.currentState === "active";
