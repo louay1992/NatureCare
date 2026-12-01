@@ -8,7 +8,7 @@ import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -56,9 +56,24 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [closed, setClosed] = useState(false);
   const progress = useSharedValue(0);
   const closing = useRef(false);
-  useEffect(() => { progress.set(timing(1, 260)); }, [progress]);
+  const closeFinished = useRef(false);
+  const mounted = useRef(false);
+  const onCloseRef = useRef(onClose);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    mounted.current = true;
+    progress.set(timing(1, 260));
+    return () => {
+      mounted.current = false;
+      clearTimeout(closeTimer.current);
+      cancelAnimation(progress);
+    };
+  }, [progress]);
   const shade = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const panel = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ translateY: (1 - progress.get()) * 36 }] }));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -75,22 +90,39 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
     return () => { listener.remove(); hidden.remove(); clearTimeout(timer.current); };
   }, [reveal]);
-  const close = () => {
-    if (busy || closing.current) return;
-    closing.current = true; Keyboard.dismiss();
-    progress.set(withTiming(0, { duration: 180, easing: ease, reduceMotion: ReduceMotion.System }, (done) => { if (done) runOnJS(onClose)(); }));
-  };
+  const finishClose = useCallback(() => {
+    if (!mounted.current || !closing.current || closeFinished.current) return;
+    closeFinished.current = true;
+    clearTimeout(closeTimer.current);
+    setClosed(true);
+    onCloseRef.current();
+  }, []);
+  const close = useCallback(() => {
+    if (busy || closing.current || !mounted.current) return;
+    closing.current = true;
+    setIsClosing(true);
+    clearTimeout(timer.current);
+    Keyboard.dismiss();
+    // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
+    closeTimer.current = setTimeout(finishClose, 300);
+    progress.set(withTiming(0, { duration: 180, easing: ease, reduceMotion: ReduceMotion.System }, () => {
+      runOnJS(finishClose)();
+    }));
+  }, [busy, finishClose, progress]);
+  if (closed) return null;
   return (
-    <Modal animationType="none" transparent onRequestClose={close}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal>
-        <Animated.View style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy} onPress={close} /></Animated.View>
-        <Animated.View style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }, panel]}>
+    <Modal animationType="none" transparent onRequestClose={close} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
+        pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
+        importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={close} /></Animated.View>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }, panel]}>
         <SafeAreaView edges={["bottom"]} style={styles.sheetBody}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
-            <IconButton icon={X} label="إغلاق" disabled={busy} onPress={close} />
+            <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={close} />
           </View>
           <KeyboardFocus.Provider value={reveal}>
             <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"

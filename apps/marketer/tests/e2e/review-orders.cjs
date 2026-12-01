@@ -1,0 +1,112 @@
+// December 1 read-only contract acceptance against synthetic data only.
+// REVIEW_ORDERS=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+function createOrderReviewFixture(orders) {
+  const state = { mode: "available", confirmed: false, requests: [], orders };
+  orders.push({ ...orders[0], id: "future-status", order_no: 109, customer_name: "زبونة اختبار الحالة", status: "__proto__" });
+  const followup = { postponed: true, deliver_from: "2026-12-03T08:00:00Z", deliver_to: "2026-12-03T10:00:00Z",
+    shared_note: "التسليم من الباب الشرقي بعد التنسيق مع الزبون", internal_note: "CAPTAIN_PRIVATE_NOTE_MUST_NOT_RENDER", call_at: "2026-12-03T07:30:00Z" };
+  const a = { product_id: "p1", name: "كريم مرطب للعناية بالبشرة الجافة والحساسة", qty: 2, unit_price: 30000 };
+  const b = { product_id: "p2", name: "سيروم", qty: 1, unit_price: 20000 };
+  const c = { product_id: "p3", name: "صابون", qty: 3, unit_price: 5000 };
+  state.response = (name, order) => {
+    state.requests.push({ name, order, mode: state.mode });
+    if (state.mode === "missing") return { data: { code: "PGRST202", message: "not installed" }, status: 404 };
+    if (state.mode === "failure") return { data: { code: "503", message: "offline fixture" }, status: 503 };
+    if (state.mode === "null" || order !== "o1") return { data: null, status: 200 };
+    if (name === "marketer_order_followup") return { data: { ...followup, confirmed: state.confirmed }, status: 200 };
+    return { data: { revision: 4, revisions: [
+      { revision: 4, actor_kind: "admin", actor_name: "سارة الإدارة", at: "2026-12-01T08:00:00Z", reason: "تصحيح المنتجات بطلب الزبون", changes: [
+        { field: "items", before: [a, b], after: [{ ...a, qty: 1, unit_price: 28000 }, c] },
+        { field: "delivery_fee", before: 5000, after: 0 },
+        { field: "address", before: "المزة", after: "كفرسوسة - الشارع الرئيسي - البناء المقابل للمركز - الطابق الثالث" },
+      ] },
+      { revision: 3, actor_kind: "captain", actor_name: "سامي الكابتن", at: "2026-12-01T07:00:00Z", reason: "الموقع الجديد", changes: [{ field: "map_url", before: null, after: "https://maps.example.test/place" }] },
+      { revision: 1, actor_kind: "system", changes: [] },
+    ] }, status: 200 };
+  };
+  return state;
+}
+
+async function runOrderReview({ page, shot, out, fixture }) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  // Shell keeps inactive tabs mounted. Select the visible contract, not the hidden list copy.
+  const visibleText = (value) => page.getByText(value, { exact: true }).filter({ visible: true });
+  const report = { scope: "React Native Web; synthetic RPC responses; no production writes", viewport: page.viewportSize(),
+    reducedMotion: process.env.REDUCED_MOTION === "1", theme: process.env.DESIGN_THEME || "nature", text: process.env.DESIGN_TEXT_SIZE || "normal", checks: [] };
+  const mark = (check) => { report.checks.push(check); console.log("order-review:", check); };
+  await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
+  await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
+  await button("تسجيل الدخول").click();
+  await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  if (report.theme === "night" || report.text === "larger") {
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await button("مظهر التطبيق").click();
+    if (report.theme === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (report.text === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("اعتماد المظهر").click();
+    await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+  }
+  await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "بحث", exact: true });
+  await search.fill("109");
+  await visibleText("حالة غير معروفة").waitFor();
+  assert.equal(await visibleText("مؤجل").count(), 0, "recycled cells do not retain another order's followup");
+  await search.fill("101");
+  await visibleText("التوصيل الخميس 11:00–13:00").waitFor();
+  await visibleText("موعد مقترح — يحتاج تنسيقاً").waitFor();
+  const card = page.getByRole("button", { name: /^طلب 101، ريم أحمد،/ });
+  const label = await card.getAttribute("aria-label");
+  assert.match(label, /مؤجل.*11:00–13:00.*موعد مقترح/);
+  await shot("order-review-01-proposed-card");
+  mark("card shows proposed Damascus window and shared note; unknown/prototype status is safe");
+  await card.click();
+  await page.getByRole("heading", { name: "سجل التعديلات", exact: true }).waitFor();
+  await visibleText("التوصيل الخميس 11:00–13:00").waitFor();
+  assert.doesNotMatch(await page.locator("body").innerText(), /CAPTAIN_PRIVATE_NOTE_MUST_NOT_RENDER/);
+  const edit4 = page.getByRole("button", { name: /^تفاصيل التعديل 4،/ });
+  await edit4.click();
+  for (const text of ["أضيف · صابون", "حُذف · سيروم", "تغيّرت الكمية · كريم مرطب للعناية بالبشرة الجافة والحساسة", "تغيّر السعر · كريم مرطب للعناية بالبشرة الجافة والحساسة"]) {
+    await visibleText(text).waitFor();
+  }
+  assert.match(await edit4.innerText(), /سارة الإدارة.*2026\/12\/01 · 11:00.*تصحيح المنتجات/s);
+  assert.equal(await page.getByRole("button", { name: /^تفاصيل التعديل 1،/ }).count(), 0, "baseline snapshot is not an edit");
+  const changedAddress = visibleText("كفرسوسة - الشارع الرئيسي - البناء المقابل للمركز - الطابق الثالث");
+  await changedAddress.scrollIntoViewIfNeeded();
+  const bounds = await changedAddress.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width + 1, "long Arabic address stays within viewport");
+  assert.ok(await visibleText("0 ل.س").count() > 0, "zero delivery fee is preserved");
+  await shot("order-review-02-item-differences");
+  mark("revision actor/time/reason and independent item add/remove/quantity/price before-after render correctly");
+  fixture.confirmed = true;
+  await button("تحديث الحالة").click();
+  await visibleText("مؤكد مع الزبون").waitFor();
+  await shot("order-review-03-confirmed-detail");
+  mark("refresh obtains confirmed followup without altering the order status or price");
+  for (const mode of ["missing", "null"]) {
+    fixture.mode = mode;
+    await button("تحديث الحالة").click();
+    await visibleText("التوصيل الخميس 11:00–13:00").waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "سجل التعديلات", exact: true }).waitFor({ state: "hidden" });
+    assert.doesNotMatch(await page.locator("body").innerText(), /تعذّر تحميل (موعد التوصيل|سجل التعديلات)/);
+  }
+  mark("null and PGRST202 hide unavailable features with no visible error");
+  fixture.mode = "failure";
+  await button("تحديث الحالة").click();
+  await button("إعادة تحميل الموعد").waitFor();
+  await button("إعادة تحميل التعديلات").waitFor();
+  fixture.mode = "available";
+  await button("إعادة تحميل الموعد").click();
+  await button("إعادة تحميل التعديلات").click();
+  await visibleText("مؤكد مع الزبون").waitFor();
+  await edit4.waitFor();
+  mark("network failure offers retry and recovers both independent read-only sections");
+  report.requests = fixture.requests;
+  report.loadedBundle = await page.locator('script[src*="_expo/static/js/web/"]').first().getAttribute("src");
+  fs.writeFileSync(path.join(out, "order-review-result.json"), JSON.stringify(report, null, 2) + "\n");
+}
+
+module.exports = { createOrderReviewFixture, runOrderReview };

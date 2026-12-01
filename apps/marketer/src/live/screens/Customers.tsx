@@ -59,7 +59,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
             <Txt kind="small" tone="onHero">{customer.delivered} طلبات مسلّمة من {customer.orders.length}</Txt>
           </View>
         }
-        renderItem={({ item }) => <OrderCard order={item} hideAmounts={hideAmounts} open={() => openOrder(item.id)} />} />
+        renderItem={({ item, target }) => <OrderCard order={item} hideAmounts={hideAmounts} loadFollowup={target !== "Measurement"} open={() => openOrder(item.id)} />} />
     );
   }
   return (

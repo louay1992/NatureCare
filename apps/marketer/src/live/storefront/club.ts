@@ -1,4 +1,4 @@
-import type { Programme, Reward } from "../programme.ts";
+import type { Goal, Programme, Reward } from "../programme.ts";
 export type RewardFilter =
   "all" | "available" | "near" | "product" | "sales" | "cash" | "favourites";
 export const rewardFilters: Record<RewardFilter, string> = {
@@ -17,6 +17,17 @@ export const rewardStages = {
   fulfilled: "تم الاستلام",
   rejected: "أُلغي الاستبدال",
 };
+/** The latest goal response owns claim_id. A cancelled/rejected award is claimable again
+ * when the server clears it; historical rejected claims must not lock the challenge. */
+export function goalClaimAction(goal: Goal | undefined, now: number): "claim" | "track" | null {
+  if (!goal) return null;
+  if (goal.claim_id) return "track";
+  const end = Date.parse(goal.ends_at);
+  if (!goal.prize || goal.eligible === false || !Number.isFinite(now) || !Number.isFinite(end) ||
+      !Number.isFinite(goal.progress) || !Number.isFinite(goal.target) || goal.target <= 0 ||
+      goal.progress < goal.target || now >= end + 14 * 86400000) return null;
+  return "claim";
+}
 export function clubRewards(
   data: Programme,
   filter: RewardFilter,

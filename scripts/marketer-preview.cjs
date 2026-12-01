@@ -1,56 +1,65 @@
-// Run from the repository. No production channel, signing key or backend is accepted here.
-const { spawnSync, execFileSync } = require('node:child_process');
+// All publishing is from the protected main workflow. Expo receives only public preview inputs.
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '..');
-const app = path.join(root, 'apps/marketer');
-const command = process.argv[2];
-if (!['check', 'sync', 'build', 'update'].includes(command)) {
-  console.error('Usage: node scripts/marketer-preview.cjs check|sync|build|update');
-  process.exit(1);
-}
-if (process.env.EXPO_PUBLIC_MARKETER_PREVIEW !== '1') throw Error('This command requires EXPO_PUBLIC_MARKETER_PREVIEW=1.');
-const base = JSON.parse(fs.readFileSync(path.join(app, 'app.json'), 'utf8')).expo;
-const config = require(path.join(app, 'app.config.js'))({ config: base });
-if (config.android.package !== 'net.naturecare.marketer.preview' || config.updates.requestHeaders['expo-channel-name'] !== 'marketer-preview')
-  throw Error('Refusing a non-preview application or channel.');
-console.log('Preview configuration valid: ' + config.version + ', isolated backend, Firebase client and OTA channel.');
-if (command === 'check') process.exit(0);
-if (!process.env.MARKETER_PREVIEW_BUILD_NUMBER) throw Error('Set the current preview BUILD_NUMBER; increment it only when building another APK.');
+const { assertReviewedMain, validateSigningKey } = require('./preview-publish-guard.cjs');
+const { reservePreviewWatermark, finishPreviewWatermark } = require('./preview-watermark.cjs');
+const { previewSpec, readPreviewEnvironment, validateRemoteEnvironment, configEnvironment,
+  verifyPreviewRuntime, previewSyncCommands, previewPublishCommand } = require('./verify-preview-runtime.cjs');
 
-const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-// JS provenance is preview-scoped and does not change the native configuration fingerprint.
-process.env.EXPO_PUBLIC_SOURCE_COMMIT = sha;
-if (command !== 'sync' && execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim())
-  throw Error('Commit the exact source before building or publishing a preview.');
-function eas(args, output) {
-  const result = spawnSync('npx', ['--yes', 'eas-cli@27.11.0', ...args], { cwd: app, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: process.env });
-  if (result.status !== 0) {
-    process.stderr.write(result.stderr || 'Expo operation failed.\n');
-    process.exit(result.status || 1);
+async function main() {
+  const root = path.resolve(__dirname, '..'), app = path.join(root, 'apps/marketer');
+  const command = process.argv[2];
+  if (!['check', 'sync', 'build', 'update'].includes(command)) throw Error('Use marketer-preview.cjs check|sync|build|update');
+  if (process.env.EXPO_PUBLIC_MARKETER_PREVIEW !== '1') throw Error('This command requires EXPO_PUBLIC_MARKETER_PREVIEW=1.');
+  const backend = require('./shared-preview-config.cjs').loadPreview();
+  process.env.EXPO_PUBLIC_SUPABASE_URL ||= backend.supabaseUrl;
+  process.env.EXPO_PUBLIC_SUPABASE_KEY ||= backend.supabaseAnonKey;
+  const base = JSON.parse(fs.readFileSync(path.join(app, 'app.json'), 'utf8')).expo;
+  const config = require(path.join(app, 'app.config.js'))({ config: base });
+  if (command === 'check') {
+    console.log('Preview configuration valid: ' + config.version + ', isolated backend, Firebase client and signed OTA configuration.');
+    return;
   }
-  if (output) {
-    const out = path.join(app, 'out/preview');
-    fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, output), result.stdout);
-    fs.writeFileSync(path.join(out, 'SOURCE_COMMIT.txt'), sha + '\n');
+  const sha = assertReviewedMain(root).commit, spec = previewSpec(root, 'marketer', sha);
+  const signing = validateSigningKey(spec.certificate, process.env.PREVIEW_SIGNING_KEY_PATH, { root });
+  if (!process.env.EXPO_TOKEN) throw Error('The protected preview environment needs EXPO_TOKEN.');
+  if (process.env.MARKETER_PREVIEW_BUILD_NUMBER !== String(spec.versionCode)) throw Error('The preview build number must match the reviewed app.json source.');
+  // GH_TOKEN, signing material, and unrelated runner variables never enter the Expo subprocess.
+  const env = { ...configEnvironment(spec, process.env), EXPO_TOKEN: process.env.EXPO_TOKEN };
+  function eas(args, output) {
+    const result = spawnSync('npx', ['--yes', 'eas-cli@27.11.0', ...args], { cwd: app, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (result.error || result.status !== 0) throw Error('Expo preview operation failed; no success was recorded.');
+    if (output) {
+      const out = path.join(app, 'out/preview');
+      fs.mkdirSync(out, { recursive: true });
+      fs.writeFileSync(path.join(out, output), result.stdout);
+      fs.writeFileSync(path.join(out, 'SOURCE_COMMIT.txt'), sha + '\n');
+    }
   }
+  if (command === 'sync') {
+    validateRemoteEnvironment(spec, await readPreviewEnvironment(spec), { beforeSync: true });
+    assertReviewedMain(root);
+    for (const args of previewSyncCommands(spec)) eas(args);
+    await verifyPreviewRuntime(spec);
+    console.log('The public, project-scoped Expo preview environment was synchronized and verified.');
+    return;
+  }
+  const resolved = await verifyPreviewRuntime(spec);
+  if (resolved.certificateSha256 !== signing.certificateSha256) throw Error('The reviewed public certificate changed during verification.');
+  assertReviewedMain(root);
+  const receipt = await reservePreviewWatermark(root, spec.channel, sha);
+  try {
+    // Recheck main after the network reservation, before either EAS mutation.
+    assertReviewedMain(root);
+    validateSigningKey(spec.certificate, process.env.PREVIEW_SIGNING_KEY_PATH, { root });
+    eas(previewPublishCommand(spec, command, process.env.PREVIEW_SIGNING_KEY_PATH, process.env.PREVIEW_MESSAGE), command + '.json');
+    await finishPreviewWatermark(receipt, 'success');
+  } catch (error) {
+    try { await finishPreviewWatermark(receipt, 'failure'); }
+    catch { console.error('The reserved source watermark remains in place; its failure status could not be recorded.'); }
+    throw error;
+  }
+  console.log('Preview result saved with its reviewed source commit and deployment watermark.');
 }
-// Interactive work can use Expo's normal device-login session. CI uses its protected EXPO_TOKEN.
-eas(['whoami']);
-if (command === 'sync') {
-  // One configuration source: the protected GitHub environment. Expo receives only preview-scoped copies.
-  for (const name of ['EXPO_PUBLIC_SOURCE_COMMIT', 'EXPO_PUBLIC_MARKETER_PREVIEW', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_KEY', 'MARKETER_PREVIEW_EXPO_PROJECT_ID', 'MARKETER_PREVIEW_EXPO_OWNER', 'MARKETER_PREVIEW_BUILD_NUMBER']) {
-    const value = process.env[name];
-    if (value) eas(['env:set', 'preview', '--scope', 'project', '--name', name, '--value', value, '--visibility', 'plaintext', '--non-interactive']);
-  }
-  eas(['env:set', 'preview', '--scope', 'project', '--name', 'GOOGLE_SERVICES_FILE', '--type', 'file', '--value', config.android.googleServicesFile, '--visibility', 'sensitive', '--non-interactive']);
-  console.log('Only the Expo preview environment was synchronized.');
-} else if (command === 'build') {
-  eas(['build', '--profile', 'preview', '--platform', 'android', '--non-interactive', '--wait', '--json'], 'build.json');
-  console.log('Preview build result saved with its source commit.');
-} else {
-  const message = (process.env.PREVIEW_MESSAGE || 'Marketer preview').slice(0, 180) + ' · ' + sha.slice(0, 12);
-  eas(['update', '--channel', 'marketer-preview', '--environment', 'preview', '--platform', 'android', '--message', message, '--non-interactive', '--json'], 'update.json');
-  console.log('Compatible update published only to marketer-preview.');
-}
+main().catch(error => { console.error(error.message); process.exitCode = 1; });

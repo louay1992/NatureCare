@@ -494,6 +494,10 @@ function AppContent() {
         setScreen("settings");
         return true;
       }
+      if (screen === "club-rewards") {
+        setScreen("hub");
+        return true;
+      }
       if (screen === "settings" || screen === "hub" || screen === "finance-log" || screen === "statement" || screen === "round") {
         setScreen("account");
         return true;
@@ -1337,7 +1341,7 @@ function AppContent() {
         />
       );
     } else if (screen === "club-rewards") {
-      page=<ClubRewards prefs={prefs} readonly={model.readonly}/>;
+      page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigate("hub")}/>;
     } else if (screen === "profits") {
       page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
     } else if (screen === "account" && data.operations)

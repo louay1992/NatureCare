@@ -5,7 +5,7 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ChevronRight, Gift, ReceiptText, Settings, ShoppingBag } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInRight, ZoomIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFly, type CartFlight } from "./storefront/CartFly";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
@@ -617,7 +617,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 }
 
 function screenTransition(mode: StorefrontOptions["transition"]) {
-  const transition = { fade: FadeIn, slide: SlideInRight, lift: FadeInUp, expand: ZoomIn }[mode];
+  const transition = { fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode];
   return transition.duration(190).reduceMotion(ReduceMotion.System);
 }
 

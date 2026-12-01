@@ -29,7 +29,7 @@ const server = http.createServer((request, response) => {
       const button = page.getByRole('button', { name: 'جلب آخر تعديل', exact: true });
       await button.waitFor();
       const version = JSON.parse(fs.readFileSync(path.join(__dirname, '../../app.json'), 'utf8')).expo.version;
-      await page.getByText(`معاينة Uizze 01 · ${version} · تأسيسية`, { exact: true }).waitFor();
+      await page.getByText(`${require("../../src/live/preview/labels.json").title} · ${version}`, { exact: true }).waitFor();
       const bounds = await button.boundingBox();
       assert.ok(bounds.height >= 48, 'preview action retains an Android touch target');
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= viewport.width, 'preview action stays inside a narrow viewport');

@@ -11,6 +11,7 @@ import { timing } from "../../design/motion";
 import { radius, space } from "../../design/tokens";
 import { Sheet } from "../storefront/controls";
 import { PreviewController } from "./controller";
+import previewLabels from "./labels.json";
 
 function Tools() {
   const color = usePalette();
@@ -27,7 +28,7 @@ function Tools() {
   return <View style={{ backgroundColor: color.surface, borderBottomWidth: 1, borderColor: color.line, paddingHorizontal: space.lg, paddingVertical: space.xs, gap: space.xs }}>
     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
       <View style={{ flex: 1, minWidth: 120, gap: space.xs }}>
-        <Txt kind="small" tone="brand">معاينة التصميم 03 · {Constants.expoConfig?.version}</Txt>
+        <Txt kind="small" tone="brand">{previewLabels.title} · {Constants.expoConfig?.version}</Txt>
         <Txt kind="caption" tone="soft" style={{ writingDirection: "ltr", textAlign: "right" }}>{revision}</Txt>
       </View>
       <Button small icon={RefreshCw} loading={busy} title={state.phase === "ready" ? "تطبيق المعاينة" : "جلب آخر تعديل"}

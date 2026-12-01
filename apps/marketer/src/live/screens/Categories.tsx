@@ -75,8 +75,8 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
         <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
         <ArrowLeft size={16} color={color.brand} aria-hidden />
       </Pressable>
-      <View style={styles.control} accessibilityLabel="طريقة عرض التصنيفات">
-        {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Pressable key={option} accessibilityRole="radio"
+      <View style={styles.control} accessible accessibilityRole="radiogroup" accessibilityLabel="طريقة عرض التصنيفات">
+        {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Pressable key={option} accessible importantForAccessibility="yes" accessibilityRole="radio"
           accessibilityLabel={layouts[option]} accessibilityState={{ checked: option === layout }} aria-checked={option === layout} onPress={() => setLayout(option)}
           style={({ pressed }) => [styles.layoutOption, option === layout && styles.layoutSelected, pressed && styles.pressed]}>
           {({ pressed }) => <MotionIcon icon={layoutIcons[option]} selected={option === layout} pressed={pressed}

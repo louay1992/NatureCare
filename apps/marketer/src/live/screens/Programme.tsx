@@ -64,6 +64,7 @@ import { ClubGarden } from "../storefront/ClubGarden";
 import {
   clubLevel,
   clubRewards,
+  goalClaimAction,
   rewardFilters,
   rewardProgress,
   rewardStages,
@@ -321,6 +322,12 @@ export function ProgrammeScreen({
   }
   async function redeem() {
     if (running.current || (!offer && !pending)) return;
+    if (!pending && goalOffer && goalClaimAction(data?.goals.find((g) => g.id === goalOffer), now) !== "claim") {
+      setOffer(undefined);
+      setGoalOffer(undefined);
+      setError("تغيّر استحقاق جائزة التحدي أو انتهت مهلة المطالبة. حدّثي أهدافكِ لمراجعتها.");
+      return;
+    }
     running.current = true;
     ++generation.current;
     setBusy(true);
@@ -704,13 +711,9 @@ export function ProgrammeScreen({
                         ? "انتهت الفترة"
                         : "الاحتساب من التسليم بعد معالجة المرتجعات"}
                     </Txt>
-                    {g.prize &&
-                      g.progress >= g.target &&
-                      g.eligible !== false &&
-                      !g.claim_id &&
-                      Date.parse(g.ends_at) + 14 * 86400000 > now && (
+                    {goalClaimAction(g, now) === "claim" && (
                         <Button
-                          title="استلام جائزة التحدي"
+                          title="المطالبة بجائزة التحدي"
                           small
                           disabled={busy || !!pending}
                           onPress={() => {
@@ -720,7 +723,7 @@ export function ProgrammeScreen({
                           }}
                         />
                       )}
-                    {g.claim_id && (
+                    {goalClaimAction(g, now) === "track" && (
                       <Button
                         title="متابعة جائزة التحدي"
                         small

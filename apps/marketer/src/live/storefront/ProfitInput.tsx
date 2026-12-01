@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { Chip, Field, Txt } from "../../design/kit";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
@@ -8,6 +9,7 @@ import { font, radius, space, touch } from "../../design/tokens";
 import type { Product } from "../model";
 import { MotionIcon } from "../../design/MotionIcon";
 import { StateReveal } from "../../design/StateReveal";
+import { ease, motionDuration, ReduceMotion } from "../../design/motion";
 import { profitChoices } from "./pricing";
 import { rtlRow } from "./controls";
 
@@ -25,6 +27,9 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
   const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState("");
+  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(expanded ? "180deg" : "0deg", {
+    duration: motionDuration.feedback, easing: ease, reduceMotion: ReduceMotion.System,
+  }) }] }), [expanded]);
   const choices = profitChoices(product.max_profit, remembered);
   return (
     <View style={styles.group}>
@@ -36,7 +41,9 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
         {({ pressed }) => <><MotionIcon icon={Sparkles} size={16} color={colors.brand} pressed={pressed} selected={expanded} />
         <Txt kind="small" tone="brand" style={styles.label}>ساعدني بالاختيار</Txt>
-        <MotionIcon icon={ChevronDown} size={16} color={colors.brand} pressed={pressed} selected={expanded} /></>}
+        <Animated.View accessible={false} pointerEvents="none" style={arrow}>
+          <MotionIcon icon={ChevronDown} size={16} color={colors.brand} pressed={pressed} selected={expanded} />
+        </Animated.View></>}
       </Pressable>
       {expanded && (
         <StateReveal>
@@ -62,6 +69,5 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     backgroundColor: color.brandSoft, borderRadius: radius.md },
   label: { fontFamily: font.bold },
   pressed: { opacity: 0.72 },
-  open: { transform: [{ rotate: "180deg" }] },
   choices: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
 }));

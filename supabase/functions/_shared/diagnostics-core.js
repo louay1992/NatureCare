@@ -1,15 +1,33 @@
 // Shared by the web and every role in the native apps. Only technical, allowlisted fields leave the process.
 export const DIAGNOSTICS_SCHEMA = 1;
 const validId = value => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value || '');
-export const safeToken = (v, fallback = 'unknown') => typeof v === 'string' && /^[a-zA-Z_$][a-zA-Z0-9_.$:/-]{0,119}$/.test(v) && !/\d{7}|@|bearer|password|token=/i.test(v) ? v : fallback;
+// Shapes that must never leave the device even inside an identifier: JWTs, Supabase keys, credential words,
+// e-mail addresses and phone-like digit runs (separators between digits are ignored).
+const SECRET_SHAPE = /eyJ[A-Za-z0-9_-]{4,}|sb_(?:secret|publishable)|(?:^|[^a-z])(?:api_?key|secret|passw(?:or)?d|token|bearer|jwt)(?:[^a-z]|$)|(?:^|[^a-z])key[:=]|@/i;
+const PHONE_SHAPE = /\d(?:[\s.\-]?\d){6}/;
+export const safeToken = (v, fallback = 'unknown') => typeof v === 'string' && /^[a-zA-Z_$][a-zA-Z0-9_.$:/-]{0,119}$/.test(v) && !SECRET_SHAPE.test(v) && !PHONE_SHAPE.test(v) ? v : fallback;
+// Bundle and source file names are technical (often content hashes), so only their character set is checked.
+const safeFile = v => /^[A-Za-z0-9_.-]{1,120}$/.test(v) && !/^eyJ/.test(v) ? v : 'unknown';
+const FRAME_FILE = /\.(?:[cm]?js|jsx|tsx?|bundle|hbc|kt|java)$/;
+export const STACK_FRAMES = 20;
+export const BREADCRUMBS = 8;
+function parseFrame(line) {
+  // V8 "at fn (file:1:2)", Hermes "at fn (address at index.android.bundle:1:2)" and OTA ".hbc" bundles,
+  // JavaScriptCore/Firefox "fn@file:1:2", Metro URLs with ?query, and JVM "at pkg.Cls.fn(File.kt:12)".
+  let text = String(line).trim().replace(/^at\s+/, '').replace(/^(?:async|new)\s+/, '');
+  let name = '', loc = text, m;
+  if ((m = /^(.*?)\s*\(([^()]*)\)$/.exec(text))) { name = m[1]; loc = m[2]; }
+  else if ((m = /^([^@\s]*)@(\S+)$/.exec(text))) { name = m[1]; loc = m[2]; }
+  loc = loc.replace(/^address at\s+/, '');
+  m = /^(.*?)(?:\?[^\s]*?)?:(\d{1,8})(?::(\d{1,8}))?$/.exec(loc);
+  if (!m) return null;
+  const file = m[1].split(/[\\/]/).pop();
+  if (!FRAME_FILE.test(file)) return null;
+  return `${safeToken(name.trim(), 'anonymous')} (${safeFile(file)}:${m[2]}:${m[3] || 0})`;
+}
 export function technicalStack(value) {
   // Deliberately omit exception messages, quoted values, URL parameters, directories and source context.
-  return String(value || '').split('\n').slice(0,100).flatMap(line => {
-    const m = /(?:at\s+)?([A-Za-z_$][\w.$<>-]*)?(?:\s*\()?((?:https?:\/\/[^\s()]+\/)?[\w./-]+\.(?:[cm]?js|tsx?|bundle|kt|java)):(\d{1,8}):(\d{1,8})\)?/.exec(line);
-    if (!m) return [];
-    const file = m[2].split('/').pop();
-    return [`${safeToken(m[1], 'anonymous')} (${safeToken(file)}:${m[3]}:${m[4]})`];
-  }).slice(0,40).join('\n');
+  return String(value || '').split('\n').slice(0,100).map(parseFrame).filter(Boolean).slice(0,STACK_FRAMES).join('\n');
 }
 export function normalizeDiagnostic(raw) {
   const category = ['js_unhandled','ui_render','api_failure','timeout','native_crash','native_handled','hang','server_failure'].includes(raw.category) ? raw.category : 'js_unhandled';
@@ -26,7 +44,7 @@ export function normalizeDiagnostic(raw) {
     operation: safeToken(raw.operation), route: safeToken(raw.route),
     stack: technicalStack(raw.stack), os: safeToken(raw.os), device: safeToken(raw.device),
     correlation_id: validId(raw.correlation_id) ? raw.correlation_id : null,
-    breadcrumbs: (Array.isArray(raw.breadcrumbs) ? raw.breadcrumbs : []).slice(-12).map(v => ({operation:safeToken(v.operation),route:safeToken(v.route)})),
+    breadcrumbs: (Array.isArray(raw.breadcrumbs) ? raw.breadcrumbs : []).slice(-BREADCRUMBS).map(v => ({operation:safeToken(v.operation),route:safeToken(v.route)})),
   };
 }
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {const r=Math.floor(Math.random()*16);return (c==='x'?r:(r&3)|8).toString(16);});
@@ -58,7 +76,7 @@ export function createReporter(options) {
   void ready.then(()=>flush());
   return {capture,flush,ready,
     identify(value){actor=value||null;},
-    context(value){context={route:safeToken(value.route,context.route),operation:safeToken(value.operation,context.operation)};crumbs=[...crumbs,context].slice(-12);},
+    context(value){context={route:safeToken(value.route,context.route),operation:safeToken(value.operation,context.operation)};crumbs=[...crumbs,context].slice(-BREADCRUMBS);},
     stop(){stopped=true;clearTimeout(retry);options.events?.removeEventListener?.('online',online);},
     status:()=>({pending:queue.length,dropped,loaded})};
 }

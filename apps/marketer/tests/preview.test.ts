@@ -9,9 +9,11 @@ import { PreviewController, type PreviewDriver } from "../src/live/preview/contr
 const require = createRequire(import.meta.url);
 const base = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8")).expo;
 const previewConfig = require("../build/preview-config.cjs");
-const url = "https://abcdefghijklmnopqrst.supabase.co";
-const key = "sb_publishable_ABCDEFGHIJKLMNOPQRSTUVWX";
-const env = { EXPO_PUBLIC_MARKETER_PREVIEW: "1", EXPO_PUBLIC_SUPABASE_URL: url, EXPO_PUBLIC_SUPABASE_KEY: key, MARKETER_PREVIEW_EXPO_PROJECT_ID: "12345678-1234-1234-1234-123456789012" };
+const backend = require("../../../config/shared-preview.public.json");
+const project = require("../preview-project.json");
+const url = backend.supabaseUrl;
+const key = backend.supabaseAnonKey;
+const env = { EXPO_PUBLIC_MARKETER_PREVIEW: "1", EXPO_PUBLIC_SUPABASE_URL: url, EXPO_PUBLIC_SUPABASE_KEY: key, MARKETER_PREVIEW_EXPO_PROJECT_ID: project.projectId };
 
 test("preview cannot fall back to production at build time or at runtime", () => {
   for (const settings of [
@@ -26,6 +28,10 @@ test("preview cannot fall back to production at build time or at runtime", () =>
     assert.throws(() => resolveServer(settings));
   }
   assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_EXPO_PROJECT_ID: "not-a-project-id" }));
+  assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_EXPO_PROJECT_ID: "12345678-1234-1234-1234-123456789012" }));
+  assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_EXPO_OWNER: "unreviewed-owner" }));
+  assert.throws(() => previewConfig(base, { ...env, EXPO_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co" }));
+  assert.throws(() => previewConfig(base, { ...env, EXPO_PUBLIC_SUPABASE_KEY: "sb_publishable_ABCDEFGHIJKLMNOPQRSTUVWX" }));
   const server = resolveServer(env);
   assert.equal(server.production, false);
   assert.equal(server.url, url);
@@ -41,9 +47,12 @@ test("preview keeps the source version but has an isolated identity, feed and na
   assert.notEqual(config.scheme, base.scheme);
   assert.equal(config.updates.requestHeaders["expo-channel-name"], "marketer-preview");
   assert.equal(config.updates.checkAutomatically, "NEVER");
+  assert.equal(config.updates.codeSigningCertificate, "./certs/preview-ota.pem");
+  assert.deepEqual(config.updates.codeSigningMetadata, { keyid: "marketer-preview-20261201", alg: "rsa-v1_5-sha256" });
   assert.deepEqual(config.runtimeVersion, { policy: "fingerprint" });
   assert.equal(base.android.package, "net.naturecare.marketer");
-  assert.equal(previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: "10210" }).android.versionCode, 10210);
+  assert.equal(previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: String(base.android.versionCode) }).android.versionCode, base.android.versionCode);
+  assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: String(base.android.versionCode + 1) }));
   assert.throws(() => previewConfig(base, { ...env, MARKETER_PREVIEW_BUILD_NUMBER: "-1" }));
 });
 
@@ -66,6 +75,8 @@ test("the actual Expo config refuses production Firebase in a preview", () => {
     writeFileSync(google, firebase("net.naturecare.marketer"));
     assert.throws(() => config({ config: base }), /Firebase/);
     writeFileSync(google, firebase("net.naturecare.marketer.preview"));
+    assert.throws(() => config({ config: base }), /reviewed public client/);
+    writeFileSync(google, readFileSync(new URL("../firebase-preview.public.json", import.meta.url), "utf8"));
     const preview = config({ config: base });
     assert.equal(preview.extra.firebaseConfigured, true);
     assert.equal(preview.android.package, "net.naturecare.marketer.preview");
@@ -81,7 +92,7 @@ test("the actual Expo config refuses production Firebase in a preview", () => {
     const production = config({ config: base });
     assert.equal(production.android.package, base.android.package);
     assert.equal(production.scheme, base.scheme);
-    assert.equal(production.updates, undefined);
+    assert.deepEqual(production.updates, { enabled: false });
   } finally {
     for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
     Object.assign(process.env, saved);

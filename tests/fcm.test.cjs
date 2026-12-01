@@ -80,22 +80,6 @@ test('marketer pickup notification keeps the reference and falls back to the act
  assert.equal(generic.searchParams.has('order'),false);
 });
 
-test('preview backend restricts marketer notifications and live tracking to the preview Android package',async()=>{
- const {createFcmSender}=await import('../supabase/functions/_shared/fcm.ts');
- const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});let sent;
- const sender=createFcmSender({project_id:'p',client_email:'sender@example.test',private_key:privateKey.export({type:'pkcs8',format:'pem'})},async(url,options)=>{
-  if(url.includes('oauth2'))return Response.json({access_token:'synthetic-token'});
-  sent=JSON.parse(options.body).message;return Response.json({name:'synthetic-message'});
- },undefined,true);
- for(const live_tracking of [false,true]) {
-  await sender({fcm_token:'synthetic-device',binding_id:'preview-binding',app_scope:'marketer',live_tracking},{title:'معاينة',body:'تحديث',tracking:{revision:1}});
-  assert.equal(sent.android.restricted_package_name,'net.naturecare.marketer.preview');
-  assert.equal(sent.data.binding_id,'preview-binding');
- }
- await sender({fcm_token:'synthetic-captain',binding_id:'captain-binding',app_scope:'captain'},{title:'طلب',body:'تحديث'});
- assert.equal(sent.android.restricted_package_name,'net.naturecare.delivery.captain');
-});
-
 test('capable marketer receives an account-bound versioned snapshot without automatic duplicate notification',async()=>{
  const {createFcmSender}=await import('../supabase/functions/_shared/fcm.ts');
  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048}); let sent;

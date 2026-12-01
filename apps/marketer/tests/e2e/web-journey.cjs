@@ -42,6 +42,7 @@ const campaign = { id: "11111111-1111-4111-8111-111111111111", name: "عناية
 orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ريم القبّاني", customer_phone: "0933100199",
   status: "delivered", delivered_at: new Date().toISOString(), status_at: new Date().toISOString(),
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
+const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -98,6 +99,12 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/marketer_home_card_feed")) return j([campaign]);
     if (u.pathname.endsWith("/app_brand_logo")) { brandAsks.push(JSON.parse(r.request().postData()).p_app); return j({ id: "logo-1", image_url: "https://img.test/occasion-logo.png", ends_at: null }); }
     if (u.pathname.endsWith("/marketer_live_orders")) return j({as_of:new Date().toISOString(),orders:trackingFeed});
+    for (const name of ["marketer_order_followup", "marketer_order_revisions"]) {
+      if (u.pathname.endsWith("/" + name)) {
+        const result = orderReview?.response(name, JSON.parse(r.request().postData()).p_order);
+        return j(result?.data ?? null, result?.status ?? 200);
+      }
+    }
     if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
     if (u.pathname.endsWith("/marketer_save_home_preferences")) {
       const {p_cards, p_goal} = JSON.parse(r.request().postData());
@@ -242,6 +249,16 @@ const server = http.createServer((q, r) => {
   try {
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (process.env.REVIEW_ORDERS === "1") {
+    await require("./review-orders.cjs").runOrderReview({ page, shot, out, fixture: orderReview });
+    assert.deepEqual(errors, [], "December order contracts have no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_UI === "1") {
+    await require("./review-ui.cjs").runUIReview({ page, shot, out });
+    assert.deepEqual(errors, [], "December UI review has no browser runtime errors");
+    return;
+  }
   if (process.env.DESIGN_TEAM === "1") {
     // Match the supplied no-photo state; black fixture pixels are not product art.
     for (const item of catalog.products) item.media = [];
@@ -583,7 +600,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "تطبيق التصفية", exact: true }).click();
   await page.getByRole("textbox", { name: "بحث", exact: true }).fill("سلمى");
   await shot("07b-orders-compact");
-  await page.getByRole("button", { name: "طلب 102، سلمى", exact: true }).click();
+  await page.getByRole("button", { name: "طلب 102، سلمى، بانتظار الإسناد", exact: true }).click();
   await shot("07c-order-detail");
   await page.getByRole("button", { name: "عرض كل المراحل (3)", exact: true }).click();
   assert.equal(await page.getByText("أُرسل الطلب", { exact: true }).filter({ visible: true }).count(), 1);
@@ -664,7 +681,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "فتح كشف الرصيد من بطاقتي", exact: true }).getByText(/115,000/).waitFor();
   await page.getByRole("button", { name: "العملاء", exact: true }).click();
   await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
-  await page.getByRole("button", { name: "طلب 103، ريم القبّاني", exact: true }).click();
+  await page.getByRole("button", { name: "طلب 103، ريم القبّاني، تم التسليم", exact: true }).click();
   await page.getByText("النقاط المحصّلة بعد التسليم", { exact: true }).waitFor();
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
   await page.getByRole("button", { name: "الملف والأمان", exact: true }).click();

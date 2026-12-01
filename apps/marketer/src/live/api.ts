@@ -1,9 +1,12 @@
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
+import { markDiagnosticReported, shouldReportRpcFailure, wasDiagnosticReported } from "../diagnosticPolicy";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
+import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
+import { createOrderReadQueue } from "./storefront/orderReadQueue";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -28,6 +31,8 @@ export class ServerError extends Error {
     message: string,
     public definitive: boolean,
     public connection = false,
+    public status?: number,
+    public code?: string,
   ) {
     super(message);
   }
@@ -41,13 +46,17 @@ export async function rpc<T>(
   if (error) {
     const transient =
       !status || status >= 500 || status === 408 || status === 429;
-    throw new ServerError(
+    const failure = new ServerError(
       transient
         ? "تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة."
         : error.message,
       !transient && status !== 401 && status !== 403 && error.code !== "42501",
       transient,
+      status,
+      error.code,
     );
+    if (wasDiagnosticReported(error) || status === 0) markDiagnosticReported(failure);
+    throw failure;
   }
   return data as T;
 }
@@ -56,9 +65,9 @@ export async function requestRpc(name: string, args: Record<string, unknown> = {
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     const result=await client.rpc(name,args).abortSignal(controller.signal);
-    if(result.error && (!result.status || result.status>=500 || !["401","403","42501","PGRST202"].includes(String(result.error.code)))) diagnostics.capture(result.error,{category:result.status===408?"timeout":"api_failure",operation:name,route:"rpc"});
+    if(result.error && shouldReportRpcFailure(result.error, result.status)) diagnostics.capture(result.error,{category:"api_failure",operation:name});
     return result;
-  } catch(error){diagnostics.capture(error,{category:"api_failure",operation:name,route:"rpc"});throw error;
+  } catch(error){if(shouldReportRpcFailure(error)) diagnostics.capture(error,{category:"api_failure",operation:name});throw error;
   } finally {
     clearTimeout(timeout);
   }
@@ -105,6 +114,7 @@ async function orderHistory(): Promise<Order[]> {
     cursor = { p_before: last.created_at, p_id: last.id };
   }
 }
+const orderRead = createOrderReadQueue();
 export const service = {
   register,
   changePassword,
@@ -113,6 +123,12 @@ export const service = {
   catalog: () => rpc<Catalog>("commerce_catalog"),
   orders: orderHistory,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
+  orderFollowup: (order: string, signal?: AbortSignal) => orderRead(() => optionalOrderResult(
+    () => requestRpc("marketer_order_followup", { p_order: order }), readOrderFollowup,
+  ), signal),
+  orderRevisions: (order: string, signal?: AbortSignal) => orderRead(() => optionalOrderResult(
+    () => requestRpc("marketer_order_revisions", { p_order: order }), readOrderRevisions,
+  ), signal),
   quote: (province: string, area: string, items: Item[]) =>
     rpc<Quote>("commerce_quote_order", {
       p_province: province,

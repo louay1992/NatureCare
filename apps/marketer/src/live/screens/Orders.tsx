@@ -7,7 +7,7 @@ import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatDate, formatDay, formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { orderProfit, statuses, type Order, type OrderEvent } from "../model";
+import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
@@ -18,6 +18,8 @@ import { DateField } from "../storefront/DateField";
 import { SearchSelect } from "../storefront/SearchSelect";
 import { recentDays } from "../storefront/calendar";
 import { RtlRail } from "../storefront/RtlRail";
+import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
+import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -28,11 +30,13 @@ const groups = [
   { key: "returned", title: "مرتجعة", matches: (s: string) => s === "returned", Icon: RotateCcw },
 ];
 
-export function OrderCard({ order, hideAmounts, open, density = "compact" }: {
+export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true }: {
   order: Order;
   hideAmounts: boolean;
   open: () => void;
   density?: "compact" | "detailed";
+  refreshRevision?: number;
+  loadFollowup?: boolean;
 }) {
   const color = usePalette();
   const orderStyles = useOrderStyles();
@@ -41,8 +45,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact" }: {
   const ended = order.status === "cancelled" || order.status === "returned";
   const closed = ended || order.status === "delivered";
   const shade = ended ? color.dangerSoft : order.status === "delivered" ? color.successSoft : color.brandSoft;
+  const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
+  const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${orderStatusLabel(order.status)}${followupLabel}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -64,6 +70,8 @@ export function OrderCard({ order, hideAmounts, open, density = "compact" }: {
         <Txt kind="caption" tone="soft">{orderQuantity(order)} قطعة</Txt>
         <Txt kind="caption" tone="soft" style={orderStyles.destination} numberOfLines={2}>{[order.province, order.area].filter(Boolean).join(" · ") || "المنطقة غير مسجلة"}</Txt>
       </View>
+      {followup.value && <OrderFollowupView followup={followup.value} compact />}
+      {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
       <View style={[orderStyles.summary, { backgroundColor: shade }]}>
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">إجمالي الطلب</Txt>
@@ -157,7 +165,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
           contentContainerStyle={orderStyles.records}
           ListHeaderComponent={updatedAt ? <Txt kind="caption" tone="faint" style={orderStyles.updated}>آخر تحديث {formatDate(new Date(updatedAt).toISOString())}</Txt> : null}
           ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
-          renderItem={({ item }) => <OrderCard order={item} density={density} hideAmounts={hideAmounts} open={() => open(item.id)} />} />
+          renderItem={({ item, target }) => <OrderCard order={item} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt}
+            loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
       </Animated.View>
       {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}>
         <Txt kind="heading">الترتيب</Txt>
@@ -239,7 +248,7 @@ function Timeline({ order }: { order: Order }) {
           </View>
           <View style={{ flex: 1 }}>
             <Txt style={{ fontFamily: n === (events?.length ?? 0) - 1 ? "ArabicBold" : "Arabic" }}>
-              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة" : statuses[e.status] || e.status}
+              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة" : orderStatusLabel(e.status)}
             </Txt>
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>
@@ -260,6 +269,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const rate = profitRate(o);
   const reversed = o.status === "cancelled" || o.status === "returned";
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  const followup = useOrderFollowup(o);
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card>
@@ -278,8 +288,12 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {(o.area || o.province) && <Row label="المنطقة" value={[o.province, o.area].filter(Boolean).join(" · ")} tone="soft" />}
         <Txt tone="soft">{o.customer_address}</Txt>
         {!!o.customer_note && <Row label="ملاحظة الطلب" value={o.customer_note} tone="soft" />}
+        {followup.value && <OrderFollowupView followup={followup.value} />}
+        {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
+          action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
       <Timeline order={o} />
+      <OrderRevisionsView order={o} hideAmounts={hideAmounts} />
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => (
