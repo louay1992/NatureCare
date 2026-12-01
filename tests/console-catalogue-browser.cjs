@@ -70,6 +70,8 @@ window.supabase={createClient:()=>({
   await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
   await context.route('https://cdn.example/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(PNG,'base64')}));
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  // Logo scheduling fixtures are dated; keep Date stable without stopping network or animation timers.
+  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00Z'));
   const sheet=page.locator('#sheet'),rows=page.locator('#page .catalogue-table tbody tr'),confirm=page.locator('#confirm');
   const lastCall=name=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).pop()?.[1],name);
   const open=name=>page.locator(`[data-popover="${name}"] > summary`).click();
