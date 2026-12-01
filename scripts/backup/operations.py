@@ -332,6 +332,11 @@ def apply_data(production, stage, business, copies):
                     join restore_member_access a on a.id=m.id and a.auth_user_id=m.auth_user_id
                     where m.id=p.membership_id)
                     or not exists(select 1 from public.products d where d.id=p.product_id)''')
+        # Club rows that point at memberships, products, warehouses, teams or collections newer than the
+        # snapshot are repaired before foreign keys are validated (20261201002000_club_review_fixes.sql).
+        cur.execute("select to_regprocedure('naturecare_private.club_restore_repair()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.club_restore_repair()')
         cur.execute("set local session_replication_role='origin'")
         # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
         cur.execute("select to_regprocedure('naturecare_private.rebuild_custody()') is not null")
@@ -665,6 +670,15 @@ def main():
             if not cur.fetchone()[0]:
                 return
         mark_interrupted(db)
+        # Diagnostics retention must not depend on the backup work succeeding.
+        try:
+            with db.cursor() as cur:
+                cur.execute("select to_regprocedure('public.diagnostics_cleanup()') is not null")
+                if cur.fetchone()[0]:
+                    cur.execute('select public.diagnostics_cleanup()')
+            db.commit()
+        except Exception:
+            db.rollback()
         try:
             ensure_transport(db)
             for _ in range(10):
@@ -682,9 +696,6 @@ def main():
                 verify_new_backup(db)
             with db.cursor() as cur:
                 cur.execute("update owner_private.backup_jobs set result=result-'url' where result?'url' and finished_at<now()-interval '10 minutes'")
-                cur.execute("select to_regprocedure('public.diagnostics_cleanup()') is not null")
-                if cur.fetchone()[0]:
-                    cur.execute('select public.diagnostics_cleanup()')
                 cur.execute('update owner_private.runtime_state set worker_last_success_at=now(),worker_error_code=null where id')
             db.commit()
         except Exception as error:
