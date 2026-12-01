@@ -23,9 +23,9 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
     if(url.pathname.endsWith('/auth/v1/user'))return json(user);
     const rpc=url.pathname.split('/rpc/')[1],args=req.postDataJSON()??{};
     if(rpc==='staff_my_profile')return json({name:'ليلى حسن',role:'marketer',membership:'approved',team:'فريق الشام',province:'دمشق'});
-    if(rpc==='personal_order_context')return json({enabled:scenario!=='disabled',name:'ليلى حسن',phone:'0912345678',role:'marketer',available,held:0,team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'المزة',province_id:'pr1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price:100000,max_order_qty:20,image:null}],offers:[{min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{min:500000,kind:'percent',value:10,free_delivery:true,label:'عرض كبير'}]});
+    if(rpc==='personal_order_context')return json({enabled:scenario!=='disabled',name:'ليلى حسن',phone:'0912345678',role:'marketer',available,held:0,team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'المزة',province_id:'pr1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price:100000,max_order_qty:20,image:null}],offers:[{scope:'order',min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{scope:'order',min:500000,kind:'percent',value:10,free_delivery:true,label:'عرض كبير'},{scope:'product',product_id:'product1',product_name:'مجموعة العناية',min_qty:3,kind:'amount',value:2000,free_delivery:false,label:''}]});
     if(rpc==='personal_order_list')return json(history);
-    if(rpc==='personal_order_quote'){const items=args.p_items.reduce((n,i)=>n+i.qty*100000,0);assert.ok(!('profit' in args.p_items[0]),'the wallet quote carries no profit');return json({revision:'rev',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:100000})),items_total:items,delivery_fee:5000,discount:5000,delivery_discount:0,offer:{min:100000,kind:'amount',value:5000,free_delivery:false,label:''},total:items,available,remaining:available-items});}
+    if(rpc==='personal_order_quote'){const items=args.p_items.reduce((n,i)=>n+i.qty*100000,0);assert.ok(!('profit' in args.p_items[0]),'the wallet quote carries no profit');return json({revision:'rev',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:100000})),items_total:items,delivery_fee:5000,discount:5000,delivery_discount:0,offer:{scope:'order',min:100000,kind:'amount',value:5000,free_delivery:false,label:''},offers_applied:[{scope:'order',min:100000,kind:'amount',value:5000,free_delivery:false,label:'',discount:5000,delivery_discount:0}],total:items,available,remaining:available-items});}
     if(rpc==='personal_order_submit'){walletSubmits++;available-=args.p_items.reduce((n,i)=>n+i.qty*100000,0);history=[{id:'w1',order_no:601,status:'assigned',state:'held',created_at:new Date().toISOString(),total:100000,items_total:100000,delivery_fee:5000,discount:5000,delivery_discount:0,customer_address:args.p_customer.address,customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,items:[{name:'مجموعة العناية',qty:1,unit_price:100000}]}];return json('w1');}
     if(rpc==='commerce_quote_order')return json({revision:'n',items_total:110000,delivery_fee:5000,total:115000,items:args.p_items.map(i=>({name:'مجموعة العناية',qty:i.qty,unit_price:110000,profit:i.profit}))});
     if(rpc==='commerce_submit_order'){normalSubmits++;return json('n1');}
@@ -42,9 +42,25 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    // «طلب لنفسي» is gone from the account: the balance is a payment choice inside the order.
    await page.getByRole('tab',{name:'حسابي',exact:true}).click();await page.getByRole('button',{name:'مظهر التطبيق',exact:true}).waitFor();await page.waitForTimeout(400);
    assert.equal(await page.getByRole('button',{name:'طلب لنفسي',exact:true}).count(),0,'no separate personal-order entry in the account');
-   await page.getByRole('tab',{name:'الرئيسية',exact:true}).click();
    await page.getByRole('tab',{name:'المنتجات',exact:true}).click();
-   await page.getByRole('button',{name:'كل المنتجات',exact:true}).click();
+   if(scenario!=='disabled')await page.getByRole('button',{name:/اطلعي على عروض التسوق من الرصيد/}).first().waitFor();
+   await page.getByRole('tab',{name:'الرئيسية',exact:true}).click();
+   if(scenario!=='disabled'){
+    // The section is reachable from the home page and from the product gallery, and a tapped offer leads to the products.
+    await page.getByRole('button',{name:/اطلعي على عروض التسوق من الرصيد/}).first().click();
+    await page.getByText('عند شراء 3 قطعة فأكثر من مجموعة العناية',{exact:false}).first().waitFor();
+    await page.getByText('خصم 2,000 ل.س عن كل قطعة',{exact:false}).first().waitFor();
+    await page.screenshot({path:path.join(out,scenario+'-offers.png'),fullPage:true});
+    await page.getByRole('button',{name:/عرض المنتج/}).first().click();
+    await page.getByRole('button',{name:'أضيفي إلى السلة',exact:true}).waitFor();
+    await page.getByRole('button',{name:'رجوع',exact:true}).first().click();
+    await page.getByRole('button',{name:/اختيار المنتجات/}).first().click();
+    await page.getByRole('button',{name:'مجموعة العناية',exact:true}).first().waitFor();
+   }else{
+    await page.waitForTimeout(400);assert.equal(await page.getByRole('button',{name:/اطلعي على عروض التسوق من الرصيد/}).count(),0,'no offers section while purchases are off');
+   }
+   await page.getByRole('tab',{name:'المنتجات',exact:true}).click();
+   if(await page.getByRole('button',{name:'كل المنتجات',exact:true}).count())await page.getByRole('button',{name:'كل المنتجات',exact:true}).click();
    await page.getByRole('button',{name:'مجموعة العناية',exact:true}).first().click();
    await page.getByRole('button',{name:'أضيفي إلى السلة',exact:true}).click();
    await page.getByRole('button',{name:'عرض السلة',exact:true}).click();
@@ -55,7 +71,7 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    assert.equal(await page.getByRole('textbox',{name:'اسم الزبون',exact:true}).inputValue(),'','fields stay empty by default');
    await toggle.click();
    await page.getByText('سيتم خصم ثمن هذا الطلب من رصيدك المالي.',{exact:true}).first().waitFor();
-   await page.getByText('عروض الدفع من الرصيد',{exact:true}).waitFor();
+   await page.getByText('عروض التسوق من الرصيد',{exact:true}).filter({visible:true}).first().waitFor();
    await page.getByText(/حصلتِ على عرض: خصم 5,000 ل.س/).waitFor();
    await page.getByText(/لتصلي إلى خصم 10% \+ توصيل مجاني/).waitFor();
    if(scenario==='short'){

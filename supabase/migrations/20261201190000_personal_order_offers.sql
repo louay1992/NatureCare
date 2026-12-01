@@ -14,46 +14,89 @@ alter table naturecare_private.personal_returns
  add column net_amount numeric(12,2) check(net_amount is null or (net_amount>=0 and net_amount<=amount));
 
 create function naturecare_private.personal_offer_normalize(p jsonb) returns jsonb
-language plpgsql immutable set search_path='' as $$
-declare e jsonb; res jsonb:='[]'; m numeric; k text; v numeric; f boolean; lab text; seen numeric[]:='{}';
+language plpgsql stable set search_path='' as $$
+declare e jsonb; res jsonb:='[]'; m numeric; k text; v numeric; f boolean; lab text; sc text; pid uuid; mq numeric; price numeric;
+ seen text[]:='{}'; key text;
 begin
  if p is null then return null; end if;
- if jsonb_typeof(p)<>'array' or jsonb_array_length(p)>12 then raise exception 'عروض الشراء من الرصيد: حتى 12 عرضاً'; end if;
+ if jsonb_typeof(p)<>'array' or jsonb_array_length(p)>24 then raise exception 'عروض الشراء من الرصيد: حتى 24 عرضاً'; end if;
  for e in select value from jsonb_array_elements(p) loop
+  sc:=coalesce(nullif(e->>'scope',''),'order');
+  if sc not in ('order','product') then raise exception 'نطاق العرض غير صالح'; end if;
   begin
-   m:=(e->>'min')::numeric; v:=coalesce(nullif(e->>'value','')::numeric,0);
+   v:=coalesce(nullif(e->>'value','')::numeric,0);
+   if sc='order' then m:=(e->>'min')::numeric; else mq:=(e->>'min_qty')::numeric; pid:=(e->>'product_id')::uuid; end if;
   exception when others then raise exception 'قيم العرض غير صالحة';
   end;
   k:=e->>'kind'; f:=coalesce((e->>'free_delivery')::boolean,false); lab:=left(btrim(coalesce(e->>'label','')),60);
-  if m is null or m<=0 or m>1000000000 or round(m,2)<>m then raise exception 'حد الشراء يجب أن يكون مبلغاً موجباً'; end if;
   if k is null or k not in ('amount','percent','none') then raise exception 'نوع العرض غير صالح'; end if;
-  if k='amount' and (v<=0 or v>=m or round(v,2)<>v) then raise exception 'الخصم الثابت يجب أن يكون أكبر من صفر وأقل من حد الشراء'; end if;
+  if sc='order' then
+   if m is null or m<=0 or m>1000000000 or round(m,2)<>m then raise exception 'حد الشراء يجب أن يكون مبلغاً موجباً'; end if;
+   if k='amount' and (v<=0 or v>=m or round(v,2)<>v) then raise exception 'الخصم الثابت يجب أن يكون أكبر من صفر وأقل من حد الشراء'; end if;
+   key:='o:'||m;
+  else
+   select p2.price into price from public.products p2 where p2.id=pid;
+   if price is null then raise exception 'منتج العرض غير موجود'; end if;
+   if mq is null or mq<1 or mq>10000 or mq<>trunc(mq) then raise exception 'الكمية المطلوبة للعرض عدد صحيح من 1 إلى 10000'; end if;
+   if k='amount' and (v<=0 or v>=price or round(v,2)<>v) then raise exception 'خصم القطعة يجب أن يكون أكبر من صفر وأقل من سعر المنتج'; end if;
+   key:='p:'||pid||':'||mq;
+  end if;
   if k='percent' and (v<=0 or v>90 or round(v,2)<>v) then raise exception 'نسبة الخصم من 0.01 إلى 90'; end if;
   if k='none' then v:=0; if not f then raise exception 'اختاري خصماً أو توصيلاً مجانياً للعرض'; end if; end if;
-  if m=any(seen) then raise exception 'لا تكرري حد الشراء نفسه في عرضين'; end if;
-  seen:=seen||m;
-  res:=res||jsonb_build_array(jsonb_build_object('label',lab,'min',m,'kind',k,'value',v,'free_delivery',f));
+  if key=any(seen) then raise exception 'لا تكرري الحد نفسه في عرضين'; end if;
+  seen:=seen||key;
+  res:=res||jsonb_build_array(case when sc='order'
+   then jsonb_build_object('label',lab,'scope','order','min',m,'kind',k,'value',v,'free_delivery',f)
+   else jsonb_build_object('label',lab,'scope','product','product_id',pid,'min_qty',mq,'kind',k,'value',v,'free_delivery',f) end);
  end loop;
- return coalesce((select jsonb_agg(x order by (x->>'min')::numeric) from jsonb_array_elements(res) x),'[]'::jsonb);
+ return coalesce((select jsonb_agg(x order by x->>'scope' desc,coalesce((x->>'min')::numeric,0),x->>'product_id',coalesce((x->>'min_qty')::numeric,0)) from jsonb_array_elements(res) x),'[]'::jsonb);
 end $$;
 
--- The best tier the basket reaches: the largest benefit (discount plus waived delivery), then the higher threshold.
+-- Order tier: the best one the basket reaches (largest benefit, then the higher threshold).
 create function naturecare_private.personal_pick_offer(p_offers jsonb,p_sub numeric,p_fee numeric) returns jsonb
 language sql immutable set search_path='' as $$
  select x.e||jsonb_build_object('discount',x.d,'delivery_discount',x.dd) from (
   select e,
    case e->>'kind' when 'amount' then least((e->>'value')::numeric,p_sub-1) when 'percent' then round(p_sub*(e->>'value')::numeric/100) else 0 end d,
    case when (e->>'free_delivery')::boolean then p_fee else 0 end dd,(e->>'min')::numeric m
-  from jsonb_array_elements(coalesce(p_offers,'[]'::jsonb)) e where (e->>'min')::numeric<=p_sub) x
+  from jsonb_array_elements(coalesce(p_offers,'[]'::jsonb)) e where coalesce(e->>'scope','order')='order' and (e->>'min')::numeric<=p_sub) x
  where x.d+x.dd>0 order by x.d+x.dd desc,x.m desc limit 1
 $$;
+
+-- Order tier plus, for each product, the best product offer its quantity reaches. They add up (capped below the goods
+-- value); free delivery from any applied offer waives the fee once.
+create function naturecare_private.personal_offer_apply(p_offers jsonb,p_lines jsonb,p_sub numeric,p_fee numeric) returns jsonb
+language plpgsql stable set search_path='' as $$
+declare ord jsonb; d numeric:=0; free boolean:=false; applied jsonb:='[]'; ln jsonb; best jsonb;
+begin
+ ord:=naturecare_private.personal_pick_offer(p_offers,p_sub,p_fee);
+ if ord is not null then
+  d:=(ord->>'discount')::numeric; free:=(ord->>'delivery_discount')::numeric>0;
+  applied:=applied||jsonb_build_array(ord);
+ end if;
+ for ln in select value from jsonb_array_elements(p_lines) loop
+  best:=null;
+  select x.e||jsonb_build_object('discount',x.pd,'product_name',ln->>'name') into best from (
+   select e,
+    case e->>'kind' when 'amount' then (e->>'value')::numeric*(ln->>'qty')::numeric
+     when 'percent' then round((ln->>'unit_price')::numeric*(ln->>'qty')::numeric*(e->>'value')::numeric/100) else 0 end pd,
+    coalesce((e->>'free_delivery')::boolean,false) f,(e->>'min_qty')::numeric mq
+   from jsonb_array_elements(coalesce(p_offers,'[]'::jsonb)) e
+   where e->>'scope'='product' and e->>'product_id'=ln->>'product_id' and (e->>'min_qty')::numeric<=(ln->>'qty')::numeric) x
+  where x.pd>0 or x.f order by x.pd+case when x.f then p_fee else 0 end desc,x.mq desc limit 1;
+  if best is not null then
+   d:=d+(best->>'discount')::numeric; free:=free or (best->>'free_delivery')::boolean; applied:=applied||jsonb_build_array(best);
+  end if;
+ end loop;
+ return jsonb_build_object('discount',least(d,p_sub-1),'delivery_discount',case when free then p_fee else 0 end,'order_offer',ord,'applied',applied);
+end $$;
 
 create or replace function naturecare_private.personal_quote(p_team uuid,p_area uuid,p_items jsonb) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare a naturecare_private.staff_accounts:=naturecare_private.personal_actor(); t public.sales_teams;
  area public.delivery_areas; pr record; it jsonb; qty numeric; unit numeric; sup numeric;
  sub numeric:=0; lines jsonb:='[]'; shares jsonb; r record; settings public.commerce_settings;
- offer jsonb; disc numeric:=0; ddisc numeric:=0;
+ offer jsonb; disc numeric:=0; ddisc numeric:=0; res jsonb;
 begin
  select * into t from naturecare_private.personal_teams() where id=p_team;
  if t.id is null then raise exception 'اختاري فريقاً مخولاً لحسابك'; end if;
@@ -84,9 +127,9 @@ begin
   lines:=lines||jsonb_build_array(jsonb_build_object('product_id',pr.id,'name',pr.name,'qty',qty,'unit_price',unit,'admin_price',pr.price,'cost',pr.cost,'shares',shares));
   sub:=sub+unit*qty;
  end loop;
- offer:=naturecare_private.personal_pick_offer(settings.personal_offers,sub,area.delivery_fee);
- if offer is not null then disc:=(offer->>'discount')::numeric; ddisc:=(offer->>'delivery_discount')::numeric; end if;
- return jsonb_build_object('items',lines,'items_total',sub,'delivery_fee',area.delivery_fee,'discount',disc,'delivery_discount',ddisc,'offer',offer,
+ res:=naturecare_private.personal_offer_apply(settings.personal_offers,lines,sub,area.delivery_fee);
+ disc:=(res->>'discount')::numeric; ddisc:=(res->>'delivery_discount')::numeric; offer:=nullif(res->'order_offer','null'::jsonb);
+ return jsonb_build_object('items',lines,'items_total',sub,'delivery_fee',area.delivery_fee,'discount',disc,'delivery_discount',ddisc,'offer',offer,'offers_applied',res->'applied',
  'total',sub+area.delivery_fee-disc-ddisc,
  'area_id',p_area,'province_id',area.province_id,'team_id',t.id,'buyer_role',a.role,'policy',2);
 end $$;
@@ -99,7 +142,8 @@ begin
  if p_team is not null and t.id is null then raise exception 'الفريق غير متاح لحسابك'; end if;
  return jsonb_build_object('enabled',(select personal_orders_enabled from public.commerce_settings where id),'name',a.name,'phone',a.phone,'role',a.role,'teams',teams,'team_id',t.id,
  'available',naturecare_private.ledger_balance(a.user_id),
- 'offers',coalesce((select personal_offers from public.commerce_settings where id),'[]'::jsonb),
+ 'offers',coalesce((select jsonb_agg(case when x.e->>'scope'='product' then x.e||jsonb_build_object('product_name',(select pr.name from public.products pr where pr.id=(x.e->>'product_id')::uuid)) else x.e end order by x.n)
+ from public.commerce_settings cs cross join lateral jsonb_array_elements(cs.personal_offers) with ordinality x(e,n) where cs.id),'[]'::jsonb),
  'held',coalesce((select sum(amount) from naturecare_private.personal_orders where buyer_id=a.user_id and state='held'),0),
  'areas',coalesce((select jsonb_agg(jsonb_build_object('id',d.id,'name',p.name||' · '||d.name,'province_id',p.id,'delivery_fee',d.delivery_fee) order by p.name,d.name)
  from public.delivery_areas d join public.delivery_provinces p on p.id=d.province_id and p.active where d.active),'[]'),
@@ -116,7 +160,7 @@ language plpgsql stable security definer set search_path='' as $$
 declare a naturecare_private.staff_accounts:=naturecare_private.personal_actor();
 begin
  return coalesce((select jsonb_agg(x order by x.created_at desc,x.id) from (
- select o.id,o.order_no,o.status,o.created_at,o.total,o.items_total,o.delivery_fee,w.state,w.discount,w.delivery_discount,nullif(w.offer,'null'::jsonb) offer,o.customer_address,o.customer_name,o.customer_phone,
+ select o.id,o.order_no,o.status,o.created_at,o.total,o.items_total,o.delivery_fee,w.state,w.discount,w.delivery_discount,w.offer,o.customer_address,o.customer_name,o.customer_phone,
  naturecare_private.personal_return_summary(o.id) returns,
  (select jsonb_agg(jsonb_build_object('name',l.product_name,'qty',i.qty,'unit_price',i.unit_price,
  'returned_qty',case when o.status='returned' then i.qty else i.wallet_returned_qty end) order by i.id)
@@ -285,7 +329,7 @@ begin
  case when cap is null then 'new' else 'assigned' end,(q->>'delivery_fee')::numeric,'personal_wallet',
  (q->>'province_id')::uuid,p_area,case when cap is null then 'بانتظار كابتن المنطقة' end) returning id into oid;
  insert into naturecare_private.personal_orders(order_id,buyer_id,buyer_role,team_id,amount,discount,delivery_discount,offer)
- values(oid,a.user_id,a.role,p_team,v_total,(q->>'discount')::numeric,(q->>'delivery_discount')::numeric,nullif(q->'offer','null'::jsonb));
+ values(oid,a.user_id,a.role,p_team,v_total,(q->>'discount')::numeric,(q->>'delivery_discount')::numeric,nullif(q->'offers_applied','[]'::jsonb));
  perform set_config('naturecare.personal_build',oid::text,true);
  for it in select value from jsonb_array_elements(q->'items') loop
   insert into public.order_items(order_id,product_id,qty,unit_price,list_price) values(oid,(it->>'product_id')::uuid,(it->>'qty')::int,(it->>'unit_price')::numeric,(it->>'unit_price')::numeric) returning id into iid;
@@ -347,12 +391,12 @@ begin
  if r->>'order_source'<>'personal_wallet' then return r; end if;
  select * into w from naturecare_private.personal_orders where order_id=p_order;
  -- The company bears the offer: it comes off the company's net, never off anyone's commission.
- return r||jsonb_build_object('offer',jsonb_build_object('discount',w.discount,'delivery_discount',w.delivery_discount,'label',w.offer->>'label','paid',w.amount),
+ return r||jsonb_build_object('offer',jsonb_build_object('discount',w.discount,'delivery_discount',w.delivery_discount,'label',w.offer->0->>'label','applied',coalesce(w.offer,'[]'::jsonb),'paid',w.amount),
   'breakdown',(r->'breakdown')||jsonb_build_object('offer_discount',w.discount+w.delivery_discount,
    'company_net',coalesce((r->'breakdown'->>'company_net')::numeric,0)-w.discount-w.delivery_discount));
 end $$;
 
-revoke all on function naturecare_private.personal_offer_normalize(jsonb),naturecare_private.personal_pick_offer(jsonb,numeric,numeric) from public,anon,authenticated;
+revoke all on function naturecare_private.personal_offer_normalize(jsonb),naturecare_private.personal_pick_offer(jsonb,numeric,numeric),naturecare_private.personal_offer_apply(jsonb,jsonb,numeric,numeric) from public,anon,authenticated;
 revoke all on function public.earnings_admin_overview(),public.admin_order_details(uuid) from public,anon;
 grant execute on function public.earnings_admin_overview(),public.admin_order_details(uuid) to authenticated;
 notify pgrst,'reload schema';

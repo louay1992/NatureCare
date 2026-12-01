@@ -348,7 +348,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
                 {sales.balanceQuote.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />
                 <Row label="أجرة التوصيل" value={hide(sales.balanceQuote.delivery_fee)} />
-                {!!sales.balanceQuote.discount && <Row label={`عرض الإدارة${sales.balanceQuote.offer?.label ? " · " + sales.balanceQuote.offer.label : ""}`} value={hide(-sales.balanceQuote.discount)} tone="success" />}
+                {(sales.balanceQuote.offers_applied ?? []).filter((a) => Number(a.discount) > 0).map((a, n) => <Row key={n}
+                  label={a.scope === "product" ? `عرض ${a.product_name ?? "المنتج"}` : `عرض الإدارة${a.label ? " · " + a.label : ""}`} value={hide(-Number(a.discount))} tone="success" />)}
                 {!!sales.balanceQuote.delivery_discount && <Row label="توصيل مجاني (عرض الإدارة)" value={hide(-sales.balanceQuote.delivery_discount)} tone="success" />}
                 <Row label="يُخصم من رصيدك" value={hide(sales.balanceQuote.total)} strong tone="brand" />
                 <Row label="رصيدك المتاح" value={hide(sales.balanceQuote.available)} />

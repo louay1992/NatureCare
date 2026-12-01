@@ -49,6 +49,7 @@ export type PersonalQuote = {
   discount?: number;
   delivery_discount?: number;
   offer?: Offer | null;
+  offers_applied?: Offer[];
   total: number;
   available: number;
   remaining: number;

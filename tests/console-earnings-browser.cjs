@@ -23,6 +23,7 @@ window.supabase={createClient:()=>({
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+  if(name==='admin_products')return answer([{id:'p1',name:'مجموعة العناية',price:100,active:true}]);
   if(name==='earnings_admin_overview')return answer(earnings);
   if(name==='earnings_admin_statement')return answer({name:'مسوّقة <b>أولى</b>',balance:-3,held:0,entries:[{id:1,kind:'order_return',amount:-20,order_no:12,reason:'مرتجع طلب رقم 12',at:'2026-11-29T10:00:00Z'},{id:2,kind:'admin_deduction',amount:-3,reason:'<i>تأخر</i>',at:'2026-11-29T09:00:00Z'}],withdrawals:[],settings:earnings.settings});
   if(name==='earnings_admin_withdrawal'){earnings.withdrawals=[];return answer(null);}
@@ -129,13 +130,16 @@ window.supabase={createClient:()=>({
    if(value)await offers.locator('[name=offer_value_'+i+']').fill(value);
    if(free)await offers.locator('[name=offer_free_'+i+']').check();
   }
+  await offers.locator('[name=poffer_product_0]').selectOption('p1');await offers.locator('[name=poffer_qty_0]').fill('3');await offers.locator('[name=poffer_value_0]').fill('3000');
   await offers.locator('button[type=submit]').click();
   await offers.waitFor({state:'hidden'});
   assert.deepEqual((await last('earnings_save_settings')).p_data.personal_offers,[
-   {min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{min:200000,kind:'amount',value:20000,free_delivery:false,label:''},
-   {min:500000,kind:'percent',value:10,free_delivery:false,label:''},{min:1000000,kind:'none',value:0,free_delivery:true,label:''}],'four tiers saved; empty rows dropped');
+   {scope:'order',min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{scope:'order',min:200000,kind:'amount',value:20000,free_delivery:false,label:''},
+   {scope:'order',min:500000,kind:'percent',value:10,free_delivery:false,label:''},{scope:'order',min:1000000,kind:'none',value:0,free_delivery:true,label:''},
+   {scope:'product',product_id:'p1',min_qty:3,kind:'amount',value:3000,free_delivery:false,label:''}],'four tiers saved; empty rows dropped');
   await page.getByText('عند شراء 1,000,000 ل.س فأكثر: توصيل مجاني',{exact:false}).first().waitFor();
   await page.getByText('خصم 5,000',{exact:false}).first().waitFor();
+  await page.getByText('عند شراء 3 قطعة فأكثر من',{exact:false}).first().waitFor();
 
   // 6) A person's statement lists each movement with its reason, as text.
   await page.locator('[data-action="earn-statement"][data-value="u1"]').first().click();

@@ -738,7 +738,12 @@ async function saveEditor(form){
     for(let i=0;i<8;i++){
      const min=form.elements['offer_min_'+i].value.trim();if(!min)continue;
      const kind=form.elements['offer_kind_'+i].value;
-     offers.push({min:Number(min),kind,value:kind==='none'?0:Number(form.elements['offer_value_'+i].value||0),free_delivery:form.elements['offer_free_'+i].checked||kind==='none',label:form.elements['offer_label_'+i].value.trim()});
+     offers.push({scope:'order',min:Number(min),kind,value:kind==='none'?0:Number(form.elements['offer_value_'+i].value||0),free_delivery:form.elements['offer_free_'+i].checked||kind==='none',label:form.elements['offer_label_'+i].value.trim()});
+    }
+    for(let i=0;i<8;i++){
+     const product=form.elements['poffer_product_'+i].value;if(!product)continue;
+     const kind=form.elements['poffer_kind_'+i].value;
+     offers.push({scope:'product',product_id:product,min_qty:Number(form.elements['poffer_qty_'+i].value||0),kind,value:kind==='none'?0:Number(form.elements['poffer_value_'+i].value||0),free_delivery:form.elements['poffer_free_'+i].checked||kind==='none',label:form.elements['poffer_label_'+i].value.trim()});
     }
     await backend.earningsSettings({personal_offers:offers});
    }

@@ -117,19 +117,32 @@ export function editForm(kind,id,d){
   note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفراً وتوضح تسوية أجرتهم. تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
  if(kind==='personal-offers'){
-  const offers=d.earnings?.settings?.personal_offers||[];
-  title='عروض الشراء من الرصيد';
-  const kinds=[['amount','خصم مبلغ ثابت (ل.س)'],['percent','خصم بنسبة مئوية (%)'],['none','توصيل مجاني فقط']];
-  body=Array.from({length:8},(_,i)=>{
-   const o=offers[i]||{};
-   return `<fieldset class="wide offer-row"><legend>العرض ${N(i+1)}${o.min?'':' (فارغ)'}</legend>`
+  const all=d.earnings?.settings?.personal_offers||[];
+  const orderOffers=all.filter(o=>(o.scope||'order')==='order'),productOffers=all.filter(o=>o.scope==='product');
+  title='عروض التسوق من الرصيد';
+  const kinds=[['amount','خصم مبلغ ثابت'],['percent','خصم بنسبة مئوية (%)'],['none','توصيل مجاني فقط']];
+  const kindSelect=(name,value,amountLabel)=>`<label class="field"><span>نوع العرض</span><select name="${name}">${kinds.map(([k,l])=>`<option value="${k}" ${(value||'amount')===k?'selected':''}>${k==='amount'?amountLabel:l}</option>`).join('')}</select></label>`;
+  const orderRows=Array.from({length:8},(_,i)=>{
+   const o=orderOffers[i]||{};
+   return `<fieldset class="wide offer-row"><legend>عرض على المبلغ ${N(i+1)}${o.min?'':' (فارغ)'}</legend>`
     +field('offer_min_'+i,'عند شراء (ل.س) فأكثر',o.min??'','number','min="1" step="1" inputmode="numeric"')
-    +`<label class="field"><span>نوع العرض</span><select name="offer_kind_${i}">${kinds.map(([k,l])=>`<option value="${k}" ${(o.kind||'amount')===k?'selected':''}>${l}</option>`).join('')}</select></label>`
+    +kindSelect('offer_kind_'+i,o.kind,'خصم مبلغ ثابت (ل.س)')
     +field('offer_value_'+i,'قيمة الخصم (مبلغ أو نسبة)',o.kind==='none'?'':o.value??'','number','min="0" step="0.01" inputmode="decimal"')
     +check('offer_free_'+i,'مع توصيل مجاني',!!o.free_delivery)
-    +field('offer_label_'+i,'اسم العرض (يظهر للمشتريات، اختياري)',o.label||'','text','maxlength="60"')+`</fieldset>`;
+    +field('offer_label_'+i,'اسم العرض (يظهر للجميع، اختياري)',o.label||'','text','maxlength="60"')+`</fieldset>`;
   }).join('');
-  note='اترك العرض فارغاً (حد الشراء فارغ) ليُحذف. يُحسب الحد على قيمة المنتجات بسعر المشتري قبل التوصيل، ويُطبَّق أفضل عرض تبلغه السلة. مثال: 100,000 ← خصم 5,000؛ 200,000 ← 20,000؛ 500,000 ← 50,000؛ 1,000,000 ← توصيل مجاني. تتحمل الشركة الخصم، ولا تتغير حصص المشرفة والمديرة والنائبة ولا أجرة الكابتن. يعود المرتجع بقيمة القطع بعد حصتها من الخصم.';
+  const productRows=Array.from({length:8},(_,i)=>{
+   const o=productOffers[i]||{};
+   return `<fieldset class="wide offer-row"><legend>عرض على منتج ${N(i+1)}${o.product_id?'':' (فارغ)'}</legend>`
+    +`<label class="field"><span>المنتج</span><select name="poffer_product_${i}">${productOptions(d,o.product_id)}</select></label>`
+    +field('poffer_qty_'+i,'عند شراء (قطعة) فأكثر',o.min_qty??'','number','min="1" step="1" inputmode="numeric"')
+    +kindSelect('poffer_kind_'+i,o.kind,'خصم مبلغ ثابت عن كل قطعة (ل.س)')
+    +field('poffer_value_'+i,'قيمة الخصم (مبلغ للقطعة أو نسبة)',o.kind==='none'?'':o.value??'','number','min="0" step="0.01" inputmode="decimal"')
+    +check('poffer_free_'+i,'مع توصيل مجاني',!!o.free_delivery)
+    +field('poffer_label_'+i,'اسم العرض (يظهر للجميع، اختياري)',o.label||'','text','maxlength="60"')+`</fieldset>`;
+  }).join('');
+  body=`<h3 class="wide">عروض على مبلغ الشراء</h3>${orderRows}<h3 class="wide">عروض على منتج معيّن</h3>${productRows}`;
+  note='اترك العرض فارغاً ليُحذف. العرض على المبلغ يُحسب على قيمة المنتجات قبل التوصيل، ويُطبَّق أفضل عرض تبلغه السلة (مثال: 100,000 ← خصم 5,000؛ 500,000 ← 50,000؛ 1,000,000 ← توصيل مجاني). العرض على منتج يُطبَّق على ذلك المنتج عند بلوغ الكمية، ويُجمع مع عرض المبلغ. يظهر الجميع للمسوّقات والمشرفات ومديرات المبيعات في قسم «عروض التسوق من الرصيد». تتحمل الشركة الخصم، ولا تتغير حصص القيادات ولا أجرة الكابتن، ويعود المرتجع بقيمة القطع بعد حصتها من الخصم.';
  }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};

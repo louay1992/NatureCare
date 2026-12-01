@@ -115,5 +115,30 @@ test('personal order offers: tiers, net hold, free delivery, proportional refund
    assert.equal(Number(await one("select count(*) from captain_payments where wallet_order_id=$1 and kind='wallet_fee' and amount=7",[order])),1);
    await as('admin');await saveOffers([]);await as('marketer');assert.equal(Number((await one('select personal_order_quote($1,$2,$3::jsonb)',[team,area,items])).discount),0,'no offers means no discount');
   });
+  await t.test('product offers: a quantity of one product earns a per-piece or percentage discount or free delivery, on top of the order tier',async()=>{
+   await as('admin');
+   for(const [bad,msg] of [
+    [[{scope:'product',product_id:id(999),min_qty:2,kind:'percent',value:5}],/منتج العرض/],[[{scope:'product',product_id:id(1),min_qty:0,kind:'percent',value:5}],/الكمية المطلوبة/],
+    [[{scope:'product',product_id:id(1),min_qty:2,kind:'amount',value:100}],/أقل من سعر المنتج/],[[{scope:'product',product_id:id(1),min_qty:2,kind:'percent',value:5},{scope:'product',product_id:id(1),min_qty:2,kind:'amount',value:1}],/لا تكرري/]])
+    await assert.rejects(one('select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_offers:bad})]),msg);
+   await saveOffers([{min:200,kind:'amount',value:10},{scope:'product',product_id:id(1),min_qty:3,kind:'amount',value:5,label:'وردة'},{scope:'product',product_id:id(1),min_qty:5,kind:'percent',value:10}]);
+   await as('marketer');
+   const ctx=await one('select personal_order_context($1)',[team]);
+   assert.equal(ctx.offers.filter(o=>o.scope==='product').length,2);assert.equal(ctx.offers.find(o=>o.scope==='product').product_name,'Rose');
+   const q2=await one('select personal_order_quote($1,$2,$3::jsonb)',[team,area,items]);
+   assert.deepEqual([q2.discount,q2.total].map(Number),[10,217],'below the quantity only the order tier applies');
+   const q3=await one('select personal_order_quote($1,$2,$3::jsonb)',[team,area,JSON.stringify([{product_id:id(1),qty:3}])]);
+   assert.deepEqual([330,25,312].map(Number),[q3.items_total,q3.discount,q3.total].map(Number),'5 per piece x3 plus the order tier 10');
+   assert.equal(q3.offers_applied.length,2);
+   const q5=await one('select personal_order_quote($1,$2,$3::jsonb)',[team,area,items5]);
+   assert.deepEqual([550,55+10,492].map(Number),[q5.items_total,q5.discount,q5.total].map(Number),'the best product tier (10%) for 5 pieces plus the order tier');
+   await saveOffers([{scope:'product',product_id:id(1),min_qty:1,kind:'none',free_delivery:true}]);
+   await as('marketer');const free=await one('select personal_order_quote($1,$2,$3::jsonb)',[team,area,JSON.stringify([{product_id:id(1),qty:1}])]);
+   assert.deepEqual([110,0,7,110],[free.items_total,free.discount,free.delivery_discount,free.total].map(Number),'free delivery from a product offer');
+   const mine=await balance('marketer');
+   const order=await one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(708),free.revision,team,area,JSON.stringify(customer),JSON.stringify([{product_id:id(1),qty:1}])]);
+   assert.equal(await balance('marketer'),mine-110);await one('select personal_order_cancel($1)',[order]);assert.equal(await balance('marketer'),mine);
+   await saveOffers([]);
+  });
  }finally{await db.close();}
 });

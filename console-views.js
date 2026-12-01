@@ -187,15 +187,16 @@ export function pickupSheet(request, {disabled = false} = {}) {
 const OFFER_KIND={amount:'خصم مبلغ ثابت',percent:'خصم بنسبة مئوية',none:'توصيل مجاني فقط'};
 export function offerText(o){
  const parts=[];
- if(o.kind==='amount')parts.push('خصم '+M(o.value));
+ if(o.kind==='amount')parts.push('خصم '+M(o.value)+(o.scope==='product'?' عن كل قطعة':''));
  if(o.kind==='percent')parts.push('خصم '+N(o.value)+'%');
  if(o.free_delivery)parts.push('توصيل مجاني');
+ if(o.scope==='product')return 'عند شراء '+N(o.min_qty)+' قطعة فأكثر من '+(o.product_name||'المنتج')+': '+parts.join(' + ');
  return 'عند شراء '+M(o.min)+' فأكثر: '+parts.join(' + ');
 }
 function offersPanel(cfg,error){
  const offers=cfg.personal_offers||[];
  const rows=offers.length?`<div class="list">${offers.map(o=>`<article class="list-row"><span class="round-icon green">${icon('wallet')}</span><div class="grow"><h3>${E(offerText(o))}</h3>${o.label?`<p>${E(o.label)}</p>`:''}</div></article>`).join('')}</div>`:`<p class="muted">لا توجد عروض. يشتري المسوّقون والمشرفات ومديرات المبيعات من رصيدهم بدون خصم.</p>`;
- return `<section class="panel">${panelHead('عروض الشراء من الرصيد','خصم أو توصيل مجاني حسب قيمة المشتريات. تتحمل الشركة الخصم، ولا تتأثر حصص أحد ولا أجرة الكابتن. يُطبَّق أفضل عرض تبلغه السلة.',error?'':button('تعديل العروض','edit','personal-offers','secondary','sliders-horizontal'))}${rows}</section>`;
+ return `<section class="panel">${panelHead('عروض التسوق من الرصيد','خصم أو توصيل مجاني حسب قيمة المشتريات. تتحمل الشركة الخصم، ولا تتأثر حصص أحد ولا أجرة الكابتن. يُطبَّق أفضل عرض تبلغه السلة.',error?'':button('تعديل العروض','edit','personal-offers','secondary','sliders-horizontal'))}${rows}</section>`;
 }
 
 const ROLE_NAMES={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
