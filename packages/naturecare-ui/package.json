@@ -1,0 +1,7 @@
+{
+  "name": "@naturecare/ui",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Shared NatureCare design kit for the marketer and captain apps (React Native, react-native-svg, expo-linear-gradient).",
+  "main": "src/index.ts"
+}

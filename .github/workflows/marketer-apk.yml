@@ -4,10 +4,10 @@ name: Build connected marketer APK
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml']
+    paths: ['apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**']
   push:
     branches: [main]
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:

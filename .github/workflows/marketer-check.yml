@@ -2,7 +2,7 @@ name: Check marketer app
 # A quick check on every pull request that touches the marketer app. The slow native build runs only on main.
 on:
   pull_request:
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:

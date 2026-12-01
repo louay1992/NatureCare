@@ -1,0 +1,50 @@
+// A connected step indicator for multi-step flows (checkout, goal wizard, transfers). Steps run right to left; the
+// connecting line fills toward the current step, finished steps turn into drawn checks, and the current step pulses
+// once when it becomes current. Labels wrap to two lines rather than truncating Arabic words.
+import React, { useEffect, useRef } from "react";
+import { Animated, Pressable, Text, View } from "react-native";
+import { StateGlyph } from "./StateGlyph";
+import { duration, ease, native } from "./motion";
+import { useReduceMotion, useUITheme } from "./theme";
+
+export function Stepper({ steps, current, onStep }: { steps: string[]; current: number; onStep?: (index: number) => void }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const progress = useRef(new Animated.Value(current)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduced) { progress.setValue(current); return; }
+    Animated.timing(progress, { toValue: current, duration: duration.enter, easing: ease.out, useNativeDriver: false }).start();
+    pulse.setValue(0.85);
+    Animated.timing(pulse, { toValue: 1, duration: duration.enter, easing: ease.pop, useNativeDriver: native }).start();
+  }, [current, reduced, progress, pulse]);
+  const last = Math.max(1, steps.length - 1);
+  return (
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: steps.length, now: current + 1, text: `الخطوة ${current + 1} من ${steps.length}: ${steps[current] || ""}` }}
+      style={{ paddingVertical: 6 }}>
+      <View style={{ position: "absolute", top: 6 + 15, right: `${50 / steps.length}%`, left: `${50 / steps.length}%`, height: 3, borderRadius: 2, backgroundColor: theme.line }}>
+        <Animated.View style={{ position: "absolute", right: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: theme.brand,
+          width: progress.interpolate({ inputRange: [0, last], outputRange: ["0%", "100%"], extrapolate: "clamp" }) }} />
+      </View>
+      <View style={{ flexDirection: "row-reverse" }}>
+        {steps.map((label, i) => {
+          const done = i < current, active = i === current;
+          return (
+            <Pressable key={label + i} disabled={!onStep || i > current} onPress={() => onStep?.(i)} accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: !onStep || i > current }} accessibilityLabel={`${label}${done ? "، مكتملة" : active ? "، الحالية" : ""}`}
+              style={{ flex: 1, alignItems: "center", gap: 6, minHeight: 48 }}>
+              <Animated.View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
+                backgroundColor: done ? theme.successSoft : active ? theme.brand : theme.surface,
+                borderWidth: done || active ? 0 : 2, borderColor: theme.line, transform: [{ scale: active ? pulse : 1 }] }}>
+                {done ? <StateGlyph meaning="done" size={22} /> :
+                  <Text style={{ color: active ? theme.onBrand : theme.inkSoft, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 14 }}>{(i + 1).toLocaleString("ar")}</Text>}
+              </Animated.View>
+              <Text numberOfLines={2} style={{ color: active ? theme.ink : theme.inkSoft, fontFamily: active ? theme.font.bold : theme.font.regular,
+                fontWeight: active && !theme.font.bold ? "700" : undefined, fontSize: 12, lineHeight: 17, textAlign: "center", writingDirection: "rtl", paddingHorizontal: 2 }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}

@@ -14,6 +14,7 @@ import { OrderCard } from "./OrderCard";
 import type { Preferences } from "../domain/preferences";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
+import { ListLoading } from "./Loading";
 export function AccountScreen({
   data,
   hideBalance = false,
@@ -322,7 +323,7 @@ export function LedgerScreen({
         value={money(total, currency)}
         icon={pay ? "cash" : fees ? "truck" : "box"}
       />
-      {loading && <Text style={s.muted}>جارٍ تحميل كشف الحساب الكامل…</Text>}
+      {loading && <ListLoading label="جارٍ تحميل كشف الحساب الكامل" count={records.length ? 1 : 3} />}
       {error && (
         <View style={s.notice}>
           <Text>{error}</Text>
@@ -457,7 +458,7 @@ export function PreferencesScreen({
       {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
     </View>
   );
-  const toggle = (key: "haptics" | "hideBalance" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems", label: string, hint?: string) => (
+  const toggle = (key: "haptics" | "hideBalance" | "hideNotificationAmounts" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems", label: string, hint?: string) => (
     <View key={key} style={{ gap: 4 }}>
       <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
         <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
@@ -560,6 +561,7 @@ export function PreferencesScreen({
       </>)}
       {section("المال", "wallet", <>
         {toggle("hideBalance", "إخفاء الرصيد على الشاشة")}
+        {toggle("hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", "تظهر المبالغ في الإشعارات «••••» فلا تُقرأ على شاشة القفل، وتراها كاملة داخل التطبيق.")}
         {toggle(
           "privateProfit",
           "إضافة ربحي على طلبات البيع الخاصة",

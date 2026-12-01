@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Pull } from "./motion";
 import { BackHandler, ScrollView, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { api } from "../services/api";
 import { receiptFields, receiptPayload, transferLabels, type ReceiptDraft, type TransferRow, type TransferDetails } from "../domain/transfers";
-import { Button, Card, Empty, Sheet, Text, useTheme } from "./primitives";
+import { Button, Card, Empty, Sheet, Text, UiContext, useTheme } from "./primitives";
+import { HoldToConfirm } from "./DeliveryConfirm";
+import { ListLoading } from "./Loading";
 
 const pageSize = 50;
 const errorMessage = (e: unknown) => e instanceof Error ? e.message : "تعذّر إكمال العملية. حاول مجدداً.";
@@ -83,7 +85,7 @@ export function StockTransfers({ readonly, header, onStockChanged, stamp }: {
       {readonly?<Text style={s.muted}>اتصل بالإنترنت لعرض المناقلات وتأكيد الاستلام.</Text>:
         <>
           {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-          {loading&&!page?<Text accessibilityLiveRegion="polite">جارٍ تحميل المناقلات…</Text>:null}
+          {loading&&!page?<ListLoading label="جارٍ تحميل المناقلات" />:null}
           {!error&&!loading&&!page?.rows.length?<Empty title="لا توجد مناقلات واردة" detail="تظهر هنا الشحنات المسندة إليك بعد خروجها من المستودع الرئيسي." />:null}
           {page?.rows.map(t=><Card style={{gap:8}} key={t.id}>
             <Text style={s.heading}>{title(t)}</Text>
@@ -136,6 +138,7 @@ function ReceiptForm({transfer,readonly,setBusy,close,saved}: {
   transfer:TransferDetails; readonly:boolean; setBusy:(value:boolean)=>void; close:()=>void; saved:()=>void;
 }) {
   const {colors,s}=useTheme();
+  const {prefs}=useContext(UiContext);
   const [draft,setDraft]=useState<ReceiptDraft>({});
   const [note,setNote]=useState("");
   const [error,setError]=useState("");
@@ -176,6 +179,9 @@ function ReceiptForm({transfer,readonly,setBusy,close,saved}: {
     <TextInput accessibilityLabel="سبب الفرق أو ملاحظة الاستلام" style={s.input} multiline maxLength={500}
       value={note} onChangeText={setNote} editable={!busy&&!readonly} />
     {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-    <Button label={busy?"جارٍ حفظ الاستلام…":"تأكيد الاستلام"} disabled={busy||readonly} onPress={()=>void submit()} />
+    {/* Receipt moves stock into this warehouse: confirm it the way a delivery is confirmed, with a deliberate hold
+        (length from the captain's preference; a plain tap when they chose "tap"). */}
+    <HoldToConfirm prefs={prefs} pending={busy} disabled={readonly} onConfirm={()=>void submit()}
+      action="تأكيد الاستلام" pendingLabel="جارٍ حفظ الاستلام…" testID="transfer-receive-hold" />
   </Sheet>;
 }

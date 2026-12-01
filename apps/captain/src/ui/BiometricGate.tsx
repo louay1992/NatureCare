@@ -1,10 +1,11 @@
 // The saved-login gate: the system biometric prompt opens the captain's own session; «الدخول بالطريقة المعتادة» is
 // always there (reference v1.7, section 2). A scan frame shows the wait, still when motion is reduced (TechZoid).
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, Platform, View } from "react-native";
+import { Animated, Easing, Platform, View } from "react-native";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { biometric } from "../services/biometric";
+import { BrandImage } from "../services/branding";
 
 export function BiometricGate({ owner, name, onOpen, onPassword }: { owner: string; name: string; onOpen: () => void; onPassword: () => void }) {
   const { colors, s } = useTheme();
@@ -48,7 +49,7 @@ export function BiometricGate({ owner, name, onOpen, onPassword }: { owner: stri
         : "استخدم بصمتك لفتح حسابك على هذا الجهاز.";
   return (
     <View testID="biometric-gate" style={{ flex: 1, backgroundColor: colors.navy, alignItems: "center", justifyContent: "center", padding: 24, gap: 18 }}>
-      <Image source={require("../../assets/captain-192.png")} style={{ width: 88, height: 88, borderRadius: 24 }} />
+      <BrandImage style={{ width: 88, height: 88, borderRadius: 24 }} />
       <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 25, fontWeight: "700", textAlign: "center" }}>
         أهلاً {name}
       </Text>

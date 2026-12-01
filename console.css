@@ -268,6 +268,9 @@ tr[data-ops-followup]{cursor:pointer}
 .ops-note,.ops-answer{font-size:12px;color:var(--ink);line-height:1.8;white-space:pre-line;overflow-wrap:anywhere}
 .list-row p.ops-note,.list-row p.ops-answer{font-size:12px;color:var(--ink);margin-top:8px}
 .ops-answer{padding:8px 12px;border-radius:8px;background:#eaf0f5;color:#2f5873}
+.ops-devices{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.ops-device{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12px;color:var(--ink);padding:6px 10px;border-radius:8px;background:var(--paper)}
+.ops-device .muted{color:var(--muted)}
 .ops-timeline,.ops-revisions{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .ops-timeline li{display:grid;gap:2px;padding-inline-start:16px;border-inline-start:2px solid var(--line)}
 .ops-timeline li span,.ops-timeline li small{font-size:11px;color:var(--muted)}

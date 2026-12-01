@@ -106,6 +106,8 @@ export interface Notice {
   order_id?: string;
   peer_transfer_id?: string;
   peer_stock_request_id?: string;
+  stock_transfer_id?: string;
+  inventory_invoice_id?: string;
   created_at: string;
   read_by: string[];
 }

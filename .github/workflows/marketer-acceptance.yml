@@ -6,7 +6,7 @@ name: Marketer acceptance (isolated server and Android)
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/marketer/**', 'supabase/**', 'tests/acceptance/**', '.github/workflows/marketer-acceptance.yml', '!**/*.md']
+    paths: ['apps/marketer/**', 'supabase/**', 'tests/acceptance/**', '.github/workflows/marketer-acceptance.yml', '!**/*.md', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 # A long device run is not cancelled by a newer push; the newest push waits and runs next.
