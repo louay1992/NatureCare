@@ -249,6 +249,34 @@ test('NatureCare Club: complete behaviour',async t=>{
    assert.ok(a.campaigns.length>=6);assert.ok(a.collections.some(c=>c.id===collection));
   });
 
+  await t.test('integration: the real server output drives the marketer and captain app code correctly',async()=>{
+   const club=await import('../apps/marketer/src/live/storefront/club.ts');
+   const captainClub=await import('../apps/captain/src/domain/club.ts');
+   for(const role of ['Mira','Rana','Huda']){
+    const p=await programme(role);
+    for(const key of ['available','debt','expiring','rewards','goals','lots','claims','tiers','preferences','favourites','level_points','expected','reserved'])
+     assert.ok(key in p,role+' programme has '+key);
+    assert.equal(club.clubRewards(p,'all').length,p.rewards.length);
+    for(const r of club.clubRewards(p,'available'))assert.ok(r.quantity>0&&r.points<=p.available,role+' available filter');
+    for(const r of p.rewards){assert.equal(typeof r.points,'number');assert.equal(typeof r.quantity,'number');assert.equal('company_cost' in r,false);}
+    const level=club.clubLevel(p);assert.ok(level.current&&level.current.threshold<=p.level_points);assert.ok(level.progress>=0&&level.progress<=1);
+    for(const c of p.claims){assert.ok(c.stage in club.rewardStages,role+' claim stage '+c.stage);assert.ok(['pending','fulfilled','rejected'].includes(c.state));}
+    for(const g of p.goals){assert.equal(typeof g.progress,'number');assert.equal(typeof g.eligible,'boolean');if(g.prize)assert.equal('company_cost' in g.prize,false);}
+    if(p.target)assert.equal(typeof club.rewardProgress(p.available,p.target),'number');
+   }
+   const mira=await programme('Mira');
+   assert.ok(club.clubRewards(mira,'favourites').some(r=>r.id===id(61)));assert.ok(club.clubRewards(mira,'cash').some(r=>r.id===id(70)));
+   // The app's recipient check and the server's agree.
+   await raw("insert into marketer_rewards(id,name,kind,points,quantity,active) values($1,'Probe','gift',1,20,true)",[id(150)]);
+   let probe=0;
+   for(const [name,phone,address,ok] of [['Mira','0933000000','Damascus street 10',true],['M','0933000000','Damascus street 10',false],['Mira','0933','Damascus street 10',false],['Mira','+963933000000','Damascus street 10',true],['Mira','0933000000','abc',false]]){
+    assert.equal(club.validRecipient(name,phone,address),ok);
+    await as('Mira');const attempt=db.query('select marketer_club_redeem($1,$2,1,$3::jsonb)',[id(210+probe++),id(150),JSON.stringify({name,phone,address})]).then(()=>true,e=>!/راجعي اسم المستلمة/.test(e.message));
+    assert.equal(await attempt,ok,'server agrees for '+phone+' / '+address);
+   }
+   await as('cap1');for(const task of await one('select captain_club_rewards()'))assert.ok(task.stage in captainClub.clubStages,'captain stage '+task.stage);
+  });
+
   await t.test('access control: anonymous, marketers, captains and private tables',async()=>{
    await anon();
    for(const q of ['select marketer_programme()','select admin_marketer_programme()','select captain_club_rewards()',"select marketer_club_preference('garden',null,'show')"])
