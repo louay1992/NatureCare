@@ -72,11 +72,11 @@ export function userSheet(d,{loading=false,error=''}={}){
  if(role==='captain'){
   const a=d.account||{};
   facts=line('الموبايل',phone(d.phone))+line('المستودع',E(d.warehouse?d.warehouse.name+(d.warehouse.main?' · الرئيسي':''):'بلا مستودع'))+line('المحافظة',E(d.warehouse?.province||'—'))
-   +line('المستحق للإدارة',signed(a.due))+line('مبيعات مسلّمة',M(a.delivered_total||0))+line('أجور التوصيل',M(a.fees_total||0))+line('دفعات مستلمة',M(a.paid_total||0))
+   +line('المستحق للإدارة',signed(a.due))+line('مبيعات مسلّمة',M(a.delivered_total||0))+line('أجور التوصيل',M(a.fees_total||0))+line('دفعات مستلمة',M(a.paid_total||0))+(Number(a.wallet_fees_total)?line('أجور طلبات مدفوعة من الرصيد',M(a.wallet_fees_total)):'')
    +line('طلبات القبض','قريباً')+line('طلبات مسلّمة',N(a.delivered||0))+line('طلبات مفتوحة',N(d.open_orders||0))
    +line('الدخول',d.linked?'مرتبط':'بانتظار ربط الدخول')+line('الحالة',d.active?'فعال':'موقوف');
   extra=`<h3>المناطق المحددة (${N(d.areas.length)})</h3>${d.areas.length?`<div class="table-scroll"><table><thead><tr><th>المنطقة</th><th>المحافظة</th><th>أجرة التوصيل</th><th>الحالة</th></tr></thead><tbody>${d.areas.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.province)}</td><td>${M(x.fee)}</td><td>${x.active?'فعالة':'موقوفة'}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد مناطق محددة لهذا الكابتن.</p>'}
-   <h3>آخر الدفعات</h3>${d.payments.length?`<div class="list">${d.payments.map(p=>`<article class="list-row"><div class="grow"><h3>${M(p.amount)}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}</p></div></article>`).join('')}</div>`:'<p>لا توجد دفعات.</p>'}`;
+   <h3>آخر الدفعات</h3>${d.payments.length?`<div class="list">${d.payments.map(p=>`<article class="list-row"><div class="grow"><h3>${M(p.amount)}${p.kind==='wallet_fee'?' · أجرة طلب مدفوع من الرصيد':''}</h3><p>${date(p.created_at)} · ${E(p.kind==='wallet_fee'?'خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية':p.note||'دفعة مستلمة')}</p></div></article>`).join('')}</div>`:'<p>لا توجد دفعات.</p>'}`;
   actions=edit+button('المناطق','edit','captain-areas:'+d.id,'secondary','map-pin')+button('إعادة تعيين كلمة المرور','edit','captain-password:'+d.id,'secondary')+(Number(a.due)>0?button('استلام دفعة','edit','payment:'+d.id,'secondary','credit-card'):'');
  }else if(role==='marketer'){
   const t=d.team,o=d.orders||{};

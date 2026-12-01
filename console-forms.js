@@ -175,9 +175,9 @@ function orderActionsBlock(o){
 }
 export function orderSheet(o,d,detail){
  const full=detail&&!Array.isArray(detail)&&detail.breakdown?detail:null,cur=full?{...o,...full}:o;
- const area=d.areas.find(a=>a.id===cur.area_id),canAssign=cur.order_source==='marketer_app'&&cur.status==='new'&&!cur.captain_id&&area&&areaReady(area,d);
+ const area=d.areas.find(a=>a.id===cur.area_id),canAssign=['marketer_app','personal_wallet'].includes(cur.order_source)&&cur.status==='new'&&!cur.captain_id&&area&&areaReady(area,d);
  const s=orderSections(cur,d,detail),open=!['delivered','cancelled','returned'].includes(cur.status);
- const manage=open?`<div class="button-row wrap order-manage">${button('تعديل الطلب','edit','order-edit:'+cur.id,'secondary','pencil-simple')}${button('إسناد لكابتن آخر','edit','order-captain:'+cur.id,'secondary','truck')}${cur.order_source==='marketer_app'?button('تغيير المسوّقة','edit','order-marketer:'+cur.id,'secondary','users-three'):''}</div>`:'';
+ const manage=open?`<div class="button-row wrap order-manage">${cur.order_source==='personal_wallet'?'':button('تعديل الطلب','edit','order-edit:'+cur.id,'secondary','pencil-simple')}${button('إسناد لكابتن آخر','edit','order-captain:'+cur.id,'secondary','truck')}${cur.order_source==='marketer_app'?button('تغيير المسوّقة','edit','order-marketer:'+cur.id,'secondary','users-three'):''}</div>`:'';
  return sheetHead('الطلب #'+cur.order_no,'كل ما يخص الطلب: الزبون والتنفيذ والفريق والأسعار والنسب والسجل.')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<small>${date(cur.created_at)}</small></div>${manage}${s.customer}${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p></div>`;
 }
 const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
