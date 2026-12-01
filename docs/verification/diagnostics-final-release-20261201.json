@@ -1,0 +1,245 @@
+{
+  "checked_at_utc": "2026-12-01T00:04:50.966456+00:00",
+  "pull_request": 68,
+  "head_sha": "6a9089787615dcee73fb2b42ea2e179d8b74c2f0",
+  "main_sha": "b833a04a5120d1321a708cf6668c5c9c5610ab06",
+  "source_commit": "f37db9867172f25d915ca8a79212c7ce92f583cb",
+  "source_archive_matches_git": true,
+  "source_archive_files": 855,
+  "runtime_files_compared_to_head": 460,
+  "runtime_differences": [],
+  "apk": {
+    "filename": "Delivery-Captain-3.5.3.apk",
+    "version": "3.5.3",
+    "version_code": 35003,
+    "size": 54350882,
+    "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+    "certificate_sha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+    "v2_verified": true,
+    "v3_verified": true,
+    "modified": false
+  },
+  "source_zip": {
+    "filename": "NatureCare-Captain-3.5.3-source.zip",
+    "sha256": "a95db1441888d660c378e1561b8d1844ba56e3c8174a7de19ea02a2b17c7f926"
+  },
+  "checks": {
+    "repository_check": "passed",
+    "diagnostics_tests_passed": 10,
+    "full_repository_tests": {
+      "passed": 271,
+      "failed": 0,
+      "rerun_reason": "previous full-suite process failures during execution-environment instability; clean sequential rerun passed"
+    },
+    "marketer_acceptance_run": 46538822063,
+    "marketer_acceptance_status": "success",
+    "captain_acceptance_run": 46538822168,
+    "captain_acceptance_status": "success",
+    "captain_build_run": 46538822364,
+    "captain_build_status": "success",
+    "diagnostics_browser_ci_run": 46538821959,
+    "diagnostics_browser_ci_status": "success",
+    "captain_signed_upgrade": {
+      "first_run": 46543411169,
+      "signed_replacement_accepted": true,
+      "runtime_acceptance": false,
+      "failure": "ARM-only APK DirectApkSoSource selects host x86_64 library path on translated x86_64 emulator; both APKs contain unchanged ARM libreactnative.so; not a physical ARM runtime test.",
+      "scoped_retry_run": 46544413792,
+      "scoped_retry_status": "success",
+      "artifact_id": 15437582362,
+      "artifact_sha256": "a6e373b303e3bdbd60810b5824feb5468c12bb70b3641b093429a457cae48dd2"
+    },
+    "marketer_main_build_run": 46543237238,
+    "marketer_main_build_status": "success",
+    "marketer_install_run": 46545508441,
+    "marketer_install_status": "success",
+    "marketer_sign_upgrade_run": 46546138974,
+    "marketer_sign_upgrade_status": "success",
+    "marketer_publication_job": "skipped"
+  },
+  "publication": {
+    "captain_353_published": true,
+    "pr_merged": true,
+    "web_published": true,
+    "marketer_131_signed": true,
+    "browser_upload_status": "four draft assets verified through GitHub API, including matching SHA-256 and sizes",
+    "captain_draft_release_id": 464100859,
+    "captain_draft_assets": [
+      {
+        "id": 815017643,
+        "name": "Delivery-Captain-3.5.3.apk"
+      },
+      {
+        "id": 815017758,
+        "name": "NatureCare-Captain-3.5.3-source.zip"
+      },
+      {
+        "id": 815017803,
+        "name": "SHA256SUMS"
+      },
+      {
+        "id": 815017819,
+        "name": "SOURCE_COMMIT.txt"
+      }
+    ],
+    "merge_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+    "web_deploy_id": "6b0e10e4acd71e6ea6456151",
+    "captain_release_id": 464100859,
+    "captain_tag_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+    "captain_feed_commit": "c5772973701fcd685de4877a3e278cf1979a2e6a",
+    "marketer_131_published": false,
+    "marketer_publication_blocker": "Automatic approval review rejected the public GitHub publication because explicit authorization for this public release was not established. Signing and upgrade completed with publish=false."
+  },
+  "limitations": [
+    "NDK and ANR device acceptance not performed",
+    "physical ARM phone upgrade not performed",
+    "JavaScript automatic source map symbolication not implemented",
+    "current live Supabase migration and Edge administration not independently reread; previous exact-source publication receipt retained"
+  ],
+  "live_dashboard": {
+    "admin_route": "https://dashboard.nature-care.net/console#diagnostics",
+    "ui_loaded": true,
+    "current_admin_authorization": "requires explicit technical diagnostics grant; no grant changed",
+    "owner_route": "https://control.nature-care.net/diagnostics.html?owner=1",
+    "current_owner_session": "RPC execute permission denied; no authenticated owner-level report read claimed"
+  },
+  "captain_public_assets": [
+    {
+      "name": "Delivery-Captain-3.5.3.apk",
+      "bytes": 54350882,
+      "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+      "matches_original": true
+    },
+    {
+      "name": "NatureCare-Captain-3.5.3-source.zip",
+      "bytes": 12840682,
+      "sha256": "a95db1441888d660c378e1561b8d1844ba56e3c8174a7de19ea02a2b17c7f926",
+      "matches_original": true
+    },
+    {
+      "name": "SHA256SUMS",
+      "bytes": 195,
+      "sha256": "e9d69b3e19df64793ec43745dcdc0bae00ee586e69dab86b0c30adb6ca25f45c",
+      "matches_original": true
+    },
+    {
+      "name": "SOURCE_COMMIT.txt",
+      "bytes": 41,
+      "sha256": "aeacc9250e8be802ac4631aa67e8f50a00689d0ecc98945f337db01c49b7b647",
+      "matches_original": true
+    }
+  ],
+  "captain_updates": {
+    "feed_commit": "c5772973701fcd685de4877a3e278cf1979a2e6a",
+    "source_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+    "feeds": [
+      {
+        "url": "https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json",
+        "source": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+        "captain": {
+          "packageName": "net.naturecare.delivery.captain",
+          "versionName": "3.5.3",
+          "versionCode": 35003,
+          "minSdk": 24,
+          "size": 54350882,
+          "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+          "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.3/Delivery-Captain-3.5.3.apk",
+          "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+          "notes": "إرسال تقارير الأخطاء تلقائياً إلى مركز أخطاء التطبيقات في لوحة NatureCare، مع تنقية البيانات والحفظ وإعادة الإرسال بعد الاتصال أو إعادة التشغيل. يتضمن إصلاح شاشة جوائز المسوّقات وميزات 3.5 السابقة."
+        }
+      },
+      {
+        "url": "https://naturecare-operations.netlify.app/downloads/latest.json",
+        "source": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+        "captain": {
+          "packageName": "net.naturecare.delivery.captain",
+          "versionName": "3.5.3",
+          "versionCode": 35003,
+          "minSdk": 24,
+          "size": 54350882,
+          "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+          "url": "https://naturecare-operations.netlify.app/downloads/releases/3.5.3/91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344/delivery-captain.apk",
+          "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+          "notes": "إرسال تقارير الأخطاء تلقائياً إلى مركز أخطاء التطبيقات في لوحة NatureCare، مع تنقية البيانات والحفظ وإعادة الإرسال بعد الاتصال أو إعادة التشغيل. يتضمن إصلاح شاشة جوائز المسوّقات وميزات 3.5 السابقة."
+        }
+      },
+      {
+        "url": "https://captain.nature-care.net/downloads/latest.json",
+        "source": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+        "captain": {
+          "packageName": "net.naturecare.delivery.captain",
+          "versionName": "3.5.3",
+          "versionCode": 35003,
+          "minSdk": 24,
+          "size": 54350882,
+          "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+          "url": "https://naturecare-operations.netlify.app/downloads/releases/3.5.3/91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344/delivery-captain.apk",
+          "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+          "notes": "إرسال تقارير الأخطاء تلقائياً إلى مركز أخطاء التطبيقات في لوحة NatureCare، مع تنقية البيانات والحفظ وإعادة الإرسال بعد الاتصال أو إعادة التشغيل. يتضمن إصلاح شاشة جوائز المسوّقات وميزات 3.5 السابقة."
+        }
+      }
+    ],
+    "updates": [
+      {
+        "installed": 34000,
+        "offered": 35003
+      },
+      {
+        "installed": 35000,
+        "offered": 35003
+      },
+      {
+        "installed": 35001,
+        "offered": 35003
+      },
+      {
+        "installed": 35002,
+        "offered": 35003
+      },
+      {
+        "installed": 35003,
+        "offered": null
+      }
+    ]
+  },
+  "captain_site_downloads": [
+    {
+      "url": "https://naturecare-operations.netlify.app/downloads/delivery-captain.apk",
+      "size": 54350882,
+      "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+      "matches": true
+    },
+    {
+      "url": "https://naturecare-operations.netlify.app/downloads/releases/3.5.3/91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344/delivery-captain.apk",
+      "size": 54350882,
+      "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+      "matches": true
+    }
+  ],
+  "marketer_prepared": {
+    "package": "net.naturecare.marketer",
+    "version": "1.3.1",
+    "version_code": 10301,
+    "source_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+    "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8",
+    "certificate_sha256": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+    "v2_verified": true,
+    "v3_verified": true,
+    "upgrade_from": 10300,
+    "archive_files_verified": 886,
+    "source_zip_sha256": "8579b4320965db47b1e813702713cd055fb11d82d753c498b156202eb4b206a6",
+    "signed_artifact_id": 15437819579,
+    "signed_artifact_sha256": "69b3dfc70a17afc3ac52cf0f4bab137d1237a9710ece72092577135ea1ee296d",
+    "private_delivery_apk_library_file_id": "libfile_748d1b9fff5881918afef1d45055697a",
+    "private_delivery_source_library_file_id": "libfile_49d90815ce588191a636698e57228ad8"
+  },
+  "reference": {
+    "document_version": "1.29",
+    "library_file_id": "libfile_1227cfb6677481918d4b5e905449cbb1",
+    "library_version": 28,
+    "sha256": "6fb6b16750b7104c5410940ca026a376248f520056650768b44c4346d423e626",
+    "preserves_preview_128": true,
+    "project_source_synced": false,
+    "project_source_sync_blocker": "The project UI offered Upload anyway for the existing filename; automatic approval review rejected a duplicate source. Skip was selected. A controlled replacement of the existing project source remains pending explicit approval; the canonical reference was updated successfully without duplicating it."
+  }
+}

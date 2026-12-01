@@ -1,0 +1,94 @@
+{
+  "checked_at_utc": "2026-12-01T00:04:50.966456+00:00",
+  "pull_request": 68,
+  "head_sha": "6a9089787615dcee73fb2b42ea2e179d8b74c2f0",
+  "main_sha": "b833a04a5120d1321a708cf6668c5c9c5610ab06",
+  "source_commit": "f37db9867172f25d915ca8a79212c7ce92f583cb",
+  "source_archive_matches_git": true,
+  "source_archive_files": 855,
+  "runtime_files_compared_to_head": 460,
+  "runtime_differences": [],
+  "apk": {
+    "filename": "Delivery-Captain-3.5.3.apk",
+    "version": "3.5.3",
+    "version_code": 35003,
+    "size": 54350882,
+    "sha256": "91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344",
+    "certificate_sha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
+    "v2_verified": true,
+    "v3_verified": true,
+    "modified": false
+  },
+  "source_zip": {
+    "filename": "NatureCare-Captain-3.5.3-source.zip",
+    "sha256": "a95db1441888d660c378e1561b8d1844ba56e3c8174a7de19ea02a2b17c7f926"
+  },
+  "checks": {
+    "repository_check": "passed",
+    "diagnostics_tests_passed": 10,
+    "full_repository_tests": {
+      "passed": 271,
+      "failed": 0,
+      "rerun_reason": "previous full-suite process failures during execution-environment instability; clean sequential rerun passed"
+    },
+    "marketer_acceptance_run": 46538822063,
+    "marketer_acceptance_status": "success",
+    "captain_acceptance_run": 46538822168,
+    "captain_acceptance_status": "success",
+    "captain_build_run": 46538822364,
+    "captain_build_status": "success",
+    "diagnostics_browser_ci_run": 46538821959,
+    "diagnostics_browser_ci_status": "success",
+    "captain_signed_upgrade": {
+      "first_run": 46543411169,
+      "signed_replacement_accepted": true,
+      "runtime_acceptance": false,
+      "failure": "ARM-only APK DirectApkSoSource selects host x86_64 library path on translated x86_64 emulator; both APKs contain unchanged ARM libreactnative.so; not a physical ARM runtime test.",
+      "scoped_retry_run": 46544413792,
+      "scoped_retry_status": "in_progress"
+    },
+    "marketer_main_build_run": 46543237238,
+    "marketer_main_build_status": "in_progress"
+  },
+  "publication": {
+    "captain_353_published": false,
+    "pr_merged": true,
+    "web_published": true,
+    "marketer_131_signed": false,
+    "browser_upload_status": "four draft assets verified through GitHub API, including matching SHA-256 and sizes",
+    "captain_draft_release_id": 464100859,
+    "captain_draft_assets": [
+      {
+        "id": 815017643,
+        "name": "Delivery-Captain-3.5.3.apk"
+      },
+      {
+        "id": 815017758,
+        "name": "NatureCare-Captain-3.5.3-source.zip"
+      },
+      {
+        "id": 815017803,
+        "name": "SHA256SUMS"
+      },
+      {
+        "id": 815017819,
+        "name": "SOURCE_COMMIT.txt"
+      }
+    ],
+    "merge_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+    "web_deploy_id": "6b0e10e4acd71e6ea6456151"
+  },
+  "limitations": [
+    "NDK and ANR device acceptance not performed",
+    "physical ARM phone upgrade not performed",
+    "JavaScript automatic source map symbolication not implemented",
+    "current live Supabase migration and Edge administration not independently reread; previous exact-source publication receipt retained"
+  ],
+  "live_dashboard": {
+    "admin_route": "https://dashboard.nature-care.net/console#diagnostics",
+    "ui_loaded": true,
+    "current_admin_authorization": "requires explicit technical diagnostics grant; no grant changed",
+    "owner_route": "https://control.nature-care.net/diagnostics.html?owner=1",
+    "current_owner_session": "RPC execute permission denied; no authenticated owner-level report read claimed"
+  }
+}
