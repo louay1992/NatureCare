@@ -7,6 +7,7 @@ package is cleared. No backend login or data mutation is needed. Targets pin the
 import hashlib
 import datetime
 import zipfile
+import struct
 import json
 import os
 import pathlib
@@ -190,15 +191,25 @@ try:
     action=wait_text("جلب آخر تعديل",exact=True)
     l,t,r,b=map(int,re.findall(r"\d+",action.get("bounds","")))
     assert 0<=l<r<=750 and 0<=t<b<=1540, "Preview action clipped at 375dp / font scale 2"
+    bar=next(n for n in dump().iter("node") if n.get("resource-id","").endswith("captain-preview-tools"))
+    _,top,_,bottom=map(int,re.findall(r"\d+",bar.get("bounds","")))
+    assert bottom-top<1540*0.5, "Preview bar consumes the large-text viewport"
     screenshot("05-small-phone-large-text-reduced-motion")
     record("Preview action remains visible on 375dp with font scale 2 and system animations disabled")
     adb("shell", "settings", "put", "system", "font_scale", "1.0")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
     adb("shell", "settings", "put", "system", "user_rotation", "1")
+    adb("shell", "wm", "user-rotation", "lock", "1")
+    # Pin the actual viewport as landscape too; assert pixels rather than a setting alone.
+    adb("shell", "wm", "size", "1540x750")
+    adb("shell", "am", "force-stop", pkg)
+    adb("shell", "am", "start", "-W", "-n", pkg + "/.MainActivity")
     wait_text(target["update_id"][:8],timeout=90)
     wait_text("جلب آخر تعديل",exact=True)
     screenshot("06-landscape")
-    record("Preview revision and action remain present after landscape rotation")
+    dimensions=struct.unpack(">II",(out/"06-landscape.png").read_bytes()[16:24])
+    assert dimensions[0]>dimensions[1], "Landscape viewport was not exercised"
+    record("Preview revision and action remain present in a verified landscape viewport")
     crash = adb("logcat", "-d", "-b", "crash")
     (out / "crash.txt").write_text(crash)
     assert not re.search(r"FATAL EXCEPTION|Fatal signal", crash), crash

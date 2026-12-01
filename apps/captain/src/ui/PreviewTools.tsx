@@ -1,5 +1,5 @@
 import React, {useEffect,useLayoutEffect,useState,useSyncExternalStore} from "react";
-import {ActivityIndicator,Alert,Platform,View} from "react-native";
+import {ActivityIndicator,Alert,Platform,View,useWindowDimensions} from "react-native";
 import * as Updates from "expo-updates";
 import Constants from "expo-constants";
 import {config} from "../services/config";
@@ -10,6 +10,8 @@ import {Button,Text,useMotion,useTheme} from "./primitives";
 function Tools({locked}:{locked:boolean}){
   const {colors,s}=useTheme();
   const motion=useMotion();
+  const {width,fontScale}=useWindowDimensions();
+  const stacked=width<380||fontScale>1.2;
   const operations=useSyncExternalStore(previewOperations.subscribe,previewOperations.snapshot,previewOperations.snapshot);
   const applyLocked=locked||operations>0;
   const updateState=Updates.useUpdates();
@@ -31,15 +33,15 @@ function Tools({locked}:{locked:boolean}){
     ]);
   };
   return <View testID="captain-preview-tools" style={{backgroundColor:colors.card,borderBottomWidth:1,borderColor:colors.border,paddingHorizontal:12,paddingVertical:8}}>
-    <View style={[s.row,{gap:10}]}>
-      <View style={{flex:1,minWidth:0}}>
+    <View style={[s.row,{gap:10},stacked&&{flexDirection:"column",alignItems:"stretch",gap:6}]}>
+      <View style={{flex:stacked?undefined:1,minWidth:0}}>
         <Text style={{fontSize:13,fontWeight:"700"}}>معاينة الكابتن · {Constants.expoConfig?.version}</Text>
         <Text testID="captain-preview-revision" style={{fontSize:11,color:colors.muted}}>{revision} · captain-preview</Text>
       </View>
-      <View style={{width:20,alignItems:"center"}}>{busy&&motion&&<ActivityIndicator accessibilityLabel={state.phase==="restarting"?"جارٍ إعادة فتح المعاينة":"جارٍ جلب المعاينة"} color={colors.primary} size="small"/>}</View>
-      <Button testID="captain-preview-action" style={{minHeight:44,paddingHorizontal:12}} label={state.phase==="ready"?"تطبيق المعاينة":state.phase==="restarting"?"جارٍ إعادة الفتح…":busy?"جارٍ الجلب…":"جلب آخر تعديل"}
+      <View style={[s.row,{gap:6}]}><View style={{width:20,alignItems:"center"}}>{busy&&motion&&<ActivityIndicator accessibilityLabel={state.phase==="restarting"?"جارٍ إعادة فتح المعاينة":"جارٍ جلب المعاينة"} color={colors.primary} size="small"/>}</View>
+      <Button testID="captain-preview-action" style={{minHeight:44,paddingHorizontal:12,...(stacked?{flex:1}:{})}} label={state.phase==="ready"?"تطبيق المعاينة":state.phase==="restarting"?"جارٍ إعادة الفتح…":busy?"جارٍ الجلب…":"جلب آخر تعديل"}
         disabled={busy||(state.phase==="ready"&&applyLocked)} icon={state.phase==="ready"?"check":"refresh"}
-        onPress={state.phase==="ready"?apply:()=>{void controller.check();}}/>
+        onPress={state.phase==="ready"?apply:()=>{void controller.check();}}/></View>
     </View>
     <Text accessibilityLiveRegion="polite" testID="captain-preview-status" style={{fontSize:11,color:state.phase==="error"?colors.red:colors.muted,marginTop:2}}>{state.phase==="ready"&&applyLocked?"انتظر اكتمال العملية الحالية قبل تطبيق المعاينة":state.message}{state.phase==="downloading"&&typeof updateState.downloadProgress==="number"?` · ${Math.round(updateState.downloadProgress*100)}٪`:""}</Text>
   </View>;
