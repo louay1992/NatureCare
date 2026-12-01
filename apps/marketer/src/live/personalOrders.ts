@@ -1,5 +1,6 @@
 import { rpc, ServerError } from "./api";
 import { personalMissing, personalUnavailable } from "./personalAccess";
+import type { Offer } from "./balance";
 async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   try {
     return await rpc<T>(name, args);
@@ -17,6 +18,7 @@ export type PersonalContext = {
   role: string;
   available: number;
   held: number;
+  offers?: Offer[];
   team_id: string | null;
   teams: { id: string; name: string }[];
   areas: {
@@ -44,6 +46,10 @@ export type PersonalQuote = {
   }[];
   items_total: number;
   delivery_fee: number;
+  discount?: number;
+  delivery_discount?: number;
+  offer?: Offer | null;
+  offers_applied?: Offer[];
   total: number;
   available: number;
   remaining: number;
@@ -65,6 +71,8 @@ export type PersonalOrder = {
   total: number;
   items_total: number;
   delivery_fee: number;
+  discount?: number;
+  delivery_discount?: number;
   customer_address: string;
   customer_name: string;
   customer_phone: string;
