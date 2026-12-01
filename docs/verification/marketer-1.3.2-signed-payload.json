@@ -1,0 +1,6 @@
+{
+  "candidate_sha256": "a9dcd2a5353869b208230eabc45b66db35e901cc6a4807cd072a0eab1e56afef",
+  "signed_sha256": "daa9e52ffc97f2927fa161bf7dc2db482cd97dbd3c2bde2c2430adb983e0028a",
+  "identical_non_signature_archive_members": 1147,
+  "method": "Compare every non-directory ZIP member outside META-INF/ byte for byte; APK signing blocks and META-INF are excluded."
+}

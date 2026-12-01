@@ -1,0 +1,1141 @@
+{
+  "schema": 1,
+  "verified_at_utc": "2026-12-01T13:42:58.354924+00:00",
+  "status": "local_verification_passed",
+  "scope": "Local publication archive files compared with the exact committed source and clean checkout; no network, deployment or browser calls",
+  "source": {
+    "commit": "9e17515221fa8b92425e5b2242d58a1bd4993d25",
+    "previous_published_source_commit": "3e66713cc43a38b96fd82dd53fc762c40b57a06a",
+    "changed_paths_from_previous_version": [
+      "dist/index.html"
+    ],
+    "tracked_files": 173,
+    "unchanged_other_tracked_files": 172
+  },
+  "local_archive": {
+    "compression": "gzip",
+    "compressed_bytes": 3649508,
+    "compressed_sha256": "8ff76670518fc75eee3d4d1e44a8c41d19c66bac5c11fced292d77e185e13630",
+    "uncompressed_tar_bytes": 9236480,
+    "uncompressed_tar_sha256": "fb09aa4c570edbaa9bca754f4b176a07ec134152e02772d2023c92f7f30bfe58",
+    "members": 192,
+    "regular_files": 172,
+    "directories": 20,
+    "static_source_files": 171,
+    "static_assets_other_than_index_unchanged": 170,
+    "packaging_path_mapping": {
+      "dist/.openai/hosting.json": ".openai/hosting.json"
+    },
+    "tracked_nonstatic_file_not_packaged": [
+      "README.md"
+    ]
+  },
+  "checks": {
+    "head_matches_expected_commit": true,
+    "checkout_initially_clean": true,
+    "all_members_have_safe_paths": true,
+    "no_duplicate_member_names": true,
+    "only_regular_files_and_directories": true,
+    "archive_contains_exact_expected_static_files_and_packaged_manifest": true,
+    "all_archive_files_match_git_source": true,
+    "all_archive_files_match_checkout_bytes": true,
+    "packaged_hosting_manifest_bytes_match_source": true,
+    "packaged_project_id_matches": true,
+    "only_index_changed_from_published_v1": true,
+    "index_sha256_matches": true,
+    "index_matches_exact_approved_edit": true,
+    "credentials_link_removed": true,
+    "remaining_index_links_unchanged": true,
+    "checkout_unchanged_after_verification": true
+  },
+  "index": {
+    "expected_sha256": "66c6c1e1c791bebce860ee34bc96f2e4c641e5a829787f0b18761a348f46cb0f",
+    "actual_sha256": "66c6c1e1c791bebce860ee34bc96f2e4c641e5a829787f0b18761a348f46cb0f",
+    "sha256_matches": true,
+    "matches_exact_approved_edit": true,
+    "private_credentials_href_present": false,
+    "credentials_link_label_present": false,
+    "administrator_guidance_present": true,
+    "links_before": 6,
+    "links_after": 5,
+    "remaining_links_unchanged": true
+  },
+  "file_verification": [
+    {
+      "archive_path": "dist/.openai/hosting.json",
+      "archive_sha256": "c8fb8d59fd30602b3e1c64a74fa7b5ee8747801e43a48fa298f52f3f0c9e2eae",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/.well-known/assetlinks.json",
+      "archive_sha256": "e8721e8808eb8535b42c908a0bcf2385601d4a6c4c7a25b730296862e93e5a0d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/account-setup.css",
+      "archive_sha256": "7eb72fd553403d95771976684b598ad1569ce4120c95058a01983ffbc065301f",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/account-setup.html",
+      "archive_sha256": "d96b4a715ca350a17f5532fc1590033056e6d71819e13c49dfe8b3879da6ce9d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/account-setup.js",
+      "archive_sha256": "f96c28b6414e5c90e29ff0fb4c36fe315d55c772b42b3d212fbbcc25685cfe9e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/admin-subscription.css",
+      "archive_sha256": "4a77db5cb52a13dc207bc797fc716017dd97b22bca72594062ac989af48cc24d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/app-config.js",
+      "archive_sha256": "663f85ec70cf32dbd4bd3fe3006d3db3f12a2f817f276a1da2d242b018095798",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/app-refresh.css",
+      "archive_sha256": "eda6bdc6b963c85772340487a8270d4615f7a3eccbc285ee8156a7d22aeaccb5",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/app-refresh.js",
+      "archive_sha256": "6ee63bafc386daa8ec9fa677d4d9ccca2ac289383cfc74dbc6e01c9ca6fe4f92",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/app-updates.css",
+      "archive_sha256": "ab9235a6195d915881f5754508625345522e87b97b6ac534c00891afd4060fa0",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/app-updates.js",
+      "archive_sha256": "aafba9fba7d71fb56ff7bf12e1f0d47bc79afeff8dd569c7dca8ef9147b4e0dd",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/app-version.json",
+      "archive_sha256": "8b06cf0f7c30b1acc66bfb94c6f08cc913aa0793128b630003e6fe9915678b32",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/auth-session.js",
+      "archive_sha256": "bee511a44fc311784ceb026ea53cf28a37affb29fa1a05e09ea1dd1d7297b973",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain-app.js",
+      "archive_sha256": "853cc75a16f487f7dd63cb70f276827d2428e561863044e0aee962a1666fadd5",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain.css",
+      "archive_sha256": "3cf4affd58f5ebd05d80e348ebd1ea0e38674cdc7e4710fa0a699c1057b9f7f9",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain.html",
+      "archive_sha256": "71ef558cb042a51c5f061c718cacaaa4b2eda902ac29fb8f94a3e7396d2a0e5a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/__common-f2698b2820296d87f0d5a462ec78999a.js",
+      "archive_sha256": "8efd1ae73869231e11dfeb741f4d978d159daa894ec220275f14eb3455a55b42",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/__expo-metro-runtime-b6df207378fad70f7d5676de945fdb11.js",
+      "archive_sha256": "bcba8c97237de4c5314c739c0aca09b2f505b99e2611f42de6b332688a4c0420",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/_layout-388fb8e8f0006579b539bceb3a12a945.js",
+      "archive_sha256": "2344823648bef4fdb6e64767f42a74f8918b5b78dfee491df4368f48fa8463e2",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/_layout-d67019ae5c06b6cbbb781ad05892b9df.js",
+      "archive_sha256": "03b576cb306bc98df8f3914367bb282d308fd6c8bb600fd47a51805bd4d9a2c5",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/account-a820b2bb416442a56ddde7ae5e0fac42.js",
+      "archive_sha256": "e484a1259e6cca8db6ae8c5fd23cfd442998f2a522cb5835c86ed06a10ac8212",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/captain-49fde424a60e0dce3afe18d18df892d7.js",
+      "archive_sha256": "c70de9527b5bfe01fdb29d6e9412421aa0c73a80d1f39e152044f3cd4b061147",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/club-rewards-c729d1d66a260d0313027f00ef5c3e92.js",
+      "archive_sha256": "e1bdfdfd9e291b052e47f177632ca70867acb5169ccc0a180c15c0aab19e9d8d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/diagnostics-35c268c6eff99f089531c04c0b2f7d81.js",
+      "archive_sha256": "482929233c68b614a0899f3a51f301d43f4dd7f40c6c6d195844e7270c18f9a5",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/finance-log-a59407c3769b9e53d41fd68158ac4625.js",
+      "archive_sha256": "0819e10e3322fa06fb7acbb0fbb12f07dea6a2909bef930208329f8ef02e35a2",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/hub-e44684015e378ac342e7bbd889890468.js",
+      "archive_sha256": "bb2e2be855f62d2290bec6c140ae8eac5302a2c930a88b770c01addae47bbfdc",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/index-2dfdfdb518738712f2f72d3238d307c5.js",
+      "archive_sha256": "05a14e38edf32c326c9993e1c2b03bbc4aebcd1c1b0cabebec4a77f16f6ae72c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/index-4251a1451e516ef25dd49d371b0718c0.js",
+      "archive_sha256": "dbf982334b5db6bceacf8b8fc4f7a07ad9e412ddec21b192c3b87717bad914c0",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/index-544fba4beebf9d3448fb3eaaa9049200.js",
+      "archive_sha256": "d25a749d25a494570be11dde6d468508cd94371fc96571257fe9f82fa72d5f1e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/ledger-9b28e36df5ceff248c97a1089b71971f.js",
+      "archive_sha256": "31aabdd911b6b1d6395df5c5d91318f18aaab9e223d9b0a6422d8342b05866b5",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/more-122d7ebc6a41b67b4fbfa91644c7bc72.js",
+      "archive_sha256": "735b6cd978a745d93402b33075e1dbdf6d1e7c323357592ac9b4bf4080d85932",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/orders-3d07e035bdacd24b1d3ad864bf3dcd3f.js",
+      "archive_sha256": "53a73d47683777edac81a7975c6c4dccf3f9adc0a792442640d2b064f05a0809",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/preferences-9d65b7f72fb21ad6d3a92852083bcc9b.js",
+      "archive_sha256": "0773722a99426a70a3aaec12e13866473b7774fca222751b429fb83e9524947d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/profits-26c096614e563b80a75ab14b5762e6df.js",
+      "archive_sha256": "8031a91ab3067060ac98c4cd411c03c921af582a973832c02a139ce7488b4117",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/round-07353afa558baf689f5e535a02da333b.js",
+      "archive_sha256": "465e9064f751b75c81b5fb5184bd325f0c522f75845376bc8d70ba330f06c49a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/sale-88c3990e9788949b231e474bc311c2c8.js",
+      "archive_sha256": "cfcb766ad31482a63f2f571b3d5a32600a8bc8c231843d3eb21f0b2c25e79df0",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/settings-5f492b143e2bc3e71b4bf8b122b89e08.js",
+      "archive_sha256": "3a35db9f7aa806ff6b10fb76af7899d492df19771d20e06848bd173b35221705",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/statement-86eae943c35e3c078e24b1d6e91eb488.js",
+      "archive_sha256": "9e1bde8890029de4cb617a4ef2c08aa45d99b1f07afad3850b1bcf3fca3edb10",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/stock-c3be27b8ebeb7fd30770655ba7482911.js",
+      "archive_sha256": "5db0eb4301aab24983ac3f2fba56fee33831f6733a454175c7c19f624c39e121",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/stock-invoices-6baa56c31e975d6bb5add3f27ba62a1c.js",
+      "archive_sha256": "0051355bb31b4653165ed8c26c05714bfbc8c697fc6b92862fa9de5e7559c3fe",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/stock-transfers-c9be50faebcc3cd887092b4787e7ea33.js",
+      "archive_sha256": "fd6fdbd31f15fde858d6dfb448723265c75247dcc86005e8738728b1b237a9ed",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/updates-a728d8d784174b7f44ffe2fa53e7ab8c.js",
+      "archive_sha256": "6511701beb035c7272becf2400bc2db19b06c02efdddfd7a9c35e529f11012df",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/_expo/static/js/web/withdrawals-6e08bf96afafe556a6eeb5ee6033f56c.js",
+      "archive_sha256": "06cffe344d7893aa53753d6bcc8a4cd131afb00d2d18ae2a45973fb9ce0e8739",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/account.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/assets/captain-192.3034177d246b12f0376de97e699864b7.png",
+      "archive_sha256": "df02b5ec81bf97f48209e6fae4302841ec8d4a3d7f72ff16ce2c8c6eb8be3bc1",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/assets/captain-512.b23210835c6a5c44459eb5d327ce8a75.png",
+      "archive_sha256": "e975ca43b06bb80b6f93a1219fe66eaa2a3ba3d31bf9184569926e95f25e6e1e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/assets/fonts/Arabic-Bold.a9bbeefc82cedd91af2aedfd6ad4f38f.ttf",
+      "archive_sha256": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/assets/fonts/Arabic-Regular.3621f989c6af1564410f43568a752f10.ttf",
+      "archive_sha256": "504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/arrow_down.017bc6ba3fc25503e5eb5e53826d48a8.png",
+      "archive_sha256": "6deca32b56b97fa1fa87facd6996b46cc45190a553400e7febdf1d2093099b57",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/error.d1ea1496f9057eb392d5bbf3732a61b7.png",
+      "archive_sha256": "c15ec72a74d13957211808313d5c35deb7f7606c6d22dbddceb0000d4e0547ad",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/file.19eeb73b9593a38f8e9f418337fc7d10.png",
+      "archive_sha256": "a69a2edb5b6c60b8433d5b6d23c69f520ccd8a602f3f60e7996e489718bc175c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/forward.d8b800c443b8972542883e0b9de2bdc6.png",
+      "archive_sha256": "708a79cf561b8a2a4850ce0254584d3a5231046be08fb7fadf4b6edfdb31178b",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/pkg.ab19f4cbc543357183a20571f68380a3.png",
+      "archive_sha256": "27f4d229d440925bf7212d5dfffa45d596b2c7b3bb2905c96b839b2081a1dbeb",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png",
+      "archive_sha256": "9adb8c5efca932e2b732b293da813bd2e31952263056bce9e2517fec0f0b6a76",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png",
+      "archive_sha256": "84cf5eb3b20250f69e0e4733beb4da5f417f0682892a5ad1b5e62570753c21b1",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png",
+      "archive_sha256": "d03a5cd7a66ef10c5147916f9d5878b2d0a0a5ad46f405a31cd9967efaa55afd",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55@2x.png",
+      "archive_sha256": "ab5613d2ce70fa67c5926e831353664945199fc195fa6fe76c5fe3cec452e31a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55@3x.png",
+      "archive_sha256": "c4e54e6a0a7de636aa153378fbc62ea4a41695bfedf807f90df7b18ffd733f67",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55@4x.png",
+      "archive_sha256": "c86bb485eee687e06c500fc4234f51a6784b4530c2ae11d0c76481110bce3105",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/close-icon.808e1b1b9b53114ec2838071a7e6daa7.png",
+      "archive_sha256": "b1bc1810ca23e2c38cd76971c43591d726161061240d8b792b05757196ddb528",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/close-icon.808e1b1b9b53114ec2838071a7e6daa7@2x.png",
+      "archive_sha256": "cbdf9213e55f65c48d076acd8423b7c9aee4f1b81101ff6c95a38c4cd8a86461",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/close-icon.808e1b1b9b53114ec2838071a7e6daa7@3x.png",
+      "archive_sha256": "d05c9d30d79f45a78e5585a2e7ec67c6a06a883dd9137e1d5059e8c87b33ce76",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/close-icon.808e1b1b9b53114ec2838071a7e6daa7@4x.png",
+      "archive_sha256": "2325c53a73e54c438cbbc60dffdd8b513d471ba42e2f56713ef404b95e0ca1fc",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/react-navigation/elements/search-icon.286d67d3f74808a60a78d3ebf1a5fb57.png",
+      "archive_sha256": "5d075e0c287c4f4441b5b5c8fc7ea5cd27c11bb617ecea09755955bcb1889083",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/sitemap.412dd9275b6b48ad28f5e3d81bb1f626.png",
+      "archive_sha256": "acf691957a3bcce7d195856dce98a5cf14dce10bea28aa5c10b3550c078e23b5",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/assets/node_modules/expo-router/assets/unmatched.20e71bdf79e3a97bf55fd9e164041578.png",
+      "archive_sha256": "efc79da3c4c97dfb1571bff6202958ab0529c5aa31e8392600578b3e359d1447",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/captain.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/club-rewards.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/diagnostics.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/finance-log.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/hub.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/index.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/ledger.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/metadata.json",
+      "archive_sha256": "aa5f19cc84d41c0f8c70ececb2bc82e863227ea1e121632aca879eb616056991",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/more.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/orders.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/preferences.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/profits.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/round.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/sale.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/settings.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/statement.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/stock-invoices.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/stock-transfers.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/stock.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/updates.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/captain/withdrawals.html",
+      "archive_sha256": "5203c9aa2fd863b2f1d76dee158841199a702470da105b0d80a7e4532bc9a90c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-app.js",
+      "archive_sha256": "3d77fe6be2a94022330797323cb4c34c8739df56c7a0426be9db6a45f8a8b5bf",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/FONT-LICENSE.txt",
+      "archive_sha256": "075f91382875da1c4b491f1facf2586f55448705133264d98ce15cab6211b125",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/ICONS-LICENSE.txt",
+      "archive_sha256": "b5b1f1da112d18ea2147decfd48ddc1bf2b5aeb6c265381579340e95b15a2bb2",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/arabic-bold.ttf",
+      "archive_sha256": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/arabic-regular.ttf",
+      "archive_sha256": "504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/icons.svg",
+      "archive_sha256": "8078fffbdc0d66093355566f27c6b3801faa862d8b045d54f68f9a1a483ab3ba",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/marketer-icon-default.png",
+      "archive_sha256": "b312e201d94933b46a23a55ef01a03aec6071fc61f90a21503d223400cd0e355",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/marketer-icon-eid.png",
+      "archive_sha256": "f1bc06245cfccf292b03ebfc2422826cd1bd6d06114ad5f0a4037dad58cb613a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/marketer-icon-mothers.png",
+      "archive_sha256": "a7c3575ef4e256d0c43f01e655b247632f3b3cb4394c9cd1e992755baf60da45",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/marketer-icon-newyear.png",
+      "archive_sha256": "50a357992dcad1b8737d132e0d1d2de08acab92de028ed85d411d1ef2899cde3",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-assets/marketer-icon-ramadan.png",
+      "archive_sha256": "006bae456d78f67da5ffc21876118dbfa2750e63a9e3374afd8ed026dd2c4469",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-branding.js",
+      "archive_sha256": "c5ed918f9c19542a985e8bc3fe5f2525c7e0691c1ddf2a27ffc0bd72c8609a3e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-captain-ops.js",
+      "archive_sha256": "6b0a364b3a0b12cc9166a19854c852176468cf991ca257003bf8856b4f21cc02",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-catalogue.js",
+      "archive_sha256": "ab450d62c0bca698e27f36e8354b524137594965775d95a8d129d15cfb67631d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-data.js",
+      "archive_sha256": "0cfbd0c9de5b9654f83164b0867fe7dba5b74a692c02eaa1e6ae1d3766159fea",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-diagnostics.js",
+      "archive_sha256": "8f77521c3d9859f92c51992acbd13bcf6234588edd0db5fc29c90ab4e13d42e8",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-forms.js",
+      "archive_sha256": "66cccc273fdde04203524a37ff2551e36a1723298db5ac08b36f9bd4d7ae3e53",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-home-cards.js",
+      "archive_sha256": "b38c180f51547d6d2c63f6aa97c6fb587673d0a21036810b3ab7827dfdd2fb2b",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-home.js",
+      "archive_sha256": "779c5a28bb790dda4d651ed93849f03cfaeff74a5f70c307ca85093f3fa662fd",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-inventory.js",
+      "archive_sha256": "00b8bfc41e64c285f6d1a1694c703bc2a65792bfed77d7a23657c32c3cf86870",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-invoice-editor.js",
+      "archive_sha256": "e60447360f035bced5855f8039d7ccc986b884ca7b217c9879456042c6f65f4a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-model.js",
+      "archive_sha256": "82d2f7c3d7d73bc555494c2f35a0d26cbb648a55f1472ef658fcba156b92ba39",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-order-create.js",
+      "archive_sha256": "d68b2916d1056b3fb916104781d96807da77a4f5ae0f3b84be0b57ae237fbcf3",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-orders.js",
+      "archive_sha256": "007a6378dc243acf0746e0ecc138ec780dc95d8fae85e645c6b750ac327bebca",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-practice.js",
+      "archive_sha256": "a6071880a9b84347c3c09c866c36fc1cc0c56188b9d944ecf2054a1f79995e69",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-sales-programme.js",
+      "archive_sha256": "a9d3ef653ca443f15d538c7d28d97b3fa76d426d410eb2c95ffe5c295cad1c7e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-stock.js",
+      "archive_sha256": "15141a8fcb385239284feeaa50cbfa3a262878577f863dbd648e75aefd1523aa",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-teams.js",
+      "archive_sha256": "b8bd3c80aa2df6965f489f7809ec87f4e5d5a83cc80109118d9b879898b4ce83",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-training.css",
+      "archive_sha256": "d3911b0b0a4a521fcb03e0b29be9d3134c684ee49fc35c13f353eff8d6a385da",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-training.html",
+      "archive_sha256": "38b4eb076b6d51c90e86afccaf6f5cdde0798d21d9be1e769dd3177bfbf9168b",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-training.js",
+      "archive_sha256": "58400496a1621edd44b37017c8e1277c6cb9a866f2c3a41a4e637bcd65618e95",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-transfers.js",
+      "archive_sha256": "2fa892bd6309c3f8654677af91cf1d01a4adb713542aee9a492f51411044f744",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-users.js",
+      "archive_sha256": "f4ba666dc053bd9f6789d9962b087c4dd5d9247fa3ea7a9c4289417f61a3b32e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console-views.js",
+      "archive_sha256": "efd0884c7c31feba23c3c153536127b1d01724165d7af487cbc263d25aad9d7a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console.css",
+      "archive_sha256": "071bcec301e740aa200fd86ea5c6e3d132afaa7f568001baeea55bbcbf25a0b1",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console.html",
+      "archive_sha256": "834d0d00f98dc4de30fc11feca82fa9f50a3a5295d8141f5e8422a352a529899",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/console/index.html",
+      "archive_sha256": "834d0d00f98dc4de30fc11feca82fa9f50a3a5295d8141f5e8422a352a529899",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/diagnostics-bootstrap.js",
+      "archive_sha256": "34accf3c1a08843fe2fa7705b9230fae59d947881c6641bd4ddc6e781467b44a",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/diagnostics-core.js",
+      "archive_sha256": "175771db38a8c5d0667c34c59af5494c670d8609725f1182ec8f6a736a3f061d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/diagnostics-page.js",
+      "archive_sha256": "2c183f6da81f4760d7ff7f5ef908809c5d783cf265ae9db92152b5b7e94a572d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/diagnostics.html",
+      "archive_sha256": "559d675ad1af84afc62019659201f43a02f7a928aecd537e48bf737677859718",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/admin-192.png",
+      "archive_sha256": "47cb9140e277ff8b80a89d1c822beed3dd2cc7ceb069aae23a902b4ea9b7b32c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/admin-512.png",
+      "archive_sha256": "9eb994113bb79f2e711230c98a34addeb620811f5ffebe6c93d53f54e7ff252d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/admin-apple.png",
+      "archive_sha256": "1efd3d957ab41ebee55fa2c06b12f5881df76293ef406fc2c75d60ad35211db7",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/admin-maskable.png",
+      "archive_sha256": "2deb615fda4e7139b0f3867c9eae322f0e71f679c8424b86be72dc1c1f8fe098",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/captain-192.png",
+      "archive_sha256": "df02b5ec81bf97f48209e6fae4302841ec8d4a3d7f72ff16ce2c8c6eb8be3bc1",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/captain-512.png",
+      "archive_sha256": "e975ca43b06bb80b6f93a1219fe66eaa2a3ba3d31bf9184569926e95f25e6e1e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/captain-apple.png",
+      "archive_sha256": "fa14e1c8e54d24d7000404981f726876c9e63339c6838c51263819f1c2c23db6",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/icons/captain-maskable.png",
+      "archive_sha256": "064f4c9434e2429962d6028733d5e326f3c9a61822592dde1ca0663661902227",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/index.html",
+      "archive_sha256": "66c6c1e1c791bebce860ee34bc96f2e4c641e5a829787f0b18761a348f46cb0f",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": false
+    },
+    {
+      "archive_path": "dist/manifest-captain.json",
+      "archive_sha256": "3dd136e0c8b74e286e66ef00447582356d417fb8203517ab1f3ae6b9d1b4c816",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/mobile-number.js",
+      "archive_sha256": "15e52dcd5500100d861ad40343d6c1107f9cb105bc3b0c0828d894310645e625",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/mobile-ui.js",
+      "archive_sha256": "3d975490b0428c41f47d482807517f0af321f2e1df957a886c634603da606751",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/mobile.css",
+      "archive_sha256": "9a0e070cc1eb99e8c63060acc4167fceaab0000feb39d39fc81d2a3b3f0b31ad",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/native-push.js",
+      "archive_sha256": "2109b4f50b1861b4d7a79bc0499848ecbceec0b4b4c4828b57bf651877f6fb3e",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/notification-center.css",
+      "archive_sha256": "1f264d859dea1606342267010085931f5a5afa928fc82bdd1d851f03998b38a2",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/notification-center.js",
+      "archive_sha256": "5673863e88d19c2af3bc4018bcfd9dbcaa9a7024a083313b804476dcaa570c48",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/offline-data.css",
+      "archive_sha256": "fcf44409d4d3ef41e25714e8f81f6971096e008e537ce92e52f42ef2eccd2bc7",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/offline-data.js",
+      "archive_sha256": "762b26cd6f64ad1683d054b04ec3c2003530b077c4ef97140f148b168c0f51f2",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/offline-shell-manifest.json",
+      "archive_sha256": "bcd8f363fa1de3de120857d402778f0c15d04a78055f102230da3cfd4eb69fe6",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-app.js",
+      "archive_sha256": "f6077d902b34b867e17758834a0390e5ee7c92adab9fd03491b61b7179ce23ec",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-cache.html",
+      "archive_sha256": "7ef14374324ee2c96176516b8188c135fb139b857074d929b080ff35b765773c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-cache.js",
+      "archive_sha256": "64e5286758ed76b799098eccdfe37b73031a508cbb03b1449fda5aef40e249e8",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-dashboard.js",
+      "archive_sha256": "04ae9a949209a24870cfca83d965ac9bb86f60c28b8dc470dd124b8296be4efb",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-invitations.js",
+      "archive_sha256": "2b282c64cc3b01799fc18d1a90b0350e2d43bfe01e977f26707d6be8550233b3",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-mfa.js",
+      "archive_sha256": "a97d326c54748813774b4c3e1fca4741f423a16f0494dda40c8b7129bea6e297",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner-operations.js",
+      "archive_sha256": "90667aec4a1d6dca12e1f4298363bb771a638f6e7b885d0688d82dc0244cc085",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner.css",
+      "archive_sha256": "a6bd0491456c6b2716f658609e5740695af9c1a6a1aa4fef3dc062e63955c391",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/owner.html",
+      "archive_sha256": "807c8f53bbb606f59293321052ef1f29c5b220a1cf43d616815b8bd057110ade",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/preview-build.json",
+      "archive_sha256": "41457bbe7ad492cbdac67ad27f3f5e6493c20c83e84429d8cdfe299dec3c97cd",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/preview.css",
+      "archive_sha256": "f5524d31c58aa3226a49522acc9d2e1e9bcde2cf7cd532c0fe6022044f625505",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/push-client.js",
+      "archive_sha256": "08e6b86c6e1896f2a60839bf1577d6066487b79153bc350caeac1c01ea60667c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/push-diagnostics.js",
+      "archive_sha256": "04e0cd565e1cb431d3f0930a1603aadb5ca8f4ca90c89d1aebcc1922d71a6d39",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/staff-access.html",
+      "archive_sha256": "a11d8f364bd85a853edcec7e057ffbdeb1394eaeeef9e347cc64ea1175dadee3",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/staff-access.js",
+      "archive_sha256": "6bdc52ef4219f6ac19f17ff85286fa990e4b0420ebe8d4b3ea77c66a2662bf1c",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/staff-fields.js",
+      "archive_sha256": "cfe926a3bcebf2c6dc85f83b5376f8ed3c206ee5d916377c7a66708da29be372",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/subscription-access.css",
+      "archive_sha256": "6cd64ac7b52f14f8640fa7c9278b23a4367a28d7ab6ba56f8f7c2bb66d20f11d",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/subscription-access.js",
+      "archive_sha256": "e984deb3019ad83a5b2717b9132813f7c7b419ea43239546ec562b1696f357d0",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/subscription-utils.js",
+      "archive_sha256": "f436d2b6b449215996cd3e5a69b558e7133b81ac3be1d9982017c0b204df03bf",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/sw.js",
+      "archive_sha256": "36f0686ccb997bb608f3a717a4dc047825798a57ea8318f62af3ff308c850543",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/vendor/EXCELJS-LICENSE.txt",
+      "archive_sha256": "2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/vendor/SUPABASE-LICENSE.txt",
+      "archive_sha256": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/vendor/exceljs.min.js",
+      "archive_sha256": "7e49da68588e250dbb8bba190d2caa8ab3787cc0284bda1d8b2f805c4df742c9",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/vendor/supabase-version.json",
+      "archive_sha256": "760b1306969765b872342c1345b0b0b3583e658db3dfd222c40c3fe06a0187ec",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    },
+    {
+      "archive_path": "dist/vendor/supabase.js",
+      "archive_sha256": "8816af04d9915dbba1882d6f84f0b402dc40268063a63d9c66d24f52f371c263",
+      "matches_source_commit": true,
+      "source_unchanged_from_published_v1": true
+    }
+  ],
+  "missing_expected_files": [],
+  "unexpected_files": [],
+  "invalid_names": [],
+  "duplicate_names": [],
+  "invalid_types": [],
+  "server_saved_archive": {
+    "evidence_source": "Metadata supplied by parent from Sites save_archive; server bytes were not downloaded in this task",
+    "archive_format": "tar",
+    "reported_sha256": "691a5f23a1c49ba62bdfd0de4b4c8ca0be32530e2bdbb94969ff877639a5125d",
+    "reported_bytes": 9226240,
+    "sha256_matches_local_uncompressed_tar": false,
+    "size_matches_local_uncompressed_tar": false,
+    "local_minus_server_bytes": 10240,
+    "bytewise_equivalence": false,
+    "file_content_equivalence": "not_verified",
+    "can_claim_archive_equivalence": false
+  },
+  "publication_receipt": {
+    "evidence_source": "Sites save_site_version and deploy_site_version native responses observed by delivery owner",
+    "project_id": "appgprj_6b0e53ada8448191905d16a493a9fd35",
+    "version_number": 2,
+    "version_id": "appgprj_6b0e53ada8448191905d16a493a9fd35~appgver_4cf4f41a882081918df148899f7ae3db",
+    "deployment_id": "appgdep_6b0ecb96947481919838385776d76ceb",
+    "reported_status": "succeeded",
+    "published_at_utc": "2026-12-01T13:29:05.626847Z",
+    "url": "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
+    "audience_unchanged": true
+  },
+  "limits": [
+    "No server-side saved archive bytes or live authenticated HTML were read; this report proves the local package contents only.",
+    "The different uncompressed tar hashes and sizes rule out byte-for-byte equality. They do not identify whether tar metadata, ordering, padding or file contents differ.",
+    "Determining server payload equivalence requires the actual saved server archive or a server-produced per-file content manifest.",
+    "No credentials document was opened and no private href or credential value is included in this report."
+  ],
+  "browser_verification": {
+    "status": "stopped_before_account_selection",
+    "html_observed_after_authentication": false,
+    "reason": "The existing ChatGPT account chooser requires the user to select an account. No credentials were entered."
+  },
+  "github_source_capture": {
+    "full_html_snapshot_added": false,
+    "reason": "A remaining personal Library file reference was already in PR83. The public receipt retains hashes and Sites source provenance without republishing the private reference.",
+    "github_captain_preview_head": "2ddc06be9e5cad00278df4e58bb25b274d5049b1"
+  }
+}
