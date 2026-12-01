@@ -7,20 +7,36 @@ including progress notes. Code, commit messages and English-language docs stay a
 
 For any work that changes how something looks, moves or is interacted with (marketer app, captain app, console):
 
-1. Use the project skill `ui-ux-pro-max` (`.claude/skills/ui-ux-pro-max`). Query it for the topic and the stack
-   (`--stack react-native` for the apps), and run its pre-delivery checklist (`references/pro-rules.md`) before
-   handing over. Keep NatureCare's own palette and fonts; do not adopt the skill's default colours.
-   The Uizze `ui-design` skill (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) complements it for
-   composition, state design, motion and critique. `ui-ux-pro-max` and the references below stay binding; Uizze's paid
-   reference search is optional and must never receive project data. Its MCP server is declared in `.mcp.json` without
-   credentials: in cloud sessions the environment's network secret for `uizze.com` supplies the token. Never put the
-   token in the repository, a header in `.mcp.json`, or logs.
-   Emil Kowalski's design-engineering skills (`.claude/skills/emil-design-eng`, `animate-expo`, `choreograph`,
-   `review-animations`, `animation-performance` and the rest of that set, MIT) guide motion and interaction craft:
-   `animate-expo` for the React Native apps, `review-animations` before handing over motion work. Where they disagree
-   with NatureCare's references below, the references win.
-2. Follow the owner's binding design references: `docs/naturecare-apps-design-reference.ar.md`,
-   `docs/naturecare-development-plan.ar.md` (section 8 has the motion specs), and the adoption status and component
-   specs in `docs/ui-ux-reference-adoption.ar.md`.
+1. **NatureCare comes first and overrides every tool below.** The binding references are
+   `docs/naturecare-apps-design-reference.ar.md`, `docs/naturecare-development-plan.ar.md` (section 8: motion) and
+   `docs/ui-ux-reference-adoption.ar.md`. Always keep:
+   - Arabic and RTL everywhere: direction, mirrored icons and motion, numbers and dates.
+   - The NatureCare identity: its palette, fonts and logo. Never a tool's default colours.
+   - The 60/30/10 colour split.
+   - The themes and card densities the apps already offer.
+   - The whole journey of the feature (entry, every state, success, errors, the way back), not one screen.
+2. **Use each tool for its job, applied to the platform in hand.** React Native/Expo for the apps (no CSS or DOM
+   advice); web for the console and the site.
+   - **UI UX Pro Max** (`.claude/skills/ui-ux-pro-max`) plans the layout and weighs design options.
+     - Query the topic and the stack: `--stack react-native` for the apps, a web stack or `--domain` for the console.
+     - Run its checklist `references/pro-rules.md` before handing over.
+   - **Emil Kowalski's skills** (`.claude/skills/emil-design-eng` and the rest of that set, MIT) cover motion,
+     gestures and their performance.
+     - `animate-expo` and `gestures` for the apps; `animate` and `animation-performance` for the web.
+     - `choreograph` when several elements move together.
+     - `review-animations` before handing over any motion.
+   - **Impeccable** (`.claude/skills/impeccable`, Apache 2.0) reviews the interface, finishes it and handles edge cases.
+     - Review: `/impeccable critique` and `/impeccable audit`.
+     - Finish: `polish`, `layout`, `typeset`, `animate`, `harden`, `adapt`, `optimize`.
+     - Give it a narrow target, and use its native references (`audit.native.md`, `adapt.native.md`, `android.md`) for
+       the apps.
+     - Do not run `init`, `document` or `live` without the owner's decision. `init` and `document` write
+       `PRODUCT.md`/`DESIGN.md`, and live Apply can start an agent with permissions bypassed.
+     - Its detector reads `.tsx` with pattern rules only, so a clean result is not a pass.
+   - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
+     references from real products.
+     - Its paid search must never receive project data.
+     - Its MCP server is declared in `.mcp.json` without credentials; the environment's network secret for `uizze.com`
+       supplies the token. Never put the token in the repository, a header in `.mcp.json`, or logs.
 3. Watch any reference video the owner sends with `python3 scripts/watch-video.py <url> --out <scratch dir>`.
 4. The current plan of work is `docs/master-work-plan.ar.md`.

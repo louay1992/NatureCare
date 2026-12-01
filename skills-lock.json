@@ -89,6 +89,20 @@
       "computedHash": "fcf2c3e744a191683ce0d47697e248ad0f7e4a36d35f640d6c1dc5c72dc7eb16",
       "installMode": "copy"
     },
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "sourceType": "npm-installer",
+      "installer": "npx impeccable@4.12.1 install --providers=claude --scope=project",
+      "version": "4.12.1",
+      "commit": "4192acd317acc338a5e2a931eec6ba483af81698",
+      "tag": "cli-v4.12.1",
+      "engine": "0.1.33 (downloaded on demand, verified against scripts/engine-checksums.txt; not committed)",
+      "license": "Apache-2.0",
+      "installMode": "copy",
+      "extras": [
+        ".claude/agents/impeccable-*.md"
+      ]
+    },
     "improve-animations": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
