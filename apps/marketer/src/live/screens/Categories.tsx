@@ -30,8 +30,8 @@ const layouts = { grid: "شبكة", rail: "بطاقات", list: "قائمة" } a
 const layoutIcons = { grid: Grid2X2, rail: Rows3, list: List } as const;
 export type CategoryLayout = keyof typeof layouts;
 
-export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false }: {
-  loading?: boolean; catalog: Catalog; layout: CategoryLayout; setLayout: (layout: CategoryLayout) => void; browse: (category: string) => void;
+export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false, offersEntry }: {
+  offersEntry?: React.ReactNode; loading?: boolean; catalog: Catalog; layout: CategoryLayout; setLayout: (layout: CategoryLayout) => void; browse: (category: string) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -66,6 +66,7 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
     {layout === "list" && <ArrowLeft color={color.brand} size={18} />}
   </Pressable>);
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+    {offersEntry}
     <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery} />
     <View style={styles.toolbar}>
       <Pressable accessibilityRole="button" accessibilityLabel="كل المنتجات" onPress={() => browse("")}

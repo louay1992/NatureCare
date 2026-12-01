@@ -38,6 +38,8 @@ import { useOrderTracking } from "./storefront/useOrderTracking";
 import { tracking } from "./tracking";
 import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
 import { PersonalShop } from "./screens/PersonalShop";
+import { OffersEntry, OffersScreen } from "./screens/PersonalOffers";
+import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
@@ -59,7 +61,7 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop"; view?: "history" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
+  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -152,10 +154,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [personalShop, setPersonalShop] = useState(false);
   // A marketer pays from her balance inside the normal checkout; the separate shop stays for the leadership roles.
   const [personalMarketer, setPersonalMarketer] = useState(false);
+  // «عروض التسوق من الرصيد»: shown to every account that can buy from its balance, while the administration has it on.
+  const [personalOffers, setPersonalOffers] = useState<Offer[]>([]);
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => { if (current) { setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); } })
-      .catch((problem: { connection?: boolean }) => { if (current && !problem?.connection) setPersonalShop(false); });
+    void personalOrders.context().then((context) => { if (current) { setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); setPersonalOffers(context?.enabled === true ? context.offers ?? [] : []); } })
+      .catch((problem: { connection?: boolean }) => { if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); } });
     return () => { current = false; };
   }, [owner, updatedAt]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
@@ -397,7 +401,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "نادي النقاط" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "نادي النقاط" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   const hasDraft = cartCount > 0 || Object.values(sales.customer).some((value) => value.trim());
   async function applyRepeat(previous: Order) {
@@ -425,6 +429,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   };
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   const openProduct = (p: Product) => push({ k: "product", id: p.id });
+  // A tapped offer goes straight to choosing products: the product itself for a product offer. The leadership roles shop
+  // in their own personal shop.
+  function pickOffer(offer: Offer) {
+    if (!personalMarketer) { push({ k: "personalShop" }); return; }
+    const product = isProductOffer(offer) ? catalog.products.find((item) => item.id === offer.product_id) : undefined;
+    if (product) openProduct(product); else browse("");
+  }
+  const offersEntry = personalOffers.length ? <OffersEntry offers={personalOffers} onPress={() => push({ k: "offers" })} /> : undefined;
   function openPromotion(destination: HomeDestination) {
     if (destination.type === "product") {
       const item = catalog.products.find((candidate) => candidate.id === destination.value);
@@ -490,7 +502,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       <View style={{ flex: 1 }}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
-          <HomeScreen owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+          <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
@@ -505,7 +517,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top && !browsingProducts ? "flex" : "none" }}>
-          <CategoriesScreen catalog={catalog}
+          <CategoriesScreen offersEntry={offersEntry} catalog={catalog}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={browse} />
         </View>
@@ -540,6 +552,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               open={openProduct}
               openCart={() => push({ k: "cart" })}
               save={saveItem} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
+            {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} />}
