@@ -1,0 +1,596 @@
+{
+  "source_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+  "deploy_id": "6b0e10e4acd71e6ea6456151",
+  "checked_at": "2026-12-01T00:17:02.624185+00:00",
+  "host": "https://dashboard.nature-care.net",
+  "files": [
+    {
+      "path": ".well-known/assetlinks.json",
+      "match": true,
+      "sha256": "e8721e8808eb8535b42c908a0bcf2385601d4a6c4c7a25b730296862e93e5a0d",
+      "size": 458
+    },
+    {
+      "path": "account-setup.css",
+      "match": true,
+      "sha256": "7eb72fd553403d95771976684b598ad1569ce4120c95058a01983ffbc065301f",
+      "size": 1670
+    },
+    {
+      "path": "account-setup.html",
+      "match": true,
+      "sha256": "f4a01c3f0c9c89a97c4ebbb34295f8b1ed4b58f77161937cac01a68baf57be41",
+      "size": 1922
+    },
+    {
+      "path": "account-setup.js",
+      "match": true,
+      "sha256": "f96c28b6414e5c90e29ff0fb4c36fe315d55c772b42b3d212fbbcc25685cfe9e",
+      "size": 4395
+    },
+    {
+      "path": "admin-subscription.css",
+      "match": true,
+      "sha256": "4a77db5cb52a13dc207bc797fc716017dd97b22bca72594062ac989af48cc24d",
+      "size": 3198
+    },
+    {
+      "path": "app-config.js",
+      "match": true,
+      "sha256": "fbdd164fe391a21bf29f10be79e077bf7c82cc7e3d093af02a129a274f1390f3",
+      "size": 609
+    },
+    {
+      "path": "app-refresh.css",
+      "match": true,
+      "sha256": "eda6bdc6b963c85772340487a8270d4615f7a3eccbc285ee8156a7d22aeaccb5",
+      "size": 1515
+    },
+    {
+      "path": "app-refresh.js",
+      "match": true,
+      "sha256": "6ee63bafc386daa8ec9fa677d4d9ccca2ac289383cfc74dbc6e01c9ca6fe4f92",
+      "size": 12491
+    },
+    {
+      "path": "app-updates.css",
+      "match": true,
+      "sha256": "ab9235a6195d915881f5754508625345522e87b97b6ac534c00891afd4060fa0",
+      "size": 1845
+    },
+    {
+      "path": "app-updates.js",
+      "match": true,
+      "sha256": "aafba9fba7d71fb56ff7bf12e1f0d47bc79afeff8dd569c7dca8ef9147b4e0dd",
+      "size": 5135
+    },
+    {
+      "path": "app-version.json",
+      "match": true,
+      "sha256": "d769d5b883face7e678af8d4a086887f4d7377092efc202e3cd1f67d5f37a68d",
+      "size": 90
+    },
+    {
+      "path": "auth-session.js",
+      "match": true,
+      "sha256": "bee511a44fc311784ceb026ea53cf28a37affb29fa1a05e09ea1dd1d7297b973",
+      "size": 1672
+    },
+    {
+      "path": "captain-app.js",
+      "match": true,
+      "sha256": "853cc75a16f487f7dd63cb70f276827d2428e561863044e0aee962a1666fadd5",
+      "size": 61797
+    },
+    {
+      "path": "captain.css",
+      "match": true,
+      "sha256": "3cf4affd58f5ebd05d80e348ebd1ea0e38674cdc7e4710fa0a699c1057b9f7f9",
+      "size": 27602
+    },
+    {
+      "path": "captain.html",
+      "match": true,
+      "sha256": "dfb1a61be9ac334cc648f4fb8d62d9b0f38769ba5ca880d0821b40a79e4ddd2e",
+      "size": 4860
+    },
+    {
+      "path": "console-app.js",
+      "match": true,
+      "sha256": "3d6ba1a458ef29b0244aa7a7ea0f6986800a1d580272ba214d1a50deae466b4d",
+      "size": 112937
+    },
+    {
+      "path": "console-assets/FONT-LICENSE.txt",
+      "match": true,
+      "sha256": "075f91382875da1c4b491f1facf2586f55448705133264d98ce15cab6211b125",
+      "size": 5208
+    },
+    {
+      "path": "console-assets/ICONS-LICENSE.txt",
+      "match": true,
+      "sha256": "b5b1f1da112d18ea2147decfd48ddc1bf2b5aeb6c265381579340e95b15a2bb2",
+      "size": 1071
+    },
+    {
+      "path": "console-assets/arabic-bold.ttf",
+      "match": true,
+      "sha256": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952",
+      "size": 252940
+    },
+    {
+      "path": "console-assets/arabic-regular.ttf",
+      "match": true,
+      "sha256": "504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e",
+      "size": 244072
+    },
+    {
+      "path": "console-assets/icons.svg",
+      "match": true,
+      "sha256": "8078fffbdc0d66093355566f27c6b3801faa862d8b045d54f68f9a1a483ab3ba",
+      "size": 18399
+    },
+    {
+      "path": "console-assets/marketer-icon-default.png",
+      "match": true,
+      "sha256": "b312e201d94933b46a23a55ef01a03aec6071fc61f90a21503d223400cd0e355",
+      "size": 77639
+    },
+    {
+      "path": "console-assets/marketer-icon-eid.png",
+      "match": true,
+      "sha256": "f1bc06245cfccf292b03ebfc2422826cd1bd6d06114ad5f0a4037dad58cb613a",
+      "size": 58800
+    },
+    {
+      "path": "console-assets/marketer-icon-mothers.png",
+      "match": true,
+      "sha256": "a7c3575ef4e256d0c43f01e655b247632f3b3cb4394c9cd1e992755baf60da45",
+      "size": 62146
+    },
+    {
+      "path": "console-assets/marketer-icon-newyear.png",
+      "match": true,
+      "sha256": "50a357992dcad1b8737d132e0d1d2de08acab92de028ed85d411d1ef2899cde3",
+      "size": 59993
+    },
+    {
+      "path": "console-assets/marketer-icon-ramadan.png",
+      "match": true,
+      "sha256": "006bae456d78f67da5ffc21876118dbfa2750e63a9e3374afd8ed026dd2c4469",
+      "size": 57926
+    },
+    {
+      "path": "console-branding.js",
+      "match": true,
+      "sha256": "c5ed918f9c19542a985e8bc3fe5f2525c7e0691c1ddf2a27ffc0bd72c8609a3e",
+      "size": 14697
+    },
+    {
+      "path": "console-captain-ops.js",
+      "match": true,
+      "sha256": "6b0a364b3a0b12cc9166a19854c852176468cf991ca257003bf8856b4f21cc02",
+      "size": 30724
+    },
+    {
+      "path": "console-catalogue.js",
+      "match": true,
+      "sha256": "ab450d62c0bca698e27f36e8354b524137594965775d95a8d129d15cfb67631d",
+      "size": 37960
+    },
+    {
+      "path": "console-data.js",
+      "match": true,
+      "sha256": "0cfbd0c9de5b9654f83164b0867fe7dba5b74a692c02eaa1e6ae1d3766159fea",
+      "size": 10714
+    },
+    {
+      "path": "console-diagnostics.js",
+      "match": true,
+      "sha256": "8f77521c3d9859f92c51992acbd13bcf6234588edd0db5fc29c90ab4e13d42e8",
+      "size": 10548
+    },
+    {
+      "path": "console-forms.js",
+      "match": true,
+      "sha256": "66cccc273fdde04203524a37ff2551e36a1723298db5ac08b36f9bd4d7ae3e53",
+      "size": 25984
+    },
+    {
+      "path": "console-home-cards.js",
+      "match": true,
+      "sha256": "b38c180f51547d6d2c63f6aa97c6fb587673d0a21036810b3ab7827dfdd2fb2b",
+      "size": 10029
+    },
+    {
+      "path": "console-home.js",
+      "match": true,
+      "sha256": "779c5a28bb790dda4d651ed93849f03cfaeff74a5f70c307ca85093f3fa662fd",
+      "size": 15222
+    },
+    {
+      "path": "console-inventory.js",
+      "match": true,
+      "sha256": "00b8bfc41e64c285f6d1a1694c703bc2a65792bfed77d7a23657c32c3cf86870",
+      "size": 2730
+    },
+    {
+      "path": "console-invoice-editor.js",
+      "match": true,
+      "sha256": "e60447360f035bced5855f8039d7ccc986b884ca7b217c9879456042c6f65f4a",
+      "size": 13848
+    },
+    {
+      "path": "console-model.js",
+      "match": true,
+      "sha256": "82d2f7c3d7d73bc555494c2f35a0d26cbb648a55f1472ef658fcba156b92ba39",
+      "size": 10485
+    },
+    {
+      "path": "console-order-create.js",
+      "match": true,
+      "sha256": "d68b2916d1056b3fb916104781d96807da77a4f5ae0f3b84be0b57ae237fbcf3",
+      "size": 9143
+    },
+    {
+      "path": "console-orders.js",
+      "match": true,
+      "sha256": "007a6378dc243acf0746e0ecc138ec780dc95d8fae85e645c6b750ac327bebca",
+      "size": 39360
+    },
+    {
+      "path": "console-practice.js",
+      "match": true,
+      "sha256": "6fb9944f3ca609af736720f3a2713edf2923b8620d2e6acee66c6c5ec7e66989",
+      "size": 2918
+    },
+    {
+      "path": "console-sales-programme.js",
+      "match": true,
+      "sha256": "a9d3ef653ca443f15d538c7d28d97b3fa76d426d410eb2c95ffe5c295cad1c7e",
+      "size": 21327
+    },
+    {
+      "path": "console-stock.js",
+      "match": true,
+      "sha256": "15141a8fcb385239284feeaa50cbfa3a262878577f863dbd648e75aefd1523aa",
+      "size": 11507
+    },
+    {
+      "path": "console-teams.js",
+      "match": true,
+      "sha256": "b8bd3c80aa2df6965f489f7809ec87f4e5d5a83cc80109118d9b879898b4ce83",
+      "size": 9339
+    },
+    {
+      "path": "console-training.css",
+      "match": true,
+      "sha256": "d3911b0b0a4a521fcb03e0b29be9d3134c684ee49fc35c13f353eff8d6a385da",
+      "size": 724
+    },
+    {
+      "path": "console-training.html",
+      "match": true,
+      "sha256": "b8fd73efdc5822d365d520d636b1383fc9a5fe3344d4318870cade37e371e835",
+      "size": 879
+    },
+    {
+      "path": "console-training.js",
+      "match": true,
+      "sha256": "58400496a1621edd44b37017c8e1277c6cb9a866f2c3a41a4e637bcd65618e95",
+      "size": 6784
+    },
+    {
+      "path": "console-transfers.js",
+      "match": true,
+      "sha256": "2fa892bd6309c3f8654677af91cf1d01a4adb713542aee9a492f51411044f744",
+      "size": 20031
+    },
+    {
+      "path": "console-users.js",
+      "match": true,
+      "sha256": "f4ba666dc053bd9f6789d9962b087c4dd5d9247fa3ea7a9c4289417f61a3b32e",
+      "size": 11838
+    },
+    {
+      "path": "console-views.js",
+      "match": true,
+      "sha256": "efd0884c7c31feba23c3c153536127b1d01724165d7af487cbc263d25aad9d7a",
+      "size": 43506
+    },
+    {
+      "path": "console.css",
+      "match": true,
+      "sha256": "071bcec301e740aa200fd86ea5c6e3d132afaa7f568001baeea55bbcbf25a0b1",
+      "size": 76944
+    },
+    {
+      "path": "console.html",
+      "match": true,
+      "sha256": "b754a3fb9ef766437a43c97806ae76eb8f6c2b2db04513d4b767c58e7682805a",
+      "size": 1523
+    },
+    {
+      "path": "diagnostics-bootstrap.js",
+      "match": true,
+      "sha256": "d0b065403c0ea36794417da622ff9227e7c01ca9bc55c152f71e469caa4d0ea7",
+      "size": 4058
+    },
+    {
+      "path": "diagnostics-core.js",
+      "match": true,
+      "sha256": "175771db38a8c5d0667c34c59af5494c670d8609725f1182ec8f6a736a3f061d",
+      "size": 6579
+    },
+    {
+      "path": "diagnostics-page.js",
+      "match": true,
+      "sha256": "2c183f6da81f4760d7ff7f5ef908809c5d783cf265ae9db92152b5b7e94a572d",
+      "size": 785
+    },
+    {
+      "path": "diagnostics.html",
+      "match": true,
+      "sha256": "85673f72a7d271a187f5fceec0d42f24125f345f1cf3621ff058be05e02ff924",
+      "size": 870
+    },
+    {
+      "path": "icons/admin-192.png",
+      "match": true,
+      "sha256": "47cb9140e277ff8b80a89d1c822beed3dd2cc7ceb069aae23a902b4ea9b7b32c",
+      "size": 36242
+    },
+    {
+      "path": "icons/admin-512.png",
+      "match": true,
+      "sha256": "9eb994113bb79f2e711230c98a34addeb620811f5ffebe6c93d53f54e7ff252d",
+      "size": 155177
+    },
+    {
+      "path": "icons/admin-apple.png",
+      "match": true,
+      "sha256": "1efd3d957ab41ebee55fa2c06b12f5881df76293ef406fc2c75d60ad35211db7",
+      "size": 33329
+    },
+    {
+      "path": "icons/admin-maskable.png",
+      "match": true,
+      "sha256": "2deb615fda4e7139b0f3867c9eae322f0e71f679c8424b86be72dc1c1f8fe098",
+      "size": 121894
+    },
+    {
+      "path": "icons/captain-192.png",
+      "match": true,
+      "sha256": "df02b5ec81bf97f48209e6fae4302841ec8d4a3d7f72ff16ce2c8c6eb8be3bc1",
+      "size": 49472
+    },
+    {
+      "path": "icons/captain-512.png",
+      "match": true,
+      "sha256": "e975ca43b06bb80b6f93a1219fe66eaa2a3ba3d31bf9184569926e95f25e6e1e",
+      "size": 225529
+    },
+    {
+      "path": "icons/captain-apple.png",
+      "match": true,
+      "sha256": "fa14e1c8e54d24d7000404981f726876c9e63339c6838c51263819f1c2c23db6",
+      "size": 44804
+    },
+    {
+      "path": "icons/captain-maskable.png",
+      "match": true,
+      "sha256": "064f4c9434e2429962d6028733d5e326f3c9a61822592dde1ca0663661902227",
+      "size": 174190
+    },
+    {
+      "path": "index.html",
+      "match": true,
+      "sha256": "add432dc27d315127b02e0059b6080508ff4d6f4d2f018c1b56f9896ab54975e",
+      "size": 1228
+    },
+    {
+      "path": "manifest-captain.json",
+      "match": true,
+      "sha256": "3dd136e0c8b74e286e66ef00447582356d417fb8203517ab1f3ae6b9d1b4c816",
+      "size": 1108
+    },
+    {
+      "path": "mobile-number.js",
+      "match": true,
+      "sha256": "15e52dcd5500100d861ad40343d6c1107f9cb105bc3b0c0828d894310645e625",
+      "size": 269
+    },
+    {
+      "path": "mobile-ui.js",
+      "match": true,
+      "sha256": "3d975490b0428c41f47d482807517f0af321f2e1df957a886c634603da606751",
+      "size": 4192
+    },
+    {
+      "path": "mobile.css",
+      "match": true,
+      "sha256": "9a0e070cc1eb99e8c63060acc4167fceaab0000feb39d39fc81d2a3b3f0b31ad",
+      "size": 5140
+    },
+    {
+      "path": "native-push.js",
+      "match": true,
+      "sha256": "2109b4f50b1861b4d7a79bc0499848ecbceec0b4b4c4828b57bf651877f6fb3e",
+      "size": 9862
+    },
+    {
+      "path": "notification-center.css",
+      "match": true,
+      "sha256": "1f264d859dea1606342267010085931f5a5afa928fc82bdd1d851f03998b38a2",
+      "size": 8445
+    },
+    {
+      "path": "notification-center.js",
+      "match": true,
+      "sha256": "5673863e88d19c2af3bc4018bcfd9dbcaa9a7024a083313b804476dcaa570c48",
+      "size": 18347
+    },
+    {
+      "path": "offline-data.css",
+      "match": true,
+      "sha256": "fcf44409d4d3ef41e25714e8f81f6971096e008e537ce92e52f42ef2eccd2bc7",
+      "size": 915
+    },
+    {
+      "path": "offline-data.js",
+      "match": true,
+      "sha256": "762b26cd6f64ad1683d054b04ec3c2003530b077c4ef97140f148b168c0f51f2",
+      "size": 23862
+    },
+    {
+      "path": "offline-shell-manifest.json",
+      "match": true,
+      "sha256": "2c7cd52be5297fee262d381fd6cd88d7bf24648fbbd4a534fed1c7ba463f83a0",
+      "size": 3386
+    },
+    {
+      "path": "owner-app.js",
+      "match": true,
+      "sha256": "f6077d902b34b867e17758834a0390e5ee7c92adab9fd03491b61b7179ce23ec",
+      "size": 10651
+    },
+    {
+      "path": "owner-cache.html",
+      "match": true,
+      "sha256": "bbc0ef5e1ce2695d766d64bac27ac06d2e65ffb9f508f84ac071e68598c83b0c",
+      "size": 1097
+    },
+    {
+      "path": "owner-cache.js",
+      "match": true,
+      "sha256": "64e5286758ed76b799098eccdfe37b73031a508cbb03b1449fda5aef40e249e8",
+      "size": 2203
+    },
+    {
+      "path": "owner-dashboard.js",
+      "match": true,
+      "sha256": "04ae9a949209a24870cfca83d965ac9bb86f60c28b8dc470dd124b8296be4efb",
+      "size": 8721
+    },
+    {
+      "path": "owner-invitations.js",
+      "match": true,
+      "sha256": "2b282c64cc3b01799fc18d1a90b0350e2d43bfe01e977f26707d6be8550233b3",
+      "size": 8492
+    },
+    {
+      "path": "owner-mfa.js",
+      "match": true,
+      "sha256": "a97d326c54748813774b4c3e1fca4741f423a16f0494dda40c8b7129bea6e297",
+      "size": 4936
+    },
+    {
+      "path": "owner-operations.js",
+      "match": true,
+      "sha256": "90667aec4a1d6dca12e1f4298363bb771a638f6e7b885d0688d82dc0244cc085",
+      "size": 18524
+    },
+    {
+      "path": "owner.css",
+      "match": true,
+      "sha256": "a6bd0491456c6b2716f658609e5740695af9c1a6a1aa4fef3dc062e63955c391",
+      "size": 14368
+    },
+    {
+      "path": "owner.html",
+      "match": true,
+      "sha256": "4bebbf97739a86786742e258cc7f5bd994256e6fee1d65d35610fed16dab944b",
+      "size": 15947,
+      "raw_match": false,
+      "match_after_link_rewrite": true,
+      "normalization": "Exactly one anchor: /diagnostics.html?owner=1 changed to /diagnostics?owner=1 with single attribute quotes; all other bytes match."
+    },
+    {
+      "path": "push-client.js",
+      "match": true,
+      "sha256": "08e6b86c6e1896f2a60839bf1577d6066487b79153bc350caeac1c01ea60667c",
+      "size": 9769
+    },
+    {
+      "path": "push-diagnostics.js",
+      "match": true,
+      "sha256": "04e0cd565e1cb431d3f0930a1603aadb5ca8f4ca90c89d1aebcc1922d71a6d39",
+      "size": 7070
+    },
+    {
+      "path": "staff-access.html",
+      "match": true,
+      "sha256": "b3dcae85250bb81d4ede209b6bf01c59324830e36f1360e7287c00d1889411a6",
+      "size": 908
+    },
+    {
+      "path": "staff-access.js",
+      "match": true,
+      "sha256": "6bdc52ef4219f6ac19f17ff85286fa990e4b0420ebe8d4b3ea77c66a2662bf1c",
+      "size": 4736
+    },
+    {
+      "path": "staff-fields.js",
+      "match": true,
+      "sha256": "cfe926a3bcebf2c6dc85f83b5376f8ed3c206ee5d916377c7a66708da29be372",
+      "size": 7302
+    },
+    {
+      "path": "subscription-access.css",
+      "match": true,
+      "sha256": "6cd64ac7b52f14f8640fa7c9278b23a4367a28d7ab6ba56f8f7c2bb66d20f11d",
+      "size": 1760
+    },
+    {
+      "path": "subscription-access.js",
+      "match": true,
+      "sha256": "e984deb3019ad83a5b2717b9132813f7c7b419ea43239546ec562b1696f357d0",
+      "size": 7081
+    },
+    {
+      "path": "subscription-utils.js",
+      "match": true,
+      "sha256": "f436d2b6b449215996cd3e5a69b558e7133b81ac3be1d9982017c0b204df03bf",
+      "size": 3294
+    },
+    {
+      "path": "sw.js",
+      "match": true,
+      "sha256": "36f0686ccb997bb608f3a717a4dc047825798a57ea8318f62af3ff308c850543",
+      "size": 5981
+    },
+    {
+      "path": "vendor/EXCELJS-LICENSE.txt",
+      "match": true,
+      "sha256": "2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0",
+      "size": 1084
+    },
+    {
+      "path": "vendor/SUPABASE-LICENSE.txt",
+      "match": true,
+      "sha256": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936",
+      "size": 1065
+    },
+    {
+      "path": "vendor/exceljs.min.js",
+      "match": true,
+      "sha256": "7e49da68588e250dbb8bba190d2caa8ab3787cc0284bda1d8b2f805c4df742c9",
+      "size": 947702
+    },
+    {
+      "path": "vendor/supabase-version.json",
+      "match": true,
+      "sha256": "760b1306969765b872342c1345b0b0b3583e658db3dfd222c40c3fe06a0187ec",
+      "size": 143
+    },
+    {
+      "path": "vendor/supabase.js",
+      "match": true,
+      "sha256": "8816af04d9915dbba1882d6f84f0b402dc40268063a63d9c66d24f52f371c263",
+      "size": 221417
+    }
+  ],
+  "passed": true,
+  "scope": "All 97 files generated by build-web.cjs; downloaded Android APK assets verified separately.",
+  "raw_exact_matches": 96
+}
