@@ -88,7 +88,7 @@ test('personal wallet orders: role prices, commissions, wallet holds, zero cash 
    const directory=await one('select admin_order_directory($1::jsonb)',[JSON.stringify({source:'personal_wallet'})]);assert.equal(Number(directory.total),4);
    await as('marketer');const statement=await one('select earnings_my_statement()');assert.equal(statement.entries.find(e=>e.order_no===d.order_no).kind,'personal_order_purchase');
    await as('captain');const r=await one('select captain_round_preview()');assert.equal(Number(r.money.wallet_fees),28);
-   const today=new Date().toISOString().slice(0,10),wages=await one("select captain_issue_statement($1,$1,'wages')",[today]);assert.equal(Number(wages.total_in),28);
+   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Damascus'}).format(new Date()),wages=await one("select captain_issue_statement($1,$1,'wages')",[today]);assert.equal(Number(wages.total_in),28);
    await db.exec('reset role');const before=Number(await one('select naturecare_private.custody_balance($1)',[id(2)]));await one('select naturecare_private.rebuild_custody()');assert.equal(Number(await one('select naturecare_private.custody_balance($1)',[id(2)])),before);
    await one('select naturecare_private.personal_restore_validate()');
    assert.equal(Number(await one("select count(*) from naturecare_private.custody_entries where kind='wallet_delivery_fee'")),4);

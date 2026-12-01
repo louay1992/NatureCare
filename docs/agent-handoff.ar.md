@@ -20,6 +20,7 @@
 
 **الإنتاج:**
 - `cash_enabled=true` و`stock_enabled=true` في `naturecare_private.peer_settings`، والنسخة صارت 1.
+- `personal_orders_enabled=true` في `commerce_settings`، بعد أن جرّب لؤي «طلب لنفسي» في معاينة المسوّقة 1.3.3. الإصدار الرسمي المنشور للمسوّقة ما زال 1.3.2.
 - لا حد للتحويل الواحد، ولا حد يومي، ولا تذكير أو تصعيد، حتى يقرر لؤي غير ذلك.
 
 ***
