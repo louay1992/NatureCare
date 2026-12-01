@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { CalendarClock, ChevronDown, History } from "lucide-react-native";
+import { ChevronDown, History } from "lucide-react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { Badge, Banner, Button, Card, Txt } from "../../design/kit";
+import { Banner, Button, Card, Txt } from "../../design/kit";
+import { StateBadge } from "../parts";
+import { postponedMeaning } from "./meaning";
 import { StateReveal } from "../../design/StateReveal";
 import { font, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -39,7 +41,7 @@ export function OrderFollowupView({ followup, compact = false }: { followup: Ord
   const styles = useStyles();
   return <StateReveal stateKey={`${followup.deliver_from}:${followup.confirmed}`} style={styles.followup}>
     <View style={styles.row}>
-      <Badge title="مؤجل" tone="warning" icon={CalendarClock} />
+      <StateBadge label="مؤجل" meaning={postponedMeaning} align="auto" />
       {!compact && <Txt kind="caption" tone="soft" style={styles.flex}>بتوقيت دمشق</Txt>}
     </View>
     <Txt kind="small" style={styles.bold}>{deliveryWindow(followup)}</Txt>

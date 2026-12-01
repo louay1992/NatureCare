@@ -43,6 +43,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
   status: "delivered", delivered_at: new Date().toISOString(), status_at: new Date().toISOString(),
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
+const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -90,6 +91,7 @@ const server = http.createServer((q, r) => {
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (changesReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -276,6 +278,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_ORDERS === "1") {
     await require("./review-orders.cjs").runOrderReview({ page, shot, out, fixture: orderReview });
     assert.deepEqual(errors, [], "December order contracts have no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_CHANGES === "1") {
+    await require("./review-changes.cjs").runChangesReview({ page, shot, out, fixture: changesReview });
+    assert.deepEqual(errors, [], "December 2 marketer changes have no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {
@@ -666,7 +673,21 @@ const server = http.createServer((q, r) => {
   await page.getByRole("radio", { name: "أكبر", exact: true }).click();
   await page.getByRole("radio", { name: "حادة", exact: true }).click();
   await page.getByText("معاينة وردي وسماوي", { exact: true }).waitFor();
+  await page.getByTestId("changes-bar").getByText("3 تغييرات", { exact: true }).waitFor();
   await shot("08b-appearance");
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+  await page.getByRole("heading", { name: "مراجعة التغييرات", exact: true }).waitFor();
+  for (const name of ["الألوان: من ناتشر كير إلى وردي وسماوي", "حجم النص: من عادي إلى أكبر", "الحواف: من هادئة إلى حادة"])
+    await page.getByLabel(name, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "التراجع عن تغيير حجم النص", exact: true }).click();
+  await page.getByLabel("حجم النص: من عادي إلى أكبر", { exact: true }).waitFor({ state: "hidden" });
+  assert.ok(await page.getByRole("radio", { name: "عادي", exact: true }).isChecked(), "undoing one change returns that option");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+  await page.getByRole("heading", { name: "مراجعة التغييرات", exact: true }).waitFor({ state: "hidden" });
+  await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
+  await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+  await shot("08b2-appearance-review");
   await page.getByRole("button", { name: "اعتماد المظهر", exact: true }).click();
   await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
@@ -674,8 +695,9 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("radio", { name: "أكبر", exact: true }).isChecked());
   assert.ok(await page.getByRole("radio", { name: "حادة", exact: true }).isChecked());
   await page.getByRole("radio", { name: "ناتشر كير", exact: true }).click();
+  await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
-  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  await page.getByTestId("changes-bar").waitFor({ state: "hidden" });
   assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();

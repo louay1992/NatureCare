@@ -47,6 +47,7 @@ async function runOrderReview({ page, shot, out, fixture }) {
     await button("مظهر التطبيق").click();
     if (report.theme === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
     if (report.text === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
   }

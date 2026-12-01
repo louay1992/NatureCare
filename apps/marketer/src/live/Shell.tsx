@@ -24,7 +24,6 @@ import { useChrome } from "../design/Chrome";
 import { vault } from "./vault";
 import { confirmOnDevice } from "./authProtection";
 import type { Protection } from "./screens/Protection";
-import { formatDate } from "../design/format";
 import { useSales } from "./sales";
 import { CartButton, needsFollowUp } from "./parts";
 import { push as notifications } from "./push";
@@ -57,6 +56,12 @@ import { IconButton, rtlRow, Sheet } from "./storefront/controls";
 import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
 import type { HomeDestination } from "./storefront/homeCards";
 import { UpdateNotice } from "./updates/Updates";
+import { useToast } from "@naturecare/ui";
+import { useOutbox } from "./outbox";
+import { OfflineBanner } from "./storefront/OfflineBanner";
+import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
+import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
+import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
@@ -144,6 +149,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [error, setError] = useState("");
   const [confirmationId, setConfirmationId] = useState<string>();
   const [confirmationWallet, setConfirmationWallet] = useState(false);
+  const [queuedId, setQueuedId] = useState<string>();
+  const [checking, setChecking] = useState(false);
+  const toast = useToast();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
@@ -188,16 +196,17 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }), []);
   const pop = useCallback(() => {
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
-    if (confirmationId) { setConfirmationId(undefined); setLayers([]); setTab("orders"); }
+    if (confirmationId || queuedId) { setConfirmationId(undefined); setQueuedId(undefined); setLayers([]); setTab("orders"); }
     else setLayers((ls) => ls.slice(0, -1));
-  }, [confirmationId, layers]);
+  }, [confirmationId, queuedId, layers]);
   const go = (t: Tab) => {
     if (layers.some((layer) => layer.k === "wallet")) setUpdatedAt(Date.now());
-    setConfirmationId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false);
+    setConfirmationId(undefined); setQueuedId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false);
   };
   const browse = (id: string) => { setCategory(id); setBrowsingProducts(true); go("products"); };
   const openCheckout = () => {
     setConfirmationId(undefined);
+    setQueuedId(undefined);
     setError("");
     setLayers((ls) => ls[ls.length - 1]?.k === "checkout" ? ls : [...ls, { k: "checkout" }]);
   };
@@ -324,6 +333,58 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const refresh = useCallback(async () => {
     try { await reload(); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
   }, [reload]);
+  // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
+  // the phone are sent as soon as the server answers again.
+  const offline = !!cachedAt || stale;
+  const syncedAt = cachedAt ?? updatedAt;
+  const refreshRef = useRef(refresh);
+  useEffect(() => { refreshRef.current = refresh; }, [refresh]);
+  const onSent = useCallback((entry: OutboxEntry) => {
+    toast.show({ title: "أُرسل طلب محفوظ", message: `طلب ${entry.packet.p_customer.name} وصل إلى النظام.`, meaning: "done" });
+    void refreshRef.current().catch(() => {});
+  }, [toast]);
+  const outbox = useOutbox(owner, onSent);
+  const queueCounts = outboxCounts(outbox.entries);
+  const check = useCallback(async () => {
+    setChecking(true);
+    try { await refreshRef.current(); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
+  }, []);
+  useEffect(() => {
+    if (!offline) return;
+    const timer = setInterval(() => { if (AppState.currentState === "active") void check(); }, 15000);
+    return () => clearInterval(timer);
+  }, [offline, check]);
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    if (wasOffline.current && !offline) {
+      toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
+      void outbox.flush();
+    }
+    wasOffline.current = offline;
+  }, [offline, toast, outbox, queueCounts.waiting]);
+  const outboxActions: OutboxActions = {
+    retry: (id) => void outbox.retry(id),
+    accept: (id) => void outbox.accept(id),
+    discard: (id) => outbox.remove(id),
+    resume: (entry) => {
+      try {
+        sales.resume(entry);
+        void outbox.remove(entry.id);
+        setQueuedId(undefined);
+        setTab("orders");
+        setLayers([{ k: "cart" }]);
+      } catch (problem) { toast.show({ title: "تعذّر نقل الطلب إلى السلة", message: (problem as Error).message, meaning: "problem" }); }
+    },
+    openOrder: (id) => { setQueuedId(undefined); setTab("orders"); setLayers([{ k: "order", id }]); },
+  };
+  async function keepOffline() {
+    await run(async () => {
+      const entry = await sales.queue(outbox.enqueue);
+      setConfirmationId(undefined);
+      setQueuedId(entry.id);
+    });
+  }
+
   async function run(task: () => Promise<void>) {
     if (locked.current) return false;
     locked.current = true; setBusy(true); setError("");
@@ -496,7 +557,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
-      {(stale || cachedAt) && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message={cachedAt ? `دون اتصال · آخر مزامنة ${formatDate(new Date(cachedAt).toISOString())}` : "لا يوجد اتصال بالنظام. المعروض آخر نسخة محمّلة."} action={{ title: "إعادة المحاولة", onPress: () => void run(refresh) }} /></View>}
+      {offline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
+        openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
+      {!offline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
+        <Banner tone="warning" message={queueCounts.attention === 1 ? "طلب محفوظ على الهاتف يحتاج مراجعتك قبل إرساله." : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}
+          action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
       <View style={{ flex: 1 }}>
@@ -528,7 +593,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </View>
         <View style={{ flex: 1, display: tab === "orders" && !top ? "flex" : "none" }}>
-          <OrdersScreen density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
+          <OrdersScreen offline={offline} syncedAt={syncedAt}
+            outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
+            density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
@@ -568,14 +635,17 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
                 browse={() => browse(category)} checkout={openCheckout} />
             </>}
-            {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
+            {top.k === "checkout" && <CheckoutScreen queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
+              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
               confirmationId={confirmationId} confirmationWallet={confirmationWallet} walletLocked={protection.locks.wallet} autofill={prefs.storefront.autofillFromBalance}
               openWalletOrders={() => { setConfirmationId(undefined); setLayers([{ k: "personalShop", view: "history" }]); }} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
               openOrder={(id) => {
                 if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
                 else push({ k: "order", id });
               }} />}
-            {top.k === "order" && (order ? <OrderDetail order={order} actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
+            {top.k === "order" && (order ? <OrderDetail order={order}
+              manage={<OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
+              actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>
         )}
         {emptyCartHint && !top && tab === "products" && (

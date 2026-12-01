@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
-import { checkoutCustomer, type Customer, type Item, type Quote, type Submission } from "./model";
+import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
+import { newEntry, offlineEstimate, type OfflineEstimate, type OutboxEntry } from "./storefront/outboxModel";
 import { service, ServerError } from "./api";
 import { vault } from "./vault";
 import { personalOrders, type PersonalPacket, type PersonalQuote } from "./personalOrders";
@@ -18,6 +19,9 @@ export function useSales(owner: string) {
   const [province, setProvince] = useState("");
   const [area, setArea] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  // Without a connection the review shows what the order costs from the saved catalogue, and the order can be kept
+  // on the phone to be sent later (see ../outbox.ts).
+  const [estimate, setEstimate] = useState<OfflineEstimate | null>(null);
   const [pending, setPending] = useState<Submission | PersonalPacket | null>(null);
   // "اطلب وادفع من رصيدي": the same cart and customer, priced and settled through the personal-order functions.
   const [fromBalance, setFromBalanceState] = useState(false);
@@ -79,6 +83,7 @@ export function useSales(owner: string) {
   const forget = useCallback(() => {
     setQuote(null);
     setBalanceQuote(null);
+    setEstimate(null);
   }, []);
   const changeCart = useCallback((next: Item[]) => {
     setCart(next);
@@ -109,10 +114,10 @@ export function useSales(owner: string) {
   };
   const clearQuote = (q: Quote | null) => {
     setQuote(q);
-    if (!q) setBalanceQuote(null);
+    if (!q) { setBalanceQuote(null); setEstimate(null); }
   };
 
-  async function review() {
+  async function review(catalog?: Catalog) {
     checkoutCustomer(customer);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
     if (fromBalance) {
@@ -125,9 +130,46 @@ export function useSales(owner: string) {
       if (q.remaining < 0) throw Error(balanceShort);
       return q;
     }
-    const q = await service.quote(province, area, cart);
-    setQuote(q);
-    return q;
+    setEstimate(null);
+    try {
+      const q = await service.quote(province, area, cart);
+      setQuote(q);
+      return q;
+    } catch (problem) {
+      // No connection: price it from the catalogue saved on the phone, to be confirmed by the server when it is back.
+      if (!catalog || !(problem instanceof ServerError) || !problem.connection) throw problem;
+      const offline = offlineEstimate(catalog, cart, province, area);
+      if (offline.missing.length) throw Error("بعض منتجات السلة غير موجودة في النسخة المحفوظة. اتصلي بالإنترنت لمراجعة الطلب.");
+      setQuote(null);
+      setEstimate(offline);
+      return null;
+    }
+  }
+
+  /** Keep the reviewed offline order on the phone (through `keep`), then start a fresh draft. */
+  async function queue(keep: (entry: OutboxEntry) => Promise<void>): Promise<OutboxEntry> {
+    if (!estimate || fromBalance || pending) throw Error("راجعي تفاصيل الطلب أولاً.");
+    const entry = newEntry({ p_request: randomUUID(), p_revision: "", p_province: province, p_area: area,
+      p_customer: checkoutCustomer(customer), p_items: cart }, estimate, Date.now());
+    await keep(entry);
+    await saves.current;
+    await vault.remove(draftKey).catch(() => {});
+    setEstimate(null);
+    changeCart([]);
+    setCustomer(blankCustomer());
+    return entry;
+  }
+
+  /** Bring a saved order that needs her back into the cart, to change and send again. */
+  function resume(entry: OutboxEntry) {
+    if (pending) throw Error("أكملي التحقق من الطلب السابق أولاً.");
+    if (cart.length) throw Error("في السلة طلب آخر. أرسليه أو أفرغي السلة أولاً.");
+    setCart(entry.packet.p_items);
+    setCustomer(entry.packet.p_customer);
+    setProvince(entry.packet.p_province);
+    setArea(entry.packet.p_area);
+    setFromBalanceState(false);
+    forget();
   }
 
   // Returns the new order id; throws with the server's message when it refused the order for good.
@@ -188,6 +230,6 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { cart, customer, province, area, quote, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, flushDraft };
+  return { cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft };
 }
 export type Sales = ReturnType<typeof useSales>;

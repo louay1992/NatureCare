@@ -67,6 +67,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
     await button("مظهر التطبيق").click();
     await page.getByRole("radio", { name: themeName, exact: true }).click();
     if (report.textSize === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
     await home.click();
