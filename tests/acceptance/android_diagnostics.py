@@ -9,12 +9,22 @@ assert re.fullmatch(r'http://(127\.0\.0\.1|localhost):54321', api), 'Isolated ac
 assert urlsplit(os.environ['DB_URL']).hostname in ('localhost','127.0.0.1','::1'), 'Isolated database only'
 app = sys.argv[3] if len(sys.argv) > 3 else 'marketer'
 assert app in ('marketer','captain')
+def marketer_version():
+    # The marketer APK and its diagnostic metadata share this reviewed source identity.
+    root = pathlib.Path(__file__).resolve().parents[2]
+    config = json.loads((root / 'apps/marketer/app.json').read_text())['expo']
+    return config['version'], config['android']['versionCode']
+
 def captain_build():
     # The Captain acceptance APK carries the versionCode of apps/captain/app.config.js.
     root = pathlib.Path(__file__).resolve().parents[2]
     return int(subprocess.run(['node', '-p', "const c=require('./apps/captain/app.config.js');(c.expo||c).android.versionCode"],
         cwd=root, text=True, capture_output=True, timeout=30, check=True).stdout.strip())
-pkg, build = ('net.naturecare.marketer',10301) if app == 'marketer' else ('net.naturecare.delivery.captain.preview',captain_build())
+if app == 'marketer':
+    version, build = marketer_version()
+    pkg = 'net.naturecare.marketer'
+else:
+    pkg, build = 'net.naturecare.delivery.captain.preview', captain_build()
 out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 
 def adb(*args):
@@ -49,6 +59,8 @@ while time.monotonic() < deadline:
 assert event, 'The restarted APK must automatically deliver its native crash through the real Edge Function'
 p = event['payload']
 assert p['environment'] == 'acceptance' and p['platform'] == 'android' and p['build'] == build, p
+if app == 'marketer':
+    assert p['version'] == version, p
 assert p['stack'] and p['error_type'] != 'unknown', p
 assert not any(key in p for key in ['message', 'password', 'phone', 'customer', 'request', 'user']), p
 # Create a dedicated synthetic reader in this isolated stack and use the exact dashboard HTTP endpoints.
