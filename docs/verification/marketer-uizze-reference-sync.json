@@ -1,0 +1,13 @@
+{
+  "verified_at_utc": "2026-12-01T06:14:52.800605+00:00",
+  "reference": "1.36",
+  "library_file_id": "libfile_1227cfb6677481918d4b5e905449cbb1",
+  "library_version": 35,
+  "project_id": "g-p-6b01ca225d4081919666fd4589ca839f",
+  "project_source_uploaded": true,
+  "project_source_download_matches": true,
+  "sha256": "3c6955eb25fe41317f21dbc0e09ab9955cc81629f57df82baa946c6a6058a739",
+  "bytes": 286369,
+  "older_project_source_removed": true,
+  "project_source_count_for_filename": 1
+}

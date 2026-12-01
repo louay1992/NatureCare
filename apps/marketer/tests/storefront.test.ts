@@ -5,9 +5,9 @@ import { catalogueResults, defaultFilters, priceBound } from "../src/live/storef
 import { productMedia, sphereRatio, wrapFrame } from "../src/live/storefront/media.ts";
 import { newerRelease } from "../src/live/updates/releases.ts";
 import { readHomeCards } from "../src/live/storefront/homeCards.ts";
-import { deliveredCustomers, deliveredPoints, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
+import { deliveredCustomers, deliveredPoints, latestOrderMoment, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
 import { decodeHomeLayout, deliveredSales } from "../src/live/storefront/personalHome.ts";
-import { walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
+import { pickupMoment, walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
 import { customerPriceRange, profitChoices, purchasePreview } from "../src/live/storefront/pricing.ts";
 import { readAppearance } from "../src/design/appearance.ts";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
@@ -51,9 +51,10 @@ test("new installs use customer prices while saved choices and current navigatio
     priceDisplay: "customer", accountCard: { style: "wallet", balance: true, held: true, points: true, expected: false }, accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
     homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
     haptics: true, navSwipe: true,
-    categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
+    orderDensity: "compact", categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
   };
   assert.deepEqual(readStorefrontOptions(), defaults);
+  assert.equal(readStorefrontOptions({ orderDensity: "detailed" }).orderDensity, "detailed");
   assert.equal(readStorefrontOptions({ priceDisplay: "piece" }).priceDisplay, "piece");
   assert.deepEqual(readStorefrontOptions({ priceDisplay: "customer", pausePromotions: true }),
     { ...defaults, priceDisplay: "customer", pausePromotions: true });
@@ -187,4 +188,18 @@ test("appearance upgrades retain an old theme and accept a single serialized pre
   assert.deepEqual(readAppearance(JSON.stringify(saved)), saved);
   assert.deepEqual(readAppearance({ theme: "unknown", textSize: "x", corners: null }),
     { theme: "nature", textSize: "normal", corners: "soft" });
+});
+
+
+test("compact order dates use the status time and label creation fallback truthfully", () => {
+  const order = { status: "in_delivery", created_at: "2026-11-01T09:00:00Z", status_at: "2026-12-01T09:00:00Z" } as Order;
+  assert.deepEqual(latestOrderMoment(order), { label: "آخر حالة", date: order.status_at });
+  assert.deepEqual(latestOrderMoment({ ...order, status_at: null }), { label: "إنشاء الطلب", date: order.created_at });
+  assert.deepEqual(latestOrderMoment({ ...order, status: "delivered", status_at: null, delivered_at: null }), { label: "إنشاء الطلب", date: order.created_at });
+});
+test("payout cards and period filters use the latest real event rather than request creation", () => {
+  const payout = { id: "p", status: "paid", amount: 100, requested_at: "2026-11-01T08:00:00Z", stage_at: "2026-11-02T08:00:00Z", decided_at: "2026-11-03T08:00:00Z" };
+  assert.equal(pickupMoment(payout), payout.decided_at);
+  assert.equal(pickupMoment({ ...payout, events: [{ kind: "edited", at: "2026-11-04T08:00:00Z" }] }), "2026-11-04T08:00:00Z");
+  assert.equal(pickupMoment({ ...payout, decided_at: "invalid", stage_at: undefined }), payout.requested_at);
 });

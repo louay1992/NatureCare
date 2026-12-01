@@ -5,7 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Banner, Button, Field, Txt } from "../../design/kit";
-import { formatPhone } from "../../design/format";
+import { formatPhone, isolateLtr } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { avatarUrl, changePassword, changePhone, marketerAccount, updateProfile, uploadAvatar, type Account } from "../account";
@@ -133,7 +133,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
 
   const actions = [
     { key: "name", Icon: PencilLine, value: account?.name || profile.name },
-    { key: "phone", Icon: Smartphone, value: account?.phone ? formatPhone(account.phone) : "" },
+    { key: "phone", Icon: Smartphone, value: account?.phone ? isolateLtr(formatPhone(account.phone)) : "" },
     { key: "password", Icon: KeyRound, value: "" },
   ] as const;
 

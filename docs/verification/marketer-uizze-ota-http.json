@@ -1,0 +1,19 @@
+{
+  "verified_at_utc": "2026-12-01T06:01:23.638684+00:00",
+  "channel": "marketer-preview",
+  "runtime": "f75b2f793ee64dd6f39e814d110794a67c78f60d",
+  "update_id": "01a23030-5aa9-7df6-a963-11ae5e0cc83c",
+  "status": 200,
+  "launch_asset_sha256": "19e71908ec28a6ffc9950df30c6c6536b23fb16344a1209207a86918222d3333",
+  "launch_asset_bytes": 7270157,
+  "unknown_runtime_status": 204,
+  "old_runtime_status": 200,
+  "old_runtime_receives_new_update": false,
+  "passed": true,
+  "update_group": "1294b06e-abbf-4142-98dc-ae333586c194",
+  "update_created_at": "2026-12-01T06:00:05.033Z",
+  "embedded_commit_time": 1796103336266,
+  "identical_assets_to_original_update": true,
+  "superseded_update_id": "01a23019-af65-77a0-ba3d-9e0af5ce530a",
+  "original_update_rejected_because_older_than_embedded": true
+}

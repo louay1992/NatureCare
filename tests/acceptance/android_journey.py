@@ -107,6 +107,15 @@ def visible(text, timeout=4):
         return False
 
 
+def wait_gone(text, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        if not any(text in (n.get("content-desc"), n.get("text")) for n in nodes(dump())):
+            return
+        time.sleep(0.5)
+    raise RuntimeError("still present on screen: " + text)
+
+
 def dismiss_anr(root):
     for n in nodes(root):
         if n.get("resource-id") == "android:id/aerr_wait":
@@ -117,6 +126,22 @@ def tap(text, exact=False, timeout=25):
     n = find(text, exact, timeout)
     adb("shell", "input tap %d %d" % center(n))
     time.sleep(0.8)
+
+
+def open_tracking_preferences():
+    # Preferences now have sections. Reveal the tracking section within its RTL
+    # horizontal rail; vertical scrolling cannot expose an unselected section.
+    root = dump()
+    if not any("متابعة التوصيل" in label(n) and on_screen(n) for n in nodes(root)):
+        rail = next(n for n in nodes(root) if n.get("class") == "android.widget.HorizontalScrollView"
+                    and any("العرض" in label(c) for c in n.iter("node")))
+        left, top, right, bottom = map(int, re.findall(r"\d+", rail.get("bounds")))
+        inset = (right - left) // 5
+        y = (top + bottom) // 2
+        # RtlRail uses an LTR viewport, row-reverse children, and scrollToEnd:
+        # a finger swipe right reveals the later choices to the left.
+        adb("shell", "input swipe %d %d %d %d 300" % (left + inset, y, right - inset, y))
+    tap("متابعة التوصيل", exact=True)
 
 
 def switch_node(text, timeout=20):
@@ -236,14 +261,34 @@ def focused_above_ime(field_label):
 
 def scroll_above_ime(text, keyboard_top):
     for _ in range(8):
-        for node in nodes(dump()):
-            if text in label(node) and on_screen(node):
-                bounds = list(map(int, re.findall(r"\d+", node.get("bounds"))))
-                if bounds[3] <= keyboard_top:
-                    return
-        start = max(420, keyboard_top - 100)
-        finish = max(280, start - 600)
-        adb("shell", f"input swipe 95 {start} 95 {finish} 300")
+        root = dump()
+        parents = {child: parent for parent in root.iter() for child in parent}
+        target = next((node for node in nodes(root) if text in label(node)), None)
+        assert target is not None, "No summary node in the current UI hierarchy: " + text
+        scroll = parents.get(target)
+        while scroll is not None and scroll.get("class") != "android.widget.ScrollView":
+            scroll = parents.get(scroll)
+        assert scroll is not None, "The summary has no containing ScrollView: " + text
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", scroll.get("bounds")))
+        top, bottom = max(0, top), min(bottom, keyboard_top)
+        target_left, target_top, target_right, target_bottom = map(int, re.findall(r"-?\d+", target.get("bounds")))
+        # UIAutomator clips child bounds at the scroll viewport, sometimes to
+        # inverted rectangles. Require a complete rectangle clear of every edge.
+        if (target_right - target_left >= 24 and target_bottom - target_top >= 24
+                and target_left >= left + 4 and target_right <= right - 4
+                and target_top >= top + 4 and target_bottom <= bottom - 4):
+            return
+        assert right - left > 40 and bottom - top > 40, "No usable scroll viewport above the keyboard"
+        assert scroll.get("scrollable") == "true", "The clipped summary's container is not scrollable"
+        # The sticky confirmation footer sits above the IME but outside this
+        # ScrollView. Both ends of the gesture must stay inside the actual body.
+        inset = min(80, max(8, (bottom - top) // 10))
+        x = (left + right) // 2
+        if target_top < top + 4:
+            start, finish = top + inset, min(bottom - inset, top + inset + 600)
+        else:
+            start, finish = bottom - inset, max(top + inset, bottom - inset - 600)
+        adb("shell", f"input swipe {x} {start} {x} {finish} 300")
         time.sleep(0.4)
     raise AssertionError("Cannot reach the pickup summary above the keyboard: " + text)
 
@@ -405,7 +450,9 @@ def _():
     type_into("رقم موبايل الزبون", "0944000222")
     hide_keyboard()
     tap("التالي", exact=True)
+    tap("اختاري المحافظة")
     tap("دمشق", exact=True)
+    tap("اختاري المنطقة")
     tap("المزة", exact=True)
     type_into("العنوان التفصيلي", "Mazza street 5")
     hide_keyboard()
@@ -534,6 +581,7 @@ def _():
     tap("حسابي", exact=True)
     scroll_to("تفضيلات العرض")
     tap("تفضيلات العرض", exact=True)
+    open_tracking_preferences()
     scroll_to("إضافة ويجيت التوصيل للشاشة الرئيسية")
     tap("إضافة ويجيت التوصيل للشاشة الرئيسية", exact=True)
     find("Add to home screen", timeout=30)
@@ -554,6 +602,7 @@ def _():
     find("حسابي", timeout=30)
     scroll_to("تفضيلات العرض")
     tap("تفضيلات العرض", exact=True)
+    open_tracking_preferences()
     scroll_to("بطاقة مباشرة على شاشة القفل")
     assert_switch("بطاقة مباشرة على شاشة القفل", desired)
     tap("إغلاق", exact=True)
@@ -563,13 +612,18 @@ def _():
     tap("أزرق وغرافيت", exact=True)
     scroll_to("اعتماد المظهر")
     tap("اعتماد المظهر", exact=True)
-    scroll_to("تأكيد حفظ المظهر")
-    tap("تأكيد حفظ المظهر", exact=True)
+    wait_gone("اعتماد المظهر")
     find("حسابي", timeout=30)
     shot("15b-settings-with-widget")
     adb("shell", "am force-stop " + PKG)
     launch()
     find("حسابي", timeout=30)
+    tap("حسابي", exact=True)
+    scroll_to("مظهر التطبيق")
+    tap("مظهر التطبيق", exact=True)
+    scroll_to("أزرق وغرافيت")
+    assert find("أزرق وغرافيت", exact=True).get("checked") == "true", "the saved theme must survive a cold restart"
+    tap("إغلاق", exact=True)
     adb("shell", "input keyevent KEYCODE_HOME")
     find("متابعة طلباتك", timeout=30)
     assert not any("Couldn't add widget" in label(n) for n in nodes(dump()))

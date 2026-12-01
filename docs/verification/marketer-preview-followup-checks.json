@@ -1,0 +1,37 @@
+{
+  "date_damascus": "2026-12-01",
+  "integrated_main": "b833a04a5120d1321a708cf6668c5c9c5610ab06",
+  "check_project": true,
+  "repository_tests": {
+    "passed": 262,
+    "failed": 0,
+    "duration_ms": 115210.39763,
+    "concurrency": 1,
+    "node_heap_mb": 256
+  },
+  "first_attempt": {
+    "passed": 248,
+    "failed_file_processes": [
+      "tests/earnings-ledger.test.cjs",
+      "tests/owner-operations.test.cjs"
+    ],
+    "cause": "No assertion details were emitted; not established"
+  },
+  "targeted_retry": {
+    "passed": 14,
+    "failed": 0
+  },
+  "whole_suite_retry": {
+    "passed": 262,
+    "failed": 0
+  },
+  "hosted_business_stages": 13,
+  "node_syntax_check": true,
+  "json_parse": true,
+  "diff_check_against_integrated_main": true,
+  "production_changed": false,
+  "apk_rebuilt": false,
+  "physical_phone_tested": false,
+  "fcm_probe": "FCM_NOT_CONFIGURED",
+  "remote_project_source_sync": false
+}

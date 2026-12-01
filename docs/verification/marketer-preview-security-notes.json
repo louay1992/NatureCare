@@ -1,0 +1,59 @@
+{
+  "project": "hhlxiiflagorbnodmhed",
+  "date_damascus": "2026-12-01",
+  "summary": [
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "count": 44,
+      "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+      "diagnostics_related": [
+        "diagnostics_access",
+        "diagnostics_events",
+        "diagnostics_history",
+        "diagnostics_issues",
+        "diagnostics_rate"
+      ]
+    },
+    {
+      "name": "function_search_path_mutable",
+      "level": "WARN",
+      "count": 2,
+      "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0011_function_search_path_mutable",
+      "diagnostics_related": []
+    },
+    {
+      "name": "anon_security_definer_function_executable",
+      "level": "WARN",
+      "count": 4,
+      "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable",
+      "diagnostics_related": []
+    },
+    {
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "count": 233,
+      "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable",
+      "diagnostics_related": [
+        "diagnostics_details",
+        "diagnostics_directory",
+        "diagnostics_grant",
+        "diagnostics_permission",
+        "diagnostics_update"
+      ]
+    },
+    {
+      "name": "auth_leaked_password_protection",
+      "level": "WARN",
+      "count": 1,
+      "remediation": "https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection",
+      "diagnostics_related": []
+    }
+  ],
+  "interpretation": {
+    "diagnostics_private_tables": "RLS enabled, no direct grants; intentionally accessed through guarded service/RPC only.",
+    "diagnostics_authenticated_rpc": "Explicit business permissions/owner MFA are checked inside functions; no grant to preview admin was added.",
+    "inherited_warnings": "status_ar/norm_phone mutable search_path, broader existing SECURITY DEFINER metadata and leaked password setting unchanged; not a new diagnostics regression."
+  },
+  "production_changed": false
+}

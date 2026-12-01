@@ -8,6 +8,9 @@ import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { timing, ease, ReduceMotion } from "../../design/motion";
+
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
 export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual }: {
@@ -42,16 +45,37 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   );
 }
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false }: {
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
   expanded?: boolean;
+  footer?: React.ReactNode;
 }) {
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const progress = useSharedValue(0);
+  const closing = useRef(false);
+  const closeFinished = useRef(false);
+  const mounted = useRef(false);
+  const onCloseRef = useRef(onClose);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    mounted.current = true;
+    progress.set(timing(1, 260));
+    return () => {
+      mounted.current = false;
+      clearTimeout(closeTimer.current);
+      cancelAnimation(progress);
+    };
+  }, [progress]);
+  const shade = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const panel = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ translateY: (1 - progress.get()) * 36 }] }));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reveal = useCallback(() => {
     clearTimeout(timer.current);
@@ -66,16 +90,39 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
     return () => { listener.remove(); hidden.remove(); clearTimeout(timer.current); };
   }, [reveal]);
-  const close = () => { if (!busy) { Keyboard.dismiss(); onClose(); } };
+  const finishClose = useCallback(() => {
+    if (!mounted.current || !closing.current || closeFinished.current) return;
+    closeFinished.current = true;
+    clearTimeout(closeTimer.current);
+    setClosed(true);
+    onCloseRef.current();
+  }, []);
+  const close = useCallback(() => {
+    if (busy || closing.current || !mounted.current) return;
+    closing.current = true;
+    setIsClosing(true);
+    clearTimeout(timer.current);
+    Keyboard.dismiss();
+    // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
+    closeTimer.current = setTimeout(finishClose, 300);
+    progress.set(withTiming(0, { duration: 180, easing: ease, reduceMotion: ReduceMotion.System }, () => {
+      runOnJS(finishClose)();
+    }));
+  }, [busy, finishClose, progress]);
+  if (closed) return null;
   return (
-    <Modal animationType="none" transparent onRequestClose={close}>
-      <KeyboardAvoidingView style={styles.scrim} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy} onPress={close} />
-        <SafeAreaView edges={["bottom"]} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }]}>
+    <Modal animationType="none" transparent onRequestClose={close} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
+        pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
+        importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={close} /></Animated.View>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }, panel]}>
+        <SafeAreaView edges={["bottom"]} style={styles.sheetBody}>
+          <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
-            <IconButton icon={X} label="إغلاق" disabled={busy} onPress={close} />
+            <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={close} />
           </View>
           <KeyboardFocus.Provider value={reveal}>
             <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
@@ -83,7 +130,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
               {children}
             </ScrollView>
           </KeyboardFocus.Provider>
+          {footer && <View style={styles.sheetFooter}>{footer}</View>}
         </SafeAreaView>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -96,7 +145,11 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   iconSelected: { backgroundColor: color.brandSoft },
   iconDark: { backgroundColor: "rgba(255,255,255,0.14)" },
   dimmed: { opacity: 0.55 },
-  scrim: { flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: color.scrim },
+  overlay: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
+  scrim: { flex: 1, backgroundColor: color.scrim },
+  sheetBody: { flexShrink: 1 },
+  handle: { width: 34, height: 4, marginTop: space.sm, borderRadius: radius.pill, alignSelf: "center", backgroundColor: color.lineStrong },
+  sheetFooter: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm, borderTopWidth: 1, borderColor: color.line },
   sheet: { width: "100%", maxWidth: 580, maxHeight: "90%", backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   sheetHeader: { ...rtlRow, padding: space.lg, paddingBottom: space.sm, gap: space.md },
   sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },

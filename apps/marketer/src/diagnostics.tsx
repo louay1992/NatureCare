@@ -4,27 +4,74 @@ import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
 import { createReporter, observeGlobals, safeToken } from "../../../diagnostics-core.js";
+import { diagnosticRouteTemplate, expectedDiagnosticFailure, markDiagnosticReported, wasDiagnosticReported } from "./diagnosticPolicy";
+import { createDiagnosticDelivery } from "./diagnosticTransport";
 const config = Constants.expoConfig;
 const native = Platform.OS === "android" ? requireOptionalNativeModule<{context(route:string,operation:string):void;persist(event:string):void;deviceInfo():{model:string;os:string}}>("NatureCareDiagnostics") : null;
 let device={model:"unknown",os:Platform.OS+"-"+String(Platform.Version)};
 try{device=native?.deviceInfo()||device;}catch{}
 let client: any;
+let identityReady = false, clientGeneration = 0;
+let unsubscribeAuth: (() => void) | undefined;
 let currentRoute="startup",currentOperation="startup";
-const info={app:"marketer",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":config?.extra?.delivery?.preview?"preview":"production",commit:config?.extra?.sourceCommit||null,os:device.os,device:device.model};
+const info={app:"marketer",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":config?.extra?.marketerPreview?"preview":"production",commit:process.env.EXPO_PUBLIC_SOURCE_COMMIT||config?.extra?.sourceCommit||null,os:device.os,device:device.model};
 const endpoint=(process.env.EXPO_PUBLIC_SUPABASE_URL || "https://kppfaheorfkpifihjcpw.supabase.co") + "/functions/v1/app-diagnostics";
-export const diagnostics=createReporter({storage:AsyncStorage,info,events:globalThis,persist:event=>{try{event.severity==="fatal"&&native?.persist(JSON.stringify(event));}catch{}},
- send:async(event,actor)=>{
-  const session=(await client?.auth.getSession())?.data.session;
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),4000);
-  try {const response=await fetch(endpoint,{method:"POST",signal:controller.signal,headers:{"content-type":"application/json",apikey:(process.env.EXPO_PUBLIC_SUPABASE_KEY || "sb_publishable_BbaCFpoD3OVVLAdjRlJiNQ_PW23Pr8_"),...(actor&&session?.user.id===actor?{Authorization:"Bearer "+session.access_token}:{})},body:JSON.stringify(event)});
-   if(response.status===400||response.status===413)return true;
-   if(!response.ok)throw Error("DIAGNOSTICS_DELIVERY");return true;
-  }finally{clearTimeout(timeout);}
- }});
+const deliverDiagnostic = createDiagnosticDelivery({
+ endpoint,
+ apiKey: process.env.EXPO_PUBLIC_SUPABASE_KEY || "sb_publishable_BbaCFpoD3OVVLAdjRlJiNQ_PW23Pr8_",
+ getSession: async () => {
+  // The reporter restores its queue before Supabase restores Auth. Retry after identification,
+  // instead of sending persisted signed-in reports anonymously during that startup race.
+  if (!client) throw Error("DIAGNOSTICS_AUTH_PENDING");
+  const generation = clientGeneration;
+  const waitingForIdentity = !identityReady;
+  const result = await client.auth.getSession();
+  if (result.error || generation !== clientGeneration) throw Error("DIAGNOSTICS_AUTH_PENDING");
+  if (waitingForIdentity) {
+   if (!identityReady) {
+    diagnostics.identify(result.data.session?.user.id || null);
+    identityReady = true;
+   }
+   // Let createReporter re-select the queued event's actor after identification.
+   throw Error("DIAGNOSTICS_AUTH_PENDING");
+  }
+  return result.data.session;
+ },
+ fetch: (input, init) => fetch(input, init),
+});
+const reporter=createReporter({storage:AsyncStorage,info,events:globalThis,persist:event=>{try{event.severity==="fatal"&&native?.persist(JSON.stringify(event));}catch{}},send:deliverDiagnostic});
+export const diagnostics = {
+ ...reporter,
+ capture(error: unknown, details?: Record<string, unknown>) {
+  if (expectedDiagnosticFailure(error) || wasDiagnosticReported(error)) return null;
+  const id = reporter.capture(error, details);
+  if (id) markDiagnosticReported(error);
+  return id;
+ },
+};
 observeGlobals(diagnostics);
 AppState.addEventListener("change",state=>{if(state==="active")void diagnostics.flush();});
-export function attachDiagnosticClient(value:any){client=value;void client.auth.getSession().then(({data}:any)=>diagnostics.identify(data.session?.user.id||null)).catch(()=>{});client.auth.onAuthStateChange((_event:string,session:any)=>{diagnostics.identify(session?.user.id||null);});}
-export function diagnosticContext(route?:string,operation?:string){currentRoute=safeToken(route,currentRoute);currentOperation=safeToken(operation,currentOperation);diagnostics.context({route:currentRoute,operation:currentOperation});try{native?.context(currentRoute,currentOperation);}catch{}}
+export function attachDiagnosticClient(value:any){
+ unsubscribeAuth?.();
+ const generation = ++clientGeneration;
+ client = value;
+ identityReady = false;
+ let authEvents = 0;
+ const identify = (session: any) => {
+  if (generation !== clientGeneration) return;
+  diagnostics.identify(session?.user.id || null);
+  identityReady = true;
+  // Supabase auth callbacks must not await another auth operation while its lock is held.
+  void Promise.resolve().then(() => diagnostics.flush());
+ };
+ const result = client.auth.onAuthStateChange((_event:string,session:any) => { authEvents++; identify(session); });
+ unsubscribeAuth = () => result.data.subscription.unsubscribe();
+ const observedEvents = authEvents;
+ void client.auth.getSession().then(({data,error}:any) => {
+  if (!error && authEvents === observedEvents) identify(data.session);
+ }).catch(() => {});
+}
+export function diagnosticContext(route?:string,operation?:string){currentRoute=diagnosticRouteTemplate(route,currentRoute);currentOperation=safeToken(operation,currentOperation);diagnostics.context({route:currentRoute,operation:currentOperation});try{native?.context(currentRoute,currentOperation);}catch{}}
 export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,{failed:boolean}> {
  state={failed:false};
  static getDerivedStateFromError(){return {failed:true};}
@@ -36,6 +83,7 @@ export async function diagnosticFetch(input: RequestInfo|URL,init?:RequestInit):
  const url=typeof input==="string"?input:input instanceof URL?input.href:input.url;
  let operation="backend.request";try{const pathname=new URL(url).pathname;if(pathname.includes("/rpc/"))operation=pathname.split("/rpc/")[1];}catch{}
  diagnosticContext(undefined,operation);
- try{const response=await fetch(input,init);if(response.status>=500||response.status===408)diagnostics.capture({name:"ServerError",code:"HTTP_"+response.status},{category:"api_failure",operation});return response;}
+ // This is the single owner of HTTP 5xx reports. 408 and cancelled requests are expected outcomes.
+ try{const response=await fetch(input,init);if(response.status>=500)reporter.capture({name:"ServerError",code:"HTTP_"+response.status},{category:"api_failure",operation});return response;}
  catch(error){diagnostics.capture(error,{category:"api_failure",operation});throw error;}
 }

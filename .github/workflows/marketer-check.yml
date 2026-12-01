@@ -20,10 +20,10 @@ jobs:
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -49,7 +49,13 @@ jobs:
           TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/landscape
           TRACKING_JOURNEY=1 VIEWPORT_WIDTH=768 VIEWPORT_HEIGHT=1024 node tests/e2e/web-journey.cjs dist out/shots/fold-portrait
           TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=1024 VIEWPORT_HEIGHT=768 node tests/e2e/web-journey.cjs dist out/shots/fold-landscape
-      - uses: actions/upload-artifact@v4
+      - name: December 1 order contracts and interrupted modal acceptance
+        run: |
+          REVIEW_ORDERS=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-orders
+          REVIEW_ORDERS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-orders-night
+          REVIEW_UI=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-ui
+          REVIEW_UI=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-ui-night
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: marketer-screens

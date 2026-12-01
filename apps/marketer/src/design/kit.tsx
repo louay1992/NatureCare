@@ -173,11 +173,12 @@ export function Button({
           opacity: disabled ? 0.45 : 1,
         }}
       >
+        {({ pressed }) => <>
         {accent && <LinearGradient pointerEvents="none" colors={[color.onHero, "transparent"]} start={{ x: 1, y: 0 }}
           end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: 0.18 }]} />}
         {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
         {loading && <ActivityIndicator color={l.fg} size="small" />}
-        {Icon && !loading && !completed && <Icon size={19} color={l.fg} aria-hidden />}
+        {Icon && !loading && !completed && <MotionIcon icon={Icon} pressed={pressed} size={19} color={l.fg} aria-hidden />}
         {completed && <SuccessCheck size={24} ink={l.fg} />}
         {!(send && loading) && <Text
           maxFontSizeMultiplier={1.5}
@@ -186,6 +187,7 @@ export function Button({
           {title}
         </Text>}
         {send && !loading && !completed && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
+        </>}
       </Pressable>
       </Animated.View>
     </Animated.View>
@@ -257,6 +259,8 @@ export function Field({
             {
               flex: 1,
               minWidth: 0,
+              outlineWidth: 0,
+              outlineStyle: "solid",
               // The Arabic face has no Latin letters; codes and phone numbers use the system face.
               fontFamily: ltr ? undefined : font.regular,
               fontSize: Math.round(16 * textScale),

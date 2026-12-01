@@ -1,0 +1,48 @@
+{
+  "passed": true,
+  "target": {
+    "package": "net.naturecare.marketer.preview",
+    "version_code": 10301,
+    "apk_sha256": "1604a6b750927b60cef231f1479b9eae96a8a8dce6204eff3c4bad8a1ad907a5",
+    "embedded_update_id": "e6cd2dff-f648-49cf-b007-801c4993c225",
+    "embedded_message": "معاينة Uizze 01",
+    "updated_message": "معاينة Uizze 02",
+    "update_id": "01a23030-5aa9-7df6-a963-11ae5e0cc83c",
+    "runtime": "f75b2f793ee64dd6f39e814d110794a67c78f60d",
+    "build_id": "5dc4cc7b-750e-4583-a4ad-f5da50041783",
+    "apk_source_commit": "d091067af2a40be924a2077614cbca9e525cc96a",
+    "ota_source_commit": "aaacdad9d42ffd6459cf5bdd5cb2e81787b13b51",
+    "upgrade_from_version_code": 10300,
+    "upgrade_from_apk_sha256": "2980fc9d263f7c712cb8261709f7ed45696211a90d5250a8de0d908704aef839",
+    "update_created_at": "2026-12-01T06:00:05.033Z"
+  },
+  "steps": [
+    "Published OTA is newer than the exact APK embedded update",
+    "Verified the exact signed EAS APK; SHA-256 matches",
+    "Installed the exact previous preview APK for signed upgrade verification",
+    "Android accepted the signed upgrade to the new preview build number",
+    "Installed the preview package and rendered embedded JavaScript",
+    "Downloaded compatible OTA; embedded JavaScript stayed active",
+    "Explicit confirmation restarted into the published update UUID and changed text",
+    "Cold start retained OTA; another check reports current"
+  ],
+  "api": "35",
+  "abi": "x86_64",
+  "backend_acceptance": "not exercised; no signed-in business data",
+  "workflow_id": "01a23037-e4af-7ca0-8f40-eedf55bf5258",
+  "workflow_job_id": "01a23037-e5a2-7817-9066-625670ee24c6",
+  "workflow_status": "SUCCESS",
+  "runner_source_commit": "2b7b525",
+  "artifact_sha256": "ef9b9b822dc416a450e0a730936b5058fe9851b93176407fdda9b11a5da6be35",
+  "evidence": {
+    "01-embedded.xml": "f2a00db962294cdd9be625bf92497819a096da379a5dfdc50f10230786ec7682",
+    "04-retained-after-cold-start.xml": "41dfdaddeb6b287a65f54aa7640e08c943ceb773c4d18783ef33e9728b210402",
+    "02-downloaded-not-applied.xml": "7298b00c9abc247b0a3984eca23ee3a3af9bdffa1e412d3d92e65f5235e1b410",
+    "03-applied.png": "0c4bf9aeddb5126ec568f6527b177fe034387acd0ad471593888772f02f86e6e",
+    "latest.xml": "3fb840535e6cdaa64c71f68b84eca0d681b69c6ed34666f3b3d5907089b44f8e",
+    "01-embedded.png": "89b7e1f0bbb9690dd8cdcac0f539d80d32dfce0840916f3729767dbaca745edf",
+    "03-applied.xml": "2cc7ceae311f539316dc9f0d7f0bad9789880232e2198a4d2507fc91cd9a3363",
+    "02-downloaded-not-applied.png": "d56889dee12481b4b19cfd1314bf3f649c1e83e13a94ce0a24ea3bc7b79a26e9",
+    "04-retained-after-cold-start.png": "4a63bf2831860451130dc68ea4e889a89b4b37aa303744de5d6babcd5633e4e6"
+  }
+}

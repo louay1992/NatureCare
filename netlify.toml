@@ -9,7 +9,7 @@ NODE_VERSION = "24"
 # Firebase Android client configurations are public (the captain one was recovered from its signed APK, the
 # marketer one was registered by the owner for net.naturecare.marketer).
 # Keep scanning every other path, including all signing credentials (never committed).
-SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json,apps/marketer/firebase-client.public.json"
+SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json,apps/marketer/firebase-client.public.json,apps/marketer/firebase-preview.public.json"
 
 [context.production.environment]
 PUBLISH_ANDROID_DOWNLOADS = "1"

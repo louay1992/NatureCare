@@ -97,6 +97,9 @@ export const statuses: Record<string, string> = {
   cancelled: "ملغي",
   returned: "مرتجع",
 };
+export function orderStatusLabel(status: unknown): string {
+  return typeof status === "string" && Object.hasOwn(statuses, status) ? statuses[status] : "حالة غير معروفة";
+}
 export const digits = (s: string) =>
   s
     .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))

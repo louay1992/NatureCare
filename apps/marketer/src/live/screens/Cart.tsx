@@ -3,16 +3,20 @@ import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { Trash2 } from "lucide-react-native";
-import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
+import { ArrowLeft, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
+import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
-import { usePalette } from "../../design/Theme";
+import { useCorners, usePalette, useTextScale } from "../../design/Theme";
+import { BrandLoading } from "../../design/BrandLoading";
+import { ValuePulse } from "../../design/ValuePulse";
+import { MotionIcon } from "../../design/MotionIcon";
+import { Sheet } from "../storefront/controls";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
-import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Place, type Product } from "../model";
+import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { timing } from "../../design/motion";
-import { fold } from "../storefront/catalogue";
+import { SearchSelect } from "../storefront/SearchSelect";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
@@ -35,8 +39,10 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
 }) {
   const color = usePalette();
+  const corners = useCorners();
+  const textScale = useTextScale();
   const { width, fontScale } = useWindowDimensions();
-  const stack = width < 360 || fontScale > 1.25;
+  const compactWidth = width < 360 || fontScale * textScale > 1.15;
   const [undo, setUndo] = useState<Item | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [undoError, setUndoError] = useState("");
@@ -52,8 +58,10 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const stale = lines.filter((l) => !l.p).length;
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   const total = stale || needsReview ? "—" : formatMoney(estimate);
-  if (sales.pending) return <PendingCard sales={sales} />;
-  if (!sales.ready) return <Empty title="جارٍ استعادة السلة…" />;
+  const longAmount = total.length > 20;
+  const stack = compactWidth || longAmount;
+  if (sales.pending) return <PendingCard sales={sales} resume={checkout} />;
+  if (!sales.ready) return <BrandLoading label="جارٍ استعادة سلّتك…" />;
   if (!lines.length && !undo && !undoError)
     return <Empty title="سلّتك فارغة" body="اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة." action={{ title: "تصفّح المنتجات", onPress: browse }} />;
   function remove(i: Item) {
@@ -84,12 +92,12 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {lines.map(({ i, p, preview }) => (
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
-          <Card>
+          <Card style={{ padding: space.md, gap: space.sm }}>
 {p&&<PointCampaign product={p} qty={i.qty} compact/>}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
-            <View style={{ width: 72 }}>{p && <Photo uri={coverOf(p)} label={p.name} height={72} />}</View>
-            <View style={{ flex: 1 }}>
-              <Txt kind="heading">{p?.name || "منتج خارج الكتالوج"}</Txt>
+            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
               {p && <Txt tone="soft" kind="small">سعر القطعة {formatMoney(p.price)}</Txt>}
             </View>
             {/* A small icon (with undo) instead of a full-width red button under every product. */}
@@ -99,20 +107,18 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
             <>
               <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm, justifyContent: "space-between", alignItems: "center" }}>
                 <Stepper label={p.name} value={i.qty} min={1} max={p.max_order_qty ?? 10000} onChange={(q) => sales.upsert({ ...i, qty: q })} />
-                <Txt kind="heading" tone="brand">{preview?.total == null ? "—" : formatMoney(preview.total)}</Txt>
+                <View style={{ alignItems: "flex-start" }}><ValuePulse value={preview?.total ?? "—"}><Txt kind="heading" tone="brand">{preview?.total == null ? "—" : formatMoney(preview.total)}</Txt></ValuePulse></View>
               </View>
               {!!preview?.problem && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{preview.problem}</Txt>}
-              {editing === i.product_id ? (
-                <ProfitEdit item={i} product={p} remembered={profits[p.id]} hidden={hideAmounts}
-                  close={() => setEditing(null)} onSave={sales.upsert} />
-              ) : (
                 <Pressable accessibilityRole="button" accessibilityLabel={`تعديل ربحك للقطعة، الحالي ${hideAmounts ? "مخفي" : formatMoney(i.profit)}`}
                   onPress={() => setEditing(i.product_id)} style={({ pressed }) => ({ flexDirection: "row-reverse", flexWrap: "wrap",
-                    alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: 48, opacity: pressed ? 0.7 : 1 })}>
+                    backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
+                    alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
+                  {({ pressed }) => <>
                   <Txt kind="small" tone="soft">ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>
-                  <Txt kind="small" tone="brand" style={{ textDecorationLine: "underline" }}>تعديل</Txt>
+                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
+                  </>}
                 </Pressable>
-              )}
             </>
           )}
           </Card>
@@ -122,20 +128,21 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
         <Txt kind="caption" tone="faint">أجرة التوصيل والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
-        <Button variant="ghost" title="إضافة منتج آخر" onPress={browse} />
+        <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
       </Card>
     </ScrollView>
     {/* The next step stays in reach however many products are in the cart (same bar as the product page). */}
     <View style={{ flexDirection: stack ? "column" : "row-reverse", alignItems: stack ? "stretch" : "center", gap: space.md, padding: space.md, paddingHorizontal: space.lg,
       borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface }}>
-      <View style={stack ? undefined : { flex: 1 }}>
-        <Txt kind="caption" tone="soft">قيمة المنتجات</Txt>
-        <Txt kind="heading" tone="brand">{total}</Txt>
+      <View style={stack ? { flexDirection: longAmount ? "column" : "row-reverse", gap: space.sm, alignItems: longAmount ? "stretch" : "center", justifyContent: "space-between" } : { flex: 1 }}>
+        <Txt kind="caption" tone="soft" style={stack ? { flex: 1, minWidth: 0 } : undefined}>المنتجات قبل التوصيل</Txt>
+        <Txt kind="heading" tone="brand" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flexShrink: 0, maxWidth: "100%" }}>{total}</Txt>
       </View>
       <View style={stack ? undefined : { flex: 1.4 }}>
-        <Button title="إتمام الطلب" disabled={!!stale || needsReview || editing != null || !lines.length} onPress={checkout} />
+        <Button icon={ArrowLeft} title="إتمام الطلب" disabled={!!stale || needsReview || editing != null || !lines.length} onPress={checkout} />
       </View>
     </View>
+    {lines.map(({ i, p }) => p && editing === i.product_id ? <ProfitEdit key={i.product_id} item={i} product={p} remembered={profits[p.id]} hidden={hideAmounts} close={() => setEditing(null)} onSave={sales.upsert} /> : null)}
     </View>
   );
 }
@@ -146,24 +153,25 @@ function ProfitEdit({ item, product, remembered, onSave, close, hidden }: {
   const [value, setValue] = useState(String(item.profit));
   const { line, problem, total } = purchasePreview(product, item.qty, value);
   return (
-    <View style={{ gap: space.sm }}>
+    <Sheet title="تعديل ربحك" onClose={() => { Keyboard.dismiss(); close(); }} footer={
+      <View style={{ gap: space.sm }}>
+        <Button title="حفظ التعديل في السلة" disabled={!line} onPress={() => {
+          if (!line) return;
+          onSave(line); Keyboard.dismiss(); close();
+        }} />
+        <Button variant="ghost" title="إلغاء التعديل" onPress={() => { Keyboard.dismiss(); close(); }} />
+      </View>
+    }>
+      <Txt kind="heading">{product.name}</Txt>
+      <Txt kind="small" tone="soft">تعدّلين ربح هذا البند في سلّتك قبل إرسال الطلب.</Txt>
       <ProfitInput product={product} value={value} onChange={setValue} amount={line?.profit} problem={problem}
         remembered={remembered} hideAmounts={hidden} autoFocus />
       <Row label="إجمالي الزبون لهذا البند" value={total == null ? "—" : formatMoney(total)} />
-      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-        <Button small title="حفظ التعديل" disabled={!line} onPress={() => {
-          if (!line) return;
-          onSave(line);
-          Keyboard.dismiss();
-          close();
-        }} />
-        <Button small variant="ghost" title="إلغاء التعديل" onPress={() => { Keyboard.dismiss(); close(); }} />
-      </View>
-    </View>
+    </Sheet>
   );
 }
 
-function PendingCard({ sales }: { sales: Sales }) {
+function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
   const p = sales.pending!;
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
@@ -171,35 +179,23 @@ function PendingCard({ sales }: { sales: Sales }) {
         <Txt kind="title">طلب بانتظار التأكيد</Txt>
         <Txt>{p.p_customer.name} · {p.p_customer.phone}</Txt>
         <Txt tone="soft">لم يصلنا تأكيد استلام هذا الطلب (ربما انقطع الاتصال). أعيدي التحقق: النظام يحتفظ برقم واحد لهذا الطلب ولن ينشئ نسخة ثانية.</Txt>
+        <Button title="التحقق من إرسال الطلب" onPress={resume} />
       </Card>
     </ScrollView>
   );
 }
 
 // ---- Checkout: customer -> place -> review/confirm ---------------------------------------------------------
-function Pick({ title, values, current, onChange }: { title: string; values: Place[]; current: string; onChange: (id: string) => void }) {
-  return (
-    <View style={{ gap: space.sm }}>
-      <Txt kind="small" tone="soft">{title}</Txt>
-      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-        {values.map((v) => <Chip key={v.id} title={v.name} active={current === v.id} onPress={() => onChange(v.id)} />)}
-      </View>
-      {!values.length && <Txt kind="small" tone="faint">لا تتوفر خيارات حالياً.</Txt>}
-    </View>
-  );
-}
-
 type KnownCustomer = { name: string; phone: string; address?: string | null };
 export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, backToOrders, refresh }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; backToOrders?: () => void; refresh?: () => void }) {
   const color = usePalette();
   const [step, setStep] = useState(sales.pending ? 3 : sales.quote ? 3 : 1);
-  const [showAllCustomers, setShowAllCustomers] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const [shareError, setShareError] = useState("");
   const c = sales.customer;
-  const set = (k: keyof typeof c, v: string) => sales.editCustomer({ ...c, [k]: v });
+  const set = (k: keyof typeof c, v: string) => { setFieldError(""); sales.editCustomer({ ...c, [k]: v }); };
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
   const steps = ["الزبون", "العنوان", "المراجعة"];
@@ -253,37 +249,23 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
       {step === 1 && (
         <Card style={{ gap: space.md }}>
-          {/* Earlier customers from her own delivered orders: one tap fills the name, phone and address. */}
-          {(() => {
-            const name = fold(c.name);
-            const phone = localPhone(c.phone);
-            const matches = customers.filter((k) => (!name && !phone) ||
-              (name && fold(k.name).includes(name)) || (phone && localPhone(k.phone).includes(phone)))
-              .filter((k) => !(localPhone(k.phone) === phone && k.name === c.name.trim()));
-            const known = showAllCustomers ? matches : matches.slice(0, 6);
-            return known.length > 0 && (
-              <View style={{ gap: space.sm }}>
-                <Txt kind="small" tone="soft">زبائن سابقون</Txt>
-                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-                  {known.map((k) => <Chip key={k.phone} title={k.name} active={false}
-                    onPress={() => { sales.editCustomer({ ...c, name: k.name, phone: localPhone(k.phone), address: c.address || k.address || "" }); setSelectedCustomer(k.phone); }} />)}
-                </View>
-                {matches.length > 6 && <Button small variant="ghost" title={showAllCustomers ? "عرض أقل من الزبائن" : `عرض بقية الزبائن (${matches.length - 6})`}
-                  onPress={() => setShowAllCustomers(!showAllCustomers)} />}
-              </View>
-            );
-          })()}
+          {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
+            options={customers.map((customer) => ({ id: customer.phone, name: customer.name, detail: isolateLtr(formatPhone(customer.phone)), keywords: localPhone(customer.phone) }))}
+            onChange={(phone) => { const customer = customers.find((item) => item.phone === phone); if (customer) {
+              sales.editCustomer({ ...c, name: customer.name, phone: localPhone(customer.phone), address: c.address || customer.address || "" });
+              setSelectedCustomer(phone); setFieldError("");
+            } }} />}
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
-          <Field label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
-          <Field label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
+          <Field error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
+          <Field error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <Button title="التالي" onPress={next} />
         </Card>
       )}
       {step === 2 && (
         <Card style={{ gap: space.md }}>
-          <Pick title="المحافظة" values={catalog.provinces} current={sales.province} onChange={(id) => sales.setPlace(id, "")} />
-          {!!sales.province && <Pick title="المنطقة" values={catalog.areas.filter((a) => a.province_id === sales.province)} current={sales.area} onChange={(id) => sales.setPlace(sales.province, id)} />}
-          <Field label="العنوان التفصيلي" multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />
+          <SearchSelect label="المحافظة" options={catalog.provinces} value={sales.province} error={fieldError && !sales.province ? "اختاري المحافظة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(id, ""); }} />
+          {!!sales.province && <SearchSelect label="المنطقة" options={catalog.areas.filter((a) => a.province_id === sales.province)} value={sales.area} error={fieldError && !sales.area ? "اختاري المنطقة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(sales.province, id); }} />}
+          <Field error={fieldError && c.address.trim().length < 3 ? "اكتبي عنواناً تفصيلياً" : undefined} label="العنوان التفصيلي" multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />
           <Field label="ملاحظة للكابتن (اختياري)" multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           <Button title="مراجعة السعر وأجرة التوصيل" loading={busy} onPress={next} />
           <Button variant="ghost" title="رجوع" onPress={() => setStep(1)} />

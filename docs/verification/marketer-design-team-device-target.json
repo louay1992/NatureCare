@@ -1,0 +1,16 @@
+{
+  "package": "net.naturecare.marketer.preview",
+  "version_code": 10301,
+  "apk_sha256": "1604a6b750927b60cef231f1479b9eae96a8a8dce6204eff3c4bad8a1ad907a5",
+  "embedded_update_id": "e6cd2dff-f648-49cf-b007-801c4993c225",
+  "embedded_message": "معاينة Uizze 01",
+  "updated_message": "معاينة التصميم 03",
+  "update_id": "01a2306f-f036-7aa1-a820-88117fa9e552",
+  "runtime": "f75b2f793ee64dd6f39e814d110794a67c78f60d",
+  "build_id": "5dc4cc7b-750e-4583-a4ad-f5da50041783",
+  "apk_source_commit": "d091067af2a40be924a2077614cbca9e525cc96a",
+  "ota_source_commit": "b02a9dc5be3cc9f25518ce7d87fb59f3636f8fd3",
+  "upgrade_from_version_code": 10300,
+  "upgrade_from_apk_sha256": "2980fc9d263f7c712cb8261709f7ed45696211a90d5250a8de0d908704aef839",
+  "update_created_at": "2026-12-01T07:09:32.086Z"
+}

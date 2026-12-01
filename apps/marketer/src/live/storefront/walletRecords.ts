@@ -50,11 +50,17 @@ export type WalletStatement = {
 };
 export type WalletRecord = { id: string; family: LedgerKind; kind?: string; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal };
 
+export function pickupMoment(withdrawal: Withdrawal): string {
+  return [withdrawal.requested_at, withdrawal.stage_at, withdrawal.decided_at, ...(withdrawal.events ?? []).map((event) => event.at)]
+    .filter((value): value is string => !!value && Number.isFinite(Date.parse(value)))
+    .reduce((latest, value) => !latest || Date.parse(value) > Date.parse(latest) ? value : latest, "") || withdrawal.requested_at;
+}
+
 export function pickupRecords(withdrawals: Withdrawal[]): WalletRecord[] {
   return withdrawals.map((w) => ({
     id: w.id, family: "withdrawals", label: "طلب قبض", state: pickupState(w),
     reference: w.request_no ? `طلب قبض ${w.request_no}` : undefined,
-    amount: w.amount, at: w.decided_at ?? w.requested_at, requested: w.requested_at, status: w.status, detail: w.note, withdrawal: w,
+    amount: w.amount, at: pickupMoment(w), requested: w.requested_at, status: w.status, detail: w.note, withdrawal: w,
   }));
 }
 

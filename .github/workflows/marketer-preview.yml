@@ -1,0 +1,124 @@
+name: Reviewed preview APKs and signed OTA
+on:
+  pull_request:
+    paths: ['apps/marketer/**', 'apps/captain/preview-project.json', 'apps/captain/app.config.js', 'scripts/*preview*', 'tests/preview-*.test.cjs', 'config/shared-preview.public.json', '.github/workflows/marketer-preview.yml']
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Independent preview application
+        type: choice
+        options: [marketer, captain]
+        default: marketer
+        required: true
+      operation:
+        description: Build a signed preview APK, or publish a signed compatible update
+        type: choice
+        options: [build, update]
+        required: true
+      message:
+        description: What to review on the phone
+        type: string
+        default: NatureCare preview review
+permissions:
+  contents: read
+# Every publishing run on a channel shares ONE queue, including reruns of old commits.
+# A stale queued run is rejected again immediately before contacting Expo.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && format('naturecare-preview-{0}', inputs.app) || format('preview-contract-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/marketer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm test
+      - run: node --test ../../tests/preview-publish-guard.test.cjs ../../tests/preview-watermark.test.cjs ../../tests/preview-runtime.test.cjs
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node tests/e2e/export-preview-fixture.cjs
+      - run: node tests/e2e/preview-tools.cjs
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'louay1992/NatureCare'
+    needs: contract
+    environment: naturecare-preview
+    permissions:
+      contents: read
+      deployments: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PREVIEW_APP: ${{ inputs.app }}
+      PREVIEW_MESSAGE: ${{ inputs.message }}
+      EXPO_PUBLIC_MARKETER_PREVIEW: ${{ inputs.app == 'marketer' && '1' || '0' }}
+      MARKETER_PREVIEW_BUILD_NUMBER: '10302'
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/${{ inputs.app }}/package-lock.json
+      - name: Check the reviewed main source before exposing any publishing secret
+        run: |
+          case "$PREVIEW_APP" in marketer|captain) ;; *) exit 1 ;; esac
+          node -e "require('./scripts/preview-publish-guard.cjs').assertReviewedMain(process.cwd())"
+          printf 'PREVIEW_SIGNING_KEY_PATH=%s/preview-signing.pem\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: npm ci
+        working-directory: apps/${{ inputs.app }}
+      - name: Verify the selected app before deployment
+        working-directory: apps/${{ inputs.app }}
+        run: npm run typecheck && npm run lint && npm test
+      - name: Load the private OTA key only from this protected environment
+        env:
+          OTA_PRIVATE_KEY: ${{ secrets[inputs.app == 'marketer' && 'MARKETER_OTA_PRIVATE_KEY' || 'CAPTAIN_OTA_PRIVATE_KEY'] }}
+        run: |
+          node - <<'JS'
+          const fs = require('node:fs');
+          if (!process.env.OTA_PRIVATE_KEY) throw Error('The protected preview environment needs this app’s OTA private key.');
+          fs.writeFileSync(process.env.PREVIEW_SIGNING_KEY_PATH, process.env.OTA_PRIVATE_KEY, { mode: 0o600, flag: 'wx' });
+          require('./scripts/preview-publish-guard.cjs').validateSigningKey(
+            `apps/${process.env.PREVIEW_APP}/certs/preview-ota.pem`, process.env.PREVIEW_SIGNING_KEY_PATH,
+            { root: process.cwd() });
+          JS
+      - name: Build or publish through the same protected path
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PREVIEW_OPERATION: ${{ inputs.operation }}
+        run: |
+          test -n "$EXPO_TOKEN"
+          if [ "$PREVIEW_APP" = marketer ]; then
+            node scripts/marketer-preview.cjs sync
+            node scripts/marketer-preview.cjs "$PREVIEW_OPERATION"
+          else
+            node scripts/captain-preview.cjs "$PREVIEW_OPERATION"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: ${{ inputs.app }}-preview-result-${{ github.run_id }}
+          path: |
+            apps/marketer/out/preview/
+            apps/captain/out/quick-preview/
+          if-no-files-found: error
+      - name: Remove the private key even after a failed operation
+        if: always()
+        run: |
+          if [ -f "$PREVIEW_SIGNING_KEY_PATH" ]; then shred -u "$PREVIEW_SIGNING_KEY_PATH"; fi

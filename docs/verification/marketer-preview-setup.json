@@ -1,0 +1,126 @@
+{
+  "date_damascus": "2026-12-01",
+  "android_package": "net.naturecare.marketer.preview",
+  "base_main": "b833a04a5120d1321a708cf6668c5c9c5610ab06",
+  "firebase": {
+    "project_id": "naturecare-a7173",
+    "android_app_id": "1:688378510819:android:c68fa82dc9cc026eddb4d6",
+    "client_path": "apps/marketer/firebase-preview.public.json",
+    "sha256": "8907707334adf52324263a0276098d22465c6adc748b77b92cf63bc681193d38",
+    "offline_config_validated": true,
+    "live_fcm_tested": false
+  },
+  "expo": {
+    "project_id": "65234e7b-9d0b-4d9d-b3c1-f68b2b71dee4",
+    "owner": "louaydars-team",
+    "credential_role": "Developer",
+    "environment": "preview",
+    "configured_variables": [
+      "GOOGLE_SERVICES_FILE",
+      "EXPO_PUBLIC_MARKETER_PREVIEW",
+      "EXPO_PUBLIC_SUPABASE_URL",
+      "MARKETER_PREVIEW_BUILD_NUMBER",
+      "EXPO_PUBLIC_SUPABASE_KEY"
+    ],
+    "first_preview_build_number": 10300,
+    "android_keystore_created": true
+  },
+  "supabase": {
+    "project_ref": "hhlxiiflagorbnodmhed",
+    "organization_id": "nxzpuwpzmlscxewfugoe",
+    "mcp_access": "connected_named_naturecare_preview",
+    "cli_authenticated": false,
+    "public_key_available": true,
+    "schema_provisioned_by_this_task": "complete: 83 source migrations verified",
+    "functions_deployed_by_this_task": true,
+    "fcm_backend_flag_required": "NATURECARE_PREVIEW=1",
+    "migration_journal_verified": true,
+    "first_applied_source": "20261124121350_delivery_captains_schema.sql",
+    "next_step": "Configure preview server FCM credentials and NATURECARE_PREVIEW=1, then accept device delivery; hosted console/captain UI acceptance remains.",
+    "schema_migration_count": 83,
+    "all_source_md5_match": true,
+    "functions_source_verified": 10,
+    "observed_existing_before_resume": 71,
+    "newly_applied_after_resume": 12
+  },
+  "validation": {
+    "marketer_typecheck": true,
+    "marketer_lint": true,
+    "marketer_tests": 80,
+    "fcm_tests": 9,
+    "repository_tests": 262,
+    "repository_tests_after_main_merge": 262,
+    "repository_failures_after_main_merge": 0,
+    "project_check_after_main_merge": true,
+    "python_compile": true,
+    "design_reference_version": "1.28",
+    "design_reference_matches_attached_project_source": false,
+    "remote_project_source_sync": "pending browser availability",
+    "reference_saved_to_library": true,
+    "reference_library_version": 27,
+    "followup_checks": "marketer-preview-followup-checks.json"
+  },
+  "apk_build": {
+    "id": "e51e893b-d083-49bb-b7ce-689317bc5cbb",
+    "status": "FINISHED",
+    "source_commit": "ffc1582bed6db9fc30c61d9b39db76a3f841763c",
+    "runtime": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+    "version": "1.3.0",
+    "version_code": 10300,
+    "url": "https://expo.dev/accounts/louaydars-team/projects/louay-darweesh/builds/e51e893b-d083-49bb-b7ce-689317bc5cbb",
+    "sha256": "2980fc9d263f7c712cb8261709f7ed45696211a90d5250a8de0d908704aef839",
+    "size_bytes": 104287930,
+    "certificate_sha256": "a0a47012e7231f382c72b217781e364d42a4fd8efa1501305e22677e10fdc111",
+    "v2_signature_verified": true,
+    "v3_signature": false,
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "embedded_update_id": "ab942980-b92e-4b91-8405-9b23143dca14",
+    "embedded_commit_time": "2026-11-30T22:41:50.528Z",
+    "packaged_runtime_fingerprint_verified": true,
+    "firebase_app_id_verified_from_apk": true,
+    "source_archive_url": "https://github.com/louay1992/NatureCare/archive/ffc1582bed6db9fc30c61d9b39db76a3f841763c.zip"
+  },
+  "ota_publication": {
+    "android_update_id": "01a22ea3-405c-73f2-8592-26c3650482b3",
+    "group_id": "aa10b5bb-a2ed-4a9e-91f5-0e205afa0107",
+    "source_commit": "fb1497a770763f7f69a799452019669e8a063b7a",
+    "runtime": "3f5646d4eb13709b4317d4743cd4bc16f526d3d6",
+    "channel": "marketer-preview",
+    "http_manifest_verified": true,
+    "asset_sha256_verified": true,
+    "incompatible_runtime_status": 204,
+    "device_applied": true
+  },
+  "phone_acceptance": {
+    "physical_phone": false,
+    "android_emulator": {
+      "api": 35,
+      "abi": "x86_64",
+      "passed": true,
+      "workflow_id": "01a22eb2-48bb-7b2f-b449-da82f56b44fa",
+      "job_id": "01a22eb2-49fc-786a-b8f6-a5defbd78621",
+      "workflow_url": "https://expo.dev/accounts/louaydars-team/projects/louay-darweesh/workflows/01a22eb2-48bb-7b2f-b449-da82f56b44fa",
+      "baseline_embedded_id": "ab942980-b92e-4b91-8405-9b23143dca14",
+      "applied_update_id": "01a22ea3-405c-73f2-8592-26c3650482b3",
+      "cancel_keeps_current_code": true,
+      "cold_start_retains_update": true,
+      "recheck_reports_current": true
+    },
+    "business_backend": "passed: 13 real HTTP acceptance stages on the hosted isolated preview backend; see marketer-preview-hosted-business-result.json",
+    "fcm_delivery": false
+  },
+  "production_changed": false,
+  "fcm_server_probe": {
+    "request_id": 1,
+    "http_status": 200,
+    "fcm_sent": 0,
+    "native_error": "FCM_NOT_CONFIGURED"
+  }
+}
