@@ -120,6 +120,23 @@ window.supabase={createClient:()=>({
   await page.locator('main').getByText('الشراء من الرصيد غير مفعّل',{exact:true}).waitFor();
 
 
+  // 5b) Purchase offers from the balance: the examples the owner gave, saved as tiers; blank rows are dropped.
+  await page.locator('[data-action="edit"][data-value="personal-offers"]').click();
+  const offers=page.locator('form[data-kind="personal-offers"]');
+  await offers.waitFor();
+  for(const [i,min,kind,value,free] of [[0,'100000','amount','5000',false],[1,'200000','amount','20000',false],[2,'500000','percent','10',false],[3,'1000000','none','',true]]){
+   await offers.locator('[name=offer_min_'+i+']').fill(min);await offers.locator('[name=offer_kind_'+i+']').selectOption(kind);
+   if(value)await offers.locator('[name=offer_value_'+i+']').fill(value);
+   if(free)await offers.locator('[name=offer_free_'+i+']').check();
+  }
+  await offers.locator('button[type=submit]').click();
+  await offers.waitFor({state:'hidden'});
+  assert.deepEqual((await last('earnings_save_settings')).p_data.personal_offers,[
+   {min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{min:200000,kind:'amount',value:20000,free_delivery:false,label:''},
+   {min:500000,kind:'percent',value:10,free_delivery:false,label:''},{min:1000000,kind:'none',value:0,free_delivery:true,label:''}],'four tiers saved; empty rows dropped');
+  await page.getByText('عند شراء 1,000,000 ل.س فأكثر: توصيل مجاني',{exact:false}).first().waitFor();
+  await page.getByText('خصم 5,000',{exact:false}).first().waitFor();
+
   // 6) A person's statement lists each movement with its reason, as text.
   await page.locator('[data-action="earn-statement"][data-value="u1"]').first().click();
   await sheet.getByText('مرتجع طلب رقم 12').waitFor();

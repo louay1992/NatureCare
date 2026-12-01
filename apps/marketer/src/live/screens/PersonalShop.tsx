@@ -30,6 +30,8 @@ import { confirmOnDevice } from "../authProtection";
 import { checkoutCustomer, type Customer } from "../model";
 import { client, ServerError } from "../api";
 import { vault } from "../vault";
+import { OffersCard } from "./PersonalOffers";
+import { bestOffer } from "../balance";
 import {
   personalOrders,
   personalOrderState,
@@ -383,6 +385,8 @@ export function PersonalShop({
         </View>
         {view === "shop" && (
           <>
+            <OffersCard offers={context.offers} items={items.reduce((n, i) => n + i.qty * (context.products.find((p) => p.id === i.product_id)?.price ?? 0), 0)}
+              applied={bestOffer(context.offers, items.reduce((n, i) => n + i.qty * (context.products.find((p) => p.id === i.product_id)?.price ?? 0), 0), null)} hidden={hidden} />
             {context.teams.length > 1 && (
               <Card>
                 <Txt kind="heading">الفريق المرتبط بالطلب</Txt>
@@ -615,6 +619,20 @@ export function PersonalShop({
                       label="أجرة التوصيل"
                       value={formatMoney(quote.delivery_fee)}
                     />
+                    {!!quote.discount && (
+                      <Row
+                        tone="success"
+                        label={`عرض الإدارة${quote.offer?.label ? " · " + quote.offer.label : ""}`}
+                        value={money(-quote.discount)}
+                      />
+                    )}
+                    {!!quote.delivery_discount && (
+                      <Row
+                        tone="success"
+                        label="توصيل مجاني (عرض الإدارة)"
+                        value={money(-quote.delivery_discount)}
+                      />
+                    )}
                     <Row
                       strong
                       label="يُحجز من رصيدك"
@@ -721,6 +739,9 @@ export function PersonalShop({
                     } as Record<string, string>
                   )[o.status] ?? o.status}
                 </Txt>
+                {(o.discount ?? 0) + (o.delivery_discount ?? 0) > 0 && (
+                  <Row tone="success" label="وفّرتِ بعرض الإدارة" value={money((o.discount ?? 0) + (o.delivery_discount ?? 0))} />
+                )}
                 <Row label="إجمالي الطلب" value={money(o.total)} />
                 {o.returns && (o.returns.history.length > 0 || o.state === "refunded") && (
                   <>

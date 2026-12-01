@@ -23,10 +23,10 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
     if(url.pathname.endsWith('/auth/v1/user'))return json(user);
     const rpc=url.pathname.split('/rpc/')[1],args=req.postDataJSON()??{};
     if(rpc==='staff_my_profile')return json({name:'ليلى حسن',role:'marketer',membership:'approved',team:'فريق الشام',province:'دمشق'});
-    if(rpc==='personal_order_context')return json({enabled:scenario!=='disabled',name:'ليلى حسن',phone:'0912345678',role:'marketer',available,held:0,team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'المزة',province_id:'pr1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price:100000,max_order_qty:20,image:null}]});
+    if(rpc==='personal_order_context')return json({enabled:scenario!=='disabled',name:'ليلى حسن',phone:'0912345678',role:'marketer',available,held:0,team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'المزة',province_id:'pr1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price:100000,max_order_qty:20,image:null}],offers:[{min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{min:500000,kind:'percent',value:10,free_delivery:true,label:'عرض كبير'}]});
     if(rpc==='personal_order_list')return json(history);
-    if(rpc==='personal_order_quote'){const items=args.p_items.reduce((n,i)=>n+i.qty*100000,0);assert.ok(!('profit' in args.p_items[0]),'the wallet quote carries no profit');return json({revision:'rev',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:100000})),items_total:items,delivery_fee:5000,total:items+5000,available,remaining:available-items-5000});}
-    if(rpc==='personal_order_submit'){walletSubmits++;available-=args.p_items.reduce((n,i)=>n+i.qty*100000,5000);history=[{id:'w1',order_no:601,status:'assigned',state:'held',created_at:new Date().toISOString(),total:105000,items_total:100000,delivery_fee:5000,customer_address:args.p_customer.address,customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,items:[{name:'مجموعة العناية',qty:1,unit_price:100000}]}];return json('w1');}
+    if(rpc==='personal_order_quote'){const items=args.p_items.reduce((n,i)=>n+i.qty*100000,0);assert.ok(!('profit' in args.p_items[0]),'the wallet quote carries no profit');return json({revision:'rev',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:100000})),items_total:items,delivery_fee:5000,discount:5000,delivery_discount:0,offer:{min:100000,kind:'amount',value:5000,free_delivery:false,label:''},total:items,available,remaining:available-items});}
+    if(rpc==='personal_order_submit'){walletSubmits++;available-=args.p_items.reduce((n,i)=>n+i.qty*100000,0);history=[{id:'w1',order_no:601,status:'assigned',state:'held',created_at:new Date().toISOString(),total:100000,items_total:100000,delivery_fee:5000,discount:5000,delivery_discount:0,customer_address:args.p_customer.address,customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,items:[{name:'مجموعة العناية',qty:1,unit_price:100000}]}];return json('w1');}
     if(rpc==='commerce_quote_order')return json({revision:'n',items_total:110000,delivery_fee:5000,total:115000,items:args.p_items.map(i=>({name:'مجموعة العناية',qty:i.qty,unit_price:110000,profit:i.profit}))});
     if(rpc==='commerce_submit_order'){normalSubmits++;return json('n1');}
     if(rpc==='commerce_catalog')return json(catalog);
@@ -55,6 +55,9 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    assert.equal(await page.getByRole('textbox',{name:'اسم الزبون',exact:true}).inputValue(),'','fields stay empty by default');
    await toggle.click();
    await page.getByText('سيتم خصم ثمن هذا الطلب من رصيدك المالي.',{exact:true}).first().waitFor();
+   await page.getByText('عروض الدفع من الرصيد',{exact:true}).waitFor();
+   await page.getByText(/حصلتِ على عرض: خصم 5,000 ل.س/).waitFor();
+   await page.getByText(/لتصلي إلى خصم 10% \+ توصيل مجاني/).waitFor();
    if(scenario==='short'){
     await page.getByText('لا يمكن إتمام طلبك، رصيدك الحالي لا يكفي لإتمام الطلب.',{exact:true}).first().waitFor();
     assert.ok(await page.getByRole('button',{name:'التالي',exact:true}).isDisabled(),'cannot continue without enough balance');
@@ -67,12 +70,12 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    await page.getByRole('button',{name:'اختاري المنطقة',exact:true}).click();await page.getByRole('radio',{name:'المزة',exact:true}).click();
    await page.getByRole('textbox',{name:'العنوان التفصيلي',exact:true}).fill('شارع المزة بجانب الجامع');
    await page.getByRole('button',{name:'مراجعة السعر وأجرة التوصيل',exact:true}).click();
-   await page.getByText('يُخصم من رصيدك',{exact:true}).waitFor();await page.getByText('المتبقي بعد الطلب',{exact:true}).waitFor();
+   await page.getByText('يُخصم من رصيدك',{exact:true}).waitFor();await page.getByText('عرض الإدارة',{exact:true}).waitFor();await page.getByText('المتبقي بعد الطلب',{exact:true}).waitFor();
    assert.equal(await page.getByText('ربحك المتوقع',{exact:true}).count(),0,'no profit row on a balance order');
    await page.screenshot({path:path.join(out,'enough-review.png'),fullPage:true});
    await page.getByRole('button',{name:'تأكيد والدفع من رصيدي',exact:true}).click();
    await page.getByText('استلم النظام طلبك رقم 601.',{exact:true}).waitFor();
-   assert.equal(walletSubmits,1);assert.equal(normalSubmits,0);assert.equal(available,195000);
+   assert.equal(walletSubmits,1);assert.equal(normalSubmits,0);assert.equal(available,200000);await page.getByText('وفّرتِ بعرض الإدارة',{exact:true}).waitFor();
    await page.getByRole('button',{name:'سجل طلباتي من الرصيد',exact:true}).waitFor();await page.screenshot({path:path.join(out,'enough-done.png'),fullPage:true});
    assert.deepEqual(errors,[]);await context.close();console.log('enough: toggle, notice, review without profit, one wallet debit, receipt OK');
   }

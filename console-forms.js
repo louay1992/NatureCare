@@ -116,6 +116,21 @@ export function editForm(kind,id,d){
    +field('fee','أجرة توصيل طلب القبض للكابتن (ل.س)',r.fee??0,'number','required min="0" step="0.01"');
   note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفراً وتوضح تسوية أجرتهم. تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
+ if(kind==='personal-offers'){
+  const offers=d.earnings?.settings?.personal_offers||[];
+  title='عروض الشراء من الرصيد';
+  const kinds=[['amount','خصم مبلغ ثابت (ل.س)'],['percent','خصم بنسبة مئوية (%)'],['none','توصيل مجاني فقط']];
+  body=Array.from({length:8},(_,i)=>{
+   const o=offers[i]||{};
+   return `<fieldset class="wide offer-row"><legend>العرض ${N(i+1)}${o.min?'':' (فارغ)'}</legend>`
+    +field('offer_min_'+i,'عند شراء (ل.س) فأكثر',o.min??'','number','min="1" step="1" inputmode="numeric"')
+    +`<label class="field"><span>نوع العرض</span><select name="offer_kind_${i}">${kinds.map(([k,l])=>`<option value="${k}" ${(o.kind||'amount')===k?'selected':''}>${l}</option>`).join('')}</select></label>`
+    +field('offer_value_'+i,'قيمة الخصم (مبلغ أو نسبة)',o.kind==='none'?'':o.value??'','number','min="0" step="0.01" inputmode="decimal"')
+    +check('offer_free_'+i,'مع توصيل مجاني',!!o.free_delivery)
+    +field('offer_label_'+i,'اسم العرض (يظهر للمشتريات، اختياري)',o.label||'','text','maxlength="60"')+`</fieldset>`;
+  }).join('');
+  note='اترك العرض فارغاً (حد الشراء فارغ) ليُحذف. يُحسب الحد على قيمة المنتجات بسعر المشتري قبل التوصيل، ويُطبَّق أفضل عرض تبلغه السلة. مثال: 100,000 ← خصم 5,000؛ 200,000 ← 20,000؛ 500,000 ← 50,000؛ 1,000,000 ← توصيل مجاني. تتحمل الشركة الخصم، ولا تتغير حصص المشرفة والمديرة والنائبة ولا أجرة الكابتن. يعود المرتجع بقيمة القطع بعد حصتها من الخصم.';
+ }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
   title='إسناد طلب القبض '+(w.request_no?'#'+w.request_no:'')+' — '+(w.name||'');

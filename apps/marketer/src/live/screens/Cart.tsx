@@ -22,6 +22,7 @@ import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
 import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
+import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
@@ -247,6 +248,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         { label: "الزبون", value: placed.customer_name },
         { label: "خُصم من رصيدك", value: hide(placed.total), strong: true },
         { label: "أجرة التوصيل", value: hide(placed.delivery_fee) },
+        ...((placed.discount ?? 0) + (placed.delivery_discount ?? 0) > 0 ? [{ label: "وفّرتِ بعرض الإدارة", value: hide((placed.discount ?? 0) + (placed.delivery_discount ?? 0)) }] : []),
         { label: "الحالة", value: personalOrderState(placed.state) },
         { label: "التاريخ", value: formatDate(placed.created_at) },
       ]} /> : <Banner tone="success" message="استلم النظام طلبك وحجز ثمنه من رصيدك. جارٍ تحميل رقمه وتفاصيله." />}
@@ -304,7 +306,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
             {sales.fromBalance && !estimate && !contextFailed && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ قراءة رصيدك…</Txt>}
             {sales.fromBalance && contextFailed && <Banner tone="warning" message="تعذّرت قراءة رصيدك الآن. تحققي من الاتصال ثم أعيدي المحاولة." />}
             {estimate && !estimate.short && <Row label="رصيدك المتاح" value={hide(estimate.available)} />}
-            {estimate && !estimate.short && <Row label={estimate.fee == null ? "ثمن المنتجات (قبل التوصيل)" : "ثمن الطلب مع التوصيل"} value={hide(estimate.fee == null ? estimate.items : estimate.total)} />}
+            {estimate && !estimate.short && <Row label={estimate.fee == null ? "ثمن المنتجات (قبل التوصيل)" : "ثمن الطلب مع التوصيل"} value={hide(estimate.fee == null ? estimate.items - estimate.discount : estimate.total)} />}
+            {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
             {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           </View>}
           {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
@@ -325,6 +328,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
           {!!sales.province && <SearchSelect label="المنطقة" options={catalog.areas.filter((a) => a.province_id === sales.province)} value={sales.area} error={fieldError && !sales.area ? "اختاري المنطقة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(sales.province, id); }} />}
           <Field error={fieldError && c.address.trim().length < 3 ? "اكتبي عنواناً تفصيلياً" : undefined} label="العنوان التفصيلي" multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />
           <Field label="ملاحظة للكابتن (اختياري)" multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
+          {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           <Button title="مراجعة السعر وأجرة التوصيل" loading={busy} disabled={!!estimate?.short} onPress={next} />
           <Button variant="ghost" title="رجوع" onPress={() => setStep(1)} />
@@ -344,6 +348,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
                 {sales.balanceQuote.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />
                 <Row label="أجرة التوصيل" value={hide(sales.balanceQuote.delivery_fee)} />
+                {!!sales.balanceQuote.discount && <Row label={`عرض الإدارة${sales.balanceQuote.offer?.label ? " · " + sales.balanceQuote.offer.label : ""}`} value={hide(-sales.balanceQuote.discount)} tone="success" />}
+                {!!sales.balanceQuote.delivery_discount && <Row label="توصيل مجاني (عرض الإدارة)" value={hide(-sales.balanceQuote.delivery_discount)} tone="success" />}
                 <Row label="يُخصم من رصيدك" value={hide(sales.balanceQuote.total)} strong tone="brand" />
                 <Row label="رصيدك المتاح" value={hide(sales.balanceQuote.available)} />
                 <Row label="المتبقي بعد الطلب" value={hide(sales.balanceQuote.remaining)} />

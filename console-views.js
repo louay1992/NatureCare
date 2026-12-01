@@ -184,6 +184,20 @@ export function pickupSheet(request, {disabled = false} = {}) {
  </footer>`;
 }
 
+const OFFER_KIND={amount:'خصم مبلغ ثابت',percent:'خصم بنسبة مئوية',none:'توصيل مجاني فقط'};
+export function offerText(o){
+ const parts=[];
+ if(o.kind==='amount')parts.push('خصم '+M(o.value));
+ if(o.kind==='percent')parts.push('خصم '+N(o.value)+'%');
+ if(o.free_delivery)parts.push('توصيل مجاني');
+ return 'عند شراء '+M(o.min)+' فأكثر: '+parts.join(' + ');
+}
+function offersPanel(cfg,error){
+ const offers=cfg.personal_offers||[];
+ const rows=offers.length?`<div class="list">${offers.map(o=>`<article class="list-row"><span class="round-icon green">${icon('wallet')}</span><div class="grow"><h3>${E(offerText(o))}</h3>${o.label?`<p>${E(o.label)}</p>`:''}</div></article>`).join('')}</div>`:`<p class="muted">لا توجد عروض. يشتري المسوّقون والمشرفات ومديرات المبيعات من رصيدهم بدون خصم.</p>`;
+ return `<section class="panel">${panelHead('عروض الشراء من الرصيد','خصم أو توصيل مجاني حسب قيمة المشتريات. تتحمل الشركة الخصم، ولا تتأثر حصص أحد ولا أجرة الكابتن. يُطبَّق أفضل عرض تبلغه السلة.',error?'':button('تعديل العروض','edit','personal-offers','secondary','sliders-horizontal'))}${rows}</section>`;
+}
+
 const ROLE_NAMES={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
 function rewards(s){
  const e=s.data.earnings||{},cfg=e.settings||{},totals=e.totals||{};
@@ -192,7 +206,7 @@ function rewards(s){
  const STAGES={in_progress:'الكابتن في الطريق',no_answer:'لم تردّ على الكابتن',closed:'هاتفها مغلق',other:'ملاحظة من الكابتن'};
  const requests=(e.withdrawals||[]).length?`<section class="panel">${panelHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.')}<div class="list">${e.withdrawals.map(w=>`<article class="list-row"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?'#'+N(w.request_no)+' · ':''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div></section>`:'';
  const people=`<section class="panel">${panelHead('أرصدة الأشخاص','رصيد كل شخص وكشفه والحسم والمكافأة من صفحة المستخدمين.',button('فتح المستخدمين','route','staff','secondary','users-three'))}</section>`;
- return `<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),N(totals.people||0)+' حساب له حركات','wallet')}${metric('قيد السحب',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>${negative}<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>${requests}${settings}${people}`;
+ return `<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),N(totals.people||0)+' حساب له حركات','wallet')}${metric('قيد السحب',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>${negative}<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>${requests}${settings}${offersPanel(cfg,s.error)}${people}`;
 }
 const programs={
  goals:{icon:'target',title:'هدف يفهمه الفريق.',description:'يُبنى برنامج الهدف على منتجات محددة، عرض مكافأة، وفترة زمنية واضحة.',steps:[['حدد المنتجات','المنتجات والكميات المطلوبة للوصول إلى الهدف.'],['اربط المكافأة','العرض أو المكافأة التي تحصل عليها المسوّقة.'],['اضبط الفترة','بداية ونهاية الهدف وإظهار التقدم للفريق.']],questions:['هل الإنجاز يحتسب عند تسليم الطلب أم عند توريد قيمته؟','هل يمكن للمسوّقة الانضمام لأكثر من هدف بنفس المبيعات؟','كيف يؤثر المرتجع أو الإلغاء على الهدف والمكافأة؟']},
