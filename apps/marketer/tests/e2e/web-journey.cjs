@@ -531,7 +531,8 @@ const server = http.createServer((q, r) => {
   await profit.fill("");
   assert.ok(await page.getByRole("button", { name: "حفظ التعديل في السلة", exact: true }).isDisabled());
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-  await page.getByRole("button", { name: "حفظ التعديل في السلة", exact: true }).waitFor({ state: "hidden" });
+  // Sheet becomes aria-hidden at the start of closing; onClose clears editing only when it finishes.
+  await page.getByRole("button", { name: "حفظ التعديل في السلة", exact: true, includeHidden: true }).waitFor({ state: "detached" });
   assert.ok(await checkout.isEnabled());
   await page.getByTestId("cart-state").getByText("1", { exact: true }).waitFor();
   await page.getByRole("button", { name: /^إزالة كريم مرطّب من السلة$/ }).click();
