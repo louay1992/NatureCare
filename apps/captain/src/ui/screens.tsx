@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ThemeStudio } from "./ThemeStudio";
 import { NavEditor } from "./NavEditor";
 import { Pull, Stagger, type Refresh } from "./motion";
@@ -222,6 +222,7 @@ export function StockScreen({
     [grouped, setGrouped] = useState(false),
     [open, setOpen] = useState<string | null>(null),
     [shown, setShown] = useState(STOCK_PAGE),
+    catScroll = useRef<React.ComponentRef<typeof ScrollView>>(null),
     low = Number(data.settings.low_stock || 3);
   // On hand, reserved for orders in delivery, and what is free to sell (design reference v1.7, section 6).
   // The numbers belong to each product: no store-wide totals, which add unlike products together.
@@ -248,7 +249,7 @@ export function StockScreen({
     setShown(STOCK_PAGE);
     setOpen(null);
   };
-  const chip = (on: boolean) => [s.chip, { minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: on ? colors.action : colors.card }];
+  const chip = (on: boolean) => [s.chip, { minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: on ? colors.action : colors.card }];
   const rows: React.ReactNode[] = [];
   let lastGroup = "";
   visible.forEach((i, n) => {
@@ -345,27 +346,39 @@ export function StockScreen({
         ))}
       </View>
       {categories.length ? (
-        <View style={{ gap: 8 }} testID="stock-categories">
-          <View style={[s.row, { flexWrap: "wrap" }]} accessibilityRole="radiogroup">
-            {[null, ...categories].map((c) => (
-              <Pressable
-                key={c || "all"}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: category === c }}
-                style={chip(category === c)}
-                onPress={() => pick(() => setCategory(c))}
-              >
-                <Text style={{ color: category === c ? "#fff" : colors.text, fontSize: 14 }}>{c || "كل التصنيفات"}</Text>
-              </Pressable>
-            ))}
-          </View>
+        // One line that scrolls sideways, so the product list stays on the first screen however many categories exist.
+        // The layout is mirrored by hand (row-reverse), so the scroll starts at the right edge, where Arabic starts.
+        <ScrollView
+          ref={catScroll}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          onContentSizeChange={() => catScroll.current?.scrollToEnd({ animated: false })}
+          testID="stock-categories"
+          contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}
+        >
           {!category ? (
-            <View style={[s.row, { alignSelf: "flex-end", gap: 8 }]}>
-              <Text style={{ fontSize: 14, color: colors.text }}>عرض المنتجات حسب التصنيف</Text>
-              <FlexSwitch value={grouped} label="عرض المنتجات حسب التصنيف" onChange={(v) => pick(() => setGrouped(v))} />
-            </View>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel="عرض المنتجات حسب التصنيف"
+              accessibilityState={{ checked: grouped }}
+              style={[...chip(grouped), { borderColor: colors.action }]}
+              onPress={() => pick(() => setGrouped(!grouped))}
+            >
+              <Text style={{ color: grouped ? "#fff" : colors.action, fontSize: 14, fontWeight: "700" }}>حسب التصنيف</Text>
+            </Pressable>
           ) : null}
-        </View>
+          {[null, ...categories].map((c) => (
+            <Pressable
+              key={c || "all"}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: category === c }}
+              style={chip(category === c)}
+              onPress={() => pick(() => setCategory(c))}
+            >
+              <Text style={{ color: category === c ? "#fff" : colors.text, fontSize: 14 }}>{c || "كل التصنيفات"}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       ) : null}
       {list.length ? (
         <>
