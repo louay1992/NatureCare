@@ -58,7 +58,15 @@ export type PersonalOrder = {
   customer_address: string;
   customer_name: string;
   customer_phone: string;
-  items: { name: string; qty: number; unit_price: number }[];
+  items: { name: string; qty: number; unit_price: number; returned_qty?: number }[];
+  returns?: {
+    refunded: number;
+    net_products: number;
+    fee_retained: number;
+    partial: boolean;
+    history: { id: string; at: string; amount: number; note: string; restock: boolean;
+      items: { name: string; qty: number; unit_price: number }[] }[];
+  };
 };
 export const personalOrders = {
   context: (team?: string) =>
@@ -84,6 +92,7 @@ export function personalOrderState(state: string) {
       {
         held: "محجوز من الرصيد",
         paid: "مدفوع من الرصيد",
+        partially_refunded: "مرتجع جزئي · أُعيد ثمن القطع لرصيدك",
         released: "أُعيد الحجز لرصيدك",
         refunded: "أُعيد ثمن المنتجات لرصيدك",
       } as Record<string, string>

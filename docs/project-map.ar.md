@@ -129,3 +129,7 @@
 دُمج [#67](https://github.com/louay1992/NatureCare/pull/67) عند `88522f88de4f121c60c3e85aa7abfdc0e9465dbf`. نُشر ترحيل `20261201001000_naturecare_club.sql` وواجهة الإدارة، وطابقت دواله وأذوناته وسياساته وملفات الويب الحية المصدر. يشمل متجر النقاط والمستويات والتحديات والحملات ورحلة الجائزة بين المسوّقة والإدارة والكابتن.
 
 المصدر في `apps/marketer/src/live/screens/Programme.tsx` و`console-sales-programme.js` و`apps/captain/src/ui/ClubRewards.tsx`. المسوّقة 1.3.0/10300 والكابتن 3.5.0/35000 منشورتان مع قناتي التحديث. تشرح [وثيقة التنفيذ والقبول](naturecare-club-recovery.ar.md) القواعد، و[تقرير النشر](naturecare-club-publication.ar.md) المصادر والبصمات والفحوص وحدود الهاتف الحقيقي.
+
+### متابعة الطلب الشخصي: المرتجع الجزئي · 1 كانون الأول 2026 · ‎#91
+
+ترحيل `20261201004000_personal_partial_returns.sql` إضافي غير مطبق على الإنتاج. `personal_returns` / `personal_return_items` إيصالات خاصة، و`personal_return_context` / `personal_return_submit` للإدارة. تعاد قيمة القطع وحصصها وحدها، وتبقى أجرة الكابتن بقرار لؤي. `order_items.wallet_returned_qty` و`orders.wallet_refunded_total` لتراكم المرتجع والتقارير دون تغيير الفاتورة الأصلية. الإدارة: `console-personal-returns.js`؛ المشترية: `PersonalShop.tsx`؛ حراسة الاستعادة تطابق الإيصالات. النطاق الطلبات الشخصية من الرصيد؛ الطلبات النقدية تحتفظ بمرتجعها الكامل الحالي.

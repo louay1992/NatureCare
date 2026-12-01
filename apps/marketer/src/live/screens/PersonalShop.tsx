@@ -84,6 +84,7 @@ export function PersonalShop({
     [unlocked, setUnlocked] = useState(!walletLock);
   const [search, setSearch] = useState(""),
     [cancel, setCancel] = useState<PersonalOrder>();
+  const [returnDetails, setReturnDetails] = useState<string>();
   const running = useRef(false),
     mounted = useRef(true),
     writes = useRef(Promise.resolve()),
@@ -719,9 +720,29 @@ export function PersonalShop({
                   )[o.status] ?? o.status}
                 </Txt>
                 <Row label="إجمالي الطلب" value={money(o.total)} />
+                {o.returns && (o.returns.history.length > 0 || o.state === "refunded") && (
+                  <>
+                    <Row strong label="أُعيد إلى رصيدك" value={money(o.returns.refunded)} />
+                    <Row label="صافي المنتجات الباقية" value={money(o.returns.net_products)} />
+                    <Txt kind="small" tone="soft">أجرة التوصيل المنفّذ {money(o.returns.fee_retained)} باقية للكابتن.</Txt>
+                    {!!o.returns.history.length && <Button small variant="ghost"
+                      title={returnDetails === o.id ? "إخفاء إيصالات المرتجع" : "عرض إيصالات المرتجع"}
+                      onPress={() => setReturnDetails(returnDetails === o.id ? undefined : o.id)} />}
+                    {returnDetails === o.id && o.returns.history.map(r => (
+                      <Animated.View key={r.id} entering={FadeInUp.duration(180).reduceMotion(ReduceMotion.System)}>
+                        <Row label={formatDate(r.at)} value={money(r.amount)} />
+                        <Txt kind="small">{r.items.map(i => `${i.name} × ${i.qty}`).join("، ")}</Txt>
+                        <Txt kind="small" tone="soft">{r.note}</Txt>
+                      </Animated.View>
+                    ))}
+                  </>
+                )}
                 <Txt kind="small">
                   {o.items.map((i) => `${i.name} × ${i.qty}`).join("، ")}
                 </Txt>
+                {o.items.some(i => Number(i.returned_qty) > 0) && <Txt kind="small" tone="soft">
+                  المرتجع: {o.items.filter(i => Number(i.returned_qty) > 0).map(i => `${i.name} × ${i.returned_qty}`).join("، ")}
+                </Txt>}
                 <Txt kind="small" tone="soft">
                   {o.customer_address}
                 </Txt>

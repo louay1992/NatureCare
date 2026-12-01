@@ -58,6 +58,11 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
    await page.getByText('طلب شخصي 501',{exact:true}).waitFor();assert.equal(posted,1);assert.equal(available,role==='marketer'?35000:45000);
    await page.getByRole('button',{name:'إلغاء الطلب وفك حجز المبلغ',exact:true}).click();await page.getByRole('button',{name:'تأكيد الإلغاء وفك الحجز',exact:true}).click();
    await page.getByText('أُعيد الحجز لرصيدك',{exact:true}).waitFor();assert.equal(available,150000);
+   const historyPrice=role==='marketer'?110000:100000;
+   history=[{...history[0],id:'personal-returned',order_no:502,status:'delivered',state:'partially_refunded',total:historyPrice*2+5000,items_total:historyPrice*2,items:[{name:'منتج قبول',qty:2,unit_price:historyPrice,returned_qty:1}],returns:{refunded:historyPrice,net_products:historyPrice,fee_retained:5000,partial:true,history:[{id:'return1',at:new Date().toISOString(),amount:historyPrice,note:'قطعة مرتجعة',restock:true,items:[{name:'منتج قبول',qty:1,unit_price:historyPrice}]}]}}];
+   await page.getByRole('button',{name:'تحديث الطلبات والرصيد',exact:true}).click();await page.getByText('طلب شخصي 502',{exact:true}).waitFor();
+   await page.getByText('أُعيد إلى رصيدك',{exact:true}).waitFor();await page.getByRole('button',{name:'عرض إيصالات المرتجع',exact:true}).click();await page.getByText('قطعة مرتجعة',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'إخفاء إيصالات المرتجع',exact:true}).click();
    await page.screenshot({path:path.join(out,role+'-cancelled.png'),fullPage:true});assert.deepEqual(errors,[]);await context.close();console.log(role+': review, lost reply, one debit, receipt and cancellation OK');
   }
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

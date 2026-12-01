@@ -18,6 +18,7 @@ import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,r
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importRequestId,importSheet} from './console-orders.js';
 import {blankCaptainOps,captainOps,OPS_ROUTES} from './console-captain-ops.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
+import {personalReturnDialog} from './console-personal-returns.js';
 
 import {localPhone,staffRoleFields,areaFields,syncStaffTeam} from './staff-fields.js';
 const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), command=$('command');
@@ -470,6 +471,12 @@ async function orderAction(value){
  const [id,kind,param='']=value.split(':'),o=findOrder(id);
  const act=o&&orderActions(o).run.find(a=>a.kind===kind&&a.param===param);
  if(!act||busy||state.error)return;
+ if(kind==='return'&&o.order_source==='personal_wallet'){
+  const snapshot=generation,modalSnapshot=modalGeneration;
+  const result=await personalReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
+  if(result&&snapshot===generation){notify('سُجّل المرتجع وأُعيد ثمن القطع إلى الرصيد.');await refresh();if(snapshot===generation)await showOrder(id);}
+  return;
+ }
  const [title,description,label]=orderActionText(o,act);
  const answer=await promptAction({title,description,label,note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return'});
  if(!answer)return;
