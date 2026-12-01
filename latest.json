@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "166987ce9196933dbb112af3005dde533735533a",
-  "generatedAt": "2026-12-01T17:48:41.000Z",
+  "sourceCommit": "ef275d1f28ce9c7957bea9fdb105374b22f8dab6",
+  "generatedAt": "2026-12-01T20:23:05.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.5.5",
-      "versionCode": 35005,
+      "versionName": "3.6.0",
+      "versionCode": 36000,
       "minSdk": 24,
-      "size": 54359074,
-      "sha256": "d76f496cb31716126a822540d89cbd9d2b025e1ae36f25060813167b0809580e",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.5.5/Delivery-Captain-3.5.5.apk",
+      "size": 54522914,
+      "sha256": "59342d557662175d01ef3ddf6a6823463005f052efb90c01a9dbb79fc3f82863",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.6.0/Delivery-Captain-3.6.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "تجهيز لطلبات المسوّقات المدفوعة من رصيدهن: لا يُطلب منك تحصيل أي مبلغ عليها، وتظهر أجرتك مخصومة من المستحق عليك للشركة، وباسمها في السجل والدفعات ومراجعة الجولة وإقفالها. لا تعديل سعر أو منتجات على هذه الطلبات. يتضمن كل ميزات 3.5 السابقة."
+      "notes": "جديد: العمليات بين الكباتن. تحويل عهدة نقدية أو مناقلة بضاعة لكابتن في محافظتك، وطلب بضاعة من زميل، مع حجز آمن حتى يؤكد المستلم وإثبات تسليم اختياري. تظهر الميزة عند تفعيلها من الإدارة. يتضمن كل ميزات 3.5 السابقة."
     }
   }
 }
