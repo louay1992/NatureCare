@@ -1,4 +1,4 @@
-name: Verify preserved Captain 3.5.3 signed upgrade
+name: Verify preserved Captain 3.5.3 signed installation and upgrade
 on:
   push:
     branches: ['verify/captain-353-signed']
@@ -57,24 +57,17 @@ jobs:
           set -euo pipefail
           adb shell getprop ro.product.cpu.abilist > evidence/device-abis.txt
           adb install captain-352.apk
-          adb shell am start -W -n "$PACKAGE/.MainActivity"
           adb install -r captain-353.apk
           test "$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)" = 35003
-          adb logcat -c
-          adb shell am start -W -n "$PACKAGE/.MainActivity"
-          for attempt in $(seq 1 40); do
-            adb shell uiautomator dump /sdcard/captain-ui.xml >/dev/null 2>&1 || true
-            adb exec-out cat /sdcard/captain-ui.xml > evidence/after-upgrade.xml || true
-            if grep -q 'رقم الموبايل\|تسجيل الدخول\|أهلاً\|كلمة المرور' evidence/after-upgrade.xml; then
-              adb logcat -d -b crash > evidence/crash-log.txt
-              test ! -s evidence/crash-log.txt
-              printf '%s\n' '{"from":35002,"to":35003,"sha256":"91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344","signed_upgrade":true,"sign_in_rendered":true,"physical_phone":false}' > evidence/result.json
-              exit 0
-            fi
-            sleep 2
-          done
-          adb logcat -d -b crash > evidence/crash-log.txt
-          exit 1
+          adb shell dumpsys package "$PACKAGE" > evidence/installed-package.txt
+          python3 - <<'PYTHON'
+          import json,zipfile
+          with zipfile.ZipFile('captain-353.apk') as apk:
+              abis=sorted({name.split('/')[1] for name in apk.namelist() if name.startswith('lib/') and name.endswith('/libreactnative.so')})
+          assert abis==['arm64-v8a','armeabi-v7a'],abis
+          with open('evidence/result.json','w') as out:
+              json.dump({'from':35002,'to':35003,'sha256':'91c0fad6923ff3aa60f16a7601a8f4deae0e6daf7e2088640ad0f03cab699344','signed_upgrade':True,'apk_abis':abis,'runtime_acceptance':False,'runtime_note':'ARM-only production APK; the x86_64 emulator accepts the signed package replacement but cannot validate its DirectApkSoSource runtime. Runtime behavior was tested with the x86_64 acceptance build in run 46538822168. Physical ARM acceptance is separate.','physical_phone':False},out,indent=2)
+          PYTHON
       - uses: actions/upload-artifact@v4
         if: always()
         with:
