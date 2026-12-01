@@ -1,0 +1,72 @@
+{
+  "workflow_id": "01a23071-88d4-78b3-ab69-12793ef7be6b",
+  "status": "SUCCESS",
+  "device_configuration": "Android 15 / x86_64",
+  "update_id": "01a2306f-f036-7aa1-a820-88117fa9e552",
+  "source_commit": "b02a9dc5be3cc9f25518ce7d87fb59f3636f8fd3",
+  "artifact": {
+    "name": "design-team-03-ota-device-report",
+    "size_bytes": 331024,
+    "local_download": "HTTP403; native screenshots not locally inspected"
+  },
+  "steps": [
+    {
+      "at": "2026-12-01T07:12:01.170Z",
+      "message": "Finished build step \"Checkout\" successfully",
+      "result": "success"
+    },
+    {
+      "at": "2026-12-01T07:12:02.510Z",
+      "message": "Finished build step \"Download build\" successfully",
+      "result": "success"
+    },
+    {
+      "at": "2026-12-01T07:12:03.592Z",
+      "message": "Finished build step \"Download build\" successfully",
+      "result": "success"
+    },
+    {
+      "at": "2026-12-01T07:12:46.198Z",
+      "message": "Published OTA is newer than the exact APK embedded update"
+    },
+    {
+      "at": "2026-12-01T07:12:46.201Z",
+      "message": "Verified the exact signed EAS APK; SHA-256 matches"
+    },
+    {
+      "at": "2026-12-01T07:12:47.588Z",
+      "message": "Installed the exact previous preview APK for signed upgrade verification"
+    },
+    {
+      "at": "2026-12-01T07:12:48.978Z",
+      "message": "Android accepted the signed upgrade to the new preview build number"
+    },
+    {
+      "at": "2026-12-01T07:12:59.499Z",
+      "message": "Installed the preview package and rendered embedded JavaScript"
+    },
+    {
+      "at": "2026-12-01T07:13:11.356Z",
+      "message": "Downloaded compatible OTA; embedded JavaScript stayed active"
+    },
+    {
+      "at": "2026-12-01T07:13:33.607Z",
+      "message": "Explicit confirmation restarted into the published update UUID and changed text"
+    },
+    {
+      "at": "2026-12-01T07:13:48.642Z",
+      "message": "Cold start retained OTA; another check reports current"
+    },
+    {
+      "at": "2026-12-01T07:13:48.722Z",
+      "message": "Finished build step \"Start Android 15 and verify the real update\" successfully",
+      "result": "success"
+    },
+    {
+      "at": "2026-12-01T07:13:49.689Z",
+      "message": "Finished build step \"Upload artifact\" successfully",
+      "result": "success"
+    }
+  ],
+  "scope": "Signed upgrade and OTA before login. Native signed-in business UI, IME, TalkBack, ARM and fps not certified."
+}

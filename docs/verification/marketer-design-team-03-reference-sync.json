@@ -1,0 +1,16 @@
+{
+  "reference": "1.39",
+  "library_file_id": "libfile_1227cfb6677481918d4b5e905449cbb1",
+  "library_version": 38,
+  "sha256": "a9cbf8accfb30931b9f3a1274e09ee1055f02be8ab2a2570705a40f7d91d56e1",
+  "size_bytes": 307235,
+  "project_source_download_sha256": "a9cbf8accfb30931b9f3a1274e09ee1055f02be8ab2a2570705a40f7d91d56e1",
+  "project_source_copies_after_update": 1,
+  "verified_in_browser": "Version1.39 rendered after replacing the old source",
+  "preserved_versions": [
+    "1.37 captain preview",
+    "1.38 team15"
+  ],
+  "repository_reference_sha256": "13b86e47c9f15a46fe51092f42ada1fed412a7677785fe81cb81a7c69d2faaf4",
+  "repository_normalization": "One trailing LF; reference text matches canonical after trimming trailing whitespace."
+}
