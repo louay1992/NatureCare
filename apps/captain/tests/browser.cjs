@@ -239,7 +239,7 @@ const http = require("node:http");
       if (orderReadBarrier) await orderReadBarrier;
       result = loaded;
     } else if (p.endsWith("/stock"))
-      result = [
+      result = owner !== "u1" ? [] : [
         {
           product_id: "p1",
           qty: 12,
@@ -487,6 +487,27 @@ const http = require("node:http");
     const home = page.getByTestId("dashboard-screen");
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
+    // 3.7: Today answers in order: the day pulse, the next order (products folded), then what needs action.
+    const pulse = home.getByTestId("today-pulse"), nextCard = home.getByTestId("today-next");
+    await pulse.waitFor();
+    await nextCard.waitFor();
+    await home.getByText("نبض يومك", { exact: true }).waitFor();
+    await home.getByText("يحتاج تصرفك", { exact: true }).waitFor();
+    assert.equal(await home.getByTestId("today-calm-card").count(), 0, "the calm card stays away while work is waiting");
+    const itemsToggle = nextCard.getByRole("button", { name: /قطعة في الطلب، عرض المنتجات/ });
+    await itemsToggle.waitFor();
+    await page.setViewportSize({ width: 390, height: 2000 });
+    await page.waitForTimeout(1400);
+    await page.screenshot({ path: path.join(out, "today-main.png") });
+    await itemsToggle.click();
+    await nextCard.getByRole("button", { name: /قطعة في الطلب، إخفاء المنتجات/ }).waitFor();
+    await page.waitForTimeout(300);
+    await nextCard.screenshot({ path: path.join(out, "today-items.png") });
+    await nextCard.getByRole("button", { name: /قطعة في الطلب، إخفاء المنتجات/ }).click();
+    await page.setViewportSize({ width: 360, height: 2000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(out, "today-360.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
     // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
     const alert=home.getByTestId("today-stock-alert");
     await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
@@ -952,6 +973,12 @@ const http = require("node:http");
       await page.screenshot({
         path: path.join(out, "dashboard-" + theme + ".png"),
       });
+      if (theme === "night") {
+        await page.setViewportSize({ width: 390, height: 2000 });
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: path.join(out, "today-night.png") });
+        await page.setViewportSize(sizeBefore);
+      }
       await page.getByTestId("tab-account").click();
       await page
         .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
@@ -1612,6 +1639,15 @@ const http = require("node:http");
       ),
     );
     networkDown = false;
+    // 3.7: a finished day fills the ring and pops its check once.
+    const workingOrders = orders;
+    orders = orders.map((o) => (o.order_source === "captain_sale" ? o : { ...o, status: "delivered", delivered_at: now(), status_at: now() }));
+    await page.getByTestId("tab-home").click();
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByText("أنهيت كل طلبات اليوم", { exact: true }).waitFor();
+    await page.waitForTimeout(1600);
+    await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-done.png") });
+    orders = workingOrders;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
     await page
@@ -1626,6 +1662,13 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).waitFor();
+    // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
+    await page.getByTestId("tab-home").click();
+    await page.getByTestId("today-calm-card").waitFor();
+    await page.getByTestId("today-logo").waitFor();
+    await page.getByText("لا طلبات اليوم بعد", { exact: true }).waitFor();
+    await page.waitForTimeout(1400);
+    await page.screenshot({ path: path.join(out, "today-calm.png") });
     assert.equal(await page.getByTestId("order-" + id).count(), 0);
     allowed = false;
     await page
