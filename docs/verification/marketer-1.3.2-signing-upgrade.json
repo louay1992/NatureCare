@@ -1,0 +1,93 @@
+{
+  "source_commit": "3d8ba724fccdd680950afe1a9398b4c17fdb9884",
+  "run_id": 46658116647,
+  "run_url": "https://github.com/louay1992/NatureCare/actions/runs/46658116647",
+  "run_attempt": 1,
+  "run_conclusion": "success",
+  "build_run": 46652759978,
+  "candidate_install_run": 46655760287,
+  "sign": {
+    "job_id": 142680002063,
+    "conclusion": "success",
+    "verified_candidate_matches_build_and_install_results": true,
+    "zip_alignment_check": "zipalign -c -P 16 4",
+    "signing_method": "apksigner; candidate debug signature replaced",
+    "requested_signature_schemes": {
+      "v1": false,
+      "v2": true,
+      "v3": true
+    },
+    "apksigner_verify_completed_successfully": true,
+    "approved_certificate_sha256": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+    "actual_certificate_sha256_logged": "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66",
+    "expected_package": "net.naturecare.marketer",
+    "checked_version_name": "1.3.2",
+    "checked_version_code": 10302,
+    "signed_apk_sha256": "daa9e52ffc97f2927fa161bf7dc2db482cd97dbd3c2bde2c2430adb983e0028a",
+    "signed_apk_sha256_note": "Independently computed from downloaded signed artifact by the delivery owner.",
+    "signed_artifact": {
+      "id": 15492582721,
+      "name": "NatureCare-Marketer-1.3.2-signed",
+      "size_in_bytes": 49666548,
+      "github_archive_digest": "sha256:23c5be09a2d8b58a56b6b2a6d1b2bd9db93ce6c1070714b924434de7d36c8958",
+      "downloaded_by_this_agent": false,
+      "downloaded_and_hash_verified_by_delivery_owner": true,
+      "downloaded_zip_sha256": "23c5be09a2d8b58a56b6b2a6d1b2bd9db93ce6c1070714b924434de7d36c8958"
+    }
+  },
+  "upgrade": {
+    "job_id": 142681061149,
+    "conclusion": "success",
+    "api": 35,
+    "abi": "x86_64",
+    "emulator_device": "pixel_6",
+    "previous_source_selection": "Newest non-draft, non-prerelease public marketer release, sorted by version. PREVIOUS_TAG and PREVIOUS_DRAFT were empty.",
+    "previous_exact_version_code_logged": null,
+    "previous_exact_version_code_note": "The command verifies previous_code < 10302; its numeric value is written to GitHub step summary, not printed in the retrieved job log.",
+    "checks": [
+      "Previous APK passes apksigner verification and its certificate matches the approved certificate.",
+      "Previous package matches net.naturecare.marketer and its versionCode is lower than 10302.",
+      "adb install previous.apk succeeds; the old app is started.",
+      "adb install -r signed/NatureCare-Marketer-1.3.2.apk succeeds.",
+      "dumpsys package confirms installed versionCode 10302.",
+      "am start -W succeeds with Status: ok and LaunchState: COLD.",
+      "UIAutomator XML contains either رقم الموبايل or أهلاً."
+    ],
+    "adb_uninstall_or_clear_in_test": false,
+    "credentials_entered_or_authenticated_session_verified": false,
+    "seeded_user_data_or_cart_preservation_verified": false,
+    "observed_persistence_assertions": [],
+    "additional_private_upgrade_checks": "skipped",
+    "scope": "In-place installation acceptance by Android and opening a sign-in/greeting screen on API 35 x86_64. No user session, cart, settings, or other user-data preservation was tested.",
+    "separate_upgrade_artifact": null,
+    "artifact_note": "The run exposes only the signed APK/source artifact. The upgrade job has no upload-artifact step and emits no result.json.",
+    "previous_version_code_observed_in_run_summary": 10301,
+    "job_summary_observed_by_delivery_owner": "Upgrade: 10301 -> 10302 (same signing key accepted); app opens after install",
+    "summary_url": "https://github.com/louay1992/NatureCare/actions/runs/46658116647#summary-142681061149",
+    "summary_observation_recorded_at_utc": "2026-12-01T13:54:45.961596+00:00"
+  },
+  "publish": {
+    "job_id": 142682316986,
+    "conclusion": "skipped",
+    "publication_performed": false
+  },
+  "evidence_files": {
+    "sign_log_url": "https://github.com/louay1992/NatureCare/actions/runs/46658116647/job/142680002063",
+    "upgrade_log_url": "https://github.com/louay1992/NatureCare/actions/runs/46658116647/job/142681061149"
+  },
+  "boundaries": [
+    "The signed artifact ZIP digest is reported by GitHub and was validated when the upgrade job downloaded it; this agent did not download that signed artifact.",
+    "Candidate install checks on API 30 and 35 render the sign-in screen only; no credentials are entered.",
+    "Signed-package upgrade is tested on API 35 only.",
+    "No physical-device acceptance, session retention, or user-data retention is implied."
+  ],
+  "latest_published_release_observed_after_signing": {
+    "tag": "marketer-v1.3.1",
+    "release_id": 464289993,
+    "apk_asset_id": 815803917,
+    "apk_sha256_from_github": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8",
+    "url": "https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.3.1",
+    "checked_at_utc": "2026-12-01T13:47:03Z",
+    "note": "The upgrade workflow selects the newest published marketer release. Its exact previous build value is not printed in the downloaded job log."
+  }
+}

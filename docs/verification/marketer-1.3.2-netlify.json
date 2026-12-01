@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T13:13:55.227209+00:00",
+  "source_commit": "3d8ba724fccdd680950afe1a9398b4c17fdb9884",
+  "deploy_id": "6b0ec628364ac30b6a022814",
+  "status": "verified_with_one_documented_link_rewrite",
+  "exact_matching_files": 96,
+  "strictly_matched_after_one_link_rewrite": 1,
+  "total_local_static_files": 97,
+  "live_origin_matching_probes": 3,
+  "raw_comparison_report": "marketer-1.3.2-netlify-raw.json",
+  "owner_html": {
+    "raw_match": false,
+    "expected_sha256": "2e21bba7bf6c242ee5f3951bf0dc450c879285b073b15ec93b49d98d47827e13",
+    "actual_sha256": "43d246e8dd14a39562a7b3053431bf761c109e0ab266c1a67009f3ce1faf9ecf",
+    "normalization": "Exactly one anchor changes /diagnostics.html?owner=1 to /diagnostics?owner=1 and double attribute quotes to single quotes; every other byte must match.",
+    "normalized_exact_match": true,
+    "previously_documented_in": "docs/verification/diagnostics-web-publication-20261201.json"
+  },
+  "netlify_documentation": "https://docs.netlify.com/build/post-processing/overview/",
+  "exclusions": [
+    "downloads/ generated from the Android release feed",
+    "Netlify Functions and Edge Functions bundles and execution",
+    "redirect/header semantics",
+    "additional remote files not present in the local build"
+  ],
+  "source_clean_before_and_after": true
+}
