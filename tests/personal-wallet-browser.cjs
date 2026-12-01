@@ -10,7 +10,7 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
  try{
   const binary=process.env.BROWSER_BINARY;browser=await chromium.launch({executablePath:binary,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   // ':off' = the administration switched purchases off (nothing held); ':missing' = a server without the functions.
-  for(const entry of (process.env.PERSONAL_ROLES?.split(',')||['supervisor','marketer','manager','deputy','marketer:off','supervisor:off','supervisor:missing'])){
+  for(const entry of (process.env.PERSONAL_ROLES?.split(',')||['supervisor','manager','deputy','marketer:off','supervisor:off','supervisor:missing'])){
    const [role,mode='']=entry.split(':');let contextCalls=0;
    const context=await browser.newContext({viewport:{width:Number(process.env.PERSONAL_WIDTH||375),height:812},reducedMotion:process.env.PERSONAL_MOTION==='1'?'no-preference':'reduce',locale:'ar',serviceWorkers:'block'}),page=await context.newPage();
    let available=150000,posted=0,drop=true,history=[],lastPacket;const errors=[];page.on('pageerror',e=>errors.push(e.message));

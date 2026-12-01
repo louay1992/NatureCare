@@ -59,7 +59,7 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
+  { k: "personalShop"; view?: "history" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -141,6 +141,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmationId, setConfirmationId] = useState<string>();
+  const [confirmationWallet, setConfirmationWallet] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
@@ -149,9 +150,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const liveOrders = useOrderTracking(owner, orders, updatedAt, !!cachedAt || stale);
   // «طلب لنفسي» appears only while the administration enables it (or a held purchase still needs follow-up).
   const [personalShop, setPersonalShop] = useState(false);
+  // A marketer pays from her balance inside the normal checkout; the separate shop stays for the leadership roles.
+  const [personalMarketer, setPersonalMarketer] = useState(false);
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => { if (current) setPersonalShop(personalShopOpen(context)); })
+    void personalOrders.context().then((context) => { if (current) { setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); } })
       .catch((problem: { connection?: boolean }) => { if (current && !problem?.connection) setPersonalShop(false); });
     return () => { current = false; };
   }, [owner, updatedAt]);
@@ -359,9 +362,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, [layers.length, tab, pop]);
 
   async function confirm() {
+    const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
+    if (wallet && !sales.pending && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return; }
     await run(async () => {
       const id = await sales.send();
+      setConfirmationWallet(wallet);
       await refresh().catch(() => {});
+      setUpdatedAt(Date.now());
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
       setTab("orders");
       setConfirmationId(id);
@@ -509,14 +516,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </View>
         <View style={{ flex: 1, display: tab === "orders" && !top ? "flex" : "none" }}>
-          <OrdersScreen density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} />
+          <OrdersScreen density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
           <AccountScreen overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
-            openPersonalShop={personalShop ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
         {top && top.k !== "activity" && (
@@ -533,7 +540,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               open={openProduct}
               openCart={() => push({ k: "cart" })}
               save={saveItem} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
-            {top.k === "personalShop" && <PersonalShop owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
+            {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} />}
 
@@ -549,7 +556,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
                 browse={() => browse(category)} checkout={openCheckout} />
             </>}
             {top.k === "checkout" && <CheckoutScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
-              confirmationId={confirmationId} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
+              confirmationId={confirmationId} confirmationWallet={confirmationWallet} walletLocked={protection.locks.wallet} autofill={prefs.storefront.autofillFromBalance}
+              openWalletOrders={() => { setConfirmationId(undefined); setLayers([{ k: "personalShop", view: "history" }]); }} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
               openOrder={(id) => {
                 if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
                 else push({ k: "order", id });

@@ -49,7 +49,7 @@ test("new installs use customer prices while saved choices and current navigatio
   const defaults = {
     liveTracking: true, trackingProfit: false, trackingNotes: false,
     priceDisplay: "customer", accountCard: { style: "wallet", balance: true, held: true, points: true, expected: false }, accountLayout: "profile", pausePromotions: false, pickup: { mode: "last" },
-    homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false,
+    homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false, autofillFromBalance: false,
     haptics: true, navSwipe: true,
     orderDensity: "compact", categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag",
   };
@@ -67,6 +67,7 @@ test("home task preferences preserve hidden selections and reject unknown task k
   assert.deepEqual(readStorefrontOptions({ homeTaskKinds: [] }).homeTaskKinds, []);
   assert.deepEqual(readStorefrontOptions({ homeTaskKinds: ["pickup", "pricing", "pickup"] }).homeTaskKinds, ["pickup", "pricing"]);
   assert.equal(readStorefrontOptions({ homePickupShortcut: true }).homePickupShortcut, true);
+  assert.equal(readStorefrontOptions({ autofillFromBalance: true }).autofillFromBalance, true);
 });
 
 test("catalogue search folds Arabic spelling and combines price/category/favorites without changing admin order", () => {
