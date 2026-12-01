@@ -107,6 +107,15 @@ def visible(text, timeout=4):
         return False
 
 
+def wait_gone(text, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        if not any(text in (n.get("content-desc"), n.get("text")) for n in nodes(dump())):
+            return
+        time.sleep(0.5)
+    raise RuntimeError("still present on screen: " + text)
+
+
 def dismiss_anr(root):
     for n in nodes(root):
         if n.get("resource-id") == "android:id/aerr_wait":
@@ -117,6 +126,22 @@ def tap(text, exact=False, timeout=25):
     n = find(text, exact, timeout)
     adb("shell", "input tap %d %d" % center(n))
     time.sleep(0.8)
+
+
+def open_tracking_preferences():
+    # Preferences now have sections. Reveal the tracking section within its RTL
+    # horizontal rail; vertical scrolling cannot expose an unselected section.
+    root = dump()
+    if not any("متابعة التوصيل" in label(n) and on_screen(n) for n in nodes(root)):
+        rail = next(n for n in nodes(root) if n.get("class") == "android.widget.HorizontalScrollView"
+                    and any("العرض" in label(c) for c in n.iter("node")))
+        left, top, right, bottom = map(int, re.findall(r"\d+", rail.get("bounds")))
+        inset = (right - left) // 5
+        y = (top + bottom) // 2
+        # RtlRail uses an LTR viewport, row-reverse children, and scrollToEnd:
+        # a finger swipe right reveals the later choices to the left.
+        adb("shell", "input swipe %d %d %d %d 300" % (left + inset, y, right - inset, y))
+    tap("متابعة التوصيل", exact=True)
 
 
 def switch_node(text, timeout=20):
@@ -405,7 +430,9 @@ def _():
     type_into("رقم موبايل الزبون", "0944000222")
     hide_keyboard()
     tap("التالي", exact=True)
+    tap("اختاري المحافظة")
     tap("دمشق", exact=True)
+    tap("اختاري المنطقة")
     tap("المزة", exact=True)
     type_into("العنوان التفصيلي", "Mazza street 5")
     hide_keyboard()
@@ -534,6 +561,7 @@ def _():
     tap("حسابي", exact=True)
     scroll_to("تفضيلات العرض")
     tap("تفضيلات العرض", exact=True)
+    open_tracking_preferences()
     scroll_to("إضافة ويجيت التوصيل للشاشة الرئيسية")
     tap("إضافة ويجيت التوصيل للشاشة الرئيسية", exact=True)
     find("Add to home screen", timeout=30)
@@ -554,6 +582,7 @@ def _():
     find("حسابي", timeout=30)
     scroll_to("تفضيلات العرض")
     tap("تفضيلات العرض", exact=True)
+    open_tracking_preferences()
     scroll_to("بطاقة مباشرة على شاشة القفل")
     assert_switch("بطاقة مباشرة على شاشة القفل", desired)
     tap("إغلاق", exact=True)
@@ -563,13 +592,18 @@ def _():
     tap("أزرق وغرافيت", exact=True)
     scroll_to("اعتماد المظهر")
     tap("اعتماد المظهر", exact=True)
-    scroll_to("تأكيد حفظ المظهر")
-    tap("تأكيد حفظ المظهر", exact=True)
+    wait_gone("اعتماد المظهر")
     find("حسابي", timeout=30)
     shot("15b-settings-with-widget")
     adb("shell", "am force-stop " + PKG)
     launch()
     find("حسابي", timeout=30)
+    tap("حسابي", exact=True)
+    scroll_to("مظهر التطبيق")
+    tap("مظهر التطبيق", exact=True)
+    scroll_to("أزرق وغرافيت")
+    assert find("أزرق وغرافيت", exact=True).get("checked") == "true", "the saved theme must survive a cold restart"
+    tap("إغلاق", exact=True)
     adb("shell", "input keyevent KEYCODE_HOME")
     find("متابعة طلباتك", timeout=30)
     assert not any("Couldn't add widget" in label(n) for n in nodes(dump()))
