@@ -1,0 +1,117 @@
+{
+  "id": 464289993,
+  "url": "https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.3.1",
+  "published_at": "2026-12-01T04:41:25Z",
+  "source_commit": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+  "assets": [
+    {
+      "name": "NatureCare-Marketer-1.3.1-source.zip",
+      "size": 12930280,
+      "sha256": "8579b4320965db47b1e813702713cd055fb11d82d753c498b156202eb4b206a6",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.3.1/NatureCare-Marketer-1.3.1-source.zip",
+      "matches_original": true
+    },
+    {
+      "name": "NatureCare-Marketer-1.3.1.apk",
+      "size": 81706537,
+      "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.3.1/NatureCare-Marketer-1.3.1.apk",
+      "matches_original": true
+    },
+    {
+      "name": "SHA256SUMS",
+      "size": 199,
+      "sha256": "6fece840835542ea382ee35528a5c22d66126dc72c95b4530fc7edd711438d43",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.3.1/SHA256SUMS",
+      "matches_original": true
+    },
+    {
+      "name": "SOURCE_COMMIT.txt",
+      "size": 41,
+      "sha256": "d8f25e0362beed96069d8786a63df72e1e3a3f72129b4e704b9d455e33ca9d6e",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/marketer-v1.3.1/SOURCE_COMMIT.txt",
+      "matches_original": true
+    }
+  ],
+  "source_archive_files_matched": 886,
+  "checked_at_utc": "2026-12-01T04:42:17.482846+00:00",
+  "updater": {
+    "feed": "https://api.github.com/repos/louay1992/NatureCare/releases?per_page=30",
+    "public_payload_bytes": 172101,
+    "checks": [
+      {
+        "installed": 10001,
+        "result": {
+          "version": "1.3.1",
+          "code": 10301,
+          "size": 81706537,
+          "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+        }
+      },
+      {
+        "installed": 10204,
+        "result": {
+          "version": "1.3.1",
+          "code": 10301,
+          "size": 81706537,
+          "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+        }
+      },
+      {
+        "installed": 10206,
+        "result": {
+          "version": "1.3.1",
+          "code": 10301,
+          "size": 81706537,
+          "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+        }
+      },
+      {
+        "installed": 10207,
+        "result": {
+          "version": "1.3.1",
+          "code": 10301,
+          "size": 81706537,
+          "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+        }
+      },
+      {
+        "installed": 10209,
+        "result": {
+          "version": "1.3.1",
+          "code": 10301,
+          "size": 81706537,
+          "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+        }
+      },
+      {
+        "installed": 10300,
+        "result": {
+          "version": "1.3.1",
+          "code": 10301,
+          "size": 81706537,
+          "sha256": "0efdbd2ae9ab57e5e5f717c389f8edd72a1851567b6cf1f70b99f8f2bba356e8"
+        }
+      },
+      {
+        "installed": 10301,
+        "result": null
+      }
+    ],
+    "physical_phone_observed": false
+  },
+  "approval": "User explicitly approved public Marketer 1.3.1 publication and controlled replacement of project source in this conversation on 2026-12-01",
+  "signature_reverification": "SHA256 matches the previously v2/v3 verified signed APK, no rebuild or resign",
+  "source_reference_version": "1.31",
+  "source_library_version_before_write": 29,
+  "project_source_sync": {
+    "version": "1.31",
+    "library_version": 30,
+    "sha256": "42ff4b8bfac902b974830edd0a20091254a0f2e833e80011d90ee379b0e6ea2d",
+    "single_source_visible": true,
+    "download_matches_canonical": true,
+    "checked_at_utc": "2026-12-01T05:10:57.843441+00:00"
+  },
+  "tag_commit_verified": "28d58f3f2fc448c7133cb109dc8425718ccb0f47",
+  "is_latest_public_release": true
+}

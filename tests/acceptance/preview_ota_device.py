@@ -98,10 +98,21 @@ try:
                        check=True, timeout=180)
     assert hashlib.sha256(apk.read_bytes()).hexdigest() == target["apk_sha256"]
     record("Verified the exact signed EAS APK; SHA-256 matches")
+    if len(sys.argv) > 4:
+        old_apk = pathlib.Path(sys.argv[4])
+        assert hashlib.sha256(old_apk.read_bytes()).hexdigest() == target["upgrade_from_apk_sha256"]
+        assert target["upgrade_from_version_code"] < target["version_code"]
+        adb("install", "-r", str(old_apk))
+        old_details = adb("shell", "dumpsys", "package", pkg)
+        assert "versionCode=" + str(target["upgrade_from_version_code"]) + " " in old_details
+        record("Installed the exact previous preview APK for signed upgrade verification")
     adb("install", "-r", str(apk))
-    adb("shell", "pm", "clear", pkg)
     details = adb("shell", "dumpsys", "package", pkg)
     assert "versionCode=" + str(target["version_code"]) + " " in details
+    if len(sys.argv) > 4:
+        record("Android accepted the signed upgrade to the new preview build number")
+    # The OTA journey starts clean; the upgrade check above does not claim signed-in data retention.
+    adb("shell", "pm", "clear", pkg)
     (out / "package.txt").write_text(details)
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")

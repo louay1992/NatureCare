@@ -1,0 +1,60 @@
+name: Uizze preview APK upgrade and compatible OTA acceptance
+jobs:
+  device:
+    name: Install exact preview APK and apply published OTA
+    environment: preview
+    runs_on: linux-medium-nested-virtualization
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: apk
+        with:
+          build_id: 5dc4cc7b-750e-4583-a4ad-f5da50041783
+          extensions: [apk]
+      - uses: eas/download_build
+        id: old_apk
+        with:
+          build_id: e51e893b-d083-49bb-b7ce-689317bc5cbb
+          extensions: [apk]
+      - name: Start Android 15 and verify the real update
+        run: |
+          set -euo pipefail
+          # EAS uploads the monorepo and runs this project in apps/marketer.
+          repo_root=/home/expo/workingdir/build
+          if [[ ! -f "$repo_root/tests/acceptance/preview_ota_device.py" ]]; then
+            test_script=$(find /home/expo/workingdir -path '*/tests/acceptance/preview_ota_device.py' -print -quit)
+            test -n "$test_script"
+            repo_root=$(dirname "$(dirname "$(dirname "$test_script")")")
+          fi
+          report="$PWD/preview-device-report"
+          mkdir -p "$report"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-35;default;x86_64' 'emulator' >/dev/null
+          export ANDROID_USER_HOME="$PWD/preview-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$manager/avdmanager" create avd --name preview --package 'system-images;android-35;default;x86_64' --device pixel_6
+          if [[ ! -s "$ANDROID_AVD_HOME/preview.ini" ]]; then
+            ini=$(find "$HOME" "$PWD" -type f -name preview.ini -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx preview
+          "$ANDROID_HOME/emulator/emulator" -avd preview -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$report/emulator.txt" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          python3 "$repo_root/tests/acceptance/preview_ota_device.py" "$repo_root/docs/verification/marketer-uizze-device-target.json" "$report" "${{ steps.apk.outputs.artifact_path }}" "${{ steps.old_apk.outputs.artifact_path }}"
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: uizze-preview-ota-device-report
+          path: /home/expo/workingdir/build/apps/marketer/preview-device-report/**/*

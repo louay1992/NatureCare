@@ -1,0 +1,13 @@
+{
+  "verified_at_utc": "2026-12-01T05:37:47.884411+00:00",
+  "channel": "marketer-preview",
+  "runtime": "f75b2f793ee64dd6f39e814d110794a67c78f60d",
+  "update_id": "01a23019-af65-77a0-ba3d-9e0af5ce530a",
+  "status": 200,
+  "launch_asset_sha256": "19e71908ec28a6ffc9950df30c6c6536b23fb16344a1209207a86918222d3333",
+  "launch_asset_bytes": 7270157,
+  "unknown_runtime_status": 204,
+  "old_runtime_status": 200,
+  "old_runtime_receives_new_update": false,
+  "passed": true
+}
