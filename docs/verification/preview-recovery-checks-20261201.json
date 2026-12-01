@@ -1,0 +1,131 @@
+{
+  "appSource": "5ac10e1901a983464620e9b44d1d1be8ba18a36f",
+  "checkedAt": "2026-12-01T18:24:51.891Z",
+  "checks": [
+    {
+      "name": "publish",
+      "status": "completed",
+      "conclusion": "skipped",
+      "id": 142862471594
+    },
+    {
+      "name": "Redirect rules - naturecare-operations",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860992133
+    },
+    {
+      "name": "Header rules - naturecare-operations",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860986227
+    },
+    {
+      "name": "Pages changed - naturecare-operations",
+      "status": "completed",
+      "conclusion": "neutral",
+      "id": 142860981129
+    },
+    {
+      "name": "database",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860969630
+    },
+    {
+      "name": "owner-recovery",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860969625
+    },
+    {
+      "name": "browser",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860969435
+    },
+    {
+      "name": "notifications",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860968857
+    },
+    {
+      "name": "preview",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860964336
+    },
+    {
+      "name": "web-fixtures",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860964009
+    },
+    {
+      "name": "production-candidate",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860963520
+    },
+    {
+      "name": "acceptance",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860963420
+    },
+    {
+      "name": "contract",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860962479
+    },
+    {
+      "name": "check",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860962330
+    },
+    {
+      "name": "marketer",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860962307
+    },
+    {
+      "name": "verify",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860962086
+    },
+    {
+      "name": "native",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860961608
+    },
+    {
+      "name": "android",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860960474
+    },
+    {
+      "name": "acceptance",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860960467
+    },
+    {
+      "name": "verify",
+      "status": "completed",
+      "conclusion": "success",
+      "id": 142860959827
+    }
+  ],
+  "acceptanceRun": {
+    "id": 46708438760,
+    "head": "5ac10e1901a983464620e9b44d1d1be8ba18a36f",
+    "conclusion": "success"
+  }
+}

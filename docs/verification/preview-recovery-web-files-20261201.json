@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "site": "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
+  "productionTouched": false,
+  "files": [
+    "/",
+    "/console",
+    "/captain/",
+    "/captain/_expo/static/js/web/__expo-metro-runtime-b6df207378fad70f7d5676de945fdb11.js",
+    "/captain/_expo/static/js/web/__common-5c53fafb4a133871fd3e6219b67ff954.js",
+    "/captain/_expo/static/js/web/index-b09ebea05a4ddb025be43ac8267ef9af.js",
+    "/marketer/",
+    "/marketer/_expo/static/js/web/index-bdc5219af6ca1fe5927852f326a94b2e.js",
+    "/preview-build.json"
+  ],
+  "authenticatedUi": false,
+  "passed": true,
+  "checkedAt": "2026-12-01T18:17:43.367Z",
+  "appSource": "5ac10e1901a983464620e9b44d1d1be8ba18a36f"
+}
