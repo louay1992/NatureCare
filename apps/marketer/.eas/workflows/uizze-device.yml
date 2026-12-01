@@ -34,7 +34,7 @@ jobs:
           export ANDROID_USER_HOME="$PWD/preview-android-user"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$manager/avdmanager" create avd --name preview --package 'system-images;android-35;default;x86_64' --device pixel_6
+          echo no | "$manager/avdmanager" create avd --name preview --package 'system-images;android-35;default;x86_64'
           if [[ ! -s "$ANDROID_AVD_HOME/preview.ini" ]]; then
             ini=$(find "$HOME" "$PWD" -type f -name preview.ini -print -quit)
             test -n "$ini"

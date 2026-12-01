@@ -6,7 +6,7 @@
   "preview_base": "25d5c4a062c31712ebed289864bc589a3353558f",
   "branch": "feat/marketer-uizze-preview",
   "production_ui_deployed": false,
-  "design_reference": "1.32",
+  "design_reference": "1.36",
   "marketer_typecheck": true,
   "marketer_lint": true,
   "marketer_tests": {
@@ -77,7 +77,7 @@
       "note": "Validates local artifact integrity and declared coverage. It does not judge UI quality or prove visual inspection."
     },
     "continuous_motion_review": "blocked; recording and sampled frames only",
-    "native_ui": "blocked pending APK"
+    "native_ui": "Login render and update controls accepted on Android15 only; full screen/motion acceptance pending"
   },
   "logs": [
     {
@@ -114,7 +114,20 @@
     }
   ],
   "backend": "marketer-preview-diagnostics.json",
-  "blocked": [
+  "delivery": {
+    "authorized_at_damascus": "2026-12-01",
+    "github_pr": 82,
+    "apk_build_id": "5dc4cc7b-750e-4583-a4ad-f5da50041783",
+    "apk": "marketer-uizze-apk.json",
+    "ota_http": "marketer-uizze-ota-http.json",
+    "source_zip": "marketer-uizze-source-zip.json",
+    "android_workflow": "01a23037-e4af-7ca0-8f40-eedf55bf5258",
+    "native_acceptance": "Signed APK upgrade and manual OTA passed on Android15 x86_64; full native UI remains pending",
+    "android_result": "marketer-uizze-device-result.json",
+    "superseded_android_workflow": "01a23028-5749-7c24-b1ad-71ee444d49b6",
+    "ota_sequence_fix": "marketer-uizze-ota-sequence-fix.json"
+  },
+  "previous_blockers": [
     {
       "action": "GitHub preview branch push",
       "reason": "Automatic approval review rejected disclosure of unpublished source/configuration to GitHub; explicit destination approval needed."
@@ -131,5 +144,21 @@
       "action": "New Android/physical phone acceptance",
       "reason": "No APK/OTA of this UI revision exists yet; old acceptance is historical only."
     }
-  ]
+  ],
+  "blocked": [
+    {
+      "action": "Physical owner phone acceptance",
+      "reason": "No direct acceptance on the owner phone yet; Android15 x86_64 upgrade/OTA succeeded."
+    },
+    {
+      "action": "Full native UI, continuous motion and accessibility acceptance",
+      "reason": "Current Android journey covers signed upgrade, login render and manual OTA; keyboard, largest text, TalkBack, biometrics, widgets and ARM remain outside this evidence."
+    }
+  ],
+  "fcm": "Deferred by owner; not configured or accepted in this task",
+  "followup_project_check": {
+    "passed": true,
+    "at_utc": "2026-12-01T06:12:23.813944+00:00",
+    "log_sha256": "dea912e75e6e7718456ab8bd1d13804984c9746d57d9e718bf14dcc4507f94d0"
+  }
 }
