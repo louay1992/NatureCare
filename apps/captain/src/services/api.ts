@@ -64,12 +64,12 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
 }
 /** Features newer than the server answer "not found": the app keeps working without them. */
 // On hand comes from the stock table; reserved and the image from captain_stock when the server has it.
-function withLevels(stock: Stock[], levels?: { rows: { product_id: string; reserved: number; image: string | null }[] }) {
+function withLevels(stock: Stock[], levels?: { rows: { product_id: string; reserved: number; image: string | null; category?: string | null }[] }) {
   if (!levels?.rows) return stock;
   const by = new Map(levels.rows.map((r) => [r.product_id, r]));
   return stock.map((s) => {
     const l = s.product_id ? by.get(s.product_id) : undefined;
-    return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image } : { ...s, reserved: 0 };
+    return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image, category: l.category ?? null } : { ...s, reserved: 0 };
   });
 }
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
@@ -275,7 +275,7 @@ export const api = {
       captain,
       subscription,
       orders,
-      stock: withLevels(data[1] || [], optional<{ rows: { product_id: string; reserved: number; image: string | null }[] }>(extras[2])),
+      stock: withLevels(data[1] || [], optional<{ rows: { product_id: string; reserved: number; image: string | null; category?: string | null }[] }>(extras[2])),
       payments: data[2] || [],
       balance: data[3],
       settings: Object.fromEntries(

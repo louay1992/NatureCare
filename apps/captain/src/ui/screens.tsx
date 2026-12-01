@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ThemeStudio } from "./ThemeStudio";
 import { NavEditor } from "./NavEditor";
 import { Pull, Stagger, type Refresh } from "./motion";
@@ -201,6 +201,8 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
   );
 }
 
+const STOCK_PAGE = 60;
+const NO_CATEGORY = "بدون تصنيف";
 export function StockScreen({
   data,
   header,
@@ -216,40 +218,114 @@ export function StockScreen({
   const { colors, s } = useTheme();
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState<string>(initialFilter),
+    [category, setCategory] = useState<string | null>(null),
+    [grouped, setGrouped] = useState(false),
+    [open, setOpen] = useState<string | null>(null),
+    [shown, setShown] = useState(STOCK_PAGE),
     low = Number(data.settings.low_stock || 3);
   // On hand, reserved for orders in delivery, and what is free to sell (design reference v1.7, section 6).
+  // The numbers belong to each product: no store-wide totals, which add unlike products together.
   const reserved = (i: Stock) => Math.max(0, Number(i.reserved || 0)),
     free = (i: Stock) => Math.max(0, Number(i.qty) - reserved(i)),
     state = (i: Stock) => (free(i) <= 0 ? "out" : free(i) <= low ? "low" : "ok"),
-    levels = data.stock.some((i) => i.reserved !== undefined);
+    levels = data.stock.some((i) => i.reserved !== undefined),
+    cat = (i: Stock) => i.category || NO_CATEGORY;
   const rank = { out: 0, low: 1, ok: 2 } as const;
-  const list = data.stock
-    .filter((i) => (filter === "all" || state(i) === filter) && i.products.name.includes(q.trim()))
-    .slice()
-    .sort((a, b) => rank[state(a)] - rank[state(b)] || a.products.name.localeCompare(b.products.name, "ar"));
-  const total = (f: (i: Stock) => number) => data.stock.reduce((n, i) => n + f(i), 0);
+  const categories = useMemo(() => {
+    const names = [...new Set(data.stock.map(cat))].sort((a, b) => (a === NO_CATEGORY ? 1 : b === NO_CATEGORY ? -1 : a.localeCompare(b, "ar")));
+    // One category only, or none sent by the server: nothing to choose from.
+    return names.length > 1 || (names.length === 1 && names[0] !== NO_CATEGORY) ? names : [];
+  }, [data.stock]);
+  const needle = q.trim();
+  const inCategory = data.stock.filter((i) => !category || cat(i) === category);
+  const count = (k: string) => inCategory.filter((i) => k === "all" || state(i) === k).length;
+  const list = inCategory
+    .filter((i) => (filter === "all" || state(i) === filter) && i.products.name.includes(needle))
+    .sort((a, b) => (grouped ? cat(a).localeCompare(cat(b), "ar") : 0) || rank[state(a)] - rank[state(b)] || a.products.name.localeCompare(b.products.name, "ar"));
+  const visible = list.slice(0, shown);
+  const pick = (f: () => void) => {
+    f();
+    setShown(STOCK_PAGE);
+    setOpen(null);
+  };
+  const chip = (on: boolean) => [s.chip, { minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: on ? colors.action : colors.card }];
+  const rows: React.ReactNode[] = [];
+  let lastGroup = "";
+  visible.forEach((i, n) => {
+    if (grouped && cat(i) !== lastGroup) {
+      lastGroup = cat(i);
+      const inGroup = list.filter((x) => cat(x) === lastGroup);
+      const attention = inGroup.filter((x) => state(x) !== "ok").length;
+      rows.push(
+        <View key={"g:" + lastGroup} style={[s.row, { justifyContent: "space-between", paddingTop: 8 }]} accessibilityRole="header">
+          <Text style={{ fontWeight: "700" }}>{lastGroup}</Text>
+          <Text style={[s.muted, { fontSize: 13 }]}>
+            {inGroup.length} منتج{attention ? ` · ${attention} يحتاج انتباه` : ""}
+          </Text>
+        </View>,
+      );
+    }
+    const k = state(i),
+      c = k === "out" ? colors.red : k === "low" ? colors.warning : colors.green,
+      held = reserved(i),
+      id = i.product_id || String(n),
+      expanded = open === id;
+    rows.push(
+      <Stagger key={id} index={n} group="stock">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${i.products.name}، متاح ${free(i)}`}
+          accessibilityState={{ expanded }}
+          onPress={() => setOpen(expanded ? null : id)}
+        >
+          <Card style={{ padding: 10, gap: 8 }}>
+            <View style={[s.row, { gap: 10 }]}>
+              <View style={{ width: 44, height: 44, borderRadius: 12, overflow: "hidden", backgroundColor: c + "18", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                {i.image ? (
+                  <Image source={{ uri: i.image }} style={{ width: 44, height: 44 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+                ) : (
+                  <Text style={{ color: c, fontWeight: "700", fontSize: 18 }}>{i.products.name.charAt(0)}</Text>
+                )}
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text numberOfLines={1} style={{ fontWeight: "700" }}>{i.products.name}</Text>
+                {levels && held > 0 ? <Text style={[s.muted, { fontSize: 13 }]}>محجوز {held}</Text> : null}
+              </View>
+              <View style={{ alignItems: "center", minWidth: 52, flexShrink: 0 }}>
+                <Text style={{ color: c, fontSize: 22, lineHeight: 26, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{free(i)}</Text>
+                <Text style={{ color: c, fontSize: 12 }}>{k === "out" ? "نفد" : k === "low" ? "منخفض" : levels ? "متاح" : "متوفر"}</Text>
+              </View>
+            </View>
+            {expanded ? (
+              <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8, gap: 2 }}>
+                {levels ? (
+                  <Text style={s.muted}>
+                    الموجود {i.qty} = المتاح {free(i)} + المحجوز {held}
+                  </Text>
+                ) : (
+                  <Text style={s.muted}>الموجود {i.qty}</Text>
+                )}
+                {i.category ? <Text style={[s.muted, { fontSize: 13 }]}>التصنيف: {i.category}</Text> : null}
+              </View>
+            ) : null}
+          </Card>
+        </Pressable>
+      </Stagger>,
+    );
+  });
   return (
     <Pull refresh={refresh}>
-    <ScrollView contentContainerStyle={s.content}>
+    <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       {header}
-      <Hero label={levels ? "المتاح للبيع معي" : "إجمالي القطع معي"} value={String(levels ? total(free) : total((i) => Math.max(0, Number(i.qty))))} icon="store" />
-      {levels && (
-        <View style={[s.row, { gap: 8 }]} testID="stock-levels">
-          {(
-            [
-              ["الموجود", total((i) => Math.max(0, Number(i.qty)))],
-              ["المحجوز", total(reserved)],
-              ["المتاح", total(free)],
-            ] as const
-          ).map(([label, value]) => (
-            <View key={label} style={[s.card, { flex: 1, padding: 10, alignItems: "center", gap: 0 }]}>
-              <Text style={{ fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
-              <Text style={[s.muted, { fontSize: 13 }]}>{label}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-      <View style={s.row}>
+      <TextInput
+        accessibilityLabel="بحث في الجرد"
+        value={q}
+        onChangeText={(v) => pick(() => setQ(v))}
+        placeholderTextColor={colors.muted}
+        placeholder="ابحث عن منتج…"
+        style={s.input}
+      />
+      <View style={s.row} accessibilityRole="radiogroup">
         {[
           ["all", "الكل"],
           ["low", "منخفض"],
@@ -259,57 +335,45 @@ export function StockScreen({
             key={k}
             accessibilityRole="radio"
             accessibilityState={{ checked: filter === k }}
-            style={[s.chip, { backgroundColor: filter === k ? colors.action : colors.card, flex: 1, justifyContent: "center" }]}
-            onPress={() => setFilter(k)}
+            style={[...chip(filter === k), { flex: 1, justifyContent: "center" }]}
+            onPress={() => pick(() => setFilter(k))}
           >
             <Text style={{ color: filter === k ? "#fff" : colors.text, fontSize: 14 }}>
-              {label} {data.stock.filter((i) => k === "all" || state(i) === k).length}
+              {label} {count(k)}
             </Text>
           </Pressable>
         ))}
       </View>
-      <TextInput
-        accessibilityLabel="بحث في الجرد"
-        value={q}
-        onChangeText={setQ}
-        placeholderTextColor={colors.muted}
-        placeholder="ابحث عن منتج…"
-        style={s.input}
-      />
+      {categories.length ? (
+        <View style={{ gap: 8 }} testID="stock-categories">
+          <View style={[s.row, { flexWrap: "wrap" }]} accessibilityRole="radiogroup">
+            {[null, ...categories].map((c) => (
+              <Pressable
+                key={c || "all"}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: category === c }}
+                style={chip(category === c)}
+                onPress={() => pick(() => setCategory(c))}
+              >
+                <Text style={{ color: category === c ? "#fff" : colors.text, fontSize: 14 }}>{c || "كل التصنيفات"}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {!category ? (
+            <View style={[s.row, { alignSelf: "flex-end", gap: 8 }]}>
+              <Text style={{ fontSize: 14, color: colors.text }}>عرض المنتجات حسب التصنيف</Text>
+              <FlexSwitch value={grouped} label="عرض المنتجات حسب التصنيف" onChange={(v) => pick(() => setGrouped(v))} />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {list.length ? (
-        list.map((i, n) => {
-          const k = state(i),
-            c = k === "out" ? colors.red : k === "low" ? colors.warning : colors.green,
-            held = reserved(i);
-          return (
-            <Stagger key={i.product_id || n} index={n} group="stock">
-              <Card style={[s.row, { gap: 12 }]}>
-                <View style={{ width: 56, height: 56, borderRadius: 14, overflow: "hidden", backgroundColor: c + "18", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  {i.image ? (
-                    <Image source={{ uri: i.image }} style={{ width: 56, height: 56 }} resizeMode="cover" accessibilityIgnoresInvertColors />
-                  ) : (
-                    <Text style={{ color: c, fontWeight: "700", fontSize: 22 }}>{i.products.name.charAt(0)}</Text>
-                  )}
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                  <Text style={{ fontWeight: "700" }}>{i.products.name}</Text>
-                  {levels ? (
-                    <Text style={[s.muted, { fontSize: 13 }]}>
-                      الموجود {i.qty} · المحجوز {held}
-                    </Text>
-                  ) : null}
-                  <View style={{ height: 5, backgroundColor: colors.soft, borderRadius: 4 }}>
-                    <View style={{ height: 5, width: Math.min(100, (free(i) / Math.max(10, low * 3)) * 100) + "%", backgroundColor: c, borderRadius: 4 }} />
-                  </View>
-                </View>
-                <View style={{ alignItems: "center", flexShrink: 0 }}>
-                  <Text style={{ color: c, fontSize: 25, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{free(i)}</Text>
-                  <Text style={{ color: c, fontSize: 12 }}>{k === "out" ? "نفد" : k === "low" ? "منخفض" : levels ? "متاح" : "متوفر"}</Text>
-                </View>
-              </Card>
-            </Stagger>
-          );
-        })
+        <>
+          {rows}
+          {list.length > visible.length ? (
+            <Button label={`عرض المزيد (${list.length - visible.length})`} outline onPress={() => setShown(shown + STOCK_PAGE)} />
+          ) : null}
+        </>
       ) : (
         <Empty title={data.stock.length ? "لا نتائج مطابقة" : "لا يوجد جرد مسجّل"} />
       )}

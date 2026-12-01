@@ -81,6 +81,8 @@ export interface Stock {
   /** Reserved for his orders in delivery (captain_stock, 3.2.0); absent when the server does not offer it yet. */
   reserved?: number;
   image?: string | null;
+  /** The product's category name (captain_stock); absent when the server does not send it yet. */
+  category?: string | null;
 }
 export interface PriceRequest {
   id: string;
