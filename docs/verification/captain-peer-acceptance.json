@@ -221,6 +221,25 @@
       "passed_locally": 2,
       "environment": "CAPTAIN_REQUIRE_FIREBASE=1 CAPTAIN_PREVIEW=0",
       "change": "Only the fixture subprocess resets the inherited production Firebase requirement; the application and production build guard are unchanged."
+    },
+    "responsive_layout_measurement": {
+      "test": "apps/captain/tests/browser.cjs",
+      "viewport_width": 320,
+      "observed_before_react_resize": {
+        "button_width": 62,
+        "text_width": 81,
+        "whatsapp_and_map_still_visible": true
+      },
+      "observed_after_react_resize": {
+        "button_width": 162,
+        "text_width": 81,
+        "whatsapp_and_map_hidden": true
+      },
+      "fonts_loaded_in_both_samples": true,
+      "fix": "Wait for the existing responsive contact controls after each viewport change in both order-card loops; the geometric clipping assertion and its 2px tolerance are unchanged.",
+      "targeted_samples_passed": 20,
+      "full_captain_browser_passed": true,
+      "application_source_unchanged": true
     }
   }
 }

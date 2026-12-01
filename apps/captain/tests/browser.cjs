@@ -666,6 +666,12 @@ const http = require("node:http");
     const compactCard = page.getByTestId("order-" + id);
     const control = (label) =>
       compactCard.getByRole("button", { name: label, exact: true });
+    const waitForResponsiveContacts = async (width) => {
+      // useWindowDimensions commits after the viewport event. These controls
+      // establish that React has applied the new width before geometry is read.
+      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
+      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
+    };
     assert.equal(
       await compactCard.getByText(base.customer_phone, { exact: true }).count(),
       0,
@@ -678,11 +684,7 @@ const http = require("node:http");
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      // useWindowDimensions updates React after the viewport event. Wait for the
-      // responsive contact controls before measuring the primary action, rather
-      // than inspecting the previous width's row during that render transition.
-      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
-      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
+      await waitForResponsiveContacts(width);
       await layout("collapsed card " + width);
       // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
       const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 350 ? 1 : width < 380 ? 2 : 3);
@@ -790,6 +792,7 @@ const http = require("node:http");
       { width: 844, height: 390 },
     ]) {
       await page.setViewportSize(viewport);
+      await waitForResponsiveContacts(viewport.width);
       await layout("orders " + viewport.width);
       await page.screenshot({
         path: path.join(out, "audit-orders-" + viewport.width + ".png"),
