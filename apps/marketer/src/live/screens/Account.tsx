@@ -114,7 +114,16 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         <SettingsRow icon={LogOut} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
-      {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy}>
+      {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy} footer={<>
+        {!!cardError && <Banner tone="danger" message={cardError} />}
+        <Button title="اعتماد البطاقة" loading={cardBusy} onPress={() => {
+          if (cardBusy) return;
+          setCardBusy(true); setCardError("");
+          void saveCard(cardDraft).then(() => setCardDraft(undefined)).catch(() => setCardError("تعذّر حفظ البطاقة. أعيدي المحاولة."))
+            .finally(() => setCardBusy(false));
+        }} />
+        <Button title="تجاهل التغييرات" variant="ghost" disabled={cardBusy} onPress={() => setCardDraft(undefined)} />
+      </>}>
         <Txt kind="small" tone="soft">معاينة مباشرة؛ تُحفظ خيارات البطاقة لهذا الحساب فقط بعد الاعتماد.</Txt>
         <ProfileCard preview profile={profile} photo={photo} overview={overview} options={cardDraft} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />
@@ -125,14 +134,6 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         {cardDraft.style !== "minimal" && ([['balance', 'الرصيد المالي'], ['points', 'رصيد النقاط'], ['held', 'المحجوز للقبض'], ['expected', 'ربح الطلبات الجارية']] as const).map(([key, title]) =>
           <View key={key} style={styles.row}><Txt style={styles.rowText}>{title}</Txt><Switch value={cardDraft[key]} accessibilityLabel={`إظهار ${title} في بطاقتي`} disabled={cardBusy}
             onValueChange={(value) => setCardDraft({ ...cardDraft, [key]: value })} /></View>)}
-        {!!cardError && <Banner tone="danger" message={cardError} />}
-        <Button title="اعتماد البطاقة" loading={cardBusy} onPress={() => {
-          if (cardBusy) return;
-          setCardBusy(true); setCardError("");
-          void saveCard(cardDraft).then(() => setCardDraft(undefined)).catch(() => setCardError("تعذّر حفظ البطاقة. أعيدي المحاولة."))
-            .finally(() => setCardBusy(false));
-        }} />
-        <Button title="تجاهل التغييرات" variant="ghost" disabled={cardBusy} onPress={() => setCardDraft(undefined)} />
       </Sheet>}
     </ScrollView>
   );

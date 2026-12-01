@@ -5,7 +5,7 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ChevronRight, Gift, ReceiptText, Settings, ShoppingBag } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInRight, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFly, type CartFlight } from "./storefront/CartFly";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
@@ -78,9 +78,9 @@ export function Shell(props: ShellProps) {
   const active = preview ?? appearance;
   const chrome = useChrome();
   useEffect(() => {
-    chrome(schemes[active.theme].palette.ivory, isDark(active.theme));
+    chrome(schemes[active.theme].palette.ivory, isDark(active.theme), active);
     return () => chrome(schemes.nature.palette.ivory, false);
-  }, [active.theme, chrome]);
+  }, [active, chrome]);
   return <ThemeProvider value={active}>
     <Workspace {...props} appearance={appearance} previewAppearance={setPreview} saveAppearance={save} />
   </ThemeProvider>;
@@ -162,6 +162,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
+  // Statement and pickups are peers inside one wallet. Replacing the peer view
+  // retains its loaded balance, filters and scroll context without growing Back.
+  const walletView = useCallback((view: "statement" | "pickups") => setLayers((current) => {
+    const last = current[current.length - 1];
+    return last?.k !== "wallet" || last.view === view ? current : [...current.slice(0, -1), { ...last, view }];
+  }), []);
   const pop = useCallback(() => {
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
     if (confirmationId) { setConfirmationId(undefined); setLayers([]); setTab("orders"); }
@@ -503,7 +509,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
         {top && top.k !== "activity" && (
-          <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)} style={{ flex: 1 }}>
+          <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)}
+            exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}
@@ -518,8 +525,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} />}
 
-            {top.k === "wallet" && <WalletScreen pickups={top.view === "pickups"} openPickups={() => push({ k: "wallet", view: "pickups" })}
-              openStatement={() => push({ k: "wallet", view: "statement" })} requirePayout={protection.locks.payout}
+            {top.k === "wallet" && <WalletScreen pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
+              openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
             {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
@@ -610,7 +617,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 }
 
 function screenTransition(mode: StorefrontOptions["transition"]) {
-  const transition = { fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode];
+  const transition = { fade: FadeIn, slide: SlideInRight, lift: FadeInUp, expand: ZoomIn }[mode];
   return transition.duration(190).reduceMotion(ReduceMotion.System);
 }
 

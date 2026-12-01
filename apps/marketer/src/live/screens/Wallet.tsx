@@ -9,6 +9,8 @@ import { ArrowUpRight, ChevronLeft, LockKeyhole, Wallet as WalletIcon } from "lu
 import { LinearGradient } from "expo-linear-gradient";
 import { Badge, Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
+import { BrandLoading } from "../../design/BrandLoading";
+import { ValuePulse } from "../../design/ValuePulse";
 import { cancelPickup } from "../pickupApi";
 import { confirmOnDevice } from "../authProtection";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -73,7 +75,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       setFailed(false);
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [key, retries, receiptId, pickups]);
+  }, [key, retries, receiptId]);
   const records = useMemo(() => {
     if (!statement) return [];
     const rows = !pickups ? walletRecords(statement, filter) : pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
@@ -128,7 +130,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   ] : [];
 
   return (
-    <View style={styles.screen}>
+    <View testID="wallet-screen" style={styles.screen}>
       <View style={styles.screen}>
         <FlashList data={records} keyExtractor={(row) => row.family + ":" + row.id}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
@@ -140,9 +142,12 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
                   <MotionIcon icon={WalletIcon} size={23} color={color.goldSoft} />
                   <Txt kind="small" tone="onHero">الرصيد المتاح</Txt>
                 </View>
+                <ValuePulse value={hidden ? "hidden" : statement?.balance ?? "unavailable"}>
                 <Txt kind="title" tone="onHero" accessibilityRole="header">
                   {statement ? money(statement.balance) : loading ? "جارٍ التحميل…" : "الرصيد غير متاح"}
                 </Txt>
+                </ValuePulse>
+                {!statement && loading && <BrandLoading compact size={32} onHero label="نحمّل رصيدك وحركاتك…" />}
                 {statement && <View style={styles.held}><LockKeyhole size={16} color={color.heroMuted} /><Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt></View>}
                 {statement && <Pressable accessibilityRole="button" accessibilityLabel={pending ? "التحقق من طلب القبض" : pickups ? "إنشاء طلب قبض" : "طلب قبض جديد"}
                   accessibilityState={{ disabled: !pending && (failed || !!disabledReason) }} disabled={!pending && (failed || !!disabledReason)}
@@ -301,7 +306,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   screen: { flex: 1, minHeight: 0 },
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl },
   header: { gap: space.md, paddingBottom: space.md },
-  hero: { padding: space.lg, gap: space.sm, borderRadius: radius.xl },
+  hero: { padding: space.lg, gap: space.sm, borderRadius: radius.xl, minHeight: touch * 4 },
   held: { ...rtlRow, gap: space.xs, flexWrap: "wrap" },
   create: { ...rtlRow, justifyContent: "center", gap: space.sm, marginTop: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.onHero },
   tabs: { ...rtlRow, gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: color.brandSoft },

@@ -9,6 +9,7 @@ import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome } from "../design/Chrome";
+import { ThemeProvider } from "../design/Theme";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
@@ -352,13 +353,16 @@ export default function App() {
   useEffect(() => {
     if (loaded || fontError) void SplashScreen.hideAsync().catch(() => undefined);
   }, [loaded, fontError]);
-  const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false });
-  const report = useCallback((page: string, dark: boolean) => setChrome((c) => (c.page === page && c.dark === dark ? c : { page, dark })), []);
+  const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false, appearance: defaultAppearance });
+  const report = useCallback((page: string, dark: boolean, appearance = defaultAppearance) => setChrome((c) => (
+    c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners
+      ? c : { page, dark, appearance }
+  )), []);
   return (
     <DiagnosticBoundary><SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <StatusBar style={chrome.dark ? "light" : "dark"} />
-        {(loaded || fontError) && <PreviewTools />}
+        {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
         <Chrome.Provider value={report}>
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
         </Chrome.Provider>

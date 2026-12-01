@@ -36,6 +36,7 @@ const statement = { balance: 120000, held: 20000, settings: { enabled: true, min
 ] };
 const withdrawalIds = new Set();
 let pickupCount = 0;
+let walletReads = 0;
 let memberName = "ليلى حسن";
 const campaign = { id: "11111111-1111-4111-8111-111111111111", name: "عناية مختارة", description: "اختاري من الكتالوج", image_url: img, target_type: "section", target_value: "products" };
 orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ريم القبّاني", customer_phone: "0933100199",
@@ -56,7 +57,8 @@ const server = http.createServer((q, r) => {
   const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf" }[path.extname(f)] || "application/octet-stream";
   r.writeHead(200, { "content-type": t }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
-  const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined });
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
+    ...(process.env.BROWSER_ARGS ? { args: JSON.parse(process.env.BROWSER_ARGS) } : {}) });
   const ctx = await browser.newContext({
     viewport: { width: Number(process.env.VIEWPORT_WIDTH || 390), height: Number(process.env.VIEWPORT_HEIGHT || 800) },
     reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference",
@@ -70,7 +72,8 @@ const server = http.createServer((q, r) => {
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
-  await page.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
+  const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
+  await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
@@ -190,7 +193,7 @@ const server = http.createServer((q, r) => {
         area: "المزة", area_id: "a1", status: "paid", requested_at: new Date().toISOString(), decided_at: new Date().toISOString() });
       return j(statement);
     }
-    if (u.pathname.endsWith("/earnings_my_statement")) return j(statement);
+    if (u.pathname.endsWith("/earnings_my_statement")) { walletReads++; return j(statement); }
     if (u.pathname.endsWith("/earnings_request_withdrawal")) {
       const {p_id, p_amount} = JSON.parse(r.request().postData());
       if (!withdrawalIds.has(p_id)) {
@@ -239,6 +242,15 @@ const server = http.createServer((q, r) => {
   try {
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (process.env.DESIGN_TEAM === "1") {
+    // Match the supplied no-photo state; black fixture pixels are not product art.
+    for (const item of catalog.products) item.media = [];
+    delete campaign.image_url;
+    for (const reward of club.rewards) delete reward.image_url;
+    await require("./design-team.cjs").runDesignTeam({ page, shot, club, walletReads: () => walletReads, out });
+    assert.deepEqual(errors, [], "design-team journey has no browser runtime errors");
+    return;
+  }
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
   assert.equal(await page.getByTestId("biometric-mark").count(),0,"public login has no decorative fingerprint");
   await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حساباً"]');
@@ -500,9 +512,9 @@ const server = http.createServer((q, r) => {
   const checkout = page.getByRole("button", { name: "إتمام الطلب", exact: true });
   await page.getByRole("button", { name: /^تعديل ربحك للقطعة/ }).click();
   await profit.fill("");
-  assert.ok(await checkout.isDisabled());
-  assert.ok(await page.getByRole("button", { name: "حفظ التعديل", exact: true }).isDisabled());
-  await page.getByRole("button", { name: "إلغاء التعديل", exact: true }).click();
+  assert.ok(await page.getByRole("button", { name: "حفظ التعديل في السلة", exact: true }).isDisabled());
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("button", { name: "حفظ التعديل في السلة", exact: true }).waitFor({ state: "hidden" });
   assert.ok(await checkout.isEnabled());
   await page.getByTestId("cart-state").getByText("1", { exact: true }).waitFor();
   await page.getByRole("button", { name: /^إزالة كريم مرطّب من السلة$/ }).click();
@@ -691,7 +703,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).count(), 0, "closing and reopening keeps the selected type");
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).click();
-  await page.getByRole("button", {name:"أهدافي",exact:true}).click();
+  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
@@ -703,10 +715,10 @@ const server = http.createServer((q, r) => {
   assert.ok(resolved && noticeRead);
   await account.click();
   await page.getByRole("button", { name: "نادي NatureCare · النقاط والمكافآت", exact: true }).click();
-  await page.getByRole("button", {name:"أهدافي",exact:true}).click();
+  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
-  await page.getByRole("button",{name:"المتجر",exact:true}).click();
+  await page.getByRole("tab", {name:"المتجر",exact:true}).click();
   await page.getByRole("button",{name:"تفاصيل مجموعة العناية",exact:true}).click();
   await page.getByRole("button",{name:"هذه مكافأتي القادمة",exact:true}).click();
   await page.getByRole("button",{name:"إزالة من هدفي",exact:true}).waitFor();
@@ -726,7 +738,7 @@ const server = http.createServer((q, r) => {
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
-  await page.getByRole("button",{name:"أهدافي",exact:true}).click();
+  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
   await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();
   await page.getByRole("button",{name:"إخفاء الحديقة",exact:true}).click();
   await page.getByRole("button",{name:"إيقاف تنبيه انتهاء النقاط",exact:true}).click();
@@ -747,8 +759,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "المرفوضة", exact: true }).click();
   await page.getByText("لا توجد طلبات بهذه الحالة.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
-  await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
-  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).waitFor();
   statement.settings.enabled = true;
   statement.balance = 0;
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
@@ -847,7 +858,7 @@ const server = http.createServer((q, r) => {
   assert.deepEqual([statement.balance, statement.held], [20425, pickupOpeningHold]);
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).waitFor();
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByRole("button", { name: /طلب قبض، طلب قبض 46/ }).click();
   await page.getByRole("heading", { name: "إيصال طلب القبض رقم 46", exact: true }).waitFor();

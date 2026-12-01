@@ -6,6 +6,8 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import type { Product } from "../model";
+import { MotionIcon } from "../../design/MotionIcon";
+import { StateReveal } from "../../design/StateReveal";
 import { profitChoices } from "./pricing";
 import { rtlRow } from "./controls";
 
@@ -32,12 +34,12 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
         error={value.trim() ? problem : undefined} />
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
-        <Sparkles size={16} color={colors.brand} aria-hidden />
+        {({ pressed }) => <><MotionIcon icon={Sparkles} size={16} color={colors.brand} pressed={pressed} selected={expanded} />
         <Txt kind="small" tone="brand" style={styles.label}>ساعدني بالاختيار</Txt>
-        <ChevronDown size={16} color={colors.brand} aria-hidden style={expanded && styles.open} />
+        <MotionIcon icon={ChevronDown} size={16} color={colors.brand} pressed={pressed} selected={expanded} /></>}
       </Pressable>
       {expanded && (
-        <>
+        <StateReveal>
           <View style={styles.choices}>
             {choices.map((choice) => (
               <Chip key={choice.key} title={choice.label} disabled={choice.disabled}
@@ -48,7 +50,7 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
           {remembered != null && remembered > product.max_profit && (
             <Txt kind="caption" tone="warning">ربحك المحفوظ أعلى من السقف الحالي.</Txt>
           )}
-        </>
+        </StateReveal>
       )}
     </View>
   );

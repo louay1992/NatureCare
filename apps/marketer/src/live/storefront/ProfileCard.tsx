@@ -2,12 +2,15 @@ import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { ArrowLeft, Coins, Eye, EyeOff, SlidersHorizontal, TrendingUp, UserRound, Wallet } from "lucide-react-native";
 import { Txt } from "../../design/kit";
-import { usePalette, useCorners } from "../../design/Theme";
+import { usePalette, useCorners, useTextScale, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, scale, space, touch } from "../../design/tokens";
 import { RollingAmount } from "../../design/RollingAmount";
+import { ValuePulse } from "../../design/ValuePulse";
+import { ToggleIcon } from "../../design/StateIcon";
 import type { Profile } from "../model";
 import type { Overview } from "../overview";
 import { IconButton, rtlRow } from "./controls";
@@ -19,49 +22,74 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
 }) {
   const color = usePalette();
   const corners = useCorners();
-  const { fontScale } = useWindowDimensions();
+  const styles = useStyles();
+  const { width, fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   const mask = hidden || locked;
   const pending = overview.loading ? "جارٍ التحميل…" : "غير متاح";
   const money = (amount?: number) => mask ? "••••" : amount == null ? pending : formatMoney(amount);
   const detailed = options.style !== "minimal";
   const profileFirst = options.style === "classic";
-  const metrics = <View style={[styles.metrics, fontScale > 1.3 && { flexDirection: "column" }]}>
-    {options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet} style={styles.metric}>
-      <View style={styles.label}><Wallet color={color.goldSoft} size={18} /><Txt kind="caption" tone="onHero">الرصيد المتاح</Txt></View>
+  // Reserve a whole money line at the user's effective font size. A narrow card
+  // gives the balance its own row; the secondary points become a compact row.
+  // Keep normal text scaling and the complete amount rather than truncating it.
+  const effectiveScale = textScale * fontScale;
+  const columnWidth = (width - space.md * 2 - space.lg * 2 - space.sm) / 2;
+  const moneyWidth = (overview.wallet ? formatMoney(overview.wallet.balance) : pending).replace(/[\u202a\u202c]/g, "").length * scale.heading.size * 0.6 * effectiveScale + space.md * 2;
+  const stacked = (effectiveScale > 1.1 && width < 500) || columnWidth < moneyWidth;
+  const metrics = <View style={[styles.metrics, stacked && styles.stackedMetrics]}>
+    {options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet} style={[styles.metric, stacked && styles.stackedMetric]}>
+      <View style={styles.label}><Wallet color={color.heroMuted} size={16} aria-hidden /><Txt kind="caption" tone="onHero" style={styles.flex}>الرصيد المتاح</Txt><ArrowLeft size={14} color={color.heroMuted} aria-hidden /></View>
       {overview.wallet && !mask ? <RollingAmount value={overview.wallet.balance} kind="heading" tone="onHero" /> : <Txt kind="heading" tone="onHero">{money(overview.wallet?.balance)}</Txt>}
-      <Txt kind="caption" tone="onHero">{overview.walletError ? "تعذّر تحديث الرصيد" : locked ? "محمي بقفل المحفظة" : "كشف الحركات"}</Txt>
+      {(overview.walletError || locked) && <Txt kind="caption" tone="onHero">{overview.walletError ? "تعذّر تحديث الرصيد" : "محمي بقفل المحفظة"}</Txt>}
     </Pressable>}
-    {options.points && <Pressable accessibilityRole="button" accessibilityLabel="رصيد النقاط والمكافآت" disabled={preview} accessibilityState={{ disabled: preview }} onPress={points} style={styles.metric}>
-      <View style={styles.label}><Coins color={color.goldSoft} size={18} /><Txt kind="caption" tone="onHero">رصيد النقاط</Txt></View>
-      <Txt kind="heading" tone="onHero">{mask ? "••••" : overview.programme?.available ?? pending}</Txt>
-      <Txt kind="caption" tone="onHero">{overview.pointsError ? "تعذّر تحديث النقاط" : !mask && overview.programme?.expiring ? `${overview.programme.expiring} ستنتهي قريباً` : "النقاط والأهداف والمكافآت"}</Txt>
+    {options.points && <Pressable accessibilityRole="button" accessibilityLabel="رصيد النقاط والمكافآت" disabled={preview} accessibilityState={{ disabled: preview }} onPress={points} style={[styles.metric, stacked && styles.stackedMetric]}>
+      <View style={stacked ? styles.compactPoints : undefined}>
+      <View style={[styles.label, stacked && styles.flex]}><Coins color={color.heroMuted} size={16} aria-hidden /><Txt kind="caption" tone="onHero" style={styles.flex}>رصيد النقاط</Txt>{!stacked && <ArrowLeft size={14} color={color.heroMuted} aria-hidden />}</View>
+      <ValuePulse value={mask ? "hidden" : overview.programme?.available ?? pending}><Txt kind="heading" tone="onHero">{mask ? "••••" : overview.programme?.available ?? pending}</Txt></ValuePulse>
+      {stacked && <ArrowLeft size={14} color={color.heroMuted} aria-hidden />}
+      </View>
+      {(overview.pointsError || !!overview.programme?.expiring) && <Txt kind="caption" tone="onHero">{overview.pointsError ? "تعذّر تحديث النقاط" : mask ? "النقاط مخفية" : `${overview.programme?.expiring} ستنتهي قريباً`}</Txt>}
     </Pressable>}
   </View>;
   const identity = <View style={styles.identity}>
-    <View style={[styles.avatar, { backgroundColor: color.brandSoft }]}>{photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" accessibilityLabel="الصورة الشخصية" /> : <UserRound size={29} color={color.brand} />}</View>
-    <View style={styles.flex}><Txt kind={profileFirst ? "title" : "heading"} tone="onHero">{profile.name}</Txt><Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></View>
+    <View style={[styles.avatar, { backgroundColor: color.brandSoft }]}>{photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" accessibilityLabel="الصورة الشخصية" /> : <UserRound size={24} color={color.brand} aria-hidden />}</View>
+    <View style={styles.flex}><Txt kind={profileFirst ? "heading" : "body"} tone="onHero" style={styles.bold}>{profile.name}</Txt><Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></View>
   </View>;
-  return <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.hero, { borderRadius: corners.xl }]}>
-    <View style={styles.heading}><Txt kind="caption" tone="onHero" style={styles.flex}>مساحتك في NatureCare</Txt>
-      {toggleHidden && <IconButton icon={mask ? EyeOff : Eye} dark label={locked ? "الأرصدة محمية بقفل المحفظة" : hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} disabled={locked} onPress={toggleHidden} />}
+  return <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
+  <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.hero, { borderRadius: corners.xl }]}>
+    <View style={styles.heading}>
+      <View style={styles.flex}>{identity}</View>
       {customize && <IconButton icon={SlidersHorizontal} dark label="تخصيص بطاقتي" onPress={customize} />}
     </View>
-    {identity}
     {detailed && <View style={options.style === "wallet" ? styles.walletMetrics : undefined}>{metrics}</View>}
-    {detailed && (options.held || options.expected) && <View style={styles.details}>
-      {options.held && <View style={styles.label}><Wallet color={color.heroMuted} size={15} /><Txt kind="caption" tone="onHero">محجوز للقبض {money(overview.wallet?.held)}</Txt></View>}
-      {options.expected && <View style={styles.label}><TrendingUp color={color.heroMuted} size={15} /><Txt kind="caption" tone="onHero">ربح متوقع {money(expected)}</Txt></View>}
+    {(toggleHidden || (detailed && (options.held || options.expected))) && <View style={styles.footer}>
+      <View style={styles.details}>
+      {detailed && options.held && <View style={styles.label}><Wallet color={color.heroMuted} size={14} aria-hidden /><Txt kind="caption" tone="onHero">محجوز للقبض {money(overview.wallet?.held)}</Txt></View>}
+      {detailed && options.expected && <View style={styles.label}><TrendingUp color={color.heroMuted} size={14} aria-hidden /><Txt kind="caption" tone="onHero">ربح متوقع {money(expected)}</Txt></View>}
+      </View>
+      {toggleHidden && <Pressable accessibilityRole="button" accessibilityLabel={locked ? "الأرصدة محمية بقفل المحفظة" : hidden ? "إظهار المبالغ" : "إخفاء المبالغ"}
+        accessibilityState={{ disabled: locked }} disabled={locked} onPress={toggleHidden}
+        style={({ pressed }) => [styles.privacy, pressed && styles.pressed]}>
+        <ToggleIcon first={Eye} second={EyeOff} active={mask} size={17} color={color.onHero} aria-hidden />
+      </Pressable>}
     </View>}
     {!detailed && options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet} style={styles.heading}><Txt kind="small" tone="onHero" style={styles.flex}>رصيدك {money(overview.wallet?.balance)}</Txt><ArrowLeft color={color.onHero} size={18} /></Pressable>}
-  </LinearGradient>;
+  </LinearGradient></Animated.View>;
 }
-const styles = StyleSheet.create({
-  hero: { borderRadius: radius.xl, padding: space.lg, gap: space.md },
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
+  hero: { borderRadius: corners.xl, padding: space.lg, gap: space.sm },
   heading: { ...rtlRow, gap: space.xs }, identity: { ...rtlRow, gap: space.md }, flex: { flex: 1, minWidth: 0 },
-  avatar: { width: 60, height: 60, borderRadius: 30, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  walletMetrics: { borderTopWidth: 1, borderColor: "rgba(255,255,255,0.15)", paddingTop: space.md },
+  avatar: { width: touch, height: touch, borderRadius: radius.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  walletMetrics: { borderTopWidth: 1, borderColor: color.heroMuted + "26", paddingTop: space.md },
   metrics: { ...rtlRow, alignItems: "stretch", gap: space.sm },
-  metric: { flex: 1, minWidth: 0, minHeight: touch, backgroundColor: "rgba(255,255,255,0.09)", borderRadius: radius.md, padding: space.md, gap: space.xs },
+  stackedMetrics: { flexDirection: "column" },
+  stackedMetric: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", alignSelf: "stretch" },
+  compactPoints: { ...rtlRow, gap: space.sm, minHeight: touch - space.md * 2 },
+  metric: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: touch, backgroundColor: color.onHero + "12", borderRadius: corners.md, padding: space.md, gap: space.xs },
   label: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
-  details: { gap: space.xs }, bold: { fontFamily: font.bold },
-});
+  footer: { ...rtlRow, gap: space.sm },
+  details: { flex: 1, minWidth: 0, gap: space.xs }, bold: { fontFamily: font.bold },
+  privacy: { width: touch, minHeight: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  pressed: { opacity: 0.7 },
+}));
