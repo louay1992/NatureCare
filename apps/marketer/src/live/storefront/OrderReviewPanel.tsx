@@ -69,7 +69,7 @@ function RevisionEntry({ revision, hideAmounts }: { revision: OrderRevision; hid
         <Txt kind="small" style={styles.bold}>{revisionActor(revision)}</Txt>
         <Txt kind="caption" tone="soft">{reviewDate(revision.at)}</Txt>
         <Txt kind="small" tone="soft">{revision.reason ? `السبب · ${revision.reason}` : "السبب غير مسجل"}</Txt>
-        <Txt kind="caption" tone="brand">{lines.length} تغييرات · {expanded ? "طي التفاصيل" : "عرض قبل وبعد"}</Txt>
+        <Txt kind="caption" tone="brand">عدد التغييرات: {lines.length} · {expanded ? "طي التفاصيل" : "عرض قبل وبعد"}</Txt>
       </View>
       <Animated.View pointerEvents="none" accessible={false} style={arrow}><ChevronDown size={18} color={color.brand} /></Animated.View>
     </Pressable>
