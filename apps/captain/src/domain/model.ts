@@ -41,8 +41,8 @@ export const statusActions: Status[] = [
 ];
 export function orderActionAllowed(order: Order, target: Status) {
   // Private sales cannot come back after a cancel; marketer orders can be restored (3.1.0).
-  if (target === "assigned") return order.order_source !== "captain_sale";
-  if (order.order_source !== "marketer_app") return true;
+  if (target === "assigned") return !["captain_sale","personal_wallet"].includes(order.order_source ?? "");
+  if (!["marketer_app","personal_wallet"].includes(order.order_source ?? "")) return true;
   return target !== "delivered" || Boolean(order.fulfillment_warehouse_id);
 }
 export function ascii(value: string) {
@@ -63,6 +63,7 @@ export function amount(text: string): number | null {
   const v = Number(ascii(text.trim()).replaceAll(",", ""));
   return text.trim() !== "" && Number.isFinite(v) && v >= 0 ? v : null;
 }
+export function cashDue(order: Pick<Order,"order_source"|"total">) { return order.order_source === "personal_wallet" ? 0 : Number(order.total); }
 export function money(value: unknown, currency = "ل.س") {
   return (
     Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) +
@@ -90,7 +91,7 @@ export function whatsapp(
   currency: string,
   country: string,
 ) {
-  const text = `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(order.total, currency)}.`;
+  const text = `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : ""}`;
   return (
     "https://wa.me/" +
     phone(order.customer_phone, country) +

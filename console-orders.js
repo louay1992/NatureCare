@@ -50,7 +50,7 @@ export const QUICK_VIEWS=[['waiting','بانتظار الإسناد',{statuses:[
  ['pricing','تعديل سعر',{statuses:['pricing']}],['admin_cancel','ألغتها الإدارة',{statuses:['cancelled'],cancelled_by:'admin'}],['delivered_month','مسلّمة هذا الشهر',{statuses:['delivered'],date:'month'}]];
 const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['assigned','مسند'],['in_delivery','قيد التوصيل'],['followup','متابعة'],['delivered','تم التسليم'],['cancelled','ملغى'],['returned','مرتجع'],['pricing','تعديل سعر']];
 const OPTIONS={
- source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة']],
+ source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة'],['personal_wallet','طلب شخصي من الرصيد']],
  note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
  cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['system','إلغاء تلقائي']],
  sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
@@ -103,7 +103,7 @@ export function orderRow(o){
   <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
   <td>${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
-  <td>${o.team_no?`<span class="clip" title="${E((o.team||'')+' · '+(o.team_code||''))}"><b>#${E(o.team_no)}</b> · ${E(o.marketer||'')}</span>`:`<small>${o.order_source==='marketer_app'?'—':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
+  <td>${o.team_no?`<span class="clip" title="${E((o.team||'')+' · '+(o.team_code||''))}"><b>#${E(o.team_no)}</b> · ${E(o.marketer||o.buyer_name||'')}</span>`:`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي · '+E(o.buyer_name||''):o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
   <td class="status-cell">${statusCell(o)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
@@ -161,7 +161,7 @@ export function ordersPage(s){
 const dl=(rows)=>`<dl>${rows.filter(Boolean).map(([k,v,wide])=>`<div${wide?' class="wide"':''}><dt>${E(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const person=p=>p?`${E(p.name)}${p.phone?` · <bdi>${E(p.phone)}</bdi>`:''}`:'—';
 const ROLE={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
-const KIND={order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع'};
+const KIND={personal_order_hold:'حجز شراء من الرصيد',personal_order_refund:'استرداد ثمن منتجات',personal_order_release:'فك حجز شراء',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع'};
 export function orderSections(o,d,x){
  const full=x&&!Array.isArray(x)&&x.breakdown?x:null;
  const items=full?full.items:(x?.items||o.order_items||[]);
@@ -176,7 +176,9 @@ export function orderSections(o,d,x){
  const lines=full?`<div class="table-scroll"><table class="order-lines"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر القطعة</th><th>الإجمالي</th><th>سعر المنتج</th><th>حصة المشرفة</th><th>ربح المسوّقة</th><th>حصة المديرة</th><th>حصة النائبة</th><th>التكلفة</th></tr></thead><tbody>${items.map(i=>`<tr><td><b>${E(i.name)}</b></td><td>${N(i.qty)}</td><td>${M(i.unit_price)}</td><td><b>${M(i.line_total)}</b></td><td>${i.admin_price!=null?M(i.admin_price):'—'}</td><td>${i.supervisor_share!=null?M(i.supervisor_share):'—'}</td><td>${i.marketer_profit!=null?M(i.marketer_profit):'—'}</td><td>${i.manager_share!=null?M(i.manager_share):'—'}</td><td>${i.deputy_share!=null?M(i.deputy_share):'—'}</td><td>${i.cost!=null?M(i.cost):'—'}</td></tr>`).join('')}</tbody></table></div>`
   :items.map(i=>`<div class="line-item"><div><b>${E(lookup(d.products,i.product_id,i.products?.name||i.name))}</b><small>${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`).join('')||'<p>جارٍ قراءة البنود…</p>';
  const b=full?.breakdown;
- const money=`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div><div class="line-item total"><b>المبلغ المطلوب من الزبون</b><strong>${M((full||o).total)}</strong></div>
+ const personal=o.order_source==='personal_wallet'?`<section class="detail-block"><h3>صاحبة الطلب الشخصي</h3>${dl([['الاسم',E((full||o).buyer_name||'—')],['الدور',E(ROLE[(full||o).buyer_role]||'')],['الفريق',E((full||o).team||'')],['طريقة الدفع','من الرصيد المالي']])}</section>`:'';
+ const money=`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div><div class="line-item total"><b>${o.order_source==='personal_wallet'?'التحصيل النقدي من المستلمة':'المبلغ المطلوب من الزبون'}</b><strong>${M(o.order_source==='personal_wallet'?0:(full||o).total)}</strong></div>
+  ${o.order_source==='personal_wallet'?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M((full||o).total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}
   ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة',b.supervisor],['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة النائبة',b.deputy],['صافي الشركة من المنتجات',b.company_net]].map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
  const notes=(full||o).note||(full||o).captain_note?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الطلب:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}</section>`:'';
  const requests=full?.price_requests?.length?`<section class="detail-block"><h3>طلبات تعديل السعر</h3>${full.price_requests.map(r=>`<div class="line-item"><div><b>${M(r.old_total)} ← ${M(r.new_total)}</b><small>${E(r.reason||'')} · ${date(r.at)}</small></div>${badge(r.status==='pending'?'بانتظار القرار':r.status==='approved'?'معتمد':'مرفوض',r.status==='pending'?'amber':r.status==='approved'?'green':'red')}</div>`).join('')}</section>`:'';
@@ -194,11 +196,11 @@ export function orderSections(o,d,x){
   const facts=`<div class="trace-facts"><span>${icon('warehouse')} ${trace.reserved?.length?'محجوز الآن: '+E(trace.reserved.map(r=>r.product+' × '+r.qty+' في '+r.warehouse).join('، ')):'لا مخزون محجوز الآن'}</span>
    <span>${icon('credit-card')} ${c.counted?'محتسب على الكابتن '+E(c.captain||'')+' بمبلغ '+M(c.owed||0)+' · مستحقه الكلي '+M(c.captain_due||0):'لم يُحتسب على الكابتن بعد (غير مسلّم)'}</span></div>`;
   const log=`<section class="detail-block trace-block"><h3>تتبع الأثر</h3><p class="muted">كل إجراء على الطلب وأثره على المخزون والأرصدة، بالترتيب الزمني. التحصيل من الكابتن مستقل عن التسليم.</p>${facts}<ol class="trace-list">${trace.entries.map(e=>{const [title,sub]=line(e);return `<li class="trace-${e.type}"><span class="activity-dot">${icon(icons[e.type]||'check')}</span><div><b>${E(title)}</b>${e.type==='ledger'?` <b class="amount" dir="ltr">${M(e.amount)}</b>`:''}${sub?`<small>${E(sub)}</small>`:''}${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at)}${e.by?' · '+E(e.by):''}</small></div></li>`;}).join('')}</ol></section>`;
-  return {customer,exec,team,money,notes,requests,ledger:'',log};
+  return {customer,exec,team:team+personal,money,notes,requests,ledger:'',log};
  }
  const events=(full?full.events:x?.events);
  const log=`<section class="detail-block"><h3>سجل الطلب</h3>${events?events.map(e=>`<div class="event-row"><span class="activity-dot">${icon('check')}</span><div><b>${E((STATUS_META[e.status]||[e.status])[0]||'تحديث')}</b>${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at||e.created_at)}${e.by?' · '+E(e.by):''}</small></div></div>`).join('')||'<p>لا توجد أحداث مسجلة.</p>':'<p>جارٍ قراءة السجل…</p>'}</section>`;
- return {customer,exec,team,money,notes,requests,ledger,log};
+ return {customer,exec,team:team+personal,money,notes,requests,ledger,log};
 }
 
 // ---- Spreadsheet export ----
@@ -219,7 +221,7 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
  const orders=styled(book,'الطلبات',ORDER_COLUMNS);
  for(const o of data.orders)orders.addRow([Number(o.order_no),stamp(o.created_at),(STATUS_META[statusKey(o)]||[o.status])[0],CANCELLED_BY[o.cancelled_by]||'',o.customer_name,o.customer_phone||'',o.customer_address||'',o.province||'',o.area||'',
   o.captain||'',o.captain_phone||'',o.warehouse||'',o.team_no?Number(o.team_no):'',o.team||'',o.team_code||'',o.marketer||'',o.marketer_phone||'',(o.products||[]).map(p=>`${p.name} × ${p.qty}`).join('، '),Number(o.items_count||0),
-  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',stamp(o.delivered_at)]);
+  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='personal_wallet'?'طلب شخصي من الرصيد':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',stamp(o.delivered_at)]);
  const items=styled(book,'البنود',ITEM_COLUMNS);
  const n=v=>v==null?'':Number(v);
  for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),n(i.cost)]);

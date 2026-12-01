@@ -1,6 +1,8 @@
 import type { WalletRecord } from "./walletRecords.ts";
 
 export function walletFlow(row: WalletRecord) {
+  if (row.kind === "personal_order_hold") return { direction: "held", tone: "warning", label: "حجز شراء من الرصيد", prefix: "", icon: "held" } as const;
+  if (row.kind === "personal_order_release") return { direction: "released", tone: "info", label: "فك حجز شراء", prefix: "+", icon: "release" } as const;
   if (row.withdrawal) {
     if (row.withdrawal.cancelled_by_owner || ["rejected", "cancelled"].includes(row.status ?? ""))
       return { direction: "released", tone: "info", label: "فكّ الحجز", prefix: "", icon: "release" } as const;

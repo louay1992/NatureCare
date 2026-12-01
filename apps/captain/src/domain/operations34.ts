@@ -290,7 +290,7 @@ export function unseen(alert?: RevisionAlert) {
 }
 
 // ───────── Ledger ─────────
-export type LedgerKind = "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal";
+export type LedgerKind = "wallet_delivery_fee" | "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal";
 export interface CustodyRow {
   seq: number;
   at: string;
@@ -341,6 +341,7 @@ export interface AccountOverview {
   pickups: { count: number; deducted: number; net: number; fees: number };
   payments: { count: number; total: number };
   wages: { delivery: number; pickup: number; paid: number | null };
+  wallet_fees?: number;
   adjustments: { count: number; total: number };
   days: { day: string; delivered: number }[];
   recent: CustodyRow[];
@@ -384,7 +385,7 @@ export interface RoundSummary {
   delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string }[];
   postponed: { order_id: string; order_no: number; customer: string; deliver_from: string; deliver_to: string; confirmed: boolean }[];
   returns: { order_id: string; order_no: number; customer: string; status: string; at: string; pieces: number }[];
-  money: { opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number };
+  money: { wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number };
   previous?: { round_no: number; at: string; status: string } | null;
 }
 export interface Round {

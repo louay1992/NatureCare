@@ -5,7 +5,7 @@ import React from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Button, Icon, RollingNumber, StatusBadge, Text, useTheme } from "./primitives";
-import { followupStatuses, mapLink, money, phone, statuses, whatsapp, type OrderFilter } from "../domain/model";
+import { followupStatuses, mapLink, money, cashDue, phone, statuses, whatsapp, type OrderFilter } from "../domain/model";
 import type { Order, Snapshot, Status } from "../domain/types";
 
 const workDate = new Intl.DateTimeFormat("ar-SY-u-nu-latn", {
@@ -121,8 +121,8 @@ export function Dashboard({
             )}
           </Pressable>
           <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={{ color: colors.headerText, fontSize: 13 }}>#{next.order_no} · للتحصيل</Text>
-            <Text style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(next.total, currency)}</Text>
+            <Text style={{ color: colors.headerText, fontSize: 13 }}>#{next.order_no} · {next.order_source === "personal_wallet" ? "مدفوع من الرصيد" : "للتحصيل"}</Text>
+            <Text style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(next), currency)}</Text>
           </View>
           <View style={s.row}>
             {[

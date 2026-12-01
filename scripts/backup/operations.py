@@ -339,6 +339,9 @@ def apply_data(production, stage, business, copies):
             cur.execute('select naturecare_private.club_restore_repair()')
         cur.execute("set local session_replication_role='origin'")
         # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
+        cur.execute("select to_regprocedure('naturecare_private.personal_restore_validate()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.personal_restore_validate()')
         cur.execute("select to_regprocedure('naturecare_private.rebuild_custody()') is not null")
         if cur.fetchone()[0]:
             cur.execute('select naturecare_private.rebuild_custody()')

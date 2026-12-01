@@ -109,12 +109,12 @@ export function editForm(kind,id,d){
  if(kind==='earn-settings'){
   const r=d.earnings?.settings||{};
   title='إعدادات الأرصدة والسحب';
-  body=check('enabled','السحب مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للسحب (ل.س)',r.min??0,'number','required min="0" step="0.01"')
+  body=check('personal_orders_enabled','شراء المنتجات من الرصيد مفعّل',r.personal_orders_enabled)+check('enabled','السحب مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للسحب (ل.س)',r.min??0,'number','required min="0" step="0.01"')
    +text('note','تعليمات السحب (تظهر في التطبيقات)',r.note||'')
    +field('manager_rate','حصة مديرة المبيعات (% من سعر الإدارة للقطعة)',r.manager_rate??0,'number','required min="0" max="100" step="0.01"')
    +field('deputy_rate','حصة النائبة (% من سعر الإدارة للقطعة)',r.deputy_rate??0,'number','required min="0" max="100" step="0.01"')
    +field('fee','أجرة توصيل طلب القبض للكابتن (ل.س)',r.fee??0,'number','required min="0" step="0.01"');
-  note='تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
+  note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفراً وتوضح تسوية أجرتهم. تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};

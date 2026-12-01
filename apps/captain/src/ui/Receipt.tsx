@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import { Animated, Easing, Platform, Share, View } from "react-native";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { date, money } from "../domain/model";
+import { cashDue, date, money } from "../domain/model";
 import type { Order } from "../domain/types";
 
 const native = Platform.OS !== "web";
@@ -100,8 +100,9 @@ export function DeliveryReceipt({
           </View>
           <Text style={s.muted}>{order.customer_name}</Text>
           <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.field, marginVertical: 4 }} />
-          {row("المبلغ المحصّل", money(order.total, currency), true)}
+          {row("المبلغ المحصّل", money(cashDue(order), currency), true)}
           {Number(order.delivery_fee) > 0 && row("أجرتك", money(order.delivery_fee, currency))}
+          {order.order_source === "personal_wallet" && <Text style={s.muted}>المنتجات والتوصيل مدفوعان من الرصيد. خُصمت أجرتك من المبلغ المستحق عليك للشركة.</Text>}
           {row("الوقت", date(at))}
         </View>
       </Animated.View>
@@ -112,7 +113,7 @@ export function DeliveryReceipt({
         label="مشاركة الإيصال"
         onPress={() =>
           void Share.share({
-            message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}\nالمبلغ المحصّل: ${money(order.total, currency)}\nالكابتن: ${captain}\n${date(at)}`,
+            message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}\nالمبلغ المحصّل: ${money(cashDue(order), currency)}\nالكابتن: ${captain}\n${date(at)}`,
           }).catch(() => {})
         }
       />

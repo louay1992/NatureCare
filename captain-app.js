@@ -328,7 +328,7 @@ function compactOrder(o){
       <span class="order-ellipsis" title="${address}">${address}</span>
     </div>
     <div class="order-compact-row order-compact-footer">
-      <span class="order-amount">المطلوب <b>${money(o.total)}</b></span>
+      <span class="order-amount">المطلوب <b>${money(o.order_source==="personal_wallet"?0:o.total)}</b></span>
       ${oActs(o,true)}
       <span class="order-chevron" aria-hidden="true">${ic("chev")}</span>
     </div>
@@ -368,7 +368,7 @@ function oc2(o){
       ${o.customer_address?`<div class="ad">${ic("pin")}<span>${esc(o.customer_address)}</span></div>`:'<div class="ad mut">لا يوجد عنوان مسجّل</div>'}
     </div>
     <div class="prods">${items}
-      <div class="sum"><span>منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</span><span class="tt">المطلوب: <b>${money(o.total)}</b></span></div></div>
+      <div class="sum"><span>منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</span><span class="tt">المطلوب: <b>${money(o.order_source==="personal_wallet"?0:o.total)}</b></span>${o.order_source==="personal_wallet"?`<p>مدفوع من الرصيد. أجرتك ${money(o.delivery_fee)} تخصم من مستحق الشركة عند التسليم؛ لا تحصيل نقدي.</p>`:""}</div></div>
     ${o.note?`<div class="flag a">${ic("msg")}<div><b>ملاحظة الإداري</b> <span class="mut">· ${when(admNoteAt(o))}</span><br>${esc(o.note)}</div></div>`:""}
     ${o.captain_note&&k!=="delivered"?`<div class="flag">${ic("note")}<div><b>ملاحظتك</b> <span class="mut">· ${when(o.captain_note_at||o.status_at)}</span><br>${esc(o.captain_note)}</div></div>`:""}
     ${pp?`<div class="flag">${ic("hourglass")}<div>بانتظار موافقة الإداري على تعديل السعر (${money(pp.old_total)} ← ${money(pp.new_total)})</div></div>`:""}
@@ -384,7 +384,7 @@ function oDetail(o){
      <div class="qa"><a class="qb wa" href="${waUrl(o)}" target="_blank" rel="noopener">${waIc()} واتساب</a>${mapUrl(o)?`<a class="qb mp" href="${mapUrl(o)}" target="_blank" rel="noopener">${ic("pin")} الخريطة</a>`:""}</div>
      ${o.customer_address?`<div class="addr">${ic("pin")}<span>${esc(o.customer_address)}</span></div>`:""}</div>
    <div class="dsec"><div class="dh">المنتجات</div>${itemsLine(o)}
-     <div class="tot"><div><div class="mut">المطلوب من الزبون</div><div class="amt">${money(o.total)}</div></div><div class="mut" style="text-align:end">منتجات ${money(o.items_total)}<br>توصيل ${money(o.delivery_fee)}</div></div></div>
+     <div class="tot"><div><div class="mut">المطلوب من الزبون</div><div class="amt">${money(o.order_source==="personal_wallet"?0:o.total)}</div></div><div class="mut" style="text-align:end">منتجات ${money(o.items_total)}<br>توصيل ${money(o.delivery_fee)}</div></div></div>
    ${(o.note||o.captain_note||prBox(o))?`<div class="dsec"><div class="dh">الملاحظات</div>
     ${o.note?`<div class="note adm">${ic("msg")}<div><b>من الإداري:</b> ${esc(o.note)}<div class="mut" style="font-size:12px">بتاريخ ${when(admNoteAt(o))}</div></div></div>`:""}
     ${o.captain_note?`<div class="note">${ic("note")}<div>${esc(o.captain_note)}<div class="mut" style="font-size:12px">كتبتها بتاريخ ${when(o.captain_note_at||o.status_at)}</div></div></div>`:""}
@@ -473,7 +473,7 @@ function ask(title,html,ok,cls,icon){
   });
 }
 const askDeliver=id=>{const o=D.orders.find(x=>x.id===id);
-  return ask("تأكيد التسليم",`هل سلّمت الطلب <b>#${o.order_no}</b> للزبون <b>${esc(o.customer_name)}</b>؟<br>المبلغ المستلم من الزبون:<div style="font-size:26px;font-weight:800;color:#15803d">${money(o.total)}</div><div class="mut">سيُخصم المنتجات من جردك ولا يمكن التراجع.</div>`,"نعم، تم التسليم","g","checkc")};
+  return ask("تأكيد التسليم",`هل سلّمت الطلب <b>#${o.order_no}</b> للزبون <b>${esc(o.customer_name)}</b>؟<br>المبلغ المستلم من الزبون:<div style="font-size:26px;font-weight:800;color:#15803d">${money(o.order_source==="personal_wallet"?0:o.total)}</div>${o.order_source==="personal_wallet"?`<div>أجرتك ${money(o.delivery_fee)} تخصم من المستحق عليك للشركة.</div>`:""}<div class="mut">سيُخصم المنتجات من جردك ولا يمكن التراجع.</div>`,"نعم، تم التسليم","g","checkc")};
 async function quick(id,k){
   if(k==="delivered"){ if(!await askDeliver(id)) return; if(await run(sb.rpc("deliver_order",{p_order:id,p_note:null}),"تم التسليم")) refresh(); return }
   if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
@@ -582,7 +582,7 @@ function drawStock(){
    :`<div class="empty" style="box-shadow:none">${EMPTY_SVG}<b>${(D.stock||[]).length?"لا نتائج مطابقة":"لا يوجد جرد مسجَّل"}</b><span>${(D.stock||[]).length?"جرّب تغيير البحث أو الفلتر":"سيضيف الإداري بضاعتك قريباً"}</span></div>`;
 }
 const LEDGER_PAGE_SIZE=50;
-const LEDGER_TITLES={orders:"الطلبات المسلّمة",pay:"الدفعات المسددة",fees:"أجور التوصيل"};
+const LEDGER_TITLES={orders:"الطلبات المسلّمة",pay:"الدفعات وتسويات الأجور",fees:"أجور التوصيل"};
 const LEDGER_TOTALS={orders:"delivered_total",pay:"paid_total",fees:"fees_total"};
 let ASUB="",ledger=null,ledgerRequest=0,ledgerLimit=LEDGER_PAGE_SIZE,ledgerLoading=false,ledgerError=false;
 function resetLedger(){

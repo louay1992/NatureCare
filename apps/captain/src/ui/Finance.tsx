@@ -526,7 +526,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
         <Sheet title="كيف تكوّن هذا المبلغ؟" onClose={() => setHow(false)}>
           <Text style={s.muted}>{periodLabel[period]}: {o.from === o.to ? o.from : `${o.from} ← ${o.to}`}</Text>
           {[["رصيدك في بداية الفترة", m(o.opening)], ["+ تحصيل الطلبات المسلّمة", m(o.orders.collected)], ["− صرف طلبات القبض (الصافي + الأجرة)", m(o.pickups.deducted)],
-            ["− ما سلّمته للإدارة", m(o.payments.total)], ["± تسويات ومرتجعات", m(o.adjustments.total)]].map(([k, v]) => (
+            ["− ما سلّمته للإدارة", m(o.payments.total)], ["− أجور طلبات مدفوعة من الرصيد", m(o.wallet_fees ?? 0)], ["± تسويات ومرتجعات", m(o.adjustments.total)]].map(([k, v]) => (
             <View key={k} style={[s.row, { paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border }]}><Text style={{ flex: 1 }}>{k}</Text><Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v}</Text></View>
           ))}
           <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>= {o.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة"}</Text><Text style={{ fontWeight: "700", fontSize: 18 }}>{m(o.closing)}</Text></View>
