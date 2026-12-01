@@ -14,7 +14,7 @@ export const statusKey=o=>o.status==='new'&&!o.captain_id?'waiting':o.status;
 export const statusPill=o=>{let [label,tone]=STATUS_META[statusKey(o)]||[o.status||'غير محدد','closed'];if(o.status==='cancelled'&&o.cancelled_by==='admin')label='ألغته الإدارة';return `<span class="status-pill s-${tone}"><i></i>${E(label)}</span>`;};
 // Short day and time for list rows (the full date is in the tooltip).
 export const shortDate=v=>{if(!v)return '';const d=new Date(v);return d.toLocaleString('ar',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Damascus'});};
-export const CANCELLED_BY={admin:'ألغته الإدارة',captain:'ألغاه الكابتن',system:'إلغاء تلقائي'};
+export const CANCELLED_BY={admin:'ألغته الإدارة',captain:'ألغاه الكابتن',marketer:'ألغته المسوّقة',system:'إلغاء تلقائي'};
 
 const STORE='naturecare-console-orders-filters';
 export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:'',delivered_from:'',delivered_to:'',source:'',province:'',area:'',captain:'',warehouse:'',
@@ -54,7 +54,7 @@ const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['a
 const OPTIONS={
  source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة'],['personal_wallet','طلب شخصي من الرصيد']],
  note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
- cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['system','إلغاء تلقائي']],
+ cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['marketer','ألغتها المسوّقة'],['system','إلغاء تلقائي']],
  sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
 };
 const LABELS={search:'بحث',source:'المصدر',province:'المحافظة',area:'المنطقة',captain:'الكابتن',warehouse:'المستودع',product:'المنتج',team:'الفريق',supervisor:'المشرفة',manager:'مديرة المبيعات',
