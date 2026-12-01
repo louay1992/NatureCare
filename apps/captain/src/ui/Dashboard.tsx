@@ -8,12 +8,15 @@
 // Motion map (development plan §8; every motion settles at once when motion is reduced):
 //   - Entrance: the sections rise 10 px and fade in, 55 ms apart, ease-out 280 ms. Once per app session only:
 //     returning to the tab is frequent and stays still.
-//   - Day ring: the arc draws to today's share in 900 ms (ease-out) and follows later changes from where it was;
-//     the delivered count rolls. A finished day pops the check once (spring) with a success haptic.
-//   - Next order: when it changes (delivered, started), the new order slides in from the right edge where Arabic
-//     starts, 240 ms. Its products unfold under a turning chevron.
-//   - Icons: the follow-up hourglass turns over once when it appears; the preparation bar fills once.
-//   - Press: every tappable surface dips to 97% (90 ms in, 140 ms out); contact buttons to 92%.
+//   - Day ring: the arc draws to today's share in 600 ms (ease-out) on the session's first view and follows later
+//     changes from where it was; the delivered count rolls. A finished day pops the check once (spring) in step
+//     with a success haptic; the count stays until the check replaces it.
+//   - Next order: when it changes (delivered, started), the new order slides in from the left edge, the way "next"
+//     enters in Arabic (native RTL push), 240 ms. Its products unfold under a turning chevron.
+//   - Icons: the follow-up hourglass turns over once (300 ms) and the preparation bar fills once, with the entrance.
+//     A return to the tab keeps the ring, icons, bar and logo still: it happens dozens of times a day.
+//   - Press: every tappable surface dips to 97% (90 ms in, 140 ms out, after a 60 ms press delay so a scroll does
+//     not dip the cards); contact buttons to 92%.
 import { Pull, type Refresh } from "./motion";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Linking, Platform, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
@@ -64,21 +67,24 @@ function Press({ onPress, depth = 0.97, style, children, disabled, ...a11y }: {
   const v = useAnimatedValue(1);
   const to = (x: number, ms: number) => {
     if (motion) Animated.timing(v, { toValue: x, duration: ms, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+    else v.setValue(1);
   };
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPressIn={() => to(depth, 90)} onPressOut={() => to(1, 140)} onPress={onPress} {...a11y}>
+    // A short press delay: a finger that starts a scroll does not dip every card it lands on.
+    <Pressable accessibilityRole="button" unstable_pressDelay={60} disabled={disabled} onPressIn={() => to(depth, 90)} onPressOut={() => to(1, 140)} onPress={onPress} {...a11y}>
       <Animated.View style={[style, { transform: [{ scale: v }] }]}>{children}</Animated.View>
     </Pressable>
   );
 }
 
 /** Today's deliveries as a ring: draws to its share, follows later changes, pops a check once when the day is done. */
-function DayRing({ done, total, size, track, fill, ink, muted }: { done: number; total: number; size: number; track: string; fill: string; ink: string; muted: string }) {
+function DayRing({ done, total, size, track, fill, ink, muted, play }: { done: number; total: number; size: number; track: string; fill: string; ink: string; muted: string; play: boolean }) {
   const motion = useMotion();
   const { prefs } = React.useContext(UiContext);
   const ratio = total > 0 ? Math.min(1, done / total) : 0;
   const complete = total > 0 && done >= total;
-  const draw = useAnimatedValue(motion ? 0 : ratio);
+  // The first appearance in a session draws from empty; a return to the tab starts where the day already is.
+  const draw = useAnimatedValue(motion && play ? 0 : ratio);
   const pop = useAnimatedValue(complete ? 1 : 0);
   const celebrated = useRef(complete);
   useEffect(() => {
@@ -86,7 +92,7 @@ function DayRing({ done, total, size, track, fill, ink, muted }: { done: number;
       draw.setValue(ratio);
       return;
     }
-    Animated.timing(draw, { toValue: ratio, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    Animated.timing(draw, { toValue: ratio, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [ratio, motion, draw]);
   useEffect(() => {
     if (!complete) {
@@ -94,17 +100,32 @@ function DayRing({ done, total, size, track, fill, ink, muted }: { done: number;
       pop.setValue(0);
       return;
     }
-    if (celebrated.current || !motion) {
+    if (celebrated.current) {
       pop.setValue(1);
       return;
     }
     celebrated.current = true;
+    // The haptic is not motion: it marks the finished day even with reduced motion, in step with the check.
+    const success = () => {
+      if (prefs.haptics && native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    };
+    if (!motion) {
+      pop.setValue(1);
+      success();
+      return;
+    }
     pop.setValue(0);
-    Animated.sequence([
-      Animated.delay(700),
-      Animated.spring(pop, { toValue: 1, speed: 14, bounciness: 12, useNativeDriver: native }),
-    ]).start();
-    if (prefs.haptics && native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    let alive = true;
+    const wait = Animated.delay(600);
+    wait.start(({ finished }) => {
+      if (!finished || !alive) return;
+      success();
+      Animated.spring(pop, { toValue: 1, speed: 14, bounciness: 12, useNativeDriver: native }).start();
+    });
+    return () => {
+      alive = false;
+      wait.stop();
+    };
   }, [complete, motion, pop, prefs.haptics]);
   const stroke = 9, r = (size - stroke) / 2, c = 2 * Math.PI * r;
   return (
@@ -126,9 +147,15 @@ function DayRing({ done, total, size, track, fill, ink, muted }: { done: number;
         />
       </Svg>
       {complete ? (
-        <Animated.View style={{ opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
-          <Icon name="check" size={34} color={fill} />
-        </Animated.View>
+        <>
+          {/* The count stays until the check takes its place. */}
+          <Animated.View style={{ position: "absolute", alignItems: "center", opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+            <Text style={{ fontSize: 26, lineHeight: 30, fontWeight: "700", color: ink, fontVariant: ["tabular-nums"] }}>{done}</Text>
+          </Animated.View>
+          <Animated.View style={{ opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
+            <Icon name="check" size={34} color={fill} />
+          </Animated.View>
+        </>
       ) : (
         <View style={{ alignItems: "center" }}>
           <RollingNumber value={done} format={(n) => String(n)} style={{ fontSize: 26, lineHeight: 30, fontWeight: "700", color: ink, fontVariant: ["tabular-nums"] }} />
@@ -140,22 +167,24 @@ function DayRing({ done, total, size, track, fill, ink, muted }: { done: number;
 }
 
 /** An icon that turns over once when it appears (the follow-up hourglass). */
-function FlipOnce({ children }: { children: React.ReactNode }) {
+function FlipOnce({ play, children }: { play: boolean; children: React.ReactNode }) {
   const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
+  const run = motion && play;
+  const v = useAnimatedValue(run ? 0 : 1);
   useEffect(() => {
-    if (motion) Animated.timing(v, { toValue: 1, duration: 600, delay: 450, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }).start();
-  }, [motion, v]);
+    if (run) Animated.timing(v, { toValue: 1, duration: 300, delay: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [run, v]);
   return <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>{children}</Animated.View>;
 }
 
 /** A bar that fills once from the start edge (the right, in Arabic). */
-function FillBar({ percent, color, track }: { percent: number; color: string; track: string }) {
+function FillBar({ percent, color, track, play }: { percent: number; color: string; track: string; play: boolean }) {
   const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
+  const run = motion && play;
+  const v = useAnimatedValue(run ? 0 : 1);
   useEffect(() => {
-    if (motion) Animated.timing(v, { toValue: 1, duration: 700, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [motion, v]);
+    if (run) Animated.timing(v, { toValue: 1, duration: 600, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [run, v]);
   return (
     <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }} style={{ backgroundColor: track, height: 6, borderRadius: 3, overflow: "hidden", flexDirection: "row-reverse" }}>
       <Animated.View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: v.interpolate({ inputRange: [0, 1], outputRange: ["0%", Math.max(0, Math.min(100, percent)) + "%"] }) }} />
@@ -163,7 +192,7 @@ function FillBar({ percent, color, track }: { percent: number; color: string; tr
   );
 }
 
-/** The next order's content slides in from the right edge when the next order changes. */
+/** The next order's content slides in from the left edge, the way "next" enters in Arabic, when it changes. */
 function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
   const motion = useMotion();
   const v = useAnimatedValue(1);
@@ -175,7 +204,7 @@ function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
     v.setValue(0);
     Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   }, [id, motion, v]);
-  return <Animated.View style={{ gap: 12, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ gap: 12, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }] }}>{children}</Animated.View>;
 }
 
 export function Dashboard({
@@ -288,7 +317,7 @@ export function Dashboard({
           onPress={() => onOrders("delivered")}
           style={[s.card, s.row, { gap: 14, padding: 14 }]}
         >
-          <DayRing done={deliveredToday.length} total={dayTotal} size={84} track={colors.soft} fill={colors.green} ink={colors.text} muted={colors.muted} />
+          <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.soft} fill={colors.green} ink={colors.text} muted={colors.muted} />
           <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
             <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
@@ -413,7 +442,7 @@ export function Dashboard({
       ) : needsAction ? null : (
         <Rise index={section++} play={play}>
           <View testID="today-calm-card" style={[s.card, { alignItems: "center", gap: 6, paddingVertical: 22 }]}>
-            <AnimatedLogo size={64} testID="today-logo" />
+            <AnimatedLogo size={64} testID="today-logo" active={play} />
             <Text style={{ fontWeight: "700", fontSize: 17 }}>شغلك مرتب</Text>
             <Text style={[s.muted, { textAlign: "center" }]}>لا طلبات تحتاج إجراءً الآن. ستصلك الطلبات الجديدة هنا فور إسنادها.</Text>
           </View>
@@ -441,7 +470,7 @@ export function Dashboard({
                   style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}
                 >
                   <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: urgentFollow ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
-                    <FlipOnce><Icon name="hourglass" size={20} color={urgentFollow ? colors.red : colors.primary} /></FlipOnce>
+                    <FlipOnce play={play}><Icon name="hourglass" size={20} color={urgentFollow ? colors.red : colors.primary} /></FlipOnce>
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                     <Text style={{ fontWeight: "700" }}>{follow.total} {follow.total === 1 ? "طلب يحتاج متابعتك اليوم" : "طلبات تحتاج متابعتك اليوم"}</Text>
@@ -466,7 +495,7 @@ export function Dashboard({
                       <Text style={{ fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>{completion}%</Text>
                     </View>
                     <Text style={[s.muted, { fontSize: 13 }]}>منتجات {enRoute.length} طلب قيد التوصيل</Text>
-                    <FillBar percent={completion} color={colors.accent} track={colors.soft} />
+                    <FillBar percent={completion} color={colors.accent} track={colors.soft} play={play} />
                   </View>
                   {chevron}
                 </Press>
