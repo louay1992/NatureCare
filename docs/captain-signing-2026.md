@@ -71,3 +71,13 @@ The existing administrator application retains its previous signing identity.
 - Feed commit `060bd65` on `android-releases` announces 34000. The raw GitHub feed and `/downloads/latest.json` both serve it. `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256.
 - The app's own `checkReleaseFeeds`, run against the production feeds, offers 3.4.0 to installed 32000 and 33000, and nothing to 34000.
 - 3.3.0 was never published. 3.4.0 replaces it and installs directly over 3.2.0.
+
+## Verified 3.5.4 build (signed, not yet published)
+
+- Source: main `c653088c881fff7fb5e57de3c1b36a8b2d0db1a4` (merge of #86, head `446fa1f`). Build run `46605878329`, job `production-candidate`; exact build checkout `edd4ad774a899c654a2561d52323449fbfcd1d82`, whose whole tree `0332a54` equals the merge commit's.
+- Unsigned candidate SHA-256: `400318d38db4bf4e7ad6bf7fc546bbceab79b437b61ca1f5aa475fbe096f4133` (matches the build's own `SHA256SUMS`).
+- Signed `Delivery-Captain-3.5.4.apk` (Claude): 54,354,978 bytes; SHA-256 `05c125f6cdaf3989f4e95a00abbcd56654c97d793b8b379caddad910c5e427bf`. v2 and v3 signatures, one signer, the approved certificate `a4e18905…6b62`; zipalign verified. Keystore decrypted into a private tmpfs directory, SHA-256 `412d0338…` checked, plaintext shredded right after signing.
+- Package/version: `net.naturecare.delivery.captain`, 3.5.4, versionCode 35004, minSdk 24, arm64-v8a and armeabi-v7a. The embedded app config has `updates: {enabled: false}`.
+- Static upgrade comparison against the published 3.5.3 (`91c0fad6…9344`): same package and certificate, versionCode 35003 → 35004, identical 33 permissions and 32 manifest components. Not a signed upgrade on an ARM phone.
+- Captain transfer acceptance on Android 15 passed on the #86 head, including the Club rewards screen and the native crash report (build 35004).
+- Delivered to the owner with the source ZIP of the merge commit (SHA-256 `4846e8d2a9caa0b3f6cf963603459e8ff9da50ff23fff87420da3f1118c131e2`), `SHA256SUMS` and a verification report. Publishing needs `captain-v3.5.4` to be created (ChatGPT or the owner); then `android-releases/latest.json` is updated.
