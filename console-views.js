@@ -69,12 +69,13 @@ export function finance(s){
   const balance=numeric(b.balance);
   const action=balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+b.captain_id,'secondary','credit-card'):'';
   const amount=balance<0?M(-balance)+' لصالح الكابتن':M(balance);
-  return `<tr><td><b>${E(name(b))}</b></td><td><strong class="amount">${amount}</strong></td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}</td><td>${action}</td></tr>`;
+  const fees=numeric(b.wallet_fees_total)?`<small>أجور طلبات مدفوعة من الرصيد ${M(b.wallet_fees_total)}</small>`:'';
+  return `<tr><td><b>${E(name(b))}</b></td><td><strong class="amount">${amount}</strong></td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
  }).join('');
  return `<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
  <section class="panel">${panelHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'ابحث باسم الكابتن…')}</div>
  ${rows.length?`<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`:empty('لا توجد أرصدة مطابقة',s.query?'جرّب اسماً آخر.':'يظهر هنا حساب كل كابتن توصيل.','','','wallet')}</section>
- <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
+ <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
 const PICKUP_STATUS = {
  pending: ['قيد الانتظار', 'amber'], paid: ['تم الصرف', 'green'], rejected: ['مرفوض', 'red']

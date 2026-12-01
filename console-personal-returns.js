@@ -2,16 +2,20 @@ import {escapeHTML as E,money,date} from './console-model.js';
 import {button,icon} from './console-views.js';
 
 // One return receipt, with an exact retry packet kept for this administrator's browser session.
+const DAMAGED='تعذر قراءة محاولة مرتجع محفوظة لهذا الطلب في المتصفح. الكميات المعروضة بعد التجاهل تُقرأ من الخادم وتشمل كل مرتجع سُجّل سابقاً؛ راجعها قبل الإرسال.';
 export function personalReturnDialog({backend,order,actor,active=()=>true}){
  const d=document.getElementById('confirm'),key=`naturecare-personal-return:${actor}:${order.id}`;
  return new Promise(resolve=>{
-  let ctx,step='select',quantities={},reason='',restock=true,pending,error='',sending=false,ended=false,storageBlocked=false;
-  try{const raw=sessionStorage.getItem(key);if(raw){const x=JSON.parse(raw);if(x.p_order!==order.id||typeof x.p_request!=='string'||!Array.isArray(x.p_items))throw Error('invalid receipt');pending=x;}}
-  catch{storageBlocked=true;error='تعذر قراءة محاولة المرتجع السابقة. راجع نتيجة الطلب قبل إرسال مرتجع جديد.';}
+  let ctx,step='select',quantities={},reason='',restock=true,pending,error='',sending=false,ended=false,damaged=false;
+  // An unreadable browser store or a corrupt saved attempt must not block returns: the administrator may ignore it.
+  // The quantities shown next are read from the server and include every receipt already recorded.
+  try{const raw=sessionStorage.getItem(key);if(raw){const x=JSON.parse(raw);if(!x||x.p_order!==order.id||typeof x.p_request!=='string'||!Array.isArray(x.p_items))throw Error('invalid receipt');pending=x;}}
+  catch{damaged=true;}
   const items=()=>ctx?.items||[],selection=()=>items().filter(i=>Number(quantities[i.item_id])>0).map(i=>({item_id:i.item_id,qty:Number(quantities[i.item_id])}));
   const amount=()=>selection().reduce((n,x)=>n+Math.round(Number(items().find(i=>i.item_id===x.item_id).unit_price)*100)*x.qty,0)/100;
-  const persist=packet=>{sessionStorage.setItem(key,JSON.stringify(packet));pending=packet;};
-  const forget=()=>{sessionStorage.removeItem(key);pending=undefined;};
+  // Without browser storage the exact retry packet still lives for this dialog.
+  const persist=packet=>{try{sessionStorage.setItem(key,JSON.stringify(packet));}catch{/* kept in memory */}pending=packet;};
+  const forget=()=>{try{sessionStorage.removeItem(key);}catch{/* nothing stored */}pending=undefined;};
   const finish=value=>{
    if(ended)return;ended=true;d.close();d.classList.remove('personal-return-dialog');
    d.removeEventListener('click',click);d.removeEventListener('input',input);d.removeEventListener('change',input);d.removeEventListener('cancel',cancel);
@@ -25,7 +29,7 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
    d.innerHTML=`<div class="confirm-body return-body"><header class="return-heading"><span class="round-icon ${step==='success'?'green':'amber'}">${icon(step==='success'?'check-circle':'package')}</span><div><small>طلب شخصي #${E(order.order_no)}</small><h2 id="confirm-title">${headline}</h2></div></header>
     ${!ctx?`<p role="status">جارٍ قراءة المنتجات والكميات المتبقية…</p>${error?`<div class="form-error" role="alert">${E(error)}</div>${button('إعادة المحاولة','return-load','','secondary')}`:''}${button('إغلاق','return-close','','secondary')}`:
     step==='success'?`<section class="return-success" role="status"><span>أُعيد إلى الرصيد</span><strong class="amount">${money(ctx.receipt.amount)}</strong><p>عُكست حصص القطع المرتجعة فقط. أجرة الكابتن باقية.</p><small>إيصال <bdi>${E(ctx.receipt.id)}</bdi></small></section>${button('العودة إلى الطلب','return-done','','primary')}`:
-    storageBlocked?`<div class="form-error" role="alert">${E(error)}</div>${button('إغلاق','return-close','','secondary')}`:
+    damaged?`<div class="form-error" role="alert">${E(DAMAGED)}</div><div class="button-row return-controls">${button('إغلاق','return-close','','secondary')}${button('تجاهل المحاولة المحفوظة','return-discard','','primary')}</div>`:
     pending?`<div class="info-note">${icon('wallet')} توجد محاولة إرسال محفوظة لهذا الطلب. تحقّق من نتيجتها قبل إنشاء مرتجع آخر؛ سيُستخدم معرّف الإرسال نفسه.</div><p>الكميات: ${pending.p_items.map(x=>`${E(items().find(i=>i.item_id===x.item_id)?.name||'منتج')} × ${E(x.qty)}`).join('، ')}</p><p>${E(pending.p_note)}</p><div id="return-error" class="form-error" role="alert">${E(error)}</div>${controls()}`:
     !ctx.eligible?`<p>لا توجد كميات متاحة للمرتجع في طلب مسلّم.</p>${button('إغلاق','return-close','','secondary')}`:
     step==='select'?`<p class="muted">حدّد الكمية المرتجعة من كل منتج. تظهر الكميات المعادة سابقاً لمنع تكرارها.</p><div class="return-list">${items().map((i,n)=>`<article class="return-line"><div><b>${E(i.name)}</b><small>المطلوب ${E(i.qty)} · المرتجع سابقاً ${E(i.returned_qty)} · المتبقي ${E(i.remaining_qty)}</small><span>${money(i.unit_price)} للقطعة</span></div><label for="return-qty-${n}"><span>كمية الإرجاع</span><input id="return-qty-${n}" data-return-item="${E(i.item_id)}" aria-label="كمية إرجاع ${E(i.name)}" type="number" min="0" max="${E(i.remaining_qty)}" step="1" inputmode="numeric" value="${E(quantities[i.item_id]||0)}" ${i.remaining_qty===0?'disabled':''}></label></article>`).join('')}</div>
@@ -42,7 +46,7 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
    reason=d.querySelector('#return-reason')?.value??reason;restock=d.querySelector('#return-restock')?.checked??restock;
    const total=d.querySelector('#return-amount');if(total)total.textContent=money(amount());syncButtons();
   };
-  const load=async()=>{try{ctx=await backend.personalReturnContext(order.id);if(!ctx||!Array.isArray(ctx.items))throw Error('تعذر قراءة تفاصيل المرتجع.');if(!storageBlocked)error='';}catch(e){error=e.message;}paint();if(ctx&&!pending)d.querySelector('input:not([disabled])')?.focus();};
+  const load=async()=>{try{ctx=await backend.personalReturnContext(order.id);if(!ctx||!Array.isArray(ctx.items))throw Error('تعذر قراءة تفاصيل المرتجع.');error='';}catch(e){error=e.message;}paint();if(ctx&&!pending)d.querySelector('input:not([disabled])')?.focus();};
   const send=async()=>{
    if(sending||!active())return;
    try{
@@ -61,6 +65,7 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
    if(act==='return-close')return finish(null);
    if(act==='return-done')return finish(ctx.receipt);
    if(act==='return-load')return void load();
+   if(act==='return-discard'){forget();damaged=false;error='';paint();d.querySelector('input:not([disabled])')?.focus();return;}
    if(act==='return-all'){for(const i of items())quantities[i.item_id]=i.remaining_qty;error='';return paint();}
    if(act==='return-back'){step='select';return paint();}
    if(act!=='return-next')return;

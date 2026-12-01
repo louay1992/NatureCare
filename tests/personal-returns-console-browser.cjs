@@ -48,7 +48,17 @@ window.supabase={createClient:()=>({
    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    const dialog=page.locator('#confirm'),sheet=page.locator('#sheet');
    const open=async()=>{await page.locator('[data-action="order"][data-value="o1"]').first().click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();await dialog.getByText('المنتجات المرتجعة',{exact:true}).waitFor();await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).waitFor();};
-   await page.goto(origin+'/console#orders');await open();
+   await page.goto(origin+'/console#orders');
+   if(viewport.width===1280){
+    // A corrupt saved attempt does not block returns: the administrator ignores it and reads the server quantities.
+    await page.evaluate(()=>sessionStorage.setItem('naturecare-personal-return:admin-return-qa:o1','{corrupt'));
+    await page.locator('[data-action="order"][data-value="o1"]').first().click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();
+    await dialog.getByText(/تعذر قراءة محاولة مرتجع محفوظة/).waitFor();assert.equal(await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).count(),0);
+    await dialog.getByRole('button',{name:'تجاهل المحاولة المحفوظة',exact:true}).waitFor();await page.waitForTimeout(400);await page.screenshot({path:path.join(out,'corrupt-attempt.png')});
+    await dialog.getByRole('button',{name:'تجاهل المحاولة المحفوظة',exact:true}).click();
+    await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('naturecare-personal-return:admin-return-qa:o1')),null);
+   }else await open();
    await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).fill('1');await dialog.getByLabel('كمية إرجاع Second',{exact:true}).fill('1');
    await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();assert.match(await dialog.locator('#return-error').textContent(),/سبب/);
    await dialog.locator('#return-reason').fill('قطعتان مرتجعتان <img src=x>');await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();
@@ -63,7 +73,7 @@ window.supabase={createClient:()=>({
    await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).fill('2');await dialog.locator('#return-reason').fill('زيادة غير مسموحة');await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();assert.match(await dialog.locator('#return-error').textContent(),/الكميات/);
    await dialog.getByRole('button',{name:'إرجاع كل المتبقي',exact:true}).click();await dialog.locator('#return-restock').uncheck();await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();await dialog.getByRole('button',{name:'تأكيد المرتجع وإعادة المبلغ',exact:true}).click();await dialog.getByText('سُجّل المرتجع',{exact:true}).waitFor();
    serverState=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa.return-server')));assert.equal(serverState.refund,385);assert.equal(serverState.receipts.length,2);assert.equal(serverState.receipts[1].packet.p_restock,false);
-   await page.screenshot({path:path.join(out,viewport.width+'-receipt.png')});assert.deepEqual(errors,[]);await context.close();console.log(viewport.width+': partial selection, reason, review, lost reply/reload/exact retry, history and full remaining return passed');
+   await page.screenshot({path:path.join(out,viewport.width+'-receipt.png')});assert.deepEqual(errors,[]);await context.close();console.log(viewport.width+': '+(viewport.width===1280?'ignored corrupt saved attempt, ':'')+'partial selection, reason, review, lost reply/reload/exact retry, history and full remaining return passed');
   }
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

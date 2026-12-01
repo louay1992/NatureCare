@@ -155,6 +155,97 @@ test('personal wallet orders: role prices, commissions, wallet holds, zero cash 
    await as('admin');assert.equal((await one('select personal_return_context($1)',[order])).eligible,false);
    await db.exec('reset role');await db.query('update captains set warehouse_id=$1 where id=$2',[id(3),id(2)]);
   });
+  const custodyParity=async()=>{
+   await db.exec('reset role');
+   const row=(await db.query('select * from captain_balances where captain_id=$1',[id(2)])).rows[0];
+   assert.equal(Number(row.balance),Number(await one('select naturecare_private.custody_balance($1)',[id(2)])),'captain balance is the 3.4 custody ledger');
+   assert.equal(Number(row.paid_total),Number(await one("select coalesce(sum(amount),0) from captain_payments where captain_id=$1 and kind<>'wallet_fee'",[id(2)])),'wallet fees are not cash payments');
+   assert.equal(Number(row.wallet_fees_total),Number(await one("select coalesce(sum(amount),0) from captain_payments where captain_id=$1 and kind='wallet_fee'",[id(2)])));
+   assert.equal(Number(row.balance),Number(row.delivered_total)-Number(row.paid_total)-Number(row.wallet_fees_total));
+   // Same list total and variance as the unrestricted 004000 expressions.
+   const old=(await db.query(`select coalesce((select sum(list_total-coalesce((select sum(i.wallet_returned_qty*i.list_price) from order_items i where i.order_id=o.id),0)) from orders o where o.captain_id=$1 and o.status='delivered'),0) list_total,
+    coalesce((select sum(items_total-wallet_refunded_total-list_total+coalesce((select sum(i.wallet_returned_qty*i.list_price) from order_items i where i.order_id=o.id),0)) from orders o where o.captain_id=$1 and o.status='delivered'),0) variance`,[id(2)])).rows[0];
+   assert.deepEqual([Number(row.list_total),Number(row.variance)],[Number(old.list_total),Number(old.variance)]);
+   return row;
+  };
+  await t.test('review fixes: 500-character return note, statement label, blank-note full return and wallet fee presentation',async()=>{
+   await as('admin');await one("select earnings_admin_adjust($1,$2,'reward',2000,'رصيد مراجعة')",[id(500),uid('marketer')]);
+   const mixed=JSON.stringify([{product_id:id(1),qty:2},{product_id:id(10),qty:2}]);
+   await as('marketer');const q=await one('select personal_order_quote($1,$2,$3::jsonb)',[team,area,mixed]);
+   const order=await one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(501),q.revision,team,area,JSON.stringify(customer),mixed]);await deliver(order);
+   await db.exec('reset role');const no=await one('select order_no from orders where id=$1',[order]);
+   await db.query("insert into captain_payments(captain_id,amount,note) values($1,3,'دفعة نقدية للاختبار')",[id(2)]);
+   await as('admin');const ctx=await one('select personal_return_context($1)',[order]);const rose=ctx.items.find(x=>x.name==='Rose');
+   const note='سبب '+'ط'.repeat(496);assert.equal(note.length,500);
+   const receipt=await one('select personal_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[id(502),order,ctx.revision,JSON.stringify([{item_id:rose.item_id,qty:1}]),note,true]);
+   assert.equal(Number(receipt.amount),110);
+   await db.exec('reset role');assert.equal(await one('select note from naturecare_private.personal_returns where id=$1',[receipt.id]),note,'the receipt keeps the full note');
+   const reasons=(await db.query('select kind,reason from naturecare_private.ledger_entries where ref_id=$1 order by kind',[receipt.id])).rows;
+   assert.deepEqual([...new Set(reasons.map(r=>r.kind))],['order_return','personal_order_refund']);
+   for(const r of reasons){assert.ok(r.reason.length<=300,r.reason.length);assert.ok(r.reason.includes('#'+no)&&r.reason.includes(receipt.id),r.reason);}
+   const row=await custodyParity();assert.ok(Number(row.paid_total)>=3);assert.ok(Number(row.wallet_fees_total)>0);
+   await as('marketer');const st=await one('select earnings_my_statement()');const own=st.entries.filter(e=>e.order_no===no);
+   assert.ok(own.some(e=>e.kind==='personal_order_purchase'),'a partially refunded purchase keeps its purchase label');assert.ok(!own.some(e=>e.kind==='personal_order_hold'));
+   await as('admin');await one('select return_order($1,true,null)',[order]);
+   await db.exec('reset role');assert.equal(await one('select status from orders where id=$1',[order]),'returned');
+   assert.deepEqual((await db.query('select note from naturecare_private.personal_returns where order_id=$1 order by created_at',[order])).rows.map(r=>r.note),[note,'مرتجع كامل للكميات المتبقية من لوحة الإدارة']);
+   await custodyParity();
+   await as('admin');const details=await one("select admin_user_details('captain',$1)",[id(2)]);
+   assert.equal(Number(details.account.paid_total),Number(row.paid_total));assert.equal(Number(details.account.wallet_fees_total),Number(row.wallet_fees_total));
+   assert.ok(details.payments.some(p=>p.kind==='wallet_fee')&&details.payments.some(p=>p.kind==='payment'));
+   const trace=await one('select admin_order_trace($1)',[order]);
+   await db.exec('reset role');assert.equal(new Date(trace.collection.last_payment_at).getTime(),new Date(await one("select max(created_at) from captain_payments where captain_id=$1 and kind<>'wallet_fee'",[id(2)])).getTime());
+   await one('select naturecare_private.personal_restore_validate()');
+  });
+  await t.test('review fixes: an order placed while its area has no captain waits, is assigned with its saved fee and settles once',async()=>{
+   await as('admin');const quiet=await save('area',null,{name:'Kafr Souseh',province_id:await one('select province_id from delivery_areas where id=$1',[area]),delivery_fee:9});
+   await as('marketer');const q=await one('select personal_order_quote($1,$2,$3::jsonb)',[team,quiet,items]);assert.equal(Number(q.total),229);
+   const order=await one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(520),q.revision,team,quiet,JSON.stringify(customer),items]);
+   await db.exec('reset role');assert.deepEqual(Object.values((await db.query('select status,captain_id from orders where id=$1',[order])).rows[0]),['new',null]);
+   await as('admin');const ops=await one('select commerce_operations_summary()');assert.ok(ops.waiting.some(w=>w.id===order));assert.ok(Number(ops.waiting_count)>=1);
+   await assert.rejects(one('select assign_order($1,$2)',[order,id(2)]),/كابتن المنطقة/,'only the area captain');
+   await one('select save_captain_areas($1,$2,$3)',[id(2),[quiet],[]]);
+   await one('select assign_order($1,$2)',[order,id(2)]);
+   await db.exec('reset role');const assigned=(await db.query('select status,captain_id,delivery_fee,total from orders where id=$1',[order])).rows[0];
+   assert.deepEqual([assigned.status,assigned.captain_id,Number(assigned.delivery_fee),Number(assigned.total)],['assigned',id(2),9,229],'the saved fee and wallet total are kept');
+   await as('admin');assert.ok(!(await one('select commerce_operations_summary()')).waiting.some(w=>w.id===order));
+   await db.exec('reset role');const before=Number(await one('select naturecare_private.custody_balance($1)',[id(2)]));
+   await deliver(order);
+   await db.exec('reset role');assert.equal(Number(await one('select sum(amount) from captain_payments where wallet_order_id=$1',[order])),9);
+   assert.equal(Number(await one('select naturecare_private.custody_balance($1)',[id(2)])),before-9,'only the fee settles; no cash collection');
+   assert.equal(Number(await one("select count(*) from naturecare_private.custody_entries where order_id=$1 and kind='collection'",[order])),0);
+   await custodyParity();
+  });
+  await t.test('review fixes: price requests and reassignment after reservation are refused up front; receipts are append-only; a lost-reply retry survives the account check',async()=>{
+   await db.exec('reset role');await db.query("insert into captains(id,name,email,warehouse_id,delivery_fee) values($1,'Second captain','second-captain@test',$2,0)",[id(21),id(3)]);
+   const order=await place('marketer',530);
+   await as('captain');await assert.rejects(one("select request_price_change($1,100,'تعديل')",[order]),/مدفوع من الرصيد/);
+   await one("select set_order_status($1,'in_delivery',null)",[order]);
+   await as('admin');await assert.rejects(one("select admin_order_reassign($1,$2,'تحويل الطلب')",[order,id(21)]),/بدأ توصيل الطلب الشخصي/);
+   await assert.rejects(one('select assign_order($1,$2)',[order,id(2)]),/حجز مخزونه/);
+   await db.exec('reset role');assert.equal(Number(await one('select count(*) from price_requests where order_id=$1',[order])),0);
+   const balanceBefore=await balance('marketer');await as('admin');await one('select cancel_order($1,$2)',[order,'إلغاء مراجعة']);
+   assert.equal(await balance('marketer'),balanceBefore+227,'cancelling releases the full hold');
+   await db.exec('reset role');
+   await assert.rejects(db.query("update naturecare_private.personal_returns set note='تعديل' where true"),/لا تُعدَّل/);
+   await assert.rejects(db.query('delete from naturecare_private.personal_return_items where true'),/لا تُعدَّل/);
+   assert.equal(Number(await one("select count(*) from pg_indexes where schemaname='naturecare_private' and indexname='personal_return_items_item'")),1);
+   // The restore check still refuses a line whose returned quantity no longer matches its receipts.
+   await db.exec("begin;set local session_replication_role='replica'");
+   try{await db.query('update order_items set wallet_returned_qty=0 where id=(select item_id from naturecare_private.personal_return_items limit 1)');
+    await db.exec("set local session_replication_role='origin'");await assert.rejects(one('select naturecare_private.personal_restore_validate()'),/لا تطابق/);
+   }finally{await db.exec('rollback');}
+   await one('select naturecare_private.personal_restore_validate()');
+   const q=await quote('marketer');const args=[id(531),q.revision,team,area,JSON.stringify(customer),items];
+   const placed=await one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',args);
+   await db.exec('reset role');await db.query("update marketer_memberships set status='suspended' where auth_user_id=$1",[uid('marketer')]);
+   try{
+    await as('marketer');assert.equal(await one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',args),placed,'a lost-reply retry returns the accepted order');
+    await assert.rejects(one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[...args.slice(0,5),JSON.stringify([{product_id:id(1),qty:1}])]),/بيانات مختلفة/);
+    await assert.rejects(one('select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(532),...args.slice(1)]),/حساب مبيعات/,'a new submission still needs an active account');
+   }finally{await db.exec('reset role');await db.query("update marketer_memberships set status='approved' where auth_user_id=$1",[uid('marketer')]);}
+   await as('marketer');await one('select personal_order_cancel($1)',[placed]);
+  });
   await t.test('turning purchases off blocks new spending but permits cancellation and resolving accepted submissions',async()=>{
    const order=await place('marketer',308),q=await quote('marketer');
    await as('admin');await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_orders_enabled:false})]);

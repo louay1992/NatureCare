@@ -10,7 +10,8 @@ import {
 import * as Haptics from "expo-haptics";
 import { Button, Card, Icon, Text, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { money } from "../domain/model";
+import { cashDue, money, walletPaid } from "../domain/model";
+import { WalletPaidNote } from "./WalletNote";
 import type { Order } from "../domain/types";
 import type { Preferences } from "../domain/preferences";
 
@@ -32,6 +33,7 @@ export function DeliveryConfirm({
   error: string;
 }) {
   const { colors, s } = useTheme();
+  const wallet = walletPaid(order);
   return (
     <View style={{ gap: 12 }}>
       <Card style={{ backgroundColor: colors.soft, gap: 8 }}>
@@ -42,13 +44,15 @@ export function DeliveryConfirm({
           </Text>
         </View>
         <Text style={s.muted}>المبلغ المحصّل</Text>
-        <Text style={{ fontWeight: "700", fontSize: 24, lineHeight: 32 }}>
-          {money(order.total, currency)}
+        <Text testID="confirm-delivery-amount" style={{ fontWeight: "700", fontSize: 24, lineHeight: 32 }}>
+          {money(cashDue(order), currency)}
         </Text>
       </Card>
+      <WalletPaidNote order={order} currency={currency} testID="confirm-delivery-wallet" />
       <Text style={s.muted}>
-        أكّد بعد تسليم الطلب واستلام المبلغ. بعدها تُسجّل العملية في كشف حسابك
-        ويُحدّث الجرد.
+        {wallet
+          ? "أكّد بعد تسليم الطلب للمستلمة. بعدها تُسجّل العملية في كشف حسابك ويُحدّث الجرد."
+          : "أكّد بعد تسليم الطلب واستلام المبلغ. بعدها تُسجّل العملية في كشف حسابك ويُحدّث الجرد."}
       </Text>
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: colors.red }}>

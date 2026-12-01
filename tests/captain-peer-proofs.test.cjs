@@ -6,7 +6,7 @@ const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
 test('optional evidence is private, immutable, verified against stored bytes metadata and cannot settle custody',async()=>{
  const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
  try{
-  await bootstrap(db,{beforeMigration:async name=>{if(name==='20261201005200_peer_delivery_proofs.sql')await installPeerStorageFixture(db);}});
+  await bootstrap(db,{beforeMigration:async name=>{if(name.endsWith('_peer_delivery_proofs.sql'))await installPeerStorageFixture(db);}});
   await seedPeerFixture(db,{install:false});
   const transfer=id(9100),request=id(9101);
   await peerAs(db,'sender');await peerAction(db,transfer,9102,0,'send',{kind:'cash',receiver_id:f.receiver,amount:500000,currency:'ل.س'});

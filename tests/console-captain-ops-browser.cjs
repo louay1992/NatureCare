@@ -33,7 +33,7 @@ const fixture=`
   snapshot:{currency:'ل.س',delivered:[{order_no:498,customer:'زبون مسلّم',amount:75000,at:past(4)}],
    postponed:[{order_no:501,customer:'زبون مؤجل',deliver_from:'2026-12-02T07:00:00Z',deliver_to:'2026-12-02T10:00:00Z',confirmed:false}],
    returns:[{order_no:497,customer:'زبون رافض',status:'returned',pieces:2,at:past(6)}],
-   money:{opening:50000,collections:75000,pickups:10000,payments:0,adjustments:5000,closing:120000}}}];
+   money:{opening:50000,collections:75000,pickups:10000,payments:0,wallet_fees:7000,adjustments:12000,closing:120000}}}];
  window.holdAnswer=false;window.failAnswer=true;
  const order=id=>({id,order_no:id==='o1'?501:502,status:'in_delivery',customer_name:id==='o1'?'زبون مؤجل':'زبون مؤكد',customer_phone:'0912345678',customer_address:'دمشق',
   total:150000,items_total:140000,delivery_fee:10000,created_at:past(40),order_source:'admin',captain_id:'c1',area_id:null});
@@ -216,9 +216,12 @@ const fixture=`
   await sheet.getByText('#497 · زبون رافض',{exact:true}).waitFor();
   await sheet.getByText(/تُستلم الطرود عبر مسار المرتجعات/).waitFor();
   const money=sheet.locator('.ops-money');
-  for(const [label,value] of [['رصيد العهدة عند البداية','50,000 ل.س'],['تحصيلات الطلبات','75,000 ل.س'],['طلبات قبض صرفها الكابتن','10,000 ل.س'],['دفعات سلّمها للإدارة','0 ل.س'],['تسويات','5,000 ل.س'],['دفعات استُلمت بعد الإقفال','20,000 ل.س'],['عهدة الكابتن الآن','110,000 ل.س']])
+  for(const [label,value] of [['رصيد العهدة عند البداية','50,000 ل.س'],['تحصيلات الطلبات','75,000 ل.س'],['طلبات قبض صرفها الكابتن','10,000 ل.س'],['دفعات سلّمها للإدارة','0 ل.س'],['أجور طلبات مدفوعة من الرصيد','7,000 ل.س'],['تسويات','12,000 ل.س'],['دفعات استُلمت بعد الإقفال','20,000 ل.س'],['عهدة الكابتن الآن','110,000 ل.س']])
    assert.equal(await money.locator('.line-item').filter({hasText:label}).locator('b').last().textContent(),value,label);
   assert.equal(await money.locator('.line-item.total strong').textContent(),'120,000 ل.س');
+  // The signed rows add up to the closing custody, wallet order fees included (#91).
+  const signed=await money.locator('.line-item:not(.total)').evaluateAll(rows=>rows.slice(0,6).map(r=>{const sign=r.querySelector('.ops-sign')?.textContent||'',n=Number(r.querySelector('b').textContent.replace(/[^0-9.]/g,''));return sign==='−'?-n:n;}));
+  assert.equal(signed.reduce((a,b)=>a+b,0),120000,'rows add up to the closing custody');
   const note=sheet.locator('.ops-review-note');
   await note.waitFor();
   assert.ok(await note.isVisible());

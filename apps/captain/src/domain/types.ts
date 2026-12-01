@@ -60,13 +60,18 @@ export interface Payment {
   amount: number;
   note?: string;
   created_at: string;
+  /** "wallet_fee" settles a wallet order's delivery fee against the company due (#91); it is not cash. */
+  kind?: "payment" | "withdrawal" | "wallet_fee";
+  wallet_order_id?: string | null;
 }
 export interface Balance {
   balance: number;
   delivered_count: number;
   delivered_total: number;
+  /** Cash payments and pickup payouts; wallet fees are in wallet_fees_total (servers before 20261201005000 mixed them in). */
   paid_total: number;
   fees_total: number;
+  wallet_fees_total?: number;
 }
 export interface Stock {
   product_id?: string;

@@ -14,7 +14,7 @@ import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
 import { money } from "../domain/model";
 import {
-  balanced, clock, damascusDay, ledgerKinds, shiftDay, statementKinds, when,
+  balanced, clock, damascusDay, ledgerIcon, ledgerKinds, shiftDay, statementKinds, when,
   type AccountOverview, type CustodyLog, type CustodyRow, type StatementDoc,
 } from "../domain/operations34";
 
@@ -60,7 +60,7 @@ export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency
     >
       <View style={[s.row, { gap: 10 }]}>
         <View style={{ width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: up ? colors.successFill || colors.soft : colors.dangerFill }}>
-          <Icon name={r.kind.startsWith("peer_") ? "cash" : r.kind === "pickup_payout" ? "cash" : r.kind === "admin_payment" ? "wallet" : r.kind === "collection" ? "checkc" : "undo"} size={17} color={up ? colors.green : colors.red} />
+          <Icon name={ledgerIcon(r.kind)} size={17} color={up ? colors.green : colors.red} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ fontWeight: "700" }}>{r.title}{r.party ? <Text style={[s.muted, { fontWeight: "400" }]}> · {r.party}</Text> : null}</Text>

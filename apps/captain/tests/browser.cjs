@@ -1525,11 +1525,43 @@ const http = require("node:http");
     await page.getByTestId("pickup-filter-all").waitFor();
     await page.getByTestId("custody-fab").waitFor();
     await page.screenshot({ path: path.join(out, "ops-pickups.png") });
+    // 3.5.5 (#91): a purchase paid from the buyer's balance arrives in delivery.
+    const personal = { ...base, id: "00000000-0000-0000-0000-0000000000a1", order_no: 1401, status: "in_delivery", order_source: "personal_wallet",
+      customer_name: "مستلمة الرصيد", note: null, total: 67000, items_total: 60000, delivery_fee: 7000, fulfillment_warehouse_id: "w1",
+      order_items: [{ ...base.order_items[0], id: "ia1" }] };
+    orders = [...orders, personal];
     ops34 = null;
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
     await page.getByTestId("basket-button").waitFor();
+    // Zero cash in the card, the delivery confirmation and the details, with the fee explanation; no price edits.
+    if (await page.getByTestId("fresh-orders").count()) await page.getByTestId("fresh-orders").click();
+    const personalCard = page.getByTestId("order-" + personal.id);
+    await personalCard.waitFor();
+    assert.doesNotMatch(norm(await personalCard.innerText()), /67,000/, "the wallet total is not shown as cash");
+    await page.getByTestId("wallet-note-" + personal.id).getByText("لا تحصيل نقدي من المستلمة", { exact: true }).waitFor();
+    await personalCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
+    await page.getByTestId("confirm-delivery-hold").waitFor();
+    assert.equal(norm(await page.getByTestId("confirm-delivery-amount").innerText()), "0 ل.س");
+    const walletConfirm = page.getByTestId("confirm-delivery-wallet");
+    await walletConfirm.getByText("لا تحصيل نقدي من المستلمة", { exact: true }).waitFor();
+    assert.match(norm(await walletConfirm.innerText()), /أجرتك 7,000 ل\.س تخصم من المستحق عليك للشركة عند التسليم/);
+    assert.equal(await page.getByText(/واستلام المبلغ/).count(), 0, "no cash to receive");
+    await page.screenshot({ path: path.join(out, "wallet-delivery-confirm.png") });
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
+    await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
+    assert.equal(calls.filter((c) => c.path.endsWith("/deliver_order") && c.body?.p_order === personal.id).length, 0);
+    await personalCard.getByRole("button", { name: "توسيع الطلب", exact: true }).click();
+    await personalCard.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("order-cash-due").waitFor();
+    assert.equal(norm(await page.getByTestId("order-cash-due").innerText()), "المطلوب 0 ل.س");
+    assert.match(norm(await page.getByTestId("order-wallet-note").innerText()), /لا تحصيل نقدي من المستلمة[\s\S]*أجرتك 7,000 ل\.س/);
+    for (const label of ["طلب تعديل الإجمالي", "تعديل السعر مباشرة", "تعديل المنتجات", "إسناد لكابتن آخر"])
+      assert.equal(await page.getByRole("button", { name: label, exact: true }).count(), 0, label + " is not offered on a wallet order");
+    await page.screenshot({ path: path.join(out, "wallet-order-details.png") });
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
+    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
     networkDown = true;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
@@ -1564,7 +1596,7 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Captain integration: club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

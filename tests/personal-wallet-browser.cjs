@@ -9,7 +9,9 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
  try{
   const binary=process.env.BROWSER_BINARY;browser=await chromium.launch({executablePath:binary,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  for(const role of (process.env.PERSONAL_ROLES?.split(',')||['supervisor','marketer','manager','deputy'])){
+  // ':off' = the administration switched purchases off (nothing held); ':missing' = a server without the functions.
+  for(const entry of (process.env.PERSONAL_ROLES?.split(',')||['supervisor','marketer','manager','deputy','marketer:off','supervisor:off','supervisor:missing'])){
+   const [role,mode='']=entry.split(':');let contextCalls=0;
    const context=await browser.newContext({viewport:{width:Number(process.env.PERSONAL_WIDTH||375),height:812},reducedMotion:process.env.PERSONAL_MOTION==='1'?'no-preference':'reduce',locale:'ar',serviceWorkers:'block'}),page=await context.newPage();
    let available=150000,posted=0,drop=true,history=[],lastPacket;const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
@@ -21,7 +23,8 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
     const rpc=url.pathname.split('/rpc/')[1],args=req.postDataJSON()??{};
     const price=role==='marketer'?110000:100000;
     if(rpc==='staff_my_profile')return json({name:'ليلى حسن',role,membership:role==='marketer'?'approved':null,team:'فريق الشام',province:'دمشق'});
-    if(rpc==='personal_order_context')return json({enabled:true,name:'ليلى حسن',phone:'0912345678',role,available,held:history.filter(o=>o.state==='held').reduce((n,o)=>n+o.total,0),team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'دمشق · المزة',province_id:'p1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price,max_order_qty:20,image:null}]});
+    if(rpc==='personal_order_context'){contextCalls++;if(mode==='missing')return json({code:'PGRST202',message:'Could not find the function public.personal_order_context(p_team) in the schema cache',details:null,hint:null},404);}
+    if(rpc==='personal_order_context')return json({enabled:mode!=='off',name:'ليلى حسن',phone:'0912345678',role,available,held:history.filter(o=>o.state==='held').reduce((n,o)=>n+o.total,0),team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'دمشق · المزة',province_id:'p1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price,max_order_qty:20,image:null}]});
     if(rpc==='personal_order_list')return json(history);
     if(rpc==='personal_order_quote')return json({revision:'fixture-revision',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:price})),items_total:args.p_items.reduce((n,i)=>n+i.qty*price,0),delivery_fee:5000,total:args.p_items.reduce((n,i)=>n+i.qty*price,5000),available,remaining:available-args.p_items.reduce((n,i)=>n+i.qty*price,5000)});
     if(rpc==='personal_order_submit'){
@@ -41,6 +44,18 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
    });
    await page.goto('http://127.0.0.1:'+server.address().port+'/');
    await page.getByRole('textbox',{name:'رقم الموبايل',exact:true}).fill('0912345678');await page.getByLabel('كلمة المرور',{exact:true}).fill('good');await page.getByRole('button',{name:'تسجيل الدخول',exact:true}).click();
+   if(mode){
+    if(role==='marketer'){
+     await page.getByRole('tab',{name:'حسابي',exact:true}).click();await page.getByRole('button',{name:'مظهر التطبيق',exact:true}).waitFor();
+     for(let i=0;i<50&&!contextCalls;i++)await page.waitForTimeout(100);assert.ok(contextCalls>0,'the switch is read from the server');await page.waitForTimeout(300);
+     assert.equal(await page.getByRole('button',{name:'طلب لنفسي',exact:true}).count(),0,'switched off hides «طلب لنفسي»');
+    }else{
+     await page.getByText('الشراء من الرصيد غير متاح حالياً.',{exact:true}).waitFor();
+     assert.equal(await page.getByRole('button',{name:'أضيفي لطلبك الشخصي',exact:true}).count(),0);
+     assert.ok(!(await page.locator('body').innerText()).includes('Could not find'),'no PostgREST English text');
+    }
+    await page.screenshot({path:path.join(out,role+'-'+mode+'.png'),fullPage:true});assert.deepEqual(errors,[]);await context.close();console.log(entry+': personal purchases hidden with an Arabic notice OK');continue;
+   }
    if(role==='marketer'){
     await page.getByRole('tab',{name:'حسابي',exact:true}).click();
     if(process.env.PERSONAL_DARK==='1'){

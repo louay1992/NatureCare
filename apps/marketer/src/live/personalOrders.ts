@@ -1,4 +1,14 @@
-import { rpc } from "./api";
+import { rpc, ServerError } from "./api";
+import { personalMissing, personalUnavailable } from "./personalAccess";
+async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  try {
+    return await rpc<T>(name, args);
+  } catch (e) {
+    if (e instanceof ServerError && personalMissing(e))
+      throw new ServerError(personalUnavailable, e.definitive, e.connection, e.status, e.code);
+    throw e;
+  }
+}
 export type PersonalItem = { product_id: string; qty: number };
 export type PersonalContext = {
   enabled: boolean;
@@ -70,21 +80,21 @@ export type PersonalOrder = {
 };
 export const personalOrders = {
   context: (team?: string) =>
-    rpc<PersonalContext>(
+    call<PersonalContext>(
       "personal_order_context",
       team ? { p_team: team } : {},
     ),
   quote: (team: string, area: string, items: PersonalItem[]) =>
-    rpc<PersonalQuote>("personal_order_quote", {
+    call<PersonalQuote>("personal_order_quote", {
       p_team: team,
       p_area: area,
       p_items: items,
     }),
   submit: (packet: PersonalPacket) =>
-    rpc<string>("personal_order_submit", packet),
-  list: () => rpc<PersonalOrder[]>("personal_order_list"),
+    call<string>("personal_order_submit", packet),
+  list: () => call<PersonalOrder[]>("personal_order_list"),
   cancel: (order: string) =>
-    rpc<void>("personal_order_cancel", { p_order: order }),
+    call<void>("personal_order_cancel", { p_order: order }),
 };
 export function personalOrderState(state: string) {
   return (

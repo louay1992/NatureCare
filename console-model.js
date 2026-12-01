@@ -29,7 +29,7 @@ export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.provin
 const LIVE_STATES=['assigned','in_delivery','no_answer','closed','other'];
 const STATUS_ACTIONS=[['in_delivery','قيد التوصيل','truck'],['no_answer','لم يرد','warning-circle'],['closed','مغلق','stack'],['other','ملاحظة أخرى','note-pencil']];
 export function orderActions(o){
-  const app=o.order_source==='marketer_app',s=o.status,run=[],blocked=[];
+  const app=o.order_source==='marketer_app',wallet=o.order_source==='personal_wallet',s=o.status,run=[],blocked=[];
   if(LIVE_STATES.includes(s)){
     for(const [to,label,icon] of STATUS_ACTIONS)if(to!==s)run.push({kind:'status',param:to,label,icon,style:'secondary',note:to==='other'?'required':'optional'});
     run.push({kind:'deliver',param:'',label:'تأكيد التسليم',icon:'check-circle',style:'primary',note:'optional'});
@@ -37,6 +37,7 @@ export function orderActions(o){
   if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'optional'});
   if(s==='cancelled'){
     if(app)blocked.push({label:'استرجاع الطلب',reason:'طلب المسوّقة الملغى مغلق ولا يُسترجع؛ يلزم مسار تسوية معتمد.'});
+    else if(wallet)blocked.push({label:'استرجاع الطلب',reason:'الطلب الشخصي الملغى أُعيد حجزه إلى الرصيد ولا يُسترجع؛ تعيد صاحبته الطلب عند الحاجة.'});
     else run.push({kind:'restore',param:'',label:'استرجاع الطلب',icon:'arrows-clockwise',style:'secondary',note:'optional'});
   }
   if(s==='delivered'){

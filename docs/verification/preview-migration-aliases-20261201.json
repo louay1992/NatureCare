@@ -1,0 +1,30 @@
+{
+  "scope": "preview feature branch only; no production migration history modified",
+  "reason": "Resolve duplicate version 20261201005000 and view column collision after importing main166987c; unchanged peer migrations moved after reviewed main chain.",
+  "migrations": [
+    {
+      "previous": "20261201005000_captain_peer_transfers.sql",
+      "canonical": "20261201174501_captain_peer_transfers.sql",
+      "sha256": "abfc32f4d7e4ed58d24ed92a1f32ba543f8a17157b7f4d3315ce5f522f594934",
+      "text_unchanged": true
+    },
+    {
+      "previous": "20261201005100_peer_collaboration.sql",
+      "canonical": "20261201174502_peer_collaboration.sql",
+      "sha256": "fa3fae4d39fb1e73f5ddd7c9373a8ba305b30c1516c48c8d490e5a85e9bf5e45",
+      "text_unchanged": true
+    },
+    {
+      "previous": "20261201005200_peer_delivery_proofs.sql",
+      "canonical": "20261201174503_peer_delivery_proofs.sql",
+      "sha256": "955eddaaa13034d5442801b3b39ec6a0e4bfb9a005f38419edd456baded486ce",
+      "text_unchanged": true
+    },
+    {
+      "previous": "20261201151932_integrated_preview_finance.sql",
+      "canonical": "20261201174504_integrated_preview_finance.sql",
+      "sha256": "cb795589e59269483ac0f3d33eea3305766818219ecbf3e1d8620a20c1e9e403",
+      "text_unchanged": true
+    }
+  ]
+}

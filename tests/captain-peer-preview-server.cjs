@@ -25,7 +25,7 @@ const productImage = (soap) => `<svg xmlns="http://www.w3.org/2000/svg" width="3
 async function start({port=0, dist=path.resolve(__dirname,'../apps/captain/dist/peer-web')}={}) {
  const {PGlite} = await import('@electric-sql/pglite');
  const db = new PGlite();
- await bootstrap(db,{beforeMigration:async name=>{if(name==='20261201005200_peer_delivery_proofs.sql')await installPeerStorageFixture(db);}});
+ await bootstrap(db,{beforeMigration:async name=>{if(name.endsWith('_peer_delivery_proofs.sql'))await installPeerStorageFixture(db);}});
  await seedPeerFixture(db,{install:false});
  // Illustrative product fixtures; the live screen loads the business product's own media without substitution.
  await db.exec(`insert into public.product_media(product_id,kind,url,position,role) values

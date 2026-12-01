@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   cashDue,
+  cashPaid,
+  orderShareText,
+  walletFee,
+  walletPaid,
   whatsapp,
   loginId,
   amount,
@@ -21,6 +25,7 @@ import {
 } from "../src/domain/picking.ts";
 import { normalizePreferences, defaults } from "../src/domain/preferences.ts";
 import { checkReleaseFeeds, releaseFromManifest } from "../src/domain/updates.ts";
+import { ledgerIcon, ledgerKinds } from "../src/domain/operations34.ts";
 import type { Order, Snapshot } from "../src/domain/types.ts";
 const order = (patch: Partial<Order> = {}): Order => ({
   id: "order1",
@@ -315,4 +320,30 @@ test("personal purchases preserve sale value and always communicate zero cash co
  assert.match(decodeURIComponent(whatsapp(personal,"سامي","NatureCare","ل.س","963")),/مدفوع من الرصيد/);
  assert.equal(orderActionAllowed({...personal,fulfillment_warehouse_id:null},"delivered"),false);
  assert.equal(orderActionAllowed({...personal,status:"cancelled"},"assigned"),false);
+});
+
+test("3.5.5: a wallet-paid order shares and confirms zero cash; wallet fees are never counted as cash payments", () => {
+  const personal = order({ order_source: "personal_wallet" });
+  assert.equal(walletPaid(personal), true);
+  assert.equal(walletPaid(order()), false);
+  const shared = orderShareText(personal, "ل.س");
+  assert.match(shared, /المطلوب: 0\sل\.س/u);
+  assert.match(shared, /مدفوع من الرصيد شاملاً التوصيل؛ لا تحصيل نقدي/);
+  assert.doesNotMatch(shared, /65,000/);
+  assert.match(orderShareText(order(), "ل.س"), /المطلوب: 65,000\sل\.س$/u);
+  const payments = [
+    { id: "p1", amount: 50000, created_at: "2026-12-01T10:00:00Z", kind: "payment" as const },
+    { id: "p2", amount: 7, created_at: "2026-12-01T11:00:00Z", kind: "wallet_fee" as const, wallet_order_id: "o1" },
+    { id: "p3", amount: 300, created_at: "2026-12-01T12:00:00Z" },
+  ];
+  assert.deepEqual(payments.map(walletFee), [false, true, false]);
+  assert.equal(cashPaid({ paid_total: 50300, wallet_fees_total: 7 }, payments), 50300, "split server: paid_total is cash only");
+  assert.equal(cashPaid({ paid_total: 50307 }, payments), 50300, "older server: fees are taken out of paid_total");
+});
+
+test("3.5.5: the ledger offers wallet order fees as a filter with a delivery icon, not the reversal fallback", () => {
+  assert.ok(ledgerKinds.some(([k, label]) => k === "wallet_delivery_fee" && label.includes("الرصيد")));
+  assert.equal(ledgerIcon("wallet_delivery_fee"), "truck");
+  assert.equal(ledgerIcon("payment_reversal"), "undo");
+  assert.equal(ledgerIcon("admin_payment"), "wallet");
 });
