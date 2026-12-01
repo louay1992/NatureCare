@@ -1,17 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { ThemeStudio } from "./ThemeStudio";
 import { NavEditor } from "./NavEditor";
-import { Pull, Stagger, type Refresh } from "./motion";
+import { Pull, type Refresh } from "./motion";
 import {
-  Image,
   ScrollView,
   View,
   Pressable,
-  TextInput,
 } from "react-native";
 import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
 import { cashPaid, date, money, walletFee } from "../domain/model";
-import type { Order, Snapshot, Statement, Stock } from "../domain/types";
+import type { Order, Snapshot, Statement } from "../domain/types";
 import { OrderCard } from "./OrderCard";
 import type { Preferences } from "../domain/preferences";
 import { api } from "../services/api";
@@ -214,122 +212,7 @@ export function WeekBars({ orders }: { orders: Snapshot["orders"] }) {
   );
 }
 
-export function StockScreen({
-  data,
-  header,
-  refresh,
-  initialFilter = "all",
-}: {
-  data: Snapshot;
-  header?: React.ReactNode;
-  refresh?: Refresh;
-  /** Where the screen opens; the home stock alert opens it on what ran out or ran low. */
-  initialFilter?: "all" | "out" | "low";
-}) {
-  const { colors, s } = useTheme();
-  const [q, setQ] = useState(""),
-    [filter, setFilter] = useState<string>(initialFilter),
-    low = Number(data.settings.low_stock || 3);
-  // On hand, reserved for orders in delivery, and what is free to sell (design reference v1.7, section 6).
-  const reserved = (i: Stock) => Math.max(0, Number(i.reserved || 0)),
-    free = (i: Stock) => Math.max(0, Number(i.qty) - reserved(i)),
-    state = (i: Stock) => (free(i) <= 0 ? "out" : free(i) <= low ? "low" : "ok"),
-    levels = data.stock.some((i) => i.reserved !== undefined);
-  const rank = { out: 0, low: 1, ok: 2 } as const;
-  const list = data.stock
-    .filter((i) => (filter === "all" || state(i) === filter) && i.products.name.includes(q.trim()))
-    .slice()
-    .sort((a, b) => rank[state(a)] - rank[state(b)] || a.products.name.localeCompare(b.products.name, "ar"));
-  const total = (f: (i: Stock) => number) => data.stock.reduce((n, i) => n + f(i), 0);
-  return (
-    <Pull refresh={refresh}>
-    <ScrollView contentContainerStyle={s.content}>
-      {header}
-      <Hero label={levels ? "المتاح للبيع معي" : "إجمالي القطع معي"} value={String(levels ? total(free) : total((i) => Math.max(0, Number(i.qty))))} icon="store" />
-      {levels && (
-        <View style={[s.row, { gap: 8 }]} testID="stock-levels">
-          {(
-            [
-              ["الموجود", total((i) => Math.max(0, Number(i.qty)))],
-              ["المحجوز", total(reserved)],
-              ["المتاح", total(free)],
-            ] as const
-          ).map(([label, value]) => (
-            <View key={label} style={[s.card, { flex: 1, padding: 10, alignItems: "center", gap: 0 }]}>
-              <Text style={{ fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
-              <Text style={[s.muted, { fontSize: 13 }]}>{label}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-      <View style={s.row}>
-        {[
-          ["all", "الكل"],
-          ["low", "منخفض"],
-          ["out", "نفد"],
-        ].map(([k, label]) => (
-          <Pressable
-            key={k}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: filter === k }}
-            style={[s.chip, { backgroundColor: filter === k ? colors.action : colors.card, flex: 1, justifyContent: "center" }]}
-            onPress={() => setFilter(k)}
-          >
-            <Text style={{ color: filter === k ? "#fff" : colors.text, fontSize: 14 }}>
-              {label} {data.stock.filter((i) => k === "all" || state(i) === k).length}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <TextInput
-        accessibilityLabel="بحث في الجرد"
-        value={q}
-        onChangeText={setQ}
-        placeholderTextColor={colors.muted}
-        placeholder="ابحث عن منتج…"
-        style={s.input}
-      />
-      {list.length ? (
-        list.map((i, n) => {
-          const k = state(i),
-            c = k === "out" ? colors.red : k === "low" ? colors.warning : colors.green,
-            held = reserved(i);
-          return (
-            <Stagger key={i.product_id || n} index={n} group="stock">
-              <Card style={[s.row, { gap: 12 }]}>
-                <View style={{ width: 56, height: 56, borderRadius: 14, overflow: "hidden", backgroundColor: c + "18", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  {i.image ? (
-                    <Image source={{ uri: i.image }} style={{ width: 56, height: 56 }} resizeMode="cover" accessibilityIgnoresInvertColors />
-                  ) : (
-                    <Text style={{ color: c, fontWeight: "700", fontSize: 22 }}>{i.products.name.charAt(0)}</Text>
-                  )}
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                  <Text style={{ fontWeight: "700" }}>{i.products.name}</Text>
-                  {levels ? (
-                    <Text style={[s.muted, { fontSize: 13 }]}>
-                      الموجود {i.qty} · المحجوز {held}
-                    </Text>
-                  ) : null}
-                  <View style={{ height: 5, backgroundColor: colors.soft, borderRadius: 4 }}>
-                    <View style={{ height: 5, width: Math.min(100, (free(i) / Math.max(10, low * 3)) * 100) + "%", backgroundColor: c, borderRadius: 4 }} />
-                  </View>
-                </View>
-                <View style={{ alignItems: "center", flexShrink: 0 }}>
-                  <Text style={{ color: c, fontSize: 25, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{free(i)}</Text>
-                  <Text style={{ color: c, fontSize: 12 }}>{k === "out" ? "نفد" : k === "low" ? "منخفض" : levels ? "متاح" : "متوفر"}</Text>
-                </View>
-              </Card>
-            </Stagger>
-          );
-        })
-      ) : (
-        <Empty title={data.stock.length ? "لا نتائج مطابقة" : "لا يوجد جرد مسجّل"} />
-      )}
-    </ScrollView>
-    </Pull>
-  );
-}
+export { StockScreen } from "./StockScreen";
 export function LedgerScreen({
   data,
   section,

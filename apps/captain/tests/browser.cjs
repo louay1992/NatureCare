@@ -246,6 +246,7 @@ const http = require("node:http");
           products: { name: "مجموعة العناية اليومية" },
         },
         { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
+        { product_id: "p3", qty: 4, products: { name: "زيت منخفض" } },
       ];
     else if (p.endsWith("/stock_transfer_page")) {
       const i=transfer.items[0];
@@ -347,7 +348,7 @@ const http = require("node:http");
     )
       result = {};
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
-    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", on_hand: 0, reserved: 0, image: null }] } : { schema: 1, rows: [] };
+    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", on_hand: 4, reserved: 2, image: null }] } : { schema: 1, rows: [] };
     else if (p.endsWith("/captain_withdrawals")) result = owner === "u1" ? withdrawals : { custody: 0, fees_total: 0, open: [], done: [] };
     else if (p.endsWith("/captain_handoff_decide")) {
       if (body.p_accept) orders = [...orders, handoffOrder];
@@ -498,20 +499,58 @@ const http = require("node:http");
     await alert.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, "home-stock-alert.png") });
     await alert.click();
-    await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
     await page.getByRole("radio",{name:"نفد 1",exact:true}).waitFor();
-    assert.equal(await page.getByText("الموجود 12 · المحجوز 3",{exact:true}).count(),0,"the alert opens the stock on what ran out");
+    await page.getByRole("button",{name:"منتج نفد، متاح 0",exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:/مجموعة العناية اليومية/}).count(),0,"the alert opens the stock on what ran out");
     await page.getByTestId("tab-home").click();
     await home.waitFor();
     await page.getByTestId("tab-stock").click();
-    // 3.2.0: on hand, reserved for orders in delivery, and free to sell.
-    await page.getByText("المتاح للبيع معي",{exact:true}).waitFor();
-    const levels=page.getByTestId("stock-levels");
-    for (const [label,value] of [["الموجود","12"],["المحجوز","3"],["المتاح","9"]]) {
-      await levels.getByText(label,{exact:true}).waitFor();
-      await levels.getByText(value,{exact:true}).waitFor();
-    }
-    await page.getByText("الموجود 12 · المحجوز 3",{exact:true}).waitFor();
+    // 3.6.0: no store-wide totals; each product carries its own numbers, and the list filters by state and category.
+    for (const gone of ["المتاح للبيع معي","إجمالي القطع معي"]) assert.equal(await page.getByText(gone,{exact:true}).count(),0,gone+" is gone");
+    assert.equal(await page.getByTestId("stock-levels").count(),0,"the totals cards are gone");
+    await page.getByRole("button",{name:"مجموعة العناية اليومية، متاح 9",exact:true}).waitFor();
+    await page.getByText("محجوز 3",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"مجموعة العناية اليومية، متاح 9",exact:true}).click();
+    const stockSheet=page.getByTestId("sheet-panel");
+    await stockSheet.getByText("الموجود 12 = المتاح 9 + المحجوز 3",{exact:true}).waitFor();
+    for (const label of ["المتاح","المحجوز","الموجود"]) await stockSheet.getByText(label,{exact:true}).waitFor();
+    await page.screenshot({ path: path.join(out, "stock-detail.png") });
+    assert.equal(await stockSheet.getByRole("button",{name:"إضافة فاتورة منتجات",exact:true}).count(),0,"a healthy product has no restock action");
+    await stockSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await stockSheet.waitFor({state:"hidden"});
+    await page.getByRole("radio",{name:"الكل 3",exact:true}).waitFor();
+    await page.getByRole("radio",{name:"منخفض 1",exact:true}).click();
+    await page.getByRole("button",{name:"زيت منخفض، متاح 2",exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:/مجموعة العناية اليومية|منتج نفد/}).count(),0,"the low filter shows only low stock");
+    await page.getByRole("radio",{name:"نفد 1",exact:true}).click();
+    await page.getByRole("button",{name:"منتج نفد، متاح 0",exact:true}).waitFor();
+    await page.getByRole("radio",{name:"الكل 3",exact:true}).click();
+    const cats=page.getByTestId("stock-categories");
+    await cats.getByRole("radio",{name:"الزيوت 2",exact:true}).click();
+    await page.getByRole("button",{name:"زيت منخفض، متاح 2",exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:/مجموعة العناية اليومية/}).count(),0,"the category filter narrows the list");
+    await page.getByRole("radio",{name:"منخفض 1",exact:true}).click();
+    await page.getByRole("radio",{name:"نفد 1",exact:true}).waitFor();
+    await cats.getByRole("radio",{name:"كل التصنيفات 3",exact:true}).click();
+    await page.getByRole("radio",{name:"الكل 3",exact:true}).click();
+    await page.getByRole("switch",{name:"عرض المنتجات حسب التصنيف",exact:true}).click();
+    await page.getByRole("button",{name:/^الزيوت، 2 منتج/}).waitFor();
+    await page.getByRole("button",{name:/^العناية، 1 منتج/}).click();
+    await page.getByRole("button",{name:"مجموعة العناية اليومية، متاح 9",exact:true}).waitFor({state:"hidden"});
+    await page.getByRole("button",{name:/^العناية، 1 منتج/}).click();
+    await page.getByRole("button",{name:"مجموعة العناية اليومية، متاح 9",exact:true}).waitFor();
+    // A low product opens a sheet with the restock action; an empty search says so and offers a way back.
+    await page.getByRole("button",{name:"زيت منخفض، متاح 2",exact:true}).click();
+    await stockSheet.getByRole("button",{name:"إضافة فاتورة منتجات",exact:true}).waitFor();
+    await stockSheet.getByText("يُعدّ المنتج منخفضاً عند 3 قطع أو أقل",{exact:true}).waitFor();
+    await stockSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await stockSheet.waitFor({state:"hidden"});
+    await page.getByLabel("بحث في الجرد",{exact:true}).fill("لا يوجد هذا");
+    await page.getByText("لا نتائج مطابقة",{exact:true}).waitFor();
+    await page.screenshot({ path: path.join(out, "stock-empty.png") });
+    await page.getByRole("button",{name:"مسح البحث",exact:true}).click();
+    await page.getByRole("button",{name:"زيت منخفض، متاح 2",exact:true}).waitFor();
+    await page.getByRole("switch",{name:"عرض المنتجات حسب التصنيف",exact:true}).click();
     await page.screenshot({ path: path.join(out, "stock.png") });
     await page.getByRole("tab",{name:"فواتير المنتجات",exact:true}).click();
     const invoiceScreen=page.getByTestId("stock-invoice-screen"),invoiceForm=page.getByTestId("sheet-panel");
