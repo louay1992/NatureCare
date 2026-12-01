@@ -134,6 +134,9 @@ window.supabase={createClient:()=>({
   await preview.getByText('قطرات على الشعر الرطب').waitFor();
   await form.getByRole('tab',{name:'الأساسيات'}).click();
   await form.locator('[name=tags]').fill('ترطيب، شعر');
+  // The barcode the captain scans: optional, typed left to right, sent as written (the server normalises it).
+  assert.equal(await form.locator('[name=barcode]').getAttribute('dir'),'ltr');
+  await form.locator('[name=barcode]').fill('6291041500213');
   await form.locator('[name=collection_ids][value="00000000-0000-4000-8000-000000000061"]').check();
   await form.getByRole('tab',{name:'الوسائط'}).click();
   const png=n=>({name:n+'.png',mimeType:'image/png',buffer:Buffer.from(PNG,'base64')});
@@ -154,6 +157,7 @@ window.supabase={createClient:()=>({
   assert.equal(saved.p_create,false);
   const d=saved.p_data;
   assert.deepEqual([d.summary,d.usage,d.tags,d.collections,d.complements,d.alternatives,d.archived],['زيت أرغان للشعر والبشرة','قطرات على الشعر الرطب',['ترطيب','شعر'],['00000000-0000-4000-8000-000000000061'],['00000000-0000-4000-8000-000000000001'],[],false]);
+  assert.equal(d.barcode,'6291041500213');
   assert.equal(d.media.length,2);
   assert.deepEqual(d.media.map(m=>[m.role,m.mime,m.width]),[['card','image/png',1],['','image/png',1]]);
   assert.ok(d.media.every(m=>/^https:\/\/assets\.example\//.test(m.url)&&/^https:\/\/assets\.example\//.test(m.thumb_url)),'each image and its thumbnail are uploaded');

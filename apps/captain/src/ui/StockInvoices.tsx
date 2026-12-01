@@ -11,6 +11,8 @@ import {
 import { Button, Card, Empty, Icon, RtlStrip, Sheet, Text, useTheme } from "./primitives";
 import type { CatalogProduct } from "../domain/types";
 import { ListLoading } from "./Loading";
+import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
+import { normalizeBarcode } from "../domain/stock";
 
 const SIZE = 50;
 const message = (e: unknown) => e instanceof Error ? e.message : "تعذر إكمال العملية. حاول مجدداً.";
@@ -160,7 +162,10 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const inFlight = useRef(false);
+  const formRef = useRef(form);
+  useEffect(() => { formRef.current = form; }, [form]);
   // The captain picks what arrived from the product gallery, by picture as much as by name (owner, 3.3.0).
   useEffect(() => {
     let active = true;
@@ -176,8 +181,10 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
   }, [attempt]);
   const categories = useMemo(() => [...new Set((catalog || []).map(p => p.category).filter(Boolean) as string[])], [catalog]);
   const q = digits(query.trim()).toLowerCase();
+  const typedCode = normalizeBarcode(q);
   const matches = (catalog || []).filter(p => (!category || p.category === category)
-    && (!q || p.name.toLowerCase().includes(q) || (p.code || "").toLowerCase().includes(q)));
+    && (!q || p.name.toLowerCase().includes(q) || (p.code || "").toLowerCase().includes(q)
+      || (!!typedCode && (p.barcode || "").toLowerCase().includes(typedCode))));
   const shown = matches.slice(0, 60);
   const columns = width >= 600 ? 4 : 3;
   const tile = Math.floor((Math.min(width - 24, 760) - 32 - 10 * (columns - 1)) / columns);
@@ -200,6 +207,16 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
       const next = (Number(line.quantity) || 0) + delta;
       return next < 1 ? [] : [{ ...line, quantity: String(next) }];
     }) }));
+  }
+  // Scanning adds one piece of the product per read and keeps the camera open for the next pack.
+  async function scanned(code: string): Promise<ScanOutcome> {
+    if (!catalog) return { kind: "missing", title: "المعرض لم يُحمَّل بعد", detail: catalogError || "انتظر لحظة ثم امسح مرة أخرى." };
+    const p = catalog.find(x => x.barcode === code);
+    if (!p) return { kind: "missing", title: "لا منتج بهذا الباركود", detail: "تأكد من الرقم أو اختر المنتج من المعرض." };
+    const current = Number(formRef.current.items.find(line => line.id === p.id)?.quantity || 0);
+    if (!current && formRef.current.items.length >= 200) return { kind: "missing", title: "الفاتورة ممتلئة", detail: "الحد 200 صنف في الفاتورة الواحدة." };
+    add(p);
+    return { kind: "added", title: "أُضيف " + p.name, detail: "المختار الآن " + (current + 1) + " · امسح المنتج التالي" };
   }
   async function save(send: boolean) {
     if(inFlight.current||(send&&readonly))return;
@@ -236,7 +253,8 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
       <Button label="مسودة" outline disabled={busy} onPress={()=>void save(false)} />
     </View>
   </>;
-  return <Sheet title="إضافة فاتورة منتجات" onClose={close} closeDisabled={busy} footer={footer}>
+  return <>
+  <Sheet title="إضافة فاتورة منتجات" onClose={close} closeDisabled={busy} footer={footer}>
     <Text style={s.muted}>اختر من المعرض ما وصلك من بضاعة وحدّد عدده. تُرسل الفاتورة باسمك وتعتمدها الإدارة.</Text>
     {form.items.length>0&&<View style={{gap:8}} testID="invoice-lines">
       <Text style={s.heading}>المختارة · {form.items.length}</Text>
@@ -256,9 +274,17 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
         </Pressable>
       </View>)}
     </View>}
-    <TextInput accessibilityLabel="بحث عن منتج" placeholder="ابحث باسم المنتج أو رمزه"
-      placeholderTextColor={colors.muted} style={s.input} value={query} maxLength={120}
-      editable={!busy&&!readonly} onChangeText={setQuery}/>
+    <View style={[s.row,{gap:10}]}>
+      <TextInput accessibilityLabel="بحث عن منتج" placeholder="ابحث بالاسم أو الرمز أو الباركود"
+        placeholderTextColor={colors.muted} style={[s.input,{flex:1,minWidth:0}]} value={query} maxLength={120}
+        editable={!busy&&!readonly} onChangeText={setQuery}/>
+      <Pressable accessibilityRole="button" accessibilityLabel="مسح باركود" testID="invoice-scan" disabled={busy||readonly}
+        onPress={()=>setScanning(true)}
+        style={({pressed})=>[s.iconButton,{width:52,height:52,borderRadius:16,backgroundColor:pressed?colors.border:colors.soft,
+          transform:[{scale:pressed?0.94:1}],opacity:busy||readonly?0.45:1}]}>
+        <Icon name="scan" size={24} color={colors.action} />
+      </Pressable>
+    </View>
     {categories.length>1&&<RtlStrip fade={colors.card} contentContainerStyle={[s.row,{paddingBottom:2}]}>
       {[null,...categories].map(c=><Pressable key={c||"all"} accessibilityRole="radio" accessibilityState={{checked:category===c}}
         onPress={()=>setCategory(c)}
@@ -291,5 +317,8 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
       })}
     </View>
     {matches.length>shown.length&&<Text style={s.muted}>يظهر {shown.length} من {matches.length}. اكتب في البحث أو اختر تصنيفاً لتصل للباقي.</Text>}
-  </Sheet>;
+  </Sheet>
+  {/* Over the form, not inside its scroll: the scanner is its own window and the form waits underneath. */}
+  {scanning&&<BarcodeScanner title="إضافة بالباركود" hint="كل مسح يضيف قطعة من المنتج إلى الفاتورة." onCode={scanned} onClose={()=>setScanning(false)} />}
+  </>;
 }

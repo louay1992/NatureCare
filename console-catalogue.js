@@ -19,7 +19,7 @@ const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
 
 export function filteredProducts(c,f){
  const q=(f.search||'').trim().toLowerCase();
- return (c?.products||[]).filter(p=>(!q||(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')).toLowerCase().includes(q))
+ return (c?.products||[]).filter(p=>(!q||(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.barcode||'')).toLowerCase().includes(q))
   &&(!f.status||p.status===f.status)&&(!f.category||p.category_id===f.category)&&(!f.collection||(p.collections||[]).includes(f.collection))
   &&(!f.issue||(f.issue==='any'?p.issues.length>0:p.issues.includes(f.issue)))&&(!f.tag||(p.tags||[]).includes(f.tag)));
 }
@@ -125,6 +125,7 @@ export function productStudio(kind,id,d,c){
  const multi=(name,label,ids)=>`<label class="field wide"><span>${label}</span><select name="${name}" multiple size="6">${others.map(x=>`<option value="${E(x.id)}" ${(ids||[]).includes(x.id)?'selected':''}>${E(x.name)}</option>`).join('')}</select><small class="field-help">اضغط مع Ctrl أو ⌘ لاختيار أكثر من منتج. تظهر للمسوّقة فقط إن كانت منشورة.</small></label>`;
  const panels={
   basics:field('name','اسم المنتج',p.name,'text','required maxlength="240"')
+   +field('barcode','الباركود',p.barcode||'','text','maxlength="64" dir="ltr" autocomplete="off" spellcheck="false" inputmode="text"','اختياري. الرقم المطبوع تحت خطوط الباركود على العبوة (4 إلى 64 رقماً أو حرفاً لاتينياً)؛ يمسحه الكابتن ليجد المنتج. لكل منتج باركود واحد لا يتكرر.')
    +`<label class="field"><span>الصنف</span><select name="category_id"><option value="">اختر الصنف</option>${d.categories.map(x=>`<option value="${E(x.id)}" ${x.id===p.category_id?'selected':''}>${E(x.name)}${x.active?'':' · متوقف'}</option>`).join('')}</select><small class="field-help">نوع المنتج الدائم. للعرض المؤقت استخدم المجموعات التسويقية.</small></label>`
    +field('sales_unit','وحدة البيع',p.sales_unit||'قطعة','text','required maxlength="60"')
    +field('tags','الوسوم',(p.tags||[]).join('، '),'text','maxlength="600" list="tag-options"','افصل بين الوسوم بفاصلة. تساعد البحث والتصفية دون إنشاء أصناف مكررة.')
@@ -198,7 +199,7 @@ export function phonePreview(form,d,mode,pendingUrl){
 }
 const ACTION={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'},KIND={products:'المنتج',product_media:'وسيط',product_collection_items:'مجموعة',product_relations:'منتج مرتبط'};
 const FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',
- warnings:'التنبيهات',tags:'الوسوم',app_published:'النشر',archived_at:'الأرشفة',active:'البيع',max_order_qty:'حد الطلب',marketer_profit_cap:'سقف الإضافة',sales_unit:'الوحدة',manual_prices:'التسعير الآلي',marketer_points:'نقاط المسوّقة',supervisor_points:'نقاط المشرفة'};
+ warnings:'التنبيهات',tags:'الوسوم',app_published:'النشر',archived_at:'الأرشفة',active:'البيع',max_order_qty:'حد الطلب',marketer_profit_cap:'سقف الإضافة',sales_unit:'الوحدة',barcode:'الباركود',manual_prices:'التسعير الآلي',marketer_points:'نقاط المسوّقة',supervisor_points:'نقاط المشرفة'};
 export function historyView(rows){
  if(!rows?.length)return '<p class="muted">لا توجد تغييرات مسجلة.</p>';
  return `<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الوقت</th><th>بواسطة</th><th>التغيير</th></tr></thead><tbody>${rows.map(r=>`<tr><td><small>${date(r.at)}</small></td><td>${E(r.actor||'—')}</td><td>${E((ACTION[r.action]||r.action)+' '+(KIND[r.kind]||r.kind))}${r.collection?' · '+E(r.collection):''}${r.fields?.length?`<small>${E(r.fields.map(f=>FIELDS[f]||f).join('، '))}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`;

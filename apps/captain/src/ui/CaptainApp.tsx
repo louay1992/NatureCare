@@ -1458,7 +1458,7 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
+      page = <StockScreen key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}

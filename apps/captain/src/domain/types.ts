@@ -85,6 +85,8 @@ export interface Stock {
   image?: string | null;
   /** The product's category name (captain_stock); absent when the server does not send it yet. */
   category?: string | null;
+  /** The product's barcode (20261202020000); absent before the server update. */
+  barcode?: string | null;
 }
 export interface PriceRequest {
   id: string;
@@ -208,6 +210,8 @@ export interface CatalogProduct {
   name: string;
   category?: string | null;
   code?: string;
+  /** The barcode printed on the pack (20261202020000); absent before the server update. */
+  barcode?: string | null;
   unit?: string | null;
   image?: string | null;
   admin_price: number;

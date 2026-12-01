@@ -58,7 +58,7 @@ module.exports = {
       ...(firebaseConfigured
         ? { googleServicesFile: google }
         : {}),
-      permissions: ["POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES"],
+      permissions: ["POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES", "CAMERA"],
       intentFilters: [
         {
           action: "VIEW",
@@ -101,6 +101,16 @@ module.exports = {
       "./plugins/occasion-icons.js",
       "expo-secure-store",
       "expo-sharing",
+      // Product barcodes are read with the camera (stock search, stock invoices). No microphone: nothing is recorded.
+      [
+        "expo-camera",
+        {
+          cameraPermission: "يستخدم كابتن NatureCare الكاميرا لقراءة باركود المنتجات فقط.",
+          microphonePermission: false,
+          recordAudioAndroid: false,
+          barcodeScannerEnabled: true,
+        },
+      ],
       [
         "expo-notifications",
         { icon: "./assets/notification-icon.png", color: "#2563eb", defaultChannel: "delivery_updates" },
