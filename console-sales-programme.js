@@ -1,6 +1,7 @@
 import { escapeHTML as E } from "./console-model.js";
 import { sheetHead } from "./console-forms.js";
 import { badge } from "./console-views.js";
+import { createGoalWizard, voucherLabel, METRICS } from "./console-goal-wizard.js";
 
 const localDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -28,18 +29,19 @@ const time = (name, label, value, required = false) =>
   text(name,label,damascusInput(value),`type="datetime-local"${required ? " required" : ""}`);
 const save = (label) => `<div class="button-row wide"><button type="submit" class="button primary">${E(label)}</button></div>`;
 
-export function manageSalesProgramme({ sheet, backend, data, show, setDirty, setBusy }) {
+export function manageSalesProgramme({ sheet, backend, data, show, setDirty, setBusy, start = "" }) {
   const heading = sheetHead("نادي NatureCare", "الجوائز والإنجاز والحملات وتسليم مكافآت المسوّقات");
   const controller = new AbortController();
   const { signal } = controller;
   let programme, settings, rewards = [], goals = [], cardRows = [];
   let tab = "rewards", reward = { id: crypto.randomUUID() }, goal = { id: crypto.randomUUID() }, deviceFilter = "";
-  let saving=false,tiers=[],campaigns=[],campaign={id:crypto.randomUUID()};
+  let saving=false,tiers=[],campaigns=[],campaign={id:crypto.randomUUID()},wizard=null;
   const tabs = {overview:"مؤشرات النادي",tiers:"المستويات",campaigns:"حملات النقاط", rewards: "عروض النقاط", goals: "الأهداف", claims: "طلبات الجوائز", cards: "الإعلانات", devices: "الأجهزة" };
   const captains=[["","اختاري الكابتن"],...(data.captains??[]).filter(c=>c.active!==false).map(c=>[c.id,c.name])];
   const collections=[["","—"]];
   const products = [["", "—"], ...data.products.filter((p) => p.active !== false).map((p) => [p.id,p.name])];
   const teams = [["", "كل الفرق"], ...(data.teams ?? []).filter((team) => team.active !== false).map((team) => [team.id,team.name])];
+  if (start === "goal-wizard") tab = "goals";
   show(heading + '<div class="sheet-body"><p role="status">جارٍ تحميل البرنامج…</p></div>');
   sheet.addEventListener("close", () => controller.abort(), { once: true, signal });
   const active = () => !signal.aborted && sheet.open;
@@ -84,26 +86,18 @@ export function manageSalesProgramme({ sheet, backend, data, show, setDirty, set
         ${time("ends_at","النهاية بتوقيت دمشق",reward.ends_at)}
         ${check("active","إتاحة العرض",reward.active)}
         ${save("حفظ عرض الاستبدال")}</form></section>`;
+    } else if (tab === "goals" && wizard) {
+      body = `<section class="detail-block goal-wizard-block"><div class="goal-summary-head"><h3>${E(goal.title ? "تعديل الهدف" : "هدف جديد")}</h3></div><div class="goal-wizard-host" data-goal-wizard-host></div></section>`;
     } else if (tab === "goals") {
-      body = `<section class="detail-block"><h3>أهداف المبيعات</h3>
-        <button type="button" class="button secondary" data-new-programme="goal">هدف جديد</button>
-        ${rows(goals, (item)=>`<div class="list-row"><div class="grow"><strong>${E(item.title)}</strong><small>${E(item.target)} قطعة · ${E(damascusInput(item.ends_at))}</small></div>
-          ${badge(item.active ? "مفعّل" : "مسودة",item.active ? "green" : "gray")}
-          <button class="button secondary" type="button" data-goal-edit="${E(item.id)}">تعديل</button></div>`)}
-        <form data-programme-form="goal" class="form-grid">
-        ${text("title","اسم الهدف",goal.title ?? "",'required maxlength="120"')}
-        ${choice("reward_id","جائزة عينية من المتجر (اختياري)",[["","متابعة يدوية"],...rewards.filter(r=>r.kind!=="cash").map(r=>[r.id,r.name])],goal.reward_id??"")}
-        ${text("reward","الجائزة وشروطها",goal.reward ?? "",'required maxlength="240"')}
-        ${choice("team_id","الفريق",teams,goal.team_id ?? "")}
-        ${choice("product_id","المنتج (اختياري)",products,goal.product_id ?? "")}
-        ${choice("metric","معيار التحدي",[["units","قطع مسلّمة"],["orders","طلبات مسلّمة"],["repeat","عودة عميل"],["variety","تنوع المنتجات"],["improvement","طلبات إضافية مقابل الفترة السابقة"],["team_orders","طلبات الفريق"],["points","نقاط مكتسبة"]],goal.metric??"units")}
-        ${choice("collection_id","مجموعة المنتجات (اختياري)",collections,goal.collection_id??"")}
-        ${text("minimum_contribution","حد مشاركة المسوّقة في تحدي الفريق",goal.minimum_contribution??1,'required type="number" min="1"')}
-        ${text("target","العدد المطلوب وفق المعيار",goal.target ?? "",'required type="number" min="1"')}
-        ${time("starts_at","البداية بتوقيت دمشق",goal.starts_at,true)}
-        ${time("ends_at","النهاية بتوقيت دمشق",goal.ends_at,true)}
-        ${check("active","إتاحة الهدف",goal.active)}
-        ${save("حفظ الهدف")}</form><h3>تقدم المشاركات</h3>${rows(programme.goal_results??[],r=>`<div class="list-row"><div class="grow"><strong>${E(r.title)} · ${E(r.marketer)}</strong><small>${E(r.progress)} / ${E(r.target)} · ${r.eligible===false?"لم تبلغ حد المشاركة":"مشاركة مؤهلة"}</small></div></div>`)}</section>`;
+      const vm = programme.voucher_metrics;
+      body = `<section class="detail-block goal-rows"><div class="goal-summary-head"><h3>أهداف المبيعات</h3>
+        <button type="button" class="button primary" data-new-programme="goal">هدف جديد</button></div>
+        ${rows(goals, (item)=>`<div class="list-row"><div class="grow"><strong>${E(item.title)}</strong><small>${E(item.target)} · ${E(METRICS[item.metric ?? "units"]?.[0] ?? "")} · حتى ${E(damascusInput(item.ends_at).replace("T"," "))}</small>${item.voucher_kind ? `<small class="goal-voucher-note">${E(voucherLabel(item))}</small>` : ""}</div>
+          ${badge(item.active ? "منشور" : "مسودة",item.active ? "green" : "gray")}
+          <button class="button secondary" type="button" data-goal-edit="${E(item.id)}">تعديل</button></div>`)}</section>
+        ${vm ? `<section class="detail-block goal-rows"><h3>قسائم الأهداف</h3><div class="goal-sim-tiles compact">${[["issued","صدرت"],["active","فعّالة"],["used","استُخدمت"],["expired","انتهت"]].map(([k,t])=>`<div><small>${E(t)}</small><strong>${E(vm[k] ?? 0)}</strong></div>`).join("")}<div><small>أُضيف إلى الأرصدة</small><strong>${E(Number(vm.credited ?? 0).toLocaleString("en-US"))} ل.س</strong></div></div>
+          ${rows((programme.vouchers ?? []).slice(0,12),v=>`<div class="list-row"><div class="grow"><strong>${E(v.code)} · ${E(v.marketer)}</strong><small>${E(v.title)} · ${v.status === "used" ? `أُضيف ${E(Number(v.amount).toLocaleString("en-US"))} ل.س${v.order_no ? ` · طلب #${E(v.order_no)}` : ""}` : `حتى ${E(damascusInput(v.expires_at).replace("T"," "))}`}</small></div>${badge({active:"فعّالة",used:"مستخدمة",expired:"منتهية"}[v.status] ?? v.status,{active:"green",used:"blue",expired:"red"}[v.status] ?? "gray")}</div>`)}</section>` : ""}
+        <section class="detail-block"><h3>تقدم المشاركات</h3>${rows(programme.goal_results??[],r=>`<div class="list-row"><div class="grow"><strong>${E(r.title)} · ${E(r.marketer)}</strong><small>${E(r.progress)} / ${E(r.target)} · ${r.eligible===false?"لم تبلغ حد المشاركة":"مشاركة مؤهلة"}</small></div></div>`)}</section>`;
     } else if (tab === "claims") {
       const states={pending:"قيد المراجعة",preparing:"قيد التجهيز",with_captain:"مع الكابتن",fulfilled:"تم الاستلام",rejected:"ألغي"};
       body=`<section class="detail-block"><h3>طلبات جوائز المسوّقات</h3>${rows(programme.claims,claim=>{const stage=claim.stage??claim.state;return `<div class="detail-block"><div class="list-row"><div class="grow"><strong>#${E(claim.request_no??"—")} · ${E(claim.reward_name)} · ${E(claim.marketer)}</strong><small>${E(claim.cost)} نقطة · ${E(claim.product??"")}</small></div>${badge(states[stage]??stage,stage==="fulfilled"?"green":"gray")}</div><p>${E(claim.recipient_name??"")} · ${E(claim.phone??"")}<br>${E(claim.address??"")}</p>${claim.captain?`<p>الكابتن: ${E(claim.captain)}</p>`:""}${claim.state==="pending"?`<form data-programme-form="club_claim" data-claim="${E(claim.id)}" data-revision="${E(claim.revision??0)}" class="form-grid">${stage==="pending"?choice("captain","كابتن ومستودع التجهيز",captains):""}${stage==="pending"&&!String(claim.address??"").trim()&&claim.kind!=="cash"?`<p class="wide muted">لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.</p>${text("recipient_name","اسم المستلمة",claim.recipient_name??"",'maxlength="120"')}${text("recipient_phone","رقم المستلمة",claim.phone??"",'inputmode="tel" maxlength="20"')}${text("recipient_address","عنوان الاستلام","",'maxlength="500"')}`:""}${text("note","ملاحظة أو إثبات استلام الهدية المرتجعة", "",'maxlength="300"')}<div class="button-row wide">${stage==="pending"?'<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>':stage==="preparing"?'<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>':""}<button class="button danger" type="submit" value="${stage==="with_captain"?"returned":"cancel"}">${stage==="with_captain"?"إثبات استرجاع الهدية وإلغاء":"إلغاء ورد النقاط"}</button></div></form>`:""}</div>`;})}</section>`;
@@ -123,6 +117,19 @@ export function manageSalesProgramme({ sheet, backend, data, show, setDirty, set
     }
     sheet.innerHTML = heading + `<div class="sheet-body"><div class="button-row">${navigator}</div>
       <p role="${error ? "alert" : "status"}">${E(message)}</p>${body}</div>`;
+    const host = sheet.querySelector("[data-goal-wizard-host]");
+    if (host && wizard) wizard.mount(host);
+  }
+  function openWizard(existing) {
+    wizard?.destroy();
+    goal = existing ?? { id: crypto.randomUUID() };
+    wizard = createGoalWizard({
+      backend, goal: existing ?? null, rewards, collections: (programme.collections ?? []),
+      products: data.products.filter((p) => p.active !== false), teams: (data.teams ?? []).filter((team) => team.active !== false),
+      setDirty, setBusy: (value) => { saving = value; setBusy(value); },
+      onSaved: () => { void reload().catch(() => {}); },
+      onCancel: (reason) => { wizard?.destroy(); wizard = null; setDirty(false); render(reason === "done" ? "تم حفظ الهدف." : ""); },
+    });
   }
 
   async function reload() {
@@ -136,7 +143,7 @@ export function manageSalesProgramme({ sheet, backend, data, show, setDirty, set
   function problem(error) {
     if (active()) sheet.innerHTML = heading + `<div class="sheet-body"><p role="alert">${E(error.message || "تعذّر تحميل البرنامج.")}</p></div>`;
   }
-  void reload().then(()=>render()).catch(problem);
+  void reload().then(()=>{if(start==="goal-wizard")openWizard(null);render();}).catch(problem);
 
   sheet.addEventListener("click",(event)=>{
     const button=event.target.closest("[data-programme-tab], [data-campaign-edit], [data-goal-edit], [data-reward-edit], [data-new-programme]");
@@ -144,9 +151,9 @@ export function manageSalesProgramme({ sheet, backend, data, show, setDirty, set
     if (button.dataset.programmeTab) tab=button.dataset.programmeTab;
     if(button.dataset.campaignEdit)campaign=campaigns.find(c=>c.id===button.dataset.campaignEdit)??campaign;
     if(button.dataset.newProgramme==="campaign")campaign={id:crypto.randomUUID()};
-    if (button.dataset.goalEdit) goal=goals.find((item)=>item.id===button.dataset.goalEdit) ?? goal;
+    if (button.dataset.goalEdit) openWizard(goals.find((item)=>item.id===button.dataset.goalEdit));
     if (button.dataset.rewardEdit) reward=rewards.find((item)=>item.id===button.dataset.rewardEdit) ?? reward;
-    if (button.dataset.newProgramme === "goal") goal={id:crypto.randomUUID()};
+    if (button.dataset.newProgramme === "goal") openWizard(null);
     if (button.dataset.newProgramme === "reward") reward={id:crypto.randomUUID()};
     setDirty(false);
     render();
@@ -179,9 +186,6 @@ export function manageSalesProgramme({ sheet, backend, data, show, setDirty, set
           row={id:reward.id,image_url:value("image_url")||null,category:value("category"),terms:value("terms"),delivery_method:value("delivery_method"),company_cost:Number(value("company_cost")),kind:type,name:value("name"),description:value("description"),points:Number(value("points")),
             cash:type==="cash"?Number(value("cash")):0,product_id:type==="product"?value("product_id")||null:null,
             quantity:Number(value("quantity")),active:fields.has("active"),...dates()};
-        }else if(kind==="goal"){
-          table="marketer_sales_goals";row={id:goal.id,reward_id:value("reward_id")||null,metric:value("metric"),collection_id:value("collection_id")||null,minimum_contribution:Number(value("minimum_contribution")),title:value("title"),reward:value("reward"),team_id:value("team_id")||null,
-            product_id:value("product_id")||null,target:Number(value("target")),active:fields.has("active"),...dates()};
         }else if(kind==="tier"){
           table="marketer_club_tiers";row={id:Number(form.dataset.tier),title:value("title"),threshold:Number(value("threshold")),benefits:value("benefits")};
         }else if(kind==="campaign"){
@@ -194,7 +198,6 @@ export function manageSalesProgramme({ sheet, backend, data, show, setDirty, set
         const response=await backend.client.from(table).upsert(row,{onConflict:"id"});
         if(response.error)throw Error(response.error.message||"تعذّر حفظ السجل.");
         if(kind==="reward")reward=row;
-        if(kind==="goal")goal=row;
         if(kind==="campaign")campaign=row;
       }
       await reload();

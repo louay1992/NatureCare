@@ -1147,9 +1147,9 @@ document.addEventListener('click',async e=>{
    manageAppLogos({sheet,backend,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;
  }
- if(a==='sales-programme'&&state.user&&state.catalogue.programme&&!busy){
+ if((a==='sales-programme'||a==='goal-wizard')&&state.user&&state.catalogue.programme&&!busy){
    editor=null;dirty=false;closePopovers();
-   manageSalesProgramme({sheet,backend,data:state.data,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
+   manageSalesProgramme({sheet,backend,data:state.data,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;},start:a==='goal-wizard'?'goal-wizard':''});
    return;
  }
  if(a==='marketer-home-cards'&&state.user&&!busy){

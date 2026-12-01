@@ -44,7 +44,7 @@ OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'markete
 PEER_JOURNAL = ['peer_transfers', 'peer_items', 'peer_events', 'peer_notice_keys', 'peer_proofs',
     'peer_stock_requests', 'peer_stock_request_items', 'peer_stock_request_events']
 PEER_SEQUENCES = [('peer_transfers', 'transfer_no'), ('peer_stock_requests', 'request_no')]
-POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards']
+POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards', 'marketer_goal_vouchers']
 
 
 def connection():
