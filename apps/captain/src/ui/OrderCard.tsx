@@ -15,6 +15,7 @@ import * as Haptics from "expo-haptics";
 import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
+import { WalletPaidNote } from "./WalletNote";
 import { canEditItems, canHandOff } from "../domain/operations";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
@@ -311,7 +312,7 @@ export function OrderCard({
           </Text>
         </View>
       </View>
-      {o.order_source === "personal_wallet" && <View style={{backgroundColor:colors.soft,borderRadius:12,padding:10,gap:4}}><Text style={{fontWeight:"700"}}>لا تحصيل نقدي من المستلمة</Text><Text style={s.muted}>أجرتك {money(o.delivery_fee,currency)} تخصم من المستحق عليك للشركة عند التسليم، لتحتفظ بها.</Text></View>}
+      <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
         const pills: { key: string; icon: string; text: string; tone: "warning" | "info" | "danger" | "neutral"; kind: OpsAction; label: string }[] = [];

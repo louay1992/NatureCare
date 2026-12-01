@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import { Icon, Sheet, Text, useMotion, useTheme, StatusBadge } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
-import { money } from "../domain/model";
+import { cashDue, money, walletPaid } from "../domain/model";
 import type { Order } from "../domain/types";
 import {
   callChoices, clock, damascus, damascusDay, decisionReasons, fieldLabels, fromDamascus, postponeChoices, postponeReasons, reminderChoices,
@@ -176,7 +176,7 @@ export function PostponeSheet({ order, current, settings, onClose, onSaved }: {
           }} />
       </View>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name} · {money(order.total, "")}</Text>
+      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name} · {walletPaid(order) ? "مدفوع من الرصيد، لا تحصيل نقدي" : money(cashDue(order), "")}</Text>
       <Text style={{ fontWeight: "700" }}>السبب</Text>
       <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
         {postponeReasons.map(([k, label]) => <Choice key={k} testID={"reason-" + k} label={label} on={reason === k} onPress={() => setReason(k)} />)}

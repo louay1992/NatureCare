@@ -12,7 +12,11 @@ import {
   amount,
   mapLink,
   whatsapp,
+  cashDue,
+  walletPaid,
+  orderShareText,
 } from "../domain/model";
+import { WalletPaidNote } from "./WalletNote";
 import type { Order, Status, Snapshot, OrderEvent } from "../domain/types";
 import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { api } from "../services/api";
@@ -371,7 +375,8 @@ export function OrderDetails({
         <Text style={s.muted}>
           منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
         </Text>
-        <Text style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(o.total, currency)}</Text>
+        <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>
+        <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>
       {o.note && (
         <View
@@ -497,7 +502,12 @@ export function OrderDetails({
               أسعار منتجات المسوّقة مثبتة. المنتج المضاف يُسعَّر بربحها المحفوظ أو ينتظر موافقتها.
             </Text>
           )}
-          {!pending && o.order_source !== "marketer_app" && (
+          {walletPaid(o) && (
+            <Text style={s.muted}>
+              منتجات الطلب ومبالغه مدفوعة من الرصيد ومحفوظة؛ لا تُعدَّل أسعاره أو منتجاته. للتصحيح تلغيه الإدارة.
+            </Text>
+          )}
+          {!pending && o.order_source !== "marketer_app" && !walletPaid(o) && (
             <Button
               label="طلب تعديل الإجمالي"
               icon="tag"
@@ -507,7 +517,7 @@ export function OrderDetails({
             />
           )}{" "}
           {snapshot.settings.captain_can_edit_price === "true" &&
-            o.order_source !== "marketer_app" && (
+            o.order_source !== "marketer_app" && !walletPaid(o) && (
               <Button
                 label="تعديل السعر مباشرة"
                 outline
@@ -529,7 +539,7 @@ export function OrderDetails({
         icon="msg"
         onPress={() =>
           void Share.share({
-            message: `طلب #${o.order_no}\n${o.customer_name}\n${o.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(o.total, currency)}`,
+            message: orderShareText(o, currency),
           })
         }
       />

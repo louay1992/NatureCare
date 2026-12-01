@@ -1,4 +1,4 @@
-import type { Order, Status, Snapshot } from "./types";
+import type { Balance, Order, Payment, Status, Snapshot } from "./types";
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 /** Four meanings only (Design Motion): info, success, warning, danger. Colours come from the active theme. */
 export const statuses: Record<Status, { label: string; tone: Tone; icon: string }> = {
@@ -63,7 +63,23 @@ export function amount(text: string): number | null {
   const v = Number(ascii(text.trim()).replaceAll(",", ""));
   return text.trim() !== "" && Number.isFinite(v) && v >= 0 ? v : null;
 }
-export function cashDue(order: Pick<Order,"order_source"|"total">) { return order.order_source === "personal_wallet" ? 0 : Number(order.total); }
+/** A purchase paid in full from the buyer's earnings balance (#91): nothing is collected from the recipient, and the
+ *  delivery fee settles against what the captain owes the company. */
+export function walletPaid(order: Pick<Order, "order_source">) { return order.order_source === "personal_wallet"; }
+export function cashDue(order: Pick<Order,"order_source"|"total">) { return walletPaid(order) ? 0 : Number(order.total); }
+/** A wallet order's fee recorded against the captain's due: never a cash payment to the administration. */
+export function walletFee(payment: Pick<Payment, "kind">) { return payment.kind === "wallet_fee"; }
+/** Cash paid to the administration. A server before the wallet-fee split (20261201005000) counted fees in paid_total. */
+export function cashPaid(balance: Pick<Balance, "paid_total" | "wallet_fees_total"> | null | undefined, payments: Pick<Payment, "kind" | "amount">[]) {
+  const paid = Number(balance?.paid_total || 0);
+  if (balance?.wallet_fees_total != null) return paid;
+  return paid - payments.filter(walletFee).reduce((n, p) => n + (Number(p.amount) || 0), 0);
+}
+/** Text of «مشاركة ملخص الطلب»: the amount to collect, never the wallet total. */
+export function orderShareText(order: Pick<Order, "order_no" | "customer_name" | "order_items" | "order_source" | "total">, currency: string) {
+  return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(cashDue(order), currency)}`
+    + (walletPaid(order) ? "\nمدفوع من الرصيد شاملاً التوصيل؛ لا تحصيل نقدي من المستلمة." : "");
+}
 export function money(value: unknown, currency = "ل.س") {
   return (
     Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) +

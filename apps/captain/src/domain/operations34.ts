@@ -368,8 +368,14 @@ export const statementKinds: [StatementDoc["kind"], string][] = [
   ["all", "كشف شامل"], ["pickups", "كشف القبض"], ["payments", "كشف التسديدات"], ["wages", "كشف الأجور"],
 ];
 export const ledgerKinds: [string, string][] = [
-  ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد للإدارة"], ["adjustment", "تسوية وعكس"],
+  ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد للإدارة"],
+  ["wallet_delivery_fee", "أجور طلبات الرصيد"], ["adjustment", "تسوية وعكس"],
 ];
+/** Icon of a ledger row by its kind; a wallet order's fee (#91) is a delivery wage, not a reversal. */
+export function ledgerIcon(kind: string) {
+  return kind === "pickup_payout" ? "cash" : kind === "admin_payment" ? "wallet" : kind === "collection" ? "checkc"
+    : kind === "wallet_delivery_fee" ? "truck" : "undo";
+}
 /** closing = opening + in − out (to the cent). */
 export function balanced(log: Pick<CustodyLog, "opening" | "closing" | "day">) {
   return Math.round((Number(log.opening) + Number(log.day.in) - Number(log.day.out)) * 100) === Math.round(Number(log.closing) * 100);
