@@ -336,9 +336,12 @@ const http = require("node:http");
         });
       }
       orders = orders.map((o) =>
-        o.id === body.p_order ? { ...o, status: body.p_status } : o,
+        o.id === body.p_order ? { ...o, status: body.p_status, captain_note: body.p_note || undefined } : o,
       );
       result = {};
+    } else if (p.endsWith("/captain_set_plan")) {
+      orders = orders.map((o) => (o.id === body.p_order ? { ...o, captain_note: body.p_note || undefined, captain_eta: body.p_eta || null } : o));
+      result = { captain_note: body.p_note || null, captain_note_at: now(), captain_eta: body.p_eta || null };
     } else if (p.endsWith("/mark_notifications_read")) {
       readNotifications = [owner + "@captain.local"];
       result = {};
@@ -1119,6 +1122,10 @@ const http = require("node:http");
     });
     rejectStatus = true;
     await dispatch.click();
+    // 3.7: starting a delivery first offers the captain's private note and planned time; «ابدأ دون ملاحظة» skips it.
+    const planSheet = page.getByTestId("plan-sheet");
+    await planSheet.waitFor();
+    await page.getByTestId("plan-skip").click();
     await page.getByText("رفض تجريبي لتغيير الحالة", { exact: true }).waitFor();
     assert.equal(
       await card.isVisible(),
@@ -1132,13 +1139,23 @@ const http = require("node:http");
     });
     try {
       await dispatch.click();
+      await planSheet.waitFor();
+      await page.getByTestId("plan-note").fill("المزة");
+      await page.getByTestId("plan-time-custom").click();
+      await page.getByTestId("plan-clock").waitFor();
+      await page.getByRole("button", { name: "زيادة الساعة", exact: true }).click();
+      // The badge preview reads in Arabic-Indic digits, as it will on the card.
+      assert.match((await planSheet.getByTestId("plan-badge").innerText()).replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, ""), /^المزة · [٠-٩]{1,2}:[٠-٩]{2}/);
+      await page.screenshot({ path: path.join(out, "plan-sheet.png") });
+      await page.getByTestId("plan-save").click();
       await card.waitFor({ state: "detached", timeout: 2500 });
-      await page.getByText("الطلب الآن قيد التوصيل", { exact: true }).waitFor();
-      assert.equal(
-        calls.filter((c) => c.path.endsWith("/set_order_status")).at(-1).body
-          .p_status,
-        "in_delivery",
-      );
+      await page.getByText("الطلب الآن قيد التوصيل، وحُفظت خطتك", { exact: true }).waitFor();
+      const started = calls.filter((c) => c.path.endsWith("/set_order_status")).at(-1).body;
+      assert.equal(started.p_status, "in_delivery");
+      assert.equal(started.p_note, "المزة", "the note travels with the status");
+      const plan = calls.filter((c) => c.path.endsWith("/captain_set_plan")).at(-1).body;
+      assert.equal(plan.p_note, "المزة");
+      assert.ok(Date.parse(plan.p_eta) > Date.now() - 3600e3 && Date.parse(plan.p_eta) < Date.now() + 24 * 3600e3, "a planned time within the next day");
     } finally {
       orderReadBarrier = null;
       finishOrderRead();
@@ -1163,6 +1180,16 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
       .click();
+    // 3.7: the plan reads on the card in delivery («المزة · ٤:١٥ م»); a tap on it opens the plan for editing.
+    const plannedCard = page.getByTestId("order-" + id), planBadgeOnCard = plannedCard.getByTestId("plan-badge");
+    await planBadgeOnCard.waitFor();
+    assert.match((await planBadgeOnCard.innerText()).replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, ""), /^المزة · [٠-٩]/);
+    await plannedCard.screenshot({ path: path.join(out, "plan-badge.png") });
+    await planBadgeOnCard.click();
+    await page.getByText("خطتك لهذا الطلب", { exact: true }).waitFor();
+    await page.getByTestId("plan-clear").waitFor();
+    await page.getByTestId("plan-sheet").getByRole("button", { name: "إغلاق", exact: true }).click().catch(() => page.getByRole("button", { name: "إغلاق", exact: true }).first().click());
+    await page.getByTestId("plan-sheet").waitFor({ state: "detached" });
     await page.getByTestId("basket-button").click();
     await page.getByRole("checkbox").click();
     await page.getByText("جاهز للتوصيل", { exact: true }).waitFor();
@@ -1470,8 +1497,7 @@ const http = require("node:http");
     orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 2 } : o));
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     assert.equal(await page.getByTestId("ops-rev-" + t.id).count(), 0, "the acknowledged revision clears the alert");
-    // Grouping by area inside «قيد التوصيل».
-    await page.getByTestId("group-area").click();
+    // 3.7: «قيد التوصيل» opens grouped by area (the owner's default where orders are worked); the chip turns it off.
     await page.getByTestId("area-a1").waitFor();
     assert.match(norm(await page.getByTestId("area-a1").innerText()), /المزة/);
     await page.screenshot({ path: path.join(out, "ops-group-area.png") });
@@ -1482,6 +1508,55 @@ const http = require("node:http");
     await page.getByTestId("group-area").click();
     await page.getByTestId("area-a1").waitFor({ state: "detached" });
     await page.waitForTimeout(400);
+    // 3.7: the lens sheet: one sort per state with a live preview; a lens that is not the default shows a gold dot.
+    assert.equal(await page.getByTestId("lens-dot").count(), 1, "turning area off is already a custom lens");
+    await page.getByTestId("lens-open").click();
+    await page.getByTestId("lens-sheet").waitFor();
+    for (const sort of ["plan", "note", "started", "amount", "manual"]) await page.getByTestId("lens-sort-" + sort).waitFor();
+    await page.getByTestId("lens-sort-amount").click();
+    await page.getByTestId("lens-preview").waitFor();
+    await page.screenshot({ path: path.join(out, "lens-sheet.png") });
+    await page.getByTestId("lens-apply").click();
+    await page.getByTestId("lens-sheet").waitFor({ state: "detached" });
+    await page.getByText("الأعلى مبلغاً", { exact: true }).waitFor();
+    // 3.7: arranging starts after a two-second hold; a small hint above the bottom bar counts down, then the list opens.
+    const second = { ...t, id: "00000000-0000-0000-0000-00000000f288", order_no: 1288, customer_name: "طلب للترتيب", total: 10, items_total: 10, created_at: now() };
+    orders = [...orders, second];
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("fresh-orders").click();
+    await page.getByTestId("order-" + second.id).waitFor();
+    await page.waitForTimeout(700);
+    await page.getByTestId("arrange-hold").scrollIntoViewIfNeeded();
+    await page.getByTestId("arrange-hold").hover();
+    await page.mouse.down();
+    await page.getByTestId("arrange-hint").waitFor();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, "arrange-hint.png") });
+    await page.waitForTimeout(1700);
+    await page.mouse.up();
+    const arrangeScreen = page.getByTestId("arrange-screen");
+    await arrangeScreen.waitFor();
+    const rowOrder = () => arrangeScreen.locator('[data-testid^="arrange-"][data-testid*="-0000-"]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute("data-testid"), top: e.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map((x) => x.id));
+    const arrangedBefore = await rowOrder();
+    await page.screenshot({ path: path.join(out, "arrange.png") });
+    if (arrangedBefore.length >= 2) {
+      // Drag the first order below the second by its handle.
+      const handle = await arrangeScreen.getByLabel(/^اسحب لترتيب/).first().boundingBox();
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + i * 10);
+      await page.mouse.up();
+      await page.waitForTimeout(600);
+      const arrangedAfter = await rowOrder();
+      assert.deepEqual(arrangedAfter.slice(0, 2), [arrangedBefore[1], arrangedBefore[0]], "the dragged order lands below the next one");
+    }
+    await page.getByTestId("arrange-save").click();
+    await page.getByText("حُفظ ترتيبك", { exact: true }).waitFor();
+    assert.equal(arrangedBefore.length, 2, "two orders were arranged");
+    orders = orders.filter((o) => o.id !== second.id);
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("order-" + second.id).waitFor({ state: "detached" });
+    if (arrangedBefore.length >= 2) await page.getByText("ترتيبي اليدوي", { exact: true }).waitFor();
     // New orders wait behind «طلبات جديدة (N)»; the list does not move.
     const fresh = { ...t, id: "00000000-0000-0000-0000-00000000f299", order_no: 1299, customer_name: "زبون جديد", content_revision: 1 };
     orders = [...orders, fresh];
