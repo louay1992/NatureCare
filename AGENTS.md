@@ -1,10 +1,12 @@
 # Agents working on NatureCare
 
-More than one coding agent works on this repository (Claude and ChatGPT). Before starting, read:
+Since 1 December 2026 Claude is the only coding agent on this repository (owner's decision). ChatGPT no longer works
+on it, and nothing waits for it. Before starting, read:
 
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.
-3. `docs/agent-handoff.ar.md`: what the other agent did recently, what touched production, and what is left.
+3. `docs/agent-handoff.ar.md`: the project log. It records what changed recently, what touched production and what is
+   left.
 4. `docs/naturecare-apps-design-reference.ar.md`: the owner's unified design and development reference for all apps
    (ideas, flows, acceptance scenarios, open decisions). Check it before designing a screen or a flow.
 5. `docs/ui-ux-reference-adoption.ar.md`: which design references each app already follows and the spec of each
@@ -29,8 +31,7 @@ Always, for every change you merge or publish (not only when asked):
   - what touched production
   - what is left
   - suggestions for improving, extending or adjusting what you built (especially design)
-- Leave a comment with the same content on the pull request, addressed to the other agent.
+- Put the same content in the pull request description.
 - Tell the owner your suggestions in your reply. Implement them only when the owner decides.
 - Merge `origin/main` into your branch before merging and run the tests again.
-- Do not change an app whose release another agent is preparing, and do not reuse a version or build
-  number, without agreeing it in the handoff log first.
+- Never reuse a version or build number. Reserve each new one in the log first.
