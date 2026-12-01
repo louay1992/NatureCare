@@ -2,6 +2,9 @@
 
 Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
 
+**Language (owner's standing rule):** always write to the owner in Arabic: every reply, report, summary and question,
+including progress notes. Code, commit messages and English-language docs stay as they are.
+
 For any work that changes how something looks, moves or is interacted with (marketer app, captain app, console):
 
 1. Use the project skill `ui-ux-pro-max` (`.claude/skills/ui-ux-pro-max`). Query it for the topic and the stack
