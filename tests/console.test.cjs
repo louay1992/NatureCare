@@ -83,6 +83,10 @@ test('order actions follow the server transition rules and keep blocked settleme
  // Older (non marketer-app) orders keep restore and return.
  assert.ok(kinds(legacy('cancelled')).includes('restore'));assert.ok(kinds(legacy('delivered')).includes('return'));
  assert.deepEqual(orderActions(legacy('returned')).run.map(a=>a.kind),['note']);
+ // A cancelled personal (wallet) order released its hold and is not restored; a delivered one opens the return dialog.
+ const wallet=s=>({order_source:'personal_wallet',status:s}),walletCancelled=orderActions(wallet('cancelled'));
+ assert.deepEqual(walletCancelled.run.map(a=>a.kind),['note']);assert.match(walletCancelled.blocked[0].reason,/الرصيد/);
+ assert.ok(kinds(wallet('delivered')).includes('return'));
 });
 test('order actions call the matching server function and never invent a transition',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');

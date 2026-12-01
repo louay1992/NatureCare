@@ -34,7 +34,7 @@ export function shouldReportRpcFailure(error: unknown, status?: number): boolean
 const routes: Record<string, string> = {
   startup: "startup", home: "home", products: "products", orders: "orders", account: "account",
   product: "product_$id", order: "order_$id", cart: "cart", checkout: "checkout",
-  settings: "settings", customers: "customers", wallet: "wallet", activity: "activity", programme: "programme",
+  settings: "settings", customers: "customers", wallet: "wallet", activity: "activity", programme: "programme", personalShop: "personalShop",
   appearance: "appearance", notifications: "notifications", withdrawal: "withdrawal", "settings-account": "settings-account",
   customer: "customer_$id", receipt: "receipt_$id", rpc: "rpc",
 };

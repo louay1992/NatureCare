@@ -2,12 +2,16 @@ import type { Place } from "../model.ts";
 
 export const walletFilters = {
   all: "الكل", sales: "أرباح المبيعات", rewards: "المكافآت", deductions: "الخصومات",
-  returns: "المرتجعات", withdrawals: "طلبات القبض", deposits: "الإيداعات",
+  returns: "المرتجعات", purchases: "مشترياتي الشخصية", withdrawals: "طلبات القبض", deposits: "الإيداعات",
 } as const;
 export type WalletFilter = keyof typeof walletFilters;
 type LedgerKind = Exclude<WalletFilter, "all"> | "other";
 
 const entries: Record<string, [LedgerKind, string]> = {
+  personal_order_purchase: ["purchases", "شراء منتجات وتوصيل"],
+  personal_order_hold: ["purchases", "حجز شراء منتجات وتوصيل"],
+  personal_order_release: ["purchases", "فك حجز طلب شخصي"],
+  personal_order_refund: ["purchases", "استرداد ثمن منتجات"],
   order_profit: ["sales", "ربح طلب مسلّم"],
   order_return: ["returns", "عكس ربح طلب مرتجع"],
   admin_reward: ["rewards", "مكافأة من الإدارة"],

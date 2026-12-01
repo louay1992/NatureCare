@@ -132,6 +132,12 @@ export class ConsoleBackend {
     if(kind==='note')return this.rpc('set_order_note',{p_order:order,p_note:n});
     throw Error('إجراء غير معروف');
   }
+  personalReturnContext(order){return this.rpc('personal_return_context',{p_order:order});}
+  async personalReturnSubmit(packet){
+    const r=await this.client.rpc('personal_return_submit',packet);
+    if(r.error){const e=Error(r.error.message||'تعذر التحقق من المرتجع');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    return r.data;
+  }
   async orderDetails(id){const [items,events]=await Promise.all([
     this.client.from('order_items').select('*').eq('order_id',id),
     this.client.from('order_events').select('*').eq('order_id',id).order('created_at',{ascending:false}).limit(50)

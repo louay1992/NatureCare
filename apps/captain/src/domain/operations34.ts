@@ -290,7 +290,7 @@ export function unseen(alert?: RevisionAlert) {
 }
 
 // ───────── Ledger ─────────
-export type LedgerKind = "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal";
+export type LedgerKind = "wallet_delivery_fee" | "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal";
 export interface CustodyRow {
   seq: number;
   at: string;
@@ -341,6 +341,7 @@ export interface AccountOverview {
   pickups: { count: number; deducted: number; net: number; fees: number };
   payments: { count: number; total: number };
   wages: { delivery: number; pickup: number; paid: number | null };
+  wallet_fees?: number;
   adjustments: { count: number; total: number };
   days: { day: string; delivered: number }[];
   recent: CustodyRow[];
@@ -367,8 +368,14 @@ export const statementKinds: [StatementDoc["kind"], string][] = [
   ["all", "كشف شامل"], ["pickups", "كشف القبض"], ["payments", "كشف التسديدات"], ["wages", "كشف الأجور"],
 ];
 export const ledgerKinds: [string, string][] = [
-  ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد للإدارة"], ["adjustment", "تسوية وعكس"],
+  ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد للإدارة"],
+  ["wallet_delivery_fee", "أجور طلبات الرصيد"], ["adjustment", "تسوية وعكس"],
 ];
+/** Icon of a ledger row by its kind; a wallet order's fee (#91) is a delivery wage, not a reversal. */
+export function ledgerIcon(kind: string) {
+  return kind === "pickup_payout" ? "cash" : kind === "admin_payment" ? "wallet" : kind === "collection" ? "checkc"
+    : kind === "wallet_delivery_fee" ? "truck" : "undo";
+}
 /** closing = opening + in − out (to the cent). */
 export function balanced(log: Pick<CustodyLog, "opening" | "closing" | "day">) {
   return Math.round((Number(log.opening) + Number(log.day.in) - Number(log.day.out)) * 100) === Math.round(Number(log.closing) * 100);
@@ -384,7 +391,7 @@ export interface RoundSummary {
   delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string }[];
   postponed: { order_id: string; order_no: number; customer: string; deliver_from: string; deliver_to: string; confirmed: boolean }[];
   returns: { order_id: string; order_no: number; customer: string; status: string; at: string; pieces: number }[];
-  money: { opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number };
+  money: { wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number };
   previous?: { round_no: number; at: string; status: string } | null;
 }
 export interface Round {

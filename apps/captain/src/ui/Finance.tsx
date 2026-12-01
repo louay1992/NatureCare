@@ -14,7 +14,7 @@ import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
 import { money } from "../domain/model";
 import {
-  balanced, clock, damascusDay, ledgerKinds, shiftDay, statementKinds, when,
+  balanced, clock, damascusDay, ledgerIcon, ledgerKinds, shiftDay, statementKinds, when,
   type AccountOverview, type CustodyLog, type CustodyRow, type StatementDoc,
 } from "../domain/operations34";
 
@@ -60,7 +60,7 @@ export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency
     >
       <View style={[s.row, { gap: 10 }]}>
         <View style={{ width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: up ? colors.successFill || colors.soft : colors.dangerFill }}>
-          <Icon name={r.kind === "pickup_payout" ? "cash" : r.kind === "admin_payment" ? "wallet" : r.kind === "collection" ? "checkc" : "undo"} size={17} color={up ? colors.green : colors.red} />
+          <Icon name={ledgerIcon(r.kind)} size={17} color={up ? colors.green : colors.red} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ fontWeight: "700" }}>{r.title}{r.party ? <Text style={[s.muted, { fontWeight: "400" }]}> · {r.party}</Text> : null}</Text>
@@ -526,7 +526,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
         <Sheet title="كيف تكوّن هذا المبلغ؟" onClose={() => setHow(false)}>
           <Text style={s.muted}>{periodLabel[period]}: {o.from === o.to ? o.from : `${o.from} ← ${o.to}`}</Text>
           {[["رصيدك في بداية الفترة", m(o.opening)], ["+ تحصيل الطلبات المسلّمة", m(o.orders.collected)], ["− صرف طلبات القبض (الصافي + الأجرة)", m(o.pickups.deducted)],
-            ["− ما سلّمته للإدارة", m(o.payments.total)], ["± تسويات ومرتجعات", m(o.adjustments.total)]].map(([k, v]) => (
+            ["− ما سلّمته للإدارة", m(o.payments.total)], ["− أجور طلبات مدفوعة من الرصيد", m(o.wallet_fees ?? 0)], ["± تسويات ومرتجعات", m(o.adjustments.total)]].map(([k, v]) => (
             <View key={k} style={[s.row, { paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border }]}><Text style={{ flex: 1 }}>{k}</Text><Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v}</Text></View>
           ))}
           <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>= {o.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة"}</Text><Text style={{ fontWeight: "700", fontSize: 18 }}>{m(o.closing)}</Text></View>

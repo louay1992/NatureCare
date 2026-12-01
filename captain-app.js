@@ -16,7 +16,12 @@ let CUR = "", BIZ = "";
 const moneyText = n => Number(n || 0).toLocaleString("en-US", {maximumFractionDigits: 2}) + (CUR ? " " + CUR : "");
 const money = n => esc(moneyText(n));
 const waNum=p=>{ let d=String(p||"").replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,""); const cc=(D.settings.phone_country||"").replace(/\D/g,""); if(d.startsWith("00")) d=d.slice(2); else if(d.startsWith("0")&&cc) d=cc+d.slice(1); return d };
-const waUrl=o=>"https://wa.me/"+waNum(o.customer_phone)+"?text="+encodeURIComponent(`السلام عليكم ${o.customer_name}، أنا ${me?me.name:"كابتن التوصيل"}${BIZ?" من "+BIZ:""}، كابتن توصيل طلبك رقم #${o.order_no}. المبلغ المطلوب: ${moneyText(o.total)}.`);
+/* طلب شخصي مدفوع من الرصيد (#91): لا تحصيل نقدي، وأجرة الكابتن تخصم من المستحق عليه للشركة */
+const walletPaid=o=>o?.order_source==="personal_wallet", cashDue=o=>walletPaid(o)?0:Number(o.total);
+const walletFee=p=>p?.kind==="wallet_fee";
+/* الدفعات النقدية فقط؛ خادم ما قبل فصل أجور الرصيد كان يضمّها إلى paid_total */
+const cashPaid=(b,rows)=>Number(b?.paid_total||0)-(b&&b.wallet_fees_total!=null?0:(rows||[]).filter(walletFee).reduce((n,p)=>n+(Number(p.amount)||0),0));
+const waUrl=o=>"https://wa.me/"+waNum(o.customer_phone)+"?text="+encodeURIComponent(`السلام عليكم ${o.customer_name}، أنا ${me?me.name:"كابتن التوصيل"}${BIZ?" من "+BIZ:""}، كابتن توصيل طلبك رقم #${o.order_no}. المبلغ المطلوب: ${moneyText(cashDue(o))}.${walletPaid(o)?" الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً.":""}`);
 const mapUrl=o=>{try{const u=new URL(o.map_url||(o.customer_address?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.customer_address):""));return /^https?:$/.test(u.protocol)?esc(u.href):""}catch(_){return""}};
 const when = s => { if(!s) return ""; const d=new Date(s), n=new Date(), t=d.toLocaleTimeString("ar-EG",{hour:"numeric",minute:"2-digit"});
   const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(), diff=Math.round((day(n)-day(d))/864e5);
@@ -160,7 +165,7 @@ function detect(prev){
   if(S){
     const quiet=Date.now()-lastSelf<5000, msgs=[];
     const fresh=D.orders.filter(o=>!S.o[o.id]&&o.status==="assigned");
-    if(fresh.length) msgs.push(fresh.length===1?["طلب جديد #"+fresh[0].order_no,fresh[0].customer_name+" — "+moneyText(fresh[0].total),"o"+fresh[0].id]:["لديك "+fresh.length+" طلبات جديدة","افتح التطبيق لمراجعتها","newo"]);
+    if(fresh.length) msgs.push(fresh.length===1?["طلب جديد #"+fresh[0].order_no,fresh[0].customer_name+" — "+(walletPaid(fresh[0])?"مدفوع من الرصيد، لا تحصيل نقدي":moneyText(fresh[0].total)),"o"+fresh[0].id]:["لديك "+fresh.length+" طلبات جديدة","افتح التطبيق لمراجعتها","newo"]);
     const decided=new Set(Object.values(D.pr).flat().filter(x=>S.r[x.id]==="pending"&&x.status!=="pending").map(x=>x.order_id));
     D.orders.forEach(o=>{ const b=S.o[o.id]; if(!b) return;
       if((o.note||"")!==b.n && o.note) msgs.push(["ملاحظة من الإداري — طلب #"+o.order_no,o.note,"n"+o.id]);
@@ -168,7 +173,7 @@ function detect(prev){
       else if(!quiet && o.status!==b.s) msgs.push(["تغيّرت حالة الطلب #"+o.order_no,"أصبحت: "+(ST[o.status]||o.status),"s"+o.id]) });
     Object.values(D.pr).flat().forEach(x=>{ if(S.r[x.id]==="pending"&&x.status!=="pending"){ const o=D.orders.find(z=>z.id===x.order_id)||{};
       msgs.push([x.status==="approved"?"تمت الموافقة على تعديل السعر":"تم رفض تعديل السعر","طلب #"+(o.order_no||"")+(x.admin_note?" — "+x.admin_note:""),"r"+x.id]) } });
-    const newPay=D.payments.filter(x=>!S.p.includes(x.id)); if(newPay.length) msgs.push(["تم تسجيل دفعة",moneyText(newPay[0].amount)+(newPay[0].note?" — "+newPay[0].note:""),"p"+newPay[0].id]);
+    const newPay=D.payments.filter(x=>!S.p.includes(x.id)); if(newPay.length) msgs.push([walletFee(newPay[0])?"أجرة طلب مدفوع من الرصيد":"تم تسجيل دفعة",moneyText(newPay[0].amount)+(walletFee(newPay[0])?" — خُصمت من المستحق عليك للشركة":newPay[0].note?" — "+newPay[0].note:""),"p"+newPay[0].id]);
     msgs.slice(0,4).forEach((m,i)=>setTimeout(()=>notify(m[0],m[1],m[2]),i*900));
   }
   try{ localStorage.setItem(key,JSON.stringify(cur)) }catch(e){}
@@ -306,11 +311,11 @@ function oActs(o, primaryOnly=false){
   const deliver=()=>`<button class="btn btn-g" onclick="quick('${o.id}','delivered')">${ic("checkc")} تم التسليم</button>`;
   if(["no_answer","closed","other"].includes(k)){
     const retry=`<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("refresh")} إعادة المحاولة</button>`;
-    return primaryOnly||o.order_source==="marketer_app"&&!o.fulfillment_warehouse_id ? retry : retry+deliver();
+    return primaryOnly||(o.order_source==="marketer_app"||walletPaid(o))&&!o.fulfillment_warehouse_id ? retry : retry+deliver();
   }
   return k==="assigned" ? `<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("truck")} قيد التوصيل</button>`
    : k==="in_delivery" ? deliver()
-   : k==="cancelled"&&o.order_source!=="marketer_app" ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
+   : k==="cancelled"&&o.order_source!=="marketer_app"&&!walletPaid(o) ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
 }
 let expandedOrderId=null;
 function compactOrder(o){
@@ -328,7 +333,7 @@ function compactOrder(o){
       <span class="order-ellipsis" title="${address}">${address}</span>
     </div>
     <div class="order-compact-row order-compact-footer">
-      <span class="order-amount">المطلوب <b>${money(o.total)}</b></span>
+      <span class="order-amount">المطلوب <b>${money(cashDue(o))}</b></span>
       ${oActs(o,true)}
       <span class="order-chevron" aria-hidden="true">${ic("chev")}</span>
     </div>
@@ -368,7 +373,7 @@ function oc2(o){
       ${o.customer_address?`<div class="ad">${ic("pin")}<span>${esc(o.customer_address)}</span></div>`:'<div class="ad mut">لا يوجد عنوان مسجّل</div>'}
     </div>
     <div class="prods">${items}
-      <div class="sum"><span>منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</span><span class="tt">المطلوب: <b>${money(o.total)}</b></span></div></div>
+      <div class="sum"><span>منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</span><span class="tt">المطلوب: <b>${money(cashDue(o))}</b></span>${walletPaid(o)?`<p>مدفوع من الرصيد. أجرتك ${money(o.delivery_fee)} تخصم من مستحق الشركة عند التسليم؛ لا تحصيل نقدي.</p>`:""}</div></div>
     ${o.note?`<div class="flag a">${ic("msg")}<div><b>ملاحظة الإداري</b> <span class="mut">· ${when(admNoteAt(o))}</span><br>${esc(o.note)}</div></div>`:""}
     ${o.captain_note&&k!=="delivered"?`<div class="flag">${ic("note")}<div><b>ملاحظتك</b> <span class="mut">· ${when(o.captain_note_at||o.status_at)}</span><br>${esc(o.captain_note)}</div></div>`:""}
     ${pp?`<div class="flag">${ic("hourglass")}<div>بانتظار موافقة الإداري على تعديل السعر (${money(pp.old_total)} ← ${money(pp.new_total)})</div></div>`:""}
@@ -378,13 +383,13 @@ function oc2(o){
 }
 function oDetail(o){
   const k=o.status;
-  const priceBtns=OPEN.includes(k)?`<div class="acts2" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-o btn-sm" onclick="closeStatus();openStatus('${o.id}')">${ic("note")} تغيير الحالة / ملاحظة</button>${!prPending(o)?`<button class="btn btn-t btn-sm" onclick="closeStatus();openPriceReq('${o.id}')">${ic("tag")} طلب تعديل السعر</button>`:""}${D.settings.captain_can_edit_price==="true"?`<button class="btn btn-t btn-sm" onclick="closeStatus();openPrices('${o.id}')">${ic("cash")} تعديل مباشر</button>`:""}</div>`:"";
+  const priceBtns=OPEN.includes(k)?`<div class="acts2" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-o btn-sm" onclick="closeStatus();openStatus('${o.id}')">${ic("note")} تغيير الحالة / ملاحظة</button>${!prPending(o)&&!walletPaid(o)?`<button class="btn btn-t btn-sm" onclick="closeStatus();openPriceReq('${o.id}')">${ic("tag")} طلب تعديل السعر</button>`:""}${D.settings.captain_can_edit_price==="true"&&!walletPaid(o)?`<button class="btn btn-t btn-sm" onclick="closeStatus();openPrices('${o.id}')">${ic("cash")} تعديل مباشر</button>`:""}</div>`:"";
   return `<div class="r1" style="display:flex;justify-content:space-between;gap:10px"><div><b style="font-size:18px">#${o.order_no} — ${esc(o.customer_name)}</b><div class="mut">${dt(o.created_at)}</div></div><div style="text-align:end"><span class="tag">${ic(SICO[k]||"box")}${ST[k]||k}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>
    <div class="dsec"><div class="dh">الزبون</div><a class="call" href="tel:${esc(o.customer_phone)}">${ic("phone")}<span dir="ltr">${esc(o.customer_phone)}</span></a>
      <div class="qa"><a class="qb wa" href="${waUrl(o)}" target="_blank" rel="noopener">${waIc()} واتساب</a>${mapUrl(o)?`<a class="qb mp" href="${mapUrl(o)}" target="_blank" rel="noopener">${ic("pin")} الخريطة</a>`:""}</div>
      ${o.customer_address?`<div class="addr">${ic("pin")}<span>${esc(o.customer_address)}</span></div>`:""}</div>
    <div class="dsec"><div class="dh">المنتجات</div>${itemsLine(o)}
-     <div class="tot"><div><div class="mut">المطلوب من الزبون</div><div class="amt">${money(o.total)}</div></div><div class="mut" style="text-align:end">منتجات ${money(o.items_total)}<br>توصيل ${money(o.delivery_fee)}</div></div></div>
+     <div class="tot"><div><div class="mut">المطلوب من الزبون</div><div class="amt">${money(cashDue(o))}</div></div><div class="mut" style="text-align:end">منتجات ${money(o.items_total)}<br>توصيل ${money(o.delivery_fee)}</div></div>${walletPaid(o)?`<p class="mut">لا تحصيل نقدي من المستلمة. أجرتك ${money(o.delivery_fee)} تخصم من المستحق عليك للشركة عند التسليم، لتحتفظ بها.</p>`:""}</div>
    ${(o.note||o.captain_note||prBox(o))?`<div class="dsec"><div class="dh">الملاحظات</div>
     ${o.note?`<div class="note adm">${ic("msg")}<div><b>من الإداري:</b> ${esc(o.note)}<div class="mut" style="font-size:12px">بتاريخ ${when(admNoteAt(o))}</div></div></div>`:""}
     ${o.captain_note?`<div class="note">${ic("note")}<div>${esc(o.captain_note)}<div class="mut" style="font-size:12px">كتبتها بتاريخ ${when(o.captain_note_at||o.status_at)}</div></div></div>`:""}
@@ -473,17 +478,17 @@ function ask(title,html,ok,cls,icon){
   });
 }
 const askDeliver=id=>{const o=D.orders.find(x=>x.id===id);
-  return ask("تأكيد التسليم",`هل سلّمت الطلب <b>#${o.order_no}</b> للزبون <b>${esc(o.customer_name)}</b>؟<br>المبلغ المستلم من الزبون:<div style="font-size:26px;font-weight:800;color:#15803d">${money(o.total)}</div><div class="mut">سيُخصم المنتجات من جردك ولا يمكن التراجع.</div>`,"نعم، تم التسليم","g","checkc")};
+  return ask("تأكيد التسليم",`هل سلّمت الطلب <b>#${o.order_no}</b> للزبون <b>${esc(o.customer_name)}</b>؟<br>المبلغ المستلم من الزبون:<div style="font-size:26px;font-weight:800;color:#15803d">${money(cashDue(o))}</div>${walletPaid(o)?`<div><b>لا تحصيل نقدي من المستلمة.</b> أجرتك ${money(o.delivery_fee)} تخصم من المستحق عليك للشركة.</div>`:""}<div class="mut">سيُخصم المنتجات من جردك ولا يمكن التراجع.</div>`,"نعم، تم التسليم","g","checkc")};
 async function quick(id,k){
   if(k==="delivered"){ if(!await askDeliver(id)) return; if(await run(sb.rpc("deliver_order",{p_order:id,p_note:null}),"تم التسليم")) refresh(); return }
   if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
 }
-async function restore(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
+async function restore(id){ const ro=D.orders.find(o=>o.id===id); if(walletPaid(ro))return toast("الطلب المدفوع من الرصيد الملغى لا يُسترجع؛ تعيد صاحبته الطلب."); if(ro?.order_source==="marketer_app")return toast("إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
   if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
 function sheet(title,inner){ $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>${title}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>${inner}</div>`; $("modal").style.display="flex" }
 
 /* طلب تعديل إجمالي الفاتورة */
-function openPriceReq(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
+function openPriceReq(id){ if(walletPaid(D.orders.find(o=>o.id===id)))return toast("مبالغ الطلب المدفوع من الرصيد محفوظة. للتصحيح تلغيه الإدارة."); if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
   const o=D.orders.find(x=>x.id===id);
   sheet(`طلب تعديل الإجمالي — #${o.order_no}`,`
    <div class="card" style="background:#f7f9fd;box-shadow:none"><div class="mut">إجمالي الفاتورة الحالي (شامل التوصيل)</div><div style="font-size:24px;font-weight:800">${money(o.total)}</div><div class="mut">منتجات ${money(o.items_total)} + توصيل ${money(o.delivery_fee)}</div></div>
@@ -503,7 +508,7 @@ async function sendPriceReq(id){
   if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); refresh() }
 }
 /* تعديل مباشر (إن سمح الإداري) */
-function openPrices(id){ if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
+function openPrices(id){ if(walletPaid(D.orders.find(o=>o.id===id)))return toast("مبالغ الطلب المدفوع من الرصيد محفوظة. للتصحيح تلغيه الإدارة."); if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
   const o=D.orders.find(x=>x.id===id);
   sheet(`تعديل سعر الطلب #${o.order_no}`,`
    ${o.order_items.map(i=>`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><div style="flex:1"><b>${esc(i.products?.name)}</b> × ${i.qty}</div>
@@ -615,13 +620,15 @@ function vAccSub(){
   for(const row of rows.slice(0,ledgerLimit)){
     const t=timestamp(row),key=dayKey(t),amt=amount(row),hour=new Date(t).toLocaleTimeString("ar",{hour:"numeric",minute:"2-digit"});
     const group=groups.get(key)||{t,rows:[],sum:0};
-    const caption=pay?"دفعة مسددة":`#${esc(row.order_no)} — ${esc(row.customer_name)}`;
+    const fee=pay&&walletFee(row);
+    const caption=fee?"أجرة طلب مدفوع من الرصيد":pay?"دفعة مسددة":`#${esc(row.order_no)} — ${esc(row.customer_name)}`;
     const detail=pay?(row.note?" · "+esc(row.note):""):fees?" · أجرة التوصيل":" · المستحق للإدارة";
-    const body=`<div class="ri" style="${pay?"background:#16a34a":""}">${ic(pay?"check":fees?"truck":"box")}</div><div class="m"><b>${caption}</b><div class="mut">${hour}${detail}</div></div><b class="v">${money(amt)}</b>`;
+    const body=`<div class="ri" style="${pay&&!fee?"background:#16a34a":""}">${ic(fee?"truck":pay?"check":fees?"truck":"box")}</div><div class="m"><b>${caption}</b><div class="mut">${hour}${detail}</div></div><b class="v">${money(amt)}</b>`;
     group.rows.push(pay?`<div class="row2">${body}</div>`:`<button type="button" class="row2 ledger-order" data-ledger-order="${esc(row.id)}">${body}</button>`);
-    group.sum+=amt;groups.set(key,group);
+    /* أجرة طلب الرصيد تسوية مع الشركة، لا دفعة نقدية: لا تدخل مجموع الدفعات */
+    if(!fee)group.sum+=amt;groups.set(key,group);
   }
-  const total=(ledger?.balance||D.balance)?.[LEDGER_TOTALS[ASUB]];
+  const acct=ledger?.balance||D.balance,total=pay&&acct?cashPaid(acct,records):acct?.[LEDGER_TOTALS[ASUB]];
   const count=pay?ledger?records.length:null:(ledger?.balance||D.balance)?.delivered_count;
   const notice=ledgerError?(ledger?"تعذّر تحديث كشف الحساب. تظهر آخر نسخة متاحة.":"تعذّر تحميل الكشف الكامل. تظهر أحدث التفاصيل المتاحة على الجهاز."):
     ledgerLoading&&!ledger?"جارٍ تحميل كشف الحساب…":offline.readonly?"تُعرض آخر بيانات متاحة على هذا الجهاز.":"";
@@ -643,11 +650,11 @@ function vAcc(){
   $("main").innerHTML = `<div class="bal"><div style="opacity:.85">المتبقي عليّ تسليمه للإدارة</div><div class="big">${money(b.balance)}</div><div style="opacity:.85;font-size:14px">${b.delivered_count||0} طلب مُسلَّم</div></div>
    <div class="card acr-card">
     ${row("#2563eb","box","مجموع الطلبات المسلّمة",money(b.delivered_total),"orders")}
-    ${row("#16a34a","cash","مجموع الدفعات المسددة",money(b.paid_total),"pay")}
+    ${row("#16a34a","cash","مجموع الدفعات المسددة",money(cashPaid(b,D.payments)),"pay")}
     ${row("#f59e0b","truck","مجموع أجور التوصيل",money(b.fees_total),"fees")}
    </div>
    <button class="stk-go" onclick="go('stock')"><span class="stk-gi">${ic("store")}</span><span style="flex:1;text-align:start"><b>جرد المستودع</b><small>${(D.stock||[]).length} صنف · ${sq} قطعة</small></span><span style="font-size:22px;color:#94a3b8">‹</span></button>
-   <div class="card"><h2>${ic("wallet")} الدفعات المسددة</h2>${D.payments.length?D.payments.map(p=>`<div class="row2"><div class="ri" style="background:#16a34a">${ic("check")}</div><div class="m"><b>${dt(p.created_at)}</b>${p.note?`<div class="mut">${esc(p.note)}</div>`:""}</div><b class="v">${money(p.amount)}</b></div>`).join(""):`<div class="empty" style="box-shadow:none">${EMPTY_SVG}<b>لا توجد دفعات بعد</b></div>`}</div>`;
+   <div class="card"><h2>${ic("wallet")} الدفعات المسددة</h2>${D.payments.length?D.payments.map(p=>`<div class="row2"><div class="ri" style="${walletFee(p)?"":"background:#16a34a"}">${ic(walletFee(p)?"truck":"check")}</div><div class="m"><b>${walletFee(p)?"أجرة طلب مدفوع من الرصيد · ":""}${dt(p.created_at)}</b>${p.note?`<div class="mut">${esc(p.note)}</div>`:""}</div><b class="v">${money(p.amount)}</b></div>`).join(""):`<div class="empty" style="box-shadow:none">${EMPTY_SVG}<b>لا توجد دفعات بعد</b></div>`}</div>`;
 }
 
 /* ===== تهيئة ===== */

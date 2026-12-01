@@ -122,5 +122,44 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   await Promise.allSettled([tx(a,'select marketer_claim_goal($1,$2,$3::jsonb)',[id(76),id(64),recipient]),tx(b,'select marketer_claim_goal($1,$2,$3::jsonb)',[id(77),id(64),recipient])]);
   assert.equal(Number(await one(main,'select count(*) from naturecare_private.marketer_club_goal_awards where goal_id=$1',[id(64)])),1,'one challenge prize under concurrent claims');
   console.log('Real PostgreSQL verified: the Club cannot oversell the last reward unit or spend points twice, a repeated claim is one claim, gifts cannot share the last stock unit, delivery deducts once and a challenge pays one prize.');
+  // The new wallet return path shares the real PostgreSQL order/balance/stock locks.
+  await main.query('reset role');
+  await main.query("insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone) values($1,$2,$3,'marketer','Wallet race','0912345678')",[userId('marketer@test'),id(9400),userId('boss@test')]);
+  await main.query('update commerce_settings set personal_orders_enabled=true where id');
+  await main.query('update stock set qty=100 where warehouse_id=$1 and product_id=$2',[id(3),id(1)]);
+  await as(main,'boss@test');await one(main,"select earnings_admin_adjust($1,$2,'reward',1000,'Wallet return race')",[id(9401),userId('marketer@test')]);await main.query('reset role');
+  await as(a,'marketer@test');
+  const walletItems=JSON.stringify([{product_id:id(1),qty:3}]);
+  const walletQuote=await one(a,'select personal_order_quote($1,$2,$3::jsonb)',[id(7),id(5),walletItems]);
+  const walletOrder=await tx(a,'select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(9402),walletQuote.revision,id(7),id(5),customer,walletItems]);
+  await as(a,'captain@test');await tx(a,"select set_order_status($1,'in_delivery',null)",[walletOrder]);await tx(a,'select deliver_order($1,null)',[walletOrder]);
+  await Promise.all([a,b].map(c=>as(c,'boss@test')));
+  let returnContext=await one(a,'select personal_return_context($1)',[walletOrder]);
+  const returnSQL='select personal_return_submit($1,$2,$3,$4::jsonb,$5,true)';
+  const returnArgs=key=>[id(key),walletOrder,returnContext.revision,JSON.stringify([{item_id:returnContext.items[0].item_id,qty:1}]),'Concurrent returned piece'];
+  const walletRace=await Promise.allSettled([tx(a,returnSQL,returnArgs(9403)),tx(b,returnSQL,returnArgs(9404))]);
+  assert.equal(walletRace.filter(x=>x.status==='fulfilled').length,1,'the same revision cannot refund the same piece twice under distinct requests');
+  assert.match(walletRace.find(x=>x.status==='rejected').reason.message,/تغيّرت كميات/);
+  returnContext=await one(a,'select personal_return_context($1)',[walletOrder]);
+  const exactRetry=returnArgs(9405),duplicates=await Promise.all([tx(a,returnSQL,exactRetry),tx(b,returnSQL,exactRetry)]);
+  assert.equal(duplicates[0].id,duplicates[1].id,'concurrent exact retries return the same receipt');
+  returnContext=await one(a,'select personal_return_context($1)',[walletOrder]);
+  const last=await Promise.allSettled([tx(a,returnSQL,returnArgs(9406)),tx(b,"select return_order($1,true,'Return the rest')",[walletOrder])]);
+  assert.equal(last.filter(x=>x.status==='fulfilled').length,1,'partial and full return share one order lock');
+  assert.equal(Number(await one(main,'select sum(amount) from naturecare_private.personal_returns where order_id=$1',[walletOrder])),330);
+  assert.equal(Number(await one(main,"select sum(amount) from naturecare_private.ledger_entries where order_id=$1 and kind='personal_order_refund'",[walletOrder])),330);
+  assert.equal(Number(await one(main,"select sum(amount) from naturecare_private.ledger_entries where order_id=$1 and kind in ('order_profit','order_return')",[walletOrder])),0);
+  assert.equal(Number(await one(main,'select sum(amount) from captain_payments where wallet_order_id=$1',[walletOrder])),7);
+  assert.equal(Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)])),100);
+  await main.query('reset role');await one(main,'select naturecare_private.personal_restore_validate()');
+  // A lost-reply retry racing its original submission (looked up before the account check) still makes one order and one hold.
+  await Promise.all([a,b].map(c=>as(c,'marketer@test')));
+  const raceQuote=await one(a,'select personal_order_quote($1,$2,$3::jsonb)',[id(7),id(5),walletItems]);
+  const raceArgs=[id(9407),raceQuote.revision,id(7),id(5),customer,walletItems];
+  const submitted=await Promise.all([a,b].map(c=>tx(c,'select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',raceArgs)));
+  assert.equal(submitted[0],submitted[1],'one personal order for one request id');
+  assert.equal(Number(await one(main,"select count(*) from naturecare_private.ledger_entries where order_id=$1 and kind='personal_order_hold'",[submitted[0]])),1);
+  assert.equal(Number(await one(main,'select balance from captain_balances where captain_id=$1',[id(2)])),Number(await one(main,'select naturecare_private.custody_balance($1)',[id(2)])),'captain balance stays the custody ledger');
+  console.log('Real PostgreSQL verified: wallet return revisions serialize, exact retries post once, partial/full return races refund all goods once, reverse only their saved shares and preserve the captain fee; a racing submission retry makes one order and one hold.');
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

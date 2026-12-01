@@ -55,10 +55,10 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
+export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
   onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
-  openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
 }) {
@@ -102,6 +102,7 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         {!shortcutsFirst && customers}
       </SettingsGroup>
       <Notifications />
+      {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}
       <SettingsGroup title="التفضيلات">
         <SettingsRow icon={Palette} title="مظهر التطبيق" onPress={appearance} />
         <SettingsRow icon={SlidersHorizontal} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />

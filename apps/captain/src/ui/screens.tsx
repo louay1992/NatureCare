@@ -10,7 +10,7 @@ import {
   TextInput,
 } from "react-native";
 import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
-import { date, money } from "../domain/model";
+import { cashPaid, date, money, walletFee } from "../domain/model";
 import type { Order, Snapshot, Statement, Stock } from "../domain/types";
 import { OrderCard } from "./OrderCard";
 import type { Preferences } from "../domain/preferences";
@@ -73,7 +73,7 @@ export function AccountScreen({
             {
               key: "pay",
               label: "مجموع الدفعات المسددة",
-              value: b?.paid_total,
+              value: b ? cashPaid(b, data.payments) : undefined,
               icon: "cash",
               color: colors.green,
             },
@@ -391,7 +391,9 @@ export function LedgerScreen({
           : fees
             ? r.delivery_fee
             : (r.owed_amount ?? r.items_total),
-      ) || 0;
+      ) || 0,
+    // A wallet order's fee settles the company due without cash (#91): listed apart, never in a cash total.
+    fee = (r: any) => pay && walletFee(r);
   const ordered = records
       .slice()
       .sort((a, b) => Date.parse(timestamp(b)) - Date.parse(timestamp(a))),
@@ -410,11 +412,11 @@ export function LedgerScreen({
         sum: 0,
       };
     g.rows.push(r);
-    g.sum += amount(r);
+    if (!fee(r)) g.sum += amount(r);
     groups.set(key, g);
   }
   const b = statement?.balance || data.balance,
-    total = b?.[pay ? "paid_total" : fees ? "fees_total" : "delivered_total"],
+    total = pay ? (b ? cashPaid(b, records) : undefined) : b?.[fees ? "fees_total" : "delivered_total"],
     currency = data.settings.currency || "";
   return (
     <ScrollView contentContainerStyle={s.content}>
@@ -466,12 +468,12 @@ export function LedgerScreen({
                 ]}
               >
                 <Icon
-                  name={pay ? "checkc" : fees ? "truck" : "box"}
-                  color={pay ? colors.green : colors.primary}
+                  name={fee(r) ? "truck" : pay ? "checkc" : fees ? "truck" : "box"}
+                  color={fee(r) ? colors.primary : pay ? colors.green : colors.primary}
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                    {pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
+                    {fee(r) ? "أجرة طلب مدفوع من الرصيد" : pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
                   </Text>
                   <Text style={s.muted}>
                     {date(timestamp(r))}

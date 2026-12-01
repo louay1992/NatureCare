@@ -109,12 +109,12 @@ export function editForm(kind,id,d){
  if(kind==='earn-settings'){
   const r=d.earnings?.settings||{};
   title='إعدادات الأرصدة والسحب';
-  body=check('enabled','السحب مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للسحب (ل.س)',r.min??0,'number','required min="0" step="0.01"')
+  body=check('personal_orders_enabled','شراء المنتجات من الرصيد مفعّل',r.personal_orders_enabled)+check('enabled','السحب مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للسحب (ل.س)',r.min??0,'number','required min="0" step="0.01"')
    +text('note','تعليمات السحب (تظهر في التطبيقات)',r.note||'')
    +field('manager_rate','حصة مديرة المبيعات (% من سعر الإدارة للقطعة)',r.manager_rate??0,'number','required min="0" max="100" step="0.01"')
    +field('deputy_rate','حصة النائبة (% من سعر الإدارة للقطعة)',r.deputy_rate??0,'number','required min="0" max="100" step="0.01"')
    +field('fee','أجرة توصيل طلب القبض للكابتن (ل.س)',r.fee??0,'number','required min="0" step="0.01"');
-  note='تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
+  note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفراً وتوضح تسوية أجرتهم. تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
@@ -175,9 +175,9 @@ function orderActionsBlock(o){
 }
 export function orderSheet(o,d,detail){
  const full=detail&&!Array.isArray(detail)&&detail.breakdown?detail:null,cur=full?{...o,...full}:o;
- const area=d.areas.find(a=>a.id===cur.area_id),canAssign=cur.order_source==='marketer_app'&&cur.status==='new'&&!cur.captain_id&&area&&areaReady(area,d);
+ const area=d.areas.find(a=>a.id===cur.area_id),canAssign=['marketer_app','personal_wallet'].includes(cur.order_source)&&cur.status==='new'&&!cur.captain_id&&area&&areaReady(area,d);
  const s=orderSections(cur,d,detail),open=!['delivered','cancelled','returned'].includes(cur.status);
- const manage=open?`<div class="button-row wrap order-manage">${button('تعديل الطلب','edit','order-edit:'+cur.id,'secondary','pencil-simple')}${button('إسناد لكابتن آخر','edit','order-captain:'+cur.id,'secondary','truck')}${cur.order_source==='marketer_app'?button('تغيير المسوّقة','edit','order-marketer:'+cur.id,'secondary','users-three'):''}</div>`:'';
+ const manage=open?`<div class="button-row wrap order-manage">${cur.order_source==='personal_wallet'?'':button('تعديل الطلب','edit','order-edit:'+cur.id,'secondary','pencil-simple')}${button('إسناد لكابتن آخر','edit','order-captain:'+cur.id,'secondary','truck')}${cur.order_source==='marketer_app'?button('تغيير المسوّقة','edit','order-marketer:'+cur.id,'secondary','users-three'):''}</div>`:'';
  return sheetHead('الطلب #'+cur.order_no,'كل ما يخص الطلب: الزبون والتنفيذ والفريق والأسعار والنسب والسجل.')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<small>${date(cur.created_at)}</small></div>${manage}${s.customer}${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p></div>`;
 }
 const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');

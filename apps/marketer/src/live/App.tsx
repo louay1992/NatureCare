@@ -1,3 +1,6 @@
+import { PersonalShop } from "./screens/PersonalShop";
+import { personalOrders } from "./personalOrders";
+import { personalShopOpen, personalUnavailable } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -73,9 +76,9 @@ function Home() {
     const seq = ++version.current;
     try {
       const p = await service.profile();
-      if (!p || p.role !== "marketer")
+      if (!p || !["marketer","supervisor","manager","deputy"].includes(p.role))
         throw new ServerError(
-          "هذا التطبيق لحساب مسوّقة فعّال. راجعي نوع الحساب والاشتراك في اللوحة.",
+          "يتطلب حساب فريق مبيعات فعّالاً. راجعي نوع الحساب والاشتراك في اللوحة.",
           true,
         );
       const [catalog, orders] =
@@ -283,12 +286,12 @@ function Home() {
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
-  if (session && snapshot?.profile.membership === "approved" && !locks) return (
+  if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && !locks) return (
     <View style={{ padding: space.lg }}>
       {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <BrandLoading />}
     </View>
   );
-  if (session && snapshot?.profile.membership === "approved" && locked) return <AccessGate
+  if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locked) return <AccessGate
     appearance={gateAppearance} name={snapshot.profile.name} busy={busy} error={error} logout={leaveGate} unlock={() => {
       if (signing.current) return;
       signing.current = true; setBusy(true); fail("");
@@ -298,7 +301,9 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
-  if (session && snapshot?.profile.membership === "approved" && locks)
+  if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} /><Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate}/></View></ThemeProvider>;
+  if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
         {!!error && <Banner tone="danger" message={error} />}
@@ -368,5 +373,26 @@ export default function App() {
         </Chrome.Provider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>
+  );
+}
+
+/** Leaders use this app only for personal purchases from the balance (#91): offered while the administration enables
+ *  them, or while a held purchase still needs follow-up. */
+function LeaderShop({ owner, walletLock, requireVerification }: { owner: string; walletLock: boolean; requireVerification: boolean }) {
+  const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void personalOrders.context().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
+      .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
+    return () => { current = false; };
+  }, [owner, attempt]);
+  if (access.open === undefined) return <BrandLoading />;
+  if (access.open) return <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />;
+  return (
+    <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
+      <Banner tone="info" message={access.error || personalUnavailable} />
+      <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
+    </View>
   );
 }

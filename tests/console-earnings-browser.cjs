@@ -11,7 +11,7 @@ const earnings={
  totals:{positive:40,people:2,held:15},
  negative:[{id:'u1',name:'مسوّقة <b>أولى</b>',role:'marketer',balance:-3,cause:{kind:'order_return',amount:-20,reason:'مرتجع طلب رقم 12',at:'2026-11-29T10:00:00Z'}}],
  withdrawals:[{id:'w1',user_id:'u2',name:'مشرفة',amount:15,requested_at:'2026-11-29T08:00:00Z',balance:40}],
- settings:{enabled:false,min:0,note:'',manager_rate:0,deputy_rate:0}
+ settings:{personal_orders_enabled:false,enabled:false,min:0,note:'',manager_rate:0,deputy_rate:0}
 };
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
@@ -91,6 +91,7 @@ window.supabase={createClient:()=>({
   // 5) Withdrawal rules and leader shares, saved from the console for the apps.
   await page.locator('[data-action="edit"][data-value="earn-settings"]').click();
   const settings=sheet.locator('#editor');
+  assert.equal(await settings.locator('[name=personal_orders_enabled]').isChecked(),false,'personal purchases stay off until the compatible apps are accepted');
   await settings.locator('[name=enabled]').check();
   await settings.locator('[name=min]').fill('5000');
   await settings.locator('[name=note]').fill('يُصرف نقداً عبر المشرفة');
@@ -99,8 +100,25 @@ window.supabase={createClient:()=>({
   await settings.locator('[name=fee]').fill('5000');
   await settings.locator('button[type=submit]').click();
   await settings.waitFor({state:'hidden'});
-  assert.deepEqual(await last('earnings_save_settings'),{p_data:{enabled:true,min:5000,note:'يُصرف نقداً عبر المشرفة',manager_rate:2,deputy_rate:1,fee:5000}},'the withdrawal delivery fee is set from the console');
+  assert.deepEqual(await last('earnings_save_settings'),{p_data:{personal_orders_enabled:false,enabled:true,min:5000,note:'يُصرف نقداً عبر المشرفة',manager_rate:2,deputy_rate:1,fee:5000}},'the withdrawal delivery fee is set from the console');
   await page.locator('main').getByText('السحب مفعّل',{exact:true}).waitFor();
+  // Personal purchases have their own switch; changing withdrawal rules never turns them on implicitly.
+  await page.locator('main').getByText('الشراء من الرصيد غير مفعّل',{exact:true}).waitFor();
+  await page.locator('[data-action="edit"][data-value="earn-settings"]').click();
+  await settings.locator('[name=personal_orders_enabled]').check();
+  await settings.locator('button[type=submit]').click();
+  await settings.waitFor({state:'hidden'});
+  assert.equal((await last('earnings_save_settings')).p_data.personal_orders_enabled,true);
+  await page.locator('main').getByText('الشراء من الرصيد مفعّل',{exact:true}).waitFor();
+  await page.locator('[data-action="edit"][data-value="earn-settings"]').click();
+  assert.equal(await settings.locator('[name=personal_orders_enabled]').isChecked(),true,'the saved purchase setting is restored');
+  await settings.locator('[name=personal_orders_enabled]').uncheck();
+  await settings.locator('button[type=submit]').click();
+  await settings.waitFor({state:'hidden'});
+  assert.equal((await last('earnings_save_settings')).p_data.personal_orders_enabled,false);
+  assert.equal((await last('earnings_save_settings')).p_data.enabled,true,'disabling purchases keeps withdrawals enabled');
+  await page.locator('main').getByText('الشراء من الرصيد غير مفعّل',{exact:true}).waitFor();
+
 
   // 6) A person's statement lists each movement with its reason, as text.
   await page.locator('[data-action="earn-statement"][data-value="u1"]').first().click();
