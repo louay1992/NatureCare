@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cashDue,
+  whatsapp,
   loginId,
   amount,
   filterOrders,
@@ -305,4 +307,12 @@ test("reopening a cached session retains elapsed time when the device clock move
     readableOffline(s, "u1", savedAt + 1000, leaseAge(clock, 100 + 50 * 60000)),
     false,
   );
+});
+
+test("personal purchases preserve sale value and always communicate zero cash collection", () => {
+ const personal=order({order_source:"personal_wallet"});
+ assert.equal(cashDue(personal),0);assert.equal(cashDue(order()),65000);
+ assert.match(decodeURIComponent(whatsapp(personal,"سامي","NatureCare","ل.س","963")),/مدفوع من الرصيد/);
+ assert.equal(orderActionAllowed({...personal,fulfillment_warehouse_id:null},"delivered"),false);
+ assert.equal(orderActionAllowed({...personal,status:"cancelled"},"assigned"),false);
 });

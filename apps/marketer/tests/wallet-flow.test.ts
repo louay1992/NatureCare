@@ -22,3 +22,14 @@ test("ledger sign determines direction including a negative team reward and a re
   assert.deepEqual(rows.map(r=>walletFlow(r).direction),["out","in","out","released","neutral"]);
   assert.deepEqual(rows.map(r=>r.amount),[-100,2500,-200,500,0]);
 });
+
+test("personal purchase holds, posted purchases and release are separate wallet flows",()=>{
+ const statement:WalletStatement={balance:50,held:0,settings:{enabled:false,min:0,note:""},withdrawals:[],entries:[
+  {id:1,kind:"personal_order_hold",amount:-105,at:"2026-12-01T10:00:00Z"},
+  {id:2,kind:"personal_order_purchase",amount:-105,at:"2026-12-01T11:00:00Z"},
+  {id:3,kind:"personal_order_release",amount:105,at:"2026-12-01T12:00:00Z"}]};
+ const rows=walletRecords(statement,"purchases");
+ assert.equal(walletFlow(rows.find(r=>r.id==="1")!).direction,"held");
+ assert.equal(walletFlow(rows.find(r=>r.id==="2")!).direction,"out");
+ assert.equal(walletFlow(rows.find(r=>r.id==="3")!).direction,"released");
+});

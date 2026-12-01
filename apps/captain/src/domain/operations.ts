@@ -18,13 +18,13 @@ export function privateOpen(orders: Order[]) {
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 export function canHandOff(order: Order) {
-  return open.includes(order.status) && !isPrivate(order);
+  return order.order_source !== "personal_wallet" && open.includes(order.status) && !isPrivate(order);
 }
 export function canEditItems(order: Order) {
-  return open.includes(order.status) && !isPrivate(order);
+  return order.order_source !== "personal_wallet" && open.includes(order.status) && !isPrivate(order);
 }
 export function canRestore(order: Order) {
-  return order.status === "cancelled" && !isPrivate(order);
+  return order.order_source !== "personal_wallet" && order.status === "cancelled" && !isPrivate(order);
 }
 
 /** Ceiling of the captain's own profit on one unit: like a marketer without a team margin. */

@@ -74,10 +74,12 @@ import {
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
+import { PeerTransfers } from "./PeerTransfers";
 import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ApkUpdate } from "./ApkUpdate";
+import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
 import {ClubRewards} from "./ClubRewards";
@@ -121,6 +123,7 @@ type Screen =
   | "stock"
   | "stock-invoices"
   | "stock-transfers"
+  | "peer-transfers"
   | "ledger"
   | "settings"
   | "preferences"
@@ -187,6 +190,7 @@ function AppContent() {
       "stock",
       "stock-invoices",
       "stock-transfers",
+      "peer-transfers",
       "ledger",
       "settings",
       "preferences",
@@ -371,6 +375,18 @@ function AppContent() {
   const show = (text: string, error = false) => setToast({ text, error });
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
+  const [peerBack, setPeerBack] = useState<Screen>("hub");
+  const [peerKind, setPeerKind] = useState<"cash" | "stock">("cash");
+  const [peerId, setPeerId] = useState<string>();
+  const [peerRequestId, setPeerRequestId] = useState<string>();
+  const openPeer = (kind: "cash" | "stock" = "cash", id?: string, requestId?: string) => {
+    setPeerKind(kind);
+    setPeerId(id);
+    setPeerRequestId(requestId);
+    if (screen !== "peer-transfers") setPeerBack(screen);
+    setOverlay(null);
+    setScreen("peer-transfers");
+  };
   const navigate = (to: Screen) => {
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
@@ -931,6 +947,7 @@ function AppContent() {
   const stockHeader = (
     <View style={{ gap: 12 }}>
       <Text accessibilityRole="header" style={s.pageTitle}>المخزون</Text>
+      <Button label="مناقلة لكابتن" icon="box" outline onPress={() => openPeer("stock")} />
       <SegmentTabs
         items={[
           { key: "stock" as const, label: "الجرد" },
@@ -970,6 +987,7 @@ function AppContent() {
           onAction={(order, to) => changeStatus(order, to)}
           top={
             <>
+              {!!data.peerAttention && menu(`عمليات بانتظارك (${data.peerAttention})`, "inbox", () => openPeer())}
               <IncomingHandoffs
                 items={data.workbench?.incoming || []}
                 currency={currency}
@@ -1357,10 +1375,11 @@ function AppContent() {
           onStatement={(k) => { setStatementKind(k || "all"); navigate("statement"); }}
           onRound={() => navigate("round")}
           onPickups={() => navigate("withdrawals")}
+          onPeer={() => openPeer("cash")}
         />
       );
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
       page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigate("account")} />;
     else if (screen === "round")
@@ -1380,6 +1399,7 @@ function AppContent() {
               tabCatalog[id].icon, () => navigate(id as Screen)))}
           {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
           {menu("جوائز المسوّقات", "gift", () => navigate("club-rewards"))}
+          {menu("عمليات بين الكباتن", "swap", () => openPeer())}
           <Text style={[s.muted, { fontWeight: "700" }]}>الحساب والتطبيق</Text>
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}
@@ -1449,6 +1469,11 @@ function AppContent() {
         {stockHeader}
         <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
       </View>;
+    else if (screen === "peer-transfers")
+      page = <PeerTransfers key={data.owner + ":" + data.captain.id} captainId={data.captain.id}
+        ownerId={data.owner} readonly={model.readonly} hidden={prefs.hideBalance} initialKind={peerKind} initialId={peerId}
+        initialRequestId={peerRequestId}
+        onBack={() => navigate(peerBack)} onChanged={() => { void model.refresh(); }} />;
     else if (screen === "stock-transfers")
       page = data.captain.warehouse_id ? <StockTransfers
         key={data.owner+":"+data.captain.warehouse_id}
@@ -1614,7 +1639,7 @@ function AppContent() {
               <ApkUpdate release={release} updates={updates} busy={model.busy} />
             )}
           </Card>
-          {Updates.isEnabled && (
+          {Updates.isEnabled && !config.quickPreview && (
             <Card style={{ gap: 12 }}>
               <Text style={{ fontWeight: "700" }}>تحديث الواجهات</Text>
               <Button
@@ -1719,6 +1744,8 @@ function AppContent() {
               await model.mutate(() => api.markRead(ids));
             }}
             onOrder={(id) => void openOrder(id)}
+            onPeer={(id) => openPeer("cash", id)}
+            onStockRequest={(id) => openPeer("stock", undefined, id)}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
@@ -1844,6 +1871,7 @@ function AppContent() {
               : "dark"
           }
         />
+        <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.gate === "checking" ? (
           <LinearGradient
             colors={[colors.navy, colors.primary]}

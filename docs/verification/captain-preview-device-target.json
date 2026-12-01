@@ -1,0 +1,16 @@
+{
+  "package": "net.naturecare.delivery.captain.preview",
+  "version_code": 35004,
+  "apk_sha256": "dab7ddf4f071bc21cd6abab4b30bdab19b849b4410933bc1905a18c5eb6a08b6",
+  "embedded_update_id": "70bf1abe-bb91-48d1-9afe-2706b0caf485",
+  "embedded_message": "التحديثات السريعة جاهزة؛ اجلب آخر تعديل",
+  "updated_message": "المعاينة محدّثة؛ يمكنك متابعة العمل",
+  "update_id": "01a2305e-4d01-748a-b7ea-9c2203b3a0c6",
+  "runtime": "7360806a228985dfd420866ae790ccb92af53414",
+  "build_id": "507dbfa7-8451-4dad-9b93-1355500c9678",
+  "apk_source_commit": "a352d30f2887525f70c2feeb684a9ac9c31ec2c9",
+  "ota_source_commit": "432b9a8bb306c7af9ff4f0eb3e86fa493d8ba355",
+  "update_group": "142a9c8e-6370-4f2a-a62c-3c3b4c9b38ad",
+  "update_created_at": "2026-12-01T06:50:16.193Z",
+  "certificate_sha256": "0397925af93c88a69279146b2bd1ea276ea2b0cf44a21a9acf6b0090e784a9ae"
+}

@@ -1,3 +1,4 @@
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
@@ -16,8 +17,8 @@ const json = (o: unknown, status = 200) =>
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const fcmConfig = parseFcmAccount(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON"));
-const appOrigin = Deno.env.get("APP_ORIGIN");
-const sendFcm = fcmConfig ? createFcmSender(fcmConfig, fetch, appOrigin) : null;
+const appOrigin = runtimeSettings(Deno.env).appOrigin;
+const sendFcm = fcmConfig ? createFcmSender(fcmConfig, fetch, appOrigin, runtimeSettings(Deno.env).preview) : null;
 
 async function readCfg() {
   const { data } = await db.from("push_config").select("key,value");

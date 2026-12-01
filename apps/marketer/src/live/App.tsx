@@ -1,3 +1,4 @@
+import { PersonalShop } from "./screens/PersonalShop";
 import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -73,9 +74,9 @@ function Home() {
     const seq = ++version.current;
     try {
       const p = await service.profile();
-      if (!p || p.role !== "marketer")
+      if (!p || !["marketer","supervisor","manager","deputy"].includes(p.role))
         throw new ServerError(
-          "هذا التطبيق لحساب مسوّقة فعّال. راجعي نوع الحساب والاشتراك في اللوحة.",
+          "يتطلب حساب فريق مبيعات فعّالاً. راجعي نوع الحساب والاشتراك في اللوحة.",
           true,
         );
       const [catalog, orders] =
@@ -283,12 +284,12 @@ function Home() {
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
-  if (session && snapshot?.profile.membership === "approved" && !locks) return (
+  if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && !locks) return (
     <View style={{ padding: space.lg }}>
       {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <BrandLoading />}
     </View>
   );
-  if (session && snapshot?.profile.membership === "approved" && locked) return <AccessGate
+  if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locked) return <AccessGate
     appearance={gateAppearance} name={snapshot.profile.name} busy={busy} error={error} logout={leaveGate} unlock={() => {
       if (signing.current) return;
       signing.current = true; setBusy(true); fail("");
@@ -298,7 +299,9 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
-  if (session && snapshot?.profile.membership === "approved" && locks)
+  if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><PersonalShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} /><Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate}/></View></ThemeProvider>;
+  if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
         {!!error && <Banner tone="danger" message={error} />}

@@ -18,6 +18,7 @@ import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { canEditItems, canHandOff } from "../domain/operations";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
+  cashDue,
   date,
   money,
   primaryAction,
@@ -302,14 +303,15 @@ export function OrderCard({
           )}
         </Pressable>
         <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%" }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(o.total, currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
-            {money(o.total, currency)}
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(cashDue(o), currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
+            {money(cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
+            {o.order_source === "personal_wallet" ? "مدفوع من الرصيد" : isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
           </Text>
         </View>
       </View>
+      {o.order_source === "personal_wallet" && <View style={{backgroundColor:colors.soft,borderRadius:12,padding:10,gap:4}}><Text style={{fontWeight:"700"}}>لا تحصيل نقدي من المستلمة</Text><Text style={s.muted}>أجرتك {money(o.delivery_fee,currency)} تخصم من المستحق عليك للشركة عند التسليم، لتحتفظ بها.</Text></View>}
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
         const pills: { key: string; icon: string; text: string; tone: "warning" | "info" | "danger" | "neutral"; kind: OpsAction; label: string }[] = [];
@@ -425,7 +427,7 @@ export function OrderCard({
                 <Text style={s.muted}>
                   منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
                 </Text>
-                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(o.total, currency)}</Text>
+                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(cashDue(o), currency)}</Text>
               </View>
             </View>
             {o.captain_note && o.status !== "delivered" && (

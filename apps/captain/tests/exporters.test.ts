@@ -40,3 +40,14 @@ test("the workbook is a valid xlsx with the same rows and an RTL sheet", () => {
   assert.equal(base64(new Uint8Array([77, 97, 110])), "TWFu");
   assert.equal(base64(new Uint8Array([77, 97])), "TWE=");
 });
+
+test("peer custody remains identifiable in PDF and Excel without changing the exact cents", () => {
+  const transfer = { ...doc, rows: [{ ...doc.rows[0], kind: "peer_out", order_no: null, title: "عهدة محوّلة لكابتن", amount: -500.25,
+    before: 1000000, after: 999499.75, peer_reference: "NC-CASH-81", peer_transfer_id: "peer-81", party: "نور" }] };
+  const html = statementHtml(transfer);
+  assert.ok(html.includes("NC-CASH-81") && html.includes("500.25") && html.includes("999,499.75"));
+  const dir = mkdtempSync(join(tmpdir(), "peer-xlsx-"));
+  const file = join(dir, "peer.xlsx"); writeFileSync(file, statementXlsx(transfer));
+  const sheet = execFileSync("unzip", ["-p", file, "xl/worksheets/sheet1.xml"], { encoding: "utf8" });
+  assert.ok(sheet.includes("NC-CASH-81") && sheet.includes("<v>-500.25</v>") && sheet.includes("<v>999499.75</v>"));
+});

@@ -1,0 +1,492 @@
+{
+  "schema": 1,
+  "date_damascus": "2026-12-01",
+  "baseline": "cfe05c6c31f4c55459ec12370b80f235963d6cc9",
+  "integration_branch": "integration/all-features-preview-20261201",
+  "branches": [
+    {
+      "branch": "origin/android-releases",
+      "head": "e07436c8cabebb571fe1a007537bb2721d8a6ec4",
+      "ahead_of_main": 16,
+      "classification": "release_feed_separate_branch",
+      "unmatched_patches": [
+        "40743a31783c6b93b303f6b49ce710d4359e18f9",
+        "a644c1fdad6e99fb7087aad4de194f446257d604",
+        "3933d8f46ebeb77458cef31b9b607fbce3c92fd5",
+        "32a243b709acedac5cbe416561a4a0bb2222ed29",
+        "fda6b4eb96339d76927698cc1939d6b34559f471",
+        "bd444a78b8695411a38553ca4c3f4d77bc0610fc",
+        "2ee25edfec938f7d70059ecde1ba6f39628f739d",
+        "d75a0fafb6bc58b64a838b6e6d7e684b338bb86c",
+        "42a8711271a6223742f45343f999f07ed21ad3f5",
+        "060bd65579426bda462574b66c3ee07487655980",
+        "51b50e52f6354e3ccfd5d522bd8438fead460737",
+        "cccfc3391cf0b0827df0403cd4f3cfb85b94551a",
+        "aaed88dbf2172df6072794bf632125a15178b207",
+        "c5772973701fcd685de4877a3e278cf1979a2e6a",
+        "e07436c8cabebb571fe1a007537bb2721d8a6ec4"
+      ]
+    },
+    {
+      "branch": "origin/build/captain-2.1.1",
+      "head": "32706da342a29b672721bf8afd34e24f6c9f285b",
+      "ahead_of_main": 2,
+      "classification": "equivalent_patch_in_current_source",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/captain/compact-order-cards",
+      "head": "6b376177dd64d5a00b318b1e901d9319c97a2a13",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/captain/update-banner-pulse",
+      "head": "bdcd548fb51765b63578af9aadfde1546145e392",
+      "ahead_of_main": 1,
+      "classification": "equivalent_current_component_apps_captain_src_ui_motion",
+      "unmatched_patches": [
+        "bdcd548fb51765b63578af9aadfde1546145e392"
+      ]
+    },
+    {
+      "branch": "origin/ccr-bda73eb5-8w8bnv",
+      "head": "c9cf62d4ac1819844db4ea467cb76064e07584e0",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/codex/background-push-repair",
+      "head": "c2828d79320c215d646e12d8823047ea96b0611d",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/codex/captain-2.1.0",
+      "head": "ce863f99c4abbb1cb8fafc0281e8ae4a338843d8",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/codex/captain-react-native-rebuild",
+      "head": "5c88383deac88474d489fd068378604aaf5aa0a5",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/codex/catalogue-product-rewards",
+      "head": "cd02b4dc21be3dc9013af9c9da36e8abf9248f89",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/codex/naturecare-auth-domains",
+      "head": "f3f5b5b2c7652a3c2c8d9b36a3b78738fe6cb9f0",
+      "ahead_of_main": 1,
+      "classification": "equivalent_patch_in_current_source",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/codex/naturecare-marketer-core",
+      "head": "96bcb5968c45be9f8b853b90b0fca9f8cfa4da80",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/automatic-app-error-reporting",
+      "head": "6a9089787615dcee73fb2b42ea2e179d8b74c2f0",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/captain-2.1.5-handoff",
+      "head": "043a24a90bc72287a793728382436a2d6d032351",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/captain-330-merge-handoff-55",
+      "head": "4db48e01fb9ad331bf8c082a2dd0f1faf297c635",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/captain-330-signing-delivery",
+      "head": "744c27c9480a780c1e175086352e55035a545d1c",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/captain-352-club-hotfix",
+      "head": "0edfa87f62c3cc068c15e9cd949c6d393888c428",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/captain-invoice-alerts-handoff",
+      "head": "869456a3ac1789a7eb341d1503a6e9a6334c8a59",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/diagnostics-publication-20261201",
+      "head": "9b781d01a7ab70e9cccdd162c496fd01da6ef4ed",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/docs/diagnostics-release-recovery-20261201",
+      "head": "fd14e5c3d788a22ba675e5a84c343082ceff9f4c",
+      "ahead_of_main": 1,
+      "classification": "historical_or_separate",
+      "unmatched_patches": [
+        "fd14e5c3d788a22ba675e5a84c343082ceff9f4c"
+      ]
+    },
+    {
+      "branch": "origin/docs/unified-release-1.2.6",
+      "head": "22a1af317e45f2aeb7872baf86fbc62446d1edf2",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/captain-invoice-alerts",
+      "head": "d03b6df9a8fb46062323e777c5501ad8e802d9d7",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/captain-peer-transfers",
+      "head": "6adc072aa7614b58b57d327207298bf79f08b445",
+      "ahead_of_main": 5,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/captain-quick-preview",
+      "head": "2ddc06be9e5cad00278df4e58bb25b274d5049b1",
+      "ahead_of_main": 15,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/console-warehouse-inventory",
+      "head": "ffb7b4e3bea834c90ddd91e643dece213a1f5d16",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/marketer-complete-audit",
+      "head": "a1e9b9503c061217e48f614958b99e010aee5939",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/marketer-interactive-127",
+      "head": "b3cb84e6f36100a2918ba16f5b1039b19c0f2bb2",
+      "ahead_of_main": 3,
+      "classification": "historical_or_separate",
+      "unmatched_patches": [
+        "559e0c89bd0ac0ee56c8b17cb99dfcb9ed367210",
+        "45ff5358e9f942ef4524367d34af692bdb18ba22",
+        "b3cb84e6f36100a2918ba16f5b1039b19c0f2bb2"
+      ]
+    },
+    {
+      "branch": "origin/feat/marketer-pickup-reference",
+      "head": "640c0a8c9b008f9e20317be1da4f29e31cf04dac",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/marketer-preview-129",
+      "head": "25d5c4a062c31712ebed289864bc589a3353558f",
+      "ahead_of_main": 10,
+      "classification": "historical_or_separate",
+      "unmatched_patches": [
+        "7463965251ff71af030a214af8721e8d52393e2c",
+        "784538267a687939d85748a2726beca8e9c21ee9",
+        "1176bcdb58049d1ec6938fc531037d600222e1d9",
+        "ae05bcfb562e1ea483a7f062c34579cfb2cf64fc",
+        "97a5a153f92bca84bab4b46c27c3e0b87de9663f",
+        "fb1497a770763f7f69a799452019669e8a063b7a"
+      ]
+    },
+    {
+      "branch": "origin/feat/marketer-storefront-updates",
+      "head": "06f03880604fad4c64eee4ee7275bc03353247e6",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/marketer-uizze-preview",
+      "head": "fd9838780408a09bc29c4198d07cd8fb5f6787de",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/naturecare-cash-withdrawals",
+      "head": "8ef558d680d692e26b470341d0cda5f571f6cb87",
+      "ahead_of_main": 2,
+      "classification": "historical_isolated_prototype_superseded_by_current_pickup_flow",
+      "unmatched_patches": [
+        "900625685d346ef1e7acdb9d1d74e2c7b7a8aa36",
+        "8ef558d680d692e26b470341d0cda5f571f6cb87"
+      ]
+    },
+    {
+      "branch": "origin/feat/naturecare-command-center",
+      "head": "a195a269cb9b61c300acdd7fa11a4f911ebfbfde",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/operational-staff-accounts",
+      "head": "4ac13c8d84d5f7713f73ff78a2ad89e93f61c3e6",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/personal-wallet-orders",
+      "head": "4caa78ac9a4875baee61a1d89503c392593b71ce",
+      "ahead_of_main": 3,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/shared-quick-preview",
+      "head": "6cbfb28ea6877b5c9ef5aac6b5db2cc631eac746",
+      "ahead_of_main": 2,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/unified-admin-training",
+      "head": "1d104698652c13dbf67135d9a0249ba6fa70a87d",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feat/warehouse-transfers",
+      "head": "9827316e6a915c3d4fa428191c313ff71ea8f44d",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/feature/captain-collections",
+      "head": "d77701c10a17280a4f7e2ebf4a9a9d0c259db7fa",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/captain-area-settings",
+      "head": "0412575a4a9205a7f4e038edf34479bf4c2db2df",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/captain-update-downloads",
+      "head": "e098644bbd3d0ef3586f4b605f6078c925e56467",
+      "ahead_of_main": 1,
+      "classification": "equivalent_patch_in_current_source",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/complete-account-directory",
+      "head": "4d90cc2731fc27f7a7b583f3df7a40ef233b64d3",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/marketer-pickup-entry",
+      "head": "fbdce4a91fb0701403c4f2f9e3e06262ab8df898",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/regular-training-mobile",
+      "head": "8bc6d1d8fca4da5e254785fa83e6874b3a608165",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/sales-team-accounts",
+      "head": "f82e123c9e4e84536260ed987b241016b4f37e50",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/fix/staff-practice-team-selection",
+      "head": "3b390b1abdb0b68681bead2911cc45b08f84c3cd",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/integration/marketer-1.2.1-operations",
+      "head": "fa24896bb6a13a462f5fa8b43a7e5267c2a512b6",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/main",
+      "head": "cfe05c6c31f4c55459ec12370b80f235963d6cc9",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/maintenance/clear-training-identities",
+      "head": "89cc62ec1bbec834779de129fc5a56b22d866ea1",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/mobile/marketer-membership-decisions",
+      "head": "1b16becf09dd07513b738d702844f5836faba89d",
+      "ahead_of_main": 0,
+      "classification": "already_in_main",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/qa/captain-2.1.5-updater",
+      "head": "8bcbdc32ac19b15e7cc9864bcc89c27ecf2f9c52",
+      "ahead_of_main": 8,
+      "classification": "historical_or_separate",
+      "unmatched_patches": [
+        "3cab748d4bdb76ab4ef7d194375b11cd6fcc2b10",
+        "566fb9ab8e1265668f295a6c2e34537a59ba088f",
+        "6eb3786cae466b5d13e3d7b447c02104603bbe9a",
+        "d921173f4f93d176542145569456ba55e3123889",
+        "040a3b0f0d0135302f109d72ae3beed972254724",
+        "a18c2da6879043257f827ddb6f1937ea374e01fd",
+        "9a924e4de8b9a578b474df06ef938de70a8474ec",
+        "8bcbdc32ac19b15e7cc9864bcc89c27ecf2f9c52"
+      ]
+    },
+    {
+      "branch": "origin/release/captain-2.0.0",
+      "head": "e2ad915a7f38005f23e22d5bbc692e25325f19bb",
+      "ahead_of_main": 1,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/release/captain-2.0.1",
+      "head": "cd97ca57ff2951eec6ec9a60a532d3597c8ff622",
+      "ahead_of_main": 1,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/release/captain-2.1.0",
+      "head": "eb6454ab446edccb1850ebd22340be0c3035daaa",
+      "ahead_of_main": 1,
+      "classification": "included_in_preview",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/release/captain-2.1.1",
+      "head": "72233c72ab547d029e06a11b86b42996ec0a5562",
+      "ahead_of_main": 1,
+      "classification": "equivalent_patch_in_current_source",
+      "unmatched_patches": []
+    },
+    {
+      "branch": "origin/verify/captain-353-signed",
+      "head": "2d31848ba2834e49c7bc944d412a9b3e2b07d653",
+      "ahead_of_main": 2,
+      "classification": "historical_or_separate",
+      "unmatched_patches": [
+        "b6fda6a24fb54937bfb5379c84b7d6b23225c7b9",
+        "2d31848ba2834e49c7bc944d412a9b3e2b07d653"
+      ]
+    }
+  ],
+  "features": [
+    {
+      "pr": 91,
+      "name": "Personal wallet purchases and partial returns",
+      "state": "combined_and_locally_verified"
+    },
+    {
+      "pr": 92,
+      "name": "Captain peer stock/cash, collaboration, private proof and admin reports",
+      "state": "combined_and_locally_verified"
+    },
+    {
+      "pr": 83,
+      "name": "Independent captain and shared preview",
+      "state": "combined_web_ready_native_protected_publication_pending"
+    },
+    {
+      "pr": 10,
+      "name": "Update banner pulse",
+      "state": "already_implemented_in_motion_component"
+    },
+    {
+      "pr": 7,
+      "name": "Atomic withdrawal prototype",
+      "state": "historical_lab_kernel_not_a_second_wallet_or_client_route"
+    }
+  ],
+  "validation": {
+    "repository_tests": 353,
+    "marketer_tests": 108,
+    "captain_tests": 63,
+    "preview_guards": 33,
+    "mixed_wallet_peer_sql": 1,
+    "personal_wallet_roles": [
+      "marketer",
+      "supervisor",
+      "manager",
+      "deputy"
+    ],
+    "returns_viewports": [
+      1280,
+      375,
+      740
+    ],
+    "peer_native_web_scenarios": 12,
+    "native_phone_tests_this_batch": false
+  },
+  "production_changed": false,
+  "native_blockers": [
+    "Reviewed main is required by the existing protected publisher; integration branch does not qualify.",
+    "Real public OTA certificates and matching protected private keys plus EXPO_TOKEN have not been provisioned in the source delivery.",
+    "New APK is required for captain DocumentPicker and OTA certificate; no compatible OTA is claimed."
+  ]
+}

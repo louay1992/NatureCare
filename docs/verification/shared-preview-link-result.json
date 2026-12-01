@@ -1,0 +1,52 @@
+{
+  "project": "hhlxiiflagorbnodmhed",
+  "at": "2026-12-01T05:11:25.235Z",
+  "transport": "live Auth, PostgREST, deployed Edge Functions",
+  "passed": true,
+  "physicalPhone": false,
+  "fcmDelivery": false,
+  "steps": [
+    {
+      "name": "sign in to all three synthetic accounts",
+      "ok": true,
+      "accounts": 3
+    },
+    {
+      "name": "one marketer order reaches console and assigned captain",
+      "ok": true,
+      "orderNo": 2,
+      "total": 127,
+      "idempotent": true
+    },
+    {
+      "name": "captain delivery updates marketer order and credits saved profit",
+      "ok": true,
+      "profit": 10,
+      "delivered": true
+    },
+    {
+      "name": "payout reaches console and captain then settles all balances",
+      "ok": true,
+      "requestNo": 3,
+      "amount": 20,
+      "fee": 5,
+      "net": 15,
+      "held": 0
+    },
+    {
+      "name": "missing Firebase server key is reported honestly without binding a fake token",
+      "ok": true,
+      "status": 503
+    },
+    {
+      "name": "preview web origin works and production origin is rejected",
+      "ok": true,
+      "functions": 3
+    },
+    {
+      "name": "marketer cannot access administrative payout records",
+      "ok": true,
+      "denied": true
+    }
+  ]
+}

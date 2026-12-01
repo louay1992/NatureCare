@@ -95,6 +95,8 @@ export interface Notice {
   title: string;
   body: string;
   order_id?: string;
+  peer_transfer_id?: string;
+  peer_stock_request_id?: string;
   created_at: string;
   read_by: string[];
 }
@@ -124,6 +126,7 @@ export interface Snapshot {
   withdrawals?: WithdrawalBook;
   /** Captain 3.4: follow-ups, edit revisions, decisions, settings and area names (absent before the server update). */
   operations?: import("./operations34").Operations;
+  peerAttention?: number;
   savedAt: number;
   tokenUntil: number;
 }

@@ -1,0 +1,804 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AppState,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  View,
+} from "react-native";
+import { randomUUID } from "expo-crypto";
+import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
+import { ShoppingBag, WalletCards } from "lucide-react-native";
+import {
+  Banner,
+  Button,
+  Card,
+  Chip,
+  Empty,
+  Field,
+  Row,
+  Txt,
+} from "../../design/kit";
+import { Receipt } from "../../design/Receipt";
+import { BrandLoading } from "../../design/BrandLoading";
+import { formatDate, formatMoney } from "../../design/format";
+import { space } from "../../design/tokens";
+import { usePalette } from "../../design/Theme";
+import { Sheet } from "../storefront/controls";
+import { Photo, Stepper } from "../parts";
+import { confirmOnDevice } from "../authProtection";
+import { checkoutCustomer, type Customer } from "../model";
+import { client, ServerError } from "../api";
+import { vault } from "../vault";
+import {
+  personalOrders,
+  personalOrderState,
+  type PersonalContext,
+  type PersonalItem,
+  type PersonalOrder,
+  type PersonalPacket,
+  type PersonalQuote,
+} from "../personalOrders";
+
+type Draft = {
+  items: PersonalItem[];
+  team: string;
+  area: string;
+  customer: Customer;
+};
+export function PersonalShop({
+  owner,
+  hidden = false,
+  walletLock = false,
+  requireVerification = false,
+  onChanged,
+  onClose,
+}: {
+  owner: string;
+  hidden?: boolean;
+  walletLock?: boolean;
+  requireVerification?: boolean;
+  onChanged?: () => void;
+  onClose?: () => void;
+}) {
+  const color = usePalette(),
+    key = "personal-order." + owner;
+  const [context, setContext] = useState<PersonalContext>(),
+    [orders, setOrders] = useState<PersonalOrder[]>([]);
+  const [items, setItems] = useState<PersonalItem[]>([]),
+    [team, setTeam] = useState(""),
+    [area, setArea] = useState("");
+  const [customer, setCustomer] = useState<Customer>(() => ({
+      name: "",
+      phone: "",
+      address: "",
+      note: "",
+    })),
+    [ready, setReady] = useState(false);
+  const [quote, setQuote] = useState<PersonalQuote>(),
+    [pending, setPending] = useState<PersonalPacket | null>(null);
+  const [view, setView] = useState<"shop" | "checkout" | "history">("shop"),
+    [confirmation, setConfirmation] = useState<string>();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [unlocked, setUnlocked] = useState(!walletLock);
+  const [search, setSearch] = useState(""),
+    [cancel, setCancel] = useState<PersonalOrder>();
+  const [returnDetails, setReturnDetails] = useState<string>();
+  const running = useRef(false),
+    mounted = useRef(true),
+    writes = useRef(Promise.resolve()),
+    request = useRef(0);
+  const money = (n: number) => (hidden ? "••••" : formatMoney(n));
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const refresh = useCallback(async (selected?: string) => {
+    const sequence = ++request.current;
+    const [c, history] = await Promise.all([
+      personalOrders.context(selected),
+      personalOrders.list(),
+    ]);
+    if (!mounted.current || sequence !== request.current) return;
+    setContext(c);
+    setTeam(c.team_id ?? "");
+    setOrders(history);
+    setCustomer((current) => ({
+      ...current,
+      name: current.name || c.name,
+      phone: current.phone || c.phone,
+    }));
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      vault.get<Draft>(key + ".draft"),
+      vault.get<PersonalPacket>(key + ".pending"),
+    ])
+      .then(([d, p]) => {
+        if (!active) return;
+        if (d) {
+          setItems(d.items);
+          setTeam(d.team);
+          setArea(d.area);
+          setCustomer(d.customer);
+        }
+        if (p) {
+          setPending(p);
+          setView("checkout");
+        }
+        setReady(true);
+      })
+      .catch(() => {
+        if (active)
+          setError("تعذّرت استعادة مسودة الشراء. أعيدي فتح الصفحة قبل الإرسال.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  useEffect(() => {
+    if (!ready || !unlocked) return;
+    void refresh(team || undefined).catch((e) => {
+      if (mounted.current) setError((e as Error).message);
+    });
+    // Draft team is restored before this request; changing teams uses the explicit action below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, unlocked, refresh]);
+  useEffect(() => {
+    if (!ready || pending) return;
+    const draft = { items, team, area, customer };
+    const write = writes.current.then(() => vault.set(key + ".draft", draft));
+    writes.current = write.catch(() => {});
+    void write.catch(() => {
+      if (mounted.current) setError("تعذّر حفظ المسودة. تحققي من مساحة الجهاز.");
+    });
+  }, [items, team, area, customer, ready, pending, key]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background" && walletLock) {
+        request.current++;
+        setUnlocked(false);
+        setContext(undefined);
+        setQuote(undefined);
+      }
+    });
+    return () => sub.remove();
+  }, [walletLock]);
+  async function run(task: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await task();
+    } catch (e) {
+      if (mounted.current)
+        setError((e as Error).message || "تعذّرت العملية. أعيدي المحاولة.");
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+  function change(product: string, qty: number) {
+    setQuote(undefined);
+    setItems((current) =>
+      qty === 0
+        ? current.filter((i) => i.product_id !== product)
+        : current.some((i) => i.product_id === product)
+          ? current.map((i) => (i.product_id === product ? { ...i, qty } : i))
+          : [...current, { product_id: product, qty }],
+    );
+  }
+  async function review() {
+    checkoutCustomer(customer);
+    if (!team || !area || !items.length)
+      throw Error("اختاري المنتجات والفريق ومنطقة التوصيل.");
+    const q = await personalOrders.quote(team, area, items);
+    setQuote(q);
+  }
+  async function send() {
+    if (
+      requireVerification &&
+      !(await confirmOnDevice("تأكيد الدفع من رصيدك المالي"))
+    )
+      throw Error("أُلغي التحقق؛ لم يُرسل الطلب.");
+    let packet = pending;
+    if (!packet) {
+      if (!quote) throw Error("راجعي السعر والرصيد أولاً.");
+      if (quote.remaining < 0)
+        throw Error("الرصيد المتاح لا يكفي للطلب والتوصيل.");
+      packet = {
+        p_request: randomUUID(),
+        p_revision: quote.revision,
+        p_team: team,
+        p_area: area,
+        p_customer: checkoutCustomer(customer),
+        p_items: items,
+      };
+      await writes.current;
+      await vault.set(key + ".pending", packet);
+      setPending(packet);
+    }
+    const auth = await client.auth.getSession();
+    if (!mounted.current || auth.data.session?.user.id !== owner)
+      throw Error("تغيّر الحساب. افتحي الطلب بحساب صاحبته.");
+    let id: string;
+    try {
+      id = await personalOrders.submit(packet);
+    } catch (e) {
+      if (e instanceof ServerError && e.definitive) {
+        await vault.remove(key + ".pending");
+        setPending(null);
+        setQuote(undefined);
+      }
+      throw e;
+    }
+    if (!id) throw Error("لم يصل تأكيد الطلب. تحققي من الإرسال نفسه.");
+    // The server accepted. Keep the exact packet until local cleanup succeeds; retry still returns this ID.
+    await writes.current;
+    await vault.remove(key + ".draft");
+    await vault.remove(key + ".pending");
+    setConfirmation(id);
+    setPending(null);
+    setItems([]);
+    setQuote(undefined);
+    setView("history");
+    onChanged?.();
+    await refresh(team || undefined);
+  }
+  if (!unlocked)
+    return (
+      <View style={{ padding: space.lg, gap: space.md }}>
+        <Txt kind="title">طلباتي الشخصية</Txt>
+        <Txt>افتحي المحفظة لمراجعة الرصيد والشراء.</Txt>
+        <Button
+          title="فتح المحفظة"
+          loading={busy}
+          onPress={() =>
+            void run(async () => {
+              if (await confirmOnDevice("فتح الرصيد للشراء")) setUnlocked(true);
+              else throw Error("أُلغي التحقق.");
+            })
+          }
+        />
+        {!!error && <Banner tone="danger" message={error} />}
+      </View>
+    );
+  if (!ready || (!context && !error)) return <BrandLoading />;
+  if (!context)
+    return (
+      <View style={{ padding: space.lg, gap: space.md }}>
+        <Banner
+          tone="warning"
+          message={error || "تعذّر تحميل متجر الطلبات الشخصية"}
+        />
+        <Button
+          title="إعادة المحاولة"
+          loading={busy}
+          onPress={() => void run(() => refresh(team || undefined))}
+        />
+        {onClose && <Button title="رجوع" variant="ghost" onPress={onClose} />}
+      </View>
+    );
+  const estimate = items.reduce(
+    (n, i) =>
+      n +
+      i.qty * (context.products.find((p) => p.id === i.product_id)?.price ?? 0),
+    0,
+  );
+  const receipt = orders.find((o) => o.id === confirmation);
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: space.md, gap: space.md }}
+      >
+        <View
+          style={{
+            flexDirection: "row-reverse",
+            gap: space.sm,
+            alignItems: "center",
+          }}
+        >
+          <ShoppingBag size={25} color={color.brand} />
+          <Txt kind="title" style={{ flex: 1 }}>
+            طلب لنفسي
+          </Txt>
+          {onClose && (
+            <Button
+              small
+              variant="ghost"
+              title="رجوع"
+              disabled={busy}
+              onPress={onClose}
+            />
+          )}
+        </View>
+        <Card tone="gold">
+          <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
+            <WalletCards color={color.brand} size={22} />
+            <View style={{ flex: 1 }}>
+              <Txt kind="small">المتاح للشراء من رصيدك</Txt>
+              <Txt kind="title">{money(context.available)}</Txt>
+            </View>
+          </View>
+          {Number(context.held) > 0 && (
+            <Row label="محجوز لطلباتك الشخصية" value={money(context.held)} />
+          )}
+          <Txt kind="small" tone="soft">
+            {context.role === "marketer"
+              ? "سعر مشرفتك، دون إضافة ربحك الشخصي."
+              : "سعر الإدارة، دون إضافة هامش لنفسك."}{" "}
+            تبقى حصص بقية المستحقين وفق النظام.
+          </Txt>
+        </Card>
+        {!!error && <Banner tone="danger" message={error} />}
+        {context.enabled === false && (
+          <Banner
+            tone="info"
+            message="الشراء من الرصيد غير مفعّل حالياً. طلباتك السابقة وسجلها متاحان."
+          />
+        )}
+        {pending && (
+          <Banner
+            tone="warning"
+            message="إرسال سابق بانتظار التأكيد. تحققي من العملية نفسها لمنع خصم مكرر."
+          />
+        )}
+        <View
+          style={{
+            flexDirection: "row-reverse",
+            gap: space.sm,
+            flexWrap: "wrap",
+          }}
+        >
+          {(
+            [
+              ["shop", "المنتجات"],
+              ["checkout", `السلة (${items.reduce((n, i) => n + i.qty, 0)})`],
+              ["history", "طلباتي الشخصية"],
+            ] as const
+          ).map(([v, label]) => (
+            <Chip
+              key={v}
+              title={label}
+              active={view === v}
+              onPress={() => {
+                if (!busy && !pending) {
+                  setView(v);
+                  setConfirmation(undefined);
+                }
+              }}
+            />
+          ))}
+        </View>
+        {view === "shop" && (
+          <>
+            {context.teams.length > 1 && (
+              <Card>
+                <Txt kind="heading">الفريق المرتبط بالطلب</Txt>
+                <Txt kind="small" tone="soft">
+                  تُحفظ الحصص حسب هذا الفريق.
+                </Txt>
+                {context.teams.map((t) => (
+                  <Chip
+                    key={t.id}
+                    title={t.name}
+                    active={team === t.id}
+                    onPress={() => {
+                      if (!busy)
+                        void run(async () => {
+                          setQuote(undefined);
+                          await refresh(t.id);
+                        });
+                    }}
+                  />
+                ))}
+              </Card>
+            )}
+            <Field
+              label="البحث عن منتج"
+              value={search}
+              onChangeText={setSearch}
+            />
+            {!context.products.length && (
+              <Empty
+                title="لا منتجات متاحة"
+                body={
+                  context.teams.length
+                    ? "ستظهر المنتجات المنشورة هنا."
+                    : "راجعي الإدارة لربط حسابك بفريق فعّال."
+                }
+              />
+            )}
+            {context.products
+              .filter((p) => p.name.includes(search.trim()))
+              .map((p, index) => {
+                const qty = items.find((i) => i.product_id === p.id)?.qty ?? 0;
+                return (
+                  <Animated.View
+                    key={p.id}
+                    entering={FadeInUp.duration(160)
+                      .delay(Math.min(index, 4) * 25)
+                      .reduceMotion(ReduceMotion.System)}
+                  >
+                    <Card>
+                      <View
+                        style={{
+                          flexDirection: "row-reverse",
+                          gap: space.md,
+                          alignItems: "center",
+                        }}
+                      >
+                        <View style={{ width: 64 }}>
+                          {p.image ? (
+                            <Photo uri={p.image} label={p.name} height={64} />
+                          ) : (
+                            <View
+                              accessibilityLabel="صورة المنتج غير متاحة"
+                              style={{
+                                height: 64,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                borderRadius: 12,
+                                backgroundColor: color.brandSoft,
+                              }}
+                            >
+                              <ShoppingBag size={26} color={color.brand} />
+                            </View>
+                          )}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Txt kind="heading">{p.name}</Txt>
+                          <Txt tone="brand">{formatMoney(p.price)}</Txt>
+                        </View>
+                      </View>
+                      {qty ? (
+                        <>
+                          <Stepper
+                            label={p.name}
+                            value={qty}
+                            min={1}
+                            max={p.max_order_qty ?? 10000}
+                            onChange={(q) => {
+                              if (!busy) change(p.id, q);
+                            }}
+                          />
+                          <Button
+                            small
+                            variant="ghost"
+                            title="إزالة من الطلب الشخصي"
+                            disabled={busy}
+                            onPress={() => change(p.id, 0)}
+                          />
+                        </>
+                      ) : (
+                        <Button
+                          small
+                          variant="secondary"
+                          title="أضيفي لطلبك الشخصي"
+                          disabled={busy || context.enabled === false}
+                          onPress={() => change(p.id, 1)}
+                        />
+                      )}
+                    </Card>
+                  </Animated.View>
+                );
+              })}
+            {!!items.length && (
+              <Card>
+                <Row label="مجموع المنتجات" value={formatMoney(estimate)} />
+                <Txt kind="small" tone="soft">
+                  تُضاف أجرة منطقتك في المراجعة.
+                </Txt>
+                <Button
+                  title="متابعة إلى العنوان والدفع"
+                  disabled={busy}
+                  onPress={() => setView("checkout")}
+                />
+              </Card>
+            )}
+          </>
+        )}
+        {view === "checkout" && (
+          <Card>
+            <Txt kind="heading">المستلمة والتوصيل</Txt>
+            {pending ? (
+              <Button
+                title="التحقق من الإرسال نفسه"
+                send
+                loading={busy}
+                onPress={() => void run(send)}
+              />
+            ) : (
+              <>
+                <Field
+                  label="اسم المستلمة"
+                  value={customer.name}
+                  editable={!busy}
+                  maxLength={120}
+                  onChangeText={(name) => {
+                    setCustomer({ ...customer, name });
+                    setQuote(undefined);
+                  }}
+                />
+                <Field
+                  label="الموبايل"
+                  value={customer.phone}
+                  editable={!busy}
+                  maxLength={24}
+                  keyboardType="phone-pad"
+                  ltr
+                  onChangeText={(phone) => {
+                    setCustomer({ ...customer, phone });
+                    setQuote(undefined);
+                  }}
+                />
+                <Txt kind="small">منطقة التوصيل</Txt>
+                <ScrollView
+                  horizontal
+                  contentContainerStyle={{
+                    flexDirection: "row-reverse",
+                    gap: space.sm,
+                  }}
+                >
+                  {context.areas.map((a) => (
+                    <Chip
+                      key={a.id}
+                      title={a.name}
+                      active={area === a.id}
+                      onPress={() => {
+                        if (!busy) {
+                          setArea(a.id);
+                          setQuote(undefined);
+                        }
+                      }}
+                    />
+                  ))}
+                </ScrollView>
+                <Field
+                  label="العنوان التفصيلي"
+                  value={customer.address}
+                  editable={!busy}
+                  multiline
+                  maxLength={1000}
+                  onChangeText={(address) => {
+                    setCustomer({ ...customer, address });
+                    setQuote(undefined);
+                  }}
+                />
+                <Field
+                  label="ملاحظة للكابتن (اختياري)"
+                  value={customer.note}
+                  editable={!busy}
+                  multiline
+                  maxLength={1000}
+                  onChangeText={(note) => {
+                    setCustomer({ ...customer, note });
+                    setQuote(undefined);
+                  }}
+                />
+                {!quote ? (
+                  <Button
+                    title="مراجعة السعر والرصيد"
+                    disabled={!items.length || context.enabled === false}
+                    loading={busy}
+                    onPress={() => void run(review)}
+                  />
+                ) : (
+                  <Animated.View
+                    entering={FadeInUp.duration(180).reduceMotion(
+                      ReduceMotion.System,
+                    )}
+                  >
+                    {quote.items.map((i) => (
+                      <Row
+                        key={i.product_id}
+                        label={`${i.name} × ${i.qty}`}
+                        value={formatMoney(i.unit_price * i.qty)}
+                      />
+                    ))}
+                    <Row
+                      label="قيمة المنتجات"
+                      value={formatMoney(quote.items_total)}
+                    />
+                    <Row
+                      label="أجرة التوصيل"
+                      value={formatMoney(quote.delivery_fee)}
+                    />
+                    <Row
+                      strong
+                      label="يُحجز من رصيدك"
+                      value={money(quote.total)}
+                    />
+                    <Row label="المتاح الآن" value={money(quote.available)} />
+                    <Row
+                      label="المتبقي بعد الطلب"
+                      value={money(quote.remaining)}
+                      tone={quote.remaining < 0 ? "danger" : "brand"}
+                    />
+                    {quote.remaining < 0 && (
+                      <Banner
+                        tone="warning"
+                        message={`ينقص رصيدك ${hidden ? "مبلغ لتغطية الطلب" : formatMoney(-quote.remaining)}. خفّضي الكميات أو انتظري توفر الرصيد.`}
+                      />
+                    )}
+                    <Txt kind="small" tone="soft">
+                      لا تدفعي أي مبلغ للكابتن؛ المنتجات والتوصيل من رصيدك. يُحجز
+                      الإجمالي الآن ويُثبت الدفع عند التسليم.
+                    </Txt>
+                    <Button
+                      title="تأكيد الطلب والدفع من رصيدي"
+                      send
+                      loading={busy}
+                      disabled={
+                        quote.remaining < 0 || context.enabled === false
+                      }
+                      onPress={() => void run(send)}
+                    />
+                    <Button
+                      title="تعديل المنتجات"
+                      variant="ghost"
+                      disabled={busy}
+                      onPress={() => {
+                        setQuote(undefined);
+                        setView("shop");
+                      }}
+                    />
+                  </Animated.View>
+                )}
+              </>
+            )}
+          </Card>
+        )}
+        {view === "history" && (
+          <>
+            {confirmation &&
+              (receipt ? (
+                <Receipt
+                  title="تأكد طلبك وحُجز المبلغ من رصيدك"
+                  number={receipt.order_no}
+                  rows={[
+                    {
+                      label: "الإجمالي",
+                      value: money(receipt.total),
+                      strong: true,
+                    },
+                    { label: "التوصيل", value: money(receipt.delivery_fee) },
+                    { label: "المطلوب منك نقداً", value: formatMoney(0) },
+                    {
+                      label: "الحالة المالية",
+                      value: personalOrderState(receipt.state),
+                    },
+                  ]}
+                />
+              ) : (
+                <Banner
+                  tone="success"
+                  message="تأكد استلام طلبك. حدّثي القائمة لعرض رقمه."
+                />
+              ))}
+            <Button
+              small
+              variant="ghost"
+              title="تحديث الطلبات والرصيد"
+              loading={busy}
+              onPress={() => void run(() => refresh(team || undefined))}
+            />
+            {!orders.length && (
+              <Empty
+                title="لا طلبات شخصية بعد"
+                body="اختاري منتجاتك وادفعي من رصيدك من هذه الصفحة."
+              />
+            )}
+            {orders.map((o) => (
+              <Card key={o.id}>
+                <Txt kind="heading">طلب شخصي {o.order_no}</Txt>
+                <Txt kind="small" tone="soft">
+                  {formatDate(o.created_at)} · {personalOrderState(o.state)}
+                </Txt>
+                <Txt>
+                  {(
+                    {
+                      new: "بانتظار الإسناد",
+                      assigned: "أُسند للكابتن",
+                      in_delivery: "قيد التوصيل",
+                      delivered: "تم التسليم",
+                      cancelled: "ملغى",
+                      returned: "مرتجع",
+                      no_answer: "لم يتم الرد",
+                      closed: "مغلق",
+                      other: "ملاحظة من الكابتن",
+                    } as Record<string, string>
+                  )[o.status] ?? o.status}
+                </Txt>
+                <Row label="إجمالي الطلب" value={money(o.total)} />
+                {o.returns && (o.returns.history.length > 0 || o.state === "refunded") && (
+                  <>
+                    <Row strong label="أُعيد إلى رصيدك" value={money(o.returns.refunded)} />
+                    <Row label="صافي المنتجات الباقية" value={money(o.returns.net_products)} />
+                    <Txt kind="small" tone="soft">أجرة التوصيل المنفّذ {money(o.returns.fee_retained)} باقية للكابتن.</Txt>
+                    {!!o.returns.history.length && <Button small variant="ghost"
+                      title={returnDetails === o.id ? "إخفاء إيصالات المرتجع" : "عرض إيصالات المرتجع"}
+                      onPress={() => setReturnDetails(returnDetails === o.id ? undefined : o.id)} />}
+                    {returnDetails === o.id && o.returns.history.map(r => (
+                      <Animated.View key={r.id} entering={FadeInUp.duration(180).reduceMotion(ReduceMotion.System)}>
+                        <Row label={formatDate(r.at)} value={money(r.amount)} />
+                        <Txt kind="small">{r.items.map(i => `${i.name} × ${i.qty}`).join("، ")}</Txt>
+                        <Txt kind="small" tone="soft">{r.note}</Txt>
+                      </Animated.View>
+                    ))}
+                  </>
+                )}
+                <Txt kind="small">
+                  {o.items.map((i) => `${i.name} × ${i.qty}`).join("، ")}
+                </Txt>
+                {o.items.some(i => Number(i.returned_qty) > 0) && <Txt kind="small" tone="soft">
+                  المرتجع: {o.items.filter(i => Number(i.returned_qty) > 0).map(i => `${i.name} × ${i.returned_qty}`).join("، ")}
+                </Txt>}
+                <Txt kind="small" tone="soft">
+                  {o.customer_address}
+                </Txt>
+                {o.state === "held" &&
+                  ["new", "assigned"].includes(o.status) && (
+                    <Button
+                      small
+                      variant="ghost"
+                      title="إلغاء الطلب وفك حجز المبلغ"
+                      disabled={busy}
+                      onPress={() => setCancel(o)}
+                    />
+                  )}
+                {o.state === "refunded" && (
+                  <Txt kind="small" tone="soft">
+                    أُعيد ثمن المنتجات؛ أجرة التوصيل المنفذ باقية.
+                  </Txt>
+                )}
+              </Card>
+            ))}
+          </>
+        )}
+      </ScrollView>
+      {cancel && (
+        <Sheet
+          title="إلغاء الطلب الشخصي"
+          busy={busy}
+          onClose={() => {
+            if (!busy) setCancel(undefined);
+          }}
+        >
+          <Txt>
+            سيُلغى الطلب {cancel.order_no} ويُفك حجز {money(cancel.total)} ليعود
+            للرصيد المتاح.
+          </Txt>
+          <Button
+            title="تأكيد الإلغاء وفك الحجز"
+            variant="danger"
+            loading={busy}
+            onPress={() =>
+              void run(async () => {
+                await personalOrders.cancel(cancel.id);
+                setCancel(undefined);
+                onChanged?.();
+                await refresh(team || undefined);
+              })
+            }
+          />
+          <Button
+            title="الاحتفاظ بالطلب"
+            variant="ghost"
+            disabled={busy}
+            onPress={() => setCancel(undefined)}
+          />
+        </Sheet>
+      )}
+    </KeyboardAvoidingView>
+  );
+}

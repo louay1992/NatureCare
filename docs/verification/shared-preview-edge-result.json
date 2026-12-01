@@ -1,0 +1,83 @@
+{
+  "project": "hhlxiiflagorbnodmhed",
+  "checkedAt": "2026-12-01T05:12:37.731Z",
+  "functions": [
+    {
+      "name": "admin-set-password",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    },
+    {
+      "name": "app-diagnostics",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 4
+    },
+    {
+      "name": "marketer-change-phone",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    },
+    {
+      "name": "marketer-register",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    },
+    {
+      "name": "native-device",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 7
+    },
+    {
+      "name": "owner-invite-admin",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 7
+    },
+    {
+      "name": "owner-manage-admin",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 8
+    },
+    {
+      "name": "send-push",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    },
+    {
+      "name": "staff-create",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    },
+    {
+      "name": "staff-recover-access",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    },
+    {
+      "name": "webpage-text",
+      "version": 2,
+      "verify_jwt": false,
+      "matching": true,
+      "files": 6
+    }
+  ]
+}

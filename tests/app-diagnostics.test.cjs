@@ -2,6 +2,31 @@ const {test}=require('node:test');const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
 const base=()=>({schema:1,severity:'error',category:'api_failure',event_id:crypto.randomUUID(),installation:crypto.randomUUID(),app:'marketer',platform:'android',environment:'acceptance',version:'1.2.10',build:10210,error_type:'TypeError',error_code:'UNEXPECTED',operation:'api.submit',route:'settings',stack:'render (screen.tsx:12:4)',occurred_at:new Date().toISOString()});
 
+test('Android crash acceptance expects the preview APK build even outside its build-step environment',()=>{
+ const {execFileSync}=require('node:child_process'),path=require('node:path');
+ const root=path.resolve(__dirname,'..');
+ const env={...process.env,CAPTAIN_REQUIRE_FIREBASE:'0',EXPO_PUBLIC_ACCEPTANCE_LOCAL:'0',CAPTAIN_ACCEPTANCE_API_URL:''};
+ const preview=JSON.parse(execFileSync(process.execPath,['-e',
+  "const e=require('./apps/captain/app.config.js').expo;console.log(JSON.stringify({package:e.android.package,build:e.android.versionCode}))"],
+  {cwd:root,env:{...env,CAPTAIN_PREVIEW:'1'},encoding:'utf8'}));
+ assert.equal(preview.package,'net.naturecare.delivery.captain.preview');
+ // Execute the actual helper without installing an APK or initializing the acceptance stack.
+ const script=`import ast,json,os,pathlib,subprocess,sys
+file=pathlib.Path(sys.argv[1])
+function=next(n for n in ast.parse(file.read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='captain_build')
+namespace={'__file__':str(file),'pathlib':pathlib,'subprocess':subprocess,'os':os}
+exec(compile(ast.Module(body=[function],type_ignores=[]),str(file),'exec'),namespace)
+builds=[]
+for inherited in (None,'0','1'):
+ if inherited is None: os.environ.pop('CAPTAIN_PREVIEW',None)
+ else: os.environ['CAPTAIN_PREVIEW']=inherited
+ builds.append(namespace['captain_build']())
+print(json.dumps(builds))`;
+ const actual=JSON.parse(execFileSync('python3',['-c',script,path.join(root,'tests/acceptance/android_diagnostics.py')],
+  {cwd:root,env,encoding:'utf8'}));
+ assert.deepEqual(actual,[preview.build,preview.build,preview.build]);
+});
+
 test('automatic reporting traverses capture → HTTP ingestion → real SQL → dashboard without a send action',async t=>{
  const {createReporter,normalizeDiagnostic,observeGlobals}=await import('../diagnostics-core.js');
  const {diagnosticsHandler}=await import('../supabase/functions/_shared/app-diagnostics.ts');

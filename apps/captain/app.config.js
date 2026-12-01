@@ -7,13 +7,26 @@ vm.runInNewContext(
   fs.readFileSync(path.join(root, "app-config.js"), "utf8"),
   scope,
 );
-const delivery = scope.DELIVERY_CONFIG;
+const sharedPreview = process.env.NATURECARE_SHARED_PREVIEW === "1";
+const quickPreview = process.env.CAPTAIN_QUICK_PREVIEW === "1";
+const previewProject = require("./preview-project.json");
+const delivery = sharedPreview || quickPreview
+  ? require("../../scripts/shared-preview-config.cjs").loadPreview()
+  : scope.DELIVERY_CONFIG;
+let acceptanceConfig;
+// A visual acceptance export can only reach a local, disposable API. Production never reads this override.
+if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && process.env.CAPTAIN_ACCEPTANCE_API_URL) {
+  const endpoint = new URL(process.env.CAPTAIN_ACCEPTANCE_API_URL);
+  if (!["127.0.0.1", "localhost"].includes(endpoint.hostname) || process.env.CAPTAIN_PREVIEW !== "1")
+    throw Error("Acceptance APIs must be loopback endpoints in a separate preview");
+  acceptanceConfig = { supabaseUrl: endpoint.origin, supabaseAnonKey: "sb_publishable_peer_acceptance_local_only" };
+}
 if (!delivery?.supabaseUrl?.startsWith("https://") || !delivery.supabaseAnonKey)
   throw Error("Missing shared public backend configuration");
 const google =
   process.env.GOOGLE_SERVICES_FILE ||
   path.join(__dirname, "firebase-client.public.json");
-const preview = process.env.CAPTAIN_PREVIEW === "1";
+const preview = quickPreview || sharedPreview || process.env.CAPTAIN_PREVIEW === "1";
 const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
 const firebaseConfigured = !preview && fs.existsSync(google);
 if (firebaseConfigured) {
@@ -29,17 +42,18 @@ if (process.env.CAPTAIN_REQUIRE_FIREBASE === "1" && !firebaseConfigured)
   throw Error("Production captain builds require the existing Firebase configuration");
 module.exports = {
   expo: {
-    name: preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
-    slug: "naturecare-captain",
-    version: "3.5.4",
+    name: quickPreview ? "كابتن NatureCare — معاينة" : preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
+    slug: quickPreview ? previewProject.slug : "naturecare-captain",
+    ...(quickPreview ? {owner:previewProject.owner} : {}),
+    version: quickPreview ? previewProject.version : preview ? "3.5.91" : "3.5.5",
     orientation: "default",
-    scheme: "naturecare-captain",
+    scheme: sharedPreview || quickPreview ? "naturecare-captain-preview" : "naturecare-captain",
     icon: "./assets/captain-512.png",
     userInterfaceStyle: "light",
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: 35004,
+      versionCode: quickPreview ? previewProject.versionCode : preview ? 35091 : 35005,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }
@@ -55,18 +69,18 @@ module.exports = {
               host: new URL(delivery.appOrigin).host,
               pathPrefix: "/captain",
             },
-            {
+            ...(!preview ? [{
               scheme: "https",
               host: "applications.nature-care.net",
               pathPrefix: "/captain",
-            },
+            }] : []),
           ],
           category: ["BROWSABLE", "DEFAULT"],
         },
       ],
     },
     ios: {
-      bundleIdentifier: "net.naturecare.delivery.captain",
+      bundleIdentifier: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
       supportsTablet: true,
     },
     plugins: [
@@ -92,21 +106,32 @@ module.exports = {
       ],
     ],
     runtimeVersion: { policy: "fingerprint" },
-    // The production app is signed with the release key and only ever updates through a signed APK.
-    // Over-the-air JavaScript is never enabled here (preview builds use their own package and config).
-    updates: { enabled: false },
+    updates: quickPreview && previewProject.projectId
+      ? {
+          enabled: true,
+          url: "https://u.expo.dev/" + previewProject.projectId,
+          checkAutomatically: "NEVER",
+          fallbackToCacheTimeout: 0,
+          requestHeaders: { "expo-channel-name": previewProject.channel },
+          codeSigningCertificate: "./certs/preview-ota.pem",
+          codeSigningMetadata: { keyid: "captain-preview-20261201", alg: "rsa-v1_5-sha256" },
+        }
+      : { enabled: false },
     extra: {
-      sourceCommit:process.env.EXPO_PUBLIC_SOURCE_COMMIT,
+      sourceCommit:quickPreview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT,
+      ...(quickPreview && previewProject.projectId ? {eas:{projectId:previewProject.projectId}} : {}),
       delivery: {
         ...delivery,
+        ...acceptanceConfig,
         // This deployment has its own package and release feed. The shared
         // applications domain currently serves the older app.hhyyw packages.
         downloadOrigin: delivery.appOrigin,
         preview,
+        ...(quickPreview ? {quickPreview:true,previewChannel:previewProject.channel} : {}),
         firebaseConfigured,
       },
     },
     web: { bundler: "metro", name: "كابتن NatureCare" },
-    experiments: { reactCompiler: false },
+    experiments: { reactCompiler: false, ...(sharedPreview ? {baseUrl:"/captain"} : {}) },
   },
 };

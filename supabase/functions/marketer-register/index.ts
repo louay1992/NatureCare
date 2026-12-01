@@ -1,3 +1,4 @@
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Self-registration of a marketer from the mobile app. Public endpoint (no session yet); the app never holds a
 // service key. The database judges the request (team code, team state, phone, existing account, rate limits) and
@@ -23,7 +24,7 @@ async function clientKey(req: Request) {
 serveWithDiagnostics("marketer-register", async req => {
   // A native app sends no Origin; a browser must come from a NatureCare origin.
   const sent = req.headers.get("origin");
-  const origin = sent ? businessRequestOrigin(sent, Deno.env.get("APP_ORIGIN")) : "*";
+  const origin = sent ? businessRequestOrigin(sent, runtimeSettings(Deno.env).appOrigin) : "*";
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});
   if (!origin) return reply({error: "غير مسموح"}, 403);
