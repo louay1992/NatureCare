@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "dateDamascus": "2026-12-01",
+  "previewProject": "hhlxiiflagorbnodmhed",
+  "repository": "louay1992/NatureCare",
+  "pullRequest": 94,
+  "appSourceCommit": "5cdf0ea1634a0bfe7dcf2bfbdaa52d04ed61c894",
+  "acceptanceToolCommit": "1ce17243e2becfa49c612141f0d1ebabebb87b47",
+  "site": {
+    "id": "appgdep_6b0ee9ecf78c8191bb50b69133b6c91b",
+    "project_id": "appgprj_6b0e53ada8448191905d16a493a9fd35",
+    "title": "NatureCare | المعاينة السريعة",
+    "version_id": "appgprj_6b0e53ada8448191905d16a493a9fd35~appgver_07961e50a4f08191a29e55bd6c691470",
+    "type": "publish",
+    "status": "succeeded",
+    "url": "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
+    "has_mcp": false,
+    "screenshot_asset_pointer": null,
+    "provider_deployment_id": "release---6b0e583024a88191a9876b1c21d069d5",
+    "failure_message": null,
+    "env_set_revision": 0,
+    "updated_at": "2026-12-01T15:38:34.717723+00:00"
+  },
+  "functionComparison": {
+    "checkedAt": "2026-12-01T15:45:46.683Z",
+    "project": "hhlxiiflagorbnodmhed",
+    "functionsCompared": 64,
+    "deployedCount": 64,
+    "mismatches": [],
+    "passed": true,
+    "productionTouched": false
+  },
+  "migrations": [
+    "20261201002000_club_review_fixes.sql",
+    "20261201002100_diagnostics_review_fixes.sql",
+    "20261201003000_personal_wallet_orders.sql",
+    "20261201004000_personal_partial_returns.sql",
+    "20261201005000_captain_peer_transfers.sql",
+    "20261201005100_peer_collaboration.sql",
+    "20261201005200_peer_delivery_proofs.sql",
+    "20261201151932_integrated_preview_finance.sql"
+  ],
+  "productionTouched": false,
+  "native": {
+    "marketerVersion": "1.3.3/10303",
+    "captainPreviewVersion": "3.5.92/35092",
+    "published": false,
+    "blockedBy": [
+      "protected publisher requires reviewed main",
+      "real public OTA certificates absent from source"
+    ],
+    "physicalPhone": false,
+    "FCM": false,
+    "TalkBack": false
+  },
+  "local": {
+    "repositoryTests": 353,
+    "marketerTests": 108,
+    "captainTests": 63,
+    "previewGuardTests": 33,
+    "mixedWalletPeerSQLPassed": true,
+    "buyerRoleJourneys": 4,
+    "returnViewports": [
+      1280,
+      375,
+      740
+    ],
+    "peerWebScenarioGroups": 12
+  },
+  "browserGate": {
+    "observed": "Sign in required",
+    "requiresOwnerChatGPTLogin": true,
+    "authenticatedUIObserved": false
+  }
+}
