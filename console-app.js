@@ -21,8 +21,9 @@ import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quote
 
 import {localPhone,staffRoleFields,areaFields,syncStaffTeam} from './staff-fields.js';
 const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), command=$('command');
-const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-console-auth'}});
-const authGate=new DeliverySession('naturecare-console-auth');
+const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
+const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey}});
+const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
 const state={route:'home',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps()};
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';

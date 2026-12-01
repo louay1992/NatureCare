@@ -33,7 +33,7 @@
  };
  import('./diagnostics-core.js').then(({createReporter})=>{
   reporter=createReporter({storage:{getItem:async k=>localStorage.getItem(k+':'+app),setItem:async(k,v)=>localStorage.setItem(k+':'+app,v)},
-   info:{app,platform:'web',version:'1.5.0',build:Number(document.querySelector('meta[name="diagnostics-build"]')?.content)||1,environment:'production',commit:document.querySelector('meta[name="source-commit"]')?.content||null,os:'browser',device:'browser'},events:globalThis,
+   info:{app,platform:'web',version:'1.5.0',build:Number(document.querySelector('meta[name="diagnostics-build"]')?.content)||1,environment:config.preview?'preview':'production',commit:document.querySelector('meta[name="source-commit"]')?.content||null,os:'browser',device:'browser'},events:globalThis,
    send:async(event,actor)=>{
     const session=(await client?.auth.getSession())?.data.session;const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);
     try{const response=await original(config.supabaseUrl+'/functions/v1/app-diagnostics',{method:'POST',signal:controller.signal,headers:{'content-type':'application/json',apikey:config.supabaseAnonKey,...(actor&&session?.user.id===actor?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify(event)});

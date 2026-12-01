@@ -11,7 +11,8 @@ import { Buffer } from "buffer";
 import { native } from "./native";
 import { config } from "./config";
 import { legacySession } from "../domain/legacy";
-const PREFIX = "nc-captain-v2:";
+const PREFIX = config.sessionNamespace ? config.sessionNamespace + ":captain:" : "nc-captain-v2:";
+const KEY_NAME = config.sessionNamespace ? config.sessionNamespace + "-captain-key" : "nc-captain-key";
 let keyFlight: Promise<AESEncryptionKey> | undefined;
 async function encryptionKey() {
   if (!keyFlight)
@@ -19,13 +20,13 @@ async function encryptionKey() {
       const raw =
         Platform.OS === "web"
           ? sessionStorage.getItem(PREFIX + "key")
-          : await SecureStore.getItemAsync("nc-captain-key");
+          : await SecureStore.getItemAsync(KEY_NAME);
       if (raw) return AESEncryptionKey.import(raw, "hex");
       const key = await AESEncryptionKey.generate();
       const hex = await key.encoded("hex");
       if (Platform.OS === "web") sessionStorage.setItem(PREFIX + "key", hex);
       else
-        await SecureStore.setItemAsync("nc-captain-key", hex, {
+        await SecureStore.setItemAsync(KEY_NAME, hex, {
           keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
         });
       return key;
@@ -78,7 +79,7 @@ export const vault = {
 let migration: Promise<void> | undefined;
 async function migrateLegacySession() {
   if (
-    !native ||
+    !native || config.preview ||
     (await vault.get("legacy-migrated")) ||
     (await vault.get("logged-out"))
   )

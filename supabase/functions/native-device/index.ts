@@ -1,3 +1,4 @@
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { createFcmSender, parseFcmAccount } from "../_shared/fcm.ts";
@@ -7,8 +8,8 @@ const url = Deno.env.get("SUPABASE_URL")!;
 const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
 const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const serviceAccount = parseFcmAccount(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON"));
-const appOrigin = Deno.env.get("APP_ORIGIN");
-const send = serviceAccount ? createFcmSender(serviceAccount, fetch, appOrigin) : async () => { throw new Error("FCM_NOT_CONFIGURED"); };
+const appOrigin = runtimeSettings(Deno.env).appOrigin;
+const send = serviceAccount ? createFcmSender(serviceAccount, fetch, appOrigin, runtimeSettings(Deno.env).preview) : async () => { throw new Error("FCM_NOT_CONFIGURED"); };
 serveWithDiagnostics("native-device", nativeDeviceHandler({
   configured: !!serviceAccount,
   allowedOrigin: appOrigin,

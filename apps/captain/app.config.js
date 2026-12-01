@@ -7,13 +7,16 @@ vm.runInNewContext(
   fs.readFileSync(path.join(root, "app-config.js"), "utf8"),
   scope,
 );
-const delivery = scope.DELIVERY_CONFIG;
+const sharedPreview = process.env.NATURECARE_SHARED_PREVIEW === "1";
+const delivery = sharedPreview
+  ? require("../../scripts/shared-preview-config.cjs").loadPreview()
+  : scope.DELIVERY_CONFIG;
 if (!delivery?.supabaseUrl?.startsWith("https://") || !delivery.supabaseAnonKey)
   throw Error("Missing shared public backend configuration");
 const google =
   process.env.GOOGLE_SERVICES_FILE ||
   path.join(__dirname, "firebase-client.public.json");
-const preview = process.env.CAPTAIN_PREVIEW === "1";
+const preview = sharedPreview || process.env.CAPTAIN_PREVIEW === "1";
 const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
 const firebaseConfigured = !preview && fs.existsSync(google);
 if (firebaseConfigured) {
@@ -33,7 +36,7 @@ module.exports = {
     slug: "naturecare-captain",
     version: "3.5.3",
     orientation: "default",
-    scheme: "naturecare-captain",
+    scheme: sharedPreview ? "naturecare-captain-preview" : "naturecare-captain",
     icon: "./assets/captain-512.png",
     userInterfaceStyle: "light",
     newArchEnabled: true,
@@ -92,7 +95,7 @@ module.exports = {
       ],
     ],
     runtimeVersion: { policy: "fingerprint" },
-    updates: process.env.CAPTAIN_OTA_URL
+    updates: !sharedPreview && process.env.CAPTAIN_OTA_URL
       ? { url: process.env.CAPTAIN_OTA_URL, checkAutomatically: "ON_LOAD" }
       : { enabled: false },
     extra: {
@@ -107,6 +110,6 @@ module.exports = {
       },
     },
     web: { bundler: "metro", name: "كابتن NatureCare" },
-    experiments: { reactCompiler: false },
+    experiments: { reactCompiler: false, ...(sharedPreview ? {baseUrl:"/captain"} : {}) },
   },
 };

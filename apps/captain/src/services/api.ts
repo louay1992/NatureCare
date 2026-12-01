@@ -36,7 +36,7 @@ export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
   global: {fetch:diagnosticFetch},
   auth: {
     storage: authStorage,
-    storageKey: "sb-captain-native-auth",
+    storageKey: config.sessionNamespace ? config.sessionNamespace + "-captain-auth" : "sb-captain-native-auth",
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
