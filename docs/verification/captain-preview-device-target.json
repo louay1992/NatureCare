@@ -1,13 +1,16 @@
 {
   "package": "net.naturecare.delivery.captain.preview",
   "version_code": 35004,
-  "apk_sha256": "29b5fcd055a5653be498245f923d4f71cf37f25c25e4f7e933a3cea9d655ad19",
-  "embedded_update_id": "631f5c36-18cf-46d7-b4fe-cb8a6382648d",
-  "embedded_message": "\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u062e\u062a\u0628\u0627\u0631 \u0645\u0633\u062a\u0642\u0644\u0629 \u0639\u0646 \u0627\u0644\u0639\u0645\u0644 \u0627\u0644\u0641\u0639\u0644\u064a",
-  "updated_message": "\u0627\u0644\u062a\u062d\u062f\u064a\u062b\u0627\u062a \u0627\u0644\u0633\u0631\u064a\u0639\u0629 \u062c\u0627\u0647\u0632\u0629\u061b \u0627\u062c\u0644\u0628 \u0622\u062e\u0631 \u062a\u0639\u062f\u064a\u0644",
-  "update_id": "01a23040-58be-73e5-bc14-a2110361fd7d",
+  "apk_sha256": "dab7ddf4f071bc21cd6abab4b30bdab19b849b4410933bc1905a18c5eb6a08b6",
+  "embedded_update_id": "70bf1abe-bb91-48d1-9afe-2706b0caf485",
+  "embedded_message": "التحديثات السريعة جاهزة؛ اجلب آخر تعديل",
+  "updated_message": "المعاينة محدّثة؛ يمكنك متابعة العمل",
+  "update_id": "01a23054-66c7-7257-a3d0-07d35b4a91c2",
   "runtime": "7360806a228985dfd420866ae790ccb92af53414",
-  "build_id": "82c8fb2f-5831-44c1-bc5c-899f0e3cd0ea",
-  "apk_source_commit": "92688e7275592c397493c8d16d52c0a1a97d94e9",
-  "ota_source_commit": "eaa3871cf2504dedf1d09487fcf892634c9f3367"
+  "build_id": "507dbfa7-8451-4dad-9b93-1355500c9678",
+  "apk_source_commit": "a352d30f2887525f70c2feeb684a9ac9c31ec2c9",
+  "ota_source_commit": "168d4efdd48ace5836fa130e5f0e118a53adbe16",
+  "update_group": "dce05405-9334-4776-86e5-10a5fa09a94d",
+  "update_created_at": "2026-12-01T06:39:27.431Z",
+  "certificate_sha256": "0397925af93c88a69279146b2bd1ea276ea2b0cf44a21a9acf6b0090e784a9ae"
 }
