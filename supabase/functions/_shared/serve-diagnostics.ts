@@ -1,8 +1,9 @@
+import { runtimeSettings } from "./runtime-settings.ts";
 import { normalizeDiagnostic } from './diagnostics-core.js';
 const installation=crypto.randomUUID();
 function record(operation:string,error:unknown){
  const value=error as {name?:string;code?:string;stack?:string}|null;
- const event=normalizeDiagnostic({schema:1,event_id:crypto.randomUUID(),installation,app:'server',platform:'edge',environment:'production',version:'1.0.0',build:1,operation,route:operation,error_type:value?.name||'ServerError',error_code:value?.code||'HTTP_500',stack:value?.stack,category:'server_failure',os:'deno',device:'edge',occurred_at:new Date().toISOString()});
+ const event=normalizeDiagnostic({schema:1,event_id:crypto.randomUUID(),installation,app:'server',platform:'edge',environment:runtimeSettings(Deno.env).preview?'preview':'production',version:'1.0.0',build:1,operation,route:operation,error_type:value?.name||'ServerError',error_code:value?.code||'HTTP_500',stack:value?.stack,category:'server_failure',os:'deno',device:'edge',occurred_at:new Date().toISOString()});
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),3000);
  const promise=fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/diagnostics_ingest',{method:'POST',signal:controller.signal,headers:{'content-type':'application/json',apikey:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,Authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')},body:JSON.stringify({p_event:event,p_actor:null,p_source:'edge:'+operation})}).then(()=>{}).catch(()=>{}).finally(()=>clearTimeout(timer));
  const runtime=(globalThis as unknown as {EdgeRuntime?:{waitUntil:(promise:Promise<unknown>)=>void}}).EdgeRuntime;

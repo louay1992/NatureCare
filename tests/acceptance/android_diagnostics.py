@@ -35,10 +35,12 @@ def marketer_version():
     return config['version'], config['android']['versionCode']
 
 def captain_build():
-    # The Captain acceptance APK carries the versionCode of apps/captain/app.config.js.
+    # pkg is the preview package. Read the same profile used to build its APK,
+    # even though the build step's CAPTAIN_PREVIEW does not persist to this step.
     root = pathlib.Path(__file__).resolve().parents[2]
     return int(subprocess.run(['node', '-p', "const c=require('./apps/captain/app.config.js');(c.expo||c).android.versionCode"],
-        cwd=root, text=True, capture_output=True, timeout=30, check=True).stdout.strip())
+        cwd=root, env={**os.environ, 'CAPTAIN_PREVIEW': '1'},
+        text=True, capture_output=True, timeout=30, check=True).stdout.strip())
 if app == 'marketer':
     version, build = marketer_version()
     pkg = 'net.naturecare.marketer'

@@ -1,0 +1,11 @@
+{
+  "package": "net.naturecare.marketer.preview",
+  "version": "1.3.3",
+  "version_code": 10303,
+  "build_id": "428cfc91-4430-4578-8049-8f1812a5d009",
+  "runtime": "dbfef90c9e8d91648904bd809ae483be92867825",
+  "previous_build_id": "5dc4cc7b-750e-4583-a4ad-f5da50041783",
+  "previous_version_code": 10301,
+  "previous_apk_sha256": "1604a6b750927b60cef231f1479b9eae96a8a8dce6204eff3c4bad8a1ad907a5",
+  "app_source": "5ac10e1901a983464620e9b44d1d1be8ba18a36f"
+}

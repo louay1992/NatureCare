@@ -1,6 +1,14 @@
 {
   "cli": { "version": ">= 16.0.0" },
   "build": {
+    "quick-preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "channel": "captain-preview",
+      "credentialsSource": "remote",
+      "env": {"CAPTAIN_PREVIEW":"1","CAPTAIN_QUICK_PREVIEW":"1","EXPO_NO_TELEMETRY":"1"},
+      "android": {"buildType":"apk","gradleCommand":":app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64"}
+    },
     "preview": {
       "distribution": "internal",
       "env": { "CAPTAIN_PREVIEW": "1" },

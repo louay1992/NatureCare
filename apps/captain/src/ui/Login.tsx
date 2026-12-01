@@ -1,4 +1,5 @@
 import TrainingAccess from "./TrainingAccess";
+import { config } from "../services/config";
 import { useAnimatedValue } from "./animation";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -165,11 +166,11 @@ export function Login({
                 marginTop: keyboardOpen ? 0 : 14,
               }}
             >
-              كابتن التوصيل
+              {config.sessionNamespace ? "كابتن المعاينة" : "كابتن التوصيل"}
             </Text>
             {!keyboardOpen && (
               <Text style={{ color: colors.headerText }}>
-                سجّل دخولك لتبدأ استلام طلباتك
+                {config.sessionNamespace ? "بيانات اختبار مشتركة مع المسوّقة ولوحة الإدارة" : "سجّل دخولك لتبدأ استلام طلباتك"}
               </Text>
             )}
           </View>
@@ -264,9 +265,9 @@ export function Login({
                 onPress={submit}
               />
               <Text style={[s.muted, { textAlign: "center" }]}>نسيت كلمة المرور؟ تواصل مع الإدارة لإعادة تعيينها.</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="وصول تدريبي" onPress={() => setTraining(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              {!config.sessionNamespace && <Pressable accessibilityRole="button" accessibilityLabel="وصول تدريبي" onPress={() => setTraining(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>وصول تدريبي</Text>
-              </Pressable>
+              </Pressable>}
             </View>
           </View>
         </ScrollView>

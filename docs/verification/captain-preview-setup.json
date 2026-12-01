@@ -1,0 +1,32 @@
+{
+  "app_source": "a352d30f2887525f70c2feeb684a9ac9c31ec2c9",
+  "ota_source": "432b9a8bb306c7af9ff4f0eb3e86fa493d8ba355",
+  "expo_project": "1e881b16-eab1-4f47-953a-2445d24a176f",
+  "channel": "captain-preview",
+  "backend_project": "hhlxiiflagorbnodmhed",
+  "package": "net.naturecare.delivery.captain.preview",
+  "version": "3.5.4",
+  "version_code": 35004,
+  "native_fingerprint": "7360806a228985dfd420866ae790ccb92af53414",
+  "fingerprint_stable_after_js_change": true,
+  "firebase": "deferred by owner",
+  "tests": {
+    "captain": 48,
+    "root": 278,
+    "focused": 15,
+    "typecheck": true,
+    "lint_errors": 0,
+    "lint_preexisting_warnings": 5
+  },
+  "build_id": "507dbfa7-8451-4dad-9b93-1355500c9678",
+  "device_acceptance": "01a2305f-6c29-797f-b8b0-1aafb9b3f987",
+  "apk_sha256": "dab7ddf4f071bc21cd6abab4b30bdab19b849b4410933bc1905a18c5eb6a08b6",
+  "apk_bytes": 80650532,
+  "certificate_sha256": "0397925af93c88a69279146b2bd1ea276ea2b0cf44a21a9acf6b0090e784a9ae",
+  "update_id": "01a2305e-4d01-748a-b7ea-9c2203b3a0c6",
+  "reference_document_version": "1.37",
+  "project_source_synced": true,
+  "project_source_copies": 1,
+  "source_zip_sha256": "86df855551e3488b2fda455fec81f83964a4b2cd1efc9fd3d60af04bd082c8ec",
+  "source_zip_matched_files": 915
+}

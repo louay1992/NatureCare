@@ -1,6 +1,11 @@
 import {escapeHTML as E} from './console-model.js';
 export const roles={marketer:'مسوّقة',supervisor:'مشرفة فريق',manager:'مديرة مبيعات',deputy:'نائبة مديرة مبيعات',captain:'كابتن توصيل',admin:'إداري'};
 export async function practice(input,token){
+ if(globalThis.DELIVERY_CONFIG?.preview){
+  if(input.action==='users')return {users:[]};
+  if(input.action==='team-directory')return {teams:[]};
+  throw Error('هذه معاينة مشتركة بحسابات مستقلة. استخدم إدارة المستخدمين والفرق لإنشاء حسابات فيها.');
+ }
  const headers={'content-type':'application/json'};if(token)headers.authorization='Bearer '+token;
  const response=await fetch('/api/training',{method:'POST',headers,body:JSON.stringify(input),cache:'no-store'});
  const data=await response.json().catch(()=>({}));

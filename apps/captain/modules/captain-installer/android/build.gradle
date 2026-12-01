@@ -4,13 +4,16 @@ plugins {
 }
 group = 'net.naturecare.captain'
 version = '2.0.0'
-def publicConfig = rootProject.file('../../../app-config.js').getText('UTF-8')
+def quickPreview = System.getenv('CAPTAIN_QUICK_PREVIEW') == '1'
+def previewConfig = quickPreview ? new groovy.json.JsonSlurper().parse(rootProject.file('../../../config/shared-preview.public.json')) : null
+if (quickPreview && previewConfig.supabaseUrl != 'https://hhlxiiflagorbnodmhed.supabase.co') throw new GradleException('Captain preview cannot use the production backend')
+def publicConfig = quickPreview ? null : rootProject.file('../../../app-config.js').getText('UTF-8')
 android {
   namespace 'net.naturecare.captain.installer'
   buildFeatures { buildConfig true }
   defaultConfig {
     ['supabaseUrl': 'SUPABASE_URL', 'supabaseAnonKey': 'SUPABASE_ANON_KEY', 'appOrigin': 'APP_ORIGIN'].each { source, target ->
-      def value = (publicConfig =~ /${source}:\s*"([^"]+)"/)[0][1]
+      def value = quickPreview ? previewConfig[source] : (publicConfig =~ /${source}:\s*"([^"]+)"/)[0][1]
       buildConfigField 'String', target, '"' + value + '"'
     }
   }

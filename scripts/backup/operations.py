@@ -38,6 +38,12 @@ OPTIONAL_RESTORE |= {'app_brand_logos'}
 # Keep the programme with its current private points and cash ledger during a
 # console restore. Rewinding offers alone could reset stock already redeemed.
 OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals', 'marketer_club_tiers', 'marketer_point_campaigns'}
+# Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
+# (stock reservations and movements, notifications, the custody ledger rebuilt from it), so a restore keeps every
+# balance and hold consistent. Settings, per-captain policies and favourites stay current, like the Club programme.
+PEER_JOURNAL = ['peer_transfers', 'peer_items', 'peer_events', 'peer_notice_keys', 'peer_proofs',
+    'peer_stock_requests', 'peer_stock_request_items', 'peer_stock_request_events']
+PEER_SEQUENCES = [('peer_transfers', 'transfer_no'), ('peer_stock_requests', 'request_no')]
 POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards']
 
 
@@ -208,19 +214,24 @@ def prepare_data(production, stage, root, dump):
         if tables - OPTIONAL_RESTORE - OPTIONAL_PRESERVE != BUSINESS | PRESERVE | EPHEMERAL:
             raise bk.BackupError('SCHEMA_INCOMPATIBLE')
         business = sorted(BUSINESS | (tables & OPTIONAL_RESTORE))
-        cur.execute("select table_schema,table_name,column_name,is_generated from information_schema.columns where table_schema='public' order by ordinal_position")
+        cur.execute("select tablename from pg_tables where schemaname='naturecare_private' and tablename=any(%s)", (PEER_JOURNAL,))
+        journal = {row[0] for row in cur.fetchall()}
+        cur.execute("""select table_schema,table_name,column_name,is_generated from information_schema.columns
+            where table_schema='public' or (table_schema='naturecare_private' and table_name=any(%s)) order by ordinal_position""", (sorted(journal),))
         columns = {}
         for schema, table, column, generated in cur.fetchall():
             if generated == 'NEVER':
                 columns.setdefault((schema, table), []).append(column)
-    allowed = {('public', name) for name in business}
+    allowed = {('public', name) for name in business} | {('naturecare_private', name) for name in journal}
     with stage.cursor() as cur:
+        cur.execute('create schema if not exists naturecare_private')
         for schema, table in sorted(allowed):
             defs = sql.SQL(',').join(sql.SQL('{} text').format(sql.Identifier(name)) for name in columns[(schema,table)])
             cur.execute(sql.SQL('create table {}.{}({})').format(sql.Identifier(schema), sql.Identifier(table), defs))
     stage.commit()
     data_sql = root/'data.sql'
-    bk.run_client(['pg_restore', '--data-only', '--no-owner', '--no-privileges', '--schema=public', f'--file={data_sql}', str(dump)])
+    bk.run_client(['pg_restore', '--data-only', '--no-owner', '--no-privileges', '--schema=public',
+        '--schema=naturecare_private', f'--file={data_sql}', str(dump)])
     copies = {}; copy_pattern = re.compile(r'^COPY ("?[a-z_][a-z0-9_]*"?)\.("?[a-z_][a-z0-9_]*"?) \((.+)\) FROM stdin;\s*$')
     with data_sql.open('r', encoding='utf-8', newline='') as source, stage.cursor() as cur:
         for line in source:
@@ -287,6 +298,20 @@ def apply_data(production, stage, business, copies):
             with tempfile.TemporaryFile(mode='w+',encoding='utf-8',newline='') as content, stage.cursor() as source:
                 source.copy_expert(sql.SQL('copy {} to stdout').format(origin).as_string(stage),content)
                 content.seek(0); cur.copy_expert(sql.SQL('copy {} from stdin').format(target).as_string(production),content)
+        # The peer journal returns to the snapshot with the stock, reservations, movements and notifications above.
+        # A snapshot taken before peer operations has no journal: everything recorded since is rewound.
+        cur.execute("select tablename from pg_tables where schemaname='naturecare_private' and tablename=any(%s)", (PEER_JOURNAL,))
+        journal = sorted(row[0] for row in cur.fetchall())
+        for table in journal:
+            cur.execute(sql.SQL('delete from naturecare_private.{}').format(sql.Identifier(table)))
+        for table in journal:
+            columns = copies.get(('naturecare_private', table))
+            if not columns:
+                continue
+            target = sql.SQL('naturecare_private.{} ({})').format(sql.Identifier(table), sql.SQL(',').join(map(sql.Identifier, columns)))
+            with tempfile.TemporaryFile(mode='w+',encoding='utf-8',newline='') as content, stage.cursor() as source:
+                source.copy_expert(sql.SQL('copy {} to stdout').format(target).as_string(stage),content)
+                content.seek(0); cur.copy_expert(sql.SQL('copy {} from stdin').format(target).as_string(production),content)
         # Keep revoked historical captains inert while retaining order and payment foreign keys.
         cur.execute('''insert into public.captains (id,name,delivery_fee,active,created_at)
             select a.id,a.name,a.delivery_fee,false,a.created_at from restore_captains a
@@ -337,6 +362,11 @@ def apply_data(production, stage, business, copies):
         cur.execute("select to_regprocedure('naturecare_private.club_restore_repair()') is not null")
         if cur.fetchone()[0]:
             cur.execute('select naturecare_private.club_restore_repair()')
+        # A legacy snapshot can omit a later captain while replica mode bypasses cascading foreign keys.
+        # Keep every surviving captain's rules unchanged, and remove only dangling collaboration metadata.
+        cur.execute("select to_regprocedure('naturecare_private.peer_restore_repair()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.peer_restore_repair()')
         cur.execute("set local session_replication_role='origin'")
         # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
         cur.execute("select to_regprocedure('naturecare_private.personal_restore_validate()') is not null")
@@ -353,7 +383,7 @@ def apply_data(production, stage, business, copies):
             from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace ns on ns.oid=c.relnamespace
             join pg_class r on r.oid=k.confrelid join pg_namespace rns on rns.oid=r.relnamespace
             where k.contype='f' and (ns.nspname in ('public','auth','owner_private','storage')
-                or (ns.nspname='naturecare_private' and c.relname=any(%s)))""", (POINT_LEDGER_TABLES,))
+                or (ns.nspname='naturecare_private' and c.relname=any(%s)))""", (POINT_LEDGER_TABLES + PEER_JOURNAL,))
         constraints = cur.fetchall()
         for schema, table, refschema, reftable, keys, refs, oid, refoid, _ in constraints:
             def attnames(rel, nums):
@@ -380,6 +410,15 @@ def apply_data(production, stage, business, copies):
                 team_current, team_called = cur.fetchone()
                 cur.execute('select coalesce(max(team_no),0) from public.sales_teams')
                 cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(team_sequence), sql.Literal(max(team_current + team_called, cur.fetchone()[0] + 1))))
+        for table, column in PEER_SEQUENCES:
+            # Operation numbers already shown to captains (NC-CASH-12, NC-REQ-4) are never issued again.
+            cur.execute("select pg_get_serial_sequence(%s,%s)", ('naturecare_private.'+table, column))
+            sequence = cur.fetchone()[0]
+            if sequence:
+                cur.execute(sql.SQL('select last_value,is_called from {}').format(sql.SQL(sequence)))
+                seq_current, seq_called = cur.fetchone()
+                cur.execute(sql.SQL('select coalesce(max({}),0) from naturecare_private.{}').format(sql.Identifier(column), sql.Identifier(table)))
+                cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(sequence), sql.Literal(max(seq_current + seq_called, cur.fetchone()[0] + 1))))
         if 'stock_transfers' in business:
             cur.execute('select last_value,is_called from public.stock_transfers_transfer_no_seq')
             current,called = cur.fetchone()
@@ -679,6 +718,16 @@ def main():
                 cur.execute("select to_regprocedure('public.diagnostics_cleanup()') is not null")
                 if cur.fetchone()[0]:
                     cur.execute('select public.diagnostics_cleanup()')
+            db.commit()
+        except Exception:
+            db.rollback()
+        # Reminders are independent of backup success and never settle a transfer or release a hold.
+        try:
+            with db.cursor() as cur:
+                cur.execute("""select to_regprocedure('public.process_peer_transfer_reminders()') is not null
+                    and not exists(select 1 from owner_private.runtime_state where maintenance)""")
+                if cur.fetchone()[0]:
+                    cur.execute('select public.process_peer_transfer_reminders()')
             db.commit()
         except Exception:
             db.rollback()

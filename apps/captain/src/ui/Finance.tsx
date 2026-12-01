@@ -49,7 +49,7 @@ function Skeleton({ h, w = "100%" }: { h: number; w?: number | `${number}%` }) {
 export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency: string; m: (n: number) => string; onPress: () => void }) {
   const { colors, s } = useTheme();
   const up = Number(r.amount) > 0;
-  const ref = r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : "";
+  const ref = r.peer_reference || (r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : "");
   return (
     <Pressable
       testID={"ledger-row-" + r.seq}
@@ -80,7 +80,7 @@ export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency
 }
 
 // ───────── Receipt of one entry ─────────
-function EntryReceipt({ seq, currency, m, onClose, onOrder }: { seq: number; currency: string; m: (n: number) => string; onClose: () => void; onOrder?: (id: string) => void }) {
+function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: number; currency: string; m: (n: number) => string; onClose: () => void; onOrder?: (id: string) => void; onPeer?: (id: string) => void }) {
   const { colors, s } = useTheme();
   const [e, setE] = useState<CustodyRow | null>(null), [error, setError] = useState("");
   useEffect(() => {
@@ -112,6 +112,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder }: { seq: number; cur
           {row("رقم الحركة", e.reference || "#" + e.seq)}
           {!!e.order_no && row("الطلب", "#" + e.order_no)}
           {!!e.request_no && row("طلب القبض", "#" + e.request_no)}
+          {!!e.peer_reference && row("التحويل بين الكباتن", e.peer_reference)}
           {!!e.party && row("الطرف", e.party)}
           {e.net != null && row("الصافي للمسوّقة", m(Number(e.net)))}
           {e.fee != null && row("الأجرة", m(Number(e.fee)))}
@@ -121,6 +122,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder }: { seq: number; cur
           {row("الحالة", e.backfilled ? "مُرحّلة من السجل السابق" : "معتمدة")}
           <View style={[s.row, { gap: 8 }]}>
             {!!e.order_id && onOrder && <View style={{ flex: 1 }}><StateButton outline label="فتح الطلب" icon="eye" onPress={async () => { onClose(); onOrder(e.order_id!); }} /></View>}
+            {!!e.peer_transfer_id && onPeer && <View style={{ flex: 1 }}><StateButton outline label="فتح التحويل" icon="cash" onPress={async () => { onClose(); onPeer(e.peer_transfer_id!); }} /></View>}
             <View style={{ flex: 1 }}>
               <StateButton outline label="مشاركة" icon="msg" doneLabel="تمت المشاركة" onPress={async () => {
                 await Share.share({ message: `NatureCare · ${e.reference}\n${e.title}: ${Number(e.amount) > 0 ? "+" : "−"}${money(Math.abs(e.amount), currency)}\n${when(e.at)}\nقبل ${money(e.before, currency)} · بعد ${money(e.after, currency)}\n${e.why}` });
@@ -134,8 +136,9 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder }: { seq: number; cur
 }
 
 // ───────── Day ledger ─────────
-export function LedgerScreen({ currency, hidden, start, onBack, onOrder }: {
+export function LedgerScreen({ currency, hidden, start, onBack, onOrder, onPeer }: {
   currency: string; hidden: boolean; start?: { from?: string; to?: string; kind?: string | null }; onBack: () => void; onOrder?: (id: string) => void;
+  onPeer?: (id: string) => void;
 }) {
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
@@ -268,7 +271,7 @@ export function LedgerScreen({ currency, hidden, start, onBack, onOrder }: {
         ) : undefined}
         ListFooterComponent={more ? <Skeleton h={60} /> : undefined}
       />
-      {receipt !== null && <EntryReceipt seq={receipt} currency={currency} m={m} onClose={() => setReceipt(null)} onOrder={onOrder} />}
+      {receipt !== null && <EntryReceipt seq={receipt} currency={currency} m={m} onClose={() => setReceipt(null)} onOrder={onOrder} onPeer={onPeer} />}
     </View>
   );
 }
@@ -377,10 +380,11 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
 }
 
 // ───────── The financial centre ─────────
-export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer }: {
   captain: string; currency: string; hidden: boolean; refresh?: Refresh;
   onToggleHidden: () => void; onHub: () => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
   onStatement: (kind?: StatementDoc["kind"]) => void; onRound: () => void; onPickups: () => void;
+  onPeer?: () => void;
 }) {
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
@@ -440,6 +444,10 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
             <Text style={{ color: "rgba(255,255,255,.7)", fontSize: 12, flex: 1 }}>عهدة نقدية وليست أرباحك</Text>
           </View>
         </LinearGradient>
+        {o?.peer_reserved != null && <Card style={{ gap: 4 }}>
+          <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>محجوز لتحويلات معلّقة</Text><Text>{m(Number(o.peer_reserved))}</Text></View>
+          <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>متاح للتحويل والتسديد</Text><Text style={{ fontWeight: "700" }}>{m(Number(o.peer_available))}</Text></View>
+        </Card>}
         {/* Shortcuts: today's ledger is one tap from the first screen. */}
         <View style={[s.row, { gap: 8 }]}>
           {[["سجل اليوم", "receipt", () => onLedger({ from: today, to: today })], ["كشف حساب", "chart", () => onStatement("all")],
@@ -496,6 +504,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
               {!o.recent.length && <Text style={s.muted}>لا حركات بعد.</Text>}
               <StateButton outline label="عرض السجل كاملاً" icon="receipt" onPress={async () => onLedger({ from: r.from, to: r.to })} />
             </Card>
+            {onPeer && <StateButton testID="finance-peer-transfer" label="تحويل لكابتن" icon="cash" outline onPress={async () => onPeer()} />}
             <Pressable testID="close-round" accessibilityRole="button" onPress={onRound}
               style={({ pressed }) => [s.card, s.row, { gap: 10, opacity: pressed ? 0.85 : 1 }]}>
               <Icon name="lock" size={22} color={colors.primary} />
