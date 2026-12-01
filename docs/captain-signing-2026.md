@@ -84,3 +84,13 @@ The existing administrator application retains its previous signing identity.
 - Published 1 December 2026 as [captain-v3.5.4](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.4) (release `464511180`), targeting main `c653088`. ChatGPT created the release at the owner's request; asset `816610264`. Claude re-downloaded it: byte-identical to the signed APK (`05c125f6…27bf`).
 - Feed commit `e07436c` on `android-releases` announces 35004. The raw GitHub feed and `/downloads/latest.json` both serve it, and `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256.
 - The app's own `checkReleaseFeeds`, run against the production feeds, offers 3.5.4 to installed 32000, 33000, 34000 and 35003, and nothing to 35004.
+
+## Verified 3.5.5 build (signed, not yet published)
+
+- Source: main `166987ce9196933dbb112af3005dde533735533a` (merge of #95, which completes #91: personal orders paid from balances). Build run `46696468637`, job `production-candidate`; build checkout `a39f089b8d9d4d9bd7f61c3e941a55793050b096`, whose whole tree `33249a4` equals the merge commit's.
+- Unsigned candidate SHA-256: `c39a4e15260537fe85f8b7fbe433e5b59d637777100e1512709cfc50942ea3e7` (matches the build's own `SHA256SUMS`).
+- Signed `Delivery-Captain-3.5.5.apk` (Claude): 54,359,074 bytes; SHA-256 `d76f496cb31716126a822540d89cbd9d2b025e1ae36f25060813167b0809580e`. v2 and v3 signatures, one signer, the approved certificate `a4e18905…6b62`; zipalign verified; keystore decrypted into a private tmpfs, SHA-256 `412d0338…` checked, plaintext shredded right after signing.
+- Package/version: `net.naturecare.delivery.captain`, 3.5.5, versionCode 35005, minSdk 24, arm64-v8a and armeabi-v7a; embedded config `updates: {enabled: false}`.
+- Static upgrade comparison against 3.5.4 (`05c125f6…27bf`): same package and certificate, versionCode 35004 → 35005, identical 33 permissions and 32 manifest components.
+- Required before `personal_orders_enabled` is turned on: captains must run 3.5.5 (3.5.4 shows the full total to collect on wallet-paid orders).
+- Delivered to the owner with the source ZIP of the merge commit (SHA-256 `5e1cd146b2ee0299ef4f9746e3704370d9cbc9aa71b38cf67446185b440f14d5`), `SHA256SUMS` and a verification report.
