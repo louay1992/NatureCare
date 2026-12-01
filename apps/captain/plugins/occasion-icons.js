@@ -33,7 +33,8 @@ function addOccasionAliases(manifest, ids = icons) {
   });
   app["activity-alias"] = [
     ...(app["activity-alias"] || []).filter((node) => !String(node.$?.["android:name"]).startsWith(".MainActivity")),
-    alias("default", "@mipmap/ic_launcher", "@mipmap/ic_launcher_round", true),
+    // The captain icon is a full painting with no adaptive layers, so Expo writes no ic_launcher_round.
+    alias("default", "@mipmap/ic_launcher", "@mipmap/ic_launcher", true),
     ...ids.map((id) => alias(id, `@mipmap/ic_launcher_${id}`, `@mipmap/ic_launcher_${id}`, false)),
   ];
   return manifest;

@@ -25,6 +25,7 @@ test("each shipped icon is a disabled launcher alias; only the regular icon is e
   assert.equal(main["intent-filter"][0].action[0].$["android:name"], "android.intent.action.VIEW");
   assert.equal(main.$["android:exported"], "true", "explicit starts of .MainActivity keep working");
   const aliases = app["activity-alias"].map((a: { $: Record<string, string> }) => [a.$["android:name"], a.$["android:enabled"], a.$["android:icon"], a.$["android:targetActivity"]]);
+  assert.equal(app["activity-alias"][0].$["android:roundIcon"], "@mipmap/ic_launcher", "the captain ships no round launcher icon");
   assert.deepEqual(aliases, [
     [".MainActivityDefault", "true", "@mipmap/ic_launcher", ".MainActivity"],
     [".MainActivityRamadan", "false", "@mipmap/ic_launcher_ramadan", ".MainActivity"],
