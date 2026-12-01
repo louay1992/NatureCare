@@ -1,0 +1,36 @@
+name: Exact marketer integrated preview signed upgrade
+on:
+  workflow_dispatch:
+    inputs:
+      apk_sha256:
+        type: string
+        required: true
+        description: Independently verified SHA-256 of the pinned new EAS APK
+jobs:
+  device:
+    name: Upgrade and cold-start the actual distributed preview
+    environment: preview
+    runs_on: linux-medium-nested-virtualization
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: previous
+        with:
+          build_id: 5dc4cc7b-750e-4583-a4ad-f5da50041783
+          extensions: [apk]
+      - uses: eas/download_build
+        id: current
+        with:
+          build_id: 428cfc91-4430-4578-8049-8f1812a5d009
+          extensions: [apk]
+      - name: Run Android 15 signed upgrade and launch acceptance
+        env:
+          PREVIEW_EXPECTED_APK_SHA256: ${{ inputs.apk_sha256 }}
+        run: |
+          bash ../../tests/acceptance/run_integrated_preview_apk_device.sh marketer "${{ steps.current.outputs.artifact_path }}" "${{ steps.previous.outputs.artifact_path }}"
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: marketer-integrated-preview-device-report
+          path: /home/expo/workingdir/build/apps/marketer/integrated-preview-device-report/**/*

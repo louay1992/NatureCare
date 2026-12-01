@@ -1,0 +1,11 @@
+{
+  "package": "net.naturecare.delivery.captain.preview",
+  "version": "3.5.92",
+  "version_code": 35092,
+  "build_id": "3540d7d5-f781-46a5-80fa-bb7a2558dfda",
+  "runtime": "148d52b4c7a4ea2600fadeddb099d265091bdda8",
+  "previous_build_id": "507dbfa7-8451-4dad-9b93-1355500c9678",
+  "previous_version_code": 35004,
+  "previous_apk_sha256": "dab7ddf4f071bc21cd6abab4b30bdab19b849b4410933bc1905a18c5eb6a08b6",
+  "app_source": "5ac10e1901a983464620e9b44d1d1be8ba18a36f"
+}

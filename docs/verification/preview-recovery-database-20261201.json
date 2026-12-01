@@ -1,0 +1,62 @@
+{
+  "appSource": "5ac10e1901a983464620e9b44d1d1be8ba18a36f",
+  "previewProject": "hhlxiiflagorbnodmhed",
+  "schema": {
+    "expected": 161,
+    "actual": 161,
+    "differences": []
+  },
+  "database": {
+    "orders": 3,
+    "captains": 2,
+    "migrations": [
+      {
+        "md5": "56c74c9fd02bd5e65b375f6e665e6d4a",
+        "name": "personal_orders_review_fixes",
+        "version": "20261201005000"
+      },
+      {
+        "md5": "f12b66667b3e3430523c3d33298978d9",
+        "name": "preview_existing_peer_view_bridge",
+        "version": "20261201174459"
+      },
+      {
+        "md5": "01e05ae93dbc10b730a4fde73fc1e311",
+        "name": "peer_view_column_bridge",
+        "version": "20261201174500"
+      },
+      {
+        "md5": "59abc938d8db2610d564f9c593b7fb45",
+        "name": "captain_peer_transfers",
+        "version": "20261201174501"
+      },
+      {
+        "md5": "40b62583747aa9655d43bfbb5c1b4c2f",
+        "name": "peer_collaboration",
+        "version": "20261201174502"
+      },
+      {
+        "md5": "880b92857ea3a69f31d3c75581ffc495",
+        "name": "peer_delivery_proofs",
+        "version": "20261201174503"
+      },
+      {
+        "md5": "a34ac9fe5748e0e260c76ea03b69cd25",
+        "name": "integrated_preview_finance",
+        "version": "20261201174504"
+      },
+      {
+        "md5": "ab157b073ee34c48723c1520ff650117",
+        "name": "combined_captain_balances",
+        "version": "20261201174505"
+      }
+    ],
+    "balances_total": 233
+  },
+  "balancesBeforeAndAfter": {
+    "captains": 2,
+    "total": "233.00",
+    "digest": "f708668ddeb5d64840dc2e5e56033810"
+  },
+  "productionModified": false
+}

@@ -1,0 +1,36 @@
+name: Exact captain integrated preview signed upgrade
+on:
+  workflow_dispatch:
+    inputs:
+      apk_sha256:
+        type: string
+        required: true
+        description: Independently verified SHA-256 of the pinned new EAS APK
+jobs:
+  device:
+    name: Upgrade and cold-start the actual distributed preview
+    environment: preview
+    runs_on: linux-medium-nested-virtualization
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: previous
+        with:
+          build_id: 507dbfa7-8451-4dad-9b93-1355500c9678
+          extensions: [apk]
+      - uses: eas/download_build
+        id: current
+        with:
+          build_id: 3540d7d5-f781-46a5-80fa-bb7a2558dfda
+          extensions: [apk]
+      - name: Run Android 15 signed upgrade and launch acceptance
+        env:
+          PREVIEW_EXPECTED_APK_SHA256: ${{ inputs.apk_sha256 }}
+        run: |
+          bash ../../tests/acceptance/run_integrated_preview_apk_device.sh captain "${{ steps.current.outputs.artifact_path }}" "${{ steps.previous.outputs.artifact_path }}"
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: captain-integrated-preview-device-report
+          path: /home/expo/workingdir/build/apps/captain/integrated-preview-device-report/**/*
