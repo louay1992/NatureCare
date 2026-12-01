@@ -4,6 +4,7 @@ import {peerHomePanel} from './console-peer-transfers.js';
 import {escapeHTML as E,number as N,money as M,attention,areaReady} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {opsHomePanel} from './console-captain-ops.js';
+import {trendsPanel} from './console-charts.js';
 
 const ago=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return h<24?'خلال '+N(Math.max(1,Math.ceil(h)))+' ساعة':'خلال '+N(Math.ceil(h/24))+' يوم';};
@@ -34,7 +35,7 @@ function row(x){
  if(x.id==='order_edits'&&x.server){const m=ATTENTION[x.id];return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div class="grow"><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E('المسؤول: '+m.owner+(x.oldest?' · الأقدم '+ago(x.oldest):''))}</small>${editRows(x)}</div></article>`;}
  if(x.local)return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(x.icon)}</span><div><h3>${E(x.title)}</h3><p>${E(x.description)}</p></div><button class="row-arrow" type="button" data-action="attention" data-value="${x.id}" aria-label="${E(x.label)}">${icon('arrow-left')}</button></article>`;
  const m=ATTENTION[x.id];
- return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E(['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '))}</small></div>${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</article>`;
+ return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E(['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '))}</small></div>${x.id==='low_stock'?`<span class="attention-actions">${button('مناقلة للمنخفض','transfer-low','','secondary','truck')}${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</span>`:button(m.action,'attention-open',x.id,'secondary','arrow-left')}</article>`;
 }
 export const PENDING_INVOICE_PAGE_SIZE=3;
 const drawnInvoicePanels=new WeakMap();
@@ -70,6 +71,7 @@ export function homePage(s){
  return `<div data-pending-invoices-slot>${pendingInvoicesPanel(s.pendingInvoices)}</div><div data-peer-alerts-slot>${peerHomePanel(s.peerTransfers?.summary)}</div><div data-captain-ops-slot>${opsHomePanel(s.captainOps?.summary)}</div><section class="panel attention-panel action-home">${panelHead('يحتاج تدخلك','كل بند بعدده أو مبلغه ومنذ متى ينتظر، وزر يفتح السجلات نفسها بالفلتر.',badge(N(items.length)+' بند',items.length?'amber':'green'))}
   <div class="attention-list">${items.map(row).join('')||empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></section>
  <section class="metrics" aria-label="ملخص العمل">${metric('طلبات مفتوحة',N(open.length),'ضمن جميع الطلبات الجارية','package','orders')}${metric('منتجات التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),`${N(d.products.length)} منتج في الكتالوج`,'leaf','catalogue')}${metric('فرق المبيعات',N(d.teams.filter(t=>t.active).length),`${N(d.memberships.filter(m=>m.status==='approved').length)} عضوية معتمدة`,'users-three','teams')}${metric('مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,`${N(d.provinces.length)} محافظة مسجلة`,'map-pin','coverage')}</section>
+ <div data-trends-slot>${trendsPanel(s.trends)}</div>
  <section class="panel journey-panel">${panelHead('الطلب في طريقه','توزيع الطلبات المفتوحة؛ كل مرحلة تفتح طلباتها.')}${[['جديد / بانتظار الإسناد',open.filter(o=>o.status==='new').length,'new'],['مسند للكابتن',open.filter(o=>o.status==='assigned').length,'assigned'],['قيد التوصيل',open.filter(o=>o.status==='in_delivery').length,'in_delivery'],['متابعة أخرى',open.filter(o=>!['new','assigned','in_delivery'].includes(o.status)).length,'followup']].map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.length?n/open.length:0})"></i></span></button>`).join('')}<div class="info-note">${icon('shield-check')} الإسناد والحجز والتسليم والتحصيل مراحل مستقلة؛ أثر كل إجراء في «تتبع الأثر» داخل الطلب.</div></section>`;
 }
 

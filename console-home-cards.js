@@ -1,4 +1,5 @@
 import { escapeHTML as E } from "./console-model.js";
+import {dropZone} from './console-ui.js';
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
@@ -35,7 +36,7 @@ function editor(card, data, scheduled) {
     <label class="field"><span>عنوان البطاقة</span><input name="name" required maxlength="72" value="${E(card.name)}"></label>
     <label class="field"><span>ترتيب العرض</span><input name="position" type="number" min="0" max="999" required value="${E(card.position ?? 0)}"></label>
     <label class="field wide"><span>وصف قصير</span><textarea name="description" rows="2" maxlength="140">${E(card.description)}</textarea></label>
-    <label class="field"><span>صورة الإعلان</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>
+    <div class="field"><span>صورة الإعلان</span>${dropZone({name:'image_file',label:'صورة الإعلان',accept:'image/jpeg,image/png,image/webp,image/avif',title:'اسحب صورة الإعلان',hint:'JPG أو PNG أو WebP أو AVIF',compact:true,icon:'image'})}</div>
     <label class="field"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(card.image_url)}" placeholder="https://"></label>
     <label class="field"><span>نوع الوجهة</span><select name="target_type">${kinds.map(([id, name]) => option(id, name, card.target_type || "none")).join("")}</select></label>
     <div data-home-card-target>${targetField(card.target_type || "none", card.target_value || "", data)}</div>

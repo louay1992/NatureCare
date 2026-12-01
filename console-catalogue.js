@@ -2,6 +2,7 @@
 // collections and categories, and the product studio (basics, content, media, pricing, publishing with readiness,
 // relations, history) with a live phone preview of what the marketer will see.
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
+import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 
 export const PRODUCT_STATUS={published:['منشور','delivered'],published_issues:['منشور مع نواقص','noanswer'],draft:['مسودة','closed'],stopped:['موقوف البيع','cancelled'],archived:['مؤرشف','returned']};
@@ -111,7 +112,7 @@ export function studioMediaRow(m={}){
   <label class="field compact"><span>النوع</span><select name="media_kind">${KINDS.map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="field compact"><span>الدور</span><select name="media_role">${ROLES.map(([k,l])=>`<option value="${k}" ${(m.role||'')===k?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="field wide"><span>رابط الملف، أو روابط إطارات 360° (8 إلى 120) كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>
-  <label class="field"><span>اختيار ملف من الجهاز</span><input type="file" name="media_file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"></label>
+  <div class="field"><span>ملف من الجهاز</span>${dropZone({name:'media_file',label:'ملف الوسيط من الجهاز',accept:'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm',title:'اسحب صورة أو فيديو',hint:'JPG أو PNG أو WebP أو AVIF أو MP4 أو WebM حتى 50 ميغابايت',compact:true})}</div>
   <label class="field"><span>نص بديل للصورة</span><input name="media_alt" value="${E(m.alt||'')}" maxlength="200"></label>
   <div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;
 }
@@ -134,7 +135,7 @@ export function productStudio(kind,id,d,c){
    +area('usage','طريقة الاستخدام',p.usage,3,'maxlength="3000"')
    +area('ingredients','المكونات',p.ingredients,3,'maxlength="3000"')
    +area('warnings','التنبيهات المعتمدة',p.warnings,2,'maxlength="2000"','اكتب ما هو معتمد فقط. لا ادعاءات صحية أو نتائج أو تقييمات غير موثقة.'),
-  media:`<section class="wide media-editor"><div class="panel-head"><div><h3>مكتبة وسائط المنتج</h3><p>اختر غلاف البطاقة، ورتّب الوسائط كما تظهر في التطبيق. تُنشأ صورة مصغرة لكل صورة تلقائياً.</p></div><span class="button-row">${button('إضافة وسيط','media-add','','secondary','plus')}<label class="button secondary file-button">${icon('image')}<span>رفع عدة صور</span><input type="file" id="media-multi" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm" hidden></label></span></div><div id="media-rows">${media.map(studioMediaRow).join('')}</div><div id="media-progress" role="status"></div></section>`,
+  media:`<section class="wide media-editor"><div class="panel-head"><div><h3>مكتبة وسائط المنتج</h3><p>اختر غلاف البطاقة، ورتّب الوسائط كما تظهر في التطبيق. تُنشأ صورة مصغرة لكل صورة تلقائياً.</p></div><span class="button-row">${button('إضافة وسيط','media-add','','secondary','plus')}</span></div>${dropZone({id:'media-multi',multiple:true,label:'رفع عدة صور أو فيديوهات',accept:'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm',title:'اسحب عدة صور أو فيديوهات إلى هنا',hint:'يُنشأ لكل ملف وسيط جديد بترتيب الإفلات، مع صورة مصغرة.',icon:'image'})}<div id="media-rows">${media.map(studioMediaRow).join('')}</div><div id="media-progress" role="status"></div></section>`,
   pricing:field('price','سعر البيع للإدارة (ل.س)',p.price,'number',amount,'سعر المنتج قبل أي إضافات. تُضاف عليه نسبة المشرفة ثم ربح المسوّقة.')
    +field('price_usd','سعر البيع ($)',p.price_usd,'number',id&&p.price_usd==null?amount.replace('required ',''):amount)
    +field('cost','تكلفة الشركة (ل.س)',p.cost,'number',amount,'لا تظهر للمسوّقة. تُستخدم في الربحية.')
@@ -216,7 +217,7 @@ export function collectionForm(id,d,c){
   ${area('description','وصف قصير',x.description,2,'maxlength="500"')}
   ${field('starts_at','تبدأ',local(x.starts_at),'datetime-local','','فارغ: تبدأ عند التفعيل.')}${field('ends_at','تنتهي',local(x.ends_at),'datetime-local','','فارغ: بلا نهاية.')}
   ${field('position','ترتيب الظهور',x.position??0,'number','min="0" step="1"')}
-  <label class="field"><span>صورة الغلاف</span><input type="file" name="cover_file" accept="image/jpeg,image/png,image/webp,image/avif"><input type="hidden" name="cover_url" value="${E(x.cover_url||'')}">${x.cover_url?`<img class="media-thumb" src="${E(x.cover_url)}" alt="" referrerpolicy="no-referrer">`:''}</label>
+  <div class="field"><span>صورة الغلاف</span>${dropZone({name:'cover_file',label:'صورة الغلاف',accept:'image/jpeg,image/png,image/webp,image/avif',title:'اسحب صورة الغلاف',hint:'JPG أو PNG أو WebP أو AVIF',compact:true,icon:'image'})}<input type="hidden" name="cover_url" value="${E(x.cover_url||'')}">${x.cover_url?`<img class="media-thumb" src="${E(x.cover_url)}" alt="" referrerpolicy="no-referrer">`:''}</div>
   ${check('active','تفعيل المجموعة',x.active,'المجموعة المفعّلة تظهر للمسوّقة خلال فترتها فقط، وبمنتجاتها المنشورة فقط.')}
   <fieldset class="wide"><legend>منتجات المجموعة بترتيب العرض</legend><ol id="col-items" class="col-items">${chosen.map(item).join('')}</ol>
    <label class="field"><span>إضافة منتج</span><select id="col-add"><option value="">اختر منتجاً لإضافته…</option>${products.filter(p=>!p.archived_at).map(p=>`<option value="${E(p.id)}" data-status="${E(p.status)}">${E(p.name)}</option>`).join('')}</select></label></fieldset>

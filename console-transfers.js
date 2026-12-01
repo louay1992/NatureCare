@@ -89,7 +89,9 @@ function printDispatch(t) {
   document.body.append(frame);
 }
 
-export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,isCurrent},transfer=null,warehouse='') {
+// prefill (a new draft only): {source_id, note, threshold, items:[{product_id,name,qty,available,source_available}]},
+// e.g. the low products of a captain warehouse. Every line stays editable and nothing is saved until "حفظ المسودة".
+export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,isCurrent},transfer=null,warehouse='',prefill=null) {
   const id = transfer?.id || crypto.randomUUID();
   const revision = transfer?.revision || 0;
   const open = transfer && ['in_transit','partial'].includes(transfer.status);
@@ -137,14 +139,14 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
     };
     if(action==='settle'&&!line)return;
     show(sheetHead(actions[action],transfer?heading:'')+`<form data-transfer-form><div class="sheet-body">
-      ${isDraft?draftFields(data,transfer,warehouse):formParts[action]()}
+      ${isDraft?draftFields(data,transfer,warehouse,action==='create'?prefill:null):formParts[action]()}
       <p class="form-error" data-transfer-error role="alert"></p></div><footer class="sheet-footer">
       ${transfer?'<button type="button" class="button secondary" data-transfer-back>رجوع للتفاصيل</button>':button('رجوع','close','','secondary')}
       <button type="submit" class="button primary">${isDraft?'حفظ المسودة':actions[action]}</button></footer></form>`);
     const form = sheet.querySelector('[data-transfer-form]');
     const error = form.querySelector('[data-transfer-error]');
     const submit = form.querySelector('[type=submit]');
-    const readDraft = isDraft ? wireDraft(form,transfer,rpc,dirty) : null;
+    const readDraft = isDraft ? wireDraft(form,transfer,rpc,dirty,action==='create'?prefill:null) : null;
     if(action==='settle')setupSettlement(form,line);
     form.querySelector('[data-transfer-back]')?.addEventListener('click',()=>openDetails(id));
     form.addEventListener('input',()=>dirty(true));
@@ -173,28 +175,32 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
   if(transfer)details();else operation('create');
 }
 
-function draftFields(data,t,warehouse) {
+function draftFields(data,t,warehouse,prefill=null) {
   const sources=data.warehouses.filter(w=>w.is_main);
   const destinations=data.captains.filter(c=>c.active&&data.warehouses.some(w=>w.id===c.warehouse_id&&!w.is_main));
   const suggested=destinations.filter(c=>c.warehouse_id===warehouse);
   const chosen=t?.captain_id||(suggested.length===1?suggested[0].id:'');
-  return `<div class="form-grid"><label class="field"><span>المستودع المصدر</span><select name="source_id" required>
-    ${option('','اختر المستودع الرئيسي')}${sources.map(w=>option(w.id,w.name,t?.source_id||sources[0]?.id)).join('')}</select></label>
+  const intro=prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${N(prefill.items.length)} منتج</b>
+    <p>الكمية المقترحة لكل منتج ترفع المتاح في مستودع الوجهة فوق حد المنخفض (${N(prefill.threshold)} قطع). عدّل الكميات أو أزل ما لا تريد شحنه، ثم احفظ المسودة؛ لا يُحجز شيء قبل التجهيز.</p>
+    ${prefill.total>prefill.items.length?`<p>أُدرج أكثر ${N(prefill.items.length)} منتجاً نقصاً من ${N(prefill.total)}؛ المناقلة تتسع لـ150 منتجاً.</p>`:''}</div>`:'';
+  return `${intro}<div class="form-grid"><label class="field"><span>المستودع المصدر</span><select name="source_id" required>
+    ${option('','اختر المستودع الرئيسي')}${sources.map(w=>option(w.id,w.name,t?.source_id||prefill?.source_id||sources[0]?.id)).join('')}</select></label>
     <label class="field"><span>الكابتن ومستودع الوجهة</span><select name="captain_id" required>${option('','اختر الكابتن')}
     ${destinations.map(c=>option(c.id,`${c.name} · ${data.warehouses.find(w=>w.id===c.warehouse_id).name}`,chosen)).join('')}</select></label>
-    ${note('ملاحظة (اختيارية)',false,t?.note)}</div><h3>المنتجات المطلوبة</h3><div data-transfer-lines></div>
+    ${note('ملاحظة (اختيارية)',false,t?.note??prefill?.note)}</div><h3>المنتجات المطلوبة</h3><div data-transfer-lines></div>
     <label class="field"><span>البحث عن منتج</span><input name="product_search" type="search" placeholder="اكتب حرفين من الاسم أو الرمز" maxlength="120"></label>
     <div data-transfer-products class="invoice-products" aria-live="polite"></div>`;
 }
 
-function wireDraft(form,transfer,rpc,dirty) {
-  const selected = new Map((transfer?.items||[]).map(i=>[i.product_id,{name:i.name,qty:i.requested}]));
+function wireDraft(form,transfer,rpc,dirty,prefill=null) {
+  const selected = new Map(prefill?prefill.items.map(i=>[i.product_id,{name:i.name,qty:i.qty,available:i.available,source:i.source_available}])
+    :(transfer?.items||[]).map(i=>[i.product_id,{name:i.name,qty:i.requested}]));
   const lines=form.querySelector('[data-transfer-lines]'), products=form.querySelector('[data-transfer-products]');
   const input=form.elements.product_search, source=form.elements.source_id;
   let searchRevision=0, timer;
   function draw() {
     lines.innerHTML=[...selected].map(([id,entry])=>`<div class="invoice-line" data-transfer-line="${E(id)}">
-      <strong>${E(entry.name)}</strong>${quantity('كمية '+entry.name,id,entry.qty,1)}
+      <strong>${E(entry.name)}${entry.available==null?'':`<small class="line-stock">في الوجهة ${N(entry.available)} · في المصدر ${N(entry.source)}${entry.source<Number(entry.qty)?` · <span class="short">المصدر لا يكفي الكمية المقترحة</span>`:''}</small>`}</strong>${quantity('كمية '+entry.name,id,entry.qty,1)}
       <button type="button" class="button plain" data-transfer-remove="${E(id)}">إزالة</button></div>`).join('');
   }
   function search() {
@@ -234,6 +240,7 @@ function wireDraft(form,transfer,rpc,dirty) {
     dirty(true);draw();input.focus();search();
   });
   draw();
+  if(prefill)dirty(true);
   return ()=>{
     if(!selected.size)throw Error('أضف منتجاً واحداً على الأقل.');
     return {source_id:source.value,captain_id:form.elements.captain_id.value,note:form.elements.note.value.trim(),

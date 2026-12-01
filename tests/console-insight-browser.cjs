@@ -30,6 +30,8 @@ window.supabase={createClient:()=>({
   if(name==='admin_attention')return answer({items:[{id:'stale',tone:'red',count:3,oldest:hours(50),route:'orders',filter:{stale:true}},
     {id:'withdrawals',tone:'amber',count:2,amount:30000,oldest:hours(5),route:'rewards'},{id:'not_ready',tone:'amber',count:1,names:'زيت',route:'catalogue',filter:{status:'published_issues'}},
     {id:'captain_due',tone:'blue',count:4,amount:900,route:'finance'}],at:new Date().toISOString()});
+  if(name==='admin_home_trends'){const series=Array.from({length:14},(_,i)=>({day:new Date(Date.UTC(2026,10,18+i)).toISOString().slice(0,10),created:i+1,delivered:i,collected:i*1000,payments:i?1:0}));
+    return answer({days:14,from:series[0].day,to:series[13].day,currency:'ل.س',series,totals:{created:105,created_delivered:42,delivered:91,collected:91000,payments:13}});}
   if(name==='admin_order_directory')return answer({total:0,amount:0,offset:0,limit:50,rows:[],facets:{}});
   if(name==='admin_catalogue')return answer({products:[],collections:[],tags:[]});
   if(name==='admin_search')return answer({orders:args.p_query==='9001'?[{id:order.id,order_no:9001,customer:'زبون قديم',phone:'0933999000',status:'delivered',total:250}]:[],products:[],
@@ -71,6 +73,38 @@ window.supabase={createClient:()=>({
   const rowsShown=await panel.locator('.attention-row').count();
   assert.equal(rowsShown,5,'four from the server plus the delivery-coverage setup the console checks itself');
   assert.equal(await page.locator('.nav-item[href$="#home"] b').textContent(),String(rowsShown),'the menu shows how many items need action');
+  // Trends: two bar charts and the delivery ring, from the server's daily counts, readable without hovering.
+  const trends=page.locator('.trends-panel');
+  await trends.locator('.bar-chart').nth(1).waitFor();
+  assert.equal(await trends.locator('[data-chart-plot="orders"] .bar').count(),27,'14 created bars and 13 non-zero delivered bars');
+  assert.equal((await trends.locator('.ring-meter strong').textContent()).trim(),'40%');
+  assert.match(await trends.locator('.ring-meter').getAttribute('aria-label'),/سُلّم 42 من 105/);
+  assert.equal(await trends.locator('.chart-table tbody tr').count(),14);
+  await trends.locator('[data-chart-plot="orders"] .bar-chart').focus();
+  const tip=trends.locator('[data-chart-plot="orders"] .chart-tip');
+  await tip.locator('strong').first().waitFor();
+  assert.equal(await tip.locator('strong').first().textContent(),'14','focus shows the newest day: created');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await tip.locator('strong').first().textContent(),'13','the right arrow moves to the older day in RTL');
+  // Sidebar rail: folds, explains each icon on hover, is remembered by this browser and expands again.
+  await page.getByRole('button',{name:'طي القائمة'}).click();
+  await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().width<100);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('naturecare-console-sidebar')),'rail');
+  await page.locator('.nav-item[href="/console#orders"]').hover();
+  await page.locator('.rail-tip.visible',{hasText:'الطلبات'}).waitFor();
+  assert.equal(await page.locator('.nav-item[href="/console#orders"]').getAttribute('aria-current'),null);
+  assert.ok(await page.getByRole('link',{name:'الطلبات',exact:true}).isVisible(),'the label stays the accessible name');
+  await page.reload();await page.locator('.action-home').waitFor();
+  const expand=page.getByRole('button',{name:'توسيع القائمة'});
+  assert.equal(await expand.getAttribute('aria-expanded'),'false');
+  await expand.focus();await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().width>180);
+  assert.equal(await page.getByRole('button',{name:'طي القائمة'}).evaluate(b=>b===document.activeElement),true,'focus stays on the toggle');
+  // Sheet scrim at 70%.
+  await page.locator('.sidebar [data-action="profile"]').click();
+  await sheet.getByRole('heading',{name:'حساب الإدارة'}).waitFor();
+  assert.match(await sheet.evaluate(d=>getComputedStyle(d,'::backdrop').backgroundColor),/rgba\(20, 44, 36, 0\.7\)/);
+  await page.keyboard.press('Escape');
   await panel.getByRole('button',{name:'عرض الطلبات المتأخرة'}).click();
   await page.locator('.nav-item[aria-current="page"][href="/console#orders"]').waitFor();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()?.[1].p_filters.stale===true);

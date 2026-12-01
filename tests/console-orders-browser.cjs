@@ -243,7 +243,19 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'تم'}).click();
   await openPopover('more');
   await page.getByRole('button',{name:'استيراد Excel'}).click();
-  await sheet.locator('#orders-import-file').setInputFiles(filled);
+  // The drop zone: a wrong file type is refused in words; the Excel file dropped on it imports like a chosen one.
+  const drop=(name,type,base64,lastModified=Date.now(),target='[data-drop-zone]')=>page.evaluate(({name,type,base64,lastModified,target})=>{
+   const zone=document.querySelector('#sheet '+target),bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+   const data=new DataTransfer();data.items.add(new File([bytes],name,{type,lastModified}));
+   const at={bubbles:true,cancelable:true,dataTransfer:data};
+   zone.dispatchEvent(new DragEvent('dragover',at));const state=zone.dataset.state;
+   zone.dispatchEvent(new DragEvent('drop',at));return state;
+  },{name,type,base64,lastModified,target});
+  assert.equal(await drop('photo.png','image/png',Buffer.from('png').toString('base64')),'invalid','dragging a picture shows the refused state');
+  await sheet.locator('[data-drop-zone][data-state="invalid"]',{hasText:'نوع الملف غير مدعوم: photo.png'}).waitFor();
+  assert.equal(await sheet.locator('.import-table').count(),0);
+  assert.equal(await drop('filled.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',(await fs.readFile(filled)).toString('base64'),Math.floor((await fs.stat(filled)).mtimeMs)),'over');
+  await sheet.locator('.import-table').waitFor();
   await sheet.getByRole('button',{name:'استيراد 2 طلب'}).click();
   await sheet.getByText('انتهى الاستيراد: 2 طلب').waitFor();
   const again=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])).map(c=>c[1].p_request));

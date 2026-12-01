@@ -35,6 +35,8 @@ const fixture=`
     return answer({total:pending.length,rows:pending.slice(args.p_offset,args.p_offset+3)});
    }
    if(name==='admin_inventory_warehouses')return answer([warehouse]);
+   if(name==='admin_low_stock_draft')return answer({threshold:3,warehouse_id:'w1',warehouse:warehouse.name,source_id:'main',source:mainWarehouse.name,total:2,
+     captains:[{id:'captain',name:'كابتن المزة'}],items:[{product_id:'p1',name:'منتج 1',available:0,source_available:40,suggested:4},{product_id:'p2',name:'منتج 2',available:2,source_available:1,suggested:2}]});
    if(name==='admin_inventory_page'){
     const rows=catalog.filter(p=>p.name.includes(args.p_search)||p.code.includes(args.p_search)),offset=args.p_offset||0;
     return answer({rows:rows.slice(offset,offset+args.p_limit),total:rows.length});
@@ -244,6 +246,24 @@ const fixture=`
   await main.getByText('SHIP-71',{exact:true}).waitFor();
   await main.getByLabel('الحالة',{exact:true}).selectOption('ready');
   await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();
+  // A transfer draft for the low products of the warehouse, prefilled and editable before it is saved.
+  await page.getByRole('link',{name:'المستودعات والمخزون',exact:true}).click();
+  await main.getByRole('button',{name:'مناقلة للمنخفض'}).first().click();
+  await sheet.locator('.draft-intro',{hasText:'2 منتج'}).waitFor();
+  assert.equal((await last('admin_low_stock_draft')).p_warehouse,'w1');
+  assert.equal(await sheet.getByLabel('المستودع المصدر').inputValue(),'main');
+  assert.equal(await sheet.getByLabel('الكابتن ومستودع الوجهة').inputValue(),'captain');
+  assert.equal(await sheet.getByRole('spinbutton',{name:'كمية منتج 1'}).inputValue(),'4');
+  assert.equal(await sheet.getByRole('spinbutton',{name:'كمية منتج 2'}).inputValue(),'2');
+  await sheet.getByText('المصدر لا يكفي الكمية المقترحة').waitFor();
+  await sheet.getByRole('spinbutton',{name:'كمية منتج 1'}).fill('6');
+  await sheet.locator('[data-transfer-remove="p2"]').click();
+  await sheet.getByRole('button',{name:'حفظ المسودة'}).click();
+  await sheet.getByRole('button',{name:'تجهيز وحجز الكميات'}).waitFor();
+  const draft=await last('stock_transfer_action');
+  assert.equal(draft.p_action,'create');
+  assert.deepEqual(draft.p_payload,{source_id:'main',captain_id:'captain',note:'تعبئة المخزون المنخفض في مستودع المزة',items:[{product_id:'p1',qty:6}]});
+  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
   assert.deepEqual(errors,[]);
   console.log('Warehouse browser: paginated inventory, Excel, dashboard approval queue, invoices, dispatch, partial receipt and difference settlement.');
  }finally{

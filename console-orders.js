@@ -3,6 +3,7 @@ import {personalReturnHistory} from './console-personal-returns.js';
 // compact rows (number, customer and phone, captain, team, amount, products summarised, status and notes in colour);
 // the full view of one order; and the spreadsheet export and import of orders.
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
+import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 
 export const ORDER_PAGE=50;
@@ -304,7 +305,7 @@ export function importSheet(state){
   return `<tr><td dir="ltr">${E(o.ref)}</td><td><b>${E(o.customer.name)}</b><small><bdi>${E(o.customer.phone)}</bdi></small></td><td>${E(o.areaLabel||o.areaName||'')}</td><td><small>${E(o.lines.map(l=>l.name+' × '+l.qty).join('، '))}</small></td><td>${o.memberPhone?`<bdi>${E(o.memberPhone)}</bdi>`:'مباشر'}</td><td>${status}${o.errors.length||r?.error?`<small class="form-error">${E([...o.errors,r?.error].filter(Boolean).join(' · '))}</small>`:''}</td></tr>`;}).join('');
  return `<div class="sheet-body import-sheet">
   <p>${icon('warning-circle')} عبّئ قالب الاستيراد: كل سطر بند، والأسطر ذات المرجع نفسه طلب واحد. يُسعَّر كل طلب ويُسند على الخادم، وإعادة استيراد الملف نفسه لا تكرر الطلبات.</p>
-  <div class="button-row">${button('تنزيل القالب','orders-template','','secondary','download-simple')}<label class="button secondary file-button">${icon('arrow-up-right')}<span>اختيار ملف Excel</span><input type="file" id="orders-import-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label></div>
+  <div class="button-row">${button('تنزيل القالب','orders-template','','secondary','download-simple')}</div>${dropZone({id:'orders-import-file',label:'ملف Excel للاستيراد',accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',title:'اسحب ملف Excel المعبّأ إلى هنا',hint:'ملف ‎.xlsx من قالب الاستيراد',icon:'file-text'})}
   ${error?`<p class="form-error" role="alert">${E(error)}</p>`:''}
   ${orders.length?`<p>${N(orders.length)} طلب في الملف · ${N(ready.length)} جاهز${bad?` · <b class="form-error">${N(bad)} يحتاج تصحيح</b>`:''}</p>
   <div class="table-scroll"><table class="import-table"><thead><tr><th>المرجع</th><th>الزبون</th><th>المنطقة</th><th>البنود</th><th>المسوّقة</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>

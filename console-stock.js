@@ -38,6 +38,9 @@ export function stockPager(total,offset,action) {
     <button class="button secondary" type="button" data-action="${action}" data-value="next"${offset+STOCK_PAGE_SIZE>=total?' disabled':''}>التالي</button></div></div>`;
 }
 
+// A captain warehouse with low or empty products offers a transfer draft from the main warehouse for exactly those.
+const lowTransfer = (w,style='secondary') => !w.main&&Number(w.low)>0?button('مناقلة للمنخفض','transfer-low',w.id,style,'truck'):'';
+
 function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
@@ -48,7 +51,7 @@ function warehouseDirectory(s) {
     <tbody>${stock.warehouses.map(w=>`<tr><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
       <td>${E(w.province||'—')}</td><td>${E(w.captains||'—')}</td><td>${N(w.products)}</td>
       <td>${w.low?badge(N(w.low),'amber'):'—'}</td>
-      <td>${button('عرض المخزون','inventory-warehouse',w.id,'text','arrow-left')}</td></tr>`).join('')}</tbody></table></div></section>`;
+      <td><span class="row-actions">${lowTransfer(w,'text')}${button('عرض المخزون','inventory-warehouse',w.id,'text','arrow-left')}</span></td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
 function inventoryError(message, action) {
@@ -74,7 +77,7 @@ export function warehouseWorkspace(s) {
     ${button('كل المستودعات','inventory-warehouse','','text','caret-left')}
     <h2>${E(w.name)}</h2><p>${E(w.province||'')}${w.captains?' · '+E(w.captains):''}</p></div>
     <div class="warehouse-counts"><span><b>${w.products==null?'—':N(w.products)}</b>أصناف موجودة</span>
-      <span><b>${w.low==null?'—':N(w.low)}</b>منخفض أو نافد</span></div>
+      <span><b>${w.low==null?'—':N(w.low)}</b>منخفض أو نافد</span>${lowTransfer(w)}</div>
   </section><nav class="segmented compact-tabs inventory-tabs" aria-label="أقسام المستودع">
     ${[['inventory','المخزون'],['movements','الحركات'],['invoices','الفواتير'],['transfers','المناقلات']].map(([key,label])=>
       `<button type="button" class="button ${st.tab===key?'selected':'plain'}" aria-pressed="${st.tab===key}" data-action="inventory-tab" data-value="${key}">${label}</button>`).join('')}

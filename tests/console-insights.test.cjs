@@ -1,0 +1,96 @@
+// Console read models on the real migration chain (owner batch, console items 1, 2 and 5): pickup requests filtered
+// by captain, province and status on the server; the home trends per Damascus day; and the low-stock transfer draft.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
+
+test('console insights: pickup filters, home trends and low-stock transfer draft',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const admin='insights-admin@test',member='insights-member@test',stranger='insights-other@test';
+ const as=async email=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);};
+ const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
+ try{
+  await bootstrap(db);
+  for(const email of [admin,member,stranger])await seedAccount(db,email);
+  await db.exec(`insert into admins(email,auth_user_id) values('${admin}','${userId(admin)}');
+   insert into warehouses(id,name,is_main) values('${id(3)}','مستودع سامي',false),('${id(5)}','مستودع نور',false);
+   insert into captains(id,name,phone,email,warehouse_id,delivery_fee) values
+    ('${id(2)}','سامي','0944000001','cap1@test','${id(3)}',0),('${id(6)}','نور','0944000002','cap2@test','${id(5)}',0);
+   insert into delivery_provinces(id,name) values('${id(10)}','دمشق'),('${id(11)}','حلب');
+   insert into delivery_areas(id,name,province_id,captain_id,delivery_fee) values('${id(12)}','المزة','${id(10)}','${id(2)}',0),('${id(13)}','الشهباء','${id(11)}','${id(6)}',0);`);
+  // The migration chain seeds the one main warehouse.
+  const main=(await db.query('select id from warehouses where is_main')).rows[0].id;
+  // Pickups written directly: the request flow itself is covered by withdrawal-delivery.test.cjs.
+  const pickup=(n,{captain=null,area=null,status='pending',cancelled=false,amount=50000,days=0}={})=>db.query(
+   `insert into naturecare_private.withdrawals(id,user_id,amount,fee,status,area_id,captain_id,cancelled_by_owner,requested_at,decided_at)
+    values($1,$2,$3,5000,$4,$5,$6,$7,now()-make_interval(days=>$8),case when $4='pending' then null else now() end)`,
+   [id(n),userId(member),amount,status,area,captain,cancelled,days]);
+  await pickup(401,{captain:id(2),area:id(12)});
+  await pickup(402,{area:id(12),amount:20000});
+  await pickup(403,{captain:id(6),area:id(13),status:'paid',days:400});
+  await pickup(404,{captain:id(6),area:id(13),status:'rejected'});
+  await pickup(405,{area:id(13),status:'rejected',cancelled:true});
+
+  await t.test('pickups filter on the server and the call without arguments still returns all history',async()=>{
+   await as(admin);
+   const all=await one('select earnings_admin_pickups()');
+   assert.equal(all.requests.length,5);assert.equal(all.total,5);
+   assert.deepEqual([all.counts.all,all.counts.pending,all.counts.unassigned,all.counts.paid,all.counts.rejected,all.counts.cancelled],[5,2,1,1,1,1]);
+   assert.deepEqual([Number(all.counts.pending_amount),Number(all.counts.pending_net)],[70000,60000]);
+   const ids=r=>r.requests.map(x=>x.id).sort();
+   const call=(captain,province,status)=>one('select earnings_admin_pickups($1,$2,$3)',[captain,province,status]);
+   assert.deepEqual(ids(await call(id(6),null,null)),[id(403),id(404)],'by the captain who has or delivered it');
+   const aleppo=await call(null,id(11),null);
+   assert.deepEqual(ids(aleppo),[id(403),id(404),id(405)],'by the province of the request area');
+   assert.equal(aleppo.counts.all,3,'counts follow captain and province');
+   assert.deepEqual(ids(await call(null,null,'unassigned')),[id(402)]);
+   assert.deepEqual(ids(await call(null,null,'cancelled')),[id(405)]);
+   assert.deepEqual(ids(await call(null,null,'rejected')),[id(404)],'an owner cancellation is not a rejection');
+   const old=await call(id(6),id(11),'paid');
+   assert.deepEqual(ids(old),[id(403)],'a request older than any loaded page is still found');
+   assert.equal(old.counts.all,2,'status tabs count the captain and province set, not the status');
+   assert.deepEqual(old.filters,{captain:id(6),province:id(11),status:'paid'});
+   assert.ok(old.filter_captains.some(c=>c.id===id(6)));
+   await assert.rejects(call(null,null,'lost'),/حالة طلب القبض غير معروفة/);
+   await as(stranger);
+   await assert.rejects(one('select earnings_admin_pickups()'),/يلزم حساب الإدارة/);
+   await assert.rejects(call(null,null,'paid'),/يلزم حساب الإدارة/);
+  });
+
+  await t.test('home trends count orders and captain cash per Damascus day',async()=>{
+   await db.exec('reset role');
+   await db.exec(`insert into orders(customer_name,customer_phone,status,created_at,delivered_at) values
+    ('أ','0933000001','delivered',now()-interval '2 days',now()-interval '1 day'),
+    ('ب','0933000002','new',now(),null),('ج','0933000003','new',now()-interval '40 days',null);
+    insert into captain_payments(captain_id,amount,kind,created_at) values('${id(2)}',30000,'payment',now()),('${id(2)}',20000,'payment',now()-interval '3 days');`);
+   await as(admin);
+   const trend=await one('select admin_home_trends(14)');
+   assert.equal(trend.series.length,14);
+   assert.equal(trend.series.at(-1).day,trend.to);
+   const sum=key=>trend.series.reduce((total,row)=>total+Number(row[key]),0);
+   assert.deepEqual([sum('created'),sum('delivered'),sum('collected'),sum('payments')],[2,1,50000,2],'only payments from the last 14 days count; older orders stay out');
+   assert.deepEqual([Number(trend.totals.created),Number(trend.totals.created_delivered),Number(trend.totals.collected)],[2,1,50000]);
+   assert.equal((await one('select admin_home_trends(500)')).series.length,60,'the span is bounded');
+   await as(stranger);await assert.rejects(one('select admin_home_trends()'),/غير مسموح/);
+  });
+
+  await t.test('low-stock draft lists the warehouse products at or under the threshold with a restoring quantity',async()=>{
+   await db.exec('reset role');
+   await db.exec(`insert into products(id,name,price,active) values('${id(21)}','زيت',1,true),('${id(22)}','صابون',1,true),('${id(23)}','كريم',1,true),('${id(24)}','قديم',1,false);
+    insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(21)}',0),('${id(3)}','${id(22)}',2),('${id(3)}','${id(23)}',9),('${id(3)}','${id(24)}',0),
+     ('${main}','${id(21)}',40),('${main}','${id(22)}',1);`);
+   await as(admin);
+   const draft=await one('select admin_low_stock_draft($1)',[id(3)]);
+   assert.equal(draft.threshold,3);
+   assert.deepEqual([draft.source_id,draft.warehouse_id,draft.total],[main,id(3),2]);
+   assert.deepEqual(draft.captains.map(c=>c.id),[id(2)]);
+   assert.deepEqual(draft.items.map(i=>[i.name,i.available,i.source_available,i.suggested]),[['زيت',0,40,4],['صابون',2,1,2]],
+    'inactive products stay out; each suggestion lifts the product above the threshold');
+   const directory=await one('select admin_inventory_warehouses()');
+   assert.equal(directory.find(w=>w.id===id(3)).low,draft.total,'the draft matches the low count the directory shows');
+   await assert.rejects(one('select admin_low_stock_draft($1)',[main]),/مصدر المناقلات/);
+   await assert.rejects(one('select admin_low_stock_draft($1)',[id(99)]),/غير موجود/);
+   await as(stranger);await assert.rejects(one('select admin_low_stock_draft($1)',[id(3)]),/غير مسموح/);
+  });
+ }finally{await db.close();}
+});
