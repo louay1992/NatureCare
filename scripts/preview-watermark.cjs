@@ -24,7 +24,30 @@ function context(channel, sha, options) {
   return { env, channel, sha, runId: env.GITHUB_RUN_ID, task: 'ota-' + channel, fetcher };
 }
 
+// Only a symbolic transport code (e.g. UND_ERR_SOCKET, ECONNRESET) is reported: never an error message, which may echo
+// a header or credential.
+function transportCode(error) {
+  const code = error && ((error.cause && error.cause.code) || error.code);
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? ' (' + code + ')' : '';
+}
+
 async function request(ctx, method, resource, body, expectedStatus) {
+  // EAS runs through spawnSync and blocks the event loop for its whole publication; the pooled keep-alive socket can be
+  // closed by GitHub meanwhile and is then reused dead. A read is safe to repeat once on a fresh attempt. A POST is never
+  // repeated: its reservation or status may already exist in GitHub.
+  const attempts = method === 'GET' ? 2 : 1;
+  for (let attempt = 1; ; attempt++) {
+    try { return await attemptRequest(ctx, method, resource, body, expectedStatus); }
+    catch (error) {
+      if (!error || !error.transport || attempt >= attempts) {
+        if (error && error.transport) refuse('the GitHub API is unavailable; publication is blocked' + transportCode(error.transport) + '.');
+        throw error;
+      }
+    }
+  }
+}
+
+async function attemptRequest(ctx, method, resource, body, expectedStatus) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
@@ -39,7 +62,7 @@ async function request(ctx, method, resource, body, expectedStatus) {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-    } catch { refuse('the GitHub API is unavailable; publication is blocked.'); }
+    } catch (error) { throw { transport: error }; }
     if (response.status !== expectedStatus) refuse('the GitHub API rejected verification (HTTP ' + response.status + ').');
     let text;
     try { text = await response.text(); } catch { refuse('the GitHub API response could not be read.'); }
