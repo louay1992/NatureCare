@@ -5,6 +5,13 @@ Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
 **Language (owner's standing rule):** always write to the owner in Arabic: every reply, report, summary and question,
 including progress notes. Code, commit messages and English-language docs stay as they are.
 
+**Ownership (owner's decision, 1 December 2026):** Claude owns the whole project with the owner: server, captain app,
+marketer app, console, site, previews and releases. ChatGPT no longer works on it. Do not wait for it, hand work to it
+or write prompts for it.
+
+**Merging (owner's standing rule):** merge without asking, once every check is green and there is no conflict with
+`main`. Verify both carefully before each merge.
+
 For any work that changes how something looks, moves or is interacted with (marketer app, captain app, console):
 
 1. **NatureCare comes first and overrides every tool below.** The binding references are
