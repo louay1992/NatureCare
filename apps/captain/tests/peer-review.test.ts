@@ -22,7 +22,8 @@ test("the frozen shared config is preserved while an isolated acceptance export 
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   const script = 'const e=require("./app.config.js").expo;console.log(JSON.stringify({url:e.extra.delivery.supabaseUrl,preview:e.extra.delivery.preview,updates:e.updates,version:e.android.versionCode}))';
   const read = (overrides: Record<string, string>) => JSON.parse(execFileSync(process.execPath, ["-e", script], {
-    cwd, env: { ...process.env, CAPTAIN_PREVIEW: "0", EXPO_PUBLIC_ACCEPTANCE_LOCAL: "0", CAPTAIN_ACCEPTANCE_API_URL: "", ...overrides },
+    // Config fixtures must not inherit the production job's Firebase requirement.
+    cwd, env: { ...process.env, CAPTAIN_REQUIRE_FIREBASE: "0", CAPTAIN_PREVIEW: "0", EXPO_PUBLIC_ACCEPTANCE_LOCAL: "0", CAPTAIN_ACCEPTANCE_API_URL: "", ...overrides },
     encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
   }));
   const production = read({});

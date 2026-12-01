@@ -208,5 +208,19 @@
     "external_requests": 0,
     "uncaught_page_errors": 0,
     "scope": "Self-contained report assembled from reviewed actual React Native web screenshots and recording; not a new Android acceptance run."
+  },
+  "pull_request": 92,
+  "ci_test_repairs": {
+    "standalone_console_route_validation": {
+      "test": "tests/standalone-console-browser.cjs",
+      "passed_locally": true,
+      "change": "Accept approved hyphenated console hash routes while retaining anchored internal-path validation."
+    },
+    "production_job_config_fixture": {
+      "test": "apps/captain/tests/peer-review.test.ts",
+      "passed_locally": 2,
+      "environment": "CAPTAIN_REQUIRE_FIREBASE=1 CAPTAIN_PREVIEW=0",
+      "change": "Only the fixture subprocess resets the inherited production Firebase requirement; the application and production build guard are unchanged."
+    }
   }
 }
