@@ -1,0 +1,47 @@
+{
+  "date_damascus": "2026-12-01",
+  "owner_decision": "Remove the custom OTA certificate/private-key requirement for both preview apps; preserve Android APK signing and existing source/environment/channel/runtime gates.",
+  "base_commit": "cff71c684746289b56fee5af8b96f3e62fee4033",
+  "verification": {
+    "repository_check": "passed",
+    "repository_tests": {
+      "passed": 350,
+      "failed": 0,
+      "skipped": 0
+    },
+    "marketer_tests": {
+      "passed": 108,
+      "failed": 0,
+      "skipped": 0
+    },
+    "captain_tests": {
+      "passed": 63,
+      "failed": 0,
+      "skipped": 0
+    },
+    "focused_preview_tests": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typescript": "both apps passed",
+    "eslint": "both apps zero errors; five inherited captain test warnings",
+    "real_expo_config": "both SDK58 preview configs resolved without certificate files; fingerprint, isolated project/backend/channel preserved",
+    "workflow_yaml": "parsed; no OTA private-key inputs; protected environment and Expo authentication retained"
+  },
+  "test_count_note": "Three obsolete custom-key verification tests removed with the removed code path; no failing tests bypassed.",
+  "remote_changes": {
+    "main_merged": false,
+    "apk_built": false,
+    "ota_published": false,
+    "production_changed": false,
+    "signing_credentials_changed": false,
+    "subscription_changed": false
+  },
+  "remaining": [
+    "Push source update to PR94 and complete final-head CI",
+    "Reviewed main and EXPO_TOKEN required by the existing publisher",
+    "Compare runtime with installed preview builds; captain requires new native binary for DocumentPicker",
+    "Verify exact delivered APK signature, installation/upgrade and compatible OTA on device"
+  ]
+}

@@ -4,7 +4,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { createHash, X509Certificate } = require('node:crypto');
 
 const ENDPOINT = 'https://api.expo.dev/graphql';
 const QUERY = `query EnvironmentVariablesIncludingSensitiveByAppId(
@@ -24,7 +23,6 @@ function readJSON(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch { refuse('a reviewed preview configuration file is missing or invalid.'); }
 }
-function digest(value) { return createHash('sha256').update(value).digest('hex'); }
 function canonical(value) {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
@@ -57,8 +55,6 @@ function previewSpec(root, appName, sha) {
   };
   return { root, app, appName, sha, ...pins, channel: appName + '-preview', backend,
     version: version.version, versionCode: version.android.versionCode, required, optional,
-    certificate: path.join(app, 'certs/preview-ota.pem'),
-    metadata: { keyid: appName + '-preview-20261201', alg: 'rsa-v1_5-sha256' },
     googleFile: appName === 'marketer' ? path.join(app, 'firebase-preview.public.json') : null,
   };
 }
@@ -148,8 +144,8 @@ function validateResolvedConfig(spec, config) {
   const updates = config.updates;
   if (updates?.enabled !== true || updates.url !== 'https://u.expo.dev/' + spec.projectId || updates.checkAutomatically !== 'NEVER' ||
       canonical(updates.requestHeaders) !== canonical({ 'expo-channel-name': spec.channel }) ||
-      updates.codeSigningCertificate !== './certs/preview-ota.pem' || canonical(updates.codeSigningMetadata) !== canonical(spec.metadata))
-    refuse('the resolved OTA channel or signing configuration changed.');
+      updates.codeSigningCertificate != null || updates.codeSigningMetadata != null)
+    refuse('the resolved OTA channel changed or custom OTA signing was reintroduced.');
   if (spec.appName === 'marketer') {
     if (config.extra?.marketerPreview !== true || config.extra?.firebaseConfigured !== true ||
         path.resolve(spec.app, config.android.googleServicesFile || '') !== spec.googleFile)
@@ -161,18 +157,15 @@ function validateResolvedConfig(spec, config) {
   const diagnostics = config.plugins?.find(item => Array.isArray(item) && item[0] === '../../packages/diagnostics-native/plugin.cjs')?.[1];
   if (diagnostics?.environment !== 'preview' || diagnostics.url !== spec.backend.supabaseUrl || diagnostics.key !== spec.backend.supabaseAnonKey)
     refuse('the resolved native diagnostics environment changed.');
-  let certificate;
-  try { certificate = new X509Certificate(fs.readFileSync(spec.certificate)); }
-  catch { refuse('the reviewed public signing certificate is missing or invalid.'); }
-  return { certificateSha256: digest(certificate.raw), metadata: { ...spec.metadata } };
+  return { customOtaSigning: false };
 }
 
 async function verifyPreviewRuntime(spec, { env = process.env, fetch, resolveConfig = resolveExpoConfig } = {}) {
   const rows = await readPreviewEnvironment(spec, { env, fetch });
   const remote = validateRemoteEnvironment(spec, rows);
   const config = await resolveConfig(spec, configEnvironment(spec, env, remote));
-  const signing = validateResolvedConfig(spec, config);
-  return { config, ...signing };
+  const verified = validateResolvedConfig(spec, config);
+  return { config, ...verified };
 }
 
 function previewSyncCommands(spec) {
@@ -184,10 +177,10 @@ function previewSyncCommands(spec) {
   return commands;
 }
 
-function previewPublishCommand(spec, operation, keyPath, message) {
+function previewPublishCommand(spec, operation, message) {
   if (operation === 'build') return ['build', '--profile', spec.profile, '--platform', 'android', '--non-interactive', '--wait', '--json'];
-  if (operation !== 'update' || !keyPath) refuse('a signed update requires its local private key.');
-  return ['update', '--private-key-path', keyPath, '--channel', spec.channel, '--environment', 'preview',
+  if (operation !== 'update') refuse('only preview builds and compatible updates are supported.');
+  return ['update', '--channel', spec.channel, '--environment', 'preview',
     '--platform', 'android', '--message', String(message || 'NatureCare preview').slice(0, 180) + ' · ' + spec.sha.slice(0, 12), '--non-interactive', '--json'];
 }
 

@@ -9,8 +9,8 @@ test('captain quick preview has its own package, backend, project and channel; F
  assert.equal(p.extra.eas.projectId,'1e881b16-eab1-4f47-953a-2445d24a176f');
  assert.equal(p.updates.url,'https://u.expo.dev/'+p.extra.eas.projectId);assert.equal(p.updates.requestHeaders['expo-channel-name'],'captain-preview');assert.equal(p.updates.checkAutomatically,'NEVER');
  assert.equal(p.android.versionCode,35092);assert.equal(p.version,'3.5.92');assert.equal(p.scheme,'naturecare-captain-preview');
- assert.equal(p.updates.codeSigningCertificate,'./certs/preview-ota.pem');
- assert.deepEqual(p.updates.codeSigningMetadata,{keyid:'captain-preview-20261201',alg:'rsa-v1_5-sha256'});
+ assert.equal(p.updates.codeSigningCertificate,undefined);
+ assert.equal(p.updates.codeSigningMetadata,undefined);
  assert.ok(!p.android.intentFilters[0].data.some(d=>d.host==='applications.nature-care.net'));
 });
 test('JavaScript provenance does not alter the preview native configuration or its fingerprint inputs',()=>{

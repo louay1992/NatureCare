@@ -2,7 +2,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { assertReviewedMain, validateSigningKey } = require('./preview-publish-guard.cjs');
+const { assertReviewedMain } = require('./preview-publish-guard.cjs');
 const { reservePreviewWatermark, finishPreviewWatermark } = require('./preview-watermark.cjs');
 const { previewSpec, readPreviewEnvironment, validateRemoteEnvironment, configEnvironment,
   verifyPreviewRuntime, previewSyncCommands, previewPublishCommand } = require('./verify-preview-runtime.cjs');
@@ -18,14 +18,13 @@ async function main() {
   const base = JSON.parse(fs.readFileSync(path.join(app, 'app.json'), 'utf8')).expo;
   const config = require(path.join(app, 'app.config.js'))({ config: base });
   if (command === 'check') {
-    console.log('Preview configuration valid: ' + config.version + ', isolated backend, Firebase client and signed OTA configuration.');
+    console.log('Preview configuration valid: ' + config.version + ', isolated backend, Firebase client and Expo OTA configuration.');
     return;
   }
   const sha = assertReviewedMain(root).commit, spec = previewSpec(root, 'marketer', sha);
-  const signing = validateSigningKey(spec.certificate, process.env.PREVIEW_SIGNING_KEY_PATH, { root });
   if (!process.env.EXPO_TOKEN) throw Error('The protected preview environment needs EXPO_TOKEN.');
   if (process.env.MARKETER_PREVIEW_BUILD_NUMBER !== String(spec.versionCode)) throw Error('The preview build number must match the reviewed app.json source.');
-  // GH_TOKEN, signing material, and unrelated runner variables never enter the Expo subprocess.
+  // GH_TOKEN and unrelated runner variables never enter the Expo subprocess.
   const env = { ...configEnvironment(spec, process.env), EXPO_TOKEN: process.env.EXPO_TOKEN };
   function eas(args, output) {
     const result = spawnSync('npx', ['--yes', 'eas-cli@27.11.0', ...args], { cwd: app, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -45,15 +44,13 @@ async function main() {
     console.log('The public, project-scoped Expo preview environment was synchronized and verified.');
     return;
   }
-  const resolved = await verifyPreviewRuntime(spec);
-  if (resolved.certificateSha256 !== signing.certificateSha256) throw Error('The reviewed public certificate changed during verification.');
+  await verifyPreviewRuntime(spec);
   assertReviewedMain(root);
   const receipt = await reservePreviewWatermark(root, spec.channel, sha);
   try {
     // Recheck main after the network reservation, before either EAS mutation.
     assertReviewedMain(root);
-    validateSigningKey(spec.certificate, process.env.PREVIEW_SIGNING_KEY_PATH, { root });
-    eas(previewPublishCommand(spec, command, process.env.PREVIEW_SIGNING_KEY_PATH, process.env.PREVIEW_MESSAGE), command + '.json');
+    eas(previewPublishCommand(spec, command, process.env.PREVIEW_MESSAGE), command + '.json');
     await finishPreviewWatermark(receipt, 'success');
   } catch (error) {
     try { await finishPreviewWatermark(receipt, 'failure'); }

@@ -113,8 +113,6 @@ module.exports = {
           checkAutomatically: "NEVER",
           fallbackToCacheTimeout: 0,
           requestHeaders: { "expo-channel-name": previewProject.channel },
-          codeSigningCertificate: "./certs/preview-ota.pem",
-          codeSigningMetadata: { keyid: "captain-preview-20261201", alg: "rsa-v1_5-sha256" },
         }
       : { enabled: false },
     extra: {
