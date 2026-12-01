@@ -76,6 +76,21 @@ class OperationsTest(unittest.TestCase):
                         from orders where order_no=25""")
                 if programme:
                     cur.execute('update marketer_programme_settings set validity_days=90 where id')
+                cur.execute("select to_regclass('naturecare_private.peer_transfers') is not null")
+                peer = cur.fetchone()[0]
+                if peer:
+                    # Newer than the snapshot: a second confirmed handover, a pending one and a stock request.
+                    cur.execute("""insert into captains(id,name,phone,email,active) values('00000000-0000-4000-8000-000000000013','Newer captain','555666','newer@example.test',true);
+                        insert into naturecare_private.peer_transfers(id,kind,sender_id,receiver_id,sender_name,receiver_name,status,revision,amount,currency)
+                        values('00000000-0000-4000-8000-000000000961','cash','00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000013',
+                        'Snapshot current captain','Newer captain','accepted',2,7,'ل.س'),
+                        ('00000000-0000-4000-8000-000000000962','cash','00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000013',
+                        'Snapshot current captain','Newer captain','pending',1,3,'ل.س');
+                        insert into naturecare_private.peer_events(transfer_id,request_id,revision,action,payload,actor_id,actor_name,status,result,postings,snapshot) values
+                        ('00000000-0000-4000-8000-000000000961','00000000-0000-4000-8000-000000000963',2,'accept','{}','00000000-0000-4000-8000-000000000902','x','accepted','{}',
+                        '[{"captain_id":"00000000-0000-4000-8000-000000000012","amount":-7,"kind":"peer_out"},{"captain_id":"00000000-0000-4000-8000-000000000013","amount":7,"kind":"peer_in"}]','{}')""")
+                    cur.execute('select max(transfer_no) from naturecare_private.peer_transfers')
+                    newest_transfer_no = cur.fetchone()[0]
             db.commit()
 
             self.assertEqual(len(op.prepare_data(db,stage,root,root/'database.dump')),2)
@@ -166,7 +181,7 @@ class OperationsTest(unittest.TestCase):
             @contextmanager
             def loopback_stage(_):
                 with stage.cursor() as cur:
-                    cur.execute('drop schema public cascade;create schema public')
+                    cur.execute('drop schema public cascade;create schema public;drop schema if exists naturecare_private cascade')
                 stage.commit()
                 yield stage
 
@@ -229,6 +244,17 @@ class OperationsTest(unittest.TestCase):
                         cur.execute('select count(*),count(order_id) from order_submissions')
                         self.assertEqual(cur.fetchone(),(2,0),'retired request identifiers must remain consumed')
                     cur.execute('select nextval(\'orders_order_no_seq\')');self.assertEqual(cur.fetchone()[0],26)
+                    if peer:
+                        # The journal returns to the snapshot: only the snapshot handover remains, posted once per side,
+                        # and the custody ledger equals the restored balances.
+                        cur.execute('select id::text,status from naturecare_private.peer_transfers')
+                        self.assertEqual(cur.fetchall(),[('00000000-0000-4000-8000-000000000951','reversed')])
+                        cur.execute('select count(*) from naturecare_private.peer_events');self.assertEqual(cur.fetchone()[0],3)
+                        cur.execute('select count(*) from naturecare_private.custody_entries where peer_transfer_id is not null');self.assertEqual(cur.fetchone()[0],4)
+                        cur.execute('''select count(*) from captains c where naturecare_private.custody_balance(c.id)
+                            <>(select balance from captain_balances b where b.captain_id=c.id)''');self.assertEqual(cur.fetchone()[0],0)
+                        cur.execute("select nextval(pg_get_serial_sequence('naturecare_private.peer_transfers','transfer_no'))")
+                        self.assertGreater(cur.fetchone()[0],newest_transfer_no,'operation numbers shown to captains are never reissued')
                     cur.execute('select status,result->>\'safety_backup\' from owner_private.backup_jobs where id=%s',(second['id'],))
                     self.assertEqual(cur.fetchone(),('succeeded',safety_key))
 
