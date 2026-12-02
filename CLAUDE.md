@@ -13,6 +13,10 @@ or write prompts for it.
 customers yet, so do not hold back a feature, a migration or a setting waiting for users to update or adopt it.
 Production data is test data, but still never expose it or delete it without the owner.
 
+**TDD (owner's decision, 2 December 2026):** Probity (`@nizos/probity`, MIT, successor of TDD Guard) enforces
+test-first on server code and tests only (`probity.config.ts`, hook in `.claude/settings.json`). UI, docs and
+migrations are outside its scope. If it blocks an edit, write or run the failing test first; never bypass the hook.
+
 **Batching (owner's standing rule):** merge every change into `main` as soon as it is ready (the console and site
 deploy from it; apply migrations to production with it). Build app releases only when the owner asks, as one build
 carrying all accumulated changes. Do not offer a build after each change.
@@ -59,6 +63,26 @@ For any work that changes how something looks, moves or is interacted with (mark
      - Do not run `init`, `document` or `live` without the owner's decision. `init` and `document` write
        `PRODUCT.md`/`DESIGN.md`, and live Apply can start an agent with permissions bypassed.
      - Its detector reads `.tsx` with pattern rules only, so a clean result is not a pass.
+   - **Frontend Design** (`.claude/skills/frontend-design`, Anthropic, Apache 2.0) guides aesthetic direction, typography
+     and avoiding templated looks. Use it as advice only: NatureCare's palette, fonts, logo, RTL and the quality bar
+     above always win over its suggestions (for example its "take aesthetic risk" advice).
+   - **Expo Native UI** (`.claude/skills/expo-native-ui`, Expo, MIT) covers native-feeling Expo screens, for the apps
+     only. Its Apple HIG look and SF Symbols advice never override NatureCare's palette, fonts, logo, RTL and Android
+     behaviour.
+   - **Expo Router, Expo UI, Expo Animation** (`.claude/skills/expo-router`, `expo-ui`, `expo-animation`, Expo, MIT)
+     and **React Native Skills** (`.claude/skills/react-native-skills`, Vercel, MIT) are advice for the apps only.
+     Where they conflict with the shared kit `@naturecare/ui` (for example `expo-ui` saying to avoid Reanimated and
+     custom sheets), the kit and `docs/design-quality-standard.ar.md` win. Check `package.json` before adopting any
+     package they suggest.
+   - **Vercel React Best Practices** (`.claude/skills/vercel-react-best-practices`, Vercel, MIT) is a React/Next.js
+     performance checklist. Use only the rules that fit a plain React or React Native codebase; the console and site
+     are not Next.js.
+   - **Skill Creator** (`.claude/skills/skill-creator`, Anthropic, Apache 2.0) is for building and testing new project
+     skills, not for UI work.
+   - **Dashboard Design** (`.claude/skills/dashboard-design`, Otabek Abdiraimov, MIT) covers KPI cards, charts, filters,
+     states and a screenshot QA pass for the console and the apps' stats screens. Its default "house style" (blue accent,
+     grey page) never applies: NatureCare's palette, fonts, RTL and the 60/30/10 split win. I removed its promotional
+     "Sign-off" block from `SKILL.md`; keep it out when updating the skill.
    - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
      references from real products.
      - Its paid search must never receive project data.
