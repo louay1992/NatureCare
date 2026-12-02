@@ -487,6 +487,10 @@ function AppContent() {
   // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx). Every way
   // to another screen goes through it, the header bell's notifications included.
   const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
+  // The product edit asks before its sheet closes with changes not saved; «الخروج دون حفظ» closes it with its animation.
+  const editHold = useRef<(() => boolean) | null>(null);
+  const overlayClose = useRef<(() => void) | null>(null);
+  const setEditHold = useCallback((hold: (() => boolean) | null) => { editHold.current = hold; }, []);
   const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     // The bell's panel closes first, so the question shows on the preferences.
     setOverlay(null);
@@ -2131,6 +2135,8 @@ function AppContent() {
         }
         anchor={overlay.kind === "notifications" ? overlay.anchor : undefined}
         onClose={() => setOverlay(null)}
+        holdClose={overlay.kind === "edit" ? () => editHold.current?.() ?? false : undefined}
+        closeRef={overlayClose}
       >
         {overlay.kind === "notifications" ? (
           <NotificationsPanel
@@ -2198,6 +2204,8 @@ function AppContent() {
             currency={currency}
             readonly={model.readonly}
             onSave={(items, note) => saveEdit(overlay.order, items, note)}
+            onHold={setEditHold}
+            onLeave={() => overlayClose.current?.()}
           />
         ) : overlay.kind === "receipt" ? (
           <DeliveryReceipt

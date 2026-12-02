@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import {
   Animated,
+  Easing,
   Pressable,
   Text as NativeText,
   View,
@@ -661,12 +662,20 @@ export function Sheet({
   closeDisabled = false,
   anchor,
   footer,
+  closeRef,
+  holdClose,
+  testID,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   closeDisabled?: boolean;
   anchor?: Anchor;
+  /** Receives the sheet's animated close (skipping `holdClose`), for a parent that closes it after a save. */
+  closeRef?: React.MutableRefObject<(() => void) | null>;
+  /** Asked before the scrim, the close button or escape closes the sheet; true keeps it open (changes not applied). */
+  holdClose?: () => boolean;
+  testID?: string;
   /** Actions that stay in view under the scrolling content, so a long sheet never hides its main button. */
   footer?: React.ReactNode;
 }) {
@@ -703,14 +712,26 @@ export function Sheet({
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, [a]);
-  const close = () => {
+  const closeNow = () => {
     if (closeDisabled) return;
     Animated.timing(a, {
       toValue: 0,
       duration: motion ? 160 : 0,
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== "web",
     }).start(onClose);
   };
+  const close = () => {
+    if (holdClose?.()) return;
+    closeNow();
+  };
+  const latestClose = useRef(closeNow);
+  useEffect(() => { latestClose.current = closeNow; });
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = () => latestClose.current();
+    return () => { closeRef.current = null; };
+  }, [closeRef]);
   const left = anchor
     ? Math.min(
         width - insets.right - 12 - panelWidth,
@@ -769,7 +790,7 @@ export function Sheet({
         pointerEvents="box-none"
       >
         <Animated.View
-          testID="sheet-panel"
+          testID={testID ?? "sheet-panel"}
           style={[
             s.sheet,
             {

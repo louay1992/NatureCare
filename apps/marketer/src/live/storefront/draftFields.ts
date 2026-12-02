@@ -86,8 +86,8 @@ export const clubFields: DraftField<ClubPrefs>[] = [
   { key: "remind_days", label: "موعد التنبيه", show: (v) => remindLabel(v.remind_days) },
   { key: "account_target", label: "هدفي في حسابي", show: (v) => shown(v.account_target) },
 ];
-/** The requests that save her club changes, one per change, in the order of the review. */
-export function clubRequests(applied: ClubPrefs, draft: ClubPrefs) {
-  return clubFields.filter((field) => !sameValue(applied[field.key as keyof ClubPrefs], draft[field.key as keyof ClubPrefs]))
-    .map((field) => ({ action: field.key === "expiry_reminders" ? "reminders" : field.key, value: String(draft[field.key as keyof ClubPrefs]) }));
+/** Only her changed club preferences, saved together by marketer_club_preferences_save (one transaction). */
+export function clubPayload(applied: ClubPrefs, draft: ClubPrefs): Partial<ClubPrefs> {
+  const keys = (Object.keys(draft) as (keyof ClubPrefs)[]).filter((key) => !sameValue(applied[key], draft[key]));
+  return Object.fromEntries(keys.map((key) => [key, draft[key]])) as Partial<ClubPrefs>;
 }

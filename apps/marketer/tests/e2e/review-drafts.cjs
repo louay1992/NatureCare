@@ -63,6 +63,12 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await page.getByRole("radio", { name: "مدمج", exact: true }).click();
   await bar().getByText("3 تغييرات", { exact: true }).waitFor();
   assert.equal(await button("اعتماد التفضيلات").count(), 0, "no separate apply button under the preferences");
+  // A gold dot marks each section that holds changes not applied yet.
+  await page.getByTestId("pref-dot-display").waitFor();
+  await page.getByTestId("pref-dot-navigation").waitFor();
+  assert.equal(await page.getByTestId("pref-dot-home").count(), 0, "an untouched section has no dot");
+  await page.getByTestId("pref-dot-display").scrollIntoViewIfNeeded();
+  await shot("drafts-04b-preferences-dots");
   await shot("drafts-04-preferences-bar");
   await button("مراجعة التغييرات").click();
   await page.getByLabel("شكل القائمة: من الحالي إلى مدمج", { exact: true }).waitFor();
@@ -77,6 +83,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await bar().getByText("تغييران", { exact: true }).waitFor();
   await button("تجاهل التغييرات").click();
   await bar().waitFor({ state: "detached" });
+  assert.equal(await page.getByTestId("pref-dot-navigation").count(), 0, "discarding clears the dots");
   await button("إغلاق").click();
   await heading("تفضيلات العرض").waitFor({ state: "hidden" });
   mark("preferences: one bar for every section, undo per row, «متابعة التعديل» keeps the draft, «تجاهل» empties it");
@@ -139,6 +146,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await button("اعتماد تفضيلات النادي").click();
   await page.getByText("تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة.", { exact: true }).waitFor();
   await shot("drafts-16-club-failed");
+  assert.equal(club.preferences.garden, "compact", "a failed save applies nothing");
   await closeReview();
   await leave("3 تغييرات");
   await shot("drafts-17-club-leave");
@@ -146,7 +154,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
   await heading("تفضيلات نادي NatureCare").waitFor({ state: "hidden" });
   assert.deepEqual([club.preferences.garden, club.preferences.account_target, club.preferences.remind_days], ["show", true, 14]);
-  mark("club: a failed save keeps all three changes; «اعتماد والخروج» applies them and closes");
+  mark("club: one request for all changes; a failed save applies nothing and keeps them; «اعتماد والخروج» applies them and closes");
 
   fs.writeFileSync(path.join(out, "drafts-review.json"), JSON.stringify(report, null, 2));
 }

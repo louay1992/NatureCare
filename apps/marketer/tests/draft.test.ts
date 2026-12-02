@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { changesCount, draftChanges, draftErrorMessage, draftProblem, fieldChanged, sameSet, sameValue, undoChange, type DraftField }
   from "../../../packages/naturecare-ui/src/draft.ts";
-import { accountCardFields, appearanceFields, clubFields, clubPrefs, clubRequests, homeCardFields, storefrontFields, type HomeCardsDraft }
+import { accountCardFields, appearanceFields, clubFields, clubPayload, clubPrefs, homeCardFields, storefrontFields, type HomeCardsDraft }
   from "../src/live/storefront/draftFields.ts";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 import { readAccountCard } from "../src/live/storefront/accountCard.ts";
@@ -93,14 +93,13 @@ test("home cards: shown cards are a set, their order is its own change, and the 
   assert.ok(!fieldChanged(homeCardFields[2], current, { ...current, goal: " 05 " }));
 });
 
-test("club preferences: server defaults, one request per change in review order", () => {
+test("club preferences: server defaults, only the changed fields sent together", () => {
   assert.deepEqual(clubPrefs(undefined), { garden: "compact", expiry_reminders: true, account_target: false, remind_days: 7 });
   assert.deepEqual(clubPrefs({ garden: "hide", remind_days: 5 }), { garden: "hide", expiry_reminders: true, account_target: false, remind_days: 7 });
   const current = clubPrefs(null);
   const draft = { ...current, garden: "hide" as const, expiry_reminders: false, remind_days: 14 };
   assert.deepEqual(draftChanges(current, draft, clubFields).map((c) => `${c.label}: ${c.after}`),
     ["حديقة إنجازك: إخفاء الحديقة", "تنبيه انتهاء النقاط: متوقف", "موعد التنبيه: قبل 14 يوماً"]);
-  assert.deepEqual(clubRequests(current, draft), [
-    { action: "garden", value: "hide" }, { action: "reminders", value: "false" }, { action: "remind_days", value: "14" }]);
-  assert.deepEqual(clubRequests(current, current), []);
+  assert.deepEqual(clubPayload(current, draft), { garden: "hide", expiry_reminders: false, remind_days: 14 });
+  assert.deepEqual(clubPayload(current, current), {});
 });

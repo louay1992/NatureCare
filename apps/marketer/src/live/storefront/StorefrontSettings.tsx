@@ -29,6 +29,14 @@ const sections: PrefSectionItem<SectionKey>[] = [
   { key: "tracking", title: "متابعة التوصيل", short: "التوصيل", icon: Truck },
   { key: "pickup", title: "القبض", icon: Wallet },
 ];
+/** The preferences each section edits: a section holding any of them pending carries a gold dot on its tile. */
+const sectionFields: Record<SectionKey, (keyof StorefrontOptions)[]> = {
+  display: ["priceDisplay", "orderDensity", "accountLayout", "pausePromotions", "autofillFromBalance"],
+  home: ["homeTaskKinds", "homePickupShortcut"],
+  navigation: ["haptics", "navSwipe", "tabMode", "transition", "cartIcon"],
+  tracking: ["liveTracking", "trackingProfit", "trackingNotes"],
+  pickup: ["pickup"],
+};
 const taskIcons: Record<HomeTaskKind, LucideIcon> = { pricing: Coins, followup: ClipboardList, pickup: HandCoins, points: Target };
 
 export function StorefrontSettings({ current, areas, save, close }: {
@@ -53,7 +61,8 @@ export function StorefrontSettings({ current, areas, save, close }: {
   return (
     <DraftSheet expanded title="تفضيلات العرض" draft={prefs} onClose={close} applyTitle="اعتماد التفضيلات"
       idle="تُجمع اختياراتك هنا، ولا يُعتمد شيء قبل مراجعة التغييرات.">
-      <PrefSections items={sections} value={section} onChange={pickSection} />
+      <PrefSections value={section} onChange={pickSection}
+        items={sections.map((item) => ({ ...item, dot: prefs.changes.some((change) => (sectionFields[item.key] as string[]).includes(change.key)) }))} />
       <Animated.View key={section} entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)} style={styles.sectionBody}>
       {section === "display" && <>
         <PrefGroup title="الكتالوج والطلبات">

@@ -592,7 +592,8 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     const home = page.getByTestId("dashboard-screen");
-    // Preferences (2 December 2026): six sections, one draft, one «اعتماد التفضيلات» in the footer.
+    // Preferences (2 December 2026): six sections, one draft, and the shared «N تغييرات · تجاهل · مراجعة» bar in the
+    // footer; «مراجعة» lists the changes and «اعتماد التفضيلات» applies them.
     const prefSection = (title) => page.getByTestId("pref-sections").getByRole("radio", { name: new RegExp("^" + title) }).click();
     const openPrefs = async (section) => {
       await page.getByTestId("tab-account").click();
@@ -606,8 +607,10 @@ const http = require("node:http");
       await page.getByTestId("pref-sections").waitFor({ state: "detached" });
     };
     const applyPrefs = async () => {
-      await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: /^اعتماد التفضيلات/ })).click();
-      await page.waitForFunction(() => /^(اعتُمدت التفضيلات|لا تغييرات بعد)$/.test(document.querySelector('[data-testid="prefs-apply"]')?.getAttribute("aria-label") || ""));
+      if (!(await page.getByTestId("prefs-review").count())) await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+      await page.getByTestId("prefs-review-apply").click();
+      await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+      await page.getByTestId("changes-bar").waitFor({ state: "detached" });
     };
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
@@ -1085,15 +1088,44 @@ const http = require("node:http");
       .click();
     // One draft for every preference: choosing a theme changes only the preview; the footer counts the change and the
     // «المظهر» tile carries a dot. Leaving with it asks first, and «الخروج دون حفظ» drops it.
-    await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: "لا تغييرات بعد", exact: true })).waitFor();
+    assert.equal(await page.getByTestId("changes-bar").count(), 0, "no bar before a change");
     await page.getByTestId("theme-night").click();
     await page.getByTestId("theme-preview").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
     assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
-    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
     await page.getByTestId("pref-sections").getByRole("radio", { name: "المظهر، فيه تغييرات غير معتمدة", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "preferences-draft.png") });
+    // «مراجعة» lists the change before ← after; its undo takes it back and the review closes itself.
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByLabel("الثيم: من أخضر NatureCare إلى ليل عميق", { exact: true }).waitFor();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, "preferences-review.png") });
+    await page.getByRole("button", { name: "التراجع عن تغيير الثيم", exact: true }).click();
+    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+    await page.getByTestId("changes-bar").waitFor({ state: "detached" });
+    await page.getByTestId("theme-night").click();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
+    // Design evidence on two common phones: the bar, the review and the leave question.
+    const draftsSize = page.viewportSize();
+    for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(out, `drafts-bar-${viewport.width}.png`) });
+      await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(out, `drafts-review-${viewport.width}.png`) });
+      await page.getByTestId("prefs-review").getByRole("button", { name: "إغلاق", exact: true }).click();
+      await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+      await page.getByTestId("prefs-leave-apply").waitFor();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(out, `drafts-leave-${viewport.width}.png`) });
+      await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+      await page.getByTestId("changes-bar").waitFor();
+    }
+    await page.setViewportSize(draftsSize);
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("prefs-leave-apply").waitFor();
     await page.screenshot({ path: path.join(out, "preferences-leave.png") });
@@ -1562,7 +1594,16 @@ const http = require("node:http");
     await page.getByTestId("edit-add").click();
     await page.getByTestId("add-p3").click();
     await page.getByText("بانتظار تسعير المسوّقة", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "edit-items.png") });
+    // Closing with the change asks first; «متابعة التعديل» keeps it, and «مراجعة» lists it before saving.
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("edit-leave").waitFor();
+    await page.screenshot({ path: path.join(out, "edit-items-leave.png") });
+    await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("edit-review").waitFor();
+    await page.screenshot({ path: path.join(out, "edit-items-review.png") });
     await page.getByTestId("edit-save").click();
     await page.getByText("حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة", { exact: true }).waitFor();
     const edit = calls.find((c) => c.path.endsWith("/captain_edit_order"));
@@ -1605,9 +1646,11 @@ const http = require("node:http");
         return window.__setItem.call(this, key, value);
       };
     });
-    await page.getByTestId("prefs-apply").click();
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("prefs-review-apply").click();
     await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor({ state: "attached" });
+    await page.waitForTimeout(1700);
     await page.screenshot({ path: path.join(out, "preferences-error.png") });
     await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
     await applyPrefs();

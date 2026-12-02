@@ -15,6 +15,7 @@ import { digits, type Order } from "../model";
 import { StatusBadge } from "../parts";
 import { IconButton, rtlRow } from "./controls";
 import { DraftSheet } from "./DraftSheet";
+import { EASE_IN_OUT } from "../../design/motion";
 import { homeCardFields, type HomeCardsDraft } from "./draftFields";
 import { deliveredSales, homeCardTitles, personalCards, type HomeLayout, type PersonalCard } from "./personalHome";
 
@@ -58,7 +59,7 @@ export function HomeCardSettings({ current, close, onSaved }: {
         const index = cards.indexOf(key);
         const title = homeCardTitles[key];
         return (
-          <Animated.View key={key} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)} style={styles.setting}>
+          <Animated.View key={key} layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)} style={styles.setting}>
             <Switch accessibilityLabel={title} disabled={busy} value={index >= 0}
               onValueChange={(enabled) => layout.set((now) => ({ ...now, cards: enabled ? [...now.cards, key] : now.cards.filter((card) => card !== key) }))}
               trackColor={{ true: color.brand, false: color.lineStrong }} />

@@ -14,6 +14,7 @@ import { Stepper } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
 import { ChangeList, LeavePrompt } from "../storefront/DraftSheet";
+import { EASE_IN_OUT } from "../../design/motion";
 
 // Edit or cancel her own ordinary order while it waits for a captain or is assigned but not yet out for delivery
 // (owner batch, 2 December 2026). The server re-checks everything; a stale screen gets the order's real status back.
@@ -145,7 +146,7 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
       // In the review the totals are already in view, so the way forward is saving; in the edit it is reviewing first.
       <LeavePrompt busy={busy} count={changes.length} applyTitle={step === "review" ? "حفظ التعديل" : "مراجعة التعديل"}
         question={step === "review" ? "حفظها قبل الخروج؟" : "مراجعتها وحفظها قبل الخروج؟"}
-        apply={step === "review" ? () => { setLeftWith(null); void save(); } : review} discard={discard} stay={() => setLeftWith(null)} />
+        apply={step === "review" ? () => { setLeftWith(null); void save(); } : review} stay={() => setLeftWith(null)} />
     ) : step === "edit" ? <>
       <View style={styles.totals} accessibilityLiveRegion="polite">
         <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong />
@@ -192,12 +193,13 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
       </> : <>
         <Txt kind="small" tone="soft">{order.status === "assigned" ? "بعد الحفظ يصل الكابتن إشعار بالتعديل." : "بعد الحفظ يظهر التعديل في سجل الطلب."}</Txt>
         <ChangeList changes={changes} undo={undo} busy={busy} />
-        <View style={styles.summary}>
+        {/* The totals glide up with the rows when a change is undone. */}
+        <Animated.View layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)} style={styles.summary}>
           <CompareRow label="قيمة المنتجات" before={money(before.items_total)} after={money(after.items_total)} />
           <Row label="أجرة التوصيل" value={money(Number(order.delivery_fee))} />
           <CompareRow label="ربحك المتوقع" before={money(before.profit)} after={money(after.profit)} tone="success" />
           <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong tone="brand" />
-        </View>
+        </Animated.View>
       </>}
     </Sheet>
   );

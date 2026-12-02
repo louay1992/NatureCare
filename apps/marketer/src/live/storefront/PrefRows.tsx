@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
@@ -13,7 +13,8 @@ import { rtlRow } from "./controls";
 // The preferences vocabulary: a section bar of icon tiles, grouped cards with divided rows, a switch row and a
 // segmented choice. Same row anatomy as «حسابي» (icon chip, title, detail, control) so settings read as one system.
 
-export type PrefSectionItem<K extends string> = { key: K; title: string; short?: string; icon: LucideIcon };
+/** `dot`: the section holds changes not applied yet (a gold dot pops on its tile). */
+export type PrefSectionItem<K extends string> = { key: K; title: string; short?: string; icon: LucideIcon; dot?: boolean };
 
 export function PrefSections<K extends string>({ items, value, onChange }: { items: PrefSectionItem<K>[]; value: K; onChange: (key: K) => void }) {
   const styles = useStyles();
@@ -31,15 +32,25 @@ function SectionTile<K extends string>({ item, active, onPress }: { item: PrefSe
   const on = useSharedValue(active ? 1 : 0);
   useEffect(() => { on.set(timing(active ? 1 : 0, 180)); }, [active, on]);
   const lift = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ scale: 0.92 + on.get() * 0.08 }] }));
+  // The dot pops in with a small overshoot when the section gets its first pending change, and shrinks away faster
+  // when the last one is applied, undone or discarded. Reduced motion: it simply appears and goes.
+  const reduced = useReducedMotion();
+  const dot = useSharedValue(item.dot ? 1 : 0);
+  useEffect(() => {
+    if (reduced) { dot.set(item.dot ? 1 : 0); return; }
+    dot.set(item.dot ? withSequence(withTiming(1.25, { duration: 160 }), withTiming(1, { duration: 120 })) : withTiming(0, { duration: 140 }));
+  }, [item.dot, dot, reduced]);
+  const dotStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, dot.get()), transform: [{ scale: dot.get() }] }));
   const Icon = item.icon;
   return (
-    <Pressable accessibilityRole="radio" accessibilityLabel={item.title} accessibilityState={{ checked: active }} aria-checked={active}
+    <Pressable accessibilityRole="radio" accessibilityLabel={item.title} accessibilityHint={item.dot ? "فيه تغييرات غير معتمدة" : undefined} accessibilityState={{ checked: active }} aria-checked={active}
       onPress={() => { if (!active) { tick(); onPress(); } }} style={({ pressed }) => [styles.tile, pressed && { transform: [{ scale: 0.97 }] }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tileOn, lift]} />
       <View style={styles.tileContent}>
         <Icon size={20} color={active ? color.onBrand : color.brand} aria-hidden />
         <Txt kind="caption" tone={active ? "onBrand" : "brand"} numberOfLines={2} style={styles.tileLabel}>{item.short ?? item.title}</Txt>
       </View>
+      <Animated.View pointerEvents="none" testID={item.dot ? "pref-dot-" + item.key : undefined} style={[styles.dot, dotStyle]} />
     </Pressable>
   );
 }
@@ -123,6 +134,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   tileContent: { alignItems: "center", gap: 2, zIndex: 1 },
   tileOn: { backgroundColor: color.brand, borderRadius: radius.md },
   tileLabel: { textAlign: "center", fontFamily: font.bold },
+  dot: { position: "absolute", top: 6, left: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: color.gold, borderWidth: 1.5, borderColor: color.surface, zIndex: 2 },
   group: { gap: space.sm },
   groupHead: { gap: 2, paddingHorizontal: space.xs },
   groupBody: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: "hidden" },

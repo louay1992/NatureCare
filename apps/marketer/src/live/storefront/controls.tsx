@@ -8,8 +8,8 @@ import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { timing, ease, ReduceMotion } from "../../design/motion";
+import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
@@ -116,7 +116,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     Keyboard.dismiss();
     // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
     closeTimer.current = setTimeout(finishClose, 300);
-    progress.set(withTiming(0, { duration: 180, easing: ease, reduceMotion: ReduceMotion.System }, () => {
+    progress.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }, () => {
       runOnJS(finishClose)();
     }));
   }, [busy, finishClose, progress]);
@@ -134,7 +134,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={requestClose} /></Animated.View>
-        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }, panel]}>
+        {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
+            200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
+            bottom never opens while the frame shrinks. */}
+        <Animated.View layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)}
+          style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }]}>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && styles.flex, panel]}>
+        <View pointerEvents="none" style={styles.tail} />
         {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded && styles.flex]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
@@ -152,6 +158,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
           </KeyboardFocus.Provider>
           {footer && <View style={styles.sheetFooter}><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></View>}
         </SafeAreaView>
+        </Animated.View>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -171,7 +178,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   sheetBody: { flexShrink: 1 },
   handle: { width: 34, height: 4, marginTop: space.sm, borderRadius: radius.pill, alignSelf: "center", backgroundColor: color.lineStrong },
   sheetFooter: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm, borderTopWidth: 1, borderColor: color.line },
-  sheet: { width: "100%", maxWidth: 580, maxHeight: "90%", backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  frame: { width: "100%", maxWidth: 580, maxHeight: "90%" },
+  sheet: { flexShrink: 1, backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  tail: { position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: color.surface },
   sheetHeader: { ...rtlRow, padding: space.lg, paddingBottom: space.sm, gap: space.md },
   sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
 }));

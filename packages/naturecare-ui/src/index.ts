@@ -17,7 +17,7 @@ export type { OfferTagTone } from "./OfferTag";
 export { Arrival, arrivalTiming } from "./Arrival";
 export { StatePanel } from "./StatePanel";
 export type { StatePanelTone } from "./StatePanel";
-export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefApplyBar } from "./Preferences";
+export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefDraftFooter } from "./Preferences";
 export type { PrefSectionItem, PrefOption } from "./Preferences";
 export { Segmented } from "./Segmented";
 export type { SegmentOption } from "./Segmented";

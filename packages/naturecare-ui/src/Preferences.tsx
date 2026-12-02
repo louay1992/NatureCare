@@ -1,6 +1,6 @@
 // The preferences vocabulary, one for both apps (owner, 2 December 2026: «رتّب ونسّق وقسّم تفضيلات الكابتن بنفس طريقة
 // تفضيلات المسوّقة»). A bar of section tiles, grouped cards with divided rows, a row with a trailing control, a segmented
-// choice, an action row, and the footer that applies a draft and guards leaving with changes not applied.
+// choice, an action row, and the footer that holds the «N تغييرات» bar and guards leaving with changes not applied.
 //
 // Motion map (development plan §8; durations from ./motion):
 //   - Section bar: one highlight slides under the tiles (220ms ease-in-out, as the choice pill); each tile's icon and label cross-fade to the
@@ -9,8 +9,8 @@
 //   - Section body: enters from the side of the tile that was chosen (right-to-left: a later section from the left),
 //     and its groups fade in one after another.
 //   - Segmented choice: the pill slides to the chosen option; labels cross-fade under it like the tiles.
-//   - Footer: the button counts the changes; while saving it carries the breathing NatureCare logo, then a drawn check
-//     («اعتُمدت») for a moment. Leaving with changes raises a short question in the same place.
+//   - Footer: the shared «N تغييرات» bar (ChangesBar: rises once, the count pops). Leaving with changes raises a short
+//     question in the same place; while «اعتماد والخروج» saves, it carries the breathing NatureCare logo.
 // Reduced motion: every change lands at once; nothing slides, pops or breathes.
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
@@ -22,6 +22,8 @@ import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { Chevron, digits, rtlRow, T, touch } from "./internal";
 import { Segmented, type SegmentOption } from "./Segmented";
+import { ChangesBar } from "./ChangesBar";
+import { changesCount } from "./draft";
 
 export type PrefSectionItem<K extends string> = {
   key: K;
@@ -214,20 +216,26 @@ export function PrefChoice<K extends string>({ icon, title, detail, options, val
   );
 }
 
-type BarState = "idle" | "busy" | "done";
+type BarState = "idle" | "busy";
 
 /**
- * The footer under the preferences: it applies the draft and guards leaving with changes not applied. `apply` saves
- * (and rejects with a message on failure); it receives the point that was pressed, for a reveal that starts there.
+ * The foot of a preferences screen, the same pattern as every setting that waits for a confirmation (owner,
+ * 2 December 2026): while the draft differs from what is applied, the «N تغييرات · تجاهل · مراجعة» bar (ChangesBar);
+ * otherwise a short line on how the screen applies. Leaving with changes raises a short question in the same place:
+ * apply and leave, leave without saving, or keep editing. `apply` saves (and rejects with a message on failure); it
+ * receives the point that was pressed, for a reveal that starts there.
  */
-export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID = "prefs-apply-bar" }: {
+export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, onLeft, onStay, idle, testID = "prefs-footer" }: {
   changes: number;
+  onReview: () => void;
+  onDiscard: () => void;
   apply: (at: { x: number; y: number }) => Promise<void>;
   /** The user tried to leave with changes not applied. */
   leaving: boolean;
   /** Left after «اعتماد والخروج» succeeded (true) or «الخروج دون حفظ» (false). */
   onLeft: (applied: boolean) => void;
   onStay: () => void;
+  idle: string;
   testID?: string;
 }) {
   const theme = useUITheme();
@@ -235,29 +243,25 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
   const [state, setState] = useState<BarState>("idle");
   const [error, setError] = useState("");
   const flight = useRef(false);
-  const rise = useRef(new Animated.Value(1)).current;
+  const rise = useRef(new Animated.Value(0)).current;
+  const asking = leaving && changes > 0;
   useEffect(() => {
-    if (reduced) { rise.setValue(1); return; }
+    if (!asking) return;
     rise.setValue(0);
-    Animated.timing(rise, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
-  }, [leaving, reduced, rise]);
-  useEffect(() => {
-    if (state !== "done") return;
-    const t = setTimeout(() => setState("idle"), 1400);
-    return () => clearTimeout(t);
-  }, [state]);
-  const run = async (event: GestureResponderEvent | null, leave: boolean) => {
+    // Under reduced motion the question only fades in.
+    Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : duration.enter, easing: ease.out, useNativeDriver: native }).start();
+  }, [asking, reduced, rise]);
+  const run = async (event: GestureResponderEvent | null) => {
     if (flight.current) return;
     flight.current = true;
     setError("");
-    // A save on the phone takes a few milliseconds: the waiting logo shows only when it is slower than that, so a
-    // quick save goes straight to the check instead of flashing the logo for one frame.
+    // A save on the phone takes a few milliseconds: the waiting logo shows only when it is slower than that.
     const slow = setTimeout(() => setState("busy"), 160);
     try {
       await apply({ x: event?.nativeEvent.pageX ?? 0, y: event?.nativeEvent.pageY ?? 0 });
       clearTimeout(slow);
-      setState("done");
-      if (leave) onLeft(true);
+      setState("idle");
+      onLeft(true);
     } catch (problem) {
       clearTimeout(slow);
       setState("idle");
@@ -270,58 +274,48 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
   return (
     <View testID={testID} style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
       shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6 }}>
-      {!!error && (
+      {!!error && asking && (
         <View accessibilityRole="alert" style={[rtlRow, { gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.dangerSoft }]}>
           <StateGlyph meaning="problem" size={20} />
           <T size={13} bold color={theme.danger} style={{ flex: 1 }}>{error}</T>
         </View>
       )}
-      <Animated.View style={{ gap: 10, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
-        {leaving && changes > 0 ? (
-          <>
-            <T size={14} color={theme.inkSoft} accessibilityLiveRegion="polite">لم تُعتمد تغييراتك بعد. اعتمادها قبل الخروج؟</T>
-            <View style={[rtlRow, { gap: 8 }]}>
-              <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event, true)} testID="prefs-leave-apply" />
-              <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12 }}>
-              <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>متابعة التعديل</T>
-            </Pressable>
-          </>
-        ) : (
-          <BarButton
-            testID="prefs-apply"
-            kind={state === "done" ? "success" : "primary"}
-            busy={busy}
-            disabled={!changes && state !== "done"}
-            label={state === "done" ? "اعتُمدت التفضيلات" : busy ? "جارٍ الاعتماد…" : changes ? "اعتماد التفضيلات" : "لا تغييرات بعد"}
-            count={state === "idle" && changes > 0 ? changes : 0}
-            onPress={(event) => void run(event, false)}
-          />
-        )}
-      </Animated.View>
+      {asking ? (
+        <Animated.View testID="prefs-leave" style={{ gap: 10, opacity: rise, transform: [{ translateY: reduced ? 0 : rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+          <T size={14} color={theme.inkSoft} accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(changes)}). اعتمادها قبل الخروج؟`}</T>
+          <View style={[rtlRow, { gap: 8 }]}>
+            <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event)} testID="prefs-leave-apply" />
+            <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12 }}>
+            <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>متابعة التعديل</T>
+          </Pressable>
+        </Animated.View>
+      ) : (
+        <ChangesBar count={changes} onDiscard={onDiscard} onReview={onReview} disabled={busy}
+          idle={<T size={13} center color={theme.inkSoft}>{idle}</T>} />
+      )}
     </View>
   );
 }
 
-function BarButton({ label, kind, busy, disabled, count = 0, onPress, testID }: {
-  label: string; kind: "primary" | "outline" | "success"; busy?: boolean; disabled?: boolean; count?: number; onPress: (event: GestureResponderEvent) => void; testID?: string;
+function BarButton({ label, kind, busy, disabled, onPress, testID }: {
+  label: string; kind: "primary" | "outline"; busy?: boolean; disabled?: boolean; onPress: (event: GestureResponderEvent) => void; testID?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
-  const fill = kind === "primary" ? theme.brandFill ?? theme.brand : kind === "success" ? theme.success : "transparent";
+  const fill = kind === "primary" ? theme.brandFill ?? theme.brand : "transparent";
   const ink = kind === "outline" ? theme.brand : theme.onBrand;
-  const off = disabled && !busy;
   const style: StyleProp<ViewStyle> = [rtlRow, {
     flex: 1, minHeight: 52, borderRadius: 26, justifyContent: "center", gap: 8, paddingHorizontal: kind === "outline" ? 10 : 14, paddingVertical: 4,
-    backgroundColor: off && kind === "primary" ? theme.line : fill, borderWidth: kind === "outline" ? 1.5 : 0, borderColor: theme.brand,
+    backgroundColor: fill, borderWidth: kind === "outline" ? 1.5 : 0, borderColor: theme.brand, opacity: disabled && !busy ? 0.5 : 1,
   }];
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label + (count ? `، ${digits(count)} تغيير` : "")} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
       disabled={disabled || busy} onPress={onPress}
-      onPressIn={() => { if (!reduced) Animated.timing(scale, { toValue: 0.97, duration: duration.press, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(scale, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressIn={() => { if (!reduced) Animated.timing(scale, { toValue: 0.97, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressOut={() => { Animated.timing(scale, { toValue: 1, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
       style={{ flex: 1 }}>
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {busy && (
@@ -330,17 +324,7 @@ function BarButton({ label, kind, busy, disabled, count = 0, onPress, testID }: 
             <AnimatedLogo size={26} mode="wait" label="جارٍ الاعتماد" />
           </View>
         )}
-        {kind === "success" && (
-          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" }}>
-            <StateGlyph meaning="done" size={24} />
-          </View>
-        )}
-        <T size={16} bold center numberOfLines={2} color={off && kind === "primary" ? theme.inkSoft : ink} style={{ flexShrink: 1, lineHeight: 22 }}>{label}</T>
-        {count > 0 && (
-          <View style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center" }}>
-            <T size={12} bold center color={theme.onGold ?? "#14301f"} style={{ lineHeight: 18 }}>{digits(count)}</T>
-          </View>
-        )}
+        <T size={16} bold center numberOfLines={2} color={ink} style={{ flexShrink: 1, lineHeight: 22 }}>{label}</T>
       </Animated.View>
     </Pressable>
   );

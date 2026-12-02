@@ -1,11 +1,14 @@
 // Edit an order's products: quantities and removals keep their saved prices; an added product on a marketer order
 // takes her price and saved profit, or waits for her approval. The server re-checks prices, stock and status.
+// Since 2 December 2026 (owner) the changes collect in the shared «N تغييرات · تجاهل · مراجعة» bar: «مراجعة» lists
+// each product before ← after with its own undo, then the reason and «حفظ التعديل». Closing with changes asks first.
 import React, { useEffect, useMemo, useState } from "react";
+import { ChangeRow, ChangesBar, changesCount } from "@naturecare/ui";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Text, useTheme } from "./primitives";
 import { api } from "../services/api";
 import { money, ascii } from "../domain/model";
-import { addedUnitPrice, editLines, editProblem, editSummary, type EditLine } from "../domain/operations";
+import { addedUnitPrice, editChangeList, editLines, editProblem, editSummary, undoEditLine, type EditLine } from "../domain/operations";
 import type { CatalogProduct, Order } from "../domain/types";
 import { ListLoading } from "./Loading";
 
@@ -14,11 +17,17 @@ export function EditItemsForm({
   currency,
   readonly,
   onSave,
+  onHold,
+  onLeave,
 }: {
   order: Order;
   currency: string;
   readonly: boolean;
   onSave: (items: { product_id: string; qty: number }[], note: string) => Promise<void>;
+  /** Registers the question asked before the sheet closes with changes not saved (true keeps it open). */
+  onHold?: (hold: (() => boolean) | null) => void;
+  /** Closes the sheet without saving. */
+  onLeave?: () => void;
 }) {
   const { colors, s } = useTheme();
   const [draft, setDraft] = useState<EditLine[]>(() => editLines(order)),
@@ -27,7 +36,9 @@ export function EditItemsForm({
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [note, setNote] = useState(""),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),
+    [step, setStep] = useState<"edit" | "review">("edit"),
+    [leaving, setLeaving] = useState(false);
   useEffect(() => {
     if (!picking || catalog || readonly) return;
     let live = true;
@@ -40,9 +51,22 @@ export function EditItemsForm({
     };
   }, [picking, catalog, order.id, readonly]);
   const summary = useMemo(() => editSummary(order, draft), [order, draft]);
+  const changes = useMemo(() => editChangeList(order, draft), [order, draft]);
+  useEffect(() => {
+    onHold?.(changes.length ? () => { setLeaving(true); return true; } : null);
+    return () => onHold?.(null);
+  }, [changes.length, onHold]);
+  const discard = () => { setDraft(editLines(order)); setStep("edit"); setLeaving(false); };
+  const undo = (key: string) => {
+    const next = undoEditLine(order, draft, key);
+    setDraft(next);
+    if (!editChangeList(order, next).length) setStep("edit");
+  };
   const problem = editProblem(draft);
-  const set = (id: string, qty: number) =>
+  const set = (id: string, qty: number) => {
+    setLeaving(false);
     setDraft((d) => (qty <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty } : l))));
+  };
   const add = (p: CatalogProduct) => {
     setDraft((d) =>
       d.some((l) => l.product_id === p.id)
@@ -58,6 +82,7 @@ export function EditItemsForm({
   });
   return (
     <View style={{ gap: 12 }}>
+      {step === "edit" && <>
       {draft.map((l) => (
         <View key={l.product_id} style={[s.card, { padding: 12, gap: 8 }]} testID={"edit-line-" + l.product_id}>
           <View style={s.row}>
@@ -127,11 +152,9 @@ export function EditItemsForm({
       ) : (
         <Button label="إضافة منتج" icon="plus" outline disabled={readonly} onPress={() => setPicking(true)} testID="edit-add" />
       )}
+      </>}
       <View style={[s.notice, { gap: 4 }]}>
-        <Text style={{ fontWeight: "700" }}>
-          {summary.changes.length ? "التغييرات: " + summary.changes.join("، ") : "لم تغيّر شيئًا بعد"}
-        </Text>
-        <Text>الإجمالي بعد التعديل {money(summary.total, currency)}</Text>
+        <Text style={{ fontWeight: "700" }}>الإجمالي بعد التعديل {money(summary.total, currency)}</Text>
         {summary.pending > 0 && (
           <Text style={s.muted}>
             {summary.pending === 1 ? "منتج واحد ينتظر" : summary.pending + " منتجات تنتظر"} موافقة المسوّقة على ربحها، ولن
@@ -139,29 +162,49 @@ export function EditItemsForm({
           </Text>
         )}
       </View>
-      <TextInput
-        value={note}
-        onChangeText={setNote}
-        maxLength={500}
-        placeholder="سبب التعديل (اختياري)"
-        placeholderTextColor={colors.muted}
-        accessibilityLabel="سبب التعديل"
-        style={s.input}
-      />
       {!!problem && <Text style={{ color: colors.red }}>{problem}</Text>}
-      <Button
-        label="حفظ التعديل"
-        icon="check"
-        testID="edit-save"
-        disabled={readonly || saving || !!problem || !summary.changes.length}
-        onPress={() => {
-          setSaving(true);
-          void onSave(
-            draft.map((l) => ({ product_id: l.product_id, qty: l.qty })),
-            note,
-          ).finally(() => setSaving(false));
-        }}
-      />
+      {leaving && changes.length ? (
+        <View testID="edit-leave" style={{ gap: 8 }}>
+          <Text style={s.muted} accessibilityLiveRegion="polite">{`لم يُحفظ تعديلك بعد (${changesCount(changes.length)}). مراجعته وحفظه قبل الخروج؟`}</Text>
+          <Button label="مراجعة التعديل" onPress={() => { setLeaving(false); setStep("review"); }} />
+          <Button label="الخروج دون حفظ" outline onPress={() => onLeave?.()} />
+          <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" onPress={() => setLeaving(false)}
+            style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>متابعة التعديل</Text>
+          </Pressable>
+        </View>
+      ) : step === "edit" ? (
+        <ChangesBar count={changes.length} disabled={readonly} onDiscard={discard} onReview={() => setStep("review")}
+          idle={<Text style={[s.muted, { textAlign: "center" }]}>غيّر الكميات أو أضف منتجاً، ثم راجع التعديل قبل حفظه.</Text>} />
+      ) : (
+        <View testID="edit-review" style={{ gap: 10 }}>
+          <Text style={{ fontWeight: "700", fontSize: 16 }} accessibilityRole="header">مراجعة التعديل</Text>
+          {changes.map((change, index) => <ChangeRow key={change.key} change={change} index={index} onUndo={undo} disabled={saving} />)}
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            maxLength={500}
+            placeholder="سبب التعديل (اختياري)"
+            placeholderTextColor={colors.muted}
+            accessibilityLabel="سبب التعديل"
+            style={s.input}
+          />
+          <Button
+            label="حفظ التعديل"
+            icon="check"
+            testID="edit-save"
+            disabled={readonly || saving || !!problem || !changes.length}
+            onPress={() => {
+              setSaving(true);
+              void onSave(
+                draft.map((l) => ({ product_id: l.product_id, qty: l.qty })),
+                note,
+              ).finally(() => setSaving(false));
+            }}
+          />
+          <Button label="رجوع للتعديل" outline disabled={saving} onPress={() => setStep("edit")} />
+        </View>
+      )}
     </View>
   );
 }

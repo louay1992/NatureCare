@@ -1,16 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, FadeOutDown, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion, useReducedMotion } from "react-native-reanimated";
 import { ChangeRow, ChangesBar, changesCount, useToast, type Change, type Draft } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { themedStyles } from "../../design/Theme";
+import { useNotify } from "../../design/Feedback";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import { Sheet, useSheetClose } from "./controls";
 
 // One pattern for every setting that waits for her confirmation (owner, 2 December 2026): while her choices differ
 // from what is applied, the «N تغييرات · تجاهل · مراجعة» bar holds the foot of the sheet; «مراجعة» lists each change
 // as before → after with its own undo, then applies or discards them all. Closing with changes not applied asks first.
 // After a save the toast «اعتُمدت التغييرات» confirms and the sheet closes; a failure keeps the draft and its message.
+//
+// Motion: the bar and the idle line share one slot (see ChangesBar in @naturecare/ui); the leave question rises in
+// (220ms) and fades out (150ms) as the bar fades back; the sheet's frame carries every change of height (controls.tsx).
+// A row undone fades out in place (150ms) while the rows under it glide up (200ms, ease in-out). Everything eases out;
+// under reduced motion only the fades stay.
+
+/** A fade of 150ms that still plays under reduced motion (opacity only). */
+const quietIn = FadeIn.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const quietOut = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 
 type Visual = (change: Change, side: "before" | "after") => React.ReactNode;
 
@@ -38,6 +49,7 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
 }) {
   const styles = useStyles();
   const applied = useApplied();
+  const notify = useNotify();
   const [reviewing, setReviewing] = useState(false);
   // The draft she tried to leave with: any new choice answers «اعتماديها قبل الخروج؟» by staying.
   const [leftWith, setLeftWith] = useState<T | null>(null);
@@ -50,17 +62,20 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
     const count = draft.count;
     if (!count) return false;
     const ok = await draft.apply();
+    notify(ok);
     if (ok) { applied(count); setDone(true); }
     return ok;
   }
   const holdClose = () => { if (!draft.changed) return false; setReviewing(false); setLeftWith(draft.draft); return true; };
   return (
     <>
-      <Sheet title={title} busy={draft.busy} onClose={onClose} holdClose={holdClose} closeRef={close} expanded={expanded} footer={<>
+      {/* «الخروج دون حفظ» closes first; the draft is dropped once the sheet is gone, so its footer never snaps to idle. */}
+      <Sheet title={title} busy={draft.busy} onClose={() => { if (draft.changed) draft.discard(); onClose(); }} holdClose={holdClose} closeRef={close}
+        expanded={expanded} footer={<>
         {!!draft.error && !reviewing && <Banner tone="danger" message={draft.error} />}
         {footerTop}
         {leaving && draft.changed
-          ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} discard={draft.discard} stay={() => setLeftWith(null)} />
+          ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} stay={() => setLeftWith(null)} />
           : <ChangesBar count={draft.count} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
             idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />}
       </>}>
@@ -72,18 +87,19 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
 }
 
 /** Asked when she closes with changes not applied: apply them on the way out, leave without them, or keep editing. */
-export function LeavePrompt({ busy, count, apply, discard, stay, applyTitle = "اعتماد والخروج", question = "اعتماديها قبل الخروج؟" }: {
-  busy: boolean; count: number; apply: () => Promise<boolean> | void; discard: () => void; stay: () => void;
+export function LeavePrompt({ busy, count, apply, stay, applyTitle = "اعتماد والخروج", question = "اعتماديها قبل الخروج؟" }: {
+  busy: boolean; count: number; apply: () => Promise<boolean> | void; stay: () => void;
   /** The way forward: apply on the way out, or (for an order edit) review before saving. */
   applyTitle?: string; question?: string;
 }) {
   const styles = useStyles();
   const closeNow = useSheetClose();
+  const reduced = useReducedMotion();
   return (
-    <Animated.View entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)} style={styles.leaving} testID="changes-leave">
+    <Animated.View entering={reduced ? quietIn : FadeInDown.duration(220).easing(EASE_OUT)} exiting={quietOut} style={styles.leaving} testID="changes-leave">
       <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(count)}). ${question}`}</Txt>
       <Button title={applyTitle} loading={busy} onPress={() => void apply()} />
-      <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={() => { discard(); closeNow(); }} />
+      <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={closeNow} />
       <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={stay}
         style={({ pressed }) => [styles.stay, pressed && { opacity: 0.6 }]}>
         <Txt kind="small" tone="brand" style={styles.stayText}>متابعة التعديل</Txt>
@@ -116,14 +132,13 @@ export function ChangesReview<T>({ draft, applyTitle, note, visual, apply, close
   );
 }
 
-/** The rows of a review; each leaves downwards when undone while the rest close the gap. */
+/** The rows of a review; an undone row fades out in place while the rest close the gap. */
 export function ChangeList({ changes, undo, busy, visual }: { changes: Change[]; undo: (key: string) => void; busy: boolean; visual?: Visual }) {
   const styles = useStyles();
   return (
     <View style={styles.list}>
       {changes.map((change, index) => (
-        <Animated.View key={change.key} exiting={FadeOutDown.duration(150).reduceMotion(ReduceMotion.System)}
-          layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}>
+        <Animated.View key={change.key} exiting={quietOut} layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)}>
           <ChangeRow change={change} index={index} onUndo={undo} disabled={busy} before={visual?.(change, "before")} after={visual?.(change, "after")} />
         </Animated.View>
       ))}

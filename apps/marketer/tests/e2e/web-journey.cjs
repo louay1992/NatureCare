@@ -23,6 +23,7 @@ const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name:
   captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
 let savedProfit = {};
+const clubSaves = [];
 let trackingFeed = [];
 let homeLayout = { cards: [], goal: null };
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "" }, entries: [
@@ -161,8 +162,14 @@ const server = http.createServer((q, r) => {
       items: [{ product_id: "p1", qty: 2, profit: 1000 }],
     });
     if (u.pathname.endsWith("/marketer_club_refresh") || u.pathname.endsWith("/marketer_programme")) return j(club);
-    if (u.pathname.endsWith("/marketer_club_preference")) {
+    if (u.pathname.endsWith("/marketer_club_preferences_save")) {
       if (draftsReview?.failClub) { draftsReview.failClub--; return j({ message: "unavailable" }, 503); }
+      const { p } = JSON.parse(r.request().postData());
+      clubSaves.push(p);
+      club.preferences = { ...club.preferences, ...p };
+      return j(club);
+    }
+    if (u.pathname.endsWith("/marketer_club_preference")) {
       const {p_action,p_reward,p_value}=JSON.parse(r.request().postData());
       if(p_action==="target") {club.preferences.target_reward=p_reward;club.target=p_reward?{...club.rewards.find(x=>x.id===p_reward),available_now:true}:null;}
       else if(p_action==="favourite") club.favourites=p_value==="true"?[...new Set([...club.favourites,p_reward])]:club.favourites.filter(x=>x!==p_reward);
@@ -919,7 +926,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:"مراجعة التغييرات",exact:true}).click();
   await page.getByRole("button",{name:"اعتماد تفضيلات النادي",exact:true}).click();
   await page.getByRole("heading",{name:"تفضيلات نادي NatureCare",exact:true}).waitFor({state:"hidden"});
-  // Each change is saved by its own request, one after the other.
+  // Both changes travel together in one request.
+  assert.deepEqual(clubSaves.at(-1),{garden:"hide",expiry_reminders:false});
   assert.equal(club.preferences.garden,"hide");assert.equal(club.preferences.expiry_reminders,false);
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   // The account entry and the wallet shortcut both expose history while new requests are paused.
