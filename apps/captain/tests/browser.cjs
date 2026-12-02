@@ -553,8 +553,9 @@ const http = require("node:http");
       await page.getByTestId("pref-sections").waitFor({ state: "detached" });
     };
     const applyPrefs = async () => {
-      await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: /^اعتماد التفضيلات/ })).click();
-      await page.waitForFunction(() => /^(اعتُمدت التفضيلات|لا تغييرات بعد)$/.test(document.querySelector('[data-testid="prefs-apply"]')?.getAttribute("aria-label") || ""));
+      await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: /^اعتماد التغيير/ })).click();
+      // After approving, the bar says so for a moment, then leaves (it shows only while something waits for approval).
+      await page.waitForFunction(() => { const b = document.querySelector('[data-testid="prefs-apply"]'); return !b || b.getAttribute("aria-label") === "اعتُمدت التغييرات"; });
     };
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
@@ -1032,13 +1033,13 @@ const http = require("node:http");
       .click();
     // One draft for every preference: choosing a theme changes only the preview; the footer counts the change and the
     // «المظهر» tile carries a dot. Leaving with it asks first, and «الخروج دون حفظ» drops it.
-    await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: "لا تغييرات بعد", exact: true })).waitFor();
+    assert.equal(await page.getByTestId("prefs-apply-bar").count(), 0, "no change: no bar");
     await page.getByTestId("theme-night").click();
     await page.getByTestId("theme-preview").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
     assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
-    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.getByRole("button", { name: /^اعتماد التغيير، 1 تغيير$/ }).waitFor();
     await page.getByTestId("pref-sections").getByRole("radio", { name: "المظهر، فيه تغييرات غير معتمدة", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "preferences-draft.png") });
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
@@ -1554,7 +1555,7 @@ const http = require("node:http");
     });
     await page.getByTestId("prefs-apply").click();
     await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.getByRole("button", { name: /^اعتماد التغيير، 1 تغيير$/ }).waitFor();
     await page.screenshot({ path: path.join(out, "preferences-error.png") });
     await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
     await applyPrefs();

@@ -10,6 +10,7 @@ import { Collapsible } from "./ShippingSwitcher";
 import { FieldError, PillButton, Reveal, buzz, usePress, useStill } from "./ShippingKit";
 import { useAnimatedValue } from "./animation";
 import { api } from "../services/api";
+import { usePendingChange } from "./PendingChanges";
 import { money } from "../domain/model";
 import {
   addRow, draftFromTiers, feeFor, parseAmount, removeRow, rowFrom, sameTiers, tierSummary, tiersFromDraft,
@@ -79,10 +80,12 @@ function BandRow({ index, from, row, last, only, issues, onChange, onRemove, tes
 }
 
 /** The band list editor with a «try an amount» check and its own save button. */
-function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, trialBox = true }: {
+function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, trialBox = true, fresh = false }: {
   initial: FeeTier[]; saveLabel: string; readonly: boolean; onSave: (tiers: FeeTier[]) => Promise<unknown>; onCancel?: () => void; testID: string;
   /** The «try an amount» check; shown on the company's bands only, to keep the nested exception editors short. */
   trialBox?: boolean;
+  /** A new exception: saving it is a change even before a band is edited. */
+  fresh?: boolean;
 }) {
   const { colors, s } = useTheme();
   const [rows, setRows] = useState<DraftRow[]>(() => (initial.length ? draftFromTiers(initial) : addRow([])));
@@ -90,7 +93,19 @@ function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, tr
   const [trial, setTrial] = useState("");
   const [error, setError] = useState("");
   const { tiers, issues } = useMemo(() => tiersFromDraft(rows), [rows]);
-  const dirty = !sameTiers(tiers, initial) || rows.length !== initial.length;
+  // An empty company's single blank band is not a change until something is typed in it.
+  const blank = rows.every((r) => !r.to.trim() && !r.fee.trim());
+  const dirty = fresh || (initial.length ? !sameTiers(tiers, initial) || rows.length !== initial.length : !blank);
+  const run = async () => {
+    setError("");
+    try { await onSave(tiers); buzz("success"); } catch (e) { setError(message(e)); buzz("error"); throw e; }
+  };
+  // In the preferences, the screen's bar approves it with the other changes; elsewhere it keeps its own button.
+  const pooled = usePendingChange(testID, {
+    count: dirty && !readonly ? 1 : 0, apply: run, section: "shipping",
+    discard: () => { if (onCancel) onCancel(); else { setRows(initial.length ? draftFromTiers(initial) : addRow([])); setTouched({}); } },
+    problem: issues.length ? "أكمل شرائح رسوم التحصيل: لكل شريحة نهايتها ورسومها، والأخيرة وحدها «وما فوق»." : null,
+  });
   const shown = (i: number, field: "to" | "fee") => {
     const issue = issues.find((x) => x.row === i && x.field === field);
     return issue && touched[rows[i].key + field] ? issue.message : undefined;
@@ -138,17 +153,14 @@ function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, tr
         </View>
       </View> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{error}</Text> : null}
-      {dirty && issues.length ? <Text style={[s.muted, { fontSize: 12 }]}>أكمل لكل شريحة نهايتها ورسومها؛ الأخيرة وحدها تبقى «وما فوق».</Text> : null}
-      {dirty || onCancel ? (
+      {dirty && issues.length ? <Text style={[s.muted, { fontSize: 12 }]}>أكمل لكل شريحة نهايتها ورسومها؛ الأخيرة وحدها تبقى «وما فوق».</Text>
+        : dirty && pooled ? <Text style={{ fontSize: 12, color: colors.info }}>تُعتمد مع باقي التغييرات من الشريط أسفل الشاشة.</Text> : null}
+      {(dirty && !pooled) || onCancel ? (
         <Reveal kind="rise" ms={180}>
           {/* Stacked, so the save label is never cut beside «إلغاء» in a nested editor. */}
           <View style={{ gap: 8 }}>
-            <StateButton testID={testID + "-save"} label={saveLabel} doneLabel="حُفظت" disabled={readonly || issues.length > 0}
-              onPress={async () => {
-                setError("");
-                try { await onSave(tiers); buzz("success"); } catch (e) { setError(message(e)); buzz("error"); throw e; }
-              }} />
-            {onCancel ? <StateButton outline label="إلغاء" onPress={async () => onCancel()} /> : null}
+            {!pooled ? <StateButton testID={testID + "-save"} label={saveLabel} doneLabel="حُفظت" disabled={readonly || issues.length > 0} onPress={run} /> : null}
+            {onCancel ? <StateButton outline label={pooled ? "إلغاء الاستثناء الجديد" : "إلغاء"} onPress={async () => onCancel()} /> : null}
           </View>
         </Reveal>
       ) : null}
@@ -213,7 +225,7 @@ function CompanyFees({ item, readonly, startOpen, onSaved }: { item: FeeSchedule
         </View>
         <Chevron open={open} />
       </Pressable>
-      <Collapsible open={open}>
+      <Collapsible open={open} keepMounted>
         <View style={{ gap: 12, paddingHorizontal: 12, paddingBottom: 14 }}>
           {item.updated_by_admin ? (
             <View style={[s.row, { gap: 6 }]}>
@@ -239,12 +251,12 @@ function CompanyFees({ item, readonly, startOpen, onSaved }: { item: FeeSchedule
                     onPress={() => setOpenArea(isOpen ? null : e.area_id)}
                     style={({ pressed }) => [s.row, { gap: 8, minHeight: 52, paddingHorizontal: 12, borderRadius: 14, backgroundColor: pressed ? colors.soft : "transparent" }]}>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={{ fontWeight: "700" }} numberOfLines={1}>{e.name}{e.province ? <Text style={[s.muted, { fontWeight: "400" }]}> · {e.province}</Text> : null}</Text>
+                      <Text style={{ fontWeight: "700" }} numberOfLines={1}>{e.province ? e.province + " · " : ""}{e.name}</Text>
                       <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={1}>{tierSummary(e.tiers)}</Text>
                     </View>
                     <Chevron open={isOpen} />
                   </Pressable>
-                  <Collapsible open={isOpen}>
+                  <Collapsible open={isOpen} keepMounted>
                     <View style={{ gap: 10, padding: 12, paddingTop: 0 }}>
                       <BandEditor key={(e.updated_at || "") + e.tiers.length} testID={"fees-exception-" + e.area_id + "-editor"} initial={e.tiers} readonly={readonly} trialBox={false}
                         saveLabel={`حفظ استثناء ${e.name}`} onSave={(tiers) => save(e.area_id, tiers)} />
@@ -271,7 +283,7 @@ function CompanyFees({ item, readonly, startOpen, onSaved }: { item: FeeSchedule
                       <Pressable key={a.area_id} testID={"fees-pick-" + a.area_id} accessibilityRole="button" accessibilityLabel={`استثناء لمنطقة ${a.name}`} onPress={() => { buzz("select"); setAdding(a); }}
                         style={({ pressed }) => [s.chip, { minHeight: 44, gap: 6, backgroundColor: pressed ? colors.soft : colors.card, borderWidth: 1, borderColor: colors.border }]}>
                         <Icon name="pin" size={14} color={colors.primary} />
-                        <Text style={{ fontWeight: "700", color: colors.primary }}>{a.name}</Text>
+                        <Text style={{ fontWeight: "700", color: colors.primary }}>{a.province ? a.province + " · " : ""}{a.name}</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -281,9 +293,9 @@ function CompanyFees({ item, readonly, startOpen, onSaved }: { item: FeeSchedule
             ) : (
               <Reveal kind="rise" ms={200}>
                 <View style={{ gap: 8, padding: 12, borderRadius: 14, borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.bg }}>
-                  <Text style={{ fontWeight: "700" }}>استثناء جديد · {adding.name}</Text>
+                  <Text style={{ fontWeight: "700" }}>استثناء جديد · {adding.province ? adding.province + " · " : ""}{adding.name}</Text>
                   <Text style={[s.muted, { fontSize: 12 }]}>بدأنا من شرائح الشركة؛ عدّل ما يختلف في هذه المنطقة.</Text>
-                  <BandEditor testID={"fees-" + item.company_id + "-new-exception"} initial={item.tiers} readonly={readonly} trialBox={false} saveLabel={`حفظ استثناء ${adding.name}`}
+                  <BandEditor fresh testID={"fees-" + item.company_id + "-new-exception"} initial={item.tiers} readonly={readonly} trialBox={false} saveLabel={`حفظ استثناء ${adding.name}`}
                     onCancel={() => setAdding(null)}
                     onSave={async (tiers) => { const a = adding; await save(a.area_id, tiers); setNotice({ scope: "added", text: `أُضيف استثناء ${a.name}`, at: Date.now() }); setAdding(null); setOpenArea(null); }} />
                 </View>
@@ -296,7 +308,7 @@ function CompanyFees({ item, readonly, startOpen, onSaved }: { item: FeeSchedule
   );
 }
 
-export function ShippingFees({ readonly }: { readonly: boolean }) {
+export function ShippingFees({ readonly, onLoaded }: { readonly: boolean; /** Each new list of bands, for the areas card's summaries. */ onLoaded?: (list: FeeSchedule[]) => void }) {
   const { colors, s } = useTheme();
   const [load, setLoad] = useState<{ status: "loading" | "ready" | "error"; data: FeeSchedule[]; error: string }>(
     { status: readonly ? "error" : "loading", data: [], error: readonly ? "رسوم التحصيل تحتاج اتصالاً بالخادم" : "" });
@@ -308,6 +320,7 @@ export function ShippingFees({ readonly }: { readonly: boolean }) {
       .catch((e) => { if (live) setLoad({ status: "error", data: [], error: message(e) }); });
     return () => { live = false; };
   }, [readonly, attempt]);
+  useEffect(() => { if (load.status === "ready") onLoaded?.(load.data); }, [load, onLoaded]);
   return (
     <Card style={{ gap: 12 }} testID="shipping-fees">
       <View style={[s.row, { gap: 8 }]}>

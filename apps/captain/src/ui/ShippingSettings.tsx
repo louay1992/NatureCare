@@ -9,6 +9,9 @@ import { StateButton } from "./StateButton";
 import { ListLoading } from "./Loading";
 import { Collapsible } from "./ShippingSwitcher";
 import { ShippingFees } from "./ShippingFees";
+import { usePendingChange } from "./PendingChanges";
+import { money } from "../domain/model";
+import { tierSummary, type FeeSchedule } from "../domain/shipping-fees";
 import { api } from "../services/api";
 import { defaultPickupReminderTemplate, renderTemplate } from "../domain/shipping";
 import { daysIssue, parseDays, reminderPlaceholders, templateForDisplay, templateForStorage, unknownPlaceholders } from "../domain/shipping-settings";
@@ -35,16 +38,49 @@ function Stepper({ label, value, onChange, invalid, testID }: { label: string; v
   );
 }
 
-function AreaRow({ area, pickup, ret, onPickup, onReturn }: { area: ShippingSettingsArea; pickup: string; ret: string; onPickup: (v: string) => void; onReturn: (v: string) => void }) {
+/** The collection fees that apply to an area: its own exception, else its company's bands. */
+function areaFees(area: ShippingSettingsArea, fees: FeeSchedule[] | null): string {
+  if (!fees) return "…";
+  const company = fees.find((c) => c.company_id === area.company_id);
+  const exception = company?.exceptions.find((e) => e.area_id === area.area_id);
+  if (exception) return "استثناء المنطقة · " + tierSummary(exception.tiers);
+  return company ? tierSummary(company.tiers) : "لم تُحدَّد بعد";
+}
+
+function Fact({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  const { s } = useTheme();
+  return (
+    <View style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
+      <Text style={[s.muted, { flexShrink: 0, fontSize: 13 }]}>{label}</Text>
+      <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: tone, fontVariant: ["tabular-nums"], textAlign: "left" }}>{value}</Text>
+    </View>
+  );
+}
+
+function AreaRow({ area, pickup, ret, onPickup, onReturn, fees }: { area: ShippingSettingsArea; pickup: string; ret: string; onPickup: (v: string) => void; onReturn: (v: string) => void; fees: FeeSchedule[] | null }) {
   const { colors, s } = useTheme();
   const issue = daysIssue(parseDays(pickup), parseDays(ret));
+  const feeLine = areaFees(area, fees);
   return (
     <View testID={"shipping-area-" + area.area_id} style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: issue ? colors.red : colors.border, backgroundColor: colors.bg }}>
+      {/* Province first: a province can mix delivery and shipping areas, so «حمص · الزهرة» says which one ships. */}
       <View style={[s.row, { gap: 8 }]}>
         <Icon name="pin" size={16} color={colors.primary} />
-        <Text style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>{area.name}{area.province ? <Text style={[s.muted, { fontWeight: "400" }]}> · {area.province}</Text> : null}</Text>
-        {area.is_default ? <Text style={[s.muted, { fontSize: 12 }]}>الافتراضي</Text> : null}
+        <Text style={{ flex: 1, fontWeight: "700" }} numberOfLines={2}>{area.province ? area.province + " · " : ""}{area.name}</Text>
+        {area.company ? (
+          <View style={[s.row, { gap: 4, paddingHorizontal: 8, minHeight: 26, borderRadius: 13, backgroundColor: colors.soft }]}>
+            <Icon name="truck" size={13} color={colors.primary} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary }} numberOfLines={1}>{area.company}</Text>
+          </View>
+        ) : null}
       </View>
+      <View testID={"shipping-area-terms-" + area.area_id} style={{ gap: 4, padding: 10, borderRadius: 12, backgroundColor: colors.card }}>
+        <Fact label="أجرة الشحن على الزبون" value={area.delivery_fee == null ? "—" : money(area.delivery_fee)} />
+        <Fact label="أجرك لكل شحنة مُسلَّمة" value={area.officer_fee == null || Number(area.officer_fee) === 0 ? "—" : money(area.officer_fee)} />
+        <Fact label="رسوم تحصيل الشركة" value={feeLine} tone={feeLine === "لم تُحدَّد بعد" ? colors.warning : undefined} />
+        <Text style={[s.muted, { fontSize: 11 }]}>الأجرتان تحددهما الإدارة، ورسوم التحصيل تحددها أنت أدناه.</Text>
+      </View>
+      {area.is_default ? <Text style={[s.muted, { fontSize: 12 }]}>المواعيد على الافتراضي</Text> : null}
       <View style={[s.row, { gap: 12, alignItems: "flex-start" }]}>
         <Stepper testID={"pickup-days-" + area.area_id} label="بعد كم يوماً يصير جاهزاً للاستلام" value={pickup} onChange={onPickup} invalid={!!issue} />
         <Stepper testID={"return-days-" + area.area_id} label="بعد كم يوماً يحين موعد استرداده" value={ret} onChange={onReturn} invalid={!!issue} />
@@ -71,6 +107,10 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
   const valueOf = (a: ShippingSettingsArea) => edit[a.area_id] ?? { p: String(a.pickup_days), r: String(a.return_days) };
   const changed = areas.filter((a) => { const v = valueOf(a); return parseDays(v.p) !== a.pickup_days || parseDays(v.r) !== a.return_days; });
   const invalid = changed.some((a) => { const v = valueOf(a); return daysIssue(parseDays(v.p), parseDays(v.r)) !== null; });
+  // The companies' bands, reported by the fees card: each area shows the collection fees that apply to it.
+  const [fees, setFees] = useState<FeeSchedule[] | null>(null);
+  const daysPooled = usePendingChange("shipping-days", { count: changed.length, apply: () => saveAreas(), discard: () => setEdit({}),
+    problem: invalid ? "صحّح أيام المناطق المعلّمة بالأحمر قبل الاعتماد." : null, section: "shipping" });
   const saveAreas = async () => {
     setAreaError("");
     try {
@@ -92,15 +132,22 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
   const unknown = unknownPlaceholders(templateForStorage(text));
   const dirty = text.trim() !== saved;
   const isDefault = !prefs.pickupReminderTemplate;
+  const saveTemplate = async () => {
+    setTplError("");
+    try { const stored = templateForStorage(text.trim()); await onSave({ pickupReminderTemplate: stored === defaultPickupReminderTemplate ? "" : stored }); }
+    catch (e) { setTplError(message(e)); throw e; }
+  };
+  const tplPooled = usePendingChange("shipping-template", { count: dirty ? 1 : 0, apply: saveTemplate, discard: () => setText(saved),
+    problem: !text.trim() ? "اكتب نص رسالة التذكير قبل الاعتماد." : unknown.length ? "في رسالة التذكير متغير غير معروف؛ استخدم الأزرار." : null, section: "shipping" });
 
   return (
     <View style={{ gap: 12 }} testID="shipping-settings">
       <Card style={{ gap: 12 }}>
         <View style={[s.row, { gap: 8 }]}>
           <Icon name="truck" size={20} color={colors.primary} />
-          <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700", fontSize: 17 }}>مواعيد الشحن لكل منطقة</Text>
+          <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700", fontSize: 17 }}>مناطق الشحن</Text>
         </View>
-        <Text style={s.muted}>بعد اليوم الأول تظهر الشحنة في «جاهزة للاستلام» لتذكّر زبونها، وبعد اليوم الثاني في «حان موعد استردادها» لتتابع الشركة. الافتراضي 7 و14 يوماً.</Text>
+        <Text style={s.muted}>لكل منطقة شركتها وأجورها، ومواعيدها: بعد اليوم الأول تصير الشحنة «تم الوصول» و«جاهزة للاستلام» لتذكّر زبونها، وبعد اليوم الثاني «حان موعد استردادها». الافتراضي 7 و14 يوماً.</Text>
         {load.status === "loading" ? <ListLoading label="جارٍ جلب إعدادات الشحن" count={2} lines={2} amount={false} testID="shipping-settings-loading" />
           : load.status === "error" ? (
             <View testID="shipping-settings-error" style={{ gap: 8, alignItems: "flex-start" }}>
@@ -113,16 +160,16 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
             <>
               {areas.map((a) => {
                 const v = valueOf(a);
-                return <AreaRow key={a.area_id} area={a} pickup={v.p} ret={v.r}
+                return <AreaRow key={a.area_id} area={a} pickup={v.p} ret={v.r} fees={fees}
                   onPickup={(x) => setEdit((e) => ({ ...e, [a.area_id]: { ...valueOf(a), p: x } }))} onReturn={(x) => setEdit((e) => ({ ...e, [a.area_id]: { ...valueOf(a), r: x } }))} />;
               })}
               <Collapsible open={!!areaError}><Text accessibilityRole="alert" style={{ color: colors.red }}>{areaError}</Text></Collapsible>
-              <StateButton testID="shipping-days-save" label={changed.length > 1 ? `حفظ ${changed.length} مناطق` : "حفظ المواعيد"} doneLabel="حُفظت" disabled={!changed.length || invalid || readonly} onPress={saveAreas} />
+              {!daysPooled ? <StateButton testID="shipping-days-save" label={changed.length > 1 ? `حفظ ${changed.length} مناطق` : "حفظ المواعيد"} doneLabel="حُفظت" disabled={!changed.length || invalid || readonly} onPress={saveAreas} /> : null}
             </>
           )}
       </Card>
 
-      <ShippingFees readonly={readonly} />
+      <ShippingFees readonly={readonly} onLoaded={setFees} />
 
       <Card style={{ gap: 10 }} testID="pickup-template">
         <View style={[s.row, { gap: 8 }]}>
@@ -146,19 +193,23 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
           {unknown.length ? <Text style={{ color: colors.red, fontSize: 12 }}>متغير غير معروف: {unknown.join(" ")}؛ استخدم الأزرار أعلاه.</Text> : null}
         </View>
         {!!tplError && <Text accessibilityRole="alert" style={{ color: colors.red }}>{tplError}</Text>}
-        <View style={[s.row, { gap: 8 }]}>
-          <View style={{ flex: 1 }}>
-            <StateButton testID="template-save" label="حفظ الرسالة" doneLabel="حُفظت" disabled={!dirty || !text.trim() || unknown.length > 0} onPress={async () => {
-              setTplError("");
-              try { const stored = templateForStorage(text.trim()); await onSave({ pickupReminderTemplate: stored === defaultPickupReminderTemplate ? "" : stored }); } catch (e) { setTplError(message(e)); throw e; }
-            }} />
+        {!tplPooled ? (
+          <View style={[s.row, { gap: 8 }]}>
+            <View style={{ flex: 1 }}>
+              <StateButton testID="template-save" label="حفظ الرسالة" doneLabel="حُفظت" disabled={!dirty || !text.trim() || unknown.length > 0} onPress={saveTemplate} />
+            </View>
+            <View style={{ flex: 1 }}><StateButton outline label="إلغاء التغييرات" disabled={!dirty} onPress={async () => setText(saved)} /></View>
           </View>
-          <View style={{ flex: 1 }}><StateButton outline label="إلغاء التغييرات" disabled={!dirty} onPress={async () => setText(saved)} /></View>
-        </View>
-        <StateButton outline testID="template-reset" label="استعادة الرسالة الافتراضية" doneLabel="استُعيدت" disabled={isDefault && text === fallback} onPress={async () => {
-          setTplError("");
-          try { await onSave({ pickupReminderTemplate: "" }); setText(fallback); } catch (e) { setTplError(message(e)); throw e; }
-        }} />
+        ) : null}
+        {tplPooled ? (
+          // Brings the default text into the box; the screen's bar approves it.
+          <StateButton outline testID="template-reset" label="استعادة الرسالة الافتراضية" disabled={text === fallback} onPress={async () => setText(fallback)} />
+        ) : (
+          <StateButton outline testID="template-reset" label="استعادة الرسالة الافتراضية" doneLabel="استُعيدت" disabled={isDefault && text === fallback} onPress={async () => {
+            setTplError("");
+            try { await onSave({ pickupReminderTemplate: "" }); setText(fallback); } catch (e) { setTplError(message(e)); throw e; }
+          }} />
+        )}
       </Card>
     </View>
   );

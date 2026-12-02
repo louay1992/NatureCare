@@ -83,7 +83,10 @@ const http = require("node:http");
         : { ...c, exceptions: [...c.exceptions.filter((e) => e.area_id !== body.p_area), ...(body.p_tiers.length ? [{ ...c.areas.find((x) => x.area_id === body.p_area), tiers: body.p_tiers, updated_at: now(), updated_by_admin: false }] : [])] });
       result = fees;
     }
-    else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [{ area_id: "a1", name: "الشهباء", province: "حلب", pickup_days: 7, return_days: 14, is_default: true }, { area_id: "a2", name: "الفرقان", province: "حلب", pickup_days: 5, return_days: 12, is_default: false }] };
+    else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [
+      { area_id: "a1", name: "الشهباء", province: "حلب", pickup_days: 7, return_days: 14, is_default: true, company_id: "co1", company: "زاجل للشحن", delivery_fee: 15000, officer_fee: 3000 },
+      { area_id: "a2", name: "الفرقان", province: "حلب", pickup_days: 5, return_days: 12, is_default: false, company_id: "co1", company: "زاجل للشحن", delivery_fee: 15000, officer_fee: 3000 },
+      { area_id: "a4", name: "الزهرة", province: "حمص", pickup_days: 7, return_days: 14, is_default: true, company_id: "co2", company: "الأمل للشحن", delivery_fee: 20000, officer_fee: 2500 }] };
     else if (p.endsWith("/captain_shipping_stock")) result = { companies: [{ id: "co1", name: "زاجل للشحن", pieces: 10, orders: 5, products: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 8, orders: 4 }, { product_id: "p2", name: "زيت الأرغان", qty: 2, orders: 1 }] }],
       by_product: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 8, orders: 4, companies: [{ id: "co1", name: "زاجل للشحن", qty: 8 }] }, { product_id: "p2", name: "زيت الأرغان", qty: 2, orders: 1, companies: [{ id: "co1", name: "زاجل للشحن", qty: 2 }] }],
       orders: orders.filter((o) => o.status === "in_delivery").map((o) => ({ order_id: o.id, order_no: o.order_no, customer_name: o.customer_name, company_id: "co1", stage: o.shipping_stage, waybill_no: o.waybill_no, days: Math.floor((Date.now() - Date.parse(o.shipping_handed_at)) / 864e5), items: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 2 }] })) };
@@ -190,7 +193,7 @@ const http = require("node:http");
       for (let i = 0; i < 25 && !(await st.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
       await st.scrollIntoViewIfNeeded(); await shot("6-01-settings-days");
       await page.getByTestId("pickup-days-a1").fill("15").catch(() => {}); await shot("6-02-settings-invalid");
-      await page.getByTestId("pickup-days-a1").fill("6").catch(() => {});
+      await page.getByTestId("pickup-days-a1").fill("6").catch(() => {}); await page.waitForTimeout(400); await shot("6-02b-settings-bar");
       for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(250); }
       await shot("6-03-reminder-template");
     }
@@ -207,7 +210,8 @@ const http = require("node:http");
       await page.getByTestId("fees-co1-company-band-2-to").fill("200000"); await page.getByTestId("fees-co1-company-band-3-fee").fill("6500"); await page.keyboard.press("Tab");
       await page.waitForTimeout(400); await page.getByTestId("fees-co1-company-band-2").scrollIntoViewIfNeeded(); await shot("7-05-fees-end-before-start");
       await page.getByTestId("fees-co1-company-band-2-to").fill("400000"); await page.keyboard.press("Tab"); await page.waitForTimeout(300);
-      await tap(page.getByTestId("fees-co1-company-save")); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
+      await shot("7-05b-fees-bar-counts"); // the screen's bar appears with the change count
+      await tap(page.getByTestId("prefs-apply")); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
       await tap(page.getByTestId("fees-exception-a2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-exception-a2").scrollIntoViewIfNeeded(); await shot("7-07-fees-exception-open");
       await tap(page.getByTestId("fees-co1-add-exception")); await page.waitForTimeout(500); await page.getByTestId("fees-co1-add-exception").or(page.getByTestId("fees-pick-a1")).first().scrollIntoViewIfNeeded(); await shot("7-08-fees-pick-area");
       await tap(page.getByTestId("fees-pick-a3")); await page.waitForTimeout(600); await page.getByTestId("fees-co1-new-exception").scrollIntoViewIfNeeded(); await shot("7-09-fees-new-exception");

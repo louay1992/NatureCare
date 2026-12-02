@@ -236,11 +236,13 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
   const [error, setError] = useState("");
   const flight = useRef(false);
   const rise = useRef(new Animated.Value(1)).current;
+  // It rises into view when it appears (the first change) and again when the way-out question replaces the button.
+  const shown = changes > 0 || leaving;
   useEffect(() => {
     if (reduced) { rise.setValue(1); return; }
     rise.setValue(0);
     Animated.timing(rise, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
-  }, [leaving, reduced, rise]);
+  }, [leaving, shown, reduced, rise]);
   useEffect(() => {
     if (state !== "done") return;
     const t = setTimeout(() => setState("idle"), 1400);
@@ -267,6 +269,9 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
     }
   };
   const busy = state === "busy";
+  // Shown only when there is something to approve (owner, 2 December 2026): a change, a way out to confirm, the moment of
+  // success after approving, or a failure to read. With nothing pending the screen keeps its full height.
+  if (!changes && !leaving && state === "idle" && !error) return null;
   return (
     <View testID={testID} style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
       shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6 }}>
@@ -294,7 +299,7 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
             kind={state === "done" ? "success" : "primary"}
             busy={busy}
             disabled={!changes && state !== "done"}
-            label={state === "done" ? "اعتُمدت التفضيلات" : busy ? "جارٍ الاعتماد…" : changes ? "اعتماد التفضيلات" : "لا تغييرات بعد"}
+            label={state === "done" ? "اعتُمدت التغييرات" : busy ? "جارٍ الاعتماد…" : changes === 1 ? "اعتماد التغيير" : "اعتماد التغييرات"}
             count={state === "idle" && changes > 0 ? changes : 0}
             onPress={(event) => void run(event, false)}
           />

@@ -124,7 +124,7 @@ export const ModeStage = ({ mode, children }: { mode: OrdersMode; children: Reac
  * long finished list costs nothing. The first time it opens the content is measured while hidden, then it grows. When
  * settled it lays out freely (its content may change height). Reduced motion toggles at once.
  */
-export function Collapsible({ open, children, testID }: { open: boolean; children: React.ReactNode; testID?: string }) {
+export function Collapsible({ open, children, testID, keepMounted = false }: { open: boolean; children: React.ReactNode; testID?: string; keepMounted?: boolean }) {
   const motion = useMotion();
   const [h, setH] = useState<number | null>(null);
   const [phase, setPhase] = useState<"open" | "closed" | "measure" | "anim">(open ? "open" : "closed");
@@ -154,13 +154,14 @@ export function Collapsible({ open, children, testID }: { open: boolean; childre
     run.start(({ finished }) => { if (finished) setPhase("closed"); });
     return () => run.stop();
   }, [open, measured, motion, v]);
-  if (phase === "closed") return null;
-  const inner = (
-    <View testID={testID} onLayout={(e) => { const next = Math.ceil(e.nativeEvent.layout.height); if (next > 0) setH((was0) => (was0 === next ? was0 : next)); }}>{children}</View>
-  );
-  if (phase === "measure") return <View style={{ opacity: 0 }} pointerEvents="none">{inner}</View>;
-  if (phase === "open") return inner;
+  if (phase === "closed" && !keepMounted) return null;
+  // One structure in every phase (only the style changes), so the content is never remounted while it opens or closes;
+  // with `keepMounted` it also stays mounted, hidden, when closed (an unapproved edit inside survives folding).
+  const style = phase === "closed" ? { display: "none" as const } : phase === "measure" ? { opacity: 0 } : phase === "open" ? null
+    : { overflow: "hidden" as const, opacity: v, height: h === null ? undefined : v.interpolate({ inputRange: [0, 1], outputRange: [0, h] }) };
   return (
-    <Animated.View style={{ overflow: "hidden", opacity: v, height: h === null ? undefined : v.interpolate({ inputRange: [0, 1], outputRange: [0, h] }) }}>{inner}</Animated.View>
+    <Animated.View style={style} pointerEvents={phase === "measure" || phase === "closed" ? "none" : "auto"}>
+      <View testID={testID} onLayout={(e) => { const next = Math.ceil(e.nativeEvent.layout.height); if (next > 0) setH((was0) => (was0 === next ? was0 : next)); }}>{children}</View>
+    </Animated.View>
   );
 }

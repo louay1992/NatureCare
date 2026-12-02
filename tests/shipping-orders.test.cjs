@@ -344,5 +344,12 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.equal(await stage(c),'return_started','a return stays manual');
    assert.equal(await tick(),0,'nothing left to move');
   });
+
+  await t.test('the officer sees each shipping area with its province, company, the customer\'s fee and his wage',async()=>{
+   await as('cap1');
+   const areas=(await one('select captain_shipping_settings(null)')).areas;
+   const q=areas.find(a=>a.area_id===shipArea);
+   assert.deepEqual([q.name,q.province,q.company_id,q.company,Number(q.delivery_fee),Number(q.officer_fee)],['Qudsaya','Damascus',company,'Zajil',15,3]);
+  });
  }finally{await db.close();}
 });
