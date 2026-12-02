@@ -16,6 +16,7 @@ import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors,
 import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
+import { PlanBadge } from "./OrderLens";
 import { canEditItems, canHandOff } from "../domain/operations";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
@@ -95,6 +96,7 @@ export function OrderCard({
   onEdit,
   ops,
   onOps,
+  onPlan,
 }: {
   order: Order;
   currency: string;
@@ -112,6 +114,8 @@ export function OrderCard({
   onEdit?: (o: Order) => void;
   ops?: CardOps;
   onOps?: (kind: OpsAction, o: Order) => void;
+  /** 3.7: opens the captain's private note and planned time of an order in delivery. */
+  onPlan?: (o: Order) => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -213,6 +217,8 @@ export function OrderCard({
           ...(ops?.revision ? [{ label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
         ]
       : []),
+    ...(onPlan && o.status === "in_delivery" && !actionsDisabled
+      ? [{ label: o.captain_note || o.captain_eta ? "تعديل ملاحظتي ووقتي" : "ملاحظتي ووقتي", icon: "hourglass", onPress: () => onPlan(o) }] : []),
     ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
     ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
@@ -313,6 +319,8 @@ export function OrderCard({
         </View>
       </View>
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
+      {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
+      {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
         const pills: { key: string; icon: string; text: string; tone: "warning" | "info" | "danger" | "neutral"; kind: OpsAction; label: string }[] = [];

@@ -1,21 +1,211 @@
-// "Today": the next order with everything needed to act on it, what needs the captain's action, today's counts,
-// the orders after the next one, and the custody. One gold action per screen (60/30/10): the hero's main button.
+// "Today", the captain's most important screen. Read top to bottom it answers, in order:
+//   1. How is my day going?      → the day pulse: a ring of today's deliveries, today's fees, what is still open.
+//   2. What do I do right now?   → the next order, with everything needed to act on it and one gold action (60/30/10).
+//   3. What needs my attention?  → one compact card of action rows (follow-ups, preparation, stock), worst first.
+//   4. What comes after?         → a short route of the next orders, then the open counts and the custody.
+// When nothing is waiting, the animated NatureCare logo breathes in a calm card instead of an empty screen.
+//
+// Motion map (development plan §8; every motion settles at once when motion is reduced):
+//   - Entrance: the sections rise 10 px and fade in, 55 ms apart, ease-out 280 ms. Once per app session only:
+//     returning to the tab is frequent and stays still.
+//   - Day ring: the arc draws to today's share in 600 ms (ease-out) on the session's first view and follows later
+//     changes from where it was; the delivered count rolls. A finished day pops the check once (spring) in step
+//     with a success haptic; the count stays until the check replaces it.
+//   - Next order: when it changes (delivered, started), the new order slides in from the left edge, the way "next"
+//     enters in Arabic (native RTL push), 240 ms. Its products unfold under a turning chevron.
+//   - Icons: the follow-up hourglass turns over once (300 ms) and the preparation bar fills once, with the entrance.
+//     A return to the tab keeps the ring, icons, bar and logo still: it happens dozens of times a day.
+//   - Press: every tappable surface dips to 97% (90 ms in, 140 ms out, after a 60 ms press delay so a scroll does
+//     not dip the cards); contact buttons to 92%.
 import { Pull, type Refresh } from "./motion";
-import React from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Linking, Platform, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Button, Icon, RollingNumber, StatusBadge, Text, useTheme } from "./primitives";
+import Svg, { Circle } from "react-native-svg";
+import * as Haptics from "expo-haptics";
+import { Button, Icon, RollingNumber, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
+import { AnimatedLogo } from "./AnimatedLogo";
+import { useAnimatedValue } from "./animation";
 import { followupStatuses, mapLink, money, cashDue, phone, statuses, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
 import type { Order, Snapshot, Status } from "../domain/types";
 
-const workDate = new Intl.DateTimeFormat("ar-SY-u-nu-latn", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  timeZone: "Asia/Damascus",
-});
+const native = Platform.OS !== "web";
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const workDate = new Intl.DateTimeFormat("ar-SY-u-nu-latn", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Damascus" });
+const hourOf = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Damascus" }).format(d));
 const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus" }).format(d);
 const byAge = (a: Order, b: Order) => Date.parse(a.created_at) - Date.parse(b.created_at);
+const greeting = (h: number) => (h < 12 ? "صباح الخير" : h < 18 ? "نهارك سعيد" : "مساء الخير");
+
+// The entrance plays once per app session: the first time Today appears, not on every return to the tab.
+let introPlayed = false;
+
+/** One section of the entrance: rises 10 px and fades in after `index` × 55 ms. */
+function Rise({ index, play, children }: { index: number; play: boolean; children: React.ReactNode }) {
+  const v = useAnimatedValue(play ? 0 : 1);
+  useEffect(() => {
+    if (!play) return;
+    Animated.timing(v, { toValue: 1, duration: 280, delay: index * 55, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [play, index, v]);
+  if (!play) return <>{children}</>;
+  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+}
+
+/** Press feedback: dips to `depth` in 90 ms and returns in 140 ms (timing, no bounce: a tap carries no momentum). */
+function Press({ onPress, depth = 0.97, style, children, disabled, ...a11y }: {
+  onPress: () => void;
+  depth?: number;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+  disabled?: boolean;
+  testID?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  accessibilityState?: { expanded?: boolean; disabled?: boolean };
+}) {
+  const motion = useMotion();
+  const v = useAnimatedValue(1);
+  const to = (x: number, ms: number) => {
+    if (motion) Animated.timing(v, { toValue: x, duration: ms, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+    else v.setValue(1);
+  };
+  return (
+    // A short press delay: a finger that starts a scroll does not dip every card it lands on.
+    <Pressable accessibilityRole="button" unstable_pressDelay={60} disabled={disabled} onPressIn={() => to(depth, 90)} onPressOut={() => to(1, 140)} onPress={onPress} {...a11y}>
+      <Animated.View style={[style, { transform: [{ scale: v }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+/** Today's deliveries as a ring: draws to its share, follows later changes, pops a check once when the day is done. */
+function DayRing({ done, total, size, track, fill, ink, muted, play }: { done: number; total: number; size: number; track: string; fill: string; ink: string; muted: string; play: boolean }) {
+  const motion = useMotion();
+  const { prefs } = React.useContext(UiContext);
+  const ratio = total > 0 ? Math.min(1, done / total) : 0;
+  const complete = total > 0 && done >= total;
+  // The first appearance in a session draws from empty; a return to the tab starts where the day already is.
+  const draw = useAnimatedValue(motion && play ? 0 : ratio);
+  const pop = useAnimatedValue(complete ? 1 : 0);
+  const celebrated = useRef(complete);
+  useEffect(() => {
+    if (!motion) {
+      draw.setValue(ratio);
+      return;
+    }
+    Animated.timing(draw, { toValue: ratio, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [ratio, motion, draw]);
+  useEffect(() => {
+    if (!complete) {
+      celebrated.current = false;
+      pop.setValue(0);
+      return;
+    }
+    if (celebrated.current) {
+      pop.setValue(1);
+      return;
+    }
+    celebrated.current = true;
+    // The haptic is not motion: it marks the finished day even with reduced motion, in step with the check.
+    const success = () => {
+      if (prefs.haptics && native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    };
+    if (!motion) {
+      pop.setValue(1);
+      success();
+      return;
+    }
+    pop.setValue(0);
+    let alive = true;
+    const wait = Animated.delay(600);
+    wait.start(({ finished }) => {
+      if (!finished || !alive) return;
+      success();
+      Animated.spring(pop, { toValue: 1, speed: 14, bounciness: 12, useNativeDriver: native }).start();
+    });
+    return () => {
+      alive = false;
+      wait.stop();
+    };
+  }, [complete, motion, pop, prefs.haptics]);
+  const stroke = 9, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size} height={size} style={{ position: "absolute" }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        <AnimatedCircle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={fill}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${c} ${c}`}
+          strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [c, 0] })}
+          // Arabic progress runs from the top towards the right, so the arc grows counter-clockwise.
+          transform={`translate(${size} 0) scale(-1 1) rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      {complete ? (
+        <>
+          {/* The count stays until the check takes its place. */}
+          <Animated.View style={{ position: "absolute", alignItems: "center", opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+            <Text style={{ fontSize: 26, lineHeight: 30, fontWeight: "700", color: ink, fontVariant: ["tabular-nums"] }}>{done}</Text>
+          </Animated.View>
+          <Animated.View style={{ opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
+            <Icon name="check" size={34} color={fill} />
+          </Animated.View>
+        </>
+      ) : (
+        <View style={{ alignItems: "center" }}>
+          <RollingNumber value={done} format={(n) => String(n)} style={{ fontSize: 26, lineHeight: 30, fontWeight: "700", color: ink, fontVariant: ["tabular-nums"] }} />
+          <Text style={{ fontSize: 11, lineHeight: 16, color: muted }}>{total > 0 ? `من ${total}` : "اليوم"}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** An icon that turns over once when it appears (the follow-up hourglass). */
+function FlipOnce({ play, children }: { play: boolean; children: React.ReactNode }) {
+  const motion = useMotion();
+  const run = motion && play;
+  const v = useAnimatedValue(run ? 0 : 1);
+  useEffect(() => {
+    if (run) Animated.timing(v, { toValue: 1, duration: 300, delay: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [run, v]);
+  return <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>{children}</Animated.View>;
+}
+
+/** A bar that fills once from the start edge (the right, in Arabic). */
+function FillBar({ percent, color, track, play }: { percent: number; color: string; track: string; play: boolean }) {
+  const motion = useMotion();
+  const run = motion && play;
+  const v = useAnimatedValue(run ? 0 : 1);
+  useEffect(() => {
+    if (run) Animated.timing(v, { toValue: 1, duration: 600, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [run, v]);
+  return (
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }} style={{ backgroundColor: track, height: 6, borderRadius: 3, overflow: "hidden", flexDirection: "row-reverse" }}>
+      <Animated.View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: v.interpolate({ inputRange: [0, 1], outputRange: ["0%", Math.max(0, Math.min(100, percent)) + "%"] }) }} />
+    </View>
+  );
+}
+
+/** The next order's content slides in from the left edge, the way "next" enters in Arabic, when it changes. */
+function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
+  const motion = useMotion();
+  const v = useAnimatedValue(1);
+  const last = useRef(id);
+  useEffect(() => {
+    if (last.current === id) return;
+    last.current = id;
+    if (!motion) return;
+    v.setValue(0);
+    Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [id, motion, v]);
+  return <Animated.View style={{ gap: 12, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }] }}>{children}</Animated.View>;
+}
 
 export function Dashboard({
   data,
@@ -51,6 +241,16 @@ export function Dashboard({
   top?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
+  const motion = useMotion();
+  const [play] = useState(() => motion && !introPlayed);
+  useEffect(() => {
+    introPlayed = true;
+  }, []);
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const turn = useAnimatedValue(0);
+  useEffect(() => {
+    Animated.timing(turn, { toValue: itemsOpen ? 1 : 0, duration: motion ? 200 : 0, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [itemsOpen, motion, turn]);
   const currency = data.settings.currency || "";
   // Private sales have their own section in the orders tab.
   const work = data.orders.filter((o) => o.order_source !== "captain_sale");
@@ -60,9 +260,12 @@ export function Dashboard({
   const queue = [...enRoute, ...assigned, ...followup];
   const next = queue[0];
   const after = queue.slice(1, 4);
-  const today = dayKey(new Date());
+  const now = new Date();
+  const today = dayKey(now);
   const deliveredToday = work.filter((o) => o.status === "delivered" && o.delivered_at && dayKey(new Date(o.delivered_at)) === today);
   const feesToday = deliveredToday.reduce((n, o) => n + Number(o.delivery_fee || 0), 0);
+  // Today's workload: what was delivered today and what is still open for delivery (follow-ups wait on the customer).
+  const dayTotal = deliveredToday.length + enRoute.length + assigned.length;
   const prepare = enRoute.length > 0 && remaining > 0;
   const completion = preparationTotal ? Math.round((1 - remaining / preparationTotal) * 100) : 0;
   const low = Number(data.settings.low_stock || 3);
@@ -72,167 +275,267 @@ export function Dashboard({
     lowStock = data.stock.filter((i) => free(i) > 0 && free(i) <= low),
     short = [...out, ...lowStock];
   const follow = followups && followups.due + followups.today + followups.late > 0 ? followups : null;
-  const needsAction = prepare || short.length > 0 || !!follow;
+  const urgentFollow = !!follow && (follow.due > 0 || follow.late > 0);
+  const actionCount = (follow ? 1 : 0) + (prepare ? 1 : 0) + (short.length ? 1 : 0);
+  const needsAction = actionCount > 0;
   const counts = [
     { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
     { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "truck" },
     { status: "followup", label: "للمتابعة", count: followup.length, icon: "phoneoff" },
-    { status: "delivered", label: "سُلّمت اليوم", count: deliveredToday.length, icon: "checkc" },
   ] as const;
   const open = (url: string | null) => url && void Linking.openURL(url).catch(() => {});
+  const firstName = (data.captain.name || "").trim().split(/\s+/)[0] || "";
+  const items = next?.order_items || [];
+  const pieces = items.reduce((n, i) => n + Number(i.qty || 0), 0);
+  const dayLine = dayTotal === 0
+    ? "لا طلبات اليوم بعد"
+    : deliveredToday.length >= dayTotal
+      ? "أنهيت كل طلبات اليوم"
+      : `بقي ${dayTotal - deliveredToday.length} ${dayTotal - deliveredToday.length === 1 ? "طلب" : "طلبات"} لليوم`;
+  const chevron = <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={16} color={colors.muted} /></View>;
+  let section = 0;
   return (
     <Pull refresh={refresh}>
     <ScrollView contentContainerStyle={s.content} testID="dashboard-screen">
-      <View style={{ gap: 2 }}>
-        <Text style={s.muted}>{workDate.format(new Date())}</Text>
-        <Text accessibilityRole="header" style={s.pageTitle}>
-          اليوم
-        </Text>
-      </View>
+      <Rise index={section++} play={play}>
+        <View style={{ gap: 2 }}>
+          <Text style={s.muted}>
+            {greeting(hourOf(now))}{firstName ? "، " + firstName : ""} · {workDate.format(now)}
+          </Text>
+          <Text accessibilityRole="header" style={s.pageTitle}>
+            اليوم
+          </Text>
+        </View>
+      </Rise>
       {top}
 
-      {next ? (
-        <LinearGradient colors={[colors.navy, colors.primary]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 12 }}>
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 21 }}>
-              الطلب التالي · {queue.length > 1 ? `1 من ${queue.length}` : "الوحيد الآن"}
-            </Text>
-            <View style={[s.row, { backgroundColor: "rgba(255,255,255,.14)", borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
-              <Icon name={statuses[next.status].icon} size={14} color="#FFFAF0" />
-              <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 20, fontWeight: "700" }}>{statuses[next.status].label}</Text>
+      {/* 1. The day pulse. A tap opens what was delivered today. */}
+      <Rise index={section++} play={play}>
+        <Press
+          testID="today-pulse"
+          accessibilityLabel={`سُلّمت اليوم ${deliveredToday.length} من ${dayTotal}، ${dayLine}${feesToday > 0 && !hideBalance ? "، أجورك اليوم " + money(feesToday, currency) : ""}. افتح المسلّمة اليوم`}
+          onPress={() => onOrders("delivered")}
+          style={[s.card, s.row, { gap: 14, padding: 14 }]}
+        >
+          <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.soft} fill={colors.green} ink={colors.text} muted={colors.muted} />
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
+            <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
+            <View style={[s.row, { gap: 6 }]}>
+              <Icon name="cash" size={16} color={colors.accent} />
+              <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>أجورك اليوم</Text>
+              {hideBalance ? (
+                <Text style={{ fontWeight: "700", fontSize: 14 }}>••••</Text>
+              ) : (
+                <RollingNumber value={feesToday} format={(n) => money(n, currency)} style={{ fontWeight: "700", fontSize: 14, lineHeight: 22, fontVariant: ["tabular-nums"] }} />
+              )}
             </View>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`افتح الطلب ${next.order_no}`} onPress={() => onOrder(next)} style={{ gap: 4 }}>
-            <Text style={{ color: "#FFFAF0", fontSize: 20, lineHeight: 30, fontWeight: "700" }} numberOfLines={2}>
-              {next.customer_name}
-            </Text>
-            {!!next.customer_address && (
-              <Text style={{ color: colors.headerText }} numberOfLines={2}>
-                {next.customer_address}
-              </Text>
-            )}
-            {!!next.note && (
-              <View style={[s.row, { backgroundColor: "rgba(255,255,255,.1)", borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
-                <Icon name="note" size={16} color={colors.accent} />
-                <Text style={{ color: "#F3DFB0", fontSize: 13, lineHeight: 21, flex: 1 }} numberOfLines={2}>
-                  {next.note}
-                </Text>
-              </View>
-            )}
-          </Pressable>
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={{ color: colors.headerText, fontSize: 13 }}>#{next.order_no} · {walletPaid(next) ? "مدفوع من الرصيد · لا تحصيل نقدي" : "للتحصيل"}</Text>
-            <Text style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(next), currency)}</Text>
-          </View>
-          <View style={s.row}>
-            {[
-              { label: "اتصال", icon: "phone", url: "tel:" + phone(next.customer_phone, "") },
-              { label: "واتساب", icon: "wa", url: whatsapp(next, data.captain.name, data.settings.business_name || "", currency, data.settings.phone_country || "") },
-              { label: "الخريطة", icon: "pin", url: mapLink(next) },
-            ].map((c) => (
-              <Pressable
-                key={c.label}
-                accessibilityRole="button"
-                accessibilityLabel={c.label + " — " + next.customer_name}
-                disabled={!c.url}
-                onPress={() => open(c.url)}
-                style={[s.row, { flex: 1, minHeight: 48, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: "rgba(255,255,255,.12)", opacity: c.url ? 1 : 0.4 }]}
-              >
-                <Icon name={c.icon} size={18} color="#FFFAF0" />
-                <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700" }}>{c.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {onAction && (
-            <Button
-              accent
-              icon={next.status === "in_delivery" ? "checkc" : "truck"}
-              label={next.status === "in_delivery" ? "تم التسليم" : "ابدأ التوصيل"}
-              testID="today-primary"
-              onPress={() => onAction(next, next.status === "in_delivery" ? "delivered" : "in_delivery")}
-            />
-          )}
-        </LinearGradient>
-      ) : needsAction ? null : (
-        <View style={[s.card, { alignItems: "center", gap: 8, paddingVertical: 24 }]}>
-          <Icon name="checkc" size={32} color={colors.green} />
-          <Text style={{ fontWeight: "700" }}>شغلك مرتب</Text>
-          <Text style={s.muted}>لا طلبات تحتاج إجراءً الآن.</Text>
-        </View>
-      )}
+          {chevron}
+        </Press>
+      </Rise>
 
-      {needsAction && (
-        <View style={{ gap: 10 }}>
-          <Text style={s.heading}>يحتاج تصرفك</Text>
-          {follow && (
-            // The late before the coming: overdue and due first, then today's postponed deliveries.
-            <Pressable testID="today-followups" accessibilityRole="button" accessibilityLabel={`${follow.total} طلب يحتاج متابعتك اليوم، افتح المتابعة`}
-              onPress={() => onFollowups?.(follow.due || follow.late ? "followup" : "postponed")}
-              style={({ pressed }) => [s.card, { gap: 6, borderWidth: 1, borderColor: follow.due || follow.late ? colors.red + "55" : colors.border, backgroundColor: pressed ? colors.soft : colors.card }]}>
-              <View style={s.row}>
-                <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: follow.due || follow.late ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="hourglass" size={20} color={follow.due || follow.late ? colors.red : colors.primary} />
+      {/* 2. The next order: everything needed to act on it, and the screen's one gold action. */}
+      {next ? (
+        <Rise index={section++} play={play}>
+          <LinearGradient testID="today-next" colors={[colors.navy, colors.dark ? colors.action : colors.primary]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 12 }}>
+            <SwapNext id={next.id}>
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 21 }}>
+                  الطلب التالي · {queue.length > 1 ? `1 من ${queue.length}` : "الوحيد الآن"}
+                </Text>
+                <View style={[s.row, { backgroundColor: "rgba(255,255,255,.14)", borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
+                  <Icon name={statuses[next.status].icon} size={14} color="#FFFAF0" />
+                  <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 20, fontWeight: "700" }}>{statuses[next.status].label}</Text>
                 </View>
-                <Text style={{ fontWeight: "700", flex: 1 }}>{follow.total} {follow.total === 1 ? "طلب يحتاج متابعتك اليوم" : "طلبات تحتاج متابعتك اليوم"}</Text>
-                <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={16} color={colors.muted} /></View>
               </View>
-              <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-                {follow.due > 0 && <StatusBadge label={follow.due + " اتصال مستحق"} tone="danger" />}
-                {follow.late > 0 && <StatusBadge label={follow.late + " حان موعدها"} tone="danger" />}
-                {follow.today > 0 && <StatusBadge label={follow.today + " توصيل اليوم"} tone="info" />}
-              </View>
-            </Pressable>
-          )}
-          {prepare && (
-            <Pressable accessibilityRole="button" accessibilityLabel="افتح سلة التجهيز" onPress={onBasket} style={[s.card, { gap: 8 }]}>
-              <View style={s.row}>
-                <Icon name="box" size={22} />
-                <Text style={{ fontWeight: "700", flex: 1 }}>جهّز منتجات الطلبات</Text>
-                <Text style={{ fontWeight: "700", color: colors.primary }}>{completion}%</Text>
-              </View>
-              <Text style={s.muted}>منتجات {enRoute.length} طلب قيد التوصيل</Text>
-              <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: completion }} style={{ backgroundColor: colors.soft, height: 8, borderRadius: 4 }}>
-                <View style={{ width: completion + "%", alignSelf: "flex-end", height: 8, borderRadius: 4, backgroundColor: colors.accent }} />
-              </View>
-            </Pressable>
-          )}
-          {short.length > 0 && (
-            // Out of stock and low are told apart, each item with what is free to sell; a tap opens the stock tab
-            // filtered to them.
-            <Pressable
-              testID="today-stock-alert"
-              accessibilityRole="button"
-              accessibilityLabel={[out.length ? out.length + " نفد" : "", lowStock.length ? lowStock.length + " منخفض" : ""].filter(Boolean).join("، ") + "، افتح المخزون"}
-              onPress={() => onStock?.(out.length ? "out" : "low")}
-              style={({ pressed }) => [s.card, { gap: 8, borderWidth: 1, borderColor: out.length ? colors.red + "55" : colors.warning + "55", backgroundColor: pressed ? colors.soft : colors.card }]}
-            >
-              <View style={s.row}>
-                <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: out.length ? colors.dangerFill : colors.warningFill, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="store" size={20} color={out.length ? colors.red : colors.warning} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ fontWeight: "700" }}>{out.length ? "منتجات نفدت من مستودعك" : "منتجات قاربت على النفاد"}</Text>
-                  <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-                    {out.length > 0 && <StatusBadge label={out.length + " نفد"} tone="danger" />}
-                    {lowStock.length > 0 && <StatusBadge label={lowStock.length + " منخفض"} tone="warning" />}
+              <Pressable accessibilityRole="button" accessibilityLabel={`افتح الطلب ${next.order_no}`} onPress={() => onOrder(next)} style={{ gap: 4 }}>
+                <Text style={{ color: "#FFFAF0", fontSize: 21, lineHeight: 31, fontWeight: "700" }} numberOfLines={2}>
+                  {next.customer_name}
+                </Text>
+                {!!(next.customer_address || next.governorate) && (
+                  <View style={[s.row, { gap: 6, alignItems: "flex-start" }]}>
+                    <Icon name="pin" size={15} color={colors.accent} />
+                    <Text style={{ color: colors.headerText, flex: 1 }} numberOfLines={2}>
+                      {next.customer_address || next.governorate}
+                    </Text>
                   </View>
-                </View>
-                <View style={{ transform: [{ rotate: "90deg" }] }}>
-                  <Icon name="chev" size={16} color={colors.muted} />
-                </View>
-              </View>
-              {short.slice(0, 3).map((i) => (
-                <View key={i.product_id || i.products.name} style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
-                  <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{i.products.name}</Text>
-                  <Text style={{ fontWeight: "700", color: free(i) <= 0 ? colors.red : colors.warning, fontVariant: ["tabular-nums"] }}>
-                    {free(i) <= 0 ? "نفد" : "متاح " + free(i)}
+                )}
+              </Pressable>
+              {!!next.note && (
+                <View style={[s.row, { backgroundColor: "rgba(255,255,255,.1)", borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
+                  <Icon name="note" size={16} color={colors.accent} />
+                  <Text style={{ color: "#F3DFB0", fontSize: 13, lineHeight: 21, flex: 1 }} numberOfLines={2}>
+                    {next.note}
                   </Text>
                 </View>
-              ))}
-              {short.length > 3 && <Text style={s.muted}>و{short.length - 3} غيرها</Text>}
-            </Pressable>
-          )}
-        </View>
+              )}
+              <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-end" }]}>
+                <View style={{ gap: 2 }}>
+                  <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 18 }}>#{next.order_no}</Text>
+                  <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 20 }}>{walletPaid(next) ? "مدفوع من الرصيد · لا تحصيل نقدي" : "للتحصيل"}</Text>
+                </View>
+                <Text style={{ color: "#FFFAF0", fontSize: 24, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(next), currency)}</Text>
+              </View>
+              {items.length > 0 && (
+                // Secondary detail, folded by default: what to hand over.
+                <View style={{ borderRadius: 14, backgroundColor: "rgba(255,255,255,.08)" }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pieces} قطعة في الطلب، ${itemsOpen ? "إخفاء" : "عرض"} المنتجات`}
+                    accessibilityState={{ expanded: itemsOpen }}
+                    onPress={() => setItemsOpen(!itemsOpen)}
+                    style={[s.row, { minHeight: 44, paddingHorizontal: 12, gap: 8 }]}
+                  >
+                    <Icon name="box" size={16} color="#FFFAF0" />
+                    <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700", flex: 1 }}>
+                      {pieces} {pieces === 1 ? "قطعة" : "قطع"} · {items.length} {items.length === 1 ? "منتج" : "منتجات"}
+                    </Text>
+                    <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>
+                      <Icon name="chev" size={16} color="#FFFAF0" />
+                    </Animated.View>
+                  </Pressable>
+                  {itemsOpen && (
+                    <View style={{ paddingHorizontal: 12, paddingBottom: 10, gap: 4 }}>
+                      {items.map((i) => (
+                        <View key={i.id} style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+                          <Text style={{ color: colors.headerText, fontSize: 13, flex: 1 }} numberOfLines={1}>{i.products.name}</Text>
+                          <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>×{i.qty}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+              <View style={s.row}>
+                {[
+                  { label: "اتصال", icon: "phone", url: "tel:" + phone(next.customer_phone, "") },
+                  { label: "واتساب", icon: "wa", url: whatsapp(next, data.captain.name, data.settings.business_name || "", currency, data.settings.phone_country || "") },
+                  { label: "الخريطة", icon: "pin", url: mapLink(next) },
+                ].map((c) => (
+                  <View key={c.label} style={{ flex: 1 }}>
+                    <Press
+                      accessibilityLabel={c.label + " — " + next.customer_name}
+                      disabled={!c.url}
+                      depth={0.92}
+                      onPress={() => open(c.url)}
+                      style={[s.row, { minHeight: 48, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: "rgba(255,255,255,.12)", opacity: c.url ? 1 : 0.4 }]}
+                    >
+                      <Icon name={c.icon} size={18} color="#FFFAF0" />
+                      <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700" }}>{c.label}</Text>
+                    </Press>
+                  </View>
+                ))}
+              </View>
+              {onAction && (
+                <Button
+                  accent
+                  icon={next.status === "in_delivery" ? "checkc" : "truck"}
+                  label={next.status === "in_delivery" ? "تم التسليم" : "ابدأ التوصيل"}
+                  testID="today-primary"
+                  onPress={() => onAction(next, next.status === "in_delivery" ? "delivered" : "in_delivery")}
+                />
+              )}
+            </SwapNext>
+          </LinearGradient>
+        </Rise>
+      ) : needsAction ? null : (
+        <Rise index={section++} play={play}>
+          <View testID="today-calm-card" style={[s.card, { alignItems: "center", gap: 6, paddingVertical: 22 }]}>
+            <AnimatedLogo size={64} testID="today-logo" active={play} />
+            <Text style={{ fontWeight: "700", fontSize: 17 }}>شغلك مرتب</Text>
+            <Text style={[s.muted, { textAlign: "center" }]}>لا طلبات تحتاج إجراءً الآن. ستصلك الطلبات الجديدة هنا فور إسنادها.</Text>
+          </View>
+        </Rise>
+      )}
+
+      {/* 3. What needs the captain, worst first, as rows of one card. */}
+      {needsAction && (
+        <Rise index={section++} play={play}>
+          <View style={{ gap: 8 }}>
+            <View style={[s.row, { gap: 8 }]}>
+              <Text style={s.heading}>يحتاج تصرفك</Text>
+              <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: urgentFollow || out.length ? colors.dangerFill : colors.warningFill, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: urgentFollow || out.length ? colors.red : colors.warning, fontSize: 12, lineHeight: 18, fontWeight: "700" }}>{actionCount}</Text>
+              </View>
+            </View>
+            <View style={[s.card, { padding: 0, overflow: "hidden" }]}>
+              {follow && (
+                // The late before the coming: overdue and due first, then today's postponed deliveries.
+                <Press
+                  testID="today-followups"
+                  accessibilityLabel={`${follow.total} طلب يحتاج متابعتك اليوم، افتح المتابعة`}
+                  depth={0.985}
+                  onPress={() => onFollowups?.(follow.due || follow.late ? "followup" : "postponed")}
+                  style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}
+                >
+                  <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: urgentFollow ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
+                    <FlipOnce play={play}><Icon name="hourglass" size={20} color={urgentFollow ? colors.red : colors.primary} /></FlipOnce>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                    <Text style={{ fontWeight: "700" }}>{follow.total} {follow.total === 1 ? "طلب يحتاج متابعتك اليوم" : "طلبات تحتاج متابعتك اليوم"}</Text>
+                    <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                      {follow.due > 0 && <StatusBadge label={follow.due + " اتصال مستحق"} tone="danger" />}
+                      {follow.late > 0 && <StatusBadge label={follow.late + " حان موعدها"} tone="danger" />}
+                      {follow.today > 0 && <StatusBadge label={follow.today + " توصيل اليوم"} tone="info" />}
+                    </View>
+                  </View>
+                  {chevron}
+                </Press>
+              )}
+              {follow && (prepare || short.length > 0) && <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 14 }} />}
+              {prepare && (
+                <Press accessibilityLabel={`جهّز منتجات الطلبات، ${completion}٪ جاهزة. افتح سلة التجهيز`} depth={0.985} onPress={onBasket} style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}>
+                  <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+                    <Icon name="box" size={20} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                    <View style={[s.row, { justifyContent: "space-between" }]}>
+                      <Text style={{ fontWeight: "700", flex: 1 }}>جهّز منتجات الطلبات</Text>
+                      <Text style={{ fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>{completion}%</Text>
+                    </View>
+                    <Text style={[s.muted, { fontSize: 13 }]}>منتجات {enRoute.length} طلب قيد التوصيل</Text>
+                    <FillBar percent={completion} color={colors.accent} track={colors.soft} play={play} />
+                  </View>
+                  {chevron}
+                </Press>
+              )}
+              {prepare && short.length > 0 && <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 14 }} />}
+              {short.length > 0 && (
+                // Out of stock and low are told apart, each item with what is free to sell; a tap opens the stock tab
+                // filtered to them.
+                <Press
+                  testID="today-stock-alert"
+                  accessibilityLabel={[out.length ? out.length + " نفد" : "", lowStock.length ? lowStock.length + " منخفض" : ""].filter(Boolean).join("، ") + "، افتح المخزون"}
+                  depth={0.985}
+                  onPress={() => onStock?.(out.length ? "out" : "low")}
+                  style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}
+                >
+                  <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: out.length ? colors.dangerFill : colors.warningFill, alignItems: "center", justifyContent: "center" }}>
+                    <Icon name="store" size={20} color={out.length ? colors.red : colors.warning} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                    <Text style={{ fontWeight: "700" }}>{out.length ? "منتجات نفدت من مستودعك" : "منتجات قاربت على النفاد"}</Text>
+                    <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                      {out.length > 0 && <StatusBadge label={out.length + " نفد"} tone="danger" />}
+                      {lowStock.length > 0 && <StatusBadge label={lowStock.length + " منخفض"} tone="warning" />}
+                    </View>
+                    {short.slice(0, 3).map((i) => (
+                      <View key={i.product_id || i.products.name} style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+                        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{i.products.name}</Text>
+                        <Text style={{ fontWeight: "700", fontSize: 14, color: free(i) <= 0 ? colors.red : colors.warning, fontVariant: ["tabular-nums"] }}>
+                          {free(i) <= 0 ? "نفد" : "متاح " + free(i)}
+                        </Text>
+                      </View>
+                    ))}
+                    {short.length > 3 && <Text style={[s.muted, { fontSize: 13 }]}>و{short.length - 3} غيرها</Text>}
+                  </View>
+                  {chevron}
+                </Press>
+              )}
+            </View>
+          </View>
+        </Rise>
       )}
       {!next && needsAction && (
         // With something to do, the calm message steps back to one line after it.
@@ -242,79 +545,85 @@ export function Dashboard({
         </View>
       )}
 
-      {/* Two by two, so every label reads in full on a 360 screen and with large text (roadmap ع2). */}
-      <View style={[s.row, { flexWrap: "wrap", alignItems: "stretch", gap: 8 }]}>
-        {counts.map(({ status, label, count, icon }) => (
-          <Pressable
-            key={status}
-            accessibilityRole="button"
-            accessibilityLabel={label + "، " + count + " طلب"}
-            onPress={() => onOrders(status)}
-            style={({ pressed }) => [
-              s.card,
-              s.row,
-              { flexBasis: "47%", flexGrow: 1, minWidth: 0, padding: 12, gap: 10, backgroundColor: pressed ? colors.soft : colors.card },
-            ]}
-          >
-            <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <Icon name={icon} size={20} color={colors.primary} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 20, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }} />
-              <Text style={[s.muted, { fontSize: 13, lineHeight: 22 }]}>{label}</Text>
-            </View>
-          </Pressable>
-        ))}
-      </View>
-
+      {/* 4. The route after the next order: a short timeline, nearest first. */}
       {after.length > 0 && (
-        <View style={{ gap: 8 }}>
-          <Text style={s.heading}>التالي بعده</Text>
-          {/* Closure: the last card peeks so the strip reads as scrollable (Motion UI laws). */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, flexDirection: "row-reverse", paddingLeft: 4 }}>
-            {after.map((o) => (
-              <Pressable
-                key={o.id}
-                accessibilityRole="button"
-                accessibilityLabel={`الطلب ${o.order_no}، ${o.customer_name}`}
-                onPress={() => onOrder(o)}
-                style={[s.card, { width: 220, gap: 6 }]}
-              >
-                <StatusBadge label={statuses[o.status].label} tone={statuses[o.status].tone} icon={statuses[o.status].icon} />
-                <Text style={{ fontWeight: "700" }} numberOfLines={1}>
-                  {o.customer_name}
-                </Text>
-                <Text style={s.muted} numberOfLines={1}>
-                  {o.customer_address || o.governorate || ""}
-                </Text>
-                <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(o), currency)}</Text>
-                {walletPaid(o) && <Text style={s.muted} numberOfLines={1}>مدفوع من الرصيد · لا تحصيل نقدي</Text>}
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
+        <Rise index={section++} play={play}>
+          <View style={{ gap: 8 }}>
+            <View style={[s.row, { justifyContent: "space-between" }]}>
+              <Text style={s.heading}>التالي بعده</Text>
+              {queue.length > 4 && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`كل الطلبات المفتوحة، ${queue.length}`} hitSlop={10} onPress={() => onOrders("in_delivery")}>
+                  <Text style={{ color: colors.action, fontWeight: "700", fontSize: 13 }}>الكل ({queue.length})</Text>
+                </Pressable>
+              )}
+            </View>
+            <View style={[s.card, { paddingVertical: 6, paddingHorizontal: 14 }]}>
+              {after.map((o, n) => (
+                <Press
+                  key={o.id}
+                  accessibilityLabel={`الطلب ${o.order_no}، ${o.customer_name}، ${statuses[o.status].label}، ${money(cashDue(o), currency)}`}
+                  depth={0.985}
+                  onPress={() => onOrder(o)}
+                  style={[s.row, { gap: 12, paddingVertical: 10 }]}
+                >
+                  {/* The route: a dot per stop, joined by a line to the next one. */}
+                  <View style={{ width: 14, alignSelf: "stretch", alignItems: "center" }}>
+                    {n > 0 && <View style={{ position: "absolute", top: -10, height: "50%", width: 2, backgroundColor: colors.border }} />}
+                    {n < after.length - 1 && <View style={{ position: "absolute", bottom: -10, height: "50%", width: 2, backgroundColor: colors.border }} />}
+                    <View style={{ marginTop: "auto", marginBottom: "auto", width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.card }} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text style={{ fontWeight: "700" }} numberOfLines={1}>{o.customer_name}</Text>
+                    <Text style={[s.muted, { fontSize: 13 }]} numberOfLines={1}>
+                      #{o.order_no} · {o.customer_address || o.governorate || statuses[o.status].label}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: "flex-start", gap: 2 }}>
+                    <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{walletPaid(o) ? "مدفوع" : money(cashDue(o), currency)}</Text>
+                    <Text style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{statuses[o.status].label}</Text>
+                  </View>
+                </Press>
+              ))}
+            </View>
+          </View>
+        </Rise>
       )}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="افتح حسابي والتحصيل"
-        onPress={onAccount}
-        style={({ pressed }) => [s.card, s.row, { backgroundColor: pressed ? colors.soft : colors.card, gap: 12 }]}
-      >
-        <View style={[s.iconButton, { backgroundColor: colors.soft, borderWidth: 0 }]}>
-          <Icon name="wallet" />
+      {/* Open work by state. What was delivered today lives in the day pulse. */}
+      <Rise index={section++} play={play}>
+        <View style={[s.row, { alignItems: "stretch", gap: 8 }]}>
+          {counts.map(({ status, label, count, icon }) => (
+            <View key={status} style={{ flex: 1, minWidth: 0 }}>
+              <Press accessibilityLabel={label + "، " + count + " طلب"} onPress={() => onOrders(status)} style={[s.card, { padding: 12, gap: 2, flexGrow: 1 }]}>
+                <View style={[s.row, { justifyContent: "space-between" }]}>
+                  <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+                    <Icon name={icon} size={16} color={colors.primary} />
+                  </View>
+                  <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 22, fontWeight: "700", lineHeight: 28, fontVariant: ["tabular-nums"] }} />
+                </View>
+                <Text style={[s.muted, { fontSize: 13, lineHeight: 20 }]} numberOfLines={2}>{label}</Text>
+              </Press>
+            </View>
+          ))}
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={s.muted}>معك للإدارة</Text>
-          {hideBalance ? (
-            <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700" }}>••••</Text>
-          ) : (
-            <RollingNumber value={Number(data.balance?.balance || 0)} format={(n) => money(n, currency)} style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }} />
-          )}
-          {feesToday > 0 && <Text style={s.muted}>أجورك اليوم {hideBalance ? "••••" : money(feesToday, currency)}</Text>}
-        </View>
-        <Icon name="chev" size={16} color={colors.muted} />
-      </Pressable>
+      </Rise>
+
+      <Rise index={section++} play={play}>
+        <Press accessibilityLabel="افتح حسابي والتحصيل" onPress={onAccount} style={[s.card, s.row, { gap: 12 }]}>
+          <View style={[s.iconButton, { backgroundColor: colors.soft, borderWidth: 0 }]}>
+            <Icon name="wallet" />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={s.muted}>معك للإدارة</Text>
+            {hideBalance ? (
+              <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700" }}>••••</Text>
+            ) : (
+              <RollingNumber value={Number(data.balance?.balance || 0)} format={(n) => money(n, currency)} style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+            )}
+          </View>
+          {chevron}
+        </Press>
+      </Rise>
       {preparationTotal > 0 && !prepare && <Button label="سلة المنتجات · جاهزة" outline icon="checkc" onPress={onBasket} />}
     </ScrollView>
     </Pull>
