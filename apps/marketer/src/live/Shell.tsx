@@ -12,6 +12,7 @@ import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
 import { CartMark } from "../design/CartMark";
 import { useOverview } from "./overview";
+import { useShippingOrders } from "./storefront/ShippingParts";
 import { TaskAction } from "./storefront/TaskAction";
 import { accountAttention } from "./storefront/homeAttention";
 import { NotificationCenter } from "./storefront/NotificationCenter";
@@ -154,6 +155,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const toast = useToast();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
+  const shippingOrders = useShippingOrders(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
   const reducedTrackingMotion = useReducedMotion();
@@ -598,7 +600,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </View>
         <View style={{ flex: 1, display: tab === "orders" && !top ? "flex" : "none" }}>
-          <OrdersScreen offline={offline} syncedAt={syncedAt}
+          <OrdersScreen offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
             outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
             density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
         </View>
@@ -648,7 +650,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
                 if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
                 else push({ k: "order", id });
               }} />}
-            {top.k === "order" && (order ? <OrderDetail order={order}
+            {top.k === "order" && (order ? <OrderDetail order={order} shipping={shippingOrders.get(order.id)} offline={offline}
               manage={<OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
               actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
           </Animated.View>

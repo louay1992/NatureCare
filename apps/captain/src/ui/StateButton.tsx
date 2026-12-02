@@ -33,7 +33,8 @@ export function StateButton({
   const press = useAnimatedValue(1), shake = useAnimatedValue(0), check = useAnimatedValue(0);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
-  const fill = danger ? colors.red : outline ? colors.card : colors.action;
+  // An outlined button stays light whatever its tone; danger then colours only its border and text.
+  const fill = outline ? colors.card : danger ? colors.red : colors.action;
   const ink = outline ? (danger ? colors.red : colors.primary) : "#fff";
   const run = async () => {
     if (flight.current || disabled) return;

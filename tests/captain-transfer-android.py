@@ -35,7 +35,9 @@ def call(path, value, token=None, key=PUB):
         headers['Authorization'] = f'Bearer {token}'
     request = Request(API + path, data=json.dumps(value).encode(), headers=headers)
     with urlopen(request, timeout=20) as result:
-        return json.load(result)
+        body = result.read()
+        # A void RPC (set_order_status) answers 204 with no body.
+        return json.loads(body) if body.strip() else None
 
 
 def sql(query):
@@ -180,6 +182,37 @@ def snapshot(name):
     (OUT / f'{name}.png').write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=30))
 
 
+def node_center(label, exact=False, timeout=30):
+    """The centre of the first node whose description or text matches, without scrolling."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for node in dump():
+            names = [node.get(k, '') for k in ('content-desc', 'text')]
+            if any(label == name if exact else label in name for name in names):
+                position = center(node)
+                if position:
+                    return position
+        time.sleep(0.5)
+    raise AssertionError(f'Missing Android control: {label}')
+
+
+def drag(start, end, millis):
+    """A finger drag: down, a steady move, up (what a person does, unlike a tap or a fling)."""
+    shell(f'input swipe {start[0]} {start[1]} {end[0]} {end[1]} {millis}')
+    time.sleep(1.2)
+
+
+def delivery_orders():
+    """Two ordinary orders for this Captain, placed by the administration and started by the Captain."""
+    admin = call('/auth/v1/token?grant_type=password', {'email': ADMIN, 'password': PASSWORD})['access_token']
+    captain = call('/auth/v1/token?grant_type=password', {'email': CAPTAIN, 'password': PASSWORD})['access_token']
+    for name in ('AlphaFixture', 'BetaFixture'):
+        order = call('/rest/v1/rpc/create_order', {'p_name': name, 'p_phone': '0933000111', 'p_note': None, 'p_captain': CAPTAIN_ID,
+                     'p_items': [{'product_id': PRODUCT, 'qty': 1, 'unit_price': 100}]}, admin)
+        call('/rest/v1/rpc/set_order_status', {'p_order': order, 'p_status': 'in_delivery', 'p_note': None}, captain)
+    assert sql(f"select count(*) from public.orders where captain_id='{CAPTAIN_ID}' and status='in_delivery'") == '2'
+
+
 number = fixture()
 adb('install', sys.argv[1])
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
@@ -222,8 +255,38 @@ state('96:0:2:2:96:2')
 find('سليم 96 · في الطريق 0', exact=False, move='down')
 print('Android and the database agree on both receipts, 96 stock, 2 damaged and 2 missing.', flush=True)
 snapshot('second-receipt')
+# 3.7: the gestures that the browser cannot prove. On Android a gesture activated by hand from its own touch-down never
+# started (the touch reaches it before it begins), so the basket bubble did not open and the arrange handle did not drag.
+delivery_orders()
+tap('الطلبات')
+tap('تحديث البيانات')
+tap('حالة قيد التوصيل')
+x, y = node_center('سلة المنتجات · ', timeout=60)
+shell(f'input tap {x} {y}')
+find('سلة المنتجات', timeout=20)
+snapshot('basket-open')
+tap('إغلاق')
+width = int(re.findall(r'(\d+)x\d+', shell('wm size'))[-1])
+assert x < width / 2, 'the bubble starts on its default left side'
+drag((x, y), (width - 90, max(400, y - 420)), 900)
+moved = node_center('سلة المنتجات · ')
+assert moved[0] > width / 2, f'the dragged bubble lands on the right side: {moved}'
+snapshot('basket-moved')
+print('The basket bubble opens on a tap and moves with a drag on Android.', flush=True)
+hold('ترتيب يدوي، اضغط مطوّلاً ثانيتين', seconds=2.8)
+find('ترتيبك', timeout=20)
+first, second = node_center('اسحب لترتيب AlphaFixture'), node_center('اسحب لترتيب BetaFixture')
+top, low = sorted([first, second], key=lambda point: point[1])
+drag(top, (top[0], low[1] + (low[1] - top[1]) // 2), 1400)
+after_top = node_center('اسحب لترتيب ' + ('BetaFixture' if top == first else 'AlphaFixture'))
+assert after_top[1] < low[1] - 10, f'the dropped row changed places with its neighbour: {after_top} vs {low}'
+snapshot('arrange-dragged')
+tap('حفظ')
+print('The manual arrange handle drags a row to a new place on Android.', flush=True)
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '
     'The device received 65, then 31 good units plus 2 damaged and 2 missing. '
-    'The isolated database recorded exactly two receipts and 96 units in destination stock.\n', encoding='utf-8')
+    'The isolated database recorded exactly two receipts and 96 units in destination stock. '
+    'With two orders in delivery, a tap opened the basket bubble, a drag moved it to the other side, and the '
+    'manual arrange handle dragged one order past the other.\n', encoding='utf-8')

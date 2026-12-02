@@ -21,7 +21,7 @@ export function StatePanel({ icon, title, body, tone = "neutral", action, testID
     return () => run.stop();
   }, [reduced, enter]);
   const tile = { neutral: theme.brandSoft, gold: theme.goldSoft, problem: theme.dangerSoft }[tone];
-  const scale = theme.textScale;
+  const scale = theme.textScale ?? 1;
   const pad = theme.density === "compact" ? 20 : 24;
   return (
     <Animated.View testID={testID} accessibilityLiveRegion={tone === "problem" ? "polite" : "none"}

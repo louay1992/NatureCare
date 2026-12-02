@@ -1,0 +1,175 @@
+{
+ "schemaVersion": "uizze.visual-evidence.v1",
+ "scope": "Captain app shipping screens: Uizze critique rounds 2–3 and the UI UX Pro Max pre-delivery pass",
+ "platform": "web",
+ "sources": [
+  {
+   "path": "../../../apps/captain/src/ui/ShippingSheet.tsx",
+   "sha256": "aefd324ed57e07fbed4279e10334ba53fe669e76ea7aa8570caa97dad05d8c7e"
+  },
+  {
+   "path": "../../../apps/captain/src/ui/ShippingShare.tsx",
+   "sha256": "4220ec5f8d0d20dbd3e767c7189ff91f4635cf212d859baaa3bfbd830c4e2b96"
+  },
+  {
+   "path": "../../../apps/captain/src/ui/OrderCard.tsx",
+   "sha256": "07b3064bd6c1125eff7c455bd04e561583bfd94bfe51045845e14fc266f62c4d"
+  },
+  {
+   "path": "../../../apps/captain/src/ui/ShippingSettings.tsx",
+   "sha256": "a1187438a3bb283d353ef200289b8a81dfb17ead64f2b793259214ce1fd22273"
+  },
+  {
+   "path": "../../../apps/captain/src/domain/shipping.ts",
+   "sha256": "7b22f734469f0637a48cb4493182e66ebd5e2e9c4ff37e0884e4d8ae64e13542"
+  },
+  {
+   "path": "../../../apps/captain/src/domain/shipping-settings.ts",
+   "sha256": "312f7c5ff35680d6810c6022a7fc4c359a86aecad67f4ee50fac0b30345d7649"
+  }
+ ],
+ "comparison": "existing-system",
+ "requiredChecks": [
+  {
+   "id": "share-offer-one-fill",
+   "kind": "interaction"
+  },
+  {
+   "id": "named-next-step",
+   "kind": "visual"
+  },
+  {
+   "id": "night-375-list",
+   "kind": "visual"
+  },
+  {
+   "id": "night-375-sheets",
+   "kind": "visual"
+  }
+ ],
+ "checks": [
+  {
+   "id": "share-offer-one-fill",
+   "kind": "interaction",
+   "status": "pass",
+   "state": "Handed to the company, share offer shown",
+   "steps": [
+    "open #3003",
+    "تم التسليم للشركة",
+    "type the waybill",
+    "choose the notice photo",
+    "send the photo",
+    "تأكيد التسليم للشركة"
+   ],
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Expo web export, local fixtures)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "Only «أرسل التفاصيل عبر واتساب» is filled; «تم» in the footer is outlined with dark text.",
+   "artifacts": [
+    {
+     "path": "3-08-share-offer.png",
+     "kind": "image",
+     "sha256": "f7bc7ddb27b55aeab60c80c05043886797b09833f6c67c00492968d8d3387ab7"
+    }
+   ]
+  },
+  {
+   "id": "named-next-step",
+   "kind": "visual",
+   "status": "pass",
+   "state": "Company stages: handed, in transit, arrived with pickup due",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Expo web export, local fixtures)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "The card buttons name the step (for example «سجّل وصول الشحنة»), and each stage sheet has one filled next step. The reminder and «تتبّع الشحنة» are outlined.",
+   "artifacts": [
+    {
+     "path": "4-handed.png",
+     "kind": "image",
+     "sha256": "0b00d7d8145822f2cabc06a1230d5006bc8b3b4ee5104de02c45a5702618d1d8"
+    },
+    {
+     "path": "4-in-transit.png",
+     "kind": "image",
+     "sha256": "65d0bbfe32ca1dba4f16c63eddeceb3532fd3a119b43bee75d0e36ffcc36063d"
+    },
+    {
+     "path": "4-arrived-pickup-due.png",
+     "kind": "image",
+     "sha256": "fa187bc2a3cfef7a24f06d349ff1fbfc24295351942ca575059a42cf072ab156"
+    },
+    {
+     "path": "4-update-pending.png",
+     "kind": "image",
+     "sha256": "6cedbc7962d39477398e27dd63ab231992c70dfbb42c74d93715cf2018540651"
+    }
+   ]
+  },
+  {
+   "id": "night-375-list",
+   "kind": "visual",
+   "status": "pass",
+   "state": "Shipping list, night theme, small phone",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Expo web export, local fixtures), night theme",
+    "width": 375,
+    "height": 812
+   },
+   "observed": "Section headers, cards, chips and the bottom bar fit at 375px with no overflow; text is readable on dark surfaces.",
+   "artifacts": [
+    {
+     "path": "night-375/1-02-shipping-top.png",
+     "kind": "image",
+     "sha256": "4f5e5dfd4df8e5a3d626dabe038870a15f95d3db922b64071f488e60314f8a04"
+    },
+    {
+     "path": "night-375/1-03-shipping-scroll.png",
+     "kind": "image",
+     "sha256": "1eb9e265b9c033fc08f33dd701698119c25e7a845c6c7e6c1fea3bbbda067f84"
+    }
+   ]
+  },
+  {
+   "id": "night-375-sheets",
+   "kind": "visual",
+   "status": "pass",
+   "state": "Hand-off form after the upload, and the arrived sheet, night theme",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Expo web export, local fixtures), night theme",
+    "width": 375,
+    "height": 812
+   },
+   "observed": "The waybill field's valid state, the outlined retake button and one filled footer action are all legible at 375px.",
+   "artifacts": [
+    {
+     "path": "night-375/3-06-photo-uploaded.png",
+     "kind": "image",
+     "sha256": "55b479caf2e345103373bcd28445236abf1daf69c07743189a7e46a3020ea620"
+    },
+    {
+     "path": "night-375/4-arrived-pickup-due.png",
+     "kind": "image",
+     "sha256": "d227413236e5bb3251255956245e5f6100f29b7e2baa53c6ad631ad1fd47b239"
+    },
+    {
+     "path": "night-375/3-08-share-offer.png",
+     "kind": "image",
+     "sha256": "4c6fdcb65bf21519de629a79c478b81d694b07b2621bc78eefd8c7ce73ae3229"
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "The browser render of the React Native web export does not verify Android/iOS on a device: native, motion (no video) and the largest system font remain unverified on a device.",
+  "The reminder-message settings screen (Arabic placeholder names) is covered by unit tests only, not by a capture."
+ ],
+ "unresolved": []
+}

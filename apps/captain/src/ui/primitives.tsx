@@ -495,7 +495,7 @@ export function FlexSwitch({ value, onChange, label, testID }: { value: boolean;
   );
 }
 /** A number that rolls from its previous value to the new one (Motion UI 1), instant with reduced motion. */
-export function RollingNumber({ value, format, style }: { value: number; format: (n: number) => string; style?: TextProps["style"] }) {
+export function RollingNumber({ value, format, style, lines, testID }: { value: number; format: (n: number) => string; style?: TextProps["style"]; lines?: number; testID?: string }) {
   const motion = useMotion();
   const [shown, setShown] = useState(value);
   const [precision, setPrecision] = useState(Number.isInteger(value) ? 0 : 2);
@@ -524,7 +524,7 @@ export function RollingNumber({ value, format, style }: { value: number; format:
     return () => { active = false; cancelAnimationFrame(frame); };
   }, [value, motion]);
   const rounded = precision ? Math.round(shown * 100) / 100 : Math.round(shown);
-  return <Text style={style} accessibilityLabel={format(value)}>{format(rounded)}</Text>;
+  return <Text testID={testID} numberOfLines={lines} style={style} accessibilityLabel={format(value)}>{format(rounded)}</Text>;
 }
 export function Card({
   children,

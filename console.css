@@ -589,6 +589,18 @@ tr[data-ops-followup]{cursor:pointer}
 .ship-warning{display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fbf1de;color:#7a5313}
 .ship-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 20px;margin:0}.ship-facts div{display:grid;gap:2px}.ship-facts dt{color:var(--muted,#667064);font-size:.82rem}.ship-facts dd{margin:0;line-height:1.6}
 .ship-table td a{text-underline-offset:3px}
+.ship-note{margin:0 0 12px;color:var(--muted,#667064);font-size:.85rem;line-height:1.6}
+.ship-bands{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:.85rem;font-variant-numeric:tabular-nums}.ship-bands b{font-weight:700}
+.ship-exception{display:grid;gap:2px;padding:6px 0;border-bottom:1px dashed var(--line,#e4e8e1)}.ship-exception:last-of-type{border-bottom:0}.ship-exception .button{justify-self:start}
+.ship-bands-edit{display:grid;gap:10px;margin-bottom:12px}
+.ship-band{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(120px,1fr) 44px;gap:10px;align-items:end;padding:12px;border:1px solid var(--line,#e4e8e1);border-radius:14px;background:#fafbf8;animation:ship-band-in .2s cubic-bezier(.23,1,.32,1) both}
+.ship-band .field{margin:0}.ship-band input{font-variant-numeric:tabular-nums;text-align:start}
+.ship-band-head{display:flex;align-items:center;gap:8px;font-weight:700;align-self:center}.ship-band-head i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e7efe9;color:var(--forest,#1d4a3a);font-style:normal;font-size:.8rem}
+.ship-band .button.text{min-width:44px;min-height:44px;color:#b42318}
+input.needs-value{border-color:#d9a441;background:#fffaf0}
+@keyframes ship-band-in{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.ship-band{animation:none}}
+@media (max-width:720px){.ship-band{grid-template-columns:1fr 1fr 44px}.ship-band-head{grid-column:1/-1}}
 @media(prefers-reduced-motion:no-preference){
  .ship-skeleton i{animation:ship-shimmer 1.3s ease-in-out infinite}
  .ship-body{animation:ship-tab .22s cubic-bezier(.2,.8,.2,1) both}

@@ -24,7 +24,7 @@ export function OfferTag({ label, tone, icon, accessibilityLabel, testID, style 
       {icon}
       <Text numberOfLines={1} maxFontSizeMultiplier={1.4}
         style={{ flexShrink: 1, color: c.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
-          fontSize: Math.round(12 * theme.textScale), lineHeight: Math.round(18 * theme.textScale), writingDirection: "rtl", textAlign: "right" }}>
+          fontSize: Math.round(12 * (theme.textScale ?? 1)), lineHeight: Math.round(18 * (theme.textScale ?? 1)), writingDirection: "rtl", textAlign: "right" }}>
         {label}
       </Text>
     </View>

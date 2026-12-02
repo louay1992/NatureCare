@@ -18,6 +18,8 @@ import { DateField } from "../storefront/DateField";
 import { SearchSelect } from "../storefront/SearchSelect";
 import { recentDays } from "../storefront/calendar";
 import { RtlRail } from "../storefront/RtlRail";
+import { ShippingBadge, ShippingBlock, ShippingLine, ShippingOutcome } from "../storefront/ShippingParts";
+import { isShippingOutcome, shippingEventLabel, shippingOutcomeText, shippingStageLabel, type ShippingOrder } from "../storefront/shipping";
 import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
 import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
 
@@ -30,8 +32,10 @@ const groups = [
   { key: "returned", title: "مرتجعة", matches: (s: string) => s === "returned", Icon: RotateCcw },
 ];
 
-export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true }: {
+export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true, shipping }: {
   order: Order;
+  /** Set when this is a shipping order (merged from marketer_shipping_orders). */
+  shipping?: ShippingOrder;
   hideAmounts: boolean;
   open: () => void;
   density?: "compact" | "detailed";
@@ -42,13 +46,14 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const orderStyles = useOrderStyles();
   const moment = latestOrderMoment(order);
   const points = deliveredPoints(order);
-  const ended = order.status === "cancelled" || order.status === "returned";
+  const outcome = isShippingOutcome(shipping);
+  const ended = !outcome && (order.status === "cancelled" || order.status === "returned");
   const closed = ended || order.status === "delivered";
   const shade = ended ? color.dangerSoft : order.status === "delivered" ? color.successSoft : color.brandSoft;
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
   const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${orderStatusLabel(order.status)}${followupLabel}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${followupLabel}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -56,7 +61,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
           <Txt kind="small" tone="soft" numberOfLines={2}>{order.customer_name}</Txt>
         </View>
         <View style={{ alignItems: "flex-start", gap: space.xs, maxWidth: "48%" }}>
-          <StatusBadge status={order.status} />
+          {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={order.status} />}
           {density === "compact" && <Txt kind="caption" tone="soft" accessibilityLabel={`${moment.label}، ${moment.date ? formatDate(moment.date) : "غير متاح"}`}>
             {moment.label} · {moment.date ? formatDay(moment.date) : "غير متاح"}
           </Txt>}
@@ -70,9 +75,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
         <Txt kind="caption" tone="soft">{orderQuantity(order)} قطعة</Txt>
         <Txt kind="caption" tone="soft" style={orderStyles.destination} numberOfLines={2}>{[order.province, order.area].filter(Boolean).join(" · ") || "المنطقة غير مسجلة"}</Txt>
       </View>
+      {shipping && <ShippingLine shipping={shipping} />}
       {followup.value && <OrderFollowupView followup={followup.value} compact />}
       {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
-      <View style={[orderStyles.summary, { backgroundColor: shade }]}>
+      {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <View style={[orderStyles.summary, { backgroundColor: shade }]}>
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">إجمالي الطلب</Txt>
           <Txt kind="small" style={orderStyles.bold}>{hideAmounts ? "••••" : formatMoney(order.total)}</Txt>
@@ -88,13 +94,15 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
           <Txt kind="small" style={orderStyles.bold}>{points}</Txt>
         </View>}
         <ArrowLeft size={17} color={color.brand} />
-      </View>
+      </View>}
     </Pressable>
   );
 }
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping }: {
   orders: Order[];
+  /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
+  shipping?: Map<string, ShippingOrder>;
   open: (id: string) => void;
   refreshing: boolean;
   onRefresh: () => void;
@@ -176,7 +184,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
               {offline ? "نسخة محفوظة على الهاتف · " : ""}آخر تحديث {formatDate(new Date(shownAt).toISOString())}</Txt>}
           </>}
           ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
-          renderItem={({ item, target }) => <OrderCard order={item} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt}
+          renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt}
             loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
       </Animated.View>
       {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}>
@@ -227,7 +235,7 @@ const useOrderStyles = themedStyles((color, corners) => StyleSheet.create({
   line: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: space.xs },
 }));
 
-function Timeline({ order }: { order: Order }) {
+function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder }) {
   const color = usePalette();
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -255,25 +263,28 @@ function Timeline({ order }: { order: Order }) {
           style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "flex-start" }}>
           <View style={{ alignItems: "center", width: 14, paddingTop: 8 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: e.status === "delivered" ? color.success :
-              e.status === "cancelled" || e.status === "returned" ? color.danger : n === (events?.length ?? 0) - 1 ? color.brand : color.lineStrong }} />
+              e.status === "cancelled" || (e.status === "returned" && !shipping?.returned_unclaimed) ? color.danger : n === (events?.length ?? 0) - 1 ? color.brand : color.lineStrong }} />
             {n < (events?.length ?? 0) - 1 && <View style={{ width: 2, height: 30, backgroundColor: color.line }} />}
           </View>
           <View style={{ flex: 1 }}>
             <Txt style={{ fontFamily: n === (events?.length ?? 0) - 1 ? "ArabicBold" : "Arabic" }}>
               {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة"
-                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب" : orderStatusLabel(e.status)}
+                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب" : (shipping && shippingEventLabel(e.status, shipping)) || orderStatusLabel(e.status)}
             </Txt>
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>
         </Animated.View>
       ); })}
+      {shipping?.reassigned && <ShippingOutcome shipping={shipping} />}
       {(events?.length ?? 0) > 2 && <Button title={expanded ? "اختصار المراحل" : `عرض كل المراحل (${events!.length})`} variant="ghost" small onPress={() => setExpanded(!expanded)} />}
     </Card>
   );
 }
 
-export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards, manage }: {
-  order: Order; hideAmounts: boolean; onRefresh: () => void; busy: boolean; actionCards?: React.ReactNode;
+export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards, manage, shipping, offline = false }: {
+  order: Order;
+  /** Set when this is a shipping order: adds the shipping block and the calm outcome. */
+  shipping?: ShippingOrder; offline?: boolean; hideAmounts: boolean; onRefresh: () => void; busy: boolean; actionCards?: React.ReactNode;
   /** Edit or cancel before delivery starts (rendered only while the order still allows it). */
   manage?: React.ReactNode;
 }) {
@@ -282,7 +293,8 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const moment = latestOrderMoment(o);
   const points = deliveredPoints(o);
   const rate = profitRate(o);
-  const reversed = o.status === "cancelled" || o.status === "returned";
+  const outcome = isShippingOutcome(shipping);
+  const reversed = !outcome && (o.status === "cancelled" || o.status === "returned");
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const followup = useOrderFollowup(o);
   return (
@@ -290,7 +302,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       <Card>
         <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
           <Txt kind="title">طلب {o.order_no}</Txt>
-          <StatusBadge status={o.status} />
+          {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={o.status} />}
         </View>
         {actionCards}
         {!!o.assignment_reason && o.status === "new" && <Banner tone="warning" message={o.assignment_reason} />}
@@ -307,8 +319,9 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
+      {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {manage}
-      <Timeline order={o} />
+      <Timeline order={o} shipping={shipping} />
       <OrderRevisionsView order={o} hideAmounts={hideAmounts} />
       <Card>
         <Txt kind="heading">البنود</Txt>
@@ -324,7 +337,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         <Row label="أجرة التوصيل" value={hide(o.delivery_fee)} tone="soft" />
         <Row label="المطلوب من الزبون" value={hide(o.total)} strong tone="brand" />
       </Card>
-      <Card>
+      {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>
         <Row label={reversed ? "الربح المستحق" : o.status === "delivered" ? "ربح التسليم" : "الربح المتوقع"}
           value={hide(reversed ? 0 : pr.profit)} tone={reversed ? "danger" : "success"} strong />
@@ -335,7 +348,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {(o.adjustments ?? []).map((a, n) => <Banner key={n} tone="gold" message={`خُصم ${hide(a.amount)} من ربحك. السبب ${a.reason}`} />)}
         {!!o.adjustments?.length && <Row label="الربح قبل الخصم" value={hide(pr.before)} tone="soft" />}
 
-      </Card>
+      </Card>}
       <Button variant="ghost" title="تحديث الحالة" loading={busy} onPress={onRefresh} />
     </ScrollView>
   );

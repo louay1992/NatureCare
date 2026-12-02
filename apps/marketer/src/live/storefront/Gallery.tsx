@@ -56,7 +56,7 @@ function touchDistance(event: GestureResponderEvent) {
   return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
 }
 
-function Zoomable({ url, label, flat, slide }: { url: string; label: string; flat?: boolean; slide: (step: number) => void }) {
+export function Zoomable({ url, label, flat, slide }: { url: string; label: string; flat?: boolean; slide: (step: number) => void }) {
   const styles = useStyles();
   const [view, setView] = useState(centered);
   const camera = useRef(centered);

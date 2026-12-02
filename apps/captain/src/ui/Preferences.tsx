@@ -1,0 +1,338 @@
+// «تفضيلات الكابتن», arranged like the marketer's (owner, 2 December 2026): six section tiles, grouped cards of divided
+// rows, segmented choices and switches from the shared kit, and one draft for everything. Nothing changes in the app
+// until «اعتماد التفضيلات» in the footer, which counts the changes; each tile with changes not applied carries a gold
+// dot. Leaving with changes (the back button, Android back, a tab) asks first: apply and leave, leave without saving,
+// or keep editing. A new theme lands with a circular reveal from the point that was pressed.
+// Follow-up and WhatsApp settings save at once on the server (they are not device preferences), in «الطلبات».
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import * as Haptics from "expo-haptics";
+import { PrefAction, PrefApplyBar, PrefChoice, PrefGroup, PrefRow, PrefSectionBody, PrefSections, type PrefSectionItem } from "@naturecare/ui";
+import { BackBar, FlexSwitch, Icon, RtlStrip, Text, UiContext, useMotion, useTheme } from "./primitives";
+import { CircularReveal, NavShapePreview, ThemeList, ThemePreview } from "./ThemeStudio";
+import { NavEditor } from "./NavEditor";
+import { OrderCard } from "./OrderCard";
+import { palettes } from "./palettes";
+import { defaultLenses, lensKeys, lensLabels, parseLenses, serializeLenses, sortChoices, type Lens, type LensKey } from "../domain/lens";
+import { defaults, normalizePreferences, type Preferences } from "../domain/preferences";
+import type { Order } from "../domain/types";
+
+type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "shipping";
+const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
+  { key: "look", title: "المظهر", icon: "palette" },
+  { key: "nav", title: "التنقل", icon: "home" },
+  { key: "cards", title: "البطاقات", icon: "receipt" },
+  { key: "orders", title: "الطلبات", icon: "box" },
+  { key: "delivery", title: "التسليم", icon: "truck" },
+  { key: "money", title: "المال", icon: "wallet" },
+  // Only for a shipping officer: days per area, collection fees per company and the pickup reminder, each saved on its own.
+  { key: "shipping", title: "الشحن", icon: "pin" },
+];
+/** The preferences each section edits: they light its dot, count in the footer and come back with «استعادة الافتراضي». */
+const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
+  look: ["theme", "font", "motion", "haptics"],
+  nav: ["home", "navStyle", "navTabs", "navPlus"],
+  cards: ["cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
+  orders: ["lenses", "reorder", "askPlan", "manualOrders", "areaOrder", "statusOrder"],
+  delivery: ["deliveryHold", "basketView", "basketCount", "basketSide"],
+  money: ["hideBalance", "hideNotificationAmounts", "privateProfit"],
+  shipping: [],
+};
+const edited = Object.values(sectionPrefs).flat();
+const differs = (a: Preferences, b: Preferences, keys: (keyof Preferences)[]) => keys.filter((k) => a[k] !== b[k]).length;
+
+// Sample order for the card preview (no real customer).
+const sampleOrder = {
+  id: "preview",
+  order_no: 128,
+  captain_id: "",
+  status: "in_delivery",
+  customer_name: "سارة أحمد",
+  customer_phone: "0944000000",
+  customer_address: "دمشق، المزة، شارع الجلاء، بناء 4",
+  total: 65000,
+  items_total: 60000,
+  delivery_fee: 5000,
+  created_at: new Date().toISOString(),
+  status_at: new Date().toISOString(),
+  note: "يرجى الاتصال قبل الوصول",
+  order_items: [
+    { id: "p1", product_id: "p1", qty: 2, unit_price: 25000, list_price: 25000, products: { name: "مجموعة العناية اليومية" } },
+    { id: "p2", product_id: "p2", qty: 1, unit_price: 10000, list_price: 10000, products: { name: "زيت الأرغان" } },
+  ],
+} as unknown as Order;
+
+type Leave = (() => void) | null;
+
+export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع إلى حسابي", followups, shipping, onGuard }: {
+  value: Preferences;
+  /** Saves the whole draft; rejects with a message when it could not. */
+  save: (next: Preferences) => Promise<void>;
+  onBack: () => void;
+  backLabel?: string;
+  /** 3.4: follow-up and WhatsApp settings kept on the server for the captain's account. */
+  followups?: (order: number) => React.ReactNode;
+  /** The shipping officer's settings (ShippingSettings); its section shows only when given. */
+  shipping?: React.ReactNode;
+  /** The app asks this before it leaves the screen another way (Android back, a tab): true when it held the way out. */
+  onGuard: (guard: ((proceed: () => void) => boolean) | null) => void;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const ui = useContext(UiContext);
+  const [draft, setDraft] = useState(value);
+  const [section, setSection] = useState<SectionKey>("look");
+  const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const [leaving, setLeaving] = useState<Leave>(null);
+  const [reveal, setReveal] = useState<{ x: number; y: number; color: string } | null>(null);
+  const pending = useRef<{ next: Preferences; resolve: () => void; reject: (e: Error) => void } | null>(null);
+  // A change saved elsewhere (another device, a sign-in) replaces an untouched draft; a touched one is kept. While this
+  // screen saves, the preferences pass through the draft and, on a failure, back again: none of that is adopted.
+  const [base, setBase] = useState(value);
+  const [saving, setSaving] = useState(false);
+  if (base !== value) {
+    setBase(value);
+    if (!saving && !differs(draft, base, edited)) setDraft(value);
+  }
+  const changes = differs(draft, value, edited);
+  useEffect(() => {
+    onGuard(changes ? (proceed) => { setLeaving(() => proceed); return true; } : null);
+    return () => onGuard(null);
+  }, [changes, onGuard]);
+
+  const tick = () => {
+    if (value.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
+  };
+  const set = (patch: Partial<Preferences>) => {
+    tick();
+    setDraft((d) => ({ ...d, ...patch }));
+    setLeaving(null);
+  };
+  // Switching sections keeps the bar in view: deep in a long section, the next one starts at its top.
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const y = useRef(0), barY = useRef(0);
+  const pick = (key: SectionKey) => {
+    tick();
+    const from = sections.findIndex((x) => x.key === section), to = sections.findIndex((x) => x.key === key);
+    setDirection(to > from ? "forward" : "back");
+    setSection(key);
+    if (y.current > barY.current) scroll.current?.scrollTo({ y: barY.current, animated: false });
+  };
+  const back = () => {
+    if (changes) setLeaving(() => onBack);
+    else onBack();
+  };
+  // The saved preferences are normalised (a tab that no longer fits the bar is dropped): the draft follows them.
+  // A storage failure on the phone reads as a sentence the captain can act on, never the system's own message.
+  const commit = (next: Preferences) => {
+    setSaving(true);
+    return save(next).then(
+      () => { setDraft(normalizePreferences(next)); setSaving(false); },
+      () => { setSaving(false); throw new Error("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً."); },
+    );
+  };
+  const apply = (at: { x: number; y: number }) =>
+    new Promise<void>((resolve, reject) => {
+      const next = draft;
+      if (motion && next.theme !== value.theme) {
+        pending.current = { next, resolve, reject };
+        setReveal({ x: at.x, y: at.y, color: palettes[next.theme].bg });
+      } else commit(next).then(resolve, reject);
+    });
+  const reset = () => {
+    const next = { ...draft };
+    for (const k of edited) (next as Record<string, unknown>)[k] = defaults[k];
+    set(next);
+  };
+
+  const icon = (name: string) => <Icon name={name} size={18} color={colors.primary} />;
+  const toggle = (key: keyof Preferences, title: string, iconName: string, detail?: string, testID?: string) => (
+    <PrefRow key={key} icon={icon(iconName)} title={title} detail={detail}>
+      <FlexSwitch testID={testID} label={title} value={draft[key] as boolean} onChange={(v) => set({ [key]: v })} />
+    </PrefRow>
+  );
+  const choice = <K extends string>(key: keyof Preferences, title: string, iconName: string, options: { key: K; label: string; accessibilityLabel?: string; testID?: string }[], detail?: string) => (
+    <PrefChoice key={key} icon={icon(iconName)} title={title} detail={detail} value={draft[key] as K} options={options} onChange={(v) => set({ [key]: v })} />
+  );
+  const tiles: PrefSectionItem<SectionKey>[] = sections.filter((x) => x.key !== "shipping" || shipping).map((x) => ({
+    key: x.key, title: x.title, short: x.short, dot: differs(draft, value, sectionPrefs[x.key]) > 0,
+    icon: (color) => <Icon name={x.icon} size={20} color={color} />,
+  }));
+  const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        ref={scroll}
+        testID="preferences"
+        contentContainerStyle={[s.content, { paddingBottom: 24 }]}
+        stickyHeaderIndices={[1]}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => { y.current = e.nativeEvent.contentOffset.y; }}
+      >
+        <BackBar label={backLabel} onPress={back} title="تفضيلات الكابتن" />
+        {/* The section bar stays at the top while a long section scrolls under it. */}
+        <View onLayout={(e) => { barY.current = e.nativeEvent.layout.y; }} style={{ backgroundColor: colors.bg, paddingVertical: 6, marginVertical: -6 }}>
+          <PrefSections testID="pref-sections" items={tiles} value={section} onChange={pick} />
+        </View>
+        <PrefSectionBody sectionKey={section} direction={direction} testID={"pref-section-" + section}>
+          {section === "look" && <>
+            <PrefGroup order={0} title="الثيم" caption="60% للخلفيات، 30% للون الداعم، 10% للإبراز. تتغيّر المعاينة فوراً، والتطبيق بعد الاعتماد.">
+              <View style={{ padding: 12, paddingBottom: 0 }}><ThemePreview look={look} /></View>
+              <ThemeList value={draft.theme} saved={value.theme} onChange={(theme) => set({ theme })} />
+            </PrefGroup>
+            <PrefGroup order={1} title="النص">
+              {choice("font", "حجم النص", "edit", [
+                { key: "normal", label: "عادي", accessibilityLabel: "حجم النص عادي" },
+                { key: "large", label: "كبير", accessibilityLabel: "حجم النص كبير" },
+              ], "الكبير يكبّر نصوص التطبيق كلها.")}
+            </PrefGroup>
+            <PrefGroup order={2} title="الحركة والاهتزاز">
+              {choice("motion", "الحركة", "refresh", [{ key: "full", label: "كاملة" }, { key: "reduced", label: "مخففة" }], "تتبع الحركة المخففة إعداد الجهاز أيضاً.")}
+              {toggle("haptics", "الاهتزاز عند التفاعل", "flash")}
+            </PrefGroup>
+          </>}
+          {section === "nav" && <>
+            <PrefGroup order={0} title="البداية">
+              {choice("home", "الشاشة الأولى", "home", [{ key: "home", label: "اليوم" }, { key: "orders", label: "الطلبات" }, { key: "account", label: "حسابي" }], "ما يفتح عليه التطبيق.")}
+            </PrefGroup>
+            <PrefGroup order={1} title="شكل القائمة السفلية">
+              <View style={{ padding: 12, paddingBottom: 0 }}><NavShapePreview navStyle={draft.navStyle} /></View>
+              {choice("navStyle", "الشكل", "sliders", [
+                { key: "classic", label: "الشريط الحالي", accessibilityLabel: "شكل القائمة الشريط الحالي", testID: "nav-classic" },
+                { key: "orb", label: "المؤشر الدائري", accessibilityLabel: "شكل القائمة المؤشر الدائري", testID: "nav-orb" },
+                { key: "compact", label: "المدمج", accessibilityLabel: "شكل القائمة المدمج", testID: "nav-compact" },
+              ])}
+            </PrefGroup>
+            <PrefGroup order={2} title="خانات القائمة" caption="اختيار تبويب موجود في خانة أخرى يبادل الخانتين، فلا يتكرر.">
+              <NavEditor navTabs={draft.navTabs} navPlus={draft.navPlus} privateProfit={draft.privateProfit} onChange={(next) => set(next)} />
+            </PrefGroup>
+          </>}
+          {section === "cards" && <>
+            <PrefGroup order={0} title="المعاينة" caption="بطاقة حقيقية ببيانات تجريبية، بخياراتك الحالية.">
+              <View testID="card-preview" pointerEvents="none" accessibilityLabel="معاينة بطاقة الطلب" style={{ backgroundColor: colors.bg, padding: 8 }}>
+                <UiContext.Provider value={{ ...ui, prefs: draft }}>
+                  <OrderCard key={draft.cardDensity + draft.cards} order={sampleOrder} currency="ل.س" business="" country="" captain="" requests={[]} changing={false}
+                    actionsDisabled={false} onAction={() => {}} onDetail={() => {}} onStatus={() => {}} onError={() => {}} />
+                </UiContext.Provider>
+              </View>
+            </PrefGroup>
+            <PrefGroup order={1} title="الحجم والمنتجات">
+              {choice("cardDensity", "الكثافة", "receipt", [
+                { key: "comfortable", label: "مريحة (طلبان)" },
+                { key: "compact", label: "متوسطة (3 طلبات)" },
+                { key: "dense", label: "مكثّفة (4 طلبات)" },
+              ], "عدد الطلبات الظاهرة في الشاشة على هاتف عادي.")}
+              {choice("cards", "منتجات الطلب على البطاقة", "box", [{ key: "compact", label: "مطوية" }, { key: "detailed", label: "مفتوحة" }])}
+            </PrefGroup>
+            <PrefGroup order={2} title="ما تعرضه البطاقة">
+              {toggle("cardAddress", "العنوان", "pin")}
+              {toggle("cardNote", "ملاحظة الطلب", "note")}
+              {toggle("cardContacts", "أزرار الاتصال وواتساب والخريطة", "phone", draft.cardDensity === "dense" ? "في المكثّفة يظهر الاتصال، والبقية في «⋯»." : undefined)}
+              {toggle("cardItems", "أسماء المنتجات وكمياتها", "tag")}
+            </PrefGroup>
+          </>}
+          {section === "orders" && <>
+            <PrefGroup order={0} title="ترتيب كل حالة" caption="لكل حالة ترتيبها الذي تفتح عليه، ويمكن تغييره من زر الترتيب في الطلبات أيضاً.">
+              <LensPreferences value={draft} onChange={set} />
+            </PrefGroup>
+            <PrefGroup order={1} title="الترتيب اليدوي وخطتك">
+              {choice("reorder", "طريقة الترتيب اليدوي", "swap", [{ key: "drag", label: "السحب والإفلات" }, { key: "arrows", label: "الأسهم" }],
+                "يبدأ بالضغط المطوّل ثانيتين على زر الترتيب في الطلبات.")}
+              {toggle("askPlan", "اسألني عن ملاحظتي ووقتي عند بدء التوصيل", "hourglass", "تظهر على البطاقة مثل «المزة · ٤:١٥ م»، ويمكن ترتيب «قيد التوصيل» بها.")}
+              <PrefAction icon={icon("undo")} title="إرجاع ترتيب الطلبات للوضع الافتراضي" detail="الترتيب والتجميع واليدوي في كل الحالات"
+                onPress={() => set({ lenses: serializeLenses(defaultLenses), manualOrders: "", areaOrder: "", statusOrder: "" })} />
+            </PrefGroup>
+            {followups?.(2)}
+          </>}
+          {section === "delivery" && <>
+            <PrefGroup order={0} title="تأكيد التسليم">
+              {choice("deliveryHold", "طريقة التأكيد", "checkc", [
+                { key: "2", label: "ثانيتان" },
+                { key: "3", label: "3 ثوانٍ" },
+                { key: "5", label: "5 ثوانٍ" },
+                { key: "tap", label: "زر تأكيد" },
+              ], "الضغط المطوّل يمنع التسليم بالخطأ. «زر تأكيد» يناسب قارئ الشاشة.")}
+            </PrefGroup>
+            <PrefGroup order={1} title="سلة التجهيز" caption="فقاعة السلة في الطلبات تُسحب إلى أي مكان، وتبدأ من الجانب الذي تختاره هنا.">
+              {choice("basketView", "شكل السلة", "cart", [{ key: "list", label: "قائمة" }, { key: "tiles", label: "بطاقات" }, { key: "progress", label: "حسب الجاهزية" }])}
+              {choice("basketCount", "عدّاد السلة", "chart", [{ key: "kinds", label: "الأصناف المتبقية" }, { key: "units", label: "القطع المتبقية" }])}
+              {choice("basketSide", "جانب الفقاعة", "swap", [{ key: "left", label: "يسار" }, { key: "right", label: "يمين" }])}
+            </PrefGroup>
+          </>}
+          {section === "money" && <>
+            <PrefGroup order={0} title="الخصوصية" caption="لمن يرى شاشتك أو إشعاراتك.">
+              {toggle("hideBalance", "إخفاء الرصيد على الشاشة", "eye")}
+              {toggle("hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", "bell", "تظهر «••••» فلا تُقرأ على شاشة القفل، وتراها كاملة داخل التطبيق.")}
+            </PrefGroup>
+            <PrefGroup order={1} title="البيع الخاص">
+              {toggle("privateProfit", "إضافة ربحي على طلبات البيع الخاصة", "cash", draft.privateProfit
+                ? "تكتب ربحك لكل منتج ضمن سقفه عند البيع من زر «+»، ويحفظه التطبيق في «أرباحي الخاصة»."
+                : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.", "pref-private-profit")}
+            </PrefGroup>
+          </>}
+          {section === "shipping" && shipping}
+        </PrefSectionBody>
+        <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمدها"
+          onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
+        </Pressable>
+      </ScrollView>
+      <PrefApplyBar
+        changes={changes}
+        apply={apply}
+        leaving={!!leaving}
+        onStay={() => setLeaving(null)}
+        onLeft={() => {
+          const go = leaving;
+          setLeaving(null);
+          go?.();
+        }}
+      />
+      <CircularReveal
+        at={reveal}
+        onCovered={() => {
+          const job = pending.current;
+          pending.current = null;
+          if (job) commit(job.next).then(job.resolve, job.reject);
+        }}
+        onDone={() => setReveal(null)}
+      />
+    </View>
+  );
+}
+
+/** One row per order state: grouped by area or not, and the sort that state opens with. */
+function LensPreferences({ value, onChange }: { value: Preferences; onChange: (p: Partial<Preferences>) => void }) {
+  const { colors, s } = useTheme();
+  const lenses = parseLenses(value.lenses);
+  const set = (key: LensKey, lens: Lens) => onChange({ lenses: serializeLenses({ ...lenses, [key]: lens }) });
+  return (
+    <View testID="lens-preferences">
+      {lensKeys.map((key, i) => (
+        <View key={key} style={{ gap: 8, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderColor: colors.border }}>
+          <View style={[s.row, { gap: 10 }]}>
+            <Text style={{ fontWeight: "700", flex: 1 }}>{lensLabels[key]}</Text>
+            <Text style={[s.muted, { fontSize: 13 }]}>حسب المنطقة</Text>
+            <FlexSwitch label={"حسب المنطقة في " + lensLabels[key]} value={lenses[key].group} onChange={(v) => set(key, { ...lenses[key], group: v })} />
+          </View>
+          <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { gap: 8 }]}>
+            {sortChoices[key].map((c) => {
+              const on = lenses[key].sort === c.key;
+              return (
+                <Pressable key={c.key} accessibilityRole="radio" accessibilityLabel={`${lensLabels[key]}: ${c.label}`} accessibilityState={{ checked: on }}
+                  onPress={() => set(key, { ...lenses[key], sort: c.key })}
+                  style={({ pressed }) => [s.chip, { minHeight: 44, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card,
+                    transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                  <Icon name={on ? "check" : c.icon} size={14} color={on ? colors.primary : colors.muted} />
+                  <Text style={{ fontSize: 14, fontWeight: on ? "700" : "400" }}>{c.label}</Text>
+                </Pressable>
+              );
+            })}
+          </RtlStrip>
+        </View>
+      ))}
+    </View>
+  );
+}

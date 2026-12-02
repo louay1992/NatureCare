@@ -63,6 +63,11 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
   const balance=async()=>Number((await raw(`select balance from captain_balances where captain_id='${id(2)}'`))[0].balance);
   const stock=async()=>Number((await raw(`select qty from stock where warehouse_id='${id(3)}' and product_id='${id(1)}'`))[0].qty);
   let o1,o2,o3,o4;
+  // The officer's real journey: confirm with the customer, photograph the notice (confirmed upload), then hand over.
+  const confirmOrder=async o=>{await as('cap1');await one('select shipping_contact($1,$2,null,true,true)',[o,'confirmed']);};
+  const receipt=async(o,kind='handoff')=>{const rid=crypto.randomUUID();await raw(`insert into naturecare_private.shipping_receipts(id,order_id,actor_id,request_id,object_name,file_name,mime_type,size_bytes,kind,confirmed_at)
+   values($1,$2,$3,$4,$5,'notice.jpg','image/jpeg',1000,$6,now())`,[rid,o,userId(emails.cap1),crypto.randomUUID(),o+'/'+rid,kind]);return rid;};
+  const handoff=async(o,w,note=null)=>{await confirmOrder(o);const r=await receipt(o);await as('cap1');await one('select shipping_handoff($1,$2,$3,$4)',[o,w,r,note]);};
 
   await t.test('setup: validation, the officer becomes the area captain, a normal area stays delivery',async()=>{
    await as('admin');
@@ -81,7 +86,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
   await t.test('a marketer order in a shipping area is stamped and goes to the officer',async()=>{
    o1=await place(id(41),[{product_id:id(1),qty:2,profit:10}],shipArea);
    const o=await order(o1);
-   assert.deepEqual([o.fulfillment_type,o.shipping_company_id,o.shipping_stage,o.status,o.captain_id],['shipping',company,'awaiting_handoff','assigned',id(2)]);
+   assert.deepEqual([o.fulfillment_type,o.shipping_company_id,o.shipping_stage,o.status,o.captain_id],['shipping',company,'awaiting_confirmation','assigned',id(2)]);
    await db.exec(`reset role;update delivery_areas set fulfillment_mode='delivery',shipping_company_id=null where id='${shipArea}'`);
    assert.equal((await order(o1)).fulfillment_type,'shipping','changing the area later does not change a placed order');
    await db.exec(`update delivery_areas set fulfillment_mode='shipping',shipping_company_id='${company}' where id='${shipArea}'`);
@@ -91,19 +96,22 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await as('cap1');
    await assert.rejects(one('select deliver_order($1,null)',[o1]),/غير جاهز للتسليم/);
    await assert.rejects(status('cap1',o1,'in_delivery'),/طلب شحن/);
-   await assert.rejects(one('select shipping_handoff($1,$2)',[o1,'ab']),/رقم البوليصة/);
-   await as('cap2');await assert.rejects(one('select shipping_handoff($1,$2)',[o1,'ZJ-1001']),/غير مسموح/);
-   await as('cap1');await one('select shipping_handoff($1,$2,$3)',[o1,'ZJ-1001','سلمت في الفرع']);
+   await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o1,'ZJ-1001',id(99)]),/أكّد الطلب مع الزبون/,'not before the customer confirmed');
+   await confirmOrder(o1);const rc=await receipt(o1);await as('cap1');
+   await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o1,'ab',rc]),/رقم البوليصة/);
+   await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o1,'ZJ-1001',id(98)]),/صوّر إشعار الشحن/,'not without the photo of the notice');
+   await as('cap2');await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o1,'ZJ-1001',rc]),/غير مسموح/);
+   await as('cap1');await one('select shipping_handoff($1,$2,$3,$4)',[o1,'ZJ-1001',rc,'سلمت في الفرع']);
    const o=await order(o1);
    assert.deepEqual([o.status,o.shipping_stage,o.waybill_no],['in_delivery','handed_to_carrier','ZJ-1001']);
    assert.deepEqual(await held(o1),[['Rose',2,id(3)]],'the stock is reserved from the officer warehouse');
-   await assert.rejects(one('select shipping_handoff($1,$2)',[o1,'ZJ-1002']),/حالته الحالية/);
+   await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o1,'ZJ-1002',rc]),/أكّد الطلب مع الزبون/);
   });
 
   await t.test('waybill numbers are unique per company',async()=>{
    o2=await place(id(42),[{product_id:id(1),qty:1,profit:10}],shipArea);
-   await as('cap1');await assert.rejects(one('select shipping_handoff($1,$2)',[o2,'zj-1001']),/مستخدم لطلب آخر/);
-   await one('select shipping_handoff($1,$2)',[o2,'ZJ-1002']);
+   await confirmOrder(o2);const rc2=await receipt(o2);await as('cap1');await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o2,'zj-1001',rc2]),/مستخدم لطلب آخر/);
+   await one('select shipping_handoff($1,$2,$3,null)',[o2,'ZJ-1002',rc2]);
   });
 
   await t.test('stages: in transit, failed attempt needs a reason, then delivered; the company owes, custody does not',async()=>{
@@ -147,15 +155,15 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
   await t.test('a restored shipping order starts its stages again',async()=>{
    await as('admin');await one('select restore_order($1,null)',[o2]);
    const o=await order(o2);
-   assert.deepEqual([o.shipping_stage,o.waybill_no,o.return_loss_bearer],['awaiting_handoff',null,null]);
-   await as('cap1');await one('select shipping_handoff($1,$2)',[o2,'ZJ-2002']);
+   assert.deepEqual([o.shipping_stage,o.waybill_no,o.return_loss_bearer],['awaiting_confirmation',null,null]);
+   await handoff(o2,'ZJ-2002');
   });
 
   await t.test('a captain cancel before the hand-off works and a delivery order is not a shipping order',async()=>{
    o3=await place(id(43),[{product_id:id(1),qty:1,profit:10}],shipArea);
    await as('cap1');await one('select cancel_order($1,null)',[o3]);
    assert.equal((await order(o3)).status,'cancelled');
-   await assert.rejects(one('select shipping_handoff($1,$2)',[(await raw("select id from orders where fulfillment_type='delivery' limit 1"))[0].id,'ZZ-9999']),/ليس طلب شحن/);
+   await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[(await raw("select id from orders where fulfillment_type='delivery' limit 1"))[0].id,'ZZ-9999',id(97)]),/ليس طلب شحن/);
   });
 
   await t.test('fees: the province fee and the officer wage are saved on the order; the wage is not a captain statement wage',async()=>{
@@ -168,7 +176,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const r=await order(o);assert.deepEqual([Number(r.delivery_fee),Number(r.officer_fee)],[20,3]);
    await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[shipArea],'shipping',company,id(2),15,null]);
    assert.equal(Number((await order(o)).officer_fee),3,'later area changes do not touch a placed order');
-   await as('cap1');await one('select shipping_handoff($1,$2)',[o,'ZJ-3003']);await one('select shipping_deliver($1,null)',[o]);
+   await handoff(o,'ZJ-3003');await one('select shipping_deliver($1,null)',[o]);
    const w=await one("select captain_account_overview(current_date-30,current_date+1)");
    assert.equal(Number(w.wages.delivery),0,'a shipping order is not a wage in the captain statement');
   });
@@ -193,7 +201,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
 
   await t.test('write-off, officer fees and loss follow-up',async()=>{
    const o6=await place(id(46),[{product_id:id(1),qty:1,profit:10}],shipArea);
-   await as('cap1');await one('select shipping_handoff($1,$2)',[o6,'ZJ-6006']);await one('select shipping_receive_return($1,$2,$3,null)',[o6,'captain',25]);
+   await handoff(o6,'ZJ-6006');await one('select shipping_receive_return($1,$2,$3,null)',[o6,'captain',25]);
    await as('admin');
    const ov=await one('select admin_shipping_overview()');
    const co=ov.companies.find(c=>c.id===company);
@@ -204,7 +212,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),0,'paid once');
    assert.equal(await balance(),0,'a return loss never touches custody');
    const o7=await place(id(47),[{product_id:id(1),qty:1,profit:10}],shipArea);
-   await as('cap1');await one('select shipping_handoff($1,$2)',[o7,'ZJ-7007']);await one('select shipping_receive_return($1,$2,$3,null)',[o7,'naturecare',40]);
+   await handoff(o7,'ZJ-7007');await one('select shipping_receive_return($1,$2,$3,null)',[o7,'naturecare',40]);
    await as('admin');
    const back=(await one('select admin_shipping_overview()')).reimbursements;
    assert.deepEqual(back.map(r=>[r.name,Number(r.total),r.orders]),[['Sami',40,1]],'a loss on the company is a reimbursement owed to the captain');
@@ -215,7 +223,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await as('cap1');await assert.rejects(one('select admin_pay_return_reimbursements($1)',[[o7]]),/غير مسموح/);
    await as('admin');
    const o5=await place(id(45),[{product_id:id(1),qty:1,profit:10}],shipArea);
-   await as('cap1');await one('select shipping_handoff($1,$2)',[o5,'ZJ-5005']);await one('select shipping_deliver($1,null)',[o5]);
+   await handoff(o5,'ZJ-5005');await one('select shipping_deliver($1,null)',[o5]);
    await as('admin');await assert.rejects(one('select admin_write_off_shipping_order($1,null)',[o5]),/سبب/);
    await one('select admin_write_off_shipping_order($1,$2)',[o5,'ضاعت الشحنة']);
    const r=await order(o5);assert.equal(r.cod_state,'written_off');assert.deepEqual(await ledger(o5),[],'no profit for a written-off order');
@@ -230,6 +238,71 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.equal(list.total,1);assert.equal(list.rows[0].tracking_url,'https://zajil.example/t/ZJ-1001');
    const settled=await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({cod:'settled'})]);assert.equal(settled.total,2);
    await as('cap1');await assert.rejects(one('select admin_shipping_overview()'),/غير مسموح/);
+  });
+
+  await t.test('the officer sees only the companies of his own shipping areas and orders',async()=>{
+   await as('cap1');
+   const mine=await one('select shipping_company_lookup()');
+   assert.deepEqual(mine.map(c=>[c.id,c.name,c.tracking_url,c.return_loss_bearer]),[[company,'Zajil','https://zajil.example/t/{waybill}','captain']]);
+   assert.ok(!('remit_days' in mine[0])&&!('cod_fee_percent' in mine[0]),'no commercial terms');
+   await as('cap2');assert.deepEqual(await one('select shipping_company_lookup()'),[],'another captain sees none');
+   await as('admin');assert.equal((await one('select shipping_company_lookup()')).length,1);
+  });
+
+  await t.test('collection fees: amount tiers per company set by the officer, area exceptions, frozen on each order',async()=>{
+   const tiers=[{from:0,to:200,fee:5},{from:201,to:null,fee:9}],fee=t=>t<=200?5:9;
+   const total=async o=>{const r=await order(o);return Number(r.items_total)+Number(r.delivery_fee);};
+   const expected=async o=>{const v=(await raw('select naturecare_private.shipping_expected_fee($1) f',[o]))[0].f;return v===null?null:Number(v);};
+   await as('cap1');
+   let view=await one('select captain_shipping_fees()');
+   assert.deepEqual(view.map(c=>[c.company_id,c.company,c.tiers,c.exceptions]),[[company,'Zajil',[],[]]]);
+   const bad=(list,re)=>assert.rejects(one('select captain_save_shipping_fees($1,null,$2::jsonb)',[company,JSON.stringify(list)]),re);
+   await bad([{from:1,to:null,fee:5}],/من 0/);
+   await bad([{from:0,to:200,fee:5},{from:250,to:null,fee:9}],/مباشرة/);
+   await bad([{from:0,to:null,fee:5},{from:1,to:null,fee:9}],/الأخيرة/);
+   await bad([{from:0,to:200,fee:-1}],/رسوم الشريحة/);
+   await bad([{from:0,to:200,fee:5},{from:201,to:100,fee:9}],/نهاية الشريحة/);
+   await bad(Array.from({length:21},(_,i)=>({from:i,to:i,fee:1})),/عشرين/);
+   view=await one('select captain_save_shipping_fees($1,null,$2::jsonb)',[company,JSON.stringify(tiers)]);
+   assert.deepEqual(view[0].tiers,tiers);
+   assert.equal(view[0].updated_by_admin,false);
+   await as('cap2');await assert.rejects(one('select captain_save_shipping_fees($1,null,$2::jsonb)',[company,JSON.stringify(tiers)]),/ليست من مناطق/);
+   // A second shipping area of the same company, with its own fee.
+   await as('admin');const dummar=await save('area',null,{name:'Dummar',province_id:province,delivery_fee:15});
+   await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[dummar],'shipping',company,id(2),15,null]);
+   await as('cap1');
+   view=await one('select captain_save_shipping_fees($1,$2,$3::jsonb)',[company,dummar,JSON.stringify([{from:0,to:null,fee:2}])]);
+   assert.deepEqual(view[0].exceptions.map(e=>[e.area_id,e.name,e.tiers]),[[dummar,'Dummar',[{from:0,to:null,fee:2}]]]);
+   assert.deepEqual(view[0].areas.map(a=>a.name).sort(),['Dummar','Qudsaya']);
+   await assert.rejects(one('select captain_save_shipping_fees($1,$2,$3::jsonb)',[company,area,JSON.stringify(tiers)]),/ليست من مناطق/,'a delivery area takes no exception');
+   // Each order keeps the rule that applied when it was placed; a later change applies to new orders only.
+   const a=await place(id(61),[{product_id:id(4),qty:1,profit:0}],shipArea),b=await place(id(62),[{product_id:id(4),qty:1,profit:0}],dummar);
+   assert.equal((await order(a)).carrier_fee_rule.source,'company');
+   assert.equal((await order(b)).carrier_fee_rule.source,'area');
+   await as('cap1');await one('select captain_save_shipping_fees($1,null,$2::jsonb)',[company,JSON.stringify([{from:0,to:null,fee:777}])]);
+   assert.equal(await expected(a),fee(await total(a)),'a later change does not touch a placed order');
+   assert.equal(await expected(b),2,'the area exception wins over the company tiers');
+   const c=await place(id(63),[{product_id:id(4),qty:1,profit:0}],shipArea);
+   assert.equal(await expected(c),777,'a new order takes the new tiers');
+   await as('admin');
+   const row=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({company})])).rows.find(r=>r.id===b);
+   assert.equal(Number(row.expected_fee),2,'the console sees the expected fee');
+   // The company settlement fills each fee from the order's own rule.
+   await handoff(a,'ZJ-6001');await as('cap1');await one('select shipping_deliver($1,null)',[a]);
+   await as('admin');
+   const sid=await one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(95),company,'2026-12-02',0,JSON.stringify([{order_id:a}])]);
+   assert.equal(Number((await raw('select fee from carrier_settlement_items where settlement_id=$1',[sid]))[0].fee),fee(await total(a)));
+   // The console reads and edits the same schedules; an empty list removes an exception.
+   let all=await one('select admin_shipping_fees()');
+   const mine=all.find(x=>x.captain_id===id(2)&&x.company_id===company);
+   assert.deepEqual([mine.captain_name,mine.tiers],['Sami',[{from:0,to:null,fee:777}]]);
+   all=await one('select admin_save_shipping_fees($1,$2,$3,$4::jsonb)',[id(2),company,dummar,'[]']);
+   assert.deepEqual(all.find(x=>x.captain_id===id(2)).exceptions,[]);
+   all=await one('select admin_save_shipping_fees($1,$2,null,$3::jsonb)',[id(2),company,JSON.stringify(tiers)]);
+   assert.equal(all.find(x=>x.captain_id===id(2)).updated_by_admin,true);
+   await as('cap1');assert.equal((await one('select captain_shipping_fees()'))[0].updated_by_admin,true,'the officer sees that the console changed it');
+   await assert.rejects(one('select admin_shipping_fees()'),/غير مسموح/);
+   await assert.rejects(one('select admin_save_shipping_fees($1,$2,null,$3::jsonb)',[id(2),company,'[]']),/غير مسموح/);
   });
  }finally{await db.close();}
 });
