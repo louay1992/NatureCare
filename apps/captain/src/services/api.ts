@@ -22,6 +22,8 @@ import type {
   CatalogProduct,
   SalesSummary,
   Stock,
+  PaymentBreakdown,
+  PaymentMethod,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
 import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
@@ -42,6 +44,7 @@ import type {
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 
+export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null };
 /** A refusal that carries what changed (an order revision, a round), so the screen can show the difference. */
 export { expectedFailure };
 export class ConflictError extends Error {
@@ -145,6 +148,19 @@ const methods = {
     }));
   },
   /** null when the server has no Club yet (older acceptance or preview stacks). */
+  // Door delivery and Sham Cash (20261202110000). A server without them answers "not found": null / undefined.
+  async confirmPayment(order: string, request: string) {
+    return unwrap<PaymentResult>(await client.rpc("captain_confirm_payment", { p_order: order, p_request: request }));
+  },
+  async changePaymentMethod(order: string, method: PaymentMethod, note: string, request: string) {
+    return unwrap<PaymentResult>(await client.rpc("captain_change_payment_method", { p_order: order, p_method: method, p_note: note.trim() || null, p_request: request }));
+  },
+  async paymentAccount() {
+    return optional<{ code: string; account_name: string | null } | null>(await client.rpc("captain_payment_account")) ?? null;
+  },
+  async paymentBreakdown(from: string, to: string) {
+    return optional<PaymentBreakdown>(await client.rpc("captain_payment_breakdown", { p_from: from || null, p_to: to || from || null }));
+  },
   async clubRewards(){const rows=optional<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));return rows===undefined?null:rows;},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
   // ───── Captain 3.4 ─────

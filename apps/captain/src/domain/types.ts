@@ -70,7 +70,22 @@ export interface Order {
   /** Reassign links: the order whose parcel this one took, and the order that took this one's parcel. */
   reassigned_from?: string | null;
   reassigned_to?: string | null;
+  /** Door delivery and the payment method (20261202110000; absent on an older server). door_fee is inside delivery_fee. */
+  delivery_mode?: "street" | "door";
+  door_fee?: number;
+  door_address?: { street?: string; building?: string; floor?: string; apartment?: string; landmark?: string } | null;
+  payment_method?: PaymentMethod;
+  payment_status?: "due" | "awaiting" | "paid";
+  paid_at?: string | null;
+  payment_changed_at?: string | null;
   order_items: Item[];
+}
+export type PaymentMethod = "cash" | "shamcash_cod" | "shamcash_prepaid";
+/** captain_payment_breakdown: delivered orders of a period by payment method (company amounts and wages unchanged). */
+export interface PaymentBreakdown {
+  from: string; to: string; currency?: string; awaiting: number;
+  methods: { method: PaymentMethod; label: string; orders: number; company: number; wages: number; door_fees: number; received: number }[];
+  totals: { orders: number; company: number; wages: number; door_fees: number; door_orders: number; received: number; cash: number; shamcash: number };
 }
 export interface Captain {
   id: string;

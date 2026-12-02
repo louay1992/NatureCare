@@ -15,9 +15,15 @@ import {
   whatsapp,
   cashDue,
   walletPaid,
+  awaitingPayment,
+  canChangePayment,
+  doorLine,
+  paymentLabels,
+  prepaidPaid,
   orderShareText,
 } from "../domain/model";
 import { WalletPaidNote } from "./WalletNote";
+import { PaymentPills } from "./PaymentSheets";
 import type { Order, Status, Snapshot, OrderEvent } from "../domain/types";
 import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { api } from "../services/api";
@@ -277,11 +283,14 @@ export function OrderDetails({
   readonly,
   onError,
   onHold,
+  onPayment,
 }: {
   order: Order;
   snapshot: Snapshot;
   /** Opens the stock-hold actions when this order waits for stock. */
   onHold?: () => void;
+  /** Sham Cash (20261202110000): confirm a prepaid payment or change the method. */
+  onPayment?: (kind: "confirm" | "method") => void;
   onStatus: () => void;
   onPrice: (mode: "request" | "direct") => void;
   onEdit?: () => void;
@@ -380,10 +389,24 @@ export function OrderDetails({
         ))}
         <Text style={s.muted}>
           منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
+          {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
         </Text>
         <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>
+      {!!o.payment_method && (o.payment_method !== "cash" || o.delivery_mode === "door" || canChangePayment(o)) && (
+        <Card style={{ gap: 8 }}>
+          <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+            <Text style={{ fontWeight: "700" }}>التوصيل والدفع</Text>
+            <Text style={s.muted}>{paymentLabels[o.payment_method]}</Text>
+          </View>
+          <PaymentPills order={o} testID="detail-pay" />
+          {o.delivery_mode === "door" && !!doorLine(o.door_address) && <Text style={s.muted}>باب المنزل: {doorLine(o.door_address)}</Text>}
+          {prepaidPaid(o) && <Text style={s.muted}>دفع الزبون مسبقاً{o.paid_at ? " · " + date(o.paid_at) : ""}؛ لا تحصيل عند الباب، ويبقى ثمن المنتجات على عهدتك للإدارة.</Text>}
+          {onPayment && !readonly && awaitingPayment(o) && <Button label="تأكيد الدفع" icon="checkc" onPress={() => onPayment("confirm")} />}
+          {onPayment && !readonly && canChangePayment(o) && <Button outline label="تغيير طريقة الدفع" icon="wallet" onPress={() => onPayment("method")} />}
+        </Card>
+      )}
       {o.note && (
         <View
           style={[

@@ -19,6 +19,7 @@ import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors,
 import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
+import { PaymentPills } from "./PaymentSheets";
 import { PlanBadge } from "./OrderLens";
 import { HoldStrip } from "./StockHold";
 import type { StockHold } from "../domain/supply";
@@ -35,6 +36,10 @@ import {
   mapLink,
   ascii,
   openStatuses,
+  awaitingPayment,
+  canChangePayment,
+  collectLabel,
+  doorLine,
 } from "../domain/model";
 import { changeSummary, isDue, relative, unseen, when as at, windowLabel, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
 import { destination as savedDestination, fullAddress } from "../domain/location";
@@ -111,6 +116,7 @@ export function OrderCard({
   onRemind,
   hold,
   onHold,
+  onPayment,
 }: {
   order: Order;
   currency: string;
@@ -147,6 +153,8 @@ export function OrderCard({
   /** The order waits for stock (server stock holds): the strip opens the supply and confirm actions. */
   hold?: StockHold;
   onHold?: (o: Order) => void;
+  /** Sham Cash (20261202110000): confirm a prepaid payment or change the payment method. */
+  onPayment?: (kind: "confirm" | "method", o: Order) => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -155,7 +163,7 @@ export function OrderCard({
   const { width, fontScale } = useWindowDimensions();
   const wideText =
     width / (fontScale * (prefs.font === "large" ? 1.15 : 1)) < 310;
-  const address = o.customer_address?.trim();
+  const address = o.customer_address?.trim() || doorLine(o.door_address);
   // A pin only when a location was saved (coordinates or a known maps link); text addresses are copied instead.
   const saved = savedDestination(o.map_url);
   const destination = saved ? (saved.kind === "coords" ? saved.url : saved.url) : o.map_url?.trim() || address ? mapLink(o) : null;
@@ -272,6 +280,8 @@ export function OrderCard({
     ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
     ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
+    ...(onPayment && awaitingPayment(o) && !actionsDisabled ? [{ label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
+    ...(onPayment && canChangePayment(o) && !actionsDisabled ? [{ label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
   ];
   // Density (3.3.0): comfortable ≈ 2 cards a screen, compact ≈ 3, dense ≈ 4 on a 360 phone.
   const density = prefs.cardDensity,
@@ -364,12 +374,14 @@ export function OrderCard({
             {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {o.order_source === "personal_wallet" ? "مدفوع من الرصيد" : isShipping(o) ? "يدفعه الزبون للشركة" : isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
+            {isShipping(o) ? "يدفعه الزبون للشركة" : collectLabel(o, isOpen)} · {pieces} قطعة
           </Text>
         </View>
       </View>
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
+      {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
+      <PaymentPills order={o} onConfirm={onPayment && awaitingPayment(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {shipping ? (
@@ -526,6 +538,7 @@ export function OrderCard({
               <View style={{ paddingVertical: 10, gap: 4 }}>
                 <Text style={s.muted}>
                   منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
+                  {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
                 </Text>
                 <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{isShipping(o) ? "على الزبون للشركة" : "المطلوب"}: {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}</Text>
               </View>

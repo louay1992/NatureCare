@@ -110,6 +110,8 @@ import { randomUUID } from "expo-crypto";
 import { useCaptain } from "../services/useCaptain";
 import { api, ConflictError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
+import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
+import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
@@ -127,6 +129,7 @@ import {
   statusFilters,
   statuses,
   subscriptionTitle,
+  awaitingPayment,
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
@@ -172,7 +175,10 @@ type Overlay =
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
   | { kind: "shipping"; order: Order; priceMode?: undefined }
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
-  | { kind: "reassign"; order: Order; priceMode?: undefined };
+  | { kind: "reassign"; order: Order; priceMode?: undefined }
+  // Sham Cash (20261202110000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
+  | { kind: "payment"; order: Order; forDelivery?: boolean; priceMode?: undefined }
+  | { kind: "payment-method"; order: Order; priceMode?: undefined };
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
   title: string;
@@ -847,6 +853,11 @@ function AppContent() {
       );
       return;
     }
+    // A prepaid Sham Cash order is delivered after the captain confirms the money arrived (or changes the method).
+    if (status === "delivered" && awaitingPayment(o)) {
+      setOverlay({ kind: "payment", order: o, forDelivery: true });
+      return;
+    }
     // 3.7: starting a delivery first offers the captain's private note and planned time (skippable, or off in his
     // preferences).
     if (status === "in_delivery" && o.status !== "in_delivery" && prefs.askPlan && !planned) {
@@ -946,6 +957,16 @@ function AppContent() {
     }
     setOverlay(null);
     show(note || eta ? "الطلب الآن قيد التوصيل، وحُفظت خطتك" : "الطلب الآن قيد التوصيل");
+  }
+  /** Applies a payment result to the order in the snapshot; a confirmation asked by a delivery continues to it. */
+  function paymentSaved(o: Order, r: PaymentResult, forDelivery = false) {
+    const next: Order = { ...o, payment_method: r.method, payment_status: r.status, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null) };
+    setOverlay(null);
+    show(r.status === "paid" ? "تم تأكيد الدفع؛ لا تحصيل عند الباب" : r.changed === false ? "لم تتغير طريقة الدفع" : "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
+    if (forDelivery && r.status === "paid") return next;
+    void model.mutate(async () => null, (snap) => ({ ...snap, orders: snap.orders.map((x) => (x.id === o.id ? { ...x, ...next } : x)) }))
+      .catch(() => void model.refresh());
+    return null;
   }
   async function savePlan(o: Order, note: string, eta: string | null) {
     const saved = await model.mutate(() => api.setPlan(o.id, note, eta), (snapshot) => ({
@@ -1552,6 +1573,7 @@ function AppContent() {
               onPlan={model.readonly ? undefined : (o) => setOverlay({ kind: "plan", order: o, start: false })}
               hold={holdByOrder.get(item.id)}
               onHold={(o) => setOverlay({ kind: "hold", order: o })}
+              onPayment={model.readonly ? undefined : (kind, o) => setOverlay(kind === "confirm" ? { kind: "payment", order: o } : { kind: "payment-method", order: o })}
             />
             </FlashFrame>
             </Stagger>
@@ -2039,6 +2061,17 @@ function AppContent() {
         </Sheet>
       );
     }
+    if (overlay.kind === "payment" || overlay.kind === "payment-method") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, close = () => setOverlay(null);
+      return overlay.kind === "payment"
+        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} forDelivery={overlay.forDelivery} onClose={close}
+            onDone={(r) => {
+              // A confirmation asked by a delivery continues to the delivery confirmation with the paid order.
+              const paid = paymentSaved(o, r, overlay.forDelivery);
+              if (paid) changeStatus(paid, "delivered");
+            }} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
+        : <PaymentMethodSheet key={o.id} order={o} onClose={close} onDone={(r) => paymentSaved(o, r)} />;
+    }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);
       const settings = ops?.settings || {};
@@ -2143,6 +2176,7 @@ function AppContent() {
             }
             onEdit={() => setOverlay({ kind: "edit", order: overlay.order })}
             onHold={() => setOverlay({ kind: "hold", order: overlay.order })}
+            onPayment={model.readonly ? undefined : (kind) => setOverlay(kind === "confirm" ? { kind: "payment", order: overlay.order } : { kind: "payment-method", order: overlay.order })}
             onHandoff={() => setOverlay({ kind: "handoff", order: overlay.order })}
             onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
             onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}
