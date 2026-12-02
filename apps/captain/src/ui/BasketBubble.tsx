@@ -2,13 +2,14 @@
 // anywhere, instead of a wide pill sitting over the order cards.
 //   - The NatureCare basket (green woven body, gold handle) holds the products still to prepare: they peek over the
 //     rim while it is loaded, and a gold ring around the bubble fills as the captain prepares them.
-//   - Loaded, it gives a short shake every few seconds so it is never missed; a count badge says how much is left.
+//   - Loaded, it gives a short shake when it appears and twice more 7 s apart (never while held); more products start
+//     it again. A count badge says how much is left.
 //   - Once everything is prepared the products hop out, the ring turns green with a check, and the bubble jumps once
 //     (with a success haptic), then stays calm.
 //   - Drag: it follows the finger 1:1 on the UI thread, lifts while held, and on release snaps to the nearest side with
 //     the finger's speed; the place is kept in the captain's preferences. A first-time hint says it can be moved.
 // Reduced motion: no shake, no jumps; every change settles at once. Screen readers get a button with the count.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
@@ -53,6 +54,8 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
   const lift = useSharedValue(0), press = useSharedValue(1), tilt = useSharedValue(0), hop = useSharedValue(0);
   const appear = useSharedValue(motion ? 0 : 1);
   const fill = useSharedValue(progress), items = useSharedValue(ready ? 0 : 1);
+  // A finger on it holds it still: it never shakes in the captain's hand.
+  const held = useSharedValue(0);
 
   // A new size of screen or a place chosen elsewhere (preferences) moves it there. The place the captain just dropped it
   // on comes back through the preferences too: that one is skipped, so the landing spring is not cut short.
@@ -63,21 +66,31 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
     top.set(homeY);
   }, [homeX, homeY, x, top, droppedX, droppedY]);
   useEffect(() => {
-    appear.set(motion ? withSpring(1, { duration: 450, dampingRatio: 0.7 }) : 1);
+    // It appears each time the in-delivery list opens (tens of times a day): quick and quiet, from 0.9, no bounce.
+    appear.set(motion ? withTiming(1, { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) }) : 1);
   }, [appear, motion]);
   useEffect(() => {
     fill.set(motion ? withTiming(progress, { duration: 500, easing: Easing.out(Easing.cubic) }) : progress);
   }, [progress, motion, fill]);
 
-  const tick = (kind: "select" | "success") => {
+  const tick = useCallback((kind: "select" | "success") => {
     if (!prefs.haptics || !native) return;
     void (kind === "success" ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.selectionAsync()).catch(() => {});
-  };
-  // Loaded: a short shake now and every 7 s. Ready: the products hop out and the bubble jumps once.
+  }, [prefs.haptics]);
+  // Loaded: a short shake when it appears, then twice more 7 s apart — enough to be noticed, not a noise the captain
+  // learns to ignore. More products to prepare start it again. Ready: the products hop out and the bubble jumps once.
   const was = useRef(ready);
+  const [loadKey, setLoadKey] = useState(0);
+  const lastTotal = useRef(total);
   useEffect(() => {
+    if (total > lastTotal.current) queueMicrotask(() => setLoadKey((k) => k + 1));
+    lastTotal.current = total;
+  }, [total]);
+  useEffect(() => {
+    let shakes = 0;
     const shake = () => {
-      if (!motion) return;
+      if (!motion || held.get() || shakes >= 3) return;
+      shakes += 1;
       tilt.set(withSequence(
         withTiming(-11, { duration: 70 }),
         withRepeat(withTiming(11, { duration: 120 }), 4, true),
@@ -99,7 +112,7 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
     const every = setInterval(shake, 7000);
     return () => { clearTimeout(first); clearInterval(every); cancelAnimation(tilt); tilt.set(0); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tick reads preferences; the shake schedule follows the state only.
-  }, [ready, motion, items, hop, tilt]);
+  }, [ready, motion, items, hop, tilt, held, loadKey]);
 
   // The first time it appears, a small label says it can be moved.
   const [hint, setHint] = useState(false);
@@ -112,14 +125,30 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
     return () => { clearTimeout(on); clearTimeout(off); };
   }, [showHint]);
 
-  const place = (toLeft: boolean, atY: number) => onPlace(toLeft ? "left" : "right", (atY - minY) / (maxY - minY));
+  // The gesture is built once per layout: a new gesture object on every parent render would cut a drag short. It reports
+  // what happened through a state setter (stable), and this effect answers with the latest props, once per event.
+  const [event, setEvent] = useState<{ n: number; kind: "open" | "place"; left?: boolean; at?: number } | null>(null);
+  const handled = useRef(0);
+  useEffect(() => {
+    if (!event || handled.current === event.n) return;
+    handled.current = event.n;
+    if (event.kind === "open") onOpen();
+    else onPlace(event.left ? "left" : "right", ((event.at ?? maxY) - minY) / (maxY - minY));
+  }, [event, onOpen, onPlace, minY, maxY]);
+  const report = useCallback((kind: "open" | "place", left?: boolean, at?: number) => {
+    setEvent((e) => ({ n: (e?.n || 0) + 1, kind, left, at }));
+  }, []);
+  const select = useCallback(() => tick("select"), [tick]);
   // One gesture for both: it owns the touch at once (no competition with the list under it); a release that hardly
   // moved is a tap that opens the basket, anything else is a drag.
   const moved = useSharedValue(0);
-  const gesture = Gesture.Pan()
+  const gesture = useMemo(() => Gesture.Pan()
     .manualActivation(true)
     .onTouchesDown((_e, manager) => { manager.activate(); })
     .onBegin(() => {
+      held.set(1);
+      cancelAnimation(tilt);
+      tilt.set(motion ? withTiming(0, { duration: 80 }) : 0);
       press.set(motion ? withTiming(0.92, { duration: 90 }) : 1);
     })
     .onStart(() => {
@@ -131,9 +160,17 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
       const far = Math.abs(e.translationX) + Math.abs(e.translationY);
       if (!moved.get() && far > 8) {
         moved.set(1);
+        // Caught while still landing (it moved since the touch): stop the landing and drag from where it is now, not
+        // from where the finger first touched. Otherwise it catches up with the finger as usual.
+        if (Math.abs(x.get() - startX.get()) > 1 || Math.abs(top.get() - startY.get()) > 1) {
+          cancelAnimation(x);
+          cancelAnimation(top);
+          startX.set(x.get() - e.translationX);
+          startY.set(top.get() - e.translationY);
+        }
         press.set(motion ? withTiming(1, { duration: 120 }) : 1);
         lift.set(motion ? withTiming(1, { duration: 140 }) : 1);
-        runOnJS(tick)("select");
+        runOnJS(select)();
       }
       if (!moved.get()) return;
       x.set(startX.get() + e.translationX);
@@ -141,29 +178,31 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
     })
     .onEnd((e, success) => {
       if (!moved.get()) {
-        if (success) runOnJS(onOpen)();
+        if (success) runOnJS(report)("open");
         return;
       }
       // The nearest side wins, unless the finger threw it across.
       const toLeft = x.get() + e.velocityX * 0.15 + SIZE / 2 < width / 2;
       const toX = toLeft ? leftX : rightX;
       const toY = Math.max(minY, Math.min(maxY, top.get() + e.velocityY * 0.08));
-      x.set(motion ? withSpring(toX, { duration: 450, dampingRatio: 0.75, velocity: e.velocityX }) : toX);
-      top.set(motion ? withSpring(toY, { duration: 450, dampingRatio: 0.8, velocity: e.velocityY }) : toY);
+      // The screen edge is a wall: a hard throw lands with the finger's speed but never past it.
+      x.set(motion ? withSpring(toX, { duration: 450, dampingRatio: 0.75, velocity: e.velocityX, overshootClamping: true }) : toX);
+      top.set(motion ? withSpring(toY, { duration: 450, dampingRatio: 0.8, velocity: e.velocityY, overshootClamping: true }) : toY);
       lift.set(motion ? withTiming(0, { duration: 180 }) : 0);
       droppedX.set(toX);
       droppedY.set(toY);
-      runOnJS(place)(toLeft, toY);
+      runOnJS(report)("place", toLeft, toY);
     })
     .onFinalize(() => {
+      held.set(0);
       press.set(motion ? withTiming(1, { duration: 140 }) : 1);
-    });
+    }), [motion, width, minY, maxY, leftX, rightX, x, top, startX, startY, lift, press, tilt, held, moved, droppedX, droppedY, report, select]);
 
   const bubble = useAnimatedStyle(() => ({
     transform: [
       { translateX: x.get() },
       { translateY: top.get() + hop.get() },
-      { scale: appear.get() * press.get() * (1 + lift.get() * 0.12) },
+      { scale: (0.9 + 0.1 * appear.get()) * press.get() * (1 + lift.get() * 0.12) },
       { rotate: tilt.get() + "deg" },
     ],
     opacity: appear.get(),
