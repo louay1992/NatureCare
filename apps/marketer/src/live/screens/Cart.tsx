@@ -212,7 +212,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
   const color = usePalette();
   type Stage = "customer" | "place" | "payment" | "review";
   const [stage, setStage] = useState<Stage>(sales.pending ? "review" : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? "review" : "customer");
-  // Door delivery and Sham Cash (20261202110000): what the administration allows now, read when the area is known.
+  // Door delivery and Sham Cash (20261202130000): what the administration allows now, read when the area is known.
   // undefined while loading; null on a server without the feature. The last answer is kept for offline orders.
   const [options, setOptions] = useState<CheckoutOptions | null | undefined>(undefined);
   const [optionsSaved, setOptionsSaved] = useState(false);

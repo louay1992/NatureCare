@@ -1,4 +1,4 @@
-// Stock holds on the marketer's side (server 20261202100000_order_stock_holds.sql), against synthetic answers only:
+// Stock holds on the marketer's side (server 20261202120000_order_stock_holds.sql), against synthetic answers only:
 // a held order's tag and details, the shortage message for an out and a low product before sending, the
 // alternatives gallery (requested product on top, alternatives with availability), replacing a line (re-priced),
 // waiting for the other (the order goes out with «بانتظار توفر المخزون») and the same note under a cart line.

@@ -259,7 +259,7 @@ function captainSettings(d){
   `<article class="list-row"><div class="grow"><h3>${E(c.name)}</h3><small>${E(lookup(d.warehouses,c.warehouse_id,'بلا مستودع'))}</small></div>${button('المناطق','edit','captain-areas:'+c.id,'secondary','map-pin')}</article>`
  ).join('')||'<p class="padded">لا توجد حسابات كباتن بعد.</p>'}</div></section>`;
 }
-// Door delivery and Sham Cash (20261202110000): what the marketer app offers at checkout.
+// Door delivery and Sham Cash (20261202130000): what the marketer app offers at checkout.
 function checkoutSettingsCard(x){
  if(!x||!('door_delivery_enabled' in x))return '';
  return `<section class="panel settings-card checkout-settings" data-testid="checkout-settings"><span class="round-icon blue">${icon('truck')}</span><h2>التوصيل لباب المنزل والدفع</h2>

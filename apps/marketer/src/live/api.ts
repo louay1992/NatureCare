@@ -157,7 +157,7 @@ export const service = {
   orderRevisions: (order: string, signal?: AbortSignal) => orderRead(() => optionalOrderResult(
     () => requestRpc("marketer_order_revisions", { p_order: order }), readOrderRevisions,
   ), signal),
-  // With a delivery and payment choice the order goes through the v2 functions (20261202110000); without one, as before.
+  // With a delivery and payment choice the order goes through the v2 functions (20261202130000); without one, as before.
   quote: (province: string, area: string, items: Item[], options?: OptionsPacket) =>
     options
       ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: items, p_options: options })

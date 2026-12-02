@@ -1,4 +1,4 @@
-// Stock holds and supply requests (server: 20261202100000_order_stock_holds.sql). An app order whose lines the
+// Stock holds and supply requests (server: 20261202120000_order_stock_holds.sql). An app order whose lines the
 // captain's warehouse cannot serve yet carries a hold; the captain asks the supply officer for what is missing (a
 // recorded request plus a PDF he shares) or confirms availability once a transfer or an invoice settled his stock.
 // Pure helpers here; screens in ../ui/StockHold.tsx and ../ui/Supply.tsx.

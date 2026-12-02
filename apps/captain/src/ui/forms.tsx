@@ -289,7 +289,7 @@ export function OrderDetails({
   snapshot: Snapshot;
   /** Opens the stock-hold actions when this order waits for stock. */
   onHold?: () => void;
-  /** Sham Cash (20261202110000): confirm a prepaid payment or change the method. */
+  /** Sham Cash (20261202130000): confirm a prepaid payment or change the method. */
   onPayment?: (kind: "confirm" | "method") => void;
   onStatus: () => void;
   onPrice: (mode: "request" | "direct") => void;

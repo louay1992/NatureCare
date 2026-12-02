@@ -1,4 +1,4 @@
-// Door delivery and Sham Cash payments in the console (owner batch, 2 December 2026; server 20261202110000), against a
+// Door delivery and Sham Cash payments in the console (owner batch, 2 December 2026; server 20261202130000), against a
 // synthetic server: the settings card and its editor, a captain's Sham Cash code, payment and door flags in the orders
 // list with their filters sent to the server, the order's delivery and payment block, and the finance breakdown.
 // Usage: node scripts/build-web.cjs && node tests/console-payments-browser.cjs [screenshots dir]

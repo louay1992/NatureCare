@@ -138,7 +138,7 @@ async function loadTeamDirectories(data){
  })();
  try{await data.teamDirectoryRequest;}finally{delete data.teamDirectoryRequest;}
 }
-// Door delivery and Sham Cash (20261202110000): the last 30 days by payment method, for «المالية». Optional: a server
+// Door delivery and Sham Cash (20261202130000): the last 30 days by payment method, for «المالية». Optional: a server
 // without it shows nothing extra.
 let paymentStatsRead=0;
 async function loadPaymentStats(){

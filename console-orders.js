@@ -97,7 +97,7 @@ function notesCell(o){
  if(o.captain_note||o.captain_eta){const plan=[o.captain_note,etaText(o.captain_eta)].filter(Boolean).join(' · ');parts.push(`<span class="note-pill captain" title="${E('خطة الكابتن: '+plan)}">${icon('truck')}<span>${E(plan)}</span></span>`);}
  return parts.join('')||'<span class="muted">—</span>';
 }
-// Door delivery and Sham Cash (20261202110000): short flags in the list, a block in the order's details.
+// Door delivery and Sham Cash (20261202130000): short flags in the list, a block in the order's details.
 export const PAYMENT_LABELS={cash:'نقداً عند الاستلام',shamcash_cod:'شام كاش عند الاستلام',shamcash_prepaid:'شام كاش مسبقاً'};
 export function paymentFlags(p){
  if(!p)return [];

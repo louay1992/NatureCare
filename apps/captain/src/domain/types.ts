@@ -70,7 +70,7 @@ export interface Order {
   /** Reassign links: the order whose parcel this one took, and the order that took this one's parcel. */
   reassigned_from?: string | null;
   reassigned_to?: string | null;
-  /** Door delivery and the payment method (20261202110000; absent on an older server). door_fee is inside delivery_fee. */
+  /** Door delivery and the payment method (20261202130000; absent on an older server). door_fee is inside delivery_fee. */
   delivery_mode?: "street" | "door";
   door_fee?: number;
   door_address?: { street?: string; building?: string; floor?: string; apartment?: string; landmark?: string } | null;

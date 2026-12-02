@@ -1,4 +1,4 @@
-// Door delivery and Sham Cash at checkout (owner batch, 2 December 2026; server 20261202110000). Pure logic only: the
+// Door delivery and Sham Cash at checkout (owner batch, 2 December 2026; server 20261202130000). Pure logic only: the
 // choices kept in the draft, what the server receives, the door address sentence, the order tags and the message the
 // marketer sends the customer with the captain's payment code.
 import type { Meaning } from "./meaning";
