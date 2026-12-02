@@ -44,6 +44,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
+const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -92,6 +93,7 @@ const server = http.createServer((q, r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (changesReview?.route(r, u, j)) return;
+    if (clubReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -283,6 +285,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_CHANGES === "1") {
     await require("./review-changes.cjs").runChangesReview({ page, shot, out, fixture: changesReview });
     assert.deepEqual(errors, [], "December 2 marketer changes have no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_CLUB === "1") {
+    await require("./review-club.cjs").runClubReview({ page, shot, fixture: clubReview, out });
+    assert.deepEqual(errors, [], "club review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {
@@ -823,6 +830,8 @@ const server = http.createServer((q, r) => {
   // percent voucher asks for one of the eligible orders.
   await page.getByRole("heading", { name: "قسائمي", exact: true }).waitFor();
   await page.getByText("2 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
+  // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
+  await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
   for (const label of ["فعّالة", "تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);
   await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).waitFor();
   await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
@@ -842,6 +851,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "تأكيد استخدام القسيمة", exact: true }).click();
   await page.getByText("أُضيفت قيمة القسيمة إلى رصيدك", { exact: true }).waitFor();
   assert.deepEqual(voucherCalls, [{ p_voucher: "voucher-fixed", p_order: null }]);
+  // The used voucher joins the past list (still open), so two vouchers now read «مستخدمة».
   await page.waitForFunction(() => document.querySelectorAll('[aria-label="مستخدمة"]').length === 2);
   await shot("11g-voucher-used");
   await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();

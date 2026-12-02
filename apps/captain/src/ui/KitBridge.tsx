@@ -13,7 +13,7 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
   const { prefs } = React.useContext(UiContext);
   const theme = useMemo<Partial<UITheme>>(() => ({
     surface: colors.card, surfaceAlt: colors.soft, ink: colors.text, inkSoft: colors.muted, line: colors.border,
-    brand: colors.primary, brandSoft: colors.soft, onBrand: "#FFFFFF", gold: colors.accent, goldSoft: colors.soft,
+    brand: colors.primary, brandSoft: colors.soft, onBrand: "#FFFFFF", gold: colors.accent, goldSoft: colors.soft, goldInk: colors.text,
     success: colors.green, successSoft: colors.successFill, warning: colors.warning, warningSoft: colors.warningFill,
     danger: colors.red, dangerSoft: colors.dangerFill, info: colors.info, infoSoft: colors.infoFill,
     scrim: "rgba(8,30,18,0.70)", font: { regular: family("Arabic"), bold: family("ArabicBold") },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {clubRewards,clubLevel,goalClaimAction,rewardProgress,validRecipient} from "../src/live/storefront/club.ts";
+import {clubRewards,clubLevel,goalClaimAction,offerBadge,offerBadges,rewardProgress,stockLine,validRecipient} from "../src/live/storefront/club.ts";
 import type {Goal,Programme,Reward} from "../src/live/programme.ts";
 const reward:Reward={id:"one",name:"حقيبة",description:"أدوات عرض",kind:"gift",category:"sales",points:100,cash:0,quantity:1};
 const programme:Programme={available:50,expiring:0,debt:0,goals:[],lots:[],claims:[],rewards:[reward,{...reward,id:"small",points:20},{...reward,id:"sold",points:10,quantity:0}],favourites:["one"],level_points:600,tiers:[{id:1,title:"بداية",threshold:0,benefits:""},{id:2,title:"متألقة",threshold:500,benefits:""},{id:3,title:"محترفة",threshold:1500,benefits:""}]};
@@ -36,4 +36,13 @@ test("the public club response needs none of the removed administration fields",
   const refreshed = { ...publicData, goals: [] };
   assert.equal(refreshed.goals.length, 0);
   assert.equal(refreshed.claims[0].events?.[0].stage, "rejected");
+});
+
+test("store tags: only known badges, and the stock line is the real remaining quantity", () => {
+  assert.equal(offerBadge({ badge: "featured" }), "featured");
+  assert.equal(offerBadge({ badge: "sale" as never }), null, "an unknown badge from a newer server is ignored");
+  assert.equal(offerBadge({}), null);
+  assert.deepEqual(Object.values(offerBadges).map((b) => b.label), ["مميّز", "جديد", "كمية محدودة"]);
+  assert.deepEqual([0, 1, 2, 3, 10, 11].map(stockLine), ["نفدت الكمية حالياً", "بقيت قطعة واحدة فقط", "بقيت قطعتان فقط", "بقيت 3 قطع فقط", "بقيت 10 قطع فقط", "بقيت 11 قطعة"]);
+  assert.deepEqual(clubRewards({ ...programme, rewards: [{ ...reward, id: "b", sort_order: 20 }, { ...reward, id: "a", sort_order: 10 }] }, "all").map((r) => r.id), ["b", "a"], "the server order is kept");
 });

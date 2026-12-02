@@ -3,7 +3,7 @@
 import React, { useMemo, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/ui";
-import { useCorners, usePalette } from "./Theme";
+import { useCorners, usePalette, useTextScale } from "./Theme";
 import { font } from "./tokens";
 
 const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
@@ -11,12 +11,13 @@ const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Seg
 export function KitBridge({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
   const color = usePalette();
   const corners = useCorners();
+  const textScale = useTextScale();
   const theme = useMemo<Partial<UITheme>>(() => ({
     surface: color.surface, surfaceAlt: color.surfaceAlt, ink: color.ink, inkSoft: color.inkSoft, line: color.line,
-    brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, goldSoft: color.goldSoft,
+    brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, goldSoft: color.goldSoft, goldInk: color.goldInk,
     success: color.success, successSoft: color.successSoft, warning: color.warning, warningSoft: color.warningSoft,
     danger: color.danger, dangerSoft: color.dangerSoft, info: color.info, infoSoft: color.infoSoft, scrim: color.scrim,
-    radius: { sm: corners.sm, md: corners.md, lg: corners.lg }, font: { regular: family(font.regular), bold: family(font.bold) },
-  }), [color, corners]);
+    radius: { sm: corners.sm, md: corners.md, lg: corners.lg }, font: { regular: family(font.regular), bold: family(font.bold) }, textScale,
+  }), [color, corners, textScale]);
   return <NatureCareUIProvider theme={theme}><ToastProvider topInset={topInset}>{children}</ToastProvider></NatureCareUIProvider>;
 }

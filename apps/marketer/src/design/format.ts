@@ -43,5 +43,17 @@ export function formatDay(iso: string) {
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
 }
+/** Arabic count of points with Latin digits: «نقطة واحدة»، «نقطتان»، «3 نقاط»، «11 نقطة»، «1,200 نقطة». */
+export function pointsCount(n: number) {
+  const v = Math.abs(Math.round(Number(n) || 0));
+  if (v === 1) return "نقطة واحدة";
+  if (v === 2) return "نقطتان";
+  return `${formatQty(v)} ${pointsUnit(v)}`;
+}
+/** The unit alone, for layouts that draw the figure separately (a counter): «نقاط» for 3–10, otherwise «نقطة». */
+export function pointsUnit(n: number) {
+  const v = Math.abs(Math.round(Number(n) || 0));
+  return v >= 3 && v <= 10 ? "نقاط" : "نقطة";
+}
 // Keeps a number group in left-to-right order when it sits inside an Arabic sentence (phones, codes, signed amounts).
 export function isolateLtr(s: string) { return "\u202A" + s + "\u202C"; }

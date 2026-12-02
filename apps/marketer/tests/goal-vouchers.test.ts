@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { daysLeft, goalVoucher, sortedVouchers, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus, voucherValue } from "../src/live/storefront/vouchers.ts";
+import { daysLeft, expiryPhrase, freshVoucherIds, validityLeft, goalVoucher, sortedVouchers, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus, voucherValue } from "../src/live/storefront/vouchers.ts";
 import type { Goal, GoalVoucher, VoucherOrder } from "../src/live/programme.ts";
 
 const now = Date.parse("2026-12-10T12:00:00Z"), day = 86400000;
@@ -60,4 +60,15 @@ test("usable vouchers come first by nearest expiry, then used, then expired", ()
   ] }, now);
   assert.deepEqual(list.map((v) => v.id), ["soon", "later", "used", "expired"]);
   assert.deepEqual(sortedVouchers(null, now), []);
+});
+
+test("new vouchers: unseen usable ones, or the last three days before the first visit; expiry phrases count in Arabic", () => {
+  const list = [voucher({ id: "seen" }), voucher({ id: "unseen" }), voucher({ id: "gone", state: "cancelled", status: "cancelled" }),
+    voucher({ id: "old", issued_at: iso(-5 * day) })];
+  assert.deepEqual([...freshVoucherIds(list, ["seen"], now)], ["unseen", "old"]);
+  assert.deepEqual([...freshVoucherIds(list, null, now)].sort(), ["seen", "unseen"], "first visit: issued in the last three days");
+  assert.deepEqual([1.5, 2, 5, 12].map((d) => expiryPhrase(voucher({ expires_at: iso(d * day) }), now)),
+    ["تنتهي خلال يومين", "تنتهي خلال يومين", "تنتهي خلال 5 أيام", "تنتهي خلال 12 يوماً"]);
+  assert.equal(expiryPhrase(voucher({ expires_at: iso(day / 2) }), now), "تنتهي اليوم");
+  assert.equal(validityLeft(voucher({ issued_at: iso(-day), expires_at: iso(day) }), now), 0.5);
 });

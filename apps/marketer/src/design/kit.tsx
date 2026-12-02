@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import Animated, {
+  cubicBezier,
   FadeIn,
   FadeOut,
   ReduceMotion,
@@ -351,27 +352,39 @@ export function Chip({
   onPress: () => void;
 }) {
   const color = usePalette();
+  const tick = useFeedback();
   return (
     <Pressable
       accessibilityRole={radio ? "radio" : "button"}
       accessibilityState={radio ? { checked: active, disabled } : { selected: active, disabled }}
       aria-checked={radio ? active : undefined}
       disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: touch,
-        paddingHorizontal: space.lg,
-        borderRadius: radius.pill,
-        justifyContent: "center",
-        backgroundColor: active ? color.brand : color.surface,
-        borderWidth: 1,
-        borderColor: active ? color.brand : color.lineStrong,
-        opacity: disabled ? 0.5 : pressed ? 0.75 : 1,
-      })}
+      onPress={() => { if (!active) tick(); onPress(); }}
+      style={{ minHeight: touch, justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
     >
-      <Txt kind="small" tone={active ? "onBrand" : "ink"} style={{ textAlign: "center", fontFamily: font.bold }}>
-        {title}
-      </Txt>
+      {({ pressed }) => (
+        // Selection crossfades its fill in 140 ms (a CSS transition retargets on rapid taps); press scales to 0.97.
+        <Animated.View
+          style={{
+            paddingVertical: space.sm,
+            paddingHorizontal: space.lg,
+            borderRadius: radius.pill,
+            borderCurve: "continuous",
+            justifyContent: "center",
+            backgroundColor: active ? color.brand : color.surface,
+            borderWidth: 1,
+            borderColor: active ? color.brand : color.lineStrong,
+            transform: [{ scale: pressed ? 0.97 : 1 }],
+            transitionProperty: ["backgroundColor", "borderColor", "transform"],
+            transitionDuration: pressed ? 100 : 140,
+            transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+          }}
+        >
+          <Txt kind="small" tone={active ? "onBrand" : "ink"} numberOfLines={1} style={{ textAlign: "center", fontFamily: font.bold }}>
+            {title}
+          </Txt>
+        </Animated.View>
+      )}
     </Pressable>
   );
 }

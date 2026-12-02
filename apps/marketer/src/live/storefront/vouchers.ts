@@ -73,3 +73,28 @@ export function sortedVouchers(data: Pick<Programme, "vouchers"> | null | undefi
 export function daysLeft(v: GoalVoucher, now = Date.now()) {
   return Math.max(0, Math.ceil((Date.parse(v.expires_at) - now) / DAY));
 }
+export const usableStatus = (status: VoucherStatus) => status === "active" || status === "soon";
+/** «تنتهي خلال …» with Arabic counting (day, two days, 3–10 days, 11+ days). */
+export function expiryPhrase(v: GoalVoucher, now = Date.now()) {
+  const left = Math.ceil((Date.parse(v.expires_at) - now) / DAY);
+  if (!Number.isFinite(left) || left <= 0) return "انتهت صلاحيتها";
+  if (Date.parse(v.expires_at) - now < DAY) return "تنتهي اليوم";
+  return left === 1 ? "تنتهي خلال يوم واحد" : left === 2 ? "تنتهي خلال يومين" : left <= 10 ? `تنتهي خلال ${left} أيام` : `تنتهي خلال ${left} يوماً`;
+}
+/** The share of its validity a voucher still has, for the thin bar under a usable voucher (1 = just issued). */
+export function validityLeft(v: GoalVoucher, now = Date.now()) {
+  const from = Date.parse(v.issued_at), to = Date.parse(v.expires_at);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return 0;
+  return Math.max(0, Math.min(1, (to - now) / (to - from)));
+}
+/** Usable vouchers she has not seen yet. Seen ids are remembered on the device; before the first visit (`seen` null)
+ * only vouchers issued in the last three days count as new, so an old wallet does not light up at once. */
+export function freshVoucherIds(vouchers: GoalVoucher[] | undefined, seen: readonly string[] | null, now = Date.now()) {
+  const known = seen ? new Set(seen) : null;
+  const fresh = new Set<string>();
+  for (const v of vouchers ?? []) {
+    if (!usableStatus(voucherStatus(v, now))) continue;
+    if (known ? !known.has(v.id) : now - Date.parse(v.issued_at) <= 3 * DAY) fresh.add(v.id);
+  }
+  return fresh;
+}

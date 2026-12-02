@@ -4,7 +4,9 @@ import { Platform } from "react-native";
 import { requestRpc, rpc } from "./api";
 import { vault } from "./vault";
 
-export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean };
+export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean;
+  /** Store order and tag (20261202100000_club_admin_controls.sql); the server already sends rewards in sort_order. */
+  sort_order?: number; badge?: "featured" | "new" | "limited" | null };
 export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string; starts_at?: string; product_id?: string | null; metric?:string; contribution?:number; eligible?:boolean; minimum_contribution?:number; prize?:Reward|null; claim_id?:string|null;
   voucher_kind?: "fixed" | "percent" | null; voucher_value?: number | string | null; voucher_cap?: number | string | null; voucher_days?: number | null; max_winners?: number | null };
 /** A voucher from a goal or issued by the admin (supabase/migrations/20261202070000_goal_vouchers.sql and

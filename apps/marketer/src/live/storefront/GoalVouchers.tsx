@@ -1,115 +1,197 @@
 // «قسائمي»: vouchers earned from goals or issued by the admin, with their status (four shared meanings plus cancelled), and the sheet that redeems one.
 // A fixed voucher goes straight to the balance; a percent voucher applies to one delivered order placed after it was
 // issued. The server checks ownership, expiry, single use and the goal again; the sheet only offers what it accepts.
-import React, { useState } from "react";
+// Usable vouchers lead; used, expired and cancelled ones are retired under «القسائم السابقة» and can never be used.
+// A voucher she has not seen yet carries «جديدة» and arrives once with the kit's Arrival (rare event).
+import React, { memo, useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
-import { Check, TicketCheck, TicketPercent } from "lucide-react-native";
-import { MeaningBadge } from "@naturecare/ui";
+import { CalendarX, Check, MessageSquareQuote, Sparkles, TicketCheck, TicketPercent, TicketX } from "lucide-react-native";
+import { Arrival, MeaningBadge, OfferTag, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
+import { StateReveal } from "../../design/StateReveal";
 import { usePalette, useCorners } from "../../design/Theme";
 import { formatMoney, isolateLtr } from "../../design/format";
 import { space, touch } from "../../design/tokens";
 import { rtlRow, Sheet } from "./controls";
+import { AnimatedChevron } from "./ClubParts";
 import { programmeDate } from "./pointsHistory";
 import type { GoalVoucher, Programme, VoucherOrder } from "../programme";
-import { daysLeft, sortedVouchers, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus } from "./vouchers";
+import { expiryPhrase, sortedVouchers, usableStatus, validityLeft, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus,
+  type VoucherStatus } from "./vouchers";
 
 const masked = (hidden: boolean, amount: number) => (hidden ? "••••" : formatMoney(amount));
 // The code is read out or typed by staff: a fixed-width face keeps its letters and digits distinct.
 const codeFace = { fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" }), letterSpacing: 1 };
+const tabular = { fontVariant: ["tabular-nums" as const] };
+const source = (v: GoalVoucher) => (v.source === "manual" ? "قسيمة من الإدارة" : "قسيمة هدف");
+const statusIcons: Record<VoucherStatus, typeof TicketPercent> = { active: TicketPercent, soon: TicketPercent, used: TicketCheck, expired: CalendarX, cancelled: TicketX };
 
-function VoucherCard({ voucher, now, hidden, busy, onUse, index }: { voucher: GoalVoucher; now: number; hidden: boolean; busy: boolean; onUse: () => void; index: number }) {
-  const c = usePalette(), corners = useCorners();
-  const status = voucherStatus(voucher, now), badge = voucherBadges[status], usable = status === "active" || status === "soon";
-  const Icon = status === "used" ? TicketCheck : TicketPercent;
-  return (
-    <Animated.View entering={FadeInUp.duration(220).delay(Math.min(index, 5) * 70).reduceMotion(ReduceMotion.System)}>
-      <Card style={{ gap: space.sm, borderStyle: usable ? "dashed" : "solid", borderColor: usable ? c.gold : c.line, opacity: status === "expired" || status === "cancelled" ? 0.78 : 1 }}>
-        <View style={{ ...rtlRow, gap: space.md, alignItems: "flex-start" }}>
-          <View accessible={false} style={{ width: 48, height: 48, borderRadius: corners.md, alignItems: "center", justifyContent: "center",
-            backgroundColor: usable ? c.goldSoft : c.surfaceAlt }}>
-            <Icon size={24} color={usable ? c.goldInk : c.inkSoft} strokeWidth={1.7} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Txt kind="caption" tone="soft" numberOfLines={1}>قسيمة · {voucher.title}</Txt>
-            <Txt kind="heading" tone={usable ? "ink" : "soft"}>{voucherHeadline(voucher)}</Txt>
-            <Txt kind="small" tone="soft">{voucherDetail(voucher)}</Txt>
-            {!!voucher.reason && <Txt kind="caption" tone="soft">{voucher.reason}</Txt>}
-            <Txt kind="caption" tone="soft" selectable style={codeFace} accessibilityLabel={`رمز القسيمة ${voucher.code.split("").join(" ")}`}>{isolateLtr(voucher.code)}</Txt>
-          </View>
-          <MeaningBadge label={badge.label} meaning={badge.meaning} icon />
-        </View>
-        <Txt kind="small" tone={status === "soon" ? "warning" : "soft"}>
-          {status === "used"
-            ? `استُخدمت ${voucher.used_at ? programmeDate(voucher.used_at) : ""} · أُضيف ${masked(hidden, Number(voucher.amount))}${voucher.order_no ? ` · طلب ${voucher.order_no}` : ""}`
-            : status === "cancelled"
-              ? `أُلغيت ${voucher.cancelled_at ? programmeDate(voucher.cancelled_at) : ""}${voucher.cancel_reason ? ` · ${voucher.cancel_reason}` : ""}`
-            : status === "expired"
-              ? `انتهت صلاحيتها ${programmeDate(voucher.expires_at)}`
-              : `صالحة حتى ${programmeDate(voucher.expires_at)} · باقي ${daysLeft(voucher, now)} ${daysLeft(voucher, now) === 1 ? "يوم" : "أيام"}`}
-        </Txt>
-        {usable && <Button small title={voucher.kind === "fixed" ? "أضيفي القسيمة إلى رصيدي" : "اختاري طلباً للقسيمة"} disabled={busy} onPress={onUse}
-          hint={voucher.kind === "percent" ? "على طلب مسلَّم أرسلتِه بعد إصدارها" : undefined} />}
-      </Card>
-    </Animated.View>
-  );
-}
-
-export function VoucherList({ data, now, hidden, busy, onUse }: { data: Programme; now: number; hidden: boolean; busy: boolean; onUse: (voucher: GoalVoucher) => void }) {
+/** The admin's reason for a manual voucher (or the cancel reason), as a quiet quoted line. */
+function ReasonLine({ text, label }: { text: string; label: string }) {
   const c = usePalette();
-  const list = sortedVouchers(data, now);
-  const usable = list.filter((v) => ["active", "soon"].includes(voucherStatus(v, now))).length;
-  if (data.voucher_schema !== 1) return null;
   return (
-    <View style={{ gap: space.md }}>
-      <View style={{ ...rtlRow, gap: space.sm }}>
-        <Txt kind="heading" accessibilityRole="header" style={{ flex: 1 }}>قسائمي</Txt>
-        {!!usable && <Txt kind="caption" tone="brand">{usable === 1 ? "قسيمة جاهزة للاستخدام" : `${usable} قسائم جاهزة للاستخدام`}</Txt>}
-      </View>
-      {!list.length && (
-        <Card style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xl }}>
-          <TicketPercent size={30} color={c.goldInk} strokeWidth={1.6} aria-hidden />
-          <Txt kind="heading" style={{ textAlign: "center" }}>قسيمتكِ الأولى في الطريق</Txt>
-          <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>حين تبلغين هدفاً فيه قسيمة تصدر لكِ تلقائياً هنا، وتُستخدم مرة واحدة خلال صلاحيتها.</Txt>
-        </Card>
-      )}
-      {list.map((v, index) => <VoucherCard key={v.id} voucher={v} now={now} hidden={hidden} busy={busy} index={index} onUse={() => onUse(v)} />)}
+    <View style={{ ...rtlRow, gap: space.sm, alignItems: "flex-start" }}>
+      <MessageSquareQuote size={16} color={c.inkSoft} strokeWidth={1.7} aria-hidden style={{ marginTop: 3 }} />
+      <Txt kind="caption" tone="soft" selectable style={{ flex: 1, minWidth: 0 }}>{label}: {text}</Txt>
     </View>
   );
 }
 
-export function VoucherSheet({ voucher, data, hidden, busy, error, onClose, onConfirm }: {
-  voucher: GoalVoucher; data: Programme; hidden: boolean; busy: boolean; error: string; onClose: () => void; onConfirm: (order: string | null) => void;
+/** A thin bar of the validity left, with the plain phrase beside it. Only «تنتهي قريباً» is warm. */
+function Validity({ voucher, now, soon }: { voucher: GoalVoucher; now: number; soon: boolean }) {
+  const c = usePalette();
+  const left = validityLeft(voucher, now);
+  return (
+    <View style={{ gap: space.xs }}>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`${expiryPhrase(voucher, now)}، صالحة حتى ${programmeDate(voucher.expires_at)}`}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(left * 100) }}
+        style={{ height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: c.line }}>
+        <View style={{ height: 4, width: `${Math.max(4, left * 100)}%`, alignSelf: "flex-end", borderRadius: 2, backgroundColor: soon ? c.warning : c.gold }} />
+      </View>
+      <Txt kind="caption" tone="soft" style={tabular}>
+        <Txt kind="caption" tone={soon ? "warning" : "soft"} style={{ fontFamily: soon ? "ArabicBold" : undefined }}>{expiryPhrase(voucher, now)}</Txt>
+        {` · صالحة حتى ${programmeDate(voucher.expires_at)}`}
+      </Txt>
+    </View>
+  );
+}
+
+type CardProps = { voucher: GoalVoucher; now: number; hidden: boolean; busy: boolean; fresh: boolean; arrive: boolean;
+  onUse: (voucher: GoalVoucher) => void; onArrived: (id: string) => void };
+
+const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fresh, arrive, onUse, onArrived }: CardProps) {
+  const c = usePalette(), corners = useCorners();
+  const status = voucherStatus(voucher, now), badge = voucherBadges[status], usable = usableStatus(status);
+  const retired = status === "expired" || status === "cancelled";
+  const Icon = statusIcons[status];
+  const done = useCallback(() => onArrived(voucher.id), [onArrived, voucher.id]);
+  return (
+    <Arrival play={arrive} onDone={done} radius={corners.lg}>
+      <Card style={[{ gap: space.sm, borderStyle: usable ? "dashed" : "solid", borderColor: usable ? c.gold : c.line },
+        // Retired: the card dims (flat, on the alternate surface), the text keeps its contrast.
+        retired && { backgroundColor: c.surfaceAlt, shadowOpacity: 0, elevation: 0 }]}>
+        <View style={{ ...rtlRow, gap: space.md, alignItems: "flex-start" }}>
+          <View accessible={false} style={{ width: 48, height: 48, borderRadius: corners.md, alignItems: "center", justifyContent: "center",
+            backgroundColor: usable ? c.goldSoft : retired ? c.surface : c.surfaceAlt }}>
+            <Icon size={24} color={usable ? c.goldInk : c.inkSoft} strokeWidth={1.7} aria-hidden />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Txt kind="caption" tone="soft" numberOfLines={2}>{source(voucher)} · {voucher.title}</Txt>
+            <Txt kind="heading" tone={usable ? "ink" : "soft"} style={[tabular, retired && { textDecorationLine: "line-through" }]}>{voucherHeadline(voucher)}</Txt>
+            {!retired && <Txt kind="small" tone="soft">{voucherDetail(voucher)}</Txt>}
+          </View>
+          <View style={{ alignItems: "flex-end", gap: space.xs, flexShrink: 0, maxWidth: "40%" }}>
+            <MeaningBadge label={badge.label} meaning={badge.meaning} icon style={{ alignSelf: "flex-end" }} />
+            {fresh && usable && <OfferTag label="جديدة" tone="brand" accessibilityLabel="قسيمة جديدة" icon={<Sparkles size={12} color={c.brand} strokeWidth={2} aria-hidden />} />}
+          </View>
+        </View>
+        {!!voucher.reason && <ReasonLine label="السبب" text={voucher.reason} />}
+        <Txt kind="caption" tone="soft" selectable style={codeFace} accessibilityLabel={`رمز القسيمة ${voucher.code.split("").join(" ")}`}>{isolateLtr(voucher.code)}</Txt>
+        {usable ? <Validity voucher={voucher} now={now} soon={status === "soon"} /> : (
+          <Txt kind="small" tone="soft" style={tabular}>
+            {status === "used"
+              ? `استُخدمت ${voucher.used_at ? programmeDate(voucher.used_at) : ""} · أُضيف ${masked(hidden, Number(voucher.amount))}${voucher.order_no ? ` · طلب ${voucher.order_no}` : ""}`
+              : status === "cancelled"
+                ? `أُلغيت ${voucher.cancelled_at ? programmeDate(voucher.cancelled_at) : ""} · لا يمكن استخدامها`
+                : `انتهت صلاحيتها ${programmeDate(voucher.expires_at)} · لا يمكن استخدامها`}
+          </Txt>
+        )}
+        {status === "cancelled" && !!voucher.cancel_reason && <ReasonLine label="سبب الإلغاء" text={voucher.cancel_reason} />}
+        {usable && <Button small title={voucher.kind === "fixed" ? "أضيفي القسيمة إلى رصيدي" : "اختاري طلباً للقسيمة"} disabled={busy} onPress={() => onUse(voucher)}
+          hint={voucher.kind === "percent" ? "على طلب مسلَّم أرسلتِه بعد إصدارها" : undefined} />}
+      </Card>
+    </Arrival>
+  );
+});
+
+export function VoucherList({ data, now, hidden, busy, fresh, arrived, onUse, onArrived }: {
+  data: Programme; now: number; hidden: boolean; busy: boolean;
+  /** Usable vouchers she has not seen before this visit. */
+  fresh: ReadonlySet<string>;
+  /** Fresh vouchers whose arrival already played in this visit (a tab switch must not replay it). */
+  arrived: ReadonlySet<string>;
+  onUse: (voucher: GoalVoucher) => void; onArrived: (id: string) => void;
+}) {
+  const c = usePalette();
+  const { ready, past } = useMemo(() => {
+    const ready: GoalVoucher[] = [], past: GoalVoucher[] = [];
+    for (const v of sortedVouchers(data, now)) (usableStatus(voucherStatus(v, now)) ? ready : past).push(v);
+    return { ready, past };
+  }, [data, now]);
+  // Folded by default when something is usable: the past list is history, not a task.
+  const [showPast, setShowPast] = useState<boolean | null>(null);
+  const pastOpen = showPast ?? !ready.length;
+  if (data.voucher_schema !== 1) return null;
+  const freshCount = ready.reduce((n, v) => n + Number(fresh.has(v.id)), 0);
+  const summary = ready.length === 0 ? "" : ready.length === 1 ? "قسيمة جاهزة للاستخدام" : `${ready.length} قسائم جاهزة للاستخدام`;
+  const card = (v: GoalVoucher) => <VoucherCard key={v.id} voucher={v} now={now} hidden={hidden} busy={busy} fresh={fresh.has(v.id)}
+    arrive={fresh.has(v.id) && !arrived.has(v.id)} onUse={onUse} onArrived={onArrived} />;
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ ...rtlRow, gap: space.sm, flexWrap: "wrap", alignItems: "center" }}>
+        <Txt kind="heading" accessibilityRole="header" style={{ flex: 1, minWidth: 120 }}>قسائمي</Txt>
+        {/* The one live summary of this section: badges and cards are not live regions. */}
+        <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite"
+          accessibilityLabel={summary ? `${summary}${freshCount ? `، منها ${freshCount === 1 ? "قسيمة جديدة" : `${freshCount} جديدة`}` : ""}` : undefined}>{summary}</Txt>
+      </View>
+      {!ready.length && !past.length && (
+        <StatePanel tone="gold" icon={<TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} />} title="قسيمتكِ الأولى في الطريق"
+          body="حين تبلغين هدفاً فيه قسيمة، أو تمنحكِ الإدارة قسيمة، تصدر لكِ هنا وتُستخدم مرة واحدة خلال صلاحيتها." />
+      )}
+      {!ready.length && !!past.length && <Txt kind="small" tone="soft">لا قسيمة جاهزة الآن. تصدر القسيمة التالية حين تبلغين هدفاً فيه قسيمة.</Txt>}
+      {ready.map(card)}
+      {!!past.length && (
+        <>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: pastOpen }} aria-expanded={pastOpen}
+            accessibilityLabel={`القسائم السابقة، ${past.length}`} onPress={() => setShowPast(!pastOpen)}
+            style={({ pressed }) => ({ ...rtlRow, gap: space.sm, alignItems: "center", minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
+            <Txt kind="small" tone="brand" style={{ flex: 1, fontFamily: "ArabicBold" }}>القسائم السابقة <Txt kind="small" tone="soft" style={tabular}>({past.length})</Txt></Txt>
+            <AnimatedChevron open={pastOpen} color={c.brand} />
+          </Pressable>
+          {pastOpen && <StateReveal style={{ gap: space.md }}>{past.map(card)}</StateReveal>}
+        </>
+      )}
+    </View>
+  );
+}
+
+export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose, onConfirm }: {
+  voucher: GoalVoucher; data: Programme; now: number; hidden: boolean; busy: boolean; error: string; onClose: () => void; onConfirm: (order: string | null) => void;
 }) {
   const c = usePalette(), corners = useCorners();
-  const orders = voucherOrders(voucher, data.voucher_orders);
+  // Read the voucher from the latest data: a refresh may have cancelled or used it while the sheet was open.
+  const live = data.vouchers?.find((v) => v.id === voucher.id) ?? voucher;
+  const usable = usableStatus(voucherStatus(live, now));
+  const orders = voucherOrders(live, data.voucher_orders);
   const [selected, setSelected] = useState<string | null>(orders[0]?.id ?? null);
   const order: VoucherOrder | undefined = orders.find((o) => o.id === selected);
-  const percent = voucher.kind === "percent";
-  const credit = voucherCredit(voucher, order);
+  const percent = live.kind === "percent";
+  const credit = voucherCredit(live, order);
+  const minimum = Number(live.min_order);
   return (
     <Sheet title="استخدام القسيمة" busy={busy} onClose={onClose}
-      footer={<Button send title={percent && !orders.length ? "لا طلب مناسب بعد" : "تأكيد استخدام القسيمة"} loading={busy}
-        disabled={percent ? !order || credit <= 0 : false} onPress={() => onConfirm(percent ? selected : null)} />}>
+      footer={<Button send title={!usable ? "القسيمة غير متاحة" : percent && !orders.length ? "لا طلب مناسب بعد" : "تأكيد استخدام القسيمة"} loading={busy}
+        disabled={!usable || (percent ? !order || credit <= 0 : false)} onPress={() => onConfirm(percent ? selected : null)} />}>
       <View style={{ ...rtlRow, gap: space.md }}>
         <TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} aria-hidden />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Txt kind="heading">{voucherHeadline(voucher)}</Txt>
-          <Txt kind="small" tone="soft">{voucherDetail(voucher)}</Txt>
-          <Txt kind="caption" tone="soft">{voucher.title} · <Txt kind="caption" tone="soft" style={codeFace}>{isolateLtr(voucher.code)}</Txt></Txt>
+          <Txt kind="heading" style={tabular}>{voucherHeadline(live)}</Txt>
+          <Txt kind="small" tone="soft">{voucherDetail(live)}</Txt>
+          <Txt kind="caption" tone="soft">{live.title} · <Txt kind="caption" tone="soft" style={codeFace}>{isolateLtr(live.code)}</Txt></Txt>
         </View>
       </View>
-      {percent && (
+      {!usable && <Banner tone="warning" message={voucherStatus(live, now) === "cancelled" ? "أُلغيت هذه القسيمة ولم تعد قابلة للاستخدام." : "لم تعد هذه القسيمة قابلة للاستخدام."} />}
+      {!!live.reason && <ReasonLine label="السبب" text={live.reason} />}
+      {percent && usable && (
         <>
           <Txt kind="heading" accessibilityRole="header">اختاري الطلب</Txt>
-          {!orders.length && <Txt kind="small" tone="soft">تُطبَّق على طلب مسلَّم أرسلتِه بعد {programmeDate(voucher.issued_at)}. أرسلي طلباً قبل {programmeDate(voucher.expires_at)} وعودي إليها بعد تسليمه.</Txt>}
+          {!orders.length && <Txt kind="small" tone="soft">تُطبَّق على طلب مسلَّم أرسلتِه بعد {programmeDate(live.issued_at)}{minimum > 0 ? ` بقيمة ${formatMoney(minimum)} على الأقل` : ""}. أرسلي طلباً قبل {programmeDate(live.expires_at)} وعودي إليها بعد تسليمه.</Txt>}
           <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
             {orders.map((o) => {
               const active = o.id === selected;
               return (
                 <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: active, disabled: busy }} aria-checked={active}
-                  accessibilityLabel={`طلب ${o.order_no}، تضيف القسيمة ${masked(hidden, voucherCredit(voucher, o))}`} disabled={busy} onPress={() => setSelected(o.id)}
+                  accessibilityLabel={`طلب ${o.order_no}، تضيف القسيمة ${masked(hidden, voucherCredit(live, o))}`} disabled={busy} onPress={() => setSelected(o.id)}
                   style={({ pressed }) => ({ ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: corners.md,
                     borderWidth: active ? 2 : 1, borderColor: active ? c.brand : c.line, backgroundColor: active ? c.brandSoft : c.surface, opacity: pressed ? 0.8 : 1 })}>
                   <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: active ? c.brand : c.lineStrong, backgroundColor: active ? c.brand : "transparent",
@@ -118,16 +200,17 @@ export function VoucherSheet({ voucher, data, hidden, busy, error, onClose, onCo
                     <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>طلب {o.order_no}</Txt>
                     <Txt kind="caption" tone="soft">{o.delivered_at ? `سُلّم ${programmeDate(o.delivered_at)}` : programmeDate(o.created_at)}</Txt>
                   </View>
-                  <Txt kind="small" tone="brand">+{masked(hidden, voucherCredit(voucher, o))}</Txt>
+                  <Txt kind="small" tone="brand" style={tabular}>+{masked(hidden, voucherCredit(live, o))}</Txt>
                 </Pressable>
               );
             })}
           </View>
         </>
       )}
-      <Row label="يُضاف إلى رصيدك" value={percent && !order ? "—" : masked(hidden, credit)} strong tone="brand" />
-      <Row label="الصلاحية" value={`حتى ${programmeDate(voucher.expires_at)}`} />
-      <Txt kind="caption" tone="soft">تُستخدم القسيمة مرة واحدة، ويظهر أثرها في كشف حسابك باسم «{voucher.source === "manual" ? "قسيمة" : "قسيمة هدف"}». {percent ? "لا يتغير سعر الطلب نفسه." : ""}</Txt>
+      <Row label="يُضاف إلى رصيدك" value={!usable || (percent && !order) ? "—" : masked(hidden, credit)} strong tone="brand" />
+      {percent && minimum > 0 && <Row label="الحد الأدنى للطلب" value={formatMoney(minimum)} />}
+      <Row label="الصلاحية" value={`حتى ${programmeDate(live.expires_at)}`} />
+      <Txt kind="caption" tone="soft">تُستخدم القسيمة مرة واحدة، ويظهر أثرها في كشف حسابك باسم «{live.source === "manual" ? "قسيمة" : "قسيمة هدف"}». {percent ? "لا يتغير سعر الطلب نفسه." : ""}</Txt>
       {!!error && <Banner tone="warning" message={error} />}
     </Sheet>
   );

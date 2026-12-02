@@ -10,6 +10,24 @@ export const rewardFilters: Record<RewardFilter, string> = {
   cash: "رصيد مالي",
   favourites: "مفضّلتي",
 };
+/** Store tags chosen by the admin (docs/club-admin-contract.md, `badge`). Not statuses: they never take a meaning. */
+export type OfferBadge = "featured" | "new" | "limited";
+export const offerBadges: Record<OfferBadge, { label: string; tone: "gold" | "brand" | "attention" }> = {
+  featured: { label: "مميّز", tone: "gold" },
+  new: { label: "جديد", tone: "brand" },
+  limited: { label: "كمية محدودة", tone: "attention" },
+};
+/** The offer's tag, ignoring anything the app does not know (an older app reading a newer server). */
+export function offerBadge(reward: Pick<Reward, "badge">): OfferBadge | null {
+  const badge = reward.badge;
+  return badge === "featured" || badge === "new" || badge === "limited" ? badge : null;
+}
+/** The honest stock line of a limited offer: the real remaining quantity, or that it ran out. */
+export function stockLine(quantity: number) {
+  const left = Math.max(0, Math.floor(Number(quantity) || 0));
+  return left === 0 ? "نفدت الكمية حالياً" : left === 1 ? "بقيت قطعة واحدة فقط" : left === 2 ? "بقيت قطعتان فقط"
+    : left <= 10 ? `بقيت ${left} قطع فقط` : `بقيت ${left} قطعة`;
+}
 export const rewardStages = {
   pending: "قيد المراجعة",
   preparing: "قيد التجهيز",
@@ -33,21 +51,24 @@ export function clubRewards(
   filter: RewardFilter,
   search = "",
 ) {
-  const near = data.rewards
+  // Sets for the per-offer lookups: the store can list many offers and is filtered on every keystroke.
+  const near = new Set(data.rewards
     .filter((r) => r.quantity > 0 && r.points > data.available)
     .sort((a, b) => a.points - b.points)
     .slice(0, 6)
-    .map((r) => r.id);
+    .map((r) => r.id));
+  const favourites = new Set(data.favourites ?? []);
+  const query = search.trim();
   return data.rewards.filter(
     (r) =>
-      (!search.trim() ||
-        (r.name + " " + r.description).includes(search.trim())) &&
+      (!query ||
+        (r.name + " " + r.description).includes(query)) &&
       (filter === "all" ||
         (filter === "available" &&
           r.quantity > 0 &&
           r.points <= data.available) ||
-        (filter === "near" && near.includes(r.id)) ||
-        (filter === "favourites" && data.favourites?.includes(r.id)) ||
+        (filter === "near" && near.has(r.id)) ||
+        (filter === "favourites" && favourites.has(r.id)) ||
         r.category === filter ||
         (r.kind === filter && r.category !== "sales")),
   );
