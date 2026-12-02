@@ -885,16 +885,23 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             {truncated && <Button outline label="عرض كل حركات الفترة" icon="receipt" onPress={() => onLedger({ from: r.from, to: r.to })} />}
           </View>
         </Rise>
-        {/* Deliveries are secondary and separate from money. */}
-        {!!o?.days.length && (
-          <Card style={{ gap: 8 }}>
-            <Text style={{ fontWeight: "700" }}>تسليماتك</Text>
-            <View style={[s.row, { alignItems: "flex-end", gap: 6, height: 70 }]}>
-              {o.days.map((d) => (
-                <View key={d.day} style={{ flex: 1, alignItems: "center", gap: 2 }} accessible accessibilityLabel={`${d.day}: ${d.delivered} طلب`}>
-                  <Text style={[s.muted, { fontSize: 11 }]}>{d.delivered}</Text>
-                  <View style={{ width: "70%", height: 6 + (d.delivered / maxDay) * 44, borderRadius: 6, backgroundColor: d.day === today ? colors.accent : colors.soft }} />
-                  <Text style={[s.muted, { fontSize: 10 }]}>{d.day === today ? "اليوم" : d.day.slice(8)}</Text>
+        {/* Deliveries are secondary and separate from money. One day says nothing as a chart (its count is in the
+            summary), so the chart shows only over several days: a fixed column per day, today in gold, the total. */}
+        {(o?.days.length || 0) > 1 && (
+          <Card style={{ gap: 10 }} testID="deliveries-card">
+            <View style={[s.row, { gap: 8 }]}>
+              <Text style={{ fontWeight: "700", flex: 1 }}>تسليماتك · آخر {o!.days.length} أيام</Text>
+              <Text style={[s.muted, { fontSize: 13, fontVariant: ["tabular-nums"] }]}>{o!.days.reduce((n, d) => n + d.delivered, 0)} طلب</Text>
+            </View>
+            <View style={[s.row, { alignItems: "flex-end", justifyContent: "space-around", height: 84 }]}>
+              {o!.days.map((d) => (
+                <View key={d.day} style={{ width: 34, alignItems: "center", gap: 3 }} accessible accessibilityLabel={`${weekday(d.day)} ${dayDate(d.day)}: ${d.delivered} طلب`}>
+                  <Text style={[s.muted, { fontSize: 11, fontVariant: ["tabular-nums"] }]}>{d.delivered}</Text>
+                  <View style={{ width: 18, height: 4 + (d.delivered / maxDay) * 46, borderRadius: 6, backgroundColor: d.day === today ? colors.accent : colors.soft }} />
+                  <Text style={{ fontSize: 10, fontWeight: d.day === today ? "700" : "400", color: d.day === today ? colors.text : colors.muted }}>
+                    {d.day === today ? "اليوم" : weekday(d.day).replace("ال", "").slice(0, 3)}
+                  </Text>
+                  <Text style={[s.muted, { fontSize: 9, fontVariant: ["tabular-nums"] }]}>{dayDate(d.day)}</Text>
                 </View>
               ))}
             </View>

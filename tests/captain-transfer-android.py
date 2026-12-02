@@ -35,7 +35,9 @@ def call(path, value, token=None, key=PUB):
         headers['Authorization'] = f'Bearer {token}'
     request = Request(API + path, data=json.dumps(value).encode(), headers=headers)
     with urlopen(request, timeout=20) as result:
-        return json.load(result)
+        body = result.read()
+        # A void RPC (set_order_status) answers 204 with no body.
+        return json.loads(body) if body.strip() else None
 
 
 def sql(query):
