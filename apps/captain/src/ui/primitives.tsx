@@ -148,6 +148,10 @@ export function Text({ style, ...props }: TextProps) {
   const bold = ["600", "700", "800", "900", "bold"].includes(weight);
   return (
     <NativeText
+      // Android's high-quality line breaking measures joined Arabic runs narrower than they draw, so the last word of a
+      // chip or a pill fell onto a hidden second line («كشف القبض» → «كشف», «كيف تكوّن؟» → «كيف»). Simple breaking
+      // measures what it draws.
+      textBreakStrategy="simple"
       {...props}
       style={[
         s.text,
@@ -614,10 +618,13 @@ export function Motion({
   children,
   identity,
   fill = true,
+  kind = "fade",
 }: {
   children: React.ReactNode;
   identity: string;
   fill?: boolean;
+  /** Where the screen comes from (right-to-left): deeper enters from the left, back from the right, peers fade and rise. */
+  kind?: "fade" | "forward" | "back";
 }) {
   const a = useAnimatedValue(0);
   const motion = useMotion();
@@ -634,14 +641,10 @@ export function Motion({
       style={{
         flex: fill ? 1 : undefined,
         opacity: a,
-        transform: [
-          {
-            translateY: a.interpolate({
-              inputRange: [0, 1],
-              outputRange: [identity === "more" ? 60 : 12, 0],
-            }),
-          },
-        ],
+        transform:
+          kind === "fade"
+            ? [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [identity === "more" ? 60 : 12, 0] }) }]
+            : [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [kind === "forward" ? -28 : 28, 0] }) }],
       }}
     >
       {children}

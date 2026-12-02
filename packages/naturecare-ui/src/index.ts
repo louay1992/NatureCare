@@ -25,3 +25,4 @@ export { SyncChip, SplitBar, QuickActions, DayHeader, FlowBars, Waterfall } from
 export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
 export { ChoiceCards } from "./Choice";
 export type { ChoiceOption } from "./Choice";
+export { StoreButton } from "./Brand";

@@ -283,6 +283,17 @@ assert after_top[1] < low[1] - 10, f'the dropped row changed places with its nei
 snapshot('arrange-dragged')
 tap('حفظ')
 print('The manual arrange handle drags a row to a new place on Android.', flush=True)
+# The account and the statement as Android draws them: joined Arabic in chips and pills must not lose its last word
+# («كشف القبض» once drew as «كشف»). Captured for review in the report's artifacts.
+tap('حسابي')
+find('المتبقي لتسليمه للإدارة', timeout=60)
+time.sleep(1.5)
+snapshot('account-native')
+tap('كشف حساب')
+find('القبض', timeout=30)
+time.sleep(1)
+snapshot('statement-native')
+print('The account and statement screens were captured on Android.', flush=True)
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '

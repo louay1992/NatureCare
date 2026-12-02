@@ -1831,7 +1831,9 @@ const http = require("node:http");
       const arrangedAfter = await rowOrder();
       assert.deepEqual(arrangedAfter.slice(0, 2), [arrangedBefore[1], arrangedBefore[0]], "the dragged order lands below the next one");
     }
-    await page.getByTestId("arrange-save").click();
+    // «N تغييرات»: the moved order is counted in the bar, which saves it.
+    await page.getByTestId("arrange-bar").getByTestId("changes-line").waitFor();
+    await page.getByTestId("arrange-bar").getByTestId("prefs-apply").click();
     await page.getByText("حُفظ ترتيبك", { exact: true }).waitFor();
     assert.equal(arrangedBefore.length, 2, "two orders were arranged");
     orders = orders.filter((o) => o.id !== second.id);

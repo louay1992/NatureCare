@@ -77,6 +77,8 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
+import { AnimatedLogo as KitLogo, PrefAction, PrefApplyBar, PrefGroup, PrefRow } from "@naturecare/ui";
+import { useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
@@ -280,7 +282,11 @@ function AppContent() {
     // 3.7: the lens sheet of the current state, and the arranging mode with its unsaved order.
     [lensOpen, setLensOpen] = useState(false),
     [arrangeHint, setArrangeHint] = useState<{ kind: "" | "hold" | "tap"; at: number }>({ kind: "", at: 0 }),
-    [arrange, setArrange] = useState<null | { tab: "orders" | "areas" | "states"; orders: string[]; areas: string[]; states: string[] }>(null);
+    [arrange, setArrange] = useState<null | {
+      tab: "orders" | "areas" | "states"; orders: string[]; areas: string[]; states: string[];
+      /** The order the captain started from: what «N تغييرات» counts against and «تجاهل» brings back. */
+      initial: { orders: string[]; areas: string[]; states: string[] };
+    }>(null);
   const lastUnread = useRef(0);
   const cartAnchor = useRef<View | null>(null),
     saleRequest = useRef(randomUUID());
@@ -310,6 +316,14 @@ function AppContent() {
   const index = Math.max(0, tabs.length - 1 - tabs.findIndex(([id]) => id === active));
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
+  const brandSource = useBrandSource();
+  // Screen transitions follow the way taken: a deeper screen enters from the left (right-to-left reading), going back
+  // enters from the right, and the bar's peers fade. Adjusted during render, so the first frame already knows its way.
+  const [seen, setSeen] = useState<{ screen: string; kind: "fade" | "forward" | "back" }>({ screen, kind: "fade" });
+  if (seen.screen !== screen) {
+    const d = (x: string) => screenDepth[x] ?? 1;
+    setSeen({ screen, kind: d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade" });
+  }
   const unread =
     data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
       .length || 0;
@@ -727,14 +741,14 @@ function AppContent() {
   // 3.7: arranging starts from what the captain sees: this state's orders, its area groups, and the state chips.
   const startArrange = (tab: "orders" | "areas" | "states") => {
     const areaKeys = orderBy(groupByArea(shownOrders, ops?.areas, ops?.provinces), (g) => g.key, parseIdList(prefs.areaOrder)).map((g) => g.key);
-    setArrange({
-      tab: tab === "areas" && areaKeys.length < 2 ? "orders" : tab,
+    const start = {
       orders: shownOrders.map((o) => o.id),
       areas: areaKeys,
       states: orderBy(filters, (f) => f.key, parseIdList(prefs.statusOrder, 20)).map((f) => f.key),
-    });
+    };
+    setArrange({ tab: tab === "areas" && areaKeys.length < 2 ? "orders" : tab, ...start, initial: start });
   };
-  const saveArrange = () => {
+  const saveArrange = async () => {
     if (!arrange) return;
     const moved = arrange.orders.join(",") !== shownOrders.map((o) => o.id).join(",");
     void model.savePreferences({
@@ -744,11 +758,13 @@ function AppContent() {
       statusOrder: arrange.states.join(","),
       // Moving orders by hand makes «ترتيبي اليدوي» this state's sort.
       lenses: moved ? serializeLenses({ ...lenses, [lensKey]: { ...lens, sort: "manual" } }) : prefs.lenses,
-    }).then(() => show("حُفظ ترتيبك"));
-    setArrange(null);
+    }).then(() => { setArrange(null); show("حُفظ ترتيبك"); });
   };
   function renderArrange() {
     if (!arrange || !data) return null;
+    const tabNames = { orders: "الطلبات", areas: "المناطق", states: "الحالات" } as const;
+    const movedIn = (k: "orders" | "areas" | "states") => arrange[k].filter((id, i) => arrange.initial[k][i] !== id).length;
+    const arrangeChanges = movedIn("orders") + movedIn("areas") + movedIn("states");
     const byId = new Map(shownOrders.map((o) => [o.id, o]));
     const areaGroups = new Map(groupByArea(shownOrders, ops?.areas, ops?.provinces).map((g) => [g.key, g]));
     const items: ArrangeItem[] =
@@ -768,11 +784,11 @@ function AppContent() {
     ];
     return (
       <Motion identity="arrange">
-        <ScrollView contentContainerStyle={[s.content, { paddingBottom: 140 }]} testID="arrange-screen">
+        <View style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} testID="arrange-screen">
           <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
             <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>ترتيبك</Text>
-            <Button label="إلغاء" outline onPress={() => setArrange(null)} />
-            <Button testID="arrange-save" label="حفظ" accent icon="check" onPress={saveArrange} />
+            <Button testID="arrange-close" label={arrangeChanges ? "إغلاق دون حفظ" : "إغلاق"} outline icon="x" onPress={() => setArrange(null)} />
           </View>
           <SegmentTabs items={tabs} value={arrange.tab} onChange={(k) => setArrange({ ...arrange, tab: k })} />
           <View style={[s.row, { gap: 8 }]}>
@@ -799,6 +815,12 @@ function AppContent() {
             </Text>
           </Pressable>
         </ScrollView>
+        {/* «N تغييرات»: how many rows moved and where; «تجاهل» puts them back, the button saves the order. */}
+        <PrefApplyBar testID="arrange-bar" changes={arrangeChanges} leaving={false} onStay={() => {}} onLeft={() => {}}
+          summary={(["orders", "areas", "states"] as const).filter((k) => movedIn(k) > 0).map((k) => tabNames[k]).join("، ")}
+          onDiscard={() => setArrange({ ...arrange, orders: arrange.initial.orders, areas: arrange.initial.areas, states: arrange.initial.states })}
+          apply={() => saveArrange()} />
+        </View>
       </Motion>
     );
   }
@@ -1707,31 +1729,48 @@ function AppContent() {
       page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)}
         onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
     else if (screen === "hub")
-      // «المزيد»: settings, preferences and every destination that is not on the captain's bar (the stock never hides).
+      // «متجرك» (was «المزيد والإعدادات»): the store at the top, then every destination that is not on the captain's bar
+      // (the stock never hides), then the account and the app, as grouped rows from the shared kit.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="hub-screen">
-          <View style={[s.row, { gap: 8 }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى حسابي" onPress={() => navigate("account")} style={s.iconButton}><Icon name="back" size={20} /></Pressable>
-            <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>المزيد والإعدادات</Text>
-          </View>
-          {hiddenDestinations(myTabs, prefs.privateProfit).length > 0 && <Text style={[s.muted, { fontWeight: "700" }]}>وجهات ليست في شريطك</Text>}
-          {hiddenDestinations(myTabs, prefs.privateProfit).map((id) =>
-            menu(id === "withdrawals" && data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : tabCatalog[id].label === "القبض" ? "طلبات القبض" : tabCatalog[id].label,
-              tabCatalog[id].icon, () => navigate(id as Screen)))}
-          {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
-          {menu("جوائز المسوّقات", "gift", () => navigate("club-rewards"))}
-          {data.peerAvailable && menu("عمليات بين الكباتن", "swap", () => openPeer())}
-          <Text style={[s.muted, { fontWeight: "700" }]}>الحساب والتطبيق</Text>
-          {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-          {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}
-          <Card style={s.row}>
-            <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
-              <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
+          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="متجرك" />
+          <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
+            <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
+              <KitLogo size={64} image={brandSource} label={"شعار " + business} />
             </View>
-          </Card>
-          <Text style={[s.muted, { textAlign: "center" }]}>NatureCare · {appVersion}{config.preview ? " · معاينة" : ""}</Text>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text numberOfLines={1} style={{ fontWeight: "700", fontSize: 18 }}>{business}</Text>
+              <Text numberOfLines={1} style={s.muted}>{data.captain.name} · {data.captain.phone || data.captain.email}</Text>
+              <View style={[s.row, { gap: 6, marginTop: 2 }]}>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.soft }}>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>{appVersion}{config.preview ? " · معاينة" : ""}</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+          {(hiddenDestinations(myTabs, prefs.privateProfit).length > 0 || !prefs.navPlus) && (
+            <PrefGroup order={0} title="وجهات ليست في شريطك" caption="يمكنك وضع أي منها في القائمة السفلية من التفضيلات.">
+              {hiddenDestinations(myTabs, prefs.privateProfit).map((id) => (
+                <PrefAction key={id} testID={"hub-" + id} icon={<Icon name={tabCatalog[id].icon} size={18} color={colors.primary} />}
+                  title={id === "withdrawals" ? "طلبات القبض" : tabCatalog[id].label} detail={tabCatalog[id].hint}
+                  badge={id === "withdrawals" ? data.withdrawals?.open.length || 0 : 0} onPress={() => navigate(id as Screen)} />
+              ))}
+              {!prefs.navPlus && <PrefAction icon={<Icon name="plus" size={18} color={colors.primary} />} title="بيع خاص" detail="طلب لصالحك من مخزونك" onPress={() => navigate("sale")} />}
+            </PrefGroup>
+          )}
+          <PrefGroup order={1} title="مع الفريق">
+            <PrefAction icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز المسوّقات" detail="الجوائز المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
+            {data.peerAvailable && <PrefAction icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
+          </PrefGroup>
+          <PrefGroup order={2} title="الحساب والتطبيق">
+            <PrefAction testID="hub-preferences" icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
+            <PrefAction testID="hub-settings" icon={<Icon name="lock" size={18} color={colors.primary} />} title="الإعدادات والأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
+              badge={release ? 1 : 0} onPress={() => navigate("settings")} />
+          </PrefGroup>
+          <View style={[s.row, { justifyContent: "center", gap: 8, paddingVertical: 8 }]}>
+            <KitLogo size={22} active={false} label="" />
+            <Text style={[s.muted, { fontSize: 12 }]}>NatureCare · {appVersion}{config.preview ? " · معاينة" : ""}</Text>
+          </View>
         </ScrollView>
       );
     else if (screen === "account")
@@ -1843,33 +1882,29 @@ function AppContent() {
         />
       );
     else if (screen === "settings")
+      // Settings as three groups: the app, the security of this phone, and the account (signing out is the one red row).
       page = (
-        <ScrollView contentContainerStyle={s.content}>
-          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="الإعدادات" />
-          {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-          {menu("الإشعارات وفحص الاتصال", "bell", () => {
-            navigate("diagnostics");
-            setDiagnostic("");
-          })}
-          {menu("تحديث التطبيق", "refresh", () => navigate("updates"))}
+        <ScrollView contentContainerStyle={s.content} testID="settings-screen">
+          <BackBar label="رجوع إلى متجرك" onPress={() => navigate("hub")} title="الإعدادات" />
+          <PrefGroup order={0} title="التطبيق">
+            <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
+            <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
+              onPress={() => { navigate("diagnostics"); setDiagnostic(""); }} />
+            <PrefAction icon={<Icon name="refresh" size={18} color={colors.primary} />} title="تحديث التطبيق" detail={release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}
+              value={appVersion} badge={release ? 1 : 0} onPress={() => navigate("updates")} />
+          </PrefGroup>
           {biometric.available() && (
-            <Card style={{ gap: 6 }}>
-              <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
-                <Text style={{ flex: 1, fontWeight: "700" }}>الدخول بالبصمة على هذا الجهاز</Text>
+            <PrefGroup order={1} title="الأمان على هذا الهاتف">
+              <PrefRow icon={<Icon name="lock" size={18} color={colors.primary} />} title="الدخول بالبصمة" detail="يفتح التطبيق ببصمتك بدل كلمة المرور. يُلغى عند الخروج أو تغيير بصمات الجهاز.">
                 <FlexSwitch testID="pref-biometric" label="الدخول بالبصمة على هذا الجهاز" value={bioOwner === owner && !!owner} onChange={(v) => void toggleBiometric(v)} />
-              </View>
-              <Text style={s.muted}>يفتح التطبيق ببصمتك بدل كلمة المرور. يُلغى عند الخروج أو تغيير بصمات الجهاز.</Text>
-            </Card>
+              </PrefRow>
+            </PrefGroup>
           )}
-          {menu("تسجيل الخروج", "logout", () =>
-            setConfirmation({
-              title: "تسجيل الخروج",
-              message: "هل تريد الخروج من حسابك؟",
-              label: "نعم، خروج",
-              danger: true,
-              work: () => signOut(),
-            }),
-          )}
+          <PrefGroup order={2} title="الحساب">
+            <PrefRow icon={<Icon name="user" size={18} color={colors.primary} />} title={data.captain.name} detail={`${business} · ${data.captain.phone || data.captain.email}`} />
+            <PrefAction testID="sign-out" tone="danger" icon={<Icon name="logout" size={18} color={colors.red} />} title="تسجيل الخروج" detail="تحتاج كلمة المرور للدخول مجدداً"
+              onPress={() => setConfirmation({ title: "تسجيل الخروج", message: "هل تريد الخروج من حسابك؟", label: "نعم، خروج", danger: true, work: () => signOut() })} />
+          </PrefGroup>
         </ScrollView>
       );
     else if (screen === "diagnostics")
@@ -2503,7 +2538,7 @@ function AppContent() {
               >
                 {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
                 <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
-                  <Motion identity={screen}>{page}</Motion>
+                  <Motion identity={screen} kind={seen.kind}>{page}</Motion>
                 </UiContext.Provider>
               </View>
               {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
@@ -2815,6 +2850,13 @@ function AppContent() {
   );
 }
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+/** How deep each screen sits, for the direction of its transition: the bar's destinations, then what opens from them. */
+const screenDepth: Record<string, number> = {
+  home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
+  hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
+  settings: 2, preferences: 2, "club-rewards": 2,
+  updates: 3, diagnostics: 3,
+};
 export default function CaptainApp({
   children,
 }: {

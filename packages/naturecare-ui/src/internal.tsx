@@ -23,6 +23,8 @@ export function T({ size = 15, bold, color, center, fixed, style, ...props }: Te
   return (
     <Text
       maxFontSizeMultiplier={1.25}
+      // Android's high-quality breaking measures joined Arabic narrower than it draws; simple breaking keeps words whole.
+      textBreakStrategy="simple"
       {...props}
       style={[{
         color: color ?? theme.ink, fontSize: px(size), lineHeight: Math.round(px(size) * 1.5), textAlign: center ? "center" : "right", writingDirection: "rtl",

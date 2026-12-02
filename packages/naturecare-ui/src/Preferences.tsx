@@ -151,10 +151,10 @@ export function PrefGroup({ title, caption, order = 0, children, testID }: { tit
 function rowPadding(theme: UITheme): ViewStyle {
   return { paddingHorizontal: 14, paddingVertical: theme.density === "compact" ? 8 : 11 };
 }
-function IconChip({ icon }: { icon?: ReactNode }) {
+function IconChip({ icon, tone = "brand" }: { icon?: ReactNode; tone?: "brand" | "danger" }) {
   const theme = useUITheme();
   if (!icon) return null;
-  return <View style={{ width: 34, height: 34, borderRadius: theme.radius.sm, backgroundColor: theme.brandSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</View>;
+  return <View style={{ width: 34, height: 34, borderRadius: theme.radius.sm, backgroundColor: tone === "danger" ? theme.dangerSoft : theme.brandSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</View>;
 }
 function RowText({ title, detail }: { title: string; detail?: string }) {
   const theme = useUITheme();
@@ -179,19 +179,37 @@ export function PrefRow({ icon, title, detail, children, testID }: { icon?: Reac
 }
 
 /** A row that opens or does something: the chevron points the way forward. */
-export function PrefAction({ icon, title, detail, onPress, disabled, tone = "brand", testID }: {
-  icon?: ReactNode; title: string; detail?: string; onPress: () => void; disabled?: boolean; tone?: "brand" | "danger"; testID?: string;
+export function PrefAction({ icon, title, detail, onPress, disabled, tone = "brand", badge = 0, value, testID }: {
+  icon?: ReactNode; title: string; detail?: string; onPress: () => void; disabled?: boolean; tone?: "brand" | "danger";
+  /** Something waiting behind the row (a count in red). */
+  badge?: number;
+  /** A short value on the trailing side (a version, a state). */
+  value?: string;
+  testID?: string;
 }) {
   const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const press = useRef(new Animated.Value(1)).current;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [rtlRow, rowPadding(theme), { gap: 12, minHeight: touch + 8, opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}>
-      <IconChip icon={icon} />
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <T bold color={tone === "danger" ? theme.danger : theme.ink}>{title}</T>
-        {!!detail && <T size={13} color={theme.inkSoft}>{detail}</T>}
-      </View>
-      <Chevron color={theme.inkSoft} />
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title + (badge ? `، ${digits(badge)}` : "") + (value ? `، ${value}` : "")} accessibilityHint={detail}
+      disabled={disabled} onPress={onPress}
+      onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.985, duration: duration.press, useNativeDriver: native }).start(); }}
+      onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+      style={({ pressed }) => ({ opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.surfaceAlt : "transparent" })}>
+      <Animated.View style={[rtlRow, rowPadding(theme), { gap: 12, minHeight: touch + 8, transform: [{ scale: press }] }]}>
+        <IconChip icon={icon} tone={tone} />
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <T bold color={tone === "danger" ? theme.danger : theme.ink}>{title}</T>
+          {!!detail && <T size={13} color={theme.inkSoft}>{detail}</T>}
+        </View>
+        {!!value && <T size={12} bold color={theme.inkSoft} style={{ fontVariant: ["tabular-nums"] }}>{value}</T>}
+        {badge > 0 && (
+          <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.danger }}>
+            <T size={11} bold center fixed color="#FFFFFF" style={{ lineHeight: 15 }}>{badge > 99 ? "99+" : digits(badge)}</T>
+          </View>
+        )}
+        {tone !== "danger" && <Chevron color={theme.inkSoft} />}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -220,8 +238,12 @@ type BarState = "idle" | "busy" | "done";
  * The footer under the preferences: it applies the draft and guards leaving with changes not applied. `apply` saves
  * (and rejects with a message on failure); it receives the point that was pressed, for a reveal that starts there.
  */
-export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID = "prefs-apply-bar" }: {
+export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, summary, onDiscard, testID = "prefs-apply-bar" }: {
   changes: number;
+  /** What changed, in a few words («المظهر، التنقل»), under the «N تغييرات» line. */
+  summary?: string;
+  /** Drops every change still waiting (the line's «تجاهل»). */
+  onDiscard?: () => void;
   apply: (at: { x: number; y: number }) => Promise<void>;
   /** The user tried to leave with changes not applied. */
   leaving: boolean;
@@ -313,6 +335,25 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
             </Pressable>
           </>
         ) : (
+          <>
+          {/* «N تغييرات»: how many wait and where, with a way to drop them all (owner, 2 December 2026). */}
+          {changes > 0 && state === "idle" && (
+            <View testID="changes-line" style={[rtlRow, { gap: 8 }]} accessibilityLiveRegion="polite">
+              <View style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 7, alignItems: "center", justifyContent: "center", backgroundColor: theme.gold }}>
+                <T size={12} bold center fixed color={theme.onGold ?? "#14301f"} style={{ lineHeight: 17 }}>{digits(changes)}</T>
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T size={14} bold>{changes === 1 ? "تغيير واحد غير معتمد" : changes === 2 ? "تغييران غير معتمدين" : `${digits(changes)} تغييرات غير معتمدة`}</T>
+                {!!summary && <T size={12} color={theme.inkSoft} numberOfLines={1}>{summary}</T>}
+              </View>
+              {onDiscard && (
+                <Pressable testID="changes-discard" accessibilityRole="button" accessibilityLabel="تجاهل التغييرات" onPress={onDiscard} hitSlop={6}
+                  style={({ pressed }) => ({ minHeight: 36, justifyContent: "center", paddingHorizontal: 10, borderRadius: 18, backgroundColor: pressed ? theme.surfaceAlt : "transparent" })}>
+                  <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>تجاهل</T>
+                </Pressable>
+              )}
+            </View>
+          )}
           <BarButton
             testID="prefs-apply"
             kind={state === "done" ? "success" : "primary"}
@@ -322,6 +363,7 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
             count={state === "idle" && changes > 0 ? changes : 0}
             onPress={(event) => void run(event, false)}
           />
+          </>
         )}
       </Animated.View>
     </Animated.View>

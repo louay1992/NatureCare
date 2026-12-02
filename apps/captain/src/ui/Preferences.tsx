@@ -296,6 +296,9 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
       </ScrollView>
       <PrefApplyBar
         changes={changes}
+        // «N تغييرات» and where: the sections holding changes, in the bar's order.
+        summary={sections.filter((x) => differs(draft, value, sectionPrefs[x.key]) > 0 || cards.sections.has(x.key)).map((x) => x.title).join("، ")}
+        onDiscard={() => { tick(); setDraft(value); cards.discardAll(); setLeaving(null); }}
         apply={apply}
         leaving={!!leaving}
         onStay={() => setLeaving(null)}
