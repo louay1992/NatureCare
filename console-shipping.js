@@ -76,9 +76,9 @@ function settlementsTab(s) {
   <section class="panel">${panelHead('أجور مسؤولي الشحن غير المدفوعة', 'تُدفع من الشركة عن كل طلب سُلّم للزبون.')}
     ${!fees.length ? '<p class="padded">لا أجور مستحقة.</p>' : `<div class="table-scroll"><table><thead><tr><th>المسؤول</th><th>الطلبات</th><th>المبلغ</th><th></th></tr></thead><tbody>
       ${fees.map(x => `<tr><td>${E(x.name)}</td><td>${N(x.orders)}</td><td>${money(x.total)}</td><td>${button('تم الدفع', 'ship-pay-fees', x.captain_id, 'text', 'check')}</td></tr>`).join('')}</tbody></table></div>`}</section>
-  <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'تُسجَّل هنا لتحصيلها من الكابتن خارج هذا الكشف، ثم تُعلَّم محصّلة.')}
-    ${!losses.length ? '<p class="padded">لا خسائر مفتوحة.</p>' : `<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>المبلغ</th><th></th></tr></thead><tbody>
-      ${losses.map(x => `<tr><td>${E(x.name)}</td><td>${N(x.orders)}</td><td>${money(x.total)}</td><td>${button('تم التحصيل', 'ship-settle-losses', x.captain_id, 'text', 'check')}</td></tr>`).join('')}</tbody></table></div>`}</section>`;
+  <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'تُقيَّد آلياً على عهدة الكابتن عند استلام المرتجع، وتظهر في كشفه ورصيده.')}
+    ${!losses.length ? '<p class="padded">لا خسائر مقيّدة.</p>' : `<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>المبلغ المقيّد</th></tr></thead><tbody>
+      ${losses.map(x => `<tr><td>${E(x.name)}</td><td>${N(x.orders)}</td><td>${money(x.total)}</td></tr>`).join('')}</tbody></table></div>`}</section>`;
 }
 
 function setupTab(s) {
@@ -252,13 +252,13 @@ export function shippingController(ctx) {
       case 'ship-order': { const x = find(value); if (x) { current = x; ctx.openSheet(orderSheet(x)); } return; }
       case 'ship-op': { const [op, id] = value.split('|'); return opClick(op, id); }
       case 'ship-settle': return openSettle(value);
-      case 'ship-pay-fees': case 'ship-settle-losses': {
-        const group = (action === 'ship-pay-fees' ? st.overview.officer_fees : st.overview.return_losses).find(x => x.captain_id === value); if (!group) return;
+      case 'ship-pay-fees': {
+        const group = st.overview.officer_fees.find(x => x.captain_id === value); if (!group) return;
         if (ctx.isBusy()) return; ctx.setBusy(true);
         try {
           if (!await ctx.verifyAccess()) return;
-          const n = await call(action === 'ship-pay-fees' ? 'admin_pay_officer_fees' : 'admin_settle_return_losses', {p_orders: group.order_ids});
-          ctx.notify(action === 'ship-pay-fees' ? `سُجّل دفع ${N(n)} أجر.` : `سُجّل تحصيل ${N(n)} خسارة.`);
+          const n = await call('admin_pay_officer_fees', {p_orders: group.order_ids});
+          ctx.notify(`سُجّل دفع ${N(n)} أجر.`);
         } catch (e) { ctx.notify(e.message); } finally { ctx.setBusy(false); }
         return load();
       }

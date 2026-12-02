@@ -141,12 +141,15 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.deepEqual([o.status,o.shipping_stage,o.return_loss_bearer,Number(o.return_loss_amount)],['cancelled','return_received','captain',25]);
    assert.deepEqual(await held(o2),[]);
    assert.deepEqual(await ledger(o2),[]);
+   assert.equal(await balance(),25,'the loss is on the captain custody');
+   assert.equal(Number((await raw(`select naturecare_private.custody_balance('${id(2)}') b`))[0].b),25,'ledger and balance agree');
   });
 
   await t.test('a restored shipping order starts its stages again',async()=>{
    await as('admin');await one('select restore_order($1,null)',[o2]);
    const o=await order(o2);
    assert.deepEqual([o.shipping_stage,o.waybill_no,o.return_loss_bearer],['awaiting_handoff',null,null]);
+   assert.equal(await balance(),0,'a restored order reverses the loss');
    await as('cap1');await one('select shipping_handoff($1,$2)',[o2,'ZJ-2002']);
   });
 
@@ -201,7 +204,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.deepEqual(ov.return_losses.map(r=>[r.name,Number(r.total)]),[['Sami',25]]);
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),ov.officer_fees[0].orders);
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),0,'paid once');
-   assert.equal(await one('select admin_settle_return_losses($1)',[ov.return_losses[0].order_ids]),1);
+   assert.equal(await balance(),25,'the loss of o6 is charged');
    const o5=await place(id(45),[{product_id:id(1),qty:1,profit:10}],shipArea);
    await as('cap1');await one('select shipping_handoff($1,$2)',[o5,'ZJ-5005']);await one('select shipping_deliver($1,null)',[o5]);
    await as('admin');await assert.rejects(one('select admin_write_off_shipping_order($1,null)',[o5]),/سبب/);
