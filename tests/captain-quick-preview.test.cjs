@@ -8,7 +8,7 @@ test('captain quick preview has its own package, backend, project and channel; F
  assert.equal(p.extra.delivery.firebaseConfigured,false);assert.equal(p.android.googleServicesFile,undefined);
  assert.equal(p.extra.eas.projectId,'1e881b16-eab1-4f47-953a-2445d24a176f');
  assert.equal(p.updates.url,'https://u.expo.dev/'+p.extra.eas.projectId);assert.equal(p.updates.requestHeaders['expo-channel-name'],'captain-preview');assert.equal(p.updates.checkAutomatically,'NEVER');
- assert.equal(p.android.versionCode,37091);assert.equal(p.version,'3.7.91');assert.equal(p.scheme,'naturecare-captain-preview');
+ assert.equal(p.android.versionCode,37092);assert.equal(p.version,'3.7.92');assert.equal(p.scheme,'naturecare-captain-preview');
  assert.equal(p.updates.codeSigningCertificate,undefined);
  assert.equal(p.updates.codeSigningMetadata,undefined);
  assert.ok(!p.android.intentFilters[0].data.some(d=>d.host==='applications.nature-care.net'));
