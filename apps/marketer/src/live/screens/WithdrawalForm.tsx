@@ -6,7 +6,7 @@ import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { RollingAmount } from "../../design/RollingAmount";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { askForWithdrawal, loadWallet } from "../account";
 import { ServerError } from "../api";
 import { localPhone, type Catalog } from "../model";
@@ -16,11 +16,11 @@ import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
 import { SuccessCheck } from "../../design/SuccessCheck";
-import { ComposerFrame, UndockedAccessory, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
+import { PumpCounter, PumpMeter, SlideToConfirm, type HapticHandler } from "@naturecare/ui";
+import { useKitHaptics } from "../../design/Feedback";
+import { ComposerFrame, ComposerLead, UndockedAccessory, useComposerCompact, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
 import { composerStrip, deliveryGap, nextDeliveryField } from "./wallet/composerKeyboard";
-import { PumpCounter } from "./wallet/PumpCounter";
-import { netPickup, pickupAmount, suggestedArea, type PickupPreference } from "../storefront/fulfilment";
-import { SlideConfirm } from "../storefront/SlideConfirm";
+import { netPickup, pickupAmount, pickupPresets, suggestedArea, typedAmount, type PickupPreference } from "../storefront/fulfilment";
 import type { WalletStatement, Withdrawal } from "../storefront/walletRecords";
 
 export type PendingPickup = PickupSubmission;
@@ -34,6 +34,27 @@ function PickupAction({ title, disabled, onPress }: {
     style={({ pressed }) => [styles.action, (pressed || disabled) && styles.dimmed]}>
     <Txt kind="small" tone="brand" style={styles.actionLabel}>{title}</Txt>
   </Pressable>;
+}
+
+/** «عدّاد الكازية» above the amount field: what stays available to take while she types. One row while the keyboard is
+ * open, kept in view above the field by the composer (ComposerLead). */
+function AmountMeter({ available, requested, marks, hidden, still, onHaptic }: {
+  available: number; requested: number | null; marks: number[]; hidden: boolean; still: boolean; onHaptic: HapticHandler;
+}) {
+  const compact = useComposerCompact();
+  return <ComposerLead>
+    <PumpMeter testID="pump-meter" available={available} requested={requested} marks={marks} hidden={hidden} still={still}
+      compact={compact} onHaptic={onHaptic} style={shadow.card} />
+  </ComposerLead>;
+}
+
+/** A summary row whose label keeps its whole line: the value moves under it instead of squeezing or cutting it. */
+function WrapRow({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
+  return <View style={styles.wrapRow}>
+    <Txt kind="body" style={styles.wrapLabel}>{label}</Txt>
+    <Txt kind="body" style={styles.wrapValue}>{value}</Txt>
+  </View>;
 }
 
 function PlaceField({ label, value, expanded, disabled, onPress }: {
@@ -139,6 +160,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   }, [step, existing]);
   const retry = !!existing && (retryAtOpen || !busy);
   const useSlide = !retry && !editing && needsArea;
+  const haptic = useKitHaptics();
+  const presets = pickupPresets(editableBalance, minimum, fee);
 
   async function send() {
     if (running.current || !canSend || amount == null) return;
@@ -200,7 +223,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const hero = <View style={styles.hero}>
     {success ? <View style={styles.successRow}><SuccessCheck size={34} ink={palette.onHero} /><Txt kind="heading" tone="onHero">أُرسل طلب القبض</Txt></View>
       : <Txt kind="caption" tone="onHero" style={styles.heroCaption}>{retry ? "طلب سابق بانتظار التحقق" : "رصيدك بعد الطلب"}</Txt>}
-    <PumpCounter value={Math.max(0, remaining)} hidden={hidden} color={palette.onHero} size={44} />
+    <PumpCounter value={Math.max(0, remaining)} hidden={hidden} color={palette.onHero} size={44} still={!!existing} />
     <View style={styles.heroChips}>
       <HeroChip label="المبلغ" value={amount == null ? "—" : money(amount)} />
       <HeroChip label="الأجرة" value={money(fee)} />
@@ -211,28 +234,33 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     <Txt kind="small" tone="onHero">رصيدك المتاح</Txt>
     <PumpCounter value={statement.balance} hidden={hidden} color={palette.onHero} size={38} />
   </LinearGradient>;
-  const footer = success ? <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={styles.doneNote}>حُجز المبلغ من رصيدك. نعرض لك الإيصال الآن…</Txt>
+  const doneNote = <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={styles.doneNote}>حُجز المبلغ من رصيدك. نعرض لك الإيصال الآن…</Txt>;
+  // The slide floats over the confirm step (no footer bar of its own) and stays to draw its check when the request is sent.
+  const floatSlide = step === "confirm" && useSlide;
+  const footer = floatSlide ? <>
+      <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال طلب القبض" accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للإرسال"
+        disabled={!canSend} busy={busy} done={success} onConfirm={() => void send()} onHaptic={haptic}
+        testID="pickup-slide" thumbTestID="pickup-slide-thumb" style={shadow.raised} />
+      {success && doneNote}
+    </>
+    : success ? doneNote
     : step === "delivery" ? <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
       // The keyboard stays as it is: the amount field takes the focus on arrival.
       setError(""); setPicker(null); setStep("amount");
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
-    : useSlide ? <>
-      <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || !canSend} busy={busy} confirm={() => void send()} />
-      <View style={styles.confirm}><PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} /></View>
-    </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
+    : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
       disabled={!canSend} onPress={() => void send()} />;
   const quick = <View style={styles.quick}>
-    {[0.25, 0.5].map((share) => {
-      const preset = Math.floor((editableBalance * share) / 1000) * 1000;
-      return preset >= Math.max(minimum, fee + 1) ? <Chip key={share} title={share === 0.25 ? "ربع الرصيد" : "نصف الرصيد"} active={value === String(preset)} disabled={busy || !!existing} onPress={() => setValue(String(preset))} /> : null;
-    })}
+    {presets.map((preset) => <Chip key={preset.share} title={preset.label} active={value === String(preset.amount)} disabled={busy || !!existing}
+      onPress={() => setValue(String(preset.amount))} />)}
     <Chip title="كامل المتاح" active={value === String(editableBalance)} disabled={busy || !!existing} onPress={() => setValue(String(editableBalance))} />
   </View>;
   return (
     <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || success}
       title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}
-      handle={composer} strip={{ ...composerStrip(step, { remaining, net: amount == null ? null : netPickup(amount, fee) }), hidden }}
+      handle={composer} strip={{ ...composerStrip(step, { remaining, net: amount == null ? null : netPickup(amount, fee), fee }), hidden }}
+      heroAway={step === "amount" && !success} floatFooter={floatSlide}
       accessory={step === "amount" && !success ? quick : undefined}>
       {step === "delivery" && <>
         {modern && <Field label="اسم المستلم" error={name.length > 0 && name.trim().length < 2 ? "اكتبي اسم المستلم بحرفين على الأقل." : undefined}
@@ -296,6 +324,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           </View>
           {needsArea && <PickupAction title="تعديل" disabled={busy} onPress={() => { Keyboard.dismiss(); setStep("delivery"); }} />}
         </View>}
+        <AmountMeter available={editableBalance} requested={typedAmount(value)} marks={presets.map((preset) => preset.amount)}
+          hidden={hidden} still={!!existing} onHaptic={haptic} />
         <Field label="المبلغ بالليرة السورية" ltr value={value} onChangeText={setValue} keyboardType="decimal-pad" inputRef={amountInput}
           returnKeyType="done" submitBehavior="submit" onSubmitEditing={() => { if (amount != null) { Keyboard.dismiss(); setError(""); setStep("confirm"); } }}
           maxLength={24} editable={!existing && !busy} style={{ fontSize: Math.round(24 * textScale), fontWeight: "700", textAlign: "right" }}
@@ -308,7 +338,6 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
           {amount == null ? <Txt kind="heading" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} kind="heading" />}
         </View>
-        {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} tone="soft" />}
         {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
       </>}
       {step === "confirm" && <>
@@ -324,7 +353,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
             <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
             {amount == null ? <Txt kind="display" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} />}
           </View>
-          {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
+          {!retry && amount != null && <WrapRow label="المتاح للقبض بعد الطلب" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
         </Card>
         {!retry && <View style={styles.edits}>
           {needsArea && <PickupAction title="تعديل بيانات التسليم" disabled={busy || success} onPress={() => setStep("delivery")} />}
@@ -370,7 +399,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   summary: { backgroundColor: color.surfaceAlt, padding: space.md },
   net: { ...rtlRow, justifyContent: "space-between", flexWrap: "wrap", gap: space.sm, padding: space.sm,
     borderRadius: radius.sm, backgroundColor: color.brandSoft },
-  confirm: { alignItems: "center", marginTop: -space.sm },
+  wrapRow: { ...rtlRow, flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: space.md, rowGap: 2 },
+  wrapLabel: { flexShrink: 0, maxWidth: "100%" },
+  wrapValue: { flexGrow: 1, textAlign: "left" },
   hero: { alignItems: "center", gap: space.xs },
   heroCaption: { opacity: 0.85 },
   successRow: { ...rtlRow, gap: space.sm },

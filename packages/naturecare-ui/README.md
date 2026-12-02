@@ -16,6 +16,15 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
   - `ChangesBar` is the «N تغييرات · تجاهل · مراجعة» bar: it rises once, and only its count pops after that.
   - `ChangeRow` is one row of the review: before ← after, with its own undo.
   - `draftProblem(message)` marks a save failure whose message the user should read.
+- `PumpCounter`: the rolling-digit amount (fuel-pump drum). Wheels roll the way the number moves, wrap through 9→0,
+  carry on when caught mid-roll, and a leading digit grows or collapses in place; `drum` adds recessed slots.
+- `PumpMeter` («عدّاد الكازية»): what stays available while an amount is typed, a gauge that drains from the right with
+  quick-pick ticks, the attention meaning (one shake, one haptic) when the request goes over; `compact` for the keyboard.
+- `SlideToConfirm`: right-to-left slide with a liquid fill that wipes the label, chevron→plane morph, armed dock,
+  launch, a sending sheen, a drawn check on success and a shake on failure. One accessible button (activate action,
+  Enter/Space on the web).
+- Haptics: components call `onHaptic(kind)` (`HapticKind`); each app plays it through its own feedback layer.
+- Pure rules, tested in `apps/marketer/tests`: `meter.ts`, `drum.ts`, `slide.ts`, `color.ts` (`withAlpha`).
 
 Apps import it as `@naturecare/ui`: `metro.config.js` maps the name and resolves its dependencies from the app, and
 `tsconfig.json` maps the types. Review every component in the captain gallery: `EXPO_PUBLIC_KIT_GALLERY=1`.

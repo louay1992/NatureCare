@@ -20,7 +20,7 @@ import {
   Trophy,
   X,
 } from "lucide-react-native";
-import { OfferTag, SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
+import { OfferTag, PumpCounter, SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
@@ -64,7 +64,6 @@ import { ClubGarden } from "../storefront/ClubGarden";
 import { VoucherList, VoucherSheet } from "../storefront/GoalVouchers";
 import { ClubSettings } from "../storefront/ClubSettings";
 import { AnimatedChevron, ClubSkeleton, Collapsible, FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, RewardTag, tabular } from "../storefront/ClubParts";
-import { PumpCounter } from "./wallet/PumpCounter";
 import { freshVoucherIds, goalVoucher, voucherCredit, voucherValue } from "../storefront/vouchers";
 import {
   clubLevel,

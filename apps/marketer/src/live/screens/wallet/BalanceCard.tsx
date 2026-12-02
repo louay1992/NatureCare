@@ -15,7 +15,7 @@ import { useFeedback, useImpact } from "../../../design/Feedback";
 import { BrandLoading } from "../../../design/BrandLoading";
 import { rtlRow } from "../../storefront/controls";
 import type { WalletStatement } from "../../storefront/walletRecords";
-import { PumpCounter } from "./PumpCounter";
+import { PumpCounter } from "@naturecare/ui";
 
 // The balance card: the amount as a running meter, what came in this month (the motivating line), what is held and the
 // pickup minimum. Each time «طلبات القبض» opens, a gold tag falls on a cord from the brass pin at the card's top-left,

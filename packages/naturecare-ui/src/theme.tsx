@@ -24,6 +24,8 @@ export type UITheme = {
   brandFill?: string;
   /** Text on gold (counts, badges). Defaults to a deep green ink. */
   onGold?: string;
+  /** The hero band (balance cards, the pump meter): a dark gradient with light text in every theme. */
+  heroFrom: string; heroTo: string; onHero: string;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */
@@ -33,6 +35,7 @@ export const defaultTheme: UITheme = {
   success: "#1f7a4d", successSoft: "#dff2e6", warning: "#9a5b00", warningSoft: "#fdecc8",
   danger: "#a8321f", dangerSoft: "#fbe3de", info: "#1f5f7a", infoSoft: "#dcedf4",
   scrim: "rgba(8,30,18,0.70)", radius: { sm: 10, md: 16, lg: 24 }, font: {}, density: "comfortable", textScale: 1,
+  heroFrom: "#08341d", heroTo: "#0f4a2b", onHero: "#fffaf0",
 };
 
 type Ctx = { theme: UITheme; reduceMotion: boolean };

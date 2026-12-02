@@ -1,5 +1,5 @@
 // The pickup composer's keyboard (compact) mode, against synthetic server answers only.
-// REVIEW_COMPOSER_KEYBOARD=1 [VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640] [DESIGN_TEXT_SIZE=larger] node tests/e2e/web-journey.cjs <web export> <evidence directory>
+// REVIEW_COMPOSER_KEYBOARD=1 [VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640] [DESIGN_TEXT_SIZE=larger] [DESIGN_THEME=night] node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // The browser has no soft keyboard: a grey block stands in for it at the foot of the page, and the app is told about
 // it through its web test hook (SIMULATED_KEYBOARD_EVENT in src/live/screens/wallet/composerKeyboard.ts). This checks
 // the layout rules (field, label and primary button clear of the keyboard), not Android's IME; android_journey.py does.
@@ -16,9 +16,9 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   const viewport = page.viewportSize();
   const keyboardHeight = Math.round(viewport.height * 0.45);
   const report = { scope: "React Native Web, synthetic server, simulated keyboard", viewport, keyboardHeight,
-    textSize: process.env.DESIGN_TEXT_SIZE || "normal", reducedMotion: process.env.REDUCED_MOTION === "1", checks: [] };
+    textSize: process.env.DESIGN_TEXT_SIZE || "normal", theme: process.env.DESIGN_THEME || "nature", reducedMotion: process.env.REDUCED_MOTION === "1", checks: [] };
   const mark = (check) => { report.checks.push(check); console.log("composer-keyboard:", check); };
-  const tag = `${viewport.width}x${viewport.height}${process.env.DESIGN_TEXT_SIZE === "larger" ? "-larger" : ""}`;
+  const tag = `${viewport.width}x${viewport.height}${process.env.DESIGN_TEXT_SIZE === "larger" ? "-larger" : ""}${process.env.DESIGN_THEME === "night" ? "-night" : ""}`;
 
   // A pickup-v2 wallet: delivery step (recipient, area, phone, note), then the amount and the confirmation.
   await page.route(/\/rest\/v1\/rpc\/earnings_my_statement/, (r) => r.fulfill({ status: 200, contentType: "application/json",
@@ -31,9 +31,10 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   await button("تسجيل الدخول").click();
   await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
-  if (process.env.DESIGN_TEXT_SIZE === "larger") {
+  if (process.env.DESIGN_TEXT_SIZE === "larger" || process.env.DESIGN_THEME === "night") {
     await button("مظهر التطبيق").click();
-    await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    if (process.env.DESIGN_THEME === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
     await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
@@ -145,7 +146,8 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   await button("المزة").click();
   mark("select: keyboard put away, hero unfolded, choices scrolled into view");
 
-  // 4. The amount step: its field is focused on arrival, the strip leads with the live net, quick picks ride the footer.
+  // 4. The amount step: its field is focused on arrival, the strip leads with the live net and the fee, the pump meter
+  // condenses to one row and stays in view above the field, quick picks ride the footer.
   await button("متابعة إلى المبلغ").click();
   await page.waitForTimeout(700);
   assert.equal(await textbox("المبلغ بالليرة السورية").evaluate((element) => element === document.activeElement), true, "the amount is focused on arrival");
@@ -154,10 +156,23 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   await page.waitForTimeout(600);
   const amountStrip = await page.getByTestId("composer-strip").innerText();
   assert.match(amountStrip, /الصافي/);
-  assert.match(amountStrip, /70,425|20,425/);
-  const ticker = await page.getByTestId("composer-strip").getByLabel("48,000 ل.س", { exact: true }).count();
-  assert.equal(ticker, 1, "the strip's pump shows the live net");
+  assert.match(amountStrip, /الأجرة/);
+  assert.match(amountStrip, /2,000/);
+  const ticker = await page.getByTestId("composer-strip").getByLabel("الصافي 48,000 ل.س، الأجرة 2,000 ل.س", { exact: true }).count();
+  assert.equal(ticker, 1, "the strip leads with the live net, the fee beside it");
   report.amount = await clearOfKeyboard("المبلغ بالليرة السورية", "المبلغ بالليرة السورية", "مراجعة وتأكيد", "amount");
+  {
+    const meters = page.getByTestId("pump-meter");
+    assert.equal(await meters.count(), 1, "one pump meter");
+    assert.equal(await meters.getAttribute("aria-label"), "المتاح للقبض بعد هذا الطلب 20,425 ليرة سورية");
+    const meter = await meters.boundingBox();
+    const fits = meter.y >= report.amount.strip.y + report.amount.strip.height - 1 && meter.y + meter.height <= report.amount.label.y + 1;
+    report.amount.meter = { ...meter, inView: fits };
+    // The meter and the field together fit under the strip on a 360×640 phone at the normal text size; with larger text
+    // the field alone is kept in view when both cannot be.
+    if (process.env.DESIGN_TEXT_SIZE !== "larger") assert.ok(fits, `the meter stays in view above the field under the strip (${JSON.stringify(meter)})`);
+    assert.ok(meter.height <= 64 * (process.env.DESIGN_TEXT_SIZE === "larger" ? 1.4 : 1), `the meter is condensed to one row (${meter.height})`);
+  }
   const top = viewport.height - keyboardHeight;
   const docked = await page.getByTestId("composer-accessory").count() === 1;
   report.amount.quickPicks = docked ? "docked on the footer" : "in the form (no room on the footer)";
@@ -171,7 +186,7 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   }
   assert.equal(await button("كامل المتاح").count(), 1, "the quick picks are not doubled");
   await shot(`kb-${tag}-04-amount`);
-  mark(`amount: focused on arrival, live net in the strip, quick picks ${report.amount.quickPicks}`);
+  mark(`amount: focused on arrival, live net and fee in the strip, meter ${report.amount.meter.inView ? "in view above the field" : "scrolled above (field kept)"}, quick picks ${report.amount.quickPicks}`);
 
   // 5. Keyboard closed: everything returns, the footer is back on the screen's foot.
   await button("إخفاء لوحة المفاتيح").click();
@@ -182,6 +197,27 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   assert.equal(body.pad, "0px", "no keyboard room is left behind");
   await shot(`kb-${tag}-05-closed`);
   mark("closed: hero and rail back, no room left under the footer");
+
+  // 6. The confirmation: the slide floats over the content (no footer bar), and the step's last line scrolls clear of it.
+  await button("مراجعة وتأكيد").click();
+  const slide = page.getByRole("button", { name: "إرسال طلب القبض", exact: true });
+  await slide.waitFor();
+  assert.equal(await button("تأكيد بالضغط").count(), 0, "no tap alternative under the slide");
+  await page.waitForTimeout(700);
+  const last = page.getByText(/^يُحجز المبلغ من رصيدك حتى التسليم/);
+  await last.evaluate((element) => {
+    let view = element.parentElement;
+    while (view && !(view.scrollHeight > view.clientHeight && /auto|scroll/.test(getComputedStyle(view).overflowY))) view = view.parentElement;
+    if (view) view.scrollTop = view.scrollHeight;
+  });
+  await page.waitForTimeout(300);
+  const line = await last.boundingBox();
+  const rail = await page.getByTestId("pickup-slide").boundingBox();
+  assert.ok(line.y + line.height <= rail.y, `the last line clears the slide (${line.y + line.height} > ${rail.y})`);
+  assert.ok(rail.y + rail.height <= viewport.height, "the slide is on screen");
+  report.confirm = { line, slide: rail };
+  await shot(`kb-${tag}-06-confirm`);
+  mark("confirm: the slide floats without a footer bar, the last line scrolls clear of it");
 
   fs.writeFileSync(path.join(out, `composer-keyboard-${tag}.json`), JSON.stringify(report, null, 2));
 }

@@ -8,11 +8,12 @@ export type StripSlot = { label: string; value: number | null; /** For the narro
 export type ComposerStripModel = { lead: StripSlot; side: StripSlot };
 
 /** The strip that replaces the hero while the keyboard is open. The lead slot carries the live (pump) counter. */
-export function composerStrip(step: ComposerStep, { remaining, net }: { remaining: number; net: number | null }): ComposerStripModel {
-  const balance: StripSlot = { label: "رصيدك بعد الطلب", short: "المتبقي", value: Math.max(0, remaining) };
+export function composerStrip(step: ComposerStep, { remaining, net, fee }: { remaining: number; net: number | null; fee: number }): ComposerStripModel {
   const received: StripSlot = { label: "الصافي", value: net };
-  // While typing the amount, what she receives is the figure that moves; elsewhere the balance leads.
-  return step === "amount" ? { lead: received, side: balance } : { lead: balance, side: received };
+  // While typing the amount, the pump meter above the field already shows what stays available: the strip carries
+  // what she receives and the fee taken from it. Elsewhere the balance after the request leads.
+  if (step === "amount") return { lead: received, side: { label: "الأجرة", value: fee } };
+  return { lead: { label: "رصيدك بعد الطلب", short: "المتبقي", value: Math.max(0, remaining) }, side: received };
 }
 
 /** The folded step rail: «1/3 · بيانات التسليم». */
@@ -28,12 +29,26 @@ export function keyboardOverlap(frameTop: number, frameHeight: number, keyboardT
   return Math.max(0, Math.round(frameTop + frameHeight - keyboardTop));
 }
 
-/** Compact mode: the focused field's label sits just under the sticky strip (the top of the scroll viewport). */
-export function focusScrollTarget({ fieldTop, labelSpace, margin, maxScroll }: {
+/**
+ * Compact mode: the focused field's label sits just under the sticky strip (the top of the scroll viewport). A field
+ * with a lead above it (the amount's pump meter) brings the lead's top there instead, as long as the view (its height
+ * under the strip, above the footer) still shows the whole field; on a shorter view the field wins and the lead gives
+ * way at its top, but never so far that the field's own label goes under the strip.
+ */
+export function focusScrollTarget({ fieldTop, labelSpace, margin, maxScroll, leadTop, fieldBottom, viewport }: {
   fieldTop: number; labelSpace: number; margin: number; maxScroll: number;
+  /** The top of a block that belongs above the field (content coordinates). */
+  leadTop?: number;
+  /** The field's foot and the view's height, to keep the field whole when the lead does not fit. */
+  fieldBottom?: number; viewport?: number;
 }): number {
-  const wanted = Math.max(0, fieldTop - labelSpace - margin);
-  return Math.round(Math.min(wanted, Math.max(0, maxScroll)));
+  const labelAt = fieldTop - labelSpace - margin;
+  let wanted = labelAt;
+  if (leadTop != null && leadTop < fieldTop - labelSpace) {
+    wanted = leadTop - margin;
+    if (fieldBottom != null && viewport != null && viewport > 0) wanted = Math.max(wanted, Math.min(labelAt, fieldBottom + margin - viewport));
+  }
+  return Math.round(Math.min(Math.max(0, wanted), Math.max(0, maxScroll)));
 }
 
 /** Expanded mode: scroll as little as possible to keep [top, bottom] (content coordinates) in view. */
