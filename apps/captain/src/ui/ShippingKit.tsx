@@ -64,7 +64,7 @@ export function FieldError({ message }: { message: string }) {
   if (!message) return null;
   return (
     <Reveal kind="fade">
-      <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 13, marginTop: 4 }}>{message}</Text>
+      <Text selectable accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 13, marginTop: 4 }}>{message}</Text>
     </Reveal>
   );
 }

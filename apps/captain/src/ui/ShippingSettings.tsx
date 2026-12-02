@@ -52,7 +52,7 @@ function Fact({ label, value, tone }: { label: string; value: string; tone?: str
   return (
     <View style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
       <Text style={[s.muted, { flexShrink: 0, fontSize: 13 }]}>{label}</Text>
-      <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: tone, fontVariant: ["tabular-nums"], textAlign: "left" }}>{value}</Text>
+      <Text selectable style={{ flex: 1, fontSize: 13, fontWeight: "700", color: tone, fontVariant: ["tabular-nums"], textAlign: "left" }}>{value}</Text>
     </View>
   );
 }

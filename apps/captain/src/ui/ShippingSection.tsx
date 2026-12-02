@@ -160,7 +160,8 @@ function FilterRow({ label, options, value, onChange, testID }: { label: string;
   );
 }
 
-/** The heading of one area inside a section (province · area and how many), when the section spans two areas or more. */
+/** The heading of one area inside a section (province · area and how many). Always shown, also for a single area or a
+ *  filtered view: a province can mix delivery and shipping areas, so the officer always sees where each parcel goes. */
 function AreaHeading({ label, count }: { label: string; count: number }) {
   const { colors, s } = useTheme();
   return (
@@ -509,7 +510,7 @@ export function ShippingSection({
                   ) : null}
                   {areaGroups.map((g) => (
                     <React.Fragment key={g.key}>
-                      {areaGroups.length > 1 ? <AreaHeading label={g.label} count={g.orders.length} /> : null}
+                      <AreaHeading label={g.label} count={g.orders.length} />
                       {g.orders.map((o) => {
                         const i = shown.indexOf(o);
                         return (
