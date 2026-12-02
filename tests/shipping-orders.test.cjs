@@ -316,5 +316,33 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const delivery=(await raw("select id from orders where fulfillment_type='delivery' and membership_id=$1 and status not in ('delivered','cancelled','returned') limit 1",[member]))[0];
    if(delivery){await as('Mira');assert.equal((await one('select marketer_live_orders()')).orders.find(r=>r.id===delivery.id)?.shipping_stage??null,null,'a delivery order has no stage');}
   });
+
+  await t.test('stages move by themselves: on the road after 24 hours, arrived after the area\'s pickup days; a return stays manual',async()=>{
+   const stage=async o=>(await order(o)).shipping_stage;
+   const tick=async()=>Number((await raw('select naturecare_private.shipping_auto_tick() n'))[0].n);
+   const back=(o,hours)=>raw("update orders set shipping_handed_at=now()-make_interval(hours=>$2) where id=$1",[o,hours]);
+   const a=await place(id(65),[{product_id:id(4),qty:1,profit:0}],shipArea);
+   await handoff(a,'ZJ-6501');
+   await back(a,23);await tick();
+   assert.equal(await stage(a),'handed_to_carrier','not before 24 hours');
+   await back(a,25);assert.ok(await tick()>=1);
+   assert.equal(await stage(a),'in_transit','on the road 24 hours after the hand-over');
+   assert.ok((await raw("select note from order_events where order_id=$1 order by created_at desc limit 1",[a]))[0].note.includes('تلقائياً'));
+   // The officer's own days for this area decide the arrival.
+   await as('cap1');await one('select captain_shipping_settings($1::jsonb)',[JSON.stringify({areas:[{area_id:shipArea,pickup_days:3,return_days:9}]})]);
+   await back(a,2*24);await tick();
+   assert.equal(await stage(a),'in_transit','not before the area\'s pickup days');
+   await back(a,3*24+1);await tick();
+   assert.equal(await stage(a),'arrived','arrived after the area\'s pickup days');
+   // A handed parcel already past both moves straight to arrived; a failed attempt and a return are never moved.
+   const b=await place(id(66),[{product_id:id(4),qty:1,profit:0}],shipArea);await handoff(b,'ZJ-6502');
+   await back(b,5*24);await tick();
+   assert.equal(await stage(b),'arrived');
+   const c=await place(id(67),[{product_id:id(4),qty:1,profit:0}],shipArea);await handoff(c,'ZJ-6503');
+   await as('cap1');await one('select shipping_start_return($1,null)',[c]);
+   await back(c,20*24);await tick();
+   assert.equal(await stage(c),'return_started','a return stays manual');
+   assert.equal(await tick(),0,'nothing left to move');
+  });
  }finally{await db.close();}
 });

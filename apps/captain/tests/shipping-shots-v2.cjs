@@ -41,6 +41,12 @@ const http = require("node:http");
   const due = () => orders.filter((o) => o.status === "in_delivery" && o.shipping_handed_at).map((o) => { const days = Math.floor((Date.now() - Date.parse(o.shipping_handed_at)) / 864e5);
     const state = days >= 14 ? "return" : days >= 7 ? "pickup" : null; return state && { order_id: o.id, state, days, pickup_days: 7, return_days: 14 }; }).filter(Boolean);
   const company = { id: "co1", name: "زاجل للشحن", tracking_url: "https://zajil.example/t/{waybill}", return_loss_bearer: "naturecare" };
+  // Batch 8: the orders spread over two provinces and three areas, so each state shows its area headings and filters.
+  if (batch === 8) {
+    const areaOf = { 3002: "a2", 3004: "a5", 3010: "a2", 3012: "a5" };
+    orders = orders.map((o) => (areaOf[o.order_no] ? { ...o, area_id: areaOf[o.order_no], governorate: areaOf[o.order_no] === "a5" ? "دمشق" : "حلب" } : o));
+    orders.push({ ...orders[0], id: uid(12), order_no: 3012, customer_name: "جود الأحمد", area_id: "a5", governorate: "دمشق", shipping_contact: "closed", status: "closed" });
+  }
   const receipts = {}; let slow = 0;
   let fees = [
     { company_id: "co1", company: "زاجل للشحن", updated_at: now(), updated_by_admin: false,
@@ -96,6 +102,8 @@ const http = require("node:http");
       result = {};
     } else if (p.endsWith("/captain_workbench")) result = { incoming: [], outgoing: [], edits: [] };
     else if (p.endsWith("/captain_withdrawals")) result = { custody: 0, fees_total: 0, open: [], done: [] };
+    else if (p.includes("/rpc/captain_operations") && batch === 8) result = { now: now(), followups: [], revisions: [], decisions: [], settings: {},
+      areas: [{ id: "a1", name: "الشهباء", province: "حلب" }, { id: "a2", name: "الفرقان", province: "حلب" }, { id: "a5", name: "المزة", province: "دمشق" }], provinces: [] };
     else if (p.includes("/rpc/captain_operations")) return route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
     return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(result) });
   });
@@ -204,6 +212,13 @@ const http = require("node:http");
       await tap(page.getByTestId("fees-co1-add-exception")); await page.waitForTimeout(500); await page.getByTestId("fees-co1-add-exception").or(page.getByTestId("fees-pick-a1")).first().scrollIntoViewIfNeeded(); await shot("7-08-fees-pick-area");
       await tap(page.getByTestId("fees-pick-a3")); await page.waitForTimeout(600); await page.getByTestId("fees-co1-new-exception").scrollIntoViewIfNeeded(); await shot("7-09-fees-new-exception");
       await tap(page.getByTestId("fees-co2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-co2").scrollIntoViewIfNeeded(); await shot("7-10-fees-empty-company");
+    }
+    if (batch === 8) { // each state sorted by province and area, with its own filters
+      await reveal(1); await page.getByTestId("filter-confirm-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-01-confirm-filters-areas");
+      await tap(page.getByTestId("filter-confirm-chip-no_answer")); await page.waitForTimeout(500); await shot("8-02-confirm-no-answer");
+      await tap(page.getByTestId("filter-confirm-chip-all"));
+      await tap(page.getByTestId("filter-confirm-area-a2")); await page.waitForTimeout(500); await shot("8-03-confirm-area");
+      await page.getByTestId("filter-at_company-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-04-at-company-filters");
     }
     console.log("page errors:", JSON.stringify(errors));
   } catch (e) { console.error("FAILED", e.message.split("\n")[0]); await page.screenshot({ path: path.join(out, "zz-failure-b" + batch + ".png") }).catch(() => {}); process.exitCode = 1; }
