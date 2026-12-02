@@ -29,6 +29,14 @@ const PAD = 4;
 const THUMB = HEIGHT - PAD * 2;
 const native = Platform.OS !== "web";
 
+/** `#rrggbb` with an alpha; any other colour is returned as it is. */
+function alpha(color: string, a: number) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
+  if (!hex) return color;
+  const n = parseInt(hex, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
 /** Whether a release at `x` (0…max, toward the end) with `velocity` (px/s toward the end) confirms. */
 export function swipeCommits(x: number, max: number, velocity: number): boolean {
   "worklet";
@@ -226,7 +234,10 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
         buzz(false);
       }}
       onLayout={onLayout}
-      style={{ height: HEIGHT, borderRadius: HEIGHT / 2, backgroundColor: off && !committed ? theme.line : theme.brandSoft, overflow: "hidden", justifyContent: "center" }}
+      // The live track has its own tint and edge, so it never reads as one more pale button beside «اتصال» or «إلغاء».
+      style={{ height: HEIGHT, borderRadius: HEIGHT / 2, overflow: "hidden", justifyContent: "center",
+        backgroundColor: off && !committed ? theme.line : alpha(theme.brand, 0.12),
+        borderWidth: 1.5, borderColor: off && !committed ? "transparent" : alpha(theme.brand, 0.28) }}
     >
       <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, top: 0, bottom: 0, borderRadius: HEIGHT / 2, backgroundColor: fill }, fillStyle]} />
       <Animated.View pointerEvents="none" style={[{ position: "absolute", left: PAD * 4, right: THUMB + PAD * 3, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8 }, labelStyle]}>

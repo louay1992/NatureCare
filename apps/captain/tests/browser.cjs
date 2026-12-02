@@ -2390,7 +2390,7 @@ const http = require("node:http");
     await page.getByTestId("login-phone").fill("0981234567");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
-    await page.getByText("كابتن ثانٍ", { exact: true }).waitFor();
+    await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();

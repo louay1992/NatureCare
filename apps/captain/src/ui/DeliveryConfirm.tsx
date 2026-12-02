@@ -134,16 +134,19 @@ export function HoldToConfirm({
       ? "اضغط مطوّلًا لثانيتين ثم ارفع إصبعك"
       : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ ثم ارفع إصبعك";
   if (prefs.deliveryHold === "swipe")
+    // An extra 8 points below keep a slipping thumb clear of «إلغاء» under it (16 in all with the parent's gap).
     return (
-      <SwipeConfirm
-        testID={testID}
-        label={"اسحب ل" + action}
-        pendingLabel={pendingLabel}
-        pending={pending}
-        disabled={disabled}
-        haptics={prefs.haptics}
-        onConfirm={onConfirm}
-      />
+      <View style={{ marginBottom: 8 }}>
+        <SwipeConfirm
+          testID={testID}
+          label={"اسحب ل" + action}
+          pendingLabel={pendingLabel}
+          pending={pending}
+          disabled={disabled}
+          haptics={prefs.haptics}
+          onConfirm={onConfirm}
+        />
+      </View>
     );
   if (!holdSeconds)
     return (
