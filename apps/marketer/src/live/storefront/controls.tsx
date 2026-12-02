@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
@@ -45,13 +45,20 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   );
 }
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer }: {
+// Closes the sheet it is used in, with its animation, skipping `holdClose` (e.g. «الخروج دون حفظ» in its footer).
+const SheetClose = createContext<() => void>(() => undefined);
+export const useSheetClose = () => useContext(SheetClose);
+
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
   expanded?: boolean;
   footer?: React.ReactNode;
+  /** Asked before the scrim, the close button or Back closes the sheet; returning true keeps it open (unsaved changes).
+   *  The sheet's content can still close it with `useSheetClose()`. */
+  holdClose?: () => boolean;
 }) {
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -64,7 +71,8 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const mounted = useRef(false);
   const onCloseRef = useRef(onClose);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  const holdRef = useRef(holdClose);
+  useEffect(() => { onCloseRef.current = onClose; holdRef.current = holdClose; }, [onClose, holdClose]);
   useEffect(() => {
     mounted.current = true;
     progress.set(timing(1, 260));
@@ -97,8 +105,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     setClosed(true);
     onCloseRef.current();
   }, []);
-  const close = useCallback(() => {
+  const close = useCallback((force: boolean) => {
     if (busy || closing.current || !mounted.current) return;
+    if (!force && holdRef.current?.()) return;
     closing.current = true;
     setIsClosing(true);
     clearTimeout(timer.current);
@@ -109,28 +118,31 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
       runOnJS(finishClose)();
     }));
   }, [busy, finishClose, progress]);
+  const requestClose = useCallback(() => close(false), [close]);
+  const closeNow = useCallback(() => close(true), [close]);
   if (closed) return null;
   return (
-    <Modal animationType="none" transparent onRequestClose={close} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
+    <Modal animationType="none" transparent onRequestClose={requestClose} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>
-        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={close} /></Animated.View>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={requestClose} /></Animated.View>
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }, panel]}>
-        <SafeAreaView edges={["bottom"]} style={styles.sheetBody}>
+        {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
+        <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded && styles.flex]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
-            <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={close} />
+            <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
           </View>
           <KeyboardFocus.Provider value={reveal}>
             <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
-              contentContainerStyle={styles.sheetContent} style={{ flexShrink: 1 }}>
+              contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : styles.shrink}>
               {children}
             </ScrollView>
           </KeyboardFocus.Provider>
-          {footer && <View style={styles.sheetFooter}>{footer}</View>}
+          {footer && <View style={styles.sheetFooter}><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></View>}
         </SafeAreaView>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -140,6 +152,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
   icon: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   iconLight: { backgroundColor: color.surface },
   iconSelected: { backgroundColor: color.brandSoft },

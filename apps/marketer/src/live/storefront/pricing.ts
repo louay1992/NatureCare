@@ -4,7 +4,8 @@ import { cents, lineFor, type Product } from "../model.ts";
 export type PriceDisplay = "piece" | "customer";
 
 export const priceDisplayLabels: Record<PriceDisplay, string> = {
-  piece: "سعر القطعة + ربحك حتى",
+  // «+ ربحك حتى» is kept on one line (no-break spaces), so «حتى» never wraps onto a line of its own.
+  piece: "سعر القطعة +\u00A0ربحك\u00A0حتى",
   customer: "سعر الزبون من – إلى",
 };
 

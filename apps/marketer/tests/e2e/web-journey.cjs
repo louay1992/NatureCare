@@ -654,7 +654,18 @@ const server = http.createServer((q, r) => {
   for (const name of ["الاهتزاز عند التفاعل", "السحب بين التبويبات"]) {
     assert.equal(await page.getByRole("switch", { name, exact: true }).isChecked(), false);
   }
+  // Closing with a choice not applied asks first; leaving without saving keeps what was applied.
+  await page.getByRole("switch", { name: "الاهتزاز عند التفاعل", exact: true }).click();
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByText("لم تُعتمد تغييراتك بعد. اعتماديها قبل الخروج؟", { exact: true }).waitFor();
+  await page.waitForTimeout(300); await shot("08a-preferences-leaving");
+  await page.getByRole("button", { name: "الخروج دون حفظ", exact: true }).click();
+  await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "تفضيلات العرض", exact: true }).click();
+  await page.getByRole("radio", { name: "التنقل والحركة", exact: true }).click();
+  assert.equal(await page.getByRole("switch", { name: "الاهتزاز عند التفاعل", exact: true }).isChecked(), false);
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });

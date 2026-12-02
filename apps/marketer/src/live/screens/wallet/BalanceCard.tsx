@@ -57,8 +57,8 @@ function ropeGeometry(pullValue: number, dropValue: number, restValue: number, t
 
 export const BalanceCard = forwardRef<React.ComponentRef<typeof View>, {
   statement: WalletStatement | null; loading: boolean; hidden: boolean; pickups: boolean; active: boolean; pending: boolean; disabledReason: string;
-  open: (turned: boolean) => void; away?: boolean; grab?: () => void;
-}>(function BalanceCard({ statement, loading, hidden, pickups, active, away, pending, disabledReason, open, grab }, ref) {
+  open: (turned: boolean) => void; away?: boolean; grab?: () => void; settled?: () => void;
+}>(function BalanceCard({ statement, loading, hidden, pickups, active, away, pending, disabledReason, open, grab, settled }, ref) {
   const styles = useStyles();
   const ready = !!statement && !disabledReason;
   const showTag = pickups && !!statement;
@@ -91,7 +91,7 @@ export const BalanceCard = forwardRef<React.ComponentRef<typeof View>, {
           {showTag && <CardPin />}
         </Animated.View>
       </Animated.View>
-      {showTag && <RopeTag grab={grab} active={active} pull={pull} turn={turn} disabled={!pending && !!disabledReason} pending={pending} open={open} />}
+      {showTag && <RopeTag grab={grab} settled={settled} active={active} away={!!away} pull={pull} turn={turn} disabled={!pending && !!disabledReason} pending={pending} open={open} />}
     </View>
   );
 });
@@ -142,8 +142,9 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
   );
 }
 
-function RopeTag({ grab, active, pull, turn, disabled, pending, open }: {
-  grab?: () => void; active: boolean; pull: SharedValue<number>; turn: SharedValue<number>; disabled: boolean; pending: boolean; open: (turned: boolean) => void;
+function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, open }: {
+  grab?: () => void; settled?: () => void; active: boolean; away: boolean; pull: SharedValue<number>; turn: SharedValue<number>; disabled: boolean; pending: boolean;
+  open: (turned: boolean) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -158,11 +159,26 @@ function RopeTag({ grab, active, pull, turn, disabled, pending, open }: {
   const rest = useSharedValue(180);
   const armedNow = useSharedValue(false);
   const [armed, setArmed] = useState(false);
+  // The responder is created once: re-creating it mid-drag would restart the gesture from zero and snap the weight
+  // under the finger. Its handlers, and the arrival timer, read the latest props from here.
+  const latest = useRef({ open, disabled, grab, settled, tick, impact });
+  useLayoutEffect(() => { latest.current = { open, disabled, grab, settled, tick, impact }; });
+  // When the composer closes, the copy that lands carries only the pin: the cord and the weight fade back in instead of
+  // popping in under it.
+  const reveal = useSharedValue(1);
+  useEffect(() => {
+    if (away) { cancelAnimation(reveal); reveal.set(0); return; }
+    reveal.set(withTiming(1, { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.System }));
+  }, [away, reveal]);
   // Every arrival on «طلبات القبض»: fall from the pin (gravity, then a bounce on the cord), swing, settle, one tug, and
   // only then three cycles of the arrow. Returning from the composer does not replay it: the weight is simply there.
   useEffect(() => {
     if (!active) { cancelAnimation(time); time.set(SWING.end); drop.set(reduced ? 1 : 0); pull.set(0); hand.set(0); bob.set(0); looping.set(0); return; }
-    if (reduced) { drop.set(1); return; }
+    if (reduced) {
+      drop.set(1);
+      const hint = setTimeout(() => latest.current.settled?.(), 650);
+      return () => clearTimeout(hint);
+    }
     const settle = 330 + SWING.end * 1000;
     drop.set(0);
     hand.set(0);
@@ -175,11 +191,10 @@ function RopeTag({ grab, active, pull, turn, disabled, pending, open }: {
     bob.set(withDelay(settle, withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), 3, false, (finished) => {
       if (finished) { bob.set(0.5); looping.set(0); }
     })));
+    // The hint arrives as the weight comes to rest, together with its tug, not while it is still swinging.
+    const hint = setTimeout(() => latest.current.settled?.(), settle);
+    return () => clearTimeout(hint);
   }, [active, reduced, drop, time, pull, hand, bob, looping]);
-  // The responder is created once: re-creating it mid-drag would restart the gesture from zero and snap the weight
-  // under the finger. Its handlers read the latest props from here.
-  const latest = useRef({ open, disabled, grab, tick, impact });
-  useLayoutEffect(() => { latest.current = { open, disabled, grab, tick, impact }; });
   // The initializer only builds closures; `latest` is read inside gesture events, never during render.
   // eslint-disable-next-line react-hooks/refs
   const [responder] = useState(() => {
@@ -214,6 +229,8 @@ function RopeTag({ grab, active, pull, turn, disabled, pending, open }: {
         cancelAnimation(time); time.set(SWING.end);
         cancelAnimation(pull); cancelAnimation(hand);
         hand.set(now);
+        // The arrow stops mid-loop and stays in view, so the weight never shows as a blank disc under the finger.
+        cancelAnimation(bob); bob.set(0.5); looping.set(0);
       },
       onPanResponderMove: (_, g) => {
         // 1:1 until the catch, then rubber-band resistance; pushing up only gives a little.
@@ -236,14 +253,14 @@ function RopeTag({ grab, active, pull, turn, disabled, pending, open }: {
     const { p, dip, length, angle } = ropeGeometry(pull.get(), drop.get(), rest.get(), time.get(), hand.get());
     // A fixed-height cord stretched from its top with scaleY: composite-only, no layout pass per frame. It leaves with
     // the card as the card turns over.
-    return { opacity: drop.get() > 0.02 ? 1 - Math.min(1, turn.get() * 1.6) : 0,
+    return { opacity: drop.get() > 0.02 ? (1 - Math.min(1, turn.get() * 1.6)) * reveal.get() : 0,
       transform: [{ translateY: dip }, { rotate: `${-angle}deg` }, { scaleX: 1 - Math.min(0.45, Math.max(0, p) / 330) }, { scaleY: length / CORD_MAX }] };
   });
   const tag = useAnimatedStyle(() => {
     const { p, dip, length, angle } = ropeGeometry(pull.get(), drop.get(), rest.get(), time.get(), hand.get());
     const radians = (angle * Math.PI) / 180;
     return {
-      opacity: Math.min(1, drop.get() * 2.2) * (1 - Math.min(1, turn.get() * 1.6)),
+      opacity: Math.min(1, drop.get() * 2.2) * (1 - Math.min(1, turn.get() * 1.6)) * reveal.get(),
       transform: [{ translateX: length * Math.sin(radians) }, { translateY: dip + length * Math.cos(radians) }, { rotate: `${-angle * 0.85}deg` },
         { scale: 1 + Math.min(0.05, Math.max(0, p) / 2000) }],
     };
