@@ -108,6 +108,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
     }
     await account.click();
     await button("نادي NatureCare · النقاط والمكافآت").click();
+    await button("ابحثي عن مكافأة").click();
     const focusedSearch = page.getByRole("textbox", { name: "ابحثي عن مكافأة", exact: true });
     await focusedSearch.fill("تشخيص التركيز");
     report.focusedInputStyle = await focusedSearch.evaluate((element) => {
@@ -199,7 +200,8 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   mark("10 wallet peer-tab round trips preserve the loaded data and one-step Back history");
 
   await button("نادي NatureCare · النقاط والمكافآت").click();
-  await button("تفاصيل مجموعة العناية").waitFor();
+  await page.getByRole("button", { name: /^مجموعة العناية،/ }).waitFor();
+  if (await page.getByRole("textbox", { name: "ابحثي عن مكافأة", exact: true }).count() === 0) await button("ابحثي عن مكافأة").click();
   const rewardSearch = page.getByRole("textbox", { name: "ابحثي عن مكافأة", exact: true });
   await horizontalBounds(page, rewardSearch, "reward search");
   const firstFilter = button("الكل");
@@ -216,11 +218,11 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   await rewardSearch.fill("جائزةلاتوجد");
   await button("مسح البحث والفلاتر").waitFor();
   await button("مسح البحث والفلاتر").scrollIntoViewIfNeeded();
-  assert.equal(await button("تفاصيل مجموعة العناية").count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^مجموعة العناية،/ }).count(), 0);
   await shot("design-07-club-filter-empty");
   await button("مسح البحث والفلاتر").click();
   assert.equal(await rewardSearch.inputValue(), "");
-  await button("تفاصيل مجموعة العناية").waitFor();
+  await page.getByRole("button", { name: /^مجموعة العناية،/ }).waitFor();
   mark("all RTL reward filters can be fully exposed; filtered empty state clears back to real rewards");
   await page.getByRole("tab", { name: "أهدافي", exact: true }).click();
   assert.equal(await page.getByRole("tab", { name: "أهدافي", exact: true }).getAttribute("aria-selected"), "true", "club active tab exposes its selected state");
@@ -233,7 +235,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   await rewardSearch.waitFor();
   await page.getByText("مكافآتكِ القادمة تبدأ هنا", { exact: true }).waitFor();
   await page.getByText("مكافآتكِ القادمة تبدأ هنا", { exact: true }).scrollIntoViewIfNeeded();
-  assert.equal(await button("تفاصيل مجموعة العناية").count(), 0, "empty configuration never invents a reward");
+  assert.equal(await page.getByRole("button", { name: /^مجموعة العناية،/ }).count(), 0, "empty configuration never invents a reward");
   assert.equal(await button("مسح البحث والفلاتر").count(), 0, "unconfigured store does not offer a useless clear-filter action");
   await shot("design-09-club-unconfigured");
   club.rewards = configured;

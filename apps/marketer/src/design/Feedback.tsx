@@ -18,3 +18,10 @@ export function useImpact() {
     if (enabled) void Haptics.impactAsync(strong ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   }, [enabled]);
 }
+/** The outcome of a commit (a redemption saved or refused), paired with its visible message; governed by the preference. */
+export function useNotify() {
+  const enabled = useContext(Feedback);
+  return useCallback((ok: boolean) => {
+    if (enabled) void Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+  }, [enabled]);
+}

@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { useFonts } from "expo-font";
+import { installWebFontFallback } from "../design/webFontFallback";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome } from "../design/Chrome";
@@ -373,6 +374,7 @@ function Home() {
       onGoogle={google ? () => void loginWithGoogle() : undefined} />
   </View>;
 }
+installWebFontFallback();
 export default function App() {
   const [loaded, fontError] = useFonts({
     Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),

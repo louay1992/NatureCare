@@ -3,6 +3,10 @@ import { motion } from "./tokens";
 // Every transition goes through here. ReduceMotion.System makes Reanimated skip the animation (it jumps to the
 // end value) when the user turned animations off in the system settings.
 export const ease = Easing.out(Easing.cubic);
+// The two curves of the Reanimated motion (Emil Kowalski's set): a strong ease-out for anything entering or growing,
+// and an ease-in-out for something that moves or changes while on screen. Import these rather than redefining them.
+export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 // Shared native compositions. These describe presentation, never server progress.
 export const motionDuration = {
   press: 100,

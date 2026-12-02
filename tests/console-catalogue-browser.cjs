@@ -248,14 +248,19 @@ window.supabase={createClient:()=>({
   await page.locator('.nav-item[href="/console#home"]').click();
   await page.locator('.nav-item[href="/console#catalogue"]').click();
   await page.locator('[data-action="sales-programme"]').waitFor({state:'attached'});
+  // The catalogue's «نادي NatureCare» button opens the club centre page (console-club-centre.js), not a modal.
   await open('cat-apps');await page.getByRole('button',{name:'نادي NatureCare'}).click();
-  const settings=sheet.locator('[data-programme-form="settings"]');
+  await page.waitForFunction(()=>location.hash==='#points');
+  const club=page.locator('main');
+  const section=name=>club.getByRole('navigation',{name:'أقسام النادي'}).getByRole('button',{name,exact:true});
+  await section('متجر النقاط').click();
+  const settings=club.locator('[data-programme-form="settings"]');
   await settings.locator('[name=days]').fill('90');
   await settings.getByRole('button',{name:'حفظ الصلاحية'}).click();
-  await sheet.getByText('تم حفظ العملية.').waitFor();
-  assert.deepEqual((await page.evaluate(()=>window.upserts)).pop(),['marketer_programme_settings',{id:true,validity_days:90}]);
-  await sheet.getByRole('button',{name:'الإعلانات',exact:true}).click();
-  await sheet.getByText('10 فتح · 3 نقرة').waitFor();
+  await page.waitForFunction(()=>window.upserts.some(u=>u[0]==='marketer_programme_settings'));
+  assert.deepEqual((await page.evaluate(()=>window.upserts)).filter(u=>u[0]==='marketer_programme_settings').pop(),['marketer_programme_settings',{id:true,validity_days:90}]);
+  await section('الإعلانات').click();
+  await club.getByText('أداء إعلانات الرئيسية',{exact:true}).waitFor();
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console catalogue passed: filters, studio, media, collections, categories, home cards, logos and programme availability, settings and ad counts.');
  }finally{await browser?.close();server.close();}

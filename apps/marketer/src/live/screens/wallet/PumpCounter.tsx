@@ -25,8 +25,10 @@ function Wheel({ digit, place, height, size, color }: { digit: number; place: nu
   );
 }
 
-export function PumpCounter({ value, hidden = false, color, size = 40, currency = true }: {
+export function PumpCounter({ value, hidden = false, color, size = 40, currency = true, accessibilityLabel }: {
   value: number; hidden?: boolean; color: string; size?: number; currency?: boolean;
+  /** What a screen reader hears instead of the money amount (e.g. a points balance). */
+  accessibilityLabel?: string;
 }) {
   const scale = useTextScale();
   const fontSize = Math.round(size * Math.min(scale, 1.3));
@@ -34,7 +36,7 @@ export function PumpCounter({ value, hidden = false, color, size = 40, currency 
   const text = formatAmount(Math.max(0, Math.round(value)));
   const chars = text.split("");
   return (
-    <View accessible accessibilityLabel={hidden ? "المبلغ مخفي" : formatMoney(value)} style={styles.row}>
+    <View accessible accessibilityLabel={accessibilityLabel ?? (hidden ? "المبلغ مخفي" : formatMoney(value))} style={styles.row}>
       {/* The currency on the left of the figures, as every other amount in the app reads in Arabic. */}
       {currency && <Text allowFontScaling={false} style={[styles.currency, { fontSize: Math.round(fontSize * 0.42), color }]}>ل.س</Text>}
       {hidden ? <Text allowFontScaling={false} style={[styles.figure, { fontSize, lineHeight: height, color }]}>••••</Text>

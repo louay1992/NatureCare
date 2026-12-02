@@ -7,7 +7,7 @@ import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
 import { timing } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
-import { usePalette, useThemeName, themedStyles } from "../../design/Theme";
+import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
 import { liquidOutline, navigationCenter, navigationTarget } from "./navigationGeometry";
@@ -34,6 +34,8 @@ const actionSize = 53;
 const markerWidth = 44;
 const markerHeight = 29;
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+// Five labels share a phone's width: with the larger app text they cap at 14 so «طلب جديد» and its neighbours keep a gap.
+const navLabelSize = (scale: number) => Math.min(14, Math.round(13 * scale));
 
 function trayOutline(width: number, height: number) {
   const center = width / 2;
@@ -61,6 +63,7 @@ function NavTab({ Icon, label, active, disabled, attention, floating, onPress }:
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const size = navLabelSize(useTextScale());
   const lift = useSharedValue(active ? 1 : 0);
   useEffect(() => { lift.set(timing(active ? 1 : 0, 240)); }, [active, lift]);
   const iconStyle = useAnimatedStyle(() => ({
@@ -82,7 +85,7 @@ function NavTab({ Icon, label, active, disabled, attention, floating, onPress }:
           <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} />
           {attention && <View style={styles.dot} />}
         </Animated.View>
-        <Txt kind="caption" tone="onHero" maxFontSizeMultiplier={1.45} style={[styles.label, active && styles.activeLabel]}>{label}</Txt>
+        <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel]}>{label}</Txt>
       </>}
     </Pressable>
   );
@@ -102,6 +105,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const inkOnAccent = accentInk(useThemeName());
   const feedback = useFeedback();
   const styles = useStyles();
+  const labelSize = navLabelSize(useTextScale());
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const current = tabs.findIndex((tab) => tab.key === selected);
   const cursor = useSharedValue(0);
@@ -199,7 +203,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             <Animated.View style={[styles.actionCircle, mode === "compact" && styles.smallCircle, actionMotion]}>
               <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />
             </Animated.View>
-            <Txt kind="caption" tone="onHero" maxFontSizeMultiplier={1.45} style={[styles.actionLabel, mode === "compact" && styles.compactActionLabel]}>طلب جديد</Txt>
+            <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.actionLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.5) }, mode === "compact" && styles.compactActionLabel]}>طلب جديد</Txt>
           </Pressable>
         </View>
       </View>
@@ -221,7 +225,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   smallCircle: { width: 38, height: 38, borderRadius: 19 },
   tabRow: { flexDirection: "row-reverse", paddingTop: trayTop + 5 },
   gap: { width: actionWidth },
-  tab: { flex: 1, minWidth: 0, minHeight: touch + 11, alignItems: "center", paddingBottom: space.sm, gap: 1 },
+  tab: { flex: 1, minWidth: 0, minHeight: touch + 11, alignItems: "center", paddingBottom: space.sm, paddingHorizontal: 2, gap: 1 },
   pressed: { opacity: 0.6 },
   marker: { position: "absolute", top: trayTop + 5, left: 0, width: markerWidth, height: markerHeight, borderRadius: radius.pill, backgroundColor: color.heroMuted },
   iconFrame: { width: markerWidth, height: markerHeight, alignItems: "center", justifyContent: "center" },

@@ -1,0 +1,58 @@
+// Every server call the club centre makes, in one place, so RPC names and parameters can be adjusted at integration
+// without touching the screens. Writes carry an operation id (crypto.randomUUID()) that the caller keeps across retries,
+// so a retried issue, adjustment or voucher action is applied once.
+const list = (value) => (Array.isArray(value) ? value : []);
+const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+
+// PostgREST answers this way when a function is not deployed yet; the centre then explains instead of failing silently.
+export const missingFunction = (error) =>
+  /could not find the function|schema cache|does not exist|PGRST202|404/i.test(String(error?.message ?? error ?? ""));
+
+export function clubApi(backend) {
+  const rpc = (name, args) => backend.rpc(name, args);
+  return {
+    programme: () => rpc("admin_marketer_programme"),
+    read: (table) => backend.read(table),
+    async upsert(table, row) {
+      const response = await backend.client.from(table).upsert(row, { onConflict: "id" });
+      if (response?.error) throw Error(response.error.message || "تعذّر حفظ السجل.");
+      return row;
+    },
+    claimAction: (args) => rpc("club_reward_action", args),
+
+    // Contract: docs/club-admin-contract.md (migration 20261202120000_club_admin_controls.sql).
+    async members({ query = "", team = "", offset = 0, limit = 25 } = {}) {
+      const result = await rpc("admin_club_members", { p_query: query || null, p_team: team || null, p_offset: offset, p_limit: Math.min(200, Math.max(1, limit)) });
+      return { total: count(result?.total), rows: list(result?.rows) };
+    },
+    async member(id) {
+      const result = await rpc("admin_club_member", { p_marketer: id });
+      return { member: result?.member ?? null, summary: result?.summary ?? {}, vouchers: list(result?.vouchers), history: list(result?.history) };
+    },
+    async vouchers({ query = "", status = "", source = "", offset = 0, limit = 25 } = {}) {
+      const result = await rpc("admin_club_vouchers", { p_query: query || null, p_status: status || null, p_source: source || null, p_offset: offset, p_limit: limit });
+      return { total: count(result?.total), metrics: result?.metrics ?? {}, rows: list(result?.rows) };
+    },
+    // p_team adds every approved member of a team on the server (at most 500 per call).
+    async issueVouchers({ marketers = [], team = null, kind, value, cap, minOrder, expiresAt, title, reason, operation }) {
+      const result = await rpc("admin_club_issue_vouchers", {
+        p_marketers: marketers, p_kind: kind, p_value: value, p_cap: kind === "percent" ? cap ?? null : null,
+        p_min_order: kind === "percent" ? minOrder ?? null : null, p_expires_at: expiresAt, p_title: title || null, p_reason: reason,
+        p_operation: operation, p_team: team || null,
+      });
+      return { issued: list(result?.issued), count: count(result?.count ?? list(result?.issued).length) };
+    },
+    async voucherAction({ voucher, action, expiresAt = null, reason = null, operation }) {
+      const result = await rpc("admin_club_voucher_action", { p_voucher: voucher, p_action: action, p_expires_at: action === "extend" ? expiresAt : null, p_reason: reason || null, p_operation: operation });
+      return result?.voucher ?? null;
+    },
+    // A deduction above the balance becomes a points debt (debt_added) that her next points pay first.
+    async adjustPoints({ marketer, points, reason, expiresAt = null, operation }) {
+      const r = await rpc("admin_club_adjust_points", { p_marketer: marketer, p_points: points, p_reason: reason, p_expires_at: points > 0 ? expiresAt : null, p_operation: operation });
+      return { available: count(r?.available), applied: count(r?.applied), debtAdded: count(r?.debt_added), debt: count(r?.debt), id: r?.adjustment_id ?? null };
+    },
+    async reorderRewards(ids) { return list(await rpc("admin_club_reorder_rewards", { p_ids: ids })); },
+    async duplicateReward(id, operation) { return (await rpc("admin_club_duplicate_reward", { p_id: id, p_operation: operation }))?.reward ?? null; },
+    async archiveReward(id, archived) { return (await rpc("admin_club_archive_reward", { p_id: id, p_archived: archived }))?.reward ?? null; },
+  };
+}

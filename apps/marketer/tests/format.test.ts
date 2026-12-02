@@ -67,3 +67,10 @@ test("amount and day helpers used by one-line rows", () => {
   assert.match(formatDay("2026-11-27T10:00:00Z"), /^2026\/11\/27$/);
   assert.equal(formatDay("not a date"), "");
 });
+
+test("units stay glued to their figures and signed money keeps its currency after the number", async () => {
+  const { keepUnit, signedMoney } = await import("../src/design/format.ts");
+  assert.equal(keepUnit("أُضيف 15,000 ل.س · 90 نقطة · بقيت 3 قطع فقط"), "أُضيف 15,000\u00A0ل.س · 90\u00A0نقطة · بقيت 3\u00A0قطع فقط");
+  assert.equal(signedMoney(36000), "\u2066+36,000\u2069\u00A0ل.س");
+  assert.equal(signedMoney(Number.NaN), "—");
+});
