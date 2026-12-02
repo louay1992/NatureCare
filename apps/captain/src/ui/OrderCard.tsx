@@ -379,7 +379,7 @@ export function OrderCard({
           due={shippingDue}
         />
       ) : null}
-      {shipping && (shippingReminded || (shippingMatch && onReassign)) ? (
+      {shipping && (shippingReminded || o.receipt_update_pending || (shippingMatch && onReassign)) ? (
         <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
           {shippingMatch && onReassign ? (
             <Pressable testID={"shipping-match-" + o.id} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={() => onReassign(o)}
@@ -387,6 +387,13 @@ export function OrderCard({
               <Icon name="swap" size={14} color={colors.info} />
               <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.info }}>شحنة مطابقة متاحة</Text>
             </Pressable>
+          ) : null}
+          {o.receipt_update_pending ? (
+            <View testID={"shipping-update-" + o.id} accessible accessibilityLabel="حدّث اسم المستلم عند الشركة وصوّر الإشعار المعدّل"
+              style={[s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: colors.warningFill, borderWidth: 1, borderColor: colors.warning }]}>
+              <Icon name="camera" size={14} color={colors.warning} />
+              <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.warning }}>حدّث إشعار الشحن</Text>
+            </View>
           ) : null}
           {shippingReminded ? (
             <View testID={"shipping-reminded-" + o.id} accessible accessibilityLabel="ذُكّر الزبون اليوم" style={[s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: colors.successFill }]}>
@@ -533,8 +540,9 @@ export function OrderCard({
       )}
       {/* Actions: the stage's main action, the state, and the contacts the captain keeps on his cards. */}
       {(action || isOpen || showContacts) && (
-        // A shipping card gives the main button its own full-width row (its label is long), the state and contacts wrap below it.
-        <View style={[s.row, { gap: 6 }, shipping ? { flexWrap: "wrap", rowGap: 6 } : null, { borderTopWidth: comfy ? StyleSheet.hairlineWidth : 0, borderColor: colors.border, paddingTop: comfy ? 10 : 2 }]}>
+        // A shipping card keeps one row: the main button (full label, up to two lines) and the call button; WhatsApp, the map
+        // and the state live in «⋯» (one primary action per card, like a status list's single action per row).
+        <View style={[s.row, { gap: 6 }, { borderTopWidth: comfy ? StyleSheet.hairlineWidth : 0, borderColor: colors.border, paddingTop: comfy ? 10 : 2 }]}>
           {action && (
             <Pressable
               accessibilityRole="button"
@@ -542,16 +550,16 @@ export function OrderCard({
               disabled={actionsDisabled}
               accessibilityState={{ disabled: actionsDisabled }}
               onPress={() => onAction(o, action)}
-              style={({ pressed }) => [s.row, styles.action, shipping ? { width: "100%" } : { flex: 1, minWidth: 0 }, { minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0 }, { minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
               <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color={quiet ? colors.primary : "#fff"} size={18} />
               <Text
-                {...(shipping ? {} : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 })}
+                {...(shipping ? { numberOfLines: 2 } : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 })}
                 style={[styles.actionText, { color: quiet ? colors.primary : "#fff", flexShrink: 1 }, shipping ? { textAlign: "center" } : null]}
               >{actionLabel}</Text>
             </Pressable>
           )}
-          {isOpen && (
+          {isOpen && !shipping && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="تغيير حالة الطلب"
@@ -567,11 +575,11 @@ export function OrderCard({
               )}
             </Pressable>
           )}
-          {(!action || shipping) && <View style={{ flex: 1 }} />}
+          {!action && <View style={{ flex: 1 }} />}
           {showContacts &&
             contactButtons
               // Dense cards and narrow screens keep fewer buttons; the rest stay in «⋯».
-              .slice(0, contactsShown)
+              .slice(0, shipping ? 1 : contactsShown)
               .map(({ label, icon, url }) => (
                 <Pressable
                   key={icon}

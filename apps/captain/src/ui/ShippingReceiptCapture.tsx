@@ -157,7 +157,7 @@ export function ShippingReceiptCapture({ order, kind, value, onChange, onBusy, r
             <Text style={{ fontSize: 13, color: colors.muted }}>{hint ?? "التقط صورة واضحة للإشعار الذي سلّمته لك الشركة. هذه الخطوة إلزامية."}</Text>
           </View>
         </View>
-        <PillButton testID="shipping-receipt-open" label="افتح الكاميرا" icon="camera" onPress={() => setPhase("camera")} disabled={readonly} />
+        <PillButton testID="shipping-receipt-open" label="افتح الكاميرا" icon="camera" kind="outline" onPress={() => setPhase("camera")} disabled={readonly} />
       </View>
       <FieldError message={error} />
     </View>

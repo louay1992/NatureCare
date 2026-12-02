@@ -138,14 +138,17 @@ function SectionHeader({ sec, open, onToggle, strong }: { sec: GroupedShippingSe
       testID={"section-" + sec.key}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${sec.title}: ${sec.count} طلب`}
+      accessibilityLabel={`${sec.title}: ${sec.count} طلب، ${sec.hint}`}
       accessibilityHint={open ? "اضغط للطي" : "اضغط للفتح"}
       onPress={onToggle}
       style={({ pressed }) => [s.row, { minHeight: 52, paddingHorizontal: 12, borderRadius: 16, gap: 10, overflow: "hidden",
         backgroundColor: pressed ? colors.soft : strong ? t.fill : colors.card, borderWidth: 1, borderColor: strong ? t.ink : colors.border }]}
     >
       <View style={{ width: 4, alignSelf: "stretch", marginVertical: 9, borderRadius: 2, backgroundColor: t.ink }} />
-      <Text numberOfLines={2} style={{ flex: 1, fontWeight: "700", fontSize: 15, lineHeight: 23, color: strong ? t.ink : colors.text }}>{sec.title}</Text>
+      <View style={{ flex: 1, paddingVertical: 7 }}>
+        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 15, lineHeight: 23, color: strong ? t.ink : colors.text }}>{sec.title}</Text>
+        {sec.hint ? <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{sec.hint}</Text> : null}
+      </View>
       <View style={{ minWidth: 30, borderRadius: 15, paddingHorizontal: 8, backgroundColor: strong ? t.ink : t.fill }}>
         <RollingNumber value={sec.count} format={(n) => String(n)} style={{ fontWeight: "700", fontSize: 14, lineHeight: 28, textAlign: "center", color: strong ? "#fff" : t.ink }} />
       </View>
@@ -444,7 +447,9 @@ export function ShippingSection({
                         shippingCompany: o.shipping_company_id && companies[o.shipping_company_id]
                           ? { name: companies[o.shipping_company_id].name, tracking_url_template: companies[o.shipping_company_id].tracking_url } : null,
                         shippingVisible: open && start + i < 6,
-                        shippingMatch: Boolean(matches[o.id]?.length),
+                        // The match chip only where it changes a decision: the new confirmed order, or a parcel at risk of a return.
+                        shippingMatch: Boolean(matches[o.id]?.length) && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed"
+                          || due.map[o.id]?.state === "return"),
                         shippingReminded: reminded.has(o.id),
                         onReassign,
                         onRemind: sec.key === "pickup_due" && o.customer_phone ? remindOne : undefined,

@@ -139,7 +139,7 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    await as('cap1');const inv=await one('select captain_shipping_stock()');
    assert.equal(inv.companies.length,1);
    assert.deepEqual([inv.companies[0].name,inv.companies[0].pieces,inv.companies[0].orders],['Zajil',5,2],'2 pieces of a1 and 3 of b1');
-   assert.deepEqual(inv.by_product.map(p=>[p.name,p.qty,p.companies[0].qty]),[['Rose',5,5]]);
+   assert.deepEqual(inv.by_product.map(p=>[p.name,p.qty,p.orders,p.companies[0].qty]),[['Rose',5,2,5]]);
    assert.equal(inv.orders.length,2);assert.ok(inv.orders.every(o=>o.items.length===1&&typeof o.days==='number'));
    assert.equal((await one('select captain_shipping_stock($1)',[id(99)])).companies.length,0,'a filter with no match');
    await as('cap2');assert.equal((await one('select captain_shipping_stock()')).companies.length,0,'another captain sees only his own');

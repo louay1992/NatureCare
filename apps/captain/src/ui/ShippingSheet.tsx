@@ -252,6 +252,15 @@ export function ShippingSheet({
         <ShippingGlyph name={stageNow ? stageGlyph[stageNow] : "truck"} size={28} color={colors.primary} />
         <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700" }}>{order.customer_name} · #{order.order_no}</Text>
       </View>
+      {/* The amount sits in the header (one card, not two), so the next step is visible without scrolling. */}
+      <View accessible accessibilityLabel={`المبلغ على الزبون للشركة ${amountText}. لا تستلمه ولا يُسجَّل في عهدتك.`} style={{ gap: 0 }}>
+        <View style={[s.row, { alignItems: "baseline" }]}>
+          <Text style={[s.muted, { flex: 1 }]}>يدفعه الزبون للشركة</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+            style={{ fontWeight: "700", fontSize: fitFont(amountText, 22), lineHeight: 30, fontVariant: ["tabular-nums"] }}>{amountText}</Text>
+        </View>
+        <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>لا تستلمه ولا يُسجَّل في عهدتك؛ تحصّله الشركة وتحوّله للإدارة.</Text>
+      </View>
       {stage ? (
         <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}${chip ? "، " + chip.label : ""}`} accessibilityLiveRegion="polite" style={[s.row, { flexWrap: "wrap" }]}>
           <StatusBadge label={stage.label} tone={stage.tone} />
@@ -288,15 +297,6 @@ export function ShippingSheet({
       ) : null}
       {shareReceipt ? <ShareActions context={shareContext} receipt={shareReceipt} readonly={readonly} /> : null}
       {due?.state === "pickup" ? <PickupReminder context={shareContext} template={pickupTemplate ?? defaultPickupReminderTemplate} days={due.days} readonly={readonly} /> : null}
-    </Card>
-  );
-
-  const moneyBlock = (
-    <Card style={{ gap: 2 }}>
-      <Text style={s.muted}>يدفعه الزبون للشركة</Text>
-      <Text accessibilityLabel={`المبلغ على الزبون للشركة ${amountText}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
-        style={{ fontWeight: "700", fontSize: fitFont(amountText, 24), lineHeight: 34, fontVariant: ["tabular-nums"] }}>{amountText}</Text>
-      <Text style={s.muted}>لا تستلم هذا المبلغ ولا يُسجَّل في عهدتك. تحصّله الشركة وتحوّله للإدارة.</Text>
     </Card>
   );
 
@@ -456,7 +456,7 @@ export function ShippingSheet({
 
   const body = (
     <View testID="shipping-sheet" style={{ gap: 12 }}>
-      {fullHeader ? <>{fullHead}{moneyBlock}</> : miniHead}
+      {fullHeader ? fullHead : miniHead}
       {readonlyNotice}
       {phase === "success" ? successView : (
         <Animated.View style={{ opacity: out }}>
@@ -644,7 +644,7 @@ function ConfirmFields({ order, amountText, infoOk, amountOk, onInfo, onAmount, 
       <Card style={{ gap: 6, backgroundColor: colors.soft }}>
         <Line label="الزبون" value={order.customer_name} />
         {order.customer_phone ? <Line label="الهاتف" value={order.customer_phone} ltr /> : null}
-        {order.customer_address ? <Line label="العنوان" value={[order.governorate, order.customer_address].filter(Boolean).join("، ")} /> : null}
+        {order.customer_address ? <Line label="العنوان" value={order.governorate && order.customer_address && !order.customer_address.includes(order.governorate) ? `${order.governorate}، ${order.customer_address}` : order.customer_address} /> : null}
         <View style={[s.row, { alignItems: "baseline" }]}>
           <Text style={[s.muted, { minWidth: 72 }]}>المبلغ</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontWeight: "700", fontSize: fitFont(amountText, 22), fontVariant: ["tabular-nums"] }}>{amountText}</Text>

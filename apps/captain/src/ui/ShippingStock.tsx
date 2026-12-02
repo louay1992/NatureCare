@@ -28,7 +28,7 @@ export function stockLines(stock: Stock, company: string | null, query: string):
     ? (stock.companies.find((c) => c.id === company)?.products ?? []).map((p) => ({ id: p.product_id, name: p.name, qty: p.qty, orders: p.orders, companies: [] }))
     : stock.by_product.map((p) => ({
         id: p.product_id, name: p.name, qty: p.qty, companies: p.companies,
-        orders: stock.orders.filter((o) => o.items.some((i) => i.product_id === p.product_id)).length,
+        orders: p.orders ?? stock.orders.filter((o) => o.items.some((i) => i.product_id === p.product_id)).length,
       }));
   return lines.filter((l) => !q || latin(l.name).includes(q)).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "ar"));
 }

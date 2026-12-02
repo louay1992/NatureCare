@@ -292,10 +292,10 @@ begin
           'products', (select jsonb_agg(jsonb_build_object('product_id', x.product_id, 'name', x.product_name, 'qty', x.qty, 'orders', x.orders) order by x.product_name)
             from by_company_product x where x.company_id = c.id)) order by c.name)
         from by_company bc join public.shipping_companies c on c.id = bc.company_id), '[]'::jsonb),
-      'by_product', coalesce((select jsonb_agg(jsonb_build_object('product_id', y.product_id, 'name', y.product_name, 'qty', y.qty,
+      'by_product', coalesce((select jsonb_agg(jsonb_build_object('product_id', y.product_id, 'name', y.product_name, 'qty', y.qty, 'orders', y.orders,
           'companies', (select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'qty', z.qty) order by c.name)
             from by_company_product z join public.shipping_companies c on c.id = z.company_id where z.product_id = y.product_id)) order by y.product_name)
-        from (select product_id, product_name, sum(qty)::int qty from by_company_product group by 1, 2) y), '[]'::jsonb),
+        from (select product_id, product_name, sum(qty)::int qty, count(distinct order_id)::int orders from held group by 1, 2) y), '[]'::jsonb),
       'orders', coalesce((select jsonb_agg(jsonb_build_object('order_id', h.order_id, 'order_no', h.order_no, 'customer_name', h.customer_name, 'company_id', h.company_id,
           'stage', h.stage, 'waybill_no', h.waybill_no, 'days', greatest(0, floor(extract(epoch from now() - h.shipping_handed_at) / 86400))::int,
           'items', h.items) order by h.shipping_handed_at)

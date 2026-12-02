@@ -32,7 +32,7 @@ export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shi
       <Text style={{ fontSize: 14, color: colors.muted }}>في المتصفح تُختار الصورة من الجهاز أو تُلتقط بكاميرا الهاتف. الصيغ المقبولة: JPEG أو PNG حتى 10MB.</Text>
       {error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{error}</Text> : null}
       <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
-        <PillButton label="اختر الصورة" icon="camera" onPress={pick} grow />
+        <PillButton label="اختر الصورة" icon="camera" kind="outline" onPress={pick} grow />
         <PillButton label="رجوع" kind="outline" onPress={onCancel} />
       </View>
     </View>

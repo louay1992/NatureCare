@@ -209,7 +209,7 @@ export function noOpsReason(o: Pick<Order, "fulfillment_type" | "shipping_stage"
 // ---- The «طلبات الشحن» screen: sections and grouping (pure) ----
 
 export type ShippingSectionKey = "confirm" | "ready" | "return_due" | "pickup_due" | "at_company" | "arrived" | "failed" | "delivered" | "returned" | "reassigned";
-export type ShippingSection = { key: ShippingSectionKey; title: string; stages: ShippingStage[]; empty: string; tone: Tone; /** Time-driven group (server due state). */ due?: "pickup" | "return" };
+export type ShippingSection = { key: ShippingSectionKey; title: string; /** What the officer does with this group, in one line. */ hint: string; stages: ShippingStage[]; empty: string; tone: Tone; /** Time-driven group (server due state). */ due?: "pickup" | "return" };
 
 /** The server's derived due state per open shipping order (captain_shipping_due): `pickup` = with the company at least
  *  pickup_days and not received; `return` = at least return_days (or stage return_started). `days` = days since hand-over. */
@@ -221,16 +221,16 @@ export const dueMapOf = (rows: ShippingDue[] | null | undefined): ShippingDueMap
 /** The sections in screen order. An order sits in exactly one: the due groups take company-stage orders whose due state is
  *  pickup/return (stage return_started is always «return_due»); the other sections go by stage. */
 export const shippingSections: ShippingSection[] = [
-  { key: "confirm", title: "بانتظار التأكيد مع الزبون", stages: ["awaiting_confirmation"], empty: "لا طلبات بانتظار التأكيد.", tone: "warning" },
-  { key: "ready", title: "جاهزة للتسليم للشركة", stages: ["awaiting_handoff"], empty: "لا شحنات جاهزة للتسليم.", tone: "info" },
-  { key: "return_due", title: "حان موعد استردادها", stages: [...atCompanyStages], empty: "لا شحنات حان موعد استردادها من الشركة.", tone: "danger", due: "return" },
-  { key: "pickup_due", title: "جاهزة للاستلام", stages: [...companyStages], empty: "لا شحنات جاهزة لاستلام الزبون.", tone: "warning", due: "pickup" },
-  { key: "at_company", title: "عند الشركة / في الطريق", stages: ["handed_to_carrier", "in_transit"], empty: "لا شحنات عند الشركة.", tone: "info" },
-  { key: "arrived", title: "وصلت", stages: ["arrived"], empty: "لا شحنات وصلت وتنتظر الزبون.", tone: "info" },
-  { key: "failed", title: "تعذّر تسليمها", stages: ["delivery_failed"], empty: "لا محاولات فاشلة.", tone: "warning" },
-  { key: "delivered", title: "مُسلَّمة", stages: ["delivered_by_carrier"], empty: "لا شحنات مُسلَّمة بعد.", tone: "success" },
-  { key: "returned", title: "تم إرجاعها · الزبون لم يستلم", stages: ["return_received"], empty: "لا شحنات أُرجعت بعد.", tone: "neutral" },
-  { key: "reassigned", title: "حُوّلت لطلب آخر", stages: ["reassigned"], empty: "لا شحنات محوّلة.", tone: "neutral" },
+  { key: "confirm", hint: "اتصل بالزبون وأكّد المعلومات والمبلغ قبل الشحن", title: "بانتظار التأكيد مع الزبون", stages: ["awaiting_confirmation"], empty: "لا طلبات بانتظار التأكيد.", tone: "warning" },
+  { key: "ready", hint: "سلّمها للشركة وصوّر إشعار الشحن", title: "جاهزة للتسليم للشركة", stages: ["awaiting_handoff"], empty: "لا شحنات جاهزة للتسليم.", tone: "info" },
+  { key: "return_due", hint: "تابع الشركة حتى تعيد الشحنة إليك", title: "حان موعد استردادها", stages: [...atCompanyStages], empty: "لا شحنات حان موعد استردادها من الشركة.", tone: "danger", due: "return" },
+  { key: "pickup_due", hint: "ذكّر الزبون بالذهاب لاستلامها", title: "جاهزة للاستلام", stages: [...companyStages], empty: "لا شحنات جاهزة لاستلام الزبون.", tone: "warning", due: "pickup" },
+  { key: "at_company", hint: "تابع حالتها حتى تصل", title: "عند الشركة / في الطريق", stages: ["handed_to_carrier", "in_transit"], empty: "لا شحنات عند الشركة.", tone: "info" },
+  { key: "arrived", hint: "وصلت لفرع الشركة وتنتظر الزبون", title: "وصلت", stages: ["arrived"], empty: "لا شحنات وصلت وتنتظر الزبون.", tone: "info" },
+  { key: "failed", hint: "تواصل مع الزبون أو ابدأ الرجوع", title: "تعذّر تسليمها", stages: ["delivery_failed"], empty: "لا محاولات فاشلة.", tone: "warning" },
+  { key: "delivered", hint: "تنتظر تحويل المبلغ من الشركة", title: "مُسلَّمة", stages: ["delivered_by_carrier"], empty: "لا شحنات مُسلَّمة بعد.", tone: "success" },
+  { key: "returned", hint: "الزبون لم يستلم وعادت الشحنة", title: "تم إرجاعها · الزبون لم يستلم", stages: ["return_received"], empty: "لا شحنات أُرجعت بعد.", tone: "neutral" },
+  { key: "reassigned", hint: "أُعطيت شحنتها لطلب آخر", title: "حُوّلت لطلب آخر", stages: ["reassigned"], empty: "لا شحنات محوّلة.", tone: "neutral" },
 ];
 
 const stageSection: Record<ShippingStage, ShippingSectionKey> = {

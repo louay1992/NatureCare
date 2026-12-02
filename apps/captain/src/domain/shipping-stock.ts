@@ -20,7 +20,7 @@ export function validateShippingReceipt(file: { name: string; mimeType?: string 
 // ---- the officer's stock at the shipping companies (captain_shipping_stock) ----
 export type ShippingStockProduct = { product_id: string; name: string; qty: number; orders: number };
 export type ShippingStockCompany = { id: string; name: string; pieces: number; orders: number; products: ShippingStockProduct[] };
-export type ShippingStockByProduct = { product_id: string; name: string; qty: number; companies: { id: string; name: string; qty: number }[] };
+export type ShippingStockByProduct = { product_id: string; name: string; qty: number; orders?: number; companies: { id: string; name: string; qty: number }[] };
 export type ShippingStockOrder = {
   order_id: string; order_no: number; customer_name: string; company_id: string; stage: ShippingStage; waybill_no: string | null;
   /** Whole days since the hand-over to the company. */
