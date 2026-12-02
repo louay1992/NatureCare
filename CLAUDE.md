@@ -68,7 +68,12 @@ For any work that changes how something looks, moves or is interacted with (mark
      above always win over its suggestions (for example its "take aesthetic risk" advice).
    - **Expo Native UI** (`.claude/skills/expo-native-ui`, Expo, MIT) covers native-feeling Expo screens, for the apps
      only. Its Apple HIG look and SF Symbols advice never override NatureCare's palette, fonts, logo, RTL and Android
-     behaviour. It points to the `expo-router`, `expo-ui` and `expo-animation` skills, which are not installed yet.
+     behaviour.
+   - **Expo Router, Expo UI, Expo Animation** (`.claude/skills/expo-router`, `expo-ui`, `expo-animation`, Expo, MIT)
+     and **React Native Skills** (`.claude/skills/react-native-skills`, Vercel, MIT) are advice for the apps only.
+     Where they conflict with the shared kit `@naturecare/ui` (for example `expo-ui` saying to avoid Reanimated and
+     custom sheets), the kit and `docs/design-quality-standard.ar.md` win. Check `package.json` before adopting any
+     package they suggest.
    - **Vercel React Best Practices** (`.claude/skills/vercel-react-best-practices`, Vercel, MIT) is a React/Next.js
      performance checklist. Use only the rules that fit a plain React or React Native codebase; the console and site
      are not Next.js.
