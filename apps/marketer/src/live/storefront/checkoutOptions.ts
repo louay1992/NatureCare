@@ -69,11 +69,11 @@ export const paymentLabels: Record<PaymentMethod, string> = {
 /** The method's words for this kind of order: a shipping order's cash goes to the company. */
 export const methodLabel = (method: PaymentMethod, shipping = false) =>
   shipping && method === "cash" ? "نقداً لشركة الشحن عند الاستلام" : paymentLabels[method];
-/** The lit, glowing note inside each shipping payment card (owner, 2 December 2026): what the method means for the
- *  company's collection fee. */
+/** The lit, glowing note inside each shipping payment card, in the method's own colour (owner, 2 December 2026: «دفع كاش
+ *  عند الاستلام يضاف رسوم تحصيل للطلب، وعند الدفع مسبق شام كاش يكتب لا يحسب رسوم تحصيل للطلب»). */
 export function paymentGlow(method: PaymentMethod): { text: string; tone: "gold" | "success" } | undefined {
-  if (method === "cash") return { text: "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً", tone: "gold" };
-  if (method === "shamcash_prepaid") return { text: "بلا رسوم تحصيل · 0 ل.س", tone: "success" };
+  if (method === "cash") return { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" };
+  if (method === "shamcash_prepaid") return { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" };
   return undefined;
 }
 /** The collection-fee line of a shipping order: its amount for cash to the company, 0 with the reason for Sham Cash

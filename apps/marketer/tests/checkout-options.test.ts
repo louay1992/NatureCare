@@ -112,8 +112,8 @@ test("words for shipping payments: the company's cash, who receives the total, a
 
 test("shipping: every payment card says, lit, what it means for the collection fee; prepaid shows a fee of 0 and why", async () => {
   const { paymentGlow, shippingCollection } = await import("../src/live/storefront/checkoutOptions.ts");
-  assert.deepEqual(paymentGlow("cash"), { text: "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً", tone: "gold" });
-  assert.deepEqual(paymentGlow("shamcash_prepaid"), { text: "بلا رسوم تحصيل · 0 ل.س", tone: "success" });
+  assert.deepEqual(paymentGlow("cash"), { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" });
+  assert.deepEqual(paymentGlow("shamcash_prepaid"), { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" });
   assert.equal(paymentGlow("shamcash_cod"), undefined, "never offered for shipping");
   const prepaid = shippingCollection("shamcash_prepaid", 0);
   assert.equal(prepaid?.value, 0);

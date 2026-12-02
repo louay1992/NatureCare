@@ -355,8 +355,8 @@ export const shippingMethodTitles: Record<"cash" | "shamcash_cod" | "shamcash_pr
   cash: "نقداً لشركة الشحن", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً",
 };
 export const shippingMethodGlow = {
-  cash: { text: "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً", tone: "gold" as const },
-  shamcash_prepaid: { text: "بلا رسوم تحصيل · 0 ل.س", tone: "success" as const },
+  cash: { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" as const },
+  shamcash_prepaid: { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" as const },
 };
 
 /** What the server says a change of method would do (captain_payment_method_quote, 20261202220000). */

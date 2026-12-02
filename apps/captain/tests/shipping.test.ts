@@ -176,3 +176,9 @@ test("a shipping order: Sham Cash prepaid shows a collection fee of 0 and says w
   assert.equal(canChangePayment({ ...ship, shipping_stage: "awaiting_handoff" }), true);
   assert.equal(canChangePayment({ ...ship, status: "in_delivery", shipping_stage: "handed_to_carrier" }), false, "not after the hand-off");
 });
+
+test("each shipping payment option says, lit and in its own colour, whether a collection fee is added", async () => {
+  const { shippingMethodGlow } = await import("../src/domain/shipping.ts");
+  assert.deepEqual(shippingMethodGlow.cash, { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" });
+  assert.deepEqual(shippingMethodGlow.shamcash_prepaid, { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" });
+});

@@ -270,8 +270,8 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   assert.equal(await page.getByRole("radio", { name: /عند الاستلام،/ }).filter({ visible: true }).count(), 0, "no Sham Cash on delivery for shipping");
   assert.equal(await page.getByTestId("shamcash-timing").count(), 0);
   // Each card carries a lit note on the collection fee that glows again and again (still under reduced motion).
-  assert.equal(await page.getByTestId("ship-pay-cash-glow").innerText(), "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً");
-  assert.equal(await page.getByTestId("ship-pay-prepaid-glow").innerText(), "بلا رسوم تحصيل · 0 ل.س");
+  assert.equal(await page.getByTestId("ship-pay-cash-glow").innerText(), "تُضاف رسوم تحصيل للطلب");
+  assert.equal(await page.getByTestId("ship-pay-prepaid-glow").innerText(), "لا تُحسب رسوم تحصيل للطلب");
   const halo = () => page.getByTestId("ship-pay-cash-glow-halo").evaluate((el) => Number(getComputedStyle(el).opacity));
   const glows = [await halo()];
   for (let i = 0; i < 4; i++) { await page.waitForTimeout(450); glows.push(await halo()); }

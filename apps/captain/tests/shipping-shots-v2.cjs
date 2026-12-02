@@ -253,6 +253,8 @@ const http = require("node:http");
       await tap(page.getByTestId("shipping-change-method")); await page.getByTestId("payment-methods").waitFor();
       if (await page.getByTestId("method-shamcash_cod").count()) throw new Error("no Sham Cash on delivery for shipping");
       await page.getByTestId("method-cash-glow").waitFor(); await page.getByTestId("method-shamcash_prepaid-glow").waitFor();
+      if (norm(await page.getByTestId("method-cash-glow").innerText()) !== "تُضاف رسوم تحصيل للطلب") throw new Error("the cash card says a collection fee is added");
+      if (norm(await page.getByTestId("method-shamcash_prepaid-glow").innerText()) !== "لا تُحسب رسوم تحصيل للطلب") throw new Error("the prepaid card says no collection fee");
       await shot("9-02-method-sheet-glow");
       await tap(page.getByTestId("method-cash")); await page.getByTestId("method-change-summary").waitFor();
       const summary = norm(await page.getByTestId("method-change-summary").innerText());
