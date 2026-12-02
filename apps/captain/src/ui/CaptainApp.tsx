@@ -78,7 +78,7 @@ import {
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
 import { AnimatedLogo as KitLogo, PrefAction, PrefApplyBar, PrefGroup, PrefRow } from "@naturecare/ui";
-import { useBrandSource } from "../services/branding";
+import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
@@ -135,7 +135,6 @@ import {
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
-import { BrandImage } from "../services/branding";
 type Screen =
   | "finance-log"
   | "statement"
@@ -1877,7 +1876,9 @@ function AppContent() {
                 ? "رجوع إلى الطلبات"
                 : preferencesBack === "settings"
                   ? "رجوع إلى الإعدادات"
-                  : "رجوع إلى حسابي"
+                  : preferencesBack === "hub"
+                    ? "رجوع إلى متجرك"
+                    : "رجوع إلى حسابي"
           }
         />
       );

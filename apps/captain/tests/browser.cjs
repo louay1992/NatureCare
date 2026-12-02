@@ -1991,6 +1991,10 @@ const http = require("node:http");
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
+    // Preferences opened from «متجرك» say where back goes, and go there.
+    await page.getByTestId("hub-preferences").click();
+    await page.getByRole("button", { name: "رجوع إلى متجرك", exact: true }).click();
+    await page.getByTestId("hub-screen").waitFor();
     // Rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز المسوّقات",exact:true}).click();
     await page.getByText("ليلى حسن",{exact:true}).waitFor();

@@ -451,7 +451,7 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
                 <Text style={{ color: "#fff", fontWeight: "700", fontSize: 17, flex: 1 }}>{statementKinds.find(([k]) => k === doc.kind)?.[1]}</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel={copied ? "نُسخ رقم الكشف" : "نسخ رقم الكشف " + doc.reference}
                   onPress={() => { void Clipboard.setStringAsync(doc.reference).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }); }}
-                  style={[s.row, { gap: 6, minHeight: 32, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,.16)" }]}>
+                  hitSlop={8} style={[s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,.16)" }]}>
                   <Icon name={copied ? "check" : "copy"} size={13} color="#fff" />
                   <Text style={{ color: "#fff", fontSize: 12, fontVariant: ["tabular-nums"] }}>{doc.reference}</Text>
                 </Pressable>
