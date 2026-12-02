@@ -19,7 +19,7 @@ import type { Order } from "../domain/types";
 
 type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money";
 const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
-  { key: "look", title: "المظهر", icon: "sparkle" },
+  { key: "look", title: "المظهر", icon: "palette" },
   { key: "nav", title: "التنقل", icon: "home" },
   { key: "cards", title: "البطاقات", icon: "receipt" },
   { key: "orders", title: "الطلبات", icon: "box" },
@@ -81,11 +81,13 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   const [leaving, setLeaving] = useState<Leave>(null);
   const [reveal, setReveal] = useState<{ x: number; y: number; color: string } | null>(null);
   const pending = useRef<{ next: Preferences; resolve: () => void; reject: (e: Error) => void } | null>(null);
-  // A change saved elsewhere (another device, a sign-in) replaces an untouched draft; a touched one is kept.
+  // A change saved elsewhere (another device, a sign-in) replaces an untouched draft; a touched one is kept. While this
+  // screen saves, the preferences pass through the draft and, on a failure, back again: none of that is adopted.
   const [base, setBase] = useState(value);
+  const [saving, setSaving] = useState(false);
   if (base !== value) {
     setBase(value);
-    if (!differs(draft, base, edited)) setDraft(value);
+    if (!saving && !differs(draft, base, edited)) setDraft(value);
   }
   const changes = differs(draft, value, edited);
   useEffect(() => {
@@ -116,7 +118,14 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     else onBack();
   };
   // The saved preferences are normalised (a tab that no longer fits the bar is dropped): the draft follows them.
-  const commit = (next: Preferences) => save(next).then(() => setDraft(normalizePreferences(next)));
+  // A storage failure on the phone reads as a sentence the captain can act on, never the system's own message.
+  const commit = (next: Preferences) => {
+    setSaving(true);
+    return save(next).then(
+      () => { setDraft(normalizePreferences(next)); setSaving(false); },
+      () => { setSaving(false); throw new Error("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً."); },
+    );
+  };
   const apply = (at: { x: number; y: number }) =>
     new Promise<void>((resolve, reject) => {
       const next = draft;

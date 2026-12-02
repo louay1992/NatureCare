@@ -1488,15 +1488,35 @@ const http = require("node:http");
     assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_offer") && c.body.p_to === "c2"));
     // Private sale: + opens the gallery, products fly to the cart, the order lands in "my private orders".
     await openPrefs();
+    await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor({ state: "detached" });
     await page.screenshot({ path: path.join(out, "preferences.png") });
-    for (const [title, key] of [["التنقل", "nav"], ["البطاقات", "cards"], ["الطلبات", "orders"], ["التسليم", "delivery"], ["المال", "money"]]) {
+    // Every section whole, on a tall phone, for the design review.
+    const prefsSize = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 1800 });
+    for (const [title, key] of [["المظهر", "look"], ["التنقل", "nav"], ["البطاقات", "cards"], ["الطلبات", "orders"], ["التسليم", "delivery"], ["المال", "money"]]) {
       await prefSection(title);
       await page.getByTestId("pref-section-" + key).waitFor();
-      await page.waitForTimeout(450);
-      await page.screenshot({ path: path.join(out, "preferences-" + key + ".png"), fullPage: true });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(out, "preferences-" + key + ".png") });
     }
+    await page.setViewportSize(prefsSize);
+    // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
     await page.getByTestId("pref-private-profit").click();
+    await page.evaluate(() => {
+      window.__setItem = Storage.prototype.setItem;
+      // Only the preferences fail to write; the rest of the app keeps its storage.
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).includes("preferences:")) throw new Error("QuotaExceededError");
+        return window.__setItem.call(this, key, value);
+      };
+    });
+    await page.getByTestId("prefs-apply").click();
+    await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.screenshot({ path: path.join(out, "preferences-error.png") });
+    await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
     await applyPrefs();
+    assert.equal(await page.getByText(/^تعذّر حفظ التفضيلات/).count(), 0, "a successful retry clears the error");
     await page.getByTestId("tab-sale").click();
     await page.getByTestId("sale-product-p1").waitFor();
     await page.screenshot({ path: path.join(out, "sale-gallery.png") });
