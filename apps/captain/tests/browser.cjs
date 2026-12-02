@@ -1195,6 +1195,24 @@ const http = require("node:http");
     await page.getByTestId("plan-clear").waitFor();
     await page.getByTestId("plan-sheet").getByRole("button", { name: "إغلاق", exact: true }).click().catch(() => page.getByRole("button", { name: "إغلاق", exact: true }).first().click());
     await page.getByTestId("plan-sheet").waitFor({ state: "detached" });
+    // 3.7: the basket is a small living logo: loaded it shows the count, the first time it says it can be moved, and it
+    // follows a drag to the other side, where it stays.
+    const bubble = page.getByTestId("basket-button");
+    await bubble.waitFor();
+    assert.match(await bubble.getAttribute("aria-label"), /^سلة المنتجات · \d+$/);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "basket-bubble.png") });
+    const from = await bubble.boundingBox();
+    assert.ok(from.width <= 70 && from.x < 195, "a small bubble on its default left side, not a wide pill");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + from.width / 2 + i * 24, from.y + from.height / 2 - i * 14);
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    const to = await bubble.boundingBox();
+    assert.ok(to.x > 300, "dropped past the middle, it snaps to the right edge: " + to.x);
+    assert.ok(to.y < from.y - 60, "and keeps the height it was dropped at");
+    await page.screenshot({ path: path.join(out, "basket-moved.png") });
     await page.getByTestId("basket-button").click();
     await page.getByRole("checkbox").click();
     await page.getByText("جاهز للتوصيل", { exact: true }).waitFor();
@@ -1296,6 +1314,8 @@ const http = require("node:http");
       await page.getByTestId("basket-button").getAttribute("aria-label"),
       /جاهزة$/,
     );
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(out, "basket-ready-bubble.png") });
     // ---- Captain 3.x: hand-off, withdrawal delivery, product edit, private sale ----
     await page.getByTestId("tab-home").click();
     await page.getByTestId("incoming-handoffs").waitFor();

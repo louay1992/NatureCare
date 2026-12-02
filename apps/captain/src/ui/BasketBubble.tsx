@@ -1,0 +1,232 @@
+// The preparation basket as a living logo (owner's request, 2 December 2026): a small bubble the captain can drag
+// anywhere, instead of a wide pill sitting over the order cards.
+//   - The NatureCare basket (green woven body, gold handle) holds the products still to prepare: they peek over the
+//     rim while it is loaded, and a gold ring around the bubble fills as the captain prepares them.
+//   - Loaded, it gives a short shake every few seconds so it is never missed; a count badge says how much is left.
+//   - Once everything is prepared the products hop out, the ring turns green with a check, and the bubble jumps once
+//     (with a success haptic), then stays calm.
+//   - Drag: it follows the finger 1:1 on the UI thread, lifts while held, and on release snaps to the nearest side with
+//     the finger's speed; the place is kept in the captain's preferences. A first-time hint says it can be moved.
+// Reduced motion: no shake, no jumps; every change settles at once. Screen readers get a button with the count.
+import React, { useEffect, useRef, useState } from "react";
+import { Platform, View, useWindowDimensions } from "react-native";
+import Animated, {
+  Easing, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
+} from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
+import * as Haptics from "expo-haptics";
+import { Icon, Text, UiContext, useMotion, useTheme } from "./primitives";
+
+const native = Platform.OS !== "web";
+const SIZE = 62;
+const ARect = Animated.createAnimatedComponent(Rect);
+const ACircle = Animated.createAnimatedComponent(Circle);
+
+export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, insets, label, showHint, onHintSeen }: {
+  /** Products (kinds or pieces, per the captain's preference) still to prepare. */
+  remaining: number;
+  total: number;
+  side: "left" | "right";
+  /** Vertical place between the top and bottom limits, 0..1 (1 = just above the bottom bar). */
+  y: number;
+  onOpen: () => void;
+  onPlace: (side: "left" | "right", y: number) => void;
+  insets: { top: number; bottom: number; left: number; right: number };
+  label: string;
+  showHint: boolean;
+  onHintSeen: () => void;
+}) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const { prefs } = React.useContext(UiContext);
+  const { width, height } = useWindowDimensions();
+  const ready = total > 0 && remaining <= 0;
+  const progress = total > 0 ? Math.max(0, Math.min(1, 1 - remaining / total)) : 1;
+
+  // Where it may live: below the header, above the bottom bar, on either side.
+  const minY = insets.top + 150, maxY = Math.max(minY + 1, height - insets.bottom - 92 - SIZE);
+  const leftX = 14 + insets.left, rightX = width - SIZE - 14 - insets.right;
+  const homeX = side === "left" ? leftX : rightX, homeY = minY + (maxY - minY) * Math.max(0, Math.min(1, y));
+  const x = useSharedValue(homeX), top = useSharedValue(homeY);
+  const startX = useSharedValue(0), startY = useSharedValue(0);
+  const lift = useSharedValue(0), press = useSharedValue(1), tilt = useSharedValue(0), hop = useSharedValue(0);
+  const appear = useSharedValue(motion ? 0 : 1);
+  const fill = useSharedValue(progress), items = useSharedValue(ready ? 0 : 1);
+
+  // A new size of screen or a place chosen elsewhere (preferences) moves it there. The place the captain just dropped it
+  // on comes back through the preferences too: that one is skipped, so the landing spring is not cut short.
+  const droppedX = useSharedValue(-1), droppedY = useSharedValue(-1);
+  useEffect(() => {
+    if (Math.abs(droppedX.get() - homeX) < 2 && Math.abs(droppedY.get() - homeY) < 2) return;
+    x.set(homeX);
+    top.set(homeY);
+  }, [homeX, homeY, x, top, droppedX, droppedY]);
+  useEffect(() => {
+    appear.set(motion ? withSpring(1, { duration: 450, dampingRatio: 0.7 }) : 1);
+  }, [appear, motion]);
+  useEffect(() => {
+    fill.set(motion ? withTiming(progress, { duration: 500, easing: Easing.out(Easing.cubic) }) : progress);
+  }, [progress, motion, fill]);
+
+  const tick = (kind: "select" | "success") => {
+    if (!prefs.haptics || !native) return;
+    void (kind === "success" ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.selectionAsync()).catch(() => {});
+  };
+  // Loaded: a short shake now and every 7 s. Ready: the products hop out and the bubble jumps once.
+  const was = useRef(ready);
+  useEffect(() => {
+    const shake = () => {
+      if (!motion) return;
+      tilt.set(withSequence(
+        withTiming(-11, { duration: 70 }),
+        withRepeat(withTiming(11, { duration: 120 }), 4, true),
+        withTiming(0, { duration: 80, easing: Easing.out(Easing.quad) }),
+      ));
+    };
+    if (ready) {
+      items.set(motion ? withTiming(0, { duration: 260, easing: Easing.in(Easing.quad) }) : 0);
+      if (!was.current) {
+        if (motion) hop.set(withSequence(withTiming(-14, { duration: 180, easing: Easing.out(Easing.quad) }), withSpring(0, { duration: 500, dampingRatio: 0.45 })));
+        tick("success");
+      }
+      was.current = ready;
+      return;
+    }
+    was.current = ready;
+    items.set(motion ? withSpring(1, { duration: 450, dampingRatio: 0.6 }) : 1);
+    const first = setTimeout(shake, 600);
+    const every = setInterval(shake, 7000);
+    return () => { clearTimeout(first); clearInterval(every); cancelAnimation(tilt); tilt.set(0); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tick reads preferences; the shake schedule follows the state only.
+  }, [ready, motion, items, hop, tilt]);
+
+  // The first time it appears, a small label says it can be moved.
+  const [hint, setHint] = useState(false);
+  const seen = useRef(onHintSeen);
+  useEffect(() => { seen.current = onHintSeen; }, [onHintSeen]);
+  useEffect(() => {
+    if (!showHint) return;
+    const on = setTimeout(() => setHint(true), 900);
+    const off = setTimeout(() => { setHint(false); seen.current(); }, 4800);
+    return () => { clearTimeout(on); clearTimeout(off); };
+  }, [showHint]);
+
+  const place = (toLeft: boolean, atY: number) => onPlace(toLeft ? "left" : "right", (atY - minY) / (maxY - minY));
+  // One gesture for both: it owns the touch at once (no competition with the list under it); a release that hardly
+  // moved is a tap that opens the basket, anything else is a drag.
+  const moved = useSharedValue(0);
+  const gesture = Gesture.Pan()
+    .manualActivation(true)
+    .onTouchesDown((_e, manager) => { manager.activate(); })
+    .onBegin(() => {
+      press.set(motion ? withTiming(0.92, { duration: 90 }) : 1);
+    })
+    .onStart(() => {
+      startX.set(x.get());
+      startY.set(top.get());
+      moved.set(0);
+    })
+    .onUpdate((e) => {
+      const far = Math.abs(e.translationX) + Math.abs(e.translationY);
+      if (!moved.get() && far > 8) {
+        moved.set(1);
+        press.set(motion ? withTiming(1, { duration: 120 }) : 1);
+        lift.set(motion ? withTiming(1, { duration: 140 }) : 1);
+        runOnJS(tick)("select");
+      }
+      if (!moved.get()) return;
+      x.set(startX.get() + e.translationX);
+      top.set(Math.max(minY - 40, Math.min(maxY + 40, startY.get() + e.translationY)));
+    })
+    .onEnd((e, success) => {
+      if (!moved.get()) {
+        if (success) runOnJS(onOpen)();
+        return;
+      }
+      // The nearest side wins, unless the finger threw it across.
+      const toLeft = x.get() + e.velocityX * 0.15 + SIZE / 2 < width / 2;
+      const toX = toLeft ? leftX : rightX;
+      const toY = Math.max(minY, Math.min(maxY, top.get() + e.velocityY * 0.08));
+      x.set(motion ? withSpring(toX, { duration: 450, dampingRatio: 0.75, velocity: e.velocityX }) : toX);
+      top.set(motion ? withSpring(toY, { duration: 450, dampingRatio: 0.8, velocity: e.velocityY }) : toY);
+      lift.set(motion ? withTiming(0, { duration: 180 }) : 0);
+      droppedX.set(toX);
+      droppedY.set(toY);
+      runOnJS(place)(toLeft, toY);
+    })
+    .onFinalize(() => {
+      press.set(motion ? withTiming(1, { duration: 140 }) : 1);
+    });
+
+  const bubble = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: x.get() },
+      { translateY: top.get() + hop.get() },
+      { scale: appear.get() * press.get() * (1 + lift.get() * 0.12) },
+      { rotate: tilt.get() + "deg" },
+    ],
+    opacity: appear.get(),
+    shadowOpacity: 0.16 + lift.get() * 0.16,
+    elevation: 8 + lift.get() * 8,
+  }));
+  // The ring around the bubble fills as products are prepared.
+  const r = SIZE / 2 - 3, c = 2 * Math.PI * r;
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: c * (1 - fill.get()) }));
+  // Products peek over the rim while the basket is loaded, and drop out of sight when it is ready.
+  // Hidden values sit fully below the rim (y 19); loaded, each peeks a little, never over the handle's arc.
+  const bottle = useAnimatedProps(() => ({ y: 25 - 11 * items.get() }));
+  const jar = useAnimatedProps(() => ({ cy: 29 - 12.5 * items.get() }));
+  const tube = useAnimatedProps(() => ({ y: 25 - 10 * items.get() }));
+  const hintStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() + (x.get() < width / 2 ? SIZE + 8 : -158) }, { translateY: top.get() + 14 }] }));
+
+  const ink = ready ? colors.green : colors.accent;
+  return (
+    <>
+      {hint && (
+        <Animated.View pointerEvents="none" testID="basket-hint" style={[{ position: "absolute", left: 0, top: 0, width: 150 }, hintStyle]}>
+          <View style={{ backgroundColor: colors.navy, borderRadius: 14, paddingVertical: 7, paddingHorizontal: 10 }}>
+            <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 18, textAlign: "center" }}>اسحبني لأي مكان</Text>
+          </View>
+        </Animated.View>
+      )}
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          testID="basket-button"
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint="يفتح سلة التجهيز. يمكن سحبها إلى أي مكان."
+          accessibilityActions={[{ name: "activate", label: "فتح السلة" }]}
+          onAccessibilityAction={() => onOpen()}
+          style={[{ position: "absolute", left: 0, top: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.card,
+            alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }, bubble]}
+        >
+          <Svg width={SIZE} height={SIZE} style={{ position: "absolute" }}>
+            <Circle cx={SIZE / 2} cy={SIZE / 2} r={r} stroke={colors.soft} strokeWidth={4} fill="none" />
+            <ACircle cx={SIZE / 2} cy={SIZE / 2} r={r} stroke={ink} strokeWidth={4} fill="none" strokeLinecap="round"
+              strokeDasharray={`${c} ${c}`} animatedProps={ring} transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} />
+          </Svg>
+          {/* The NatureCare basket, back to front: the handle, the products, then the woven body and rim that hide
+              their lower part. */}
+          <Svg width={38} height={38} viewBox="0 0 48 48">
+            <Path d="M12.5 21 C12.5 7.5, 35.5 7.5, 35.5 21" stroke={colors.accent} strokeWidth={3.2} strokeLinecap="round" fill="none" />
+            <ARect x={12.5} width={6} height={12} rx={2.2} fill="#F3DFB0" stroke={colors.accent} strokeWidth={1.2} animatedProps={bottle} />
+            <ACircle cx={24} r={4.6} fill={colors.green} animatedProps={jar} />
+            <ARect x={29.5} width={5.5} height={11} rx={2} fill={colors.warning} animatedProps={tube} />
+            <Path d="M7 22 H41 L37.4 38.6 A4 4 0 0 1 33.5 41.8 H14.5 A4 4 0 0 1 10.6 38.6 Z" fill={colors.action} />
+            <Path d="M17 26 V38 M24 26 V39 M31 26 V38" stroke="rgba(255,255,255,.28)" strokeWidth={1.6} strokeLinecap="round" />
+            <Path d="M10 30.5 H38" stroke="rgba(255,255,255,.2)" strokeWidth={1.4} />
+            <Rect x={5} y={19} width={38} height={5} rx={2.5} fill={colors.navy} />
+          </Svg>
+          <View style={{ position: "absolute", top: -2, right: -2, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5,
+            alignItems: "center", justifyContent: "center", backgroundColor: ready ? colors.green : colors.accent, borderWidth: 2, borderColor: colors.card }}>
+            {ready ? <Icon name="check" size={12} color="#fff" /> : (
+              <Text style={{ color: colors.onAccent, fontSize: 11, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{remaining}</Text>
+            )}
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </>
+  );
+}

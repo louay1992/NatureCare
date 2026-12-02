@@ -64,6 +64,7 @@ import { KitBridge } from "./KitBridge";
 import { BiometricGate } from "./BiometricGate";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
+import { BasketBubble } from "./BasketBubble";
 import { ArrangeHint, ArrangePanel, HoldToArrange, LensSheet, PlanSheet, type ArrangeItem } from "./OrderLens";
 import {
   applyLens, isDefaultLens, lensKeyOf, lensLabels, orderBy, parseIdList, parseLenses, parseManual, planBadge, serializeLenses, serializeManual,
@@ -393,6 +394,9 @@ function AppContent() {
       ? rows.length
       : rows.reduce((sum, row) => sum + row.quantity, 0);
   const show = (text: string, error = false) => setToast({ text, error });
+  const markBasketHint = () => {
+    if (!prefs.basketHintSeen) void model.savePreferences({ ...prefs, basketHintSeen: true });
+  };
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const [peerBack, setPeerBack] = useState<Screen>("hub");
@@ -2455,24 +2459,19 @@ function AppContent() {
               !arrange &&
               filter === "in_delivery" &&
               rows.length > 0 && (
-                <View
-                  style={{
-                    position: "absolute",
-                    bottom: insets.bottom + 86,
-                    [prefs.basketSide]: 16 + insets[prefs.basketSide],
-                  }}
-                >
-                  <Button
-                    testID="basket-button"
-                    label={
-                      remaining
-                        ? "سلة المنتجات · " + remaining
-                        : "سلة المنتجات · جاهزة"
-                    }
-                    icon={remaining ? "box" : "checkc"}
-                    onPress={openBasket}
-                  />
-                </View>
+                // 3.7: the basket as a small living logo the captain can drag anywhere (saved), never a pill over the cards.
+                <BasketBubble
+                  remaining={remaining}
+                  total={preparationTotal}
+                  side={prefs.basketSide}
+                  y={prefs.basketY}
+                  insets={insets}
+                  label={remaining ? "سلة المنتجات · " + remaining : "سلة المنتجات · جاهزة"}
+                  onOpen={openBasket}
+                  onPlace={(side, y) => void model.savePreferences({ ...prefs, basketSide: side, basketY: Math.round(y * 1000) / 1000 })}
+                  showHint={!prefs.basketHintSeen}
+                  onHintSeen={markBasketHint}
+                />
               )}
             {renderOverlay()}
             {lensOpen && screen === "orders" && data && (
