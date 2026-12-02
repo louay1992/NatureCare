@@ -59,7 +59,9 @@ const P = (o: Origin, x: number, y: number) => {
 };
 
 /** Stem height and its curve for a life and a lean (a sway or a droop, in local units). */
-export function stem(life: number, lean: number, form: PlantForm) {
+export type Stem = { H: number; tx: number; cx: number; cy: number };
+/** Computed once per frame (a derived value) and handed to every shape below. */
+export function stem(life: number, lean: number, form: PlantForm): Stem {
   "worklet";
   // The tip stays just above the newest leaf, so the stem never runs ahead as a bare stick.
   const H = life <= 0 ? 0 : form.height * Math.min(1, 0.06 * clamp(life / 0.02) + 1.8 * life);
@@ -74,9 +76,8 @@ function onStem(H: number, tx: number, cx: number, cy: number, h: number) {
   return { x: a * cx + t * t * tx, y: a * cy - t * t * H, dx: 2 * (1 - t) * cx + 2 * t * (tx - cx), dy: 2 * (1 - t) * cy + 2 * t * (-H - cy) };
 }
 
-export function stemPath(life: number, lean: number, form: PlantForm, o: Origin) {
+export function stemPath(s: Stem, o: Origin) {
   "worklet";
-  const s = stem(life, lean, form);
   if (s.H < 0.5) return `M${P(o, 0, 0)}`;
   return `M${P(o, 0, 0)} Q${P(o, s.cx, s.cy)} ${P(o, s.tx, -s.H)}`;
 }
@@ -86,9 +87,8 @@ export const stemWidth = (life: number) => {
 };
 
 /** Leaves on one side (1 or -1), each unfolding from its base on the stem; `veins` draws their midribs instead. */
-export function leavesPath(life: number, lean: number, form: PlantForm, o: Origin, side: 1 | -1, veins = false) {
+export function leavesPath(life: number, s: Stem, form: PlantForm, o: Origin, side: 1 | -1, veins = false) {
   "worklet";
-  const s = stem(life, lean, form);
   let d = "";
   for (let i = 0; i < form.leaves.length; i++) {
     const leaf = form.leaves[i];
@@ -123,9 +123,8 @@ const bloomOf = (life: number) => {
 export const bloomAmount = bloomOf;
 
 /** The bud (green, with sepals); `inner` draws the petal colour showing through its tip as it swells. */
-export function budPath(life: number, lean: number, form: PlantForm, o: Origin, inner = false) {
+export function budPath(life: number, s: Stem, form: PlantForm, o: Origin, inner = false) {
   "worklet";
-  const s = stem(life, lean, form);
   const b = budSize(life);
   if (b <= 0.01) return `M${P(o, 0, 0)}`;
   const r = (2 + 4.6 * b) * form.flower * BUD, x = s.tx, y = -s.H;
@@ -144,9 +143,8 @@ export const budOpacity = (life: number) => {
 };
 
 /** Where the flower (or the swelling bud) sits, in canvas coordinates. */
-export function flowerCenter(life: number, lean: number, form: PlantForm, o: Origin) {
+export function flowerCenter(life: number, s: Stem, form: PlantForm, o: Origin) {
   "worklet";
-  const s = stem(life, lean, form);
   const r = (2 + 4.6 * Math.max(budSize(life), 0.4)) * form.flower * BUD;
   // The bud's middle while it swells, sliding to the flower's heart as it opens.
   const bud = -s.H - r * 1.15, heart = -s.H - (form.species === "tulip" ? 0 : 1.5 * form.flower);
@@ -164,12 +162,12 @@ function layerOf(species: Species, layer: 0 | 1): Layer | null {
 }
 
 /** Petals of one layer (0 behind, 1 in front), folded upward inside the bud and opening out with the bloom. */
-export function petalsPath(life: number, lean: number, form: PlantForm, o: Origin, layer: 0 | 1) {
+export function petalsPath(life: number, s: Stem, form: PlantForm, o: Origin, layer: 0 | 1) {
   "worklet";
   const bl = bloomOf(life);
   const spec = layerOf(form.species, layer);
   if (!spec || bl <= 0.01) return `M${P(o, 0, 0)}`;
-  const c = flowerCenter(life, lean, form, o);
+  const c = flowerCenter(life, s, form, o);
   const fx = (c.x - o.x) / o.s, fy = (c.y - o.y) / o.s;
   const open = easeOut(bl), k = form.flower;
   let d = "";
@@ -203,4 +201,27 @@ export const centerRadius = (life: number, form: PlantForm, o: Origin) => {
 export const seedOpacity = (life: number) => {
   "worklet";
   return 1 - clamp((life - 0.04) / 0.08);
+};
+
+/** Eight grains of gold pollen as one path of small circles, `t` running 0..1 on linear time: they fly out on an
+ * ease-out distance and fall under gravity computed on linear time, so the fall accelerates as it should. */
+export const POLLEN = 8;
+export function pollenPath(t: number, cx: number, cy: number, s: number) {
+  "worklet";
+  if (t <= 0 || t >= 1) return "M0 0";
+  const e = 1 - (1 - t) * (1 - t);
+  let d = "";
+  for (let i = 0; i < POLLEN; i++) {
+    const a = -Math.PI / 2 + (i / (POLLEN - 1) - 0.5) * 2.8 + ((i * 37) % 7) * 0.03;
+    const reach = (22 + ((i * 7) % 11) * 1.9) * s;
+    const r = (1.7 + (i % 3) * 0.55) * s * (1 - 0.4 * t);
+    const x = cx + Math.cos(a) * reach * e, y = cy + Math.sin(a) * reach * e + 14 * t * t * s;
+    d += `M${r1(x - r)} ${r1(y)}a${r1(r)} ${r1(r)} 0 1 0 ${r1(2 * r)} 0a${r1(r)} ${r1(r)} 0 1 0 ${r1(-2 * r)} 0`;
+  }
+  return d;
+}
+/** Pollen fades in once it has left the flower's heart, then out. */
+export const pollenOpacity = (t: number) => {
+  "worklet";
+  return t <= 0.08 || t >= 1 ? 0 : t < 0.2 ? (t - 0.08) / 0.12 : 1 - (t - 0.2) / 0.8;
 };

@@ -1,7 +1,8 @@
 // One plant of the achievement garden, drawn from gardenArt.ts. Its whole shape follows one shared value, `life`,
 // so growing, blooming, a drop of water and a gentle sway all run on the UI thread through useAnimatedProps with no
-// React render per frame. A plant only moves when its `script` (from ClubGarden) changes: once on arrival and once
-// per real change in points.
+// React render per frame. The stem is derived once per frame and shared by every shape. A plant only moves when its
+// `script` (from ClubGarden) changes: once on arrival and once per real change in points, and a change while she
+// watches continues from the current frame.
 import React, { memo, useEffect, useMemo } from "react";
 import Svg, { Circle, Ellipse, G, Path } from "react-native-svg";
 import Animated, {
@@ -9,12 +10,19 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedProps,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withDelay,
   withSequence,
+  withSpring,
   withTiming,
   type SharedValue,
+  type WithTimingConfig,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import {
   bloomAmount,
   budOpacity,
@@ -24,24 +32,30 @@ import {
   leavesPath,
   petalsOpacity,
   petalsPath,
+  pollenOpacity,
+  pollenPath,
   seedOpacity,
   stem,
   stemPath,
   stemWidth,
   type Origin,
   type PlantForm,
+  type Stem,
 } from "./gardenArt";
-import { BLOOM_AT, NEAR_AT, type PlantScript } from "./garden";
+import { BLOOM_AT, GARDEN_TIMING as T, NEAR_AT, type PlantScript, type StepCurve } from "./garden";
 
 const APath = Animated.createAnimatedComponent(Path);
 const ACircle = Animated.createAnimatedComponent(Circle);
 
-// Strong ease-out for growth and entrances; ease-in-out for a plant changing on screen; gravity for the drop.
-export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
-const FALL = Easing.bezier(0.55, 0, 0.9, 0.5);
-const timed = (to: number, duration: number, easing = EASE_OUT) =>
-  withTiming(to, { duration, easing, reduceMotion: ReduceMotion.System });
+const motion = ReduceMotion.System;
+type Curve = NonNullable<WithTimingConfig["easing"]>;
+export const stepEasing: Record<StepCurve, Curve> = { out: EASE_OUT, inOut: EASE_IN_OUT, linear: Easing.linear };
+const curves = stepEasing;
+const timed = (to: number, duration: number, easing: Curve = EASE_OUT) =>
+  withTiming(to, { duration, easing, reduceMotion: motion });
+// A falling drop accelerates: gravity is a quadratic ease-in, the one place an ease-in is right.
+const GRAVITY = Easing.in(Easing.quad);
+const near = (life: number) => life >= NEAR_AT * BLOOM_AT && life < 1;
 
 export type PlantColors = {
   stem: string; leafFront: string; leafBack: string; vein: string; bud: string; budInner: string;
@@ -49,130 +63,154 @@ export type PlantColors = {
   water: string; pollen: string; seed: string; mound: string;
 };
 
-const POLLEN = 12;
-const pollen = Array.from({ length: POLLEN }, (_, i) => ({
-  angle: -Math.PI / 2 + (i / (POLLEN - 1) - 0.5) * 2.9 + ((i * 37) % 7) * 0.03,
-  reach: 22 + ((i * 7) % 11) * 1.8,
-  size: 1.6 + (i % 3) * 0.55,
-}));
-
-export const GardenPlant = memo(function GardenPlant({ form, origin, width, height, colors, script, token, reduced, silhouette, faded }: {
+export const GardenPlant = memo(function GardenPlant({ form, origin, width, height, colors, script, token, reduced, silhouette, faded, onBloom }: {
   form: PlantForm;
   origin: Origin;
   width: number;
   height: number;
   colors: PlantColors;
   script: PlantScript;
-  /** Changing the token replays the script. */
+  /** Changing the token plays the script. */
   token: number;
   reduced: boolean;
-  /** Draw the bloomed plant's outline behind it: what this plant becomes. */
+  /** Draw the bloomed plant's silhouette behind it: what this plant becomes. */
   silhouette: boolean;
-  /** A tier further ahead: only its outline, quieter. */
+  /** A tier further ahead: only its silhouette. */
   faded?: boolean;
+  /** Called on the UI clock the moment this plant's pollen bursts (the celebrated tier only). */
+  onBloom?: () => void;
 }) {
+  const settledNear = !script.steps.length && near(script.from);
   const life = useSharedValue(script.from);
   const lean = useSharedValue(0);
   const drop = useSharedValue(0);
   const burst = useSharedValue(0);
+  const ring = useSharedValue(settledNear ? 1 : 0);
+  const fade = useSharedValue(1);
+  const shape = useDerivedValue<Stem>(() => stem(life.get(), lean.get(), form));
 
   useEffect(() => {
-    cancelAnimation(life); cancelAnimation(lean); cancelAnimation(drop); cancelAnimation(burst);
-    const last = script.steps.length ? script.steps[script.steps.length - 1].to : script.from;
-    lean.set(0); drop.set(0); burst.set(0);
-    if (reduced) { life.set(last); return; }
-    life.set(script.from);
-    if (script.steps.length) {
+    const all = [life, lean, drop, burst, ring, fade];
+    all.forEach(cancelAnimation);
+    const steps = script.steps;
+    const last = steps.length ? steps[steps.length - 1].to : script.from;
+    const settle = steps.length ? steps[steps.length - 1].at + steps[steps.length - 1].ms : 0;
+    drop.set(0);
+    burst.set(0);
+    if (reduced) {
+      // Final state; only a plant that changed crossfades in.
+      life.set(last); lean.set(0); ring.set(near(last) ? 1 : 0);
+      if (steps.length) { fade.set(0); fade.set(withTiming(1, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never })); }
+      else fade.set(1);
+      if (script.burst != null) onBloom?.();
+      return () => all.forEach(cancelAnimation);
+    }
+    fade.set(1);
+    if (!script.retarget) { life.set(script.from); ring.set(settledNear ? 1 : 0); }
+    if (steps.length) {
       let clock = 0;
-      const parts = script.steps.map((step) => {
+      const parts = steps.map((step) => {
         const wait = Math.max(0, step.at - clock);
         clock = step.at + step.ms;
-        return withDelay(wait, timed(step.to, step.ms, step.curve === "inOut" ? EASE_IN_OUT : EASE_OUT));
+        return withDelay(wait, timed(step.to, step.ms, curves[step.curve ?? "out"]));
       });
       life.set(parts.length === 1 ? parts[0] : withSequence(...parts));
     }
-    if (script.drop != null) {
+    // The gold ring arrives on its own once the growth has settled, and leaves when the bud opens or recedes.
+    ring.set(near(last) ? withDelay(settle, timed(1, T.glow)) : timed(0, 160));
+    // Lean eases home from wherever it was, then sways or droops if this change calls for it.
+    const home = timed(0, 160, EASE_IN_OUT);
+    const s = script.sway;
+    if (s?.kind === "gain")
+      lean.set(withSequence(home, withDelay(Math.max(0, s.at - 160), withSpring(0, { duration: T.sway, dampingRatio: 0.5, velocity: 70, reduceMotion: motion }))));
+    else if (s?.kind === "loss")
+      lean.set(withSequence(home, withDelay(Math.max(0, s.at - 160), withSequence(timed(-4, 240, EASE_IN_OUT), timed(0, 360, EASE_IN_OUT)))));
+    else lean.set(home);
+    if (script.drop != null)
       drop.set(withDelay(script.drop, withSequence(
-        withTiming(1, { duration: 380, easing: FALL, reduceMotion: ReduceMotion.System }),
-        timed(2, 320),
+        withTiming(1, { duration: T.fall, easing: GRAVITY, reduceMotion: motion }),
+        timed(2, T.splash),
       )));
-    }
-    if (script.sway) {
-      const s = script.sway;
-      lean.set(withDelay(s.at, s.kind === "gain"
-        ? withSequence(timed(4.5, 170), timed(-2.2, 260, EASE_IN_OUT), timed(0, 320, EASE_IN_OUT))
-        : withSequence(timed(-4, 320, EASE_IN_OUT), timed(0, 520, EASE_IN_OUT))));
-    }
-    if (script.burst != null) burst.set(withDelay(script.burst, withTiming(1, { duration: 1000, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System })));
-    return () => { cancelAnimation(life); cancelAnimation(lean); cancelAnimation(drop); cancelAnimation(burst); };
-    // The script is replayed only when its token changes.
+    // Linear time: the pollen's own distance and gravity curves shape it.
+    if (script.burst != null) burst.set(withDelay(script.burst, withTiming(1, { duration: T.burst, easing: Easing.linear, reduceMotion: motion })));
+    return () => all.forEach(cancelAnimation);
+    // The script plays only when its token changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, reduced]);
 
-  // The plant it will become, as a quiet outline. Static, computed once.
-  const outline = useMemo(() => silhouette || faded ? {
-    stem: stemPath(1, 0, form, origin),
-    leaves: leavesPath(1, 0, form, origin, 1) + leavesPath(1, 0, form, origin, -1),
-    petals: petalsPath(1, 0, form, origin, 0),
-  } : null, [silhouette, faded, form, origin]);
+  useAnimatedReaction(() => burst.get() > 0, (on, was) => {
+    if (on && !was && onBloom) scheduleOnRN(onBloom);
+  }, [onBloom]);
 
-  const stemProps = useAnimatedProps(() => ({ d: stemPath(life.get(), lean.get(), form, origin), strokeWidth: stemWidth(life.get()) * origin.s, opacity: life.get() > 0.004 ? 1 : 0 }));
-  const backLeaves = useAnimatedProps(() => ({ d: leavesPath(life.get(), lean.get(), form, origin, -1) }));
-  const frontLeaves = useAnimatedProps(() => ({ d: leavesPath(life.get(), lean.get(), form, origin, 1) }));
-  const veins = useAnimatedProps(() => ({ d: leavesPath(life.get(), lean.get(), form, origin, 1, true) + leavesPath(life.get(), lean.get(), form, origin, -1, true) }));
-  const bud = useAnimatedProps(() => ({ d: budPath(life.get(), lean.get(), form, origin), opacity: budOpacity(life.get()) }));
-  const budInner = useAnimatedProps(() => ({ d: budPath(life.get(), lean.get(), form, origin, true), opacity: budOpacity(life.get()) * Math.min(1, Math.max(0, (life.get() - 0.58) / 0.2)) }));
-  const petalsBack = useAnimatedProps(() => ({ d: petalsPath(life.get(), lean.get(), form, origin, 0), opacity: petalsOpacity(life.get()) }));
-  const petalsFront = useAnimatedProps(() => ({ d: petalsPath(life.get(), lean.get(), form, origin, 1), opacity: petalsOpacity(life.get()) }));
+  // What it will become, as a quiet silhouette. Static, computed once.
+  const outline = useMemo(() => {
+    if (!silhouette && !faded) return null;
+    const full = stem(1, 0, form);
+    return {
+      stem: stemPath(full, origin),
+      leaves: leavesPath(1, full, form, origin, 1) + leavesPath(1, full, form, origin, -1),
+      petals: petalsPath(1, full, form, origin, 0),
+    };
+  }, [silhouette, faded, form, origin]);
+
+  const stemProps = useAnimatedProps(() => ({ d: stemPath(shape.get(), origin), strokeWidth: stemWidth(life.get()) * origin.s, opacity: life.get() > 0.004 ? 1 : 0 }));
+  const backLeaves = useAnimatedProps(() => ({ d: leavesPath(life.get(), shape.get(), form, origin, -1) }));
+  const frontLeaves = useAnimatedProps(() => ({ d: leavesPath(life.get(), shape.get(), form, origin, 1) }));
+  const veins = useAnimatedProps(() => ({ d: leavesPath(life.get(), shape.get(), form, origin, 1, true) + leavesPath(life.get(), shape.get(), form, origin, -1, true) }));
+  const bud = useAnimatedProps(() => ({ d: budPath(life.get(), shape.get(), form, origin), opacity: budOpacity(life.get()) }));
+  const budInner = useAnimatedProps(() => ({ d: budPath(life.get(), shape.get(), form, origin, true), opacity: budOpacity(life.get()) * Math.min(1, Math.max(0, (life.get() - 0.58) / 0.2)) }));
+  const petalsBack = useAnimatedProps(() => ({ d: petalsPath(life.get(), shape.get(), form, origin, 0), opacity: petalsOpacity(life.get()) }));
+  const petalsFront = useAnimatedProps(() => ({ d: petalsPath(life.get(), shape.get(), form, origin, 1), opacity: petalsOpacity(life.get()) }));
   const center = useAnimatedProps(() => {
-    const c = flowerCenter(life.get(), lean.get(), form, origin);
+    const c = flowerCenter(life.get(), shape.get(), form, origin);
     return { cx: c.x, cy: c.y, r: centerRadius(life.get(), form, origin) };
   });
-  // Near the next tier the bud wears a soft gold ring; it settles with the bud and never pulses.
+  // Near the next tier the bud wears a soft gold ring. It never pulses.
   const glow = useAnimatedProps(() => {
-    const c = flowerCenter(life.get(), lean.get(), form, origin);
-    const near = Math.min(1, Math.max(0, (life.get() - NEAR_AT * BLOOM_AT) / 0.03)) * (1 - bloomAmount(life.get()));
-    return { cx: c.x, cy: c.y, r: c.r * 1.9 + 2.5 * origin.s, opacity: near };
+    const c = flowerCenter(life.get(), shape.get(), form, origin);
+    return { cx: c.x, cy: c.y, r: c.r * 1.9 + 2.5 * origin.s, opacity: ring.get() * (1 - bloomAmount(life.get())) };
   });
   const seed = useAnimatedProps(() => ({ opacity: seedOpacity(life.get()) }));
+  const crossfade = useAnimatedStyle(() => ({ opacity: fade.get() }));
 
   return (
-    <Svg width={width} height={height} accessible={false} aria-hidden>
-      <Ellipse cx={origin.x} cy={origin.y + 2 * origin.s} rx={15 * origin.s} ry={3.2 * origin.s} fill={colors.mound} />
-      {outline && (
-        // What this plant becomes, as a soft solid silhouette (like a plant seen through morning mist): quieter
-        // behind the growing plant, a little firmer for a tier further ahead.
-        <G opacity={faded ? 0.13 : 0.075}>
-          <Path d={outline.stem} stroke={colors.ghost} strokeWidth={2.4 * origin.s} strokeLinecap="round" fill="none" />
-          <Path d={outline.leaves} fill={colors.ghost} />
-          <Path d={outline.petals} fill={colors.ghost} />
-        </G>
-      )}
-      {!faded && <>
-        <ACircle cx={origin.x} cy={origin.y + 0.5 * origin.s} r={3 * origin.s} fill={colors.seed} animatedProps={seed} />
-        <ACircle fill={colors.glow} fillOpacity={0.14} stroke={colors.glow} strokeOpacity={0.45} strokeWidth={1 * origin.s} animatedProps={glow} />
-        <APath fill={colors.leafBack} animatedProps={backLeaves} />
-        <APath stroke={colors.stem} strokeLinecap="round" fill="none" animatedProps={stemProps} />
-        <APath fill={colors.leafFront} animatedProps={frontLeaves} />
-        <APath stroke={colors.vein} strokeWidth={0.8 * origin.s} strokeLinecap="round" fill="none" opacity={0.55} animatedProps={veins} />
-        <APath fill={colors.bud} animatedProps={bud} />
-        <APath fill={colors.budInner} animatedProps={budInner} />
-        {script.burst != null && !reduced && <BloomLight burst={burst} form={form} origin={origin} color={colors.glow} />}
-        <APath fill={colors.petalBack} stroke={colors.petalEdge} strokeWidth={0.6 * origin.s} animatedProps={petalsBack} />
-        <APath fill={colors.petalFront} stroke={colors.petalEdge} strokeWidth={0.5 * origin.s} animatedProps={petalsFront} />
-        <ACircle fill={colors.center} animatedProps={center} />
-        {script.drop != null && !reduced && <Drop drop={drop} life={life} form={form} origin={origin} color={colors.water} />}
-        {script.burst != null && !reduced && pollen.map((p, i) => <Pollen key={i} {...p} burst={burst} form={form} origin={origin} color={i % 3 ? colors.pollen : colors.glow} />)}
-      </>}
-    </Svg>
+    <Animated.View style={crossfade}>
+      <Svg width={width} height={height} accessible={false} aria-hidden>
+        <Ellipse cx={origin.x} cy={origin.y + 2 * origin.s} rx={15 * origin.s} ry={3.2 * origin.s} fill={colors.mound} />
+        {outline && (
+          // A soft solid silhouette, like a plant seen through morning mist: quieter behind the growing plant, a
+          // little firmer for a tier further ahead.
+          <G opacity={faded ? 0.13 : 0.075}>
+            <Path d={outline.stem} stroke={colors.ghost} strokeWidth={2.4 * origin.s} strokeLinecap="round" fill="none" />
+            <Path d={outline.leaves} fill={colors.ghost} />
+            <Path d={outline.petals} fill={colors.ghost} />
+          </G>
+        )}
+        {!faded && <>
+          <ACircle cx={origin.x} cy={origin.y + 0.5 * origin.s} r={3 * origin.s} fill={colors.seed} animatedProps={seed} />
+          <ACircle fill={colors.glow} fillOpacity={0.14} stroke={colors.glow} strokeOpacity={0.45} strokeWidth={1 * origin.s} animatedProps={glow} />
+          <APath fill={colors.leafBack} animatedProps={backLeaves} />
+          <APath stroke={colors.stem} strokeLinecap="round" fill="none" animatedProps={stemProps} />
+          <APath fill={colors.leafFront} animatedProps={frontLeaves} />
+          <APath stroke={colors.vein} strokeWidth={0.8 * origin.s} strokeLinecap="round" fill="none" opacity={0.55} animatedProps={veins} />
+          <APath fill={colors.bud} animatedProps={bud} />
+          <APath fill={colors.budInner} animatedProps={budInner} />
+          {script.burst != null && !reduced && <BloomLight burst={burst} form={form} origin={origin} color={colors.glow} />}
+          <APath fill={colors.petalBack} stroke={colors.petalEdge} strokeWidth={0.6 * origin.s} animatedProps={petalsBack} />
+          <APath fill={colors.petalFront} stroke={colors.petalEdge} strokeWidth={0.5 * origin.s} animatedProps={petalsFront} />
+          <ACircle fill={colors.center} animatedProps={center} />
+          {script.drop != null && !reduced && <Drop drop={drop} shape={shape} origin={origin} color={colors.water} />}
+          {script.burst != null && !reduced && <Pollen burst={burst} form={form} origin={origin} color={colors.pollen} />}
+        </>}
+      </Svg>
+    </Animated.View>
   );
 });
 
 /** A water drop that falls onto the top of the plant, then a ring spreads where it landed. */
-function Drop({ drop, life, form, origin, color }: { drop: SharedValue<number>; life: SharedValue<number>; form: PlantForm; origin: Origin; color: string }) {
+function Drop({ drop, shape, origin, color }: { drop: SharedValue<number>; shape: SharedValue<Stem>; origin: Origin; color: string }) {
   const body = useAnimatedProps(() => {
-    const t = drop.get();
-    const s = stem(life.get(), 0, form);
+    const t = drop.get(), s = shape.get();
     const x = origin.x + s.tx * origin.s, land = origin.y - (s.H + 4) * origin.s;
     const y = -6 + (land + 6) * Math.min(1, t);
     const r = 3.2 * origin.s;
@@ -182,8 +220,7 @@ function Drop({ drop, life, form, origin, color }: { drop: SharedValue<number>; 
     };
   });
   const ring = useAnimatedProps(() => {
-    const t = Math.max(0, drop.get() - 1);
-    const s = stem(life.get(), 0, form);
+    const t = Math.max(0, drop.get() - 1), s = shape.get();
     return { cx: origin.x + s.tx * origin.s, cy: origin.y - (s.H + 2) * origin.s, r: (3 + 11 * t) * origin.s, opacity: t > 0 && t < 1 ? (1 - t) * 0.7 : 0 };
   });
   return <>
@@ -192,9 +229,9 @@ function Drop({ drop, life, form, origin, color }: { drop: SharedValue<number>; 
   </>;
 }
 
-/** A soft gold light that opens behind the new flower and fades. */
+/** A soft gold light that opens behind the new flower and fades (distance eased, time linear). */
 function BloomLight({ burst, form, origin, color }: { burst: SharedValue<number>; form: PlantForm; origin: Origin; color: string }) {
-  const c = useMemo(() => flowerCenter(1, 0, form, origin), [form, origin]);
+  const c = useMemo(() => flowerCenter(1, stem(1, 0, form), form, origin), [form, origin]);
   const props = useAnimatedProps(() => {
     const t = burst.get();
     return { r: (8 + 26 * (1 - (1 - t) * (1 - t))) * origin.s, opacity: t <= 0 || t >= 1 ? 0 : 0.3 * (1 - t) * (1 - t) };
@@ -202,20 +239,9 @@ function BloomLight({ burst, form, origin, color }: { burst: SharedValue<number>
   return <ACircle cx={c.x} cy={c.y} fill={color} animatedProps={props} />;
 }
 
-/** One grain of gold pollen from the newly opened flower. */
-function Pollen({ angle, reach, size, burst, form, origin, color }: { angle: number; reach: number; size: number; burst: SharedValue<number>; form: PlantForm; origin: Origin; color: string }) {
-  const c = useMemo(() => flowerCenter(1, 0, form, origin), [form, origin]);
-  const props = useAnimatedProps(() => {
-    const t = burst.get();
-    const e = 1 - (1 - t) * (1 - t);
-    const d = reach * e * origin.s;
-    return {
-      cx: c.x + Math.cos(angle) * d,
-      cy: c.y + Math.sin(angle) * d + 9 * t * t * origin.s,
-      r: size * origin.s * (1 - 0.4 * t),
-      // Grains appear once they have left the flower's heart, so the burst never starts as a clump on the petals.
-      opacity: t <= 0.08 || t >= 1 ? 0 : t < 0.2 ? (t - 0.08) / 0.12 : 1 - (t - 0.2) / 0.8,
-    };
-  });
-  return <ACircle fill={color} animatedProps={props} />;
+/** Eight grains of gold pollen from the newly opened flower, drawn as one path. */
+function Pollen({ burst, form, origin, color }: { burst: SharedValue<number>; form: PlantForm; origin: Origin; color: string }) {
+  const c = useMemo(() => flowerCenter(1, stem(1, 0, form), form, origin), [form, origin]);
+  const props = useAnimatedProps(() => ({ d: pollenPath(burst.get(), c.x, c.y, origin.s), opacity: pollenOpacity(burst.get()) }));
+  return <APath fill={color} animatedProps={props} />;
 }

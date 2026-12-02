@@ -119,10 +119,15 @@ export function plantLabel(plant: GardenPlant) {
   return `${plant.tier.title}، ${plantStatus(plant).replace(" · ", "، ")}`;
 }
 
-/** Life over time for one plant: start at `from`, then each step eases to `to`, beginning `at` ms after the start. */
+/** How a step moves through time. "linear" when the geometry already carries the easing (the bloom), so the two
+ * never compound into a snap. */
+export type StepCurve = "out" | "inOut" | "linear";
+/** Life over time for one plant: start at `from`, then each step moves to `to`, beginning `at` ms after the start. */
 export type PlantScript = {
   from: number;
-  steps: { at: number; to: number; ms: number; curve?: "out" | "inOut" }[];
+  steps: { at: number; to: number; ms: number; curve?: StepCurve }[];
+  /** Continue from wherever the plant is now (a change while she is on the screen) instead of jumping to `from`. */
+  retarget?: boolean;
   /** When a water drop starts falling onto this plant. */
   drop?: number;
   /** One gentle sway (points gained) or droop (points lowered). */
@@ -130,10 +135,24 @@ export type PlantScript = {
   /** When gold pollen bursts from the flower that just opened. */
   burst?: number;
 };
-export const GARDEN_TIMING = { arrive: 820, dropAt: 900, fall: 380, grow: 560, bloom: 720, bloomStagger: 140, change: 700 } as const;
+export const GARDEN_TIMING = {
+  arrive: 820, dropAt: 480, fall: 380, splash: 320, grow: 560, bloom: 720, bloomStagger: 140, burstAfter: 280,
+  burst: 1000, sprout: 300, sway: 400, loss: 480, droop: 600, glow: 200,
+} as const;
+export type GardenChange = { at: number; ms: number; curve: StepCurve };
+export type GardenTimeline = {
+  event: GardenEvent;
+  scripts: PlantScript[];
+  celebrate: { at: number; tier: GardenTier } | null;
+  before: GardenPlant[];
+  after: GardenPlant[];
+  arrive: boolean;
+  /** When and how the change itself moves (the trail follows it exactly). */
+  change: GardenChange | null;
+};
 
 /** The motion of every plant for one screen arrival (`arrive`) and/or one change of points, and when to celebrate. */
-export function gardenScripts(previous: number | null, points: number, tiers: readonly GardenTier[] | undefined, arrive: boolean) {
+export function gardenScripts(previous: number | null, points: number, tiers: readonly GardenTier[] | undefined, arrive: boolean): GardenTimeline {
   const T = GARDEN_TIMING;
   const event = gardenEvent(previous, points, tiers);
   const changed = event.kind !== "first" && event.kind !== "same";
@@ -141,15 +160,15 @@ export function gardenScripts(previous: number | null, points: number, tiers: re
   const after = gardenPlants(points, tiers);
   const scripts: PlantScript[] = before.map((plant) => {
     const grows = arrive && plant.status === "growing" && plant.life > 0;
-    return { from: grows ? 0 : plant.life, steps: grows ? [{ at: 0, to: plant.life, ms: T.arrive }] : [] };
+    return { from: grows ? 0 : plant.life, steps: grows ? [{ at: 0, to: plant.life, ms: T.arrive }] : [], retarget: !arrive };
   });
-  let celebrate: { at: number; tier: GardenTier } | null = null, changeAt = 0;
-  if (event.kind === "first" || event.kind === "same") return { event, scripts, celebrate, before, after, changeAt };
+  let celebrate: GardenTimeline["celebrate"] = null, change: GardenChange | null = null;
+  if (event.kind === "first" || event.kind === "same") return { event, scripts, celebrate, before, after, arrive, change };
   const growingBefore = before.findIndex((p) => p.status === "growing");
   const growingAfter = after.findIndex((p) => p.status === "growing");
   if (event.kind === "gain" || event.kind === "tierUp") {
     const dropAt = arrive ? T.dropAt : 0, land = dropAt + T.fall;
-    changeAt = land;
+    change = { at: land, ms: T.grow, curve: "out" };
     const newTier = event.kind === "tierUp" ? event.tier.id : null;
     if (growingBefore >= 0) scripts[growingBefore].drop = dropAt;
     let opened = 0;
@@ -161,20 +180,57 @@ export function gardenScripts(previous: number | null, points: number, tiers: re
         scripts[i].sway = { at: land, kind: "gain" };
       } else if (plant.status === "bloomed") {
         const at = land + opened++ * T.bloomStagger;
-        scripts[i].steps.push({ at, to: 1, ms: T.bloom });
-        if (plant.tier.id === newTier) { scripts[i].burst = at + 160; celebrate = { at: at + 160, tier: plant.tier }; }
-      } else scripts[i].steps.push({ at: land + 300 + opened * T.bloomStagger, to: plant.life, ms: T.grow });
+        // Linear time: the petal geometry eases the opening itself.
+        scripts[i].steps.push({ at, to: 1, ms: T.bloom, curve: "linear" });
+        if (plant.tier.id === newTier) { scripts[i].burst = at + T.burstAfter; celebrate = { at: at + T.burstAfter, tier: plant.tier }; }
+      } else scripts[i].steps.push({ at: land + T.sprout + opened * T.bloomStagger, to: plant.life, ms: T.grow });
     }
   } else {
     const at = arrive ? T.arrive + 120 : 0;
-    changeAt = at;
+    change = { at, ms: T.loss, curve: "inOut" };
     after.forEach((plant, i) => {
-      if (plant.life !== before[i].life) scripts[i].steps.push({ at, to: plant.life, ms: T.change, curve: "inOut" });
+      if (plant.life !== before[i].life) scripts[i].steps.push({ at, to: plant.life, ms: T.loss, curve: "inOut" });
     });
     const droop = growingAfter >= 0 ? growingAfter : growingBefore;
     if (droop >= 0) scripts[droop].sway = { at, kind: "loss" };
   }
-  return { event, scripts, celebrate, before, after, changeAt };
+  return { event, scripts, celebrate, before, after, arrive, change };
+}
+
+/** A tier up that has not been celebrated yet (she left mid-animation, or the points changed again before the bloom)
+ * is carried into the next timeline; one already celebrated is never celebrated twice. */
+export function carryCelebration(timeline: GardenTimeline, pending: GardenTier | null, fired: ReadonlySet<number>): GardenTimeline {
+  const scripts = timeline.scripts.map((s) => ({ ...s }));
+  let celebrate = timeline.celebrate;
+  if (celebrate && fired.has(celebrate.tier.id)) {
+    const i = timeline.after.findIndex((p) => p.tier.id === celebrate!.tier.id);
+    if (i >= 0) delete scripts[i].burst;
+    celebrate = null;
+  }
+  if (!celebrate && pending && !fired.has(pending.id)) {
+    const i = timeline.after.findIndex((p) => p.tier.id === pending.id && p.status === "bloomed");
+    if (i >= 0) {
+      const bloom = scripts[i].steps.find((step) => step.to === 1);
+      const at = bloom ? bloom.at + GARDEN_TIMING.burstAfter : 0;
+      scripts[i].burst = at;
+      celebrate = { at, tier: pending };
+    }
+  }
+  return { ...timeline, scripts, celebrate };
+}
+
+/** When the last movement of a timeline ends: the moment the new points count as seen. */
+export function timelineEnd(timeline: GardenTimeline) {
+  const T = GARDEN_TIMING;
+  let end = timeline.arrive && timeline.after.length > 1 ? T.arrive : 0;
+  if (timeline.change) end = Math.max(end, timeline.change.at + timeline.change.ms);
+  for (const s of timeline.scripts) {
+    for (const step of s.steps) end = Math.max(end, step.at + step.ms);
+    if (s.drop != null) end = Math.max(end, s.drop + T.fall + T.splash);
+    if (s.burst != null) end = Math.max(end, s.burst + T.burst);
+    if (s.sway) end = Math.max(end, s.sway.at + (s.sway.kind === "gain" ? T.sway : T.droop));
+  }
+  return end;
 }
 
 /** The sentence above the garden, from the growing plant's stage. */

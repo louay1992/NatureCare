@@ -3,27 +3,30 @@
 // she reaches it, and the tiers after it wait as faint outlines. It moves only for a reason: the growing plant grows
 // once on arrival, a drop of water falls when points were gained since she last looked, a new tier opens with gold
 // pollen, a success haptic and a toast, and a deduction folds a leaf back, honestly. Reduced motion shows the final
-// state with a crossfade.
+// state, crossfading only the plants that changed.
 //
 // It stays in the app (not packages/naturecare-ui) because it draws from the app's theme palettes, the club data and
 // the app's Sheet.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import Animated, { cancelAnimation, FadeIn, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useToast } from "@naturecare/ui";
 import { usePalette, useCorners, useThemeName } from "../../design/Theme";
 import type { Palette } from "../../design/palettes";
 import { Button, Txt } from "../../design/kit";
 import { font, space, touch } from "../../design/tokens";
 import { formatQty } from "../../design/format";
-import { useFeedback, useSuccessHaptic } from "../../design/Feedback";
+import { EASE_OUT } from "../../design/motion";
+import { useFeedback, useNotify } from "../../design/Feedback";
 import { vault } from "../vault";
 import { Sheet } from "./controls";
 import { RtlRail } from "./RtlRail";
-import { GardenPlant, EASE_OUT, type PlantColors } from "./GardenPlant";
+import { GardenPlant, stepEasing, type PlantColors } from "./GardenPlant";
 import { plantForm, type Origin, type PlantForm, type Species } from "./gardenArt";
 import {
+  carryCelebration,
   GARDEN_TIMING,
   gardenHeadline,
   gardenPlants,
@@ -33,8 +36,11 @@ import {
   plantLabel,
   plantStatus,
   pointsWord,
+  timelineEnd,
+  type GardenChange,
   type GardenPlant as Plant,
   type GardenTier,
+  type GardenTimeline,
   type PlantScript,
 } from "./garden";
 
@@ -137,23 +143,27 @@ function trailReach(plants: Plant[]) {
   return g === 0 ? 0 : g - 1 + plants[g].progress;
 }
 const ATrailPath = Animated.createAnimatedComponent(Path);
-/** The path joining the plants, drawn in gold as far as she has come. It extends on arrival with the growing plant. */
-const Trail = memo(function Trail({ width, slot, count, from, to, changeAt, arrive, token, reduced, c, night }: {
-  width: number; slot: number; count: number; from: number; to: number; changeAt: number; arrive: boolean; token: number; reduced: boolean; c: Palette; night: boolean;
+/** The path joining the plants, drawn in gold as far as she has come. It draws on arrival with the growing plant and
+ * then follows each change with the plant's own duration and curve; a change while she watches continues from the
+ * current frame. */
+const Trail = memo(function Trail({ width, slot, count, from, to, change, arrive, token, reduced, c, night }: {
+  width: number; slot: number; count: number; from: number; to: number; change: GardenChange | null; arrive: boolean; token: number;
+  reduced: boolean; c: Palette; night: boolean;
 }) {
   const total = slot * (count - 1), y = PLANT_H - 3, start = width - slot / 2;
   const drawn = useSharedValue(reduced ? to : arrive ? 0 : from);
   useEffect(() => {
+    cancelAnimation(drawn);
     if (reduced) { drawn.set(to); return; }
-    const ease = { easing: EASE_OUT, reduceMotion: ReduceMotion.System };
-    const change = withDelay(Math.max(0, changeAt - (arrive ? GARDEN_TIMING.arrive : 0)), withTiming(to, { duration: GARDEN_TIMING.grow, ...ease }));
-    if (arrive) {
-      drawn.set(0);
-      const grow = withTiming(from, { duration: GARDEN_TIMING.arrive, ...ease });
-      drawn.set(from === to ? grow : withSequence(grow, change));
-    } else { drawn.set(from); drawn.set(change); }
+    const steps = [];
+    if (arrive) { drawn.set(0); steps.push(withTiming(from, { duration: GARDEN_TIMING.arrive, easing: EASE_OUT, reduceMotion: ReduceMotion.System })); }
+    if (change && to !== from)
+      steps.push(withDelay(Math.max(0, change.at - (arrive ? GARDEN_TIMING.arrive : 0)),
+        withTiming(to, { duration: change.ms, easing: stepEasing[change.curve], reduceMotion: ReduceMotion.System })));
+    else if (!arrive) steps.push(withTiming(to, { duration: GARDEN_TIMING.grow, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+    if (steps.length) drawn.set(steps.length === 1 ? steps[0] : withSequence(...steps));
     return () => cancelAnimation(drawn);
-    // Replayed per played timeline.
+    // Played per timeline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, reduced]);
   const gold = useAnimatedProps(() => ({ strokeDashoffset: total - drawn.get() * slot, opacity: drawn.get() > 0.01 ? 1 : 0 }));
@@ -167,22 +177,30 @@ const Trail = memo(function Trail({ width, slot, count, from, to, changeAt, arri
   );
 });
 
-/** One plant with its name: a button that opens the tier's sheet. Press feedback is a quick scale to 0.97. */
-const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, token, reduced, onPress }: {
-  plant: Plant; width: number; form: PlantForm; colors: PlantColors; script: PlantScript; token: number; reduced: boolean;
-  onPress: (plant: Plant) => void;
-}) {
+/** Press feedback shared by the plants and the vignette: 0.97 in 100 ms on press-in, back in 160 ms. */
+function usePress() {
   const press = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }));
+  return {
+    style,
+    onPressIn: () => press.set(withTiming(0.97, { duration: 100, easing: EASE_OUT, reduceMotion: ReduceMotion.System })),
+    onPressOut: () => press.set(withTiming(1, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System })),
+  };
+}
+
+/** One plant with its name: a button that opens the tier's sheet. */
+const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, token, reduced, onPress, onBloom }: {
+  plant: Plant; width: number; form: PlantForm; colors: PlantColors; script: PlantScript; token: number; reduced: boolean;
+  onPress: (plant: Plant) => void; onBloom?: () => void;
+}) {
+  const press = usePress();
   const origin = useMemo<Origin>(() => ({ x: width / 2, y: PLANT_H - 5, s: Math.max(0.6, Math.min(0.92, width / 98)) }), [width]);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={plantLabel(plant)} accessibilityHint="يعرض مزايا المستوى وحالته"
-      onPressIn={() => press.set(withTiming(0.97, { duration: 100, easing: EASE_OUT, reduceMotion: ReduceMotion.System }))}
-      onPressOut={() => press.set(withTiming(1, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System }))}
-      onPress={() => onPress(plant)} style={{ width, minHeight: PLANT_H + 44 }}>
-      <Animated.View style={style}>
+      onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={() => onPress(plant)} style={{ width, minHeight: PLANT_H + 44 }}>
+      <Animated.View style={press.style}>
         <GardenPlant form={form} origin={origin} width={width} height={PLANT_H} colors={colors} script={script} token={token}
-          reduced={reduced} silhouette={plant.status === "growing"} faded={plant.status === "ghost"} />
+          reduced={reduced} silhouette={plant.status === "growing"} faded={plant.status === "ghost"} onBloom={onBloom} />
         <View style={styles.label}>
           <Txt kind="caption" numberOfLines={1} style={[styles.center, { fontFamily: font.bold }]} tone={plant.status === "ghost" ? "soft" : "ink"}>
             {plant.tier.title}
@@ -197,6 +215,10 @@ const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, 
     </Pressable>
   );
 });
+
+/** Points whose timeline completed this session, per marketer: a revisit with nothing new shows the garden still. */
+const sessionPoints = new Map<string, number>();
+type Play = { token: number; timeline: GardenTimeline; end: number; to: number; tiersKey: string };
 
 export function ClubGarden({
   progress,
@@ -216,7 +238,7 @@ export function ClubGarden({
   tiers?: GardenTier[];
   levelPoints?: number;
   levelDays?: number;
-  /** Remembers the points last shown (per marketer) so a later visit can show what changed. */
+  /** Remembers the points last seen (per marketer) so a later visit can show what changed. */
   memoryKey?: string;
   /** Replaces the built-in tier sheet. */
   onPlantPress?: (tier: GardenTier) => void;
@@ -225,7 +247,7 @@ export function ClubGarden({
 }) {
   const c = usePalette(), corners = useCorners(), night = useThemeName() === "night";
   const reduced = useReducedMotion();
-  const toast = useToast(), success = useSuccessHaptic(), select = useFeedback();
+  const toast = useToast(), notify = useNotify(), select = useFeedback();
   const club = !!tiers?.length && levelPoints != null && Number.isFinite(levelPoints);
   // Without tiers the garden is one plant for the given progress (backward compatible).
   // Keyed by content: a refresh that returns equal tiers in a new array must not replay or re-celebrate anything.
@@ -238,43 +260,70 @@ export function ClubGarden({
   const forms = useMemo(() => Array.from({ length: count }, (_, i) => plantForm(i, count)), [count]);
   const colors = useMemo(() => forms.map((f) => plantColors(c, night, f.species)), [forms, c, night]);
 
-  // What to play: the arrival (with what changed since her last visit), then each later change of points.
+  // What to play: the arrival (with what changed since the points she last saw settle), then each later change,
+  // always measured from the last settled points. The new points count as seen only when their timeline completes,
+  // so leaving mid-animation replays it next time instead of losing a tier up.
   const key = club && memoryKey ? "garden." + memoryKey : null;
-  const [play, setPlay] = useState<{ token: number; from: number | null; to: number; arrive: boolean } | null>(null);
-  const latest = useRef(points), shown = useRef<number | null>(null), celebrated = useRef<number>(undefined);
-  useEffect(() => { latest.current = points; }, [points]);
+  const [play, setPlay] = useState<Play | null>(null);
+  const latest = useRef({ points, tiers: gardenTiers, tiersKey });
+  const settled = useRef<number | null>(null), pending = useRef<GardenTier | null>(null), fired = useRef(new Set<number>());
+  const target = useRef<{ token: number; to: number } | null>(null), tokens = useRef(0);
+  useEffect(() => { latest.current = { points, tiers: gardenTiers, tiersKey }; }, [points, gardenTiers, tiersKey]);
+  const begin = useCallback((from: number | null, arrive: boolean) => {
+    const { points: to, tiers: list, tiersKey: signature } = latest.current;
+    const timeline = carryCelebration(gardenScripts(from, to, list, arrive), pending.current, fired.current);
+    pending.current = timeline.celebrate?.tier ?? null;
+    const token = ++tokens.current;
+    target.current = { token, to };
+    setPlay({ token, timeline, end: timelineEnd(timeline), to, tiersKey: signature });
+  }, []);
   useEffect(() => {
     let live = true;
     const start = (previous: number | null) => {
       if (!live) return;
-      shown.current = latest.current;
-      setPlay({ token: 1, from: previous, to: latest.current, arrive: true });
-      if (key) void vault.set(key, latest.current).catch(() => {});
+      settled.current = previous;
+      // Already seen this session and nothing changed: show it still, without replaying the growth.
+      const still = key != null && sessionPoints.get(key) === latest.current.points && previous === latest.current.points;
+      begin(previous, !still);
     };
-    if (key) vault.get<number>(key).then((v) => start(typeof v === "number" ? v : null), () => start(null));
+    if (key && sessionPoints.has(key)) start(sessionPoints.get(key)!);
+    else if (key) vault.get<number>(key).then((v) => start(typeof v === "number" ? v : null), () => start(null));
     else start(null);
     return () => { live = false; };
+  }, [key, begin]);
+  useEffect(() => {
+    if (!play || (play.to === points && play.tiersKey === tiersKey)) return;
+    begin(settled.current, false);
+  }, [points, tiersKey, play, begin]);
+  // The timeline settles on the UI clock; unmounting cancels it and nothing is recorded.
+  const clock = useSharedValue(0);
+  const settle = useCallback((token: number) => {
+    const t = target.current;
+    if (!t || t.token !== token) return;
+    settled.current = t.to;
+    if (key) { sessionPoints.set(key, t.to); void vault.set(key, t.to).catch(() => {}); }
   }, [key]);
   useEffect(() => {
-    if (!play || shown.current === points) return;
-    const from = shown.current;
-    shown.current = points;
-    setPlay((p) => ({ token: (p?.token ?? 0) + 1, from, to: points, arrive: false }));
-    if (key) void vault.set(key, points).catch(() => {});
-  }, [points, play, key]);
-  const timeline = useMemo(() => play ? gardenScripts(play.from, play.to, gardenTiers, play.arrive) : null, [play, gardenTiers]);
-  useEffect(() => {
-    const party = timeline?.celebrate, token = play?.token;
-    if (!party || !club || celebrated.current === token) return;
-    const t = setTimeout(() => {
-      celebrated.current = token;
-      success();
-      toast.show({ title: `أزهر مستوى جديد: ${party.tier.title}`, meaning: "done" });
-    }, reduced ? 0 : party.at);
-    return () => clearTimeout(t);
-    // Celebrate once per played timeline.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeline]);
+    if (!play) return;
+    cancelAnimation(clock);
+    if (reduced || play.end <= 0) { settle(play.token); return; }
+    const token = play.token;
+    clock.set(0);
+    clock.set(withDelay(play.end, withTiming(1, { duration: 16, reduceMotion: ReduceMotion.Never }, (finished) => {
+      if (finished) scheduleOnRN(settle, token);
+    })));
+    return () => cancelAnimation(clock);
+  }, [play, reduced, settle, clock]);
+  const timeline = play?.timeline ?? null;
+  const party = club ? timeline?.celebrate?.tier : undefined;
+  // Fired by the celebrated plant on the UI clock, at the moment its pollen bursts.
+  const bloom = useCallback(() => {
+    if (!party || fired.current.has(party.id)) return;
+    fired.current.add(party.id);
+    pending.current = null;
+    notify(true);
+    toast.show({ title: `أزهر مستوى جديد: ${party.title}`, meaning: "done" });
+  }, [party, notify, toast]);
 
   const [open, setOpen] = useState<Plant>();
   const choose = useCallback((plant: Plant) => {
@@ -282,6 +331,7 @@ export function ClubGarden({
     if (onPlantPress && club) onPlantPress(plant.tier);
     else if (club) setOpen(plant);
   }, [select, onPlantPress, club]);
+  const vignettePress = usePress();
 
   const [width, setWidth] = useState(0);
   const measure = (e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); };
@@ -294,15 +344,18 @@ export function ClubGarden({
     onNewOrder={onNewOrder} onClose={() => setOpen(undefined)} />;
 
   if (compact) {
-    // The hero vignette: the plant that is growing now (or the top flower once every tier is reached).
-    const focus = growing ?? plants[plants.length - 1];
+    // The hero vignette: the tier blooming in this timeline, else the plant growing now, else the top flower.
+    const focus = (party && plants.find((p) => p.tier.id === party.id)) ?? growing ?? plants[plants.length - 1];
     const i = focus.index;
     return (
       <View style={styles.compact}>
         <Pressable accessibilityRole="button" accessibilityLabel={plantLabel(focus)} disabled={!club} onPress={() => choose(focus)}
-          style={({ pressed }) => [styles.vignette, { backgroundColor: night ? c.surfaceAlt : c.brandSoft, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
-          {play && <GardenPlant form={forms[i]} origin={VIGNETTE} width={72} height={72} colors={colors[i]} script={timeline!.scripts[i]}
-            token={play.token} reduced={reduced} silhouette={focus.status === "growing"} />}
+          onPressIn={vignettePress.onPressIn} onPressOut={vignettePress.onPressOut}>
+          <Animated.View style={[styles.vignette, { backgroundColor: night ? c.surfaceAlt : c.brandSoft }, vignettePress.style]}>
+            {play && timeline && <GardenPlant key={focus.tier.id} form={forms[i]} origin={VIGNETTE} width={72} height={72} colors={colors[i]}
+              script={timeline.scripts[i]} token={play.token} reduced={reduced} silhouette={focus.status === "growing"}
+              onBloom={party?.id === focus.tier.id ? bloom : undefined} />}
+          </Animated.View>
         </Pressable>
         <View style={styles.flex} accessible accessibilityLabel={summary}>
           <Txt kind="small" tone="brand">حديقة إنجازك</Txt>
@@ -316,15 +369,17 @@ export function ClubGarden({
 
   const fits = width >= plants.length * MIN_SLOT;
   const slot = width ? (fits ? width / plants.length : 68) : 0;
-  const row = play && timeline && slot > 0 && (
-    <Animated.View key={reduced ? play.token : 0} entering={reduced ? FadeIn.duration(220).reduceMotion(ReduceMotion.Never) : undefined} style={styles.row}>
+  // Nothing is drawn until the timeline is ready, so the plants never pop in over an empty sky.
+  const ready = !!play && !!timeline && slot > 0;
+  const row = ready && (
+    <View style={styles.row}>
       {club && <Trail width={slot * plants.length} slot={slot} count={plants.length} from={trailReach(timeline.before)} to={trailReach(timeline.after)}
-        changeAt={timeline.changeAt} arrive={play.arrive} token={play.token} reduced={reduced} c={c} night={night} />}
+        change={timeline.change} arrive={timeline.arrive} token={play.token} reduced={reduced} c={c} night={night} />}
       {plants.map((plant, i) => (
-        <PlantSlot key={plant.tier.id} plant={plant} width={slot} form={forms[i]} colors={colors[i]} script={timeline!.scripts[i]}
-          token={play.token} reduced={reduced} onPress={choose} />
+        <PlantSlot key={plant.tier.id} plant={plant} width={slot} form={forms[i]} colors={colors[i]} script={timeline.scripts[i]}
+          token={play.token} reduced={reduced} onPress={choose} onBloom={party?.id === plant.tier.id ? bloom : undefined} />
       ))}
-    </Animated.View>
+    </View>
   );
   return (
     <View style={{ gap: space.sm }}>
@@ -334,7 +389,7 @@ export function ClubGarden({
         <Txt kind="caption" tone="soft">{caption}</Txt>
       </View>
       <View onLayout={measure} style={[styles.scene, { borderRadius: corners.md, backgroundColor: night ? c.surfaceAlt : c.surface, borderColor: c.line }]}>
-        {width > 0 && <Backdrop width={fits ? width : slot * plants.length} height={PLANT_H + 46} c={c} night={night} />}
+        {ready && <Backdrop width={fits ? width : slot * plants.length} height={PLANT_H + 46} c={c} night={night} />}
         {fits ? row : <RtlRail>{row}</RtlRail>}
       </View>
       {sheet}

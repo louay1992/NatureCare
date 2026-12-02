@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BLOOM_AT,
+  carryCelebration,
+  GARDEN_TIMING,
   gardenEvent,
   gardenHeadline,
   gardenPlants,
@@ -11,8 +13,9 @@ import {
   pointsWord,
   progressStage,
   stageOf,
+  timelineEnd,
 } from "../src/live/storefront/garden.ts";
-import { budPath, leavesPath, petalsPath, plantForm, stemPath } from "../src/live/storefront/gardenArt.ts";
+import { budPath, leavesPath, petalsPath, plantForm, pollenPath, stem, stemPath } from "../src/live/storefront/gardenArt.ts";
 
 const tiers = [
   { id: 3, title: "متميزة", threshold: 1500, benefits: "" },
@@ -69,19 +72,22 @@ test("events compare the points she last saw with the points now", () => {
 test("scripts: arrival grows only the growing plant; a tier up blooms it, bursts pollen and celebrates once", () => {
   const first = gardenScripts(null, 40, tiers, true);
   assert.equal(first.celebrate, null);
-  assert.deepEqual(first.scripts[0], { from: 1, steps: [] });
+  assert.deepEqual(first.scripts[0], { from: 1, steps: [], retarget: false });
   assert.equal(first.scripts[1].from, 0);
   assert.equal(first.scripts[1].steps[0].to, 0.08 * BLOOM_AT);
-  assert.deepEqual(first.scripts[2], { from: 0, steps: [] });
+  assert.deepEqual(first.scripts[2], { from: 0, steps: [], retarget: false });
 
   const gain = gardenScripts(40, 240, tiers, true);
-  assert.equal(gain.scripts[1].drop, 900);
+  assert.equal(gain.scripts[1].drop, 480);
+  assert.deepEqual(gain.change, { at: 860, ms: GARDEN_TIMING.grow, curve: "out" });
   assert.equal(gain.scripts[1].sway?.kind, "gain");
   assert.equal(gain.scripts[1].steps.at(-1)?.to, 0.48 * BLOOM_AT);
 
   const up = gardenScripts(480, 520, tiers, false);
   assert.equal(up.scripts[1].drop, 0);
   assert.equal(up.scripts[1].steps.at(-1)?.to, 1);
+  assert.equal(up.scripts[1].steps.at(-1)?.curve, "linear", "the bloom runs on linear time; the petal geometry eases it");
+  assert.equal(up.scripts[1].retarget, true, "a change on screen continues from the current frame");
   assert.ok(up.scripts[1].burst != null);
   assert.equal(up.celebrate?.tier.title, "متألقة");
   assert.ok(up.scripts[2].steps.at(-1)!.at > up.scripts[1].steps.at(-1)!.at, "the next plant sprouts after the bloom");
@@ -122,9 +128,40 @@ test("the drawing is finite at every stage and the top tier wears the gold crown
   assert.deepEqual(forms.map((f) => f.species), ["daisy", "blossom", "tulip", "crown"]);
   for (const form of forms)
     for (const life of [0, 0.03, 0.2, 0.45, 0.7, 0.8, 0.9, 1]) {
-      const d = stemPath(life, 3, form, o) + leavesPath(life, 3, form, o, 1) + leavesPath(life, -2, form, o, -1, true) + budPath(life, 0, form, o) + petalsPath(life, 0, form, o, 0) + petalsPath(life, 0, form, o, 1);
+      const s = stem(life, 3, form);
+      const d = stemPath(s, o) + leavesPath(life, s, form, o, 1) + leavesPath(life, s, form, o, -1, true) + budPath(life, s, form, o) + petalsPath(life, s, form, o, 0) + petalsPath(life, s, form, o, 1);
       assert.ok(!/NaN|Infinity/.test(d), `finite path for ${form.species} at ${life}`);
     }
-  assert.equal(petalsPath(0.6, 0, forms[0], o, 0), "M50 130", "no petals before the tier is reached");
-  assert.ok(petalsPath(1, 0, forms[0], o, 0).split("Z").length > 10);
+  assert.equal(petalsPath(0.6, stem(0.6, 0, forms[0]), forms[0], o, 0), "M50 130", "no petals before the tier is reached");
+  assert.ok(petalsPath(1, stem(1, 0, forms[0]), forms[0], o, 0).split("Z").length > 10);
+  assert.equal(pollenPath(0.5, 50, 50, 1).split("M").length - 1, 8, "eight grains in one path");
+  assert.equal(pollenPath(0, 50, 50, 1), "M0 0");
+});
+
+test("an unfired tier up is carried into the next timeline and never celebrated twice", () => {
+  const up = gardenScripts(480, 520, tiers, true);
+  const fired = new Set<number>();
+  assert.equal(carryCelebration(up, null, fired).celebrate?.tier.id, 2);
+  // Points changed again before the bloom: measured from the settled 480 it is still the same tier up.
+  const again = carryCelebration(gardenScripts(480, 560, tiers, false), up.celebrate!.tier, fired);
+  assert.equal(again.celebrate?.tier.id, 2);
+  // A later change that no longer crosses the tier still owes the celebration.
+  const carried = carryCelebration(gardenScripts(520, 540, tiers, false), up.celebrate!.tier, fired);
+  assert.equal(carried.celebrate?.tier.id, 2);
+  assert.equal(carried.scripts[1].burst, 0);
+  fired.add(2);
+  const done = carryCelebration(gardenScripts(480, 560, tiers, false), up.celebrate!.tier, fired);
+  assert.equal(done.celebrate, null);
+  assert.equal(done.scripts[1].burst, undefined);
+  assert.equal(up.scripts[1].burst != null, true, "carrying never mutates the original timeline");
+});
+
+test("timelines end after their last movement; losses are shorter and in-out", () => {
+  assert.equal(timelineEnd(gardenScripts(600, 600, tiers, false)), 0, "a still revisit settles at once");
+  assert.equal(timelineEnd(gardenScripts(null, 40, tiers, true)), GARDEN_TIMING.arrive);
+  const up = gardenScripts(480, 520, tiers, true);
+  assert.equal(timelineEnd(up), up.celebrate!.at + GARDEN_TIMING.burst);
+  const loss = gardenScripts(700, 650, tiers, false);
+  assert.deepEqual(loss.change, { at: 0, ms: 480, curve: "inOut" });
+  assert.equal(timelineEnd(loss), GARDEN_TIMING.droop);
 });

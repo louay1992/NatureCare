@@ -3,7 +3,7 @@
 // callbacks from the screen, so a favourite toggle or a minute tick re-renders only what changed.
 import React, { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { cancelAnimation, cubicBezier, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, cubicBezier, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { BadgeMinus, BadgePlus, ChevronDown, ChevronLeft, Gift, Heart, Hourglass, RotateCcw, ShoppingBag, Sprout, Star, Undo2, type LucideIcon } from "lucide-react-native";
@@ -16,12 +16,12 @@ import { usePalette, useCorners } from "../../design/Theme";
 import { formatQty, isolateLtr, pointsCount, pointsUnit } from "../../design/format";
 import { radius, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
 import { offerBadge, offerBadges, stockLine, type OfferBadge } from "./club";
 import { programmeTime, recordAmountLabel, recordTone, type PointsDay, type PointsRecord } from "./pointsHistory";
 
 export const tabular = { fontVariant: ["tabular-nums" as const] };
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const reduce = ReduceMotion.System;
 
 /** Pops once when `value` changes (new points, a tier up): scale 0.88 → 1.08 → 1 with a small turn. Never loops; a
@@ -44,7 +44,6 @@ export function PopOnChange({ value, children, style }: { value: string | number
   return <Animated.View style={[style, pop]}>{children}</Animated.View>;
 }
 
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 /** A filter rail whose selection is one pill sliding behind outline chips (expo-animation "tab indicator" recipe):
  * chips are measured once with onLayout and the absolutely positioned pill animates translateX and width in 150 ms (a tens-a-day action),
  * retargeting from the current frame on rapid taps. The selected state is set at once; the pill only follows it. */
