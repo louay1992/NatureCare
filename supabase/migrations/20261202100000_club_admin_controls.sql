@@ -6,8 +6,9 @@ begin;
 --     may have no cap and a minimum order value. Any active voucher can be cancelled or have its expiry extended.
 --  2. Manual points adjustments. An addition is a points lot of its own (source 'adjustment', normal validity unless
 --     an expiry is given), so availability, expiry, redemption and debt settlement treat it like earned points. A
---     deduction follows the debt semantics already used for returns: the points become a debt that is settled at once
---     from available lots (soonest expiry first) and any remainder is settled by future lots.
+--     deduction is taken at once from available lots (soonest expiry first) and is refused when it exceeds the
+--     available balance; adjustments never create a points debt (the debt semantics of returns are unchanged).
+--     Adjustments count in tier progress (level_points) within the level window, never below zero.
 --  3. Member ledger, members list and vouchers list for the console.
 --  4. Store offers gain an order, a highlight badge and archiving. Archived offers leave the marketer store.
 -- Every admin write is idempotent on p_operation (naturecare_private.club_admin_operations), takes the marketer lock
@@ -38,13 +39,13 @@ create table naturecare_private.marketer_point_adjustments(
  reason text not null check(length(btrim(reason)) between 3 and 300),
  expires_at timestamptz,
  applied bigint not null default 0 check(applied>=0),
- debt_added bigint not null default 0 check(debt_added>=0),
+ debt_added bigint not null default 0 check(debt_added=0),
  actor uuid,
  operation_id uuid not null unique,
  created_at timestamptz not null default now(),
  check(points>0 or expires_at is null),
  check(points<0 or (applied=0 and debt_added=0)),
- check(applied+debt_added<=greatest(-points,0))
+ check(points>0 or applied=-points)
 );
 create index marketer_point_adjustments_member on naturecare_private.marketer_point_adjustments(member_id,created_at desc);
 
@@ -179,19 +180,27 @@ create trigger club_reward_shape before insert or update on public.marketer_rewa
  for each row execute function naturecare_private.club_reward_shape();
 
 -- ---------------------------------------------------------------------------------------------------------------
--- Marketer programme: store offers in the admin's order without archived ones, tier progress from sales only (a manual
--- addition does not lift a tier and a deduction does not lower it), and her points adjustments for the history.
+-- Tier progress: delivered sales (lots not reversed) earned in the level window plus every admin adjustment made in
+-- that window (additions raise it, deductions lower it), never below zero. The single source for the marketer
+-- programme, the members list and the member ledger.
+create function naturecare_private.club_level_points(p_member uuid) returns bigint language sql stable security definer set search_path='' as $$
+ with w as(select now()-make_interval(days=>coalesce((select level_days from public.marketer_programme_settings where id),30)) since)
+ select greatest(0,
+  coalesce((select sum(l.earned) from naturecare_private.marketer_point_lots l,w where l.member_id=p_member and l.source='order' and l.reversed_at is null and l.earned_at>=w.since),0)
+  +coalesce((select sum(a.points) from naturecare_private.marketer_point_adjustments a,w where a.member_id=p_member and a.created_at>=w.since),0))::bigint
+$$;
+
+-- Marketer programme: store offers in the admin's order without archived ones, tier progress including admin
+-- adjustments (naturecare_private.club_level_points), and her points adjustments for the history.
 alter function public.marketer_programme() rename to marketer_programme_before_admin_controls;
 revoke all on function public.marketer_programme_before_admin_controls() from public,anon,authenticated;
 create function public.marketer_programme() returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare member uuid:=naturecare_private.member_id();doc jsonb;days int;begin
+declare member uuid:=naturecare_private.member_id();doc jsonb;begin
  doc:=public.marketer_programme_before_admin_controls();
- select level_days into days from public.marketer_programme_settings where id;
  return doc||jsonb_build_object('club_admin_schema',1,
   'rewards',coalesce((select jsonb_agg(to_jsonb(r)-'company_cost'-'archived_at' order by r.sort_order,r.points,r.id) from public.marketer_rewards r
     where r.active and r.archived_at is null and(r.starts_at is null or r.starts_at<=now()) and(r.ends_at is null or r.ends_at>now())),'[]'::jsonb),
-  'level_points',coalesce((select sum(earned) from naturecare_private.marketer_point_lots where member_id=member and source='order'
-    and reversed_at is null and earned_at>=now()-make_interval(days=>coalesce(days,30))),0),
+  'level_points',naturecare_private.club_level_points(member),
   'point_adjustments',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'points',a.points,'reason',a.reason,'created_at',a.created_at,
      'expires_at',coalesce(l.expires_at,a.expires_at),'remaining',l.remaining,'applied',a.applied,'debt_added',a.debt_added) order by a.created_at desc,a.id)
     from(select * from naturecare_private.marketer_point_adjustments where member_id=member order by created_at desc limit 100) a
@@ -224,12 +233,11 @@ create function naturecare_private.club_damascus_date(p timestamptz) returns tex
  select to_char(p at time zone 'Asia/Damascus','DD/MM/YYYY')
 $$;
 
--- Tier of a marketer from her delivered sales in the level window, with the gap to the next tier.
+-- Tier of a marketer from her level points (sales and admin adjustments in the level window), with the gap to the next tier.
 create function naturecare_private.club_member_level(p_member uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare days int;n bigint;t public.marketer_club_tiers;nxt public.marketer_club_tiers;begin
  select coalesce(level_days,30) into days from public.marketer_programme_settings where id;
- select coalesce(sum(earned),0) into n from naturecare_private.marketer_point_lots where member_id=p_member and source='order'
-  and reversed_at is null and earned_at>=now()-make_interval(days=>coalesce(days,30));
+ n:=naturecare_private.club_level_points(p_member);
  select * into t from public.marketer_club_tiers where threshold<=n order by threshold desc limit 1;
  select * into nxt from public.marketer_club_tiers where threshold>n order by threshold limit 1;
  return jsonb_build_object('level_days',coalesce(days,30),'level_points',n,
@@ -352,11 +360,11 @@ declare actor uuid:=public.current_business_auth_id();prior jsonb;v naturecare_p
  return result;
 end $$;
 
--- Add (a lot of its own) or deduct (debt settled from available lots, remainder from future lots) points.
+-- Add (a lot of its own) or deduct (from available lots, soonest expiry first; refused above the available balance) points.
 create function public.admin_club_adjust_points(p_marketer uuid,p_points integer,p_reason text,p_expires_at timestamptz,p_operation uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare actor uuid:=public.current_business_auth_id();prior jsonb;why text:=nullif(btrim(p_reason),'');a naturecare_private.marketer_point_adjustments;
- days int;expiry timestamptz;before_debt bigint;after_debt bigint;taken bigint;result jsonb;available bigint;begin
+ days int;expiry timestamptz;need bigint;used bigint;lot record;result jsonb;available bigint;begin
  if not public.is_admin() then raise exception 'غير مسموح';end if;
  prior:=naturecare_private.club_admin_replay(p_operation,'adjust_points');
  if prior is not null then return prior;end if;
@@ -377,15 +385,26 @@ declare actor uuid:=public.current_business_auth_id();prior jsonb;why text:=null
    values(a.id,p_marketer,p_points,p_points,now(),expiry,'adjustment');
   perform naturecare_private.marketer_settle_debt(p_marketer);
  else
+  -- An outstanding return debt is settled first, as before any redemption. Her lots stay locked until commit, so no
+  -- concurrent redemption or settlement can spend the points between the check and the deduction.
   perform naturecare_private.marketer_settle_debt(p_marketer);
-  select coalesce(points,0) into before_debt from naturecare_private.marketer_point_debts where member_id=p_marketer;
-  insert into naturecare_private.marketer_point_debts(member_id,points) values(p_marketer,-p_points)
-   on conflict(member_id) do update set points=marketer_point_debts.points+excluded.points;
-  perform naturecare_private.marketer_settle_debt(p_marketer);
-  select points into after_debt from naturecare_private.marketer_point_debts where member_id=p_marketer;
-  taken:=coalesce(before_debt,0)-p_points-after_debt;
-  insert into naturecare_private.marketer_point_adjustments(member_id,points,reason,actor,operation_id,applied,debt_added)
-   values(p_marketer,p_points,why,actor,p_operation,taken,-p_points-taken) returning * into a;
+  perform 1 from naturecare_private.marketer_point_lots where member_id=p_marketer for update;
+  select coalesce(sum(remaining),0) into available from naturecare_private.marketer_point_lots
+   where member_id=p_marketer and reversed_at is null and(expires_at is null or expires_at>now());
+  need:=-p_points;
+  if need>available then
+   raise exception 'لا يمكن خصم % نقطة: الرصيد المتاح % نقطة فقط.',
+    translate(need::text,'0123456789','٠١٢٣٤٥٦٧٨٩'),translate(available::text,'0123456789','٠١٢٣٤٥٦٧٨٩');
+  end if;
+  insert into naturecare_private.marketer_point_adjustments(member_id,points,reason,actor,operation_id,applied)
+   values(p_marketer,p_points,why,actor,p_operation,need) returning * into a;
+  for lot in select order_id,remaining from naturecare_private.marketer_point_lots where member_id=p_marketer and reversed_at is null
+    and remaining>0 and(expires_at is null or expires_at>now()) order by expires_at nulls last,earned_at,order_id loop
+   used:=least(need,lot.remaining);
+   update naturecare_private.marketer_point_lots set remaining=remaining-used where order_id=lot.order_id;
+   need:=need-used;
+   exit when need=0;
+  end loop;
  end if;
  select coalesce(sum(remaining),0) into available from naturecare_private.marketer_point_lots where member_id=p_marketer and reversed_at is null and(expires_at is null or expires_at>now());
  insert into naturecare_private.marketer_notices(member_id,kind,title,body) values(p_marketer,'points','تعديل على نقاطك',

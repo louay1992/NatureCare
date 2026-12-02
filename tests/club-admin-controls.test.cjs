@@ -153,7 +153,7 @@ test('Club admin controls',async t=>{
    assert.equal((await action(gv.id,'cancel',{reason:'هدف ملغى'})).voucher.source,'goal','goal vouchers can be cancelled too');
   });
 
-  await t.test('adjust points: additions are lots with the normal validity, deductions follow debt semantics, all visible to her',async()=>{
+  await t.test('adjust points: additions are lots with the normal validity, deductions use available points only, all visible to her',async()=>{
    await assert.rejects(adjust(mira,0),/غير صفري/);
    await assert.rejects(adjust(mira,10,'x'),/سبب التعديل/);
    await assert.rejects(adjust(mira,-10,'خصم',days(10)),/للنقاط المضافة فقط/);
@@ -161,6 +161,7 @@ test('Club admin controls',async t=>{
    await assert.rejects(adjust(id(999),10),/المسوّقة غير موجودة/);
    const start=await available('Mira');
    const levelBefore=Number((await programme('Mira')).level_points);
+   assert.ok(levelBefore<500,'fixture: Mira starts in the first tier');
    const operation=nextOp();
    let r=await adjust(mira,100,'تعويض نقاط طلب',null,operation);
    assert.equal(Number(r.available),start+100);assert.equal(Number(r.debt),0);
@@ -170,27 +171,57 @@ test('Club admin controls',async t=>{
    r=await adjust(mira,50,'حملة خاصة',days(3));
    assert.ok(Math.abs(Date.parse(r.expires_at)-Date.parse(days(3)))<120000,'an explicit expiry');
    let p=await programme('Mira');
-   assert.equal(Number(p.level_points),levelBefore,'manual points never lift the tier');
+   assert.equal(Number(p.level_points),levelBefore+150,'additions count in tier progress');
    assert.equal(p.point_adjustments.length,2);assert.equal(p.point_adjustments[0].reason,'حملة خاصة');assert.equal(Number(p.point_adjustments[0].remaining),50);
    assert.equal(p.lots.some(l=>l.order_id===r.adjustment_id),false,'order lots stay order lots');
-   // A deduction consumes the soonest expiring lot first.
+   // A deduction consumes the soonest expiring lot first, and lowers tier progress.
    r=await adjust(mira,-30,'تصحيح خطأ إدخال');
    assert.equal(Number(r.applied),30);assert.equal(Number(r.debt_added),0);assert.equal(Number(r.available),start+120);
    const special=(await raw("select l.remaining from naturecare_private.marketer_point_lots l join naturecare_private.marketer_point_adjustments a on a.id=l.order_id where a.reason='حملة خاصة'"))[0];
    assert.equal(Number(special.remaining),20,'FIFO by expiry');
-   // More than available: the rest becomes a debt paid by the next delivered order.
+   assert.equal(Number((await programme('Mira')).level_points),levelBefore+120);
+   // Tier rises after an addition and falls after a deduction, for her and in the console.
+   const club=await import('../apps/marketer/src/live/storefront/club.ts');
+   const tierOf=async()=>{await as('admin');return (await one('select admin_club_member($1)',[mira])).summary;};
+   assert.equal((await tierOf()).tier.id,1);
+   await adjust(mira,500,'ترقية استثنائية');
+   let s=await tierOf();
+   assert.equal(s.tier.id,2,'tier rises after an addition');assert.equal(Number(s.level_points),levelBefore+620);
+   assert.equal(s.next_tier.id,3);assert.equal(Number(s.next_tier.gap),1500-(levelBefore+620));
+   p=await programme('Mira');assert.equal(Number(p.level_points),levelBefore+620);assert.equal(club.clubLevel(p).current?.id,2,'the app shows the higher tier');
+   await as('admin');assert.equal((await one("select admin_club_members('mira',null,0,10)")).rows[0].tier.id,2,'the members list agrees');
+   await adjust(mira,-500,'إلغاء الترقية');
+   s=await tierOf();assert.equal(s.tier.id,1,'tier falls after a deduction');assert.equal(Number(s.level_points),levelBefore+120);
+   assert.equal(club.clubLevel(await programme('Mira')).current?.id,1);
+   // A deduction above the available balance is refused with the real numbers, and changes nothing.
    const all=await available('Mira');
-   r=await adjust(mira,-(all+7),'استرجاع نقاط مكررة');
-   assert.equal(Number(r.available),0);assert.equal(Number(r.applied),all);assert.equal(Number(r.debt_added),7);assert.equal(Number(r.debt),7);
-   p=await programme('Mira');assert.equal(Number(p.debt),7);
+   const arabic=n=>String(n).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+   const before=await count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1',[mira]);
+   await assert.rejects(adjust(mira,-(all+7),'استرجاع نقاط مكررة'),err=>err.message===`لا يمكن خصم ${arabic(all+7)} نقطة: الرصيد المتاح ${arabic(all)} نقطة فقط.`);
+   assert.equal(await available('Mira'),all);assert.equal(Number((await programme('Mira')).debt),0,'never a debt');
+   assert.equal(await count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1',[mira]),before);
+   // The exact balance can be deducted.
+   r=await adjust(mira,-all,'استرجاع نقاط مكررة');
+   assert.equal(Number(r.available),0);assert.equal(Number(r.applied),all);assert.equal(Number(r.debt_added),0);assert.equal(Number(r.debt),0);
+   assert.equal(await count('select count(*) n from naturecare_private.marketer_point_adjustments where debt_added<>0'),0);
    await sell('Mira',id(43),2);                         // 10 points
-   p=await programme('Mira');assert.equal(Number(p.debt),0);assert.equal(Number(p.available),3,'the new lot paid the debt first');
-   assert.equal(await count("select count(*) n from naturecare_private.marketer_notices where member_id=$1 and title='تعديل على نقاطك'",[mira]),4);
-   assert.ok(await count("select count(*) n from commerce_audit_log where entity_kind='marketer_point_adjustments'")>=4);
+   p=await programme('Mira');assert.equal(Number(p.debt),0);assert.equal(Number(p.available),10);
+   assert.equal(await count("select count(*) n from naturecare_private.marketer_notices where member_id=$1 and title='تعديل على نقاطك'",[mira]),6);
+   assert.ok(await count("select count(*) n from commerce_audit_log where entity_kind='marketer_point_adjustments'")>=6);
    // The marketer app lists the adjustments in her points history with their sign and reason.
    const history=await import('../apps/marketer/src/live/storefront/pointsHistory.ts');
    const rows=history.pointsHistory(p).filter(x=>x.kind==='adjusted');
-   assert.equal(rows.length,4);assert.ok(rows.some(x=>x.gain&&x.points===100));assert.ok(rows.some(x=>!x.gain&&x.points===30&&x.detail==='تصحيح خطأ إدخال'));
+   assert.equal(rows.length,6);assert.ok(rows.some(x=>x.gain&&x.points===100));assert.ok(rows.some(x=>!x.gain&&x.points===30&&x.detail==='تصحيح خطأ إدخال'));
+  });
+
+  await t.test('tier progress never goes below zero',async()=>{
+   // Rana's sales fall outside the level window; a deduction of her (still valid) points would make progress negative.
+   await raw("update naturecare_private.marketer_point_lots set earned_at=earned_at-interval '60 days' where member_id=$1 and source='order'",[rana]);
+   assert.equal(Number((await programme('Rana')).level_points),0);
+   const r=await adjust(rana,-1,'تصحيح');assert.equal(Number(r.applied),1);
+   assert.equal(Number((await programme('Rana')).level_points),0,'clamped at zero');
+   await as('admin');const s=(await one('select admin_club_member($1)',[rana])).summary;
+   assert.equal(Number(s.level_points),0);assert.equal(s.tier.id,1);assert.equal(Number(s.next_tier.gap),500);
   });
 
   await t.test('points added by the admin can be redeemed, and a rejected claim returns them to their lot',async()=>{
@@ -210,7 +241,7 @@ test('Club admin controls',async t=>{
    let r=await one('select admin_club_members(null,null,0,50)');
    assert.equal(r.total,3);assert.deepEqual(r.rows.map(x=>x.name),['Huda Nasser','Mira Saleh','Rana Haddad']);
    const m=r.rows.find(x=>x.id===mira);
-   assert.equal(m.team,'Team Alpha');assert.equal(Number(m.available),3);assert.ok(m.tier&&m.tier.id===1);assert.ok(m.last_activity);
+   assert.equal(m.team,'Team Alpha');assert.equal(Number(m.available),10);assert.ok(m.tier&&m.tier.id===1);assert.ok(m.last_activity);
    assert.equal(r.rows.find(x=>x.id===rana).active_vouchers,2);
    assert.equal((await one("select admin_club_members('mira',null,0,50)")).total,1);
    assert.equal((await one("select admin_club_members('0302',null,0,50)")).rows[0].id,rana);
@@ -227,7 +258,7 @@ test('Club admin controls',async t=>{
    const r=await one('select admin_club_member($1)',[mira]);
    assert.equal(r.member.name,'Mira Saleh');assert.equal(r.member.team,'Team Alpha');
    const s=r.summary;
-   assert.equal(Number(s.available),3);assert.equal(Number(s.debt),0);assert.equal(Number(s.adjusted_in),150);assert.ok(Number(s.adjusted_out)>30);
+   assert.equal(Number(s.available),10);assert.equal(Number(s.debt),0);assert.equal(Number(s.adjusted_in),650);assert.ok(Number(s.adjusted_out)>530);
    assert.ok(s.tier&&s.next_tier&&Number(s.next_tier.gap)===Number(s.next_tier.threshold)-Number(s.level_points));
    const kinds=new Set(r.history.map(h=>h.kind));
    for(const k of ['earned','adjustment','voucher_issued'])assert.ok(kinds.has(k),k);

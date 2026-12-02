@@ -125,18 +125,28 @@ admin_club_adjust_points(
   after the programme validity (`marketer_programme_settings.validity_days`, no expiry when that is empty). It counts
   in `available`, expiry reminders, redemptions (soonest expiry first) and debt settlement exactly like earned points.
   An outstanding points debt is paid from it first, as with a delivered order.
-- **Deduction**: follows the debt semantics already used for returns. The points are taken at once from available
-  lots, soonest expiry first (`applied`); anything above her available balance stays as a points debt (`debt_added`)
-  that her next lots pay first. The balance never goes below zero.
-- Tier progress (`level_points`) counts delivered sales only: adjustments neither lift nor lower a tier.
+- **Deduction**: taken at once from available lots, soonest expiry first (`applied` always equals `-points`). Any
+  outstanding points debt from returns is settled first (as before a redemption); then, if `-p_points` is more than
+  her available balance, the call is **refused** and nothing changes. Her lots are locked (`FOR UPDATE`, plus the
+  marketer lock every points writer takes) so a concurrent redemption cannot spend the points between the check and
+  the deduction. Deducting exactly the available balance is allowed (she ends at 0).
+- Adjustments **never create a points debt**: `debt_added` is always `0` (kept in the output for compatibility).
+  Return debts behave exactly as before.
+- **Tier**: adjustments count in tier progress. `level_points` = points of delivered, not reversed orders earned in
+  the last `level_days` days + the sum of all adjustments made in the same window (additions raise it, deductions
+  lower it), never below `0`. The same value drives `marketer_programme().level_points` (her tier and progress in the
+  app), `admin_club_members().rows[].tier/level_points` and `admin_club_member().summary.level_points/tier/next_tier`.
 
 ```json
-{ "adjustment_id": "c2a0…", "points": -40, "expires_at": null, "applied": 33, "debt_added": 7,
-  "available": 0, "debt": 7 }
+{ "adjustment_id": "c2a0…", "points": -40, "expires_at": null, "applied": 40, "debt_added": 0,
+  "available": 80, "debt": 0 }
 ```
 
 Errors: `أدخلي عدد نقاط غير صفري حتى مليون`, `اكتبي سبب التعديل (3 إلى 300 حرف)`,
-`تاريخ الانتهاء للنقاط المضافة فقط`, `تاريخ انتهاء النقاط بين يوم وخمس سنوات من الآن`, `المسوّقة غير موجودة`.
+`تاريخ الانتهاء للنقاط المضافة فقط`, `تاريخ انتهاء النقاط بين يوم وخمس سنوات من الآن`, `المسوّقة غير موجودة`, and
+the overdraft refusal with the real numbers in Arabic-Indic digits, for example
+`لا يمكن خصم ١٢٠ نقطة: الرصيد المتاح ٨٠ نقطة فقط.` (the console can show the balance from the members list before
+submitting).
 
 The marketer sees adjustments in `marketer_programme().point_adjustments` (newest first, up to 100):
 
@@ -171,8 +181,9 @@ The marketer sees adjustments in `marketer_programme().point_adjustments` (newes
 Summary fields: `available` usable now; `reserved` held by pending claims; `earned` from delivered orders (not
 reversed); `reversed` from returned orders; `redeemed` spent on fulfilled claims; `expired` unused points past their
 expiry; `adjusted_in` / `adjusted_out` admin additions and deductions; `debt` outstanding points debt; `expected` points
-of her orders still on their way; `tier`/`next_tier` from `level_points` (delivered sales in the last `level_days`
-days; `next_tier` is null at the top tier).
+of her orders still on their way; `tier`/`next_tier` from `level_points` (delivered sales plus admin adjustments in
+the last `level_days` days, never below 0; `next_tier.gap` = its threshold − `level_points`; `next_tier` is null at the
+top tier).
 
 History: newest first, up to 500 rows. `points` is signed (+ adds to her balance, − takes from it); `amount` is money
 (voucher value or credit). Kinds:
@@ -272,7 +283,7 @@ Errors: `إجراء غير صالح`, `العرض غير موجود`.
 ## Marketer-side changes (installed apps keep working)
 
 - `marketer_programme()` gains `club_admin_schema: 1`, `point_adjustments`, ordered `rewards`, and `level_points`
-  from sales only.
+  that includes admin adjustments in the level window (never below 0).
 - Vouchers gain `source`, `reason`, `min_order`, `cancelled_at`, `cancel_reason`; `goal_id` may be null; `state` and
   `status` may be `cancelled`. Staff ids and operation ids are never sent to the marketer.
 - The marketer app (`apps/marketer`) reads all of this: cancelled badge, reason line, uncapped percent and minimum
