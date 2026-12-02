@@ -1,4 +1,6 @@
-import { isShipping, shippingActionLabel, shippingStages } from "../domain/shipping";
+import { isShipping, shippingActionLabel, shippingOps, trackingLink } from "../domain/shipping";
+import { ShippingBadge } from "./ShippingBadge";
+import { isResting } from "./shippingBadgeCore";
 import React, { useContext, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
@@ -13,7 +15,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont, StatusBadge } from "./primitives";
+import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
@@ -98,6 +100,8 @@ export function OrderCard({
   ops,
   onOps,
   onPlan,
+  shippingCompany,
+  shippingVisible = true,
 }: {
   order: Order;
   currency: string;
@@ -117,6 +121,10 @@ export function OrderCard({
   onOps?: (kind: OpsAction, o: Order) => void;
   /** 3.7: opens the captain's private note and planned time of an order in delivery. */
   onPlan?: (o: Order) => void;
+  /** Shipping orders: the company's name and tracking template (optional; the details just omit them). */
+  shippingCompany?: { name?: string | null; tracking_url_template?: string | null } | null;
+  /** Shipping orders: false while the card is off screen, so its glyph does not play. */
+  shippingVisible?: boolean;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -140,13 +148,17 @@ export function OrderCard({
     k = statuses[o.status],
     proposedAction = primaryAction(o.status),
     action =
-      proposedAction && orderActionAllowed(o, proposedAction)
+      // A resting shipping stage (delivered by the carrier, return received) offers no action at all.
+      proposedAction && orderActionAllowed(o, proposedAction) && !(isShipping(o) && o.shipping_stage && isResting(o.shipping_stage))
         ? proposedAction
         : null,
     pending = requests.find(
       (r) => r.order_id === o.id && r.status === "pending",
     );
+  const shipping = isShipping(o) && !!o.shipping_stage;
+  const shippingMoves = isShipping(o) ? shippingOps(o).length : 0;
   const shippingLabel = isShipping(o) ? shippingActionLabel(o) ?? "تفاصيل الشحنة" : null;
+  const trackUrl = isShipping(o) ? trackingLink(shippingCompany?.tracking_url_template, o.waybill_no) : null;
   const actionLabel = changing
     ? "جارٍ الحفظ…"
     : shippingLabel
@@ -158,6 +170,8 @@ export function OrderCard({
       : action === "assigned"
         ? "استرجاع الطلب"
         : "تم التسليم";
+  // A shipping order with no move left (stage resting or not in delivery) keeps a calm, outlined «details» button.
+  const quiet = isShipping(o) && shippingMoves === 0 && !changing;
   const contactButtons = [
     {
       label: "اتصال",
@@ -203,6 +217,11 @@ export function OrderCard({
       .catch(() => onError("تعذّر النسخ"));
   // The same actions the card and its details offer, in one menu (long press or «⋯»).
   const actions: MenuAction[] = [
+    // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
+    ...(isShipping(o) && action && !actionsDisabled
+      ? [{ label: shippingMoves ? "إجراءات الشحنة" : "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
+    ...(trackUrl ? [{ label: "تتبّع الشحنة", icon: "pin", onPress: () => link(trackUrl) }] : []),
+    ...(isShipping(o) && o.waybill_no ? [{ label: "نسخ رقم البوليصة", icon: "copy", onPress: () => copy(o.waybill_no!, "رقم البوليصة") }] : []),
     ...contactButtons.filter((b) => b.url).map((b) => ({ label: b.label, icon: b.icon, onPress: () => link(b.url!) })),
     ...(o.customer_phone ? [{ label: "نسخ الرقم", icon: "copy", onPress: () => copy(o.customer_phone, "الرقم") }] : []),
     ...(copyText ? [{ label: "نسخ العنوان", icon: "copy", onPress: copyAddress }] : []),
@@ -289,7 +308,7 @@ export function OrderCard({
       {/* Head: state, number · time · pieces, and the menu. Dense cards fold this into the name row. */}
       {!dense && (
         <View style={[s.row, { justifyContent: "space-between", gap: 6, minHeight: 28 }]}>
-          {badge}
+          {!shipping && badge}
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, flex: 1 }]}>
             #{o.order_no} · {when}
           </Text>
@@ -309,7 +328,7 @@ export function OrderCard({
           </Text>
           {dense && (
             <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, fontSize: 11, lineHeight: 18 }]}>
-              #{o.order_no} · {when} · {k.label}
+              #{o.order_no} · {when}{shipping ? "" : " · " + k.label}
             </Text>
           )}
         </Pressable>
@@ -325,11 +344,19 @@ export function OrderCard({
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
-      {isShipping(o) && o.shipping_stage ? (
-        <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-          <StatusBadge icon="truck" label={"شحن · " + shippingStages[o.shipping_stage].label} tone={shippingStages[o.shipping_stage].tone} />
-          {o.waybill_no ? <Text style={s.muted}>{"بوليصة " + o.waybill_no}</Text> : null}
-        </View>
+      {shipping ? (
+        <ShippingBadge
+          testID={"shipping-" + o.id}
+          stage={o.shipping_stage!}
+          waybill={o.waybill_no}
+          density={density}
+          room={room}
+          company={shippingCompany?.name}
+          visible={shippingVisible}
+          trackingUrl={trackUrl}
+          onTrack={trackUrl ? () => link(trackUrl) : undefined}
+          onCopy={(v) => copy(v, "رقم البوليصة")}
+        />
       ) : null}
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
@@ -476,10 +503,10 @@ export function OrderCard({
               disabled={actionsDisabled}
               accessibilityState={{ disabled: actionsDisabled }}
               onPress={() => onAction(o, action)}
-              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, minHeight: btn, paddingHorizontal: 10, backgroundColor: colors.action, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
-              <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color="#fff" size={18} />
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.actionText, { color: "#fff", flexShrink: 1 }]}>{actionLabel}</Text>
+              <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color={quiet ? colors.primary : "#fff"} size={18} />
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.actionText, { color: quiet ? colors.primary : "#fff", flexShrink: 1 }]}>{actionLabel}</Text>
             </Pressable>
           )}
           {isOpen && (
