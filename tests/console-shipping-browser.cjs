@@ -1,0 +1,109 @@
+// Drive the real administrator Shipping route with isolated responses and recorded calls: orders and filters, a
+// stage action, a company, the area setup, and a settlement with its live totals. Rules stay server-side.
+const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const fixture=`
+window.DELIVERY_CONFIG=window.DELIVERY_CONFIG||{};
+const session={user:{id:'admin-test',email:'admin@example.test'},access_token:'fixture'};
+window.shipCalls=[];
+const company={id:'co-1',name:'زاجل',active:true,tracking_url:'https://zajil.example/t/{waybill}',remit_days:5,cod_fee_percent:2,cod_fee_flat:500,return_loss_bearer:'captain',notes:'',areas:2,in_flight:1,due_count:2,due_total:300000,overdue_count:1,oldest_due:'2026-11-20T08:00:00Z'};
+const order=(id,no,stage,cod,extra={})=>({id,order_no:no,created_at:'2026-12-01T08:00:00Z',customer_name:'<b>ريم</b>',customer_phone:'0933000011',status:'in_delivery',stage,waybill_no:stage==='awaiting_handoff'?null:'ZJ-'+no,cod_state:cod,cod_amount:cod==='not_due'?null:150000,items_total:140000,delivery_fee:10000,officer_fee:3000,company_id:'co-1',company_name:'زاجل',officer_name:'سامي',province:'حلب',area:'الشهباء',tracking_url:stage==='awaiting_handoff'?null:'https://zajil.example/t/ZJ-'+no,...extra});
+const rows=[order('o-1',101,'awaiting_handoff','not_due'),order('o-2',102,'in_transit','not_due'),order('o-3',103,'delivered_by_carrier','due_from_carrier'),order('o-4',104,'delivered_by_carrier','due_from_carrier')];
+window.supabase={createClient:()=>({
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ from:()=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
+ rpc:async(name,args)=>{
+  let data=[];
+  if(name==='my_access')data={role:'full'};
+  if(name==='subscription_access')data={schema:1,allowed:true,configured:false};
+  if(name==='commerce_admin_data')data={categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]};
+  if(name==='commerce_operations_summary')data={waiting:[],waiting_count:0,reservations:[]};
+  if(name==='earnings_admin_overview')data={withdrawals:[],captains:[],settings:{},totals:{},negative:[]};
+  if(name==='admin_shipping_overview')data={companies:[company],officer_fees:[{captain_id:'cap-1',name:'سامي',orders:2,total:6000,order_ids:['o-3','o-4']}],return_losses:[{captain_id:'cap-1',name:'سامي',orders:1,total:25000,order_ids:['o-9']}],stages:{}};
+  if(name==='admin_shipping_orders'){window.shipCalls.push({name,args});const f=args.p_filters;const list=rows.filter(r=>(!f.company||r.company_id===f.company)&&(!f.stage||r.stage===f.stage)&&(!f.cod||r.cod_state===f.cod)&&(!f.search||String(r.order_no)===f.search));data={total:list.length,offset:0,rows:list};}
+  if(name==='admin_shipping_coverage')data={captains:[{id:'cap-1',name:'سامي'}],provinces:[{id:'p-1',name:'حلب',active:true,areas:[{id:'a-1',name:'الشهباء',active:true,mode:'shipping',company_id:'co-1',captain_id:'cap-1',captain_name:'سامي',delivery_fee:10000,officer_fee:3000},{id:'a-2',name:'الفرقان',active:true,mode:'delivery',company_id:null,captain_id:null,captain_name:null,delivery_fee:7000,officer_fee:0}]}]};
+  if(name==='admin_shipping_settlements')data={rows:[{id:'s-1',settlement_no:7,company_name:'زاجل',received_on:'2026-11-28',orders:3,gross_amount:450000,fees_total:10000,expected_net:440000,received_amount:430000,difference:-10000,created_by:'admin@example.test'}]};
+  if(['shipping_handoff','admin_save_shipping_company','admin_set_fulfillment','admin_record_carrier_settlement','shipping_deliver'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_set_fulfillment'?1:'x';}
+  return {data,error:null};
+ },channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
+})};`;
+(async()=>{
+ const root=path.resolve('dist');
+ const server=http.createServer(async(req,res)=>{
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  const file=path.join(root,pathname==='/console'?'console.html':pathname);
+  try{const body=await fs.readFile(file);res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'text/html');res.end(body);}catch{res.statusCode=404;res.end('missing');}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:840}});
+  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/console#shipping');
+  const sheet=page.locator('#sheet'),calls=()=>page.evaluate(()=>window.shipCalls);
+  await page.getByText('#101').waitFor();
+  assert.equal(await page.locator('#page tbody tr').count(),4);
+  assert.equal(await page.locator('#page b',{hasText:'ريم'}).count(),0,'customer names are escaped');
+  assert.ok(await page.getByText('مستحقة على الشركة').first().isVisible(),'company summary card');
+  assert.equal(await page.locator('a[href="https://zajil.example/t/ZJ-102"]').count(),1,'tracking link');
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-orders.png',fullPage:true});
+
+  await page.locator('[data-ship-filter=search]').fill('103');await page.waitForTimeout(600);
+  assert.equal(await page.locator('#page tbody tr').count(),1);
+  await page.locator('[data-ship-filter=search]').fill('');await page.waitForTimeout(600);
+
+  // hand-off needs a waybill, then calls the server once
+  await page.locator('tr',{hasText:'#101'}).getByRole('button',{name:'إجراء'}).click();
+  await sheet.getByRole('button',{name:'تأكيد التسليم للشركة'}).click();
+  assert.match(await sheet.locator('[data-ship-error]').innerText(),/رقم البوليصة/,'a waybill is required');
+  await sheet.locator('input[name=waybill]').fill('ZJ-777');
+  await sheet.getByRole('button',{name:'تأكيد التسليم للشركة'}).click();
+  await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='shipping_handoff'));
+  assert.deepEqual((await calls()).find(c=>c.name==='shipping_handoff').args,{p_order:'o-1',p_waybill:'ZJ-777',p_note:null});
+
+  // an in-transit order offers the stage actions
+  await page.locator('tr',{hasText:'#102'}).getByRole('button',{name:'إجراء'}).click();
+  await sheet.getByRole('button',{name:'استلمها الزبون ودفع'}).click();
+  await sheet.getByRole('button',{name:'تأكيد'}).click();
+  await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='shipping_deliver'));
+
+  // settlements: live totals then one call with the picked orders and their fees
+  await page.getByRole('tab',{name:/التسويات/}).click();
+  await page.getByText('كشوف التسوية').waitFor();
+  assert.ok(await page.getByText('أجور مسؤولي الشحن غير المدفوعة').isVisible());
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-settlements.png',fullPage:true});
+  await page.locator('tr',{hasText:'زاجل'}).first().getByRole('button',{name:'تسجيل تحويل'}).click();
+  await sheet.locator('input[name=received]').fill('290000');
+  const totals=await sheet.locator('[data-ship-totals]').innerText();
+  assert.match(totals,/المتوقع/);
+  await sheet.getByRole('button',{name:'تسجيل التحويل'}).click();
+  await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='admin_record_carrier_settlement'));
+  const settle=(await calls()).find(c=>c.name==='admin_record_carrier_settlement').args;
+  assert.equal(settle.p_company,'co-1');assert.equal(settle.p_received,290000);assert.deepEqual(settle.p_items.map(i=>i.order_id),['o-3','o-4']);
+  assert.ok(settle.p_items.every(i=>i.fee===3500),'fees default to the company rates (2% of 150000 + 500)');
+
+  // setup: a company and an area type
+  await page.getByRole('tab',{name:/الشركات والمناطق/}).click();
+  await page.getByText('نوع التنفيذ حسب المحافظة والمنطقة').waitFor();
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-setup.png',fullPage:true});
+  await page.getByRole('button',{name:'شركة جديدة'}).click();
+  await sheet.locator('input[name=name]').fill('أرامكس');
+  await sheet.getByRole('button',{name:'حفظ الشركة'}).click();
+  await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='admin_save_shipping_company'));
+  assert.equal((await calls()).find(c=>c.name==='admin_save_shipping_company').args.p_data.name,'أرامكس');
+  await page.locator('summary',{hasText:'حلب'}).click();
+  await page.getByRole('button',{name:'تعيين نوع التنفيذ'}).click();
+  await sheet.getByRole('button',{name:'تطبيق'}).click();
+  assert.match(await sheet.locator('[data-ship-error]').innerText(),/شركة الشحن/,'company is required for shipping');
+  await sheet.locator('select[name=company]').selectOption('co-1');await sheet.locator('select[name=officer]').selectOption('cap-1');
+  await sheet.locator('input[name=delivery_fee]').fill('12000');
+  await sheet.getByRole('button',{name:'تطبيق'}).click();
+  await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='admin_set_fulfillment'));
+  const fulfil=(await calls()).find(c=>c.name==='admin_set_fulfillment').args;
+  assert.deepEqual([fulfil.p_province,fulfil.p_mode,fulfil.p_company,fulfil.p_officer,fulfil.p_delivery_fee,fulfil.p_areas],['p-1','shipping','co-1','cap-1',12000,['a-1','a-2']]);
+  assert.deepEqual(errors,[],'no page errors');
+  console.log('Console shipping route passed orders, filters, hand-off, delivery, settlement totals and fees, company and area setup.');
+ }finally{await browser?.close();server.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

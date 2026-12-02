@@ -62,7 +62,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
   const ledger=async o=>(await raw("select role,kind,amount::numeric a from naturecare_private.ledger_entries where order_id=$1 and kind='order_profit' order by role",[o])).map(r=>[r.role,Number(r.a)]);
   const balance=async()=>Number((await raw(`select balance from captain_balances where captain_id='${id(2)}'`))[0].balance);
   const stock=async()=>Number((await raw(`select qty from stock where warehouse_id='${id(3)}' and product_id='${id(1)}'`))[0].qty);
-  let o1,o2,o3;
+  let o1,o2,o3,o4;
 
   await t.test('setup: validation, the officer becomes the area captain, a normal area stays delivery',async()=>{
    await as('admin');
@@ -155,6 +155,69 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await as('cap1');await one('select cancel_order($1,null)',[o3]);
    assert.equal((await order(o3)).status,'cancelled');
    await assert.rejects(one('select shipping_handoff($1,$2)',[(await raw("select id from orders where fulfillment_type='delivery' limit 1"))[0].id,'ZZ-9999']),/ليس طلب شحن/);
+  });
+
+  await t.test('fees: the province fee and the officer wage are saved on the order; the wage is not a captain statement wage',async()=>{
+   await as('admin');
+   await assert.rejects(one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[shipArea],'shipping',company,id(2),-1,null]),/أجرة الشحن/);
+   await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[shipArea],'shipping',company,id(2),20,3]);
+   const a=(await raw('select delivery_fee::numeric f,officer_fee::numeric w from delivery_areas where id=$1',[shipArea]))[0];
+   assert.deepEqual([Number(a.f),Number(a.w)],[20,3]);
+   const o=await place(id(44),[{product_id:id(1),qty:1,profit:10}],shipArea);o4=o;await as('admin');
+   const r=await order(o);assert.deepEqual([Number(r.delivery_fee),Number(r.officer_fee)],[20,3]);
+   await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[shipArea],'shipping',company,id(2),15,null]);
+   assert.equal(Number((await order(o)).officer_fee),3,'later area changes do not touch a placed order');
+   await as('cap1');await one('select shipping_handoff($1,$2)',[o,'ZJ-3003']);await one('select shipping_deliver($1,null)',[o]);
+   const w=await one("select captain_account_overview(current_date-30,current_date+1)");
+   assert.equal(Number(w.wages.delivery),0,'a shipping order is not a wage in the captain statement');
+  });
+
+  await t.test('settlement: one transfer pays orders once, computes fees, credits profit, reports the difference',async()=>{
+   await as('admin');
+   const items=[{order_id:o1},{order_id:o4}];
+   await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(90),company,'2026-12-02',100,JSON.stringify([{order_id:o1}])]),/ليس مستحقاً/);
+   await as('cap1');await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(91),company,'2026-12-02',100,JSON.stringify([{order_id:o4}])]),/غير مسموح/);
+   await as('admin');
+   await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(92),company,'2026-12-02',100,JSON.stringify([{order_id:o4,fee:99999}])]),/رسوم/);
+   const due=Number((await order(o4)).cod_amount);
+   const sid=await one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,$6)',[id(93),company,'2026-12-02',due-10,JSON.stringify([{order_id:o4}]),'تحويل أول']);
+   const s=(await raw('select * from carrier_settlements where id=$1',[sid]))[0];
+   assert.deepEqual([Number(s.gross_amount),Number(s.fees_total),Number(s.expected_net),Number(s.difference)],[due,Math.round(due*2)/100,due-Math.round(due*2)/100,-10+Math.round(due*2)/100]);
+   assert.equal((await order(o4)).cod_state,'settled');
+   assert.ok((await ledger(o4)).some(([r])=>r==='marketer'),'profit credited with the money');
+   assert.equal(await one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,$6)',[id(93),company,'2026-12-02',due-10,JSON.stringify([{order_id:o4}]),'تحويل أول']),sid,'a repeat returns the same settlement');
+   await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(94),company,'2026-12-02',1,JSON.stringify([{order_id:o4}])]),/ليس مستحقاً/,'an order is paid once');
+   assert.equal((await one('select admin_shipping_settlements($1)',[company])).rows.length,1);
+  });
+
+  await t.test('write-off, officer fees and loss follow-up',async()=>{
+   const o6=await place(id(46),[{product_id:id(1),qty:1,profit:10}],shipArea);
+   await as('cap1');await one('select shipping_handoff($1,$2)',[o6,'ZJ-6006']);await one('select shipping_receive_return($1,$2,$3,null)',[o6,'captain',25]);
+   await as('admin');
+   const ov=await one('select admin_shipping_overview()');
+   const co=ov.companies.find(c=>c.id===company);
+   assert.deepEqual([co.due_count,Number(co.due_total)>0],[0,false],'o1 was settled directly and o4 through the settlement');
+   assert.ok(ov.officer_fees.length>=1&&Number(ov.officer_fees[0].total)>=3);
+   assert.deepEqual(ov.return_losses.map(r=>[r.name,Number(r.total)]),[['Sami',25]]);
+   assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),ov.officer_fees[0].orders);
+   assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),0,'paid once');
+   assert.equal(await one('select admin_settle_return_losses($1)',[ov.return_losses[0].order_ids]),1);
+   const o5=await place(id(45),[{product_id:id(1),qty:1,profit:10}],shipArea);
+   await as('cap1');await one('select shipping_handoff($1,$2)',[o5,'ZJ-5005']);await one('select shipping_deliver($1,null)',[o5]);
+   await as('admin');await assert.rejects(one('select admin_write_off_shipping_order($1,null)',[o5]),/سبب/);
+   await one('select admin_write_off_shipping_order($1,$2)',[o5,'ضاعت الشحنة']);
+   const r=await order(o5);assert.equal(r.cod_state,'written_off');assert.deepEqual(await ledger(o5),[],'no profit for a written-off order');
+  });
+
+  await t.test('console lists: coverage, orders with filters and tracking links',async()=>{
+   await as('admin');
+   const cov=await one('select admin_shipping_coverage()');
+   const area=cov.provinces.flatMap(p=>p.areas).find(a=>a.id===shipArea);
+   assert.deepEqual([area.mode,area.company_id,area.captain_id,Number(area.officer_fee)],['shipping',company,id(2),3].map((v,i)=>i===3?Number(area.officer_fee):v));
+   const list=await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({search:'ZJ-1001'})]);
+   assert.equal(list.total,1);assert.equal(list.rows[0].tracking_url,'https://zajil.example/t/ZJ-1001');
+   const settled=await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({cod:'settled'})]);assert.equal(settled.total,2);
+   await as('cap1');await assert.rejects(one('select admin_shipping_overview()'),/غير مسموح/);
   });
  }finally{await db.close();}
 });
