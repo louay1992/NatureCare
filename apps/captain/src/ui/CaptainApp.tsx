@@ -1873,7 +1873,7 @@ function AppContent() {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return (
         <Sheet title={`شحن الطلب #${o.order_no}`} onClose={() => setOverlay(null)}>
-          <ShippingSheet key={`${o.id}:${o.shipping_stage}`} order={o} currency={currency} readonly={model.readonly} onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${shippingOpLabels[op]}: تم`, true)} />
+          <ShippingSheet key={o.id} order={o} currency={currency} readonly={model.readonly} onClose={() => setOverlay(null)} onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${shippingOpLabels[op]}: تم`, false)} />
         </Sheet>
       );
     }
