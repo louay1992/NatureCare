@@ -19,6 +19,8 @@ import { rtlRow } from "../../storefront/controls";
 export type Rect = { x: number; y: number; w: number; h: number; root?: { w: number; h: number }; turned?: boolean };
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+// Picks up the live card's turn at the speed the finger left it (initial slope 2 ≈ 430°/s), then settles.
+const HAND_OFF = Easing.bezier(0.25, 0.5, 0.25, 1);
 
 export function ComposerFrame({ visible, origin, onExited, title, hero, steps, step, children, footer, onClose, busy, front, revealEnd = false }: {
   revealEnd?: boolean; visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
@@ -33,9 +35,9 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
   const p = useSharedValue(origin?.turned ? 0.5 : 0);
   useEffect(() => {
     if (!size.w) return;
-    // From a hand-off the turn is already moving: the second half starts fast (ease-out) to carry it on.
+    // From a hand-off the turn is already moving: the second half carries it on at the same speed, without a jolt.
     const handOff = visible && !!origin?.turned;
-    p.set(withTiming(visible ? 1 : 0, { duration: handOff ? 360 : visible ? 480 : 360, easing: handOff ? EASE_OUT : EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
+    p.set(withTiming(visible ? 1 : 0, { duration: handOff ? 420 : visible ? 480 : 360, easing: handOff ? HAND_OFF : EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
       if (finished && !visible) scheduleOnRN(onExited);
     }));
   }, [visible, size.w, p, onExited, origin?.turned]);
@@ -69,7 +71,9 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
     return () => handler.remove();
   }, [busy, onClose]);
   const from = origin ?? { x: size.w * 0.08, y: size.h * 0.25, w: size.w * 0.84, h: 190 };
-  const backdrop = useAnimatedStyle(() => ({ opacity: p.get() * 0.45 }));
+  // The dim grows from nothing wherever the composer starts (a hand-off starts halfway through the turn).
+  const dimFrom = origin?.turned ? 0.5 : 0;
+  const backdrop = useAnimatedStyle(() => ({ opacity: interpolate(p.get(), [dimFrom, 1], [0, 0.45], "clamp") }));
   // While the face is still squashed into the card's proportions it reads as the green card; the content shows once it
   // is nearly full size.
   const veil = useAnimatedStyle(() => ({ opacity: 1 - interpolate(p.get(), [0.75, 0.95], [0, 1], "clamp") }));
@@ -81,8 +85,12 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
   const backFace = useAnimatedStyle(() => {
     const q = Math.max(0, Math.min(1, (p.get() - 0.5) * 2));
     const w = Math.max(1, size.w), h = Math.max(1, size.h);
+    // The bottom corners square off as it lands on the screen's foot; the top ones stay round under the header.
+    const foot = radius.xl * (1 - q);
     return {
       opacity: p.get() >= 0.5 ? 1 : 0,
+      borderBottomLeftRadius: foot,
+      borderBottomRightRadius: foot,
       transform: [
         { perspective: 1200 },
         { translateX: interpolate(q, [0, 1], [from.x + from.w / 2 - w / 2, 0]) },
@@ -174,7 +182,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   backdrop: { backgroundColor: "#000" },
   front: { position: "absolute" },
-  back: { backgroundColor: color.ivory, overflow: "hidden" },
+  // Keeps the card's rounded corners as it grows; at rest it reads as a sheet under the header.
+  back: { backgroundColor: color.ivory, overflow: "hidden", borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   bar: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
   hero: { paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.lg, gap: space.sm, overflow: "hidden" },
   glow: { position: "absolute", width: 260, height: 260, borderRadius: 130, top: -150, left: -80, backgroundColor: color.gold, opacity: 0.16 },

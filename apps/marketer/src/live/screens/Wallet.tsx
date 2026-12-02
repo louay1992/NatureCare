@@ -107,22 +107,21 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     : statement.balance <= 0 ? "تحتاجين إلى رصيد متاح لإنشاء طلب قبض."
     : statement.balance < statement.settings.min || statement.balance <= (statement.settings.fee ?? 0)
       ? "الرصيد المتاح لا يكفي لتغطية الأجرة والحد الأدنى لطلب القبض." : "";
-  // When the cord lands on «طلبات القبض», a toast says what the gold weight does; grabbing it dismisses the toast.
-  // The app's shared toast, so this hint looks and moves like every other notice in NatureCare.
+  // When the cord comes to rest on «طلبات القبض» (with its tug), a toast says what the gold weight does; grabbing it
+  // dismisses the toast. The app's shared toast, so this hint looks and moves like every other notice in NatureCare.
   const toasts = useToast();
-  // Shown at most three times per session: once the buyer has seen it, the weight explains itself.
+  // Shown at most three times per session, and never again once she has opened a pickup: by then the weight explains
+  // itself. Never over a receipt or the composer.
   const hintToast = useRef(0);
   const canPull = pickups && !!statement && !withdraw && (!!pending || !disabledReason);
-  useEffect(() => {
-    if (!canPull) return;
-    if (pullHints.shown >= 3) return;
-    const show = setTimeout(() => {
-      pullHints.shown += 1;
-      hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800 });
-    }, 650);
-    return () => { clearTimeout(show); if (hintToast.current) toasts.dismiss(hintToast.current); hintToast.current = 0; };
-  }, [canPull, pending, toasts]);
-  const grab = useCallback(() => { if (hintToast.current) toasts.dismiss(hintToast.current); hintToast.current = 0; }, [toasts]);
+  const dismissHint = useCallback(() => { if (hintToast.current) toasts.dismiss(hintToast.current); hintToast.current = 0; }, [toasts]);
+  const hint = useCallback(() => {
+    if (!canPull || selected || pullHints.shown >= 3) return;
+    pullHints.shown += 1;
+    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800 });
+  }, [canPull, selected, pending, toasts]);
+  useEffect(() => { if (!canPull || selected) dismissHint(); }, [canPull, selected, dismissHint]);
+  useEffect(() => dismissHint, [dismissHint]);
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
   const reload = () => { setLoading(true); setRetries((value) => value + 1); };
 
@@ -165,6 +164,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   ] : [];
 
   const openComposer = useCallback((turned = false) => {
+    pullHints.shown = 3;
     setEditing(undefined);
     const card = (pickups ? pickupCard : statementCard).current;
     const root = rootRef.current;
@@ -179,7 +179,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     return (
       <View style={styles.header}>
         <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups} away={withdraw}
-          pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={grab} />
+          pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={dismissHint} settled={hint} />
         {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
         {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
           <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />

@@ -275,8 +275,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
         </Card>
         {!retry && <View style={styles.edits}>
-          {needsArea && <PickupAction title="تعديل بيانات التسليم" disabled={busy} onPress={() => setStep("delivery")} />}
-          <PickupAction title="تعديل المبلغ" disabled={busy || !!existing} onPress={() => setStep("amount")} />
+          {needsArea && <PickupAction title="تعديل بيانات التسليم" disabled={busy || success} onPress={() => setStep("delivery")} />}
+          <PickupAction title="تعديل المبلغ" disabled={busy || success || !!existing} onPress={() => setStep("amount")} />
         </View>}
         <Txt kind="small" tone="soft">يُحجز المبلغ من رصيدك حتى التسليم، ويمكنك إلغاء الطلب قبل أن يبدأ الكابتن.</Txt>
       </>}
