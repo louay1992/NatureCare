@@ -479,11 +479,12 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
     tick();
   };
   const pan = Gesture.Pan()
-    // The handle owns the touch at once (no competition with the list's scroll), unless a drop is still settling.
-    .manualActivation(true)
+    // The handle owns the touch at once (no competition with the list's scroll): a zero distance activates it on the
+    // touch itself. Not by hand: on Android the touch-down reaches the gesture before it has begun, so a hand activation
+    // there is dropped and the row would never move. A drop that is still settling refuses a new drag.
+    .minDistance(0)
     .onTouchesDown((_e, manager) => {
       if (settling.get()) manager.fail();
-      else manager.activate();
     })
     .onStart(() => {
       active.set(slot.get());
@@ -562,7 +563,11 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
           <View style={[s.row, { gap: 4 }]}>{arrow(-1)}{arrow(1)}</View>
         ) : (
           <GestureDetector gesture={pan}>
-            <View accessible accessibilityLabel={"اسحب لترتيب " + item.title} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <View accessible accessibilityLabel={"اسحب لترتيب " + item.title}
+              // A single-pointer alternative to the drag (WCAG 2.5.7): move the row with the screen reader's actions.
+              accessibilityActions={[...(index > 0 ? [{ name: "moveUp", label: "نقل للأعلى" }] : []), ...(index < count - 1 ? [{ name: "moveDown", label: "نقل للأسفل" }] : [])]}
+              onAccessibilityAction={(e) => settle(index, index + (e.nativeEvent.actionName === "moveUp" ? -1 : 1))}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
               <View style={{ gap: 4 }}>
                 {[0, 1, 2].map((n) => <View key={n} style={{ width: 18, height: 2.5, borderRadius: 2, backgroundColor: colors.muted }} />)}
               </View>

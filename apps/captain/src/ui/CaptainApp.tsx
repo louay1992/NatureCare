@@ -75,8 +75,8 @@ import {
   AccountScreen,
   StockScreen,
   LedgerScreen,
-  PreferencesScreen,
 } from "./screens";
+import { PreferencesScreen } from "./Preferences";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
@@ -104,7 +104,6 @@ import { push } from "../services/push";
 import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
 import { config } from "../services/config";
-import { defaults } from "../domain/preferences";
 import {
   filterOrders,
   money,
@@ -404,7 +403,7 @@ function AppContent() {
   const [peerId, setPeerId] = useState<string>();
   const [peerRequestId, setPeerRequestId] = useState<string>();
   // Without a kind the list opens on every kind, so an incoming stock transfer is never hidden behind a cash filter.
-  const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
+  const openPeerNow = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     setPeerKind(kind);
     setPeerId(id);
     setPeerRequestId(requestId);
@@ -412,7 +411,19 @@ function AppContent() {
     setOverlay(null);
     setScreen("peer-transfers");
   };
-  const navigate = (to: Screen) => {
+  // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx). Every way
+  // to another screen goes through it, the header bell's notifications included.
+  const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
+  const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
+    // The bell's panel closes first, so the question shows on the preferences.
+    setOverlay(null);
+    if (screen === "preferences" && prefsGuard.current?.(() => openPeerNow(kind, id, requestId))) return;
+    openPeerNow(kind, id, requestId);
+  };
+  const setPrefsGuard = useCallback((guard: ((proceed: () => void) => boolean) | null) => {
+    prefsGuard.current = guard;
+  }, []);
+  const go = (to: Screen) => {
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
@@ -428,6 +439,10 @@ function AppContent() {
     }
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
+  };
+  const navigate = (to: Screen) => {
+    if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to))) return;
+    go(to);
   };
   useEffect(() => {
     if (!toast) return;
@@ -524,7 +539,7 @@ function AppContent() {
         return true;
       }
       if (screen === "preferences") {
-        setScreen(preferencesBack);
+        if (!prefsGuard.current?.(() => setScreen(preferencesBack))) setScreen(preferencesBack);
         return true;
       }
       if (screen === "updates") {
@@ -1534,6 +1549,9 @@ function AppContent() {
           onRound={() => navigate("round")}
           onPickups={() => navigate("withdrawals")}
           onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
+          pickupsOpen={badgeFor("withdrawals")}
+          onOrder={(id) => void openOrder(id)}
+          onPeerTransfer={(id) => openPeer("cash", id)}
         />
       );
     else if (screen === "finance-log")
@@ -1657,11 +1675,10 @@ function AppContent() {
       page = (
         <PreferencesScreen
           value={prefs}
-          onChange={(p) =>
-            void model.savePreferences(p).catch((e) => show(e.message, true))
-          }
-          onBack={() => navigate(preferencesBack)}
-          extra={ops ? <FollowupPreferences settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
+          save={(next) => model.savePreferences(next)}
+          onBack={() => go(preferencesBack)}
+          onGuard={setPrefsGuard}
+          followups={ops ? (order) => <FollowupPreferences order={order} settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
           backLabel={
             preferencesBack === "home"
               ? "رجوع إلى اليوم"
@@ -1670,15 +1687,6 @@ function AppContent() {
                 : preferencesBack === "settings"
                   ? "رجوع إلى الإعدادات"
                   : "رجوع إلى حسابي"
-          }
-          onReset={() =>
-            setConfirmation({
-              title: "إعادة التفضيلات",
-              message:
-                "إعادة تفضيلات الكابتن للقيم الافتراضية؟ ستبقى طلباتك وتجهيز المنتجات محفوظة.",
-              label: "إعادة التفضيلات",
-              work: () => model.savePreferences(defaults),
-            })
           }
         />
       );
@@ -2279,6 +2287,10 @@ function AppContent() {
                   <Motion identity={screen}>{page}</Motion>
                 </UiContext.Provider>
               </View>
+              {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
+                  screen, never under the raised «+» or the circular indicator; the way out is «رجوع» or Android back, both
+                  guarded while changes are not applied. */}
+              {screen !== "preferences" && (
               <View
                 onLayout={(e) =>
                   setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
@@ -2413,6 +2425,7 @@ function AppContent() {
                   ))}
                 </View>
               </View>
+              )}
               </View>
             </BlurTargetView>
             {motion && (
