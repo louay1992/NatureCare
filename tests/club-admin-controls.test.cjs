@@ -1,4 +1,4 @@
-// Club admin controls on the real migration chain (supabase/migrations/20261202100000_club_admin_controls.sql):
+// Club admin controls on the real migration chain (supabase/migrations/20261202120000_club_admin_controls.sql):
 // manual vouchers issued, redeemed, cancelled and extended; points added and deducted with debt semantics; the member
 // ledger, members and vouchers lists; store offer order, duplicate and archive; idempotency, audit, notices and access.
 const {test}=require('node:test');

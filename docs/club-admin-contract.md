@@ -1,6 +1,6 @@
 # Club admin controls: server contract
 
-Migration: `supabase/migrations/20261202100000_club_admin_controls.sql`. Tests:
+Migration: `supabase/migrations/20261202120000_club_admin_controls.sql`. Tests:
 `tests/club-admin-controls.test.cjs` (real migration chain on PGlite).
 
 Every function below is `security definer`, `search_path=''`, executable by `authenticated` only (revoked from

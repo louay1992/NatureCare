@@ -20,7 +20,7 @@ export function clubApi(backend) {
     },
     claimAction: (args) => rpc("club_reward_action", args),
 
-    // Contract: docs/club-admin-contract.md (migration 20261202100000_club_admin_controls.sql).
+    // Contract: docs/club-admin-contract.md (migration 20261202120000_club_admin_controls.sql).
     async members({ query = "", team = "", offset = 0, limit = 25 } = {}) {
       const result = await rpc("admin_club_members", { p_query: query || null, p_team: team || null, p_offset: offset, p_limit: Math.min(200, Math.max(1, limit)) });
       return { total: count(result?.total), rows: list(result?.rows) };
