@@ -394,7 +394,7 @@ declare actor uuid:=public.current_business_auth_id();prior jsonb;why text:=null
   need:=-p_points;
   if need>available then
    raise exception 'لا يمكن خصم % نقطة: الرصيد المتاح % نقطة فقط.',
-    translate(need::text,'0123456789','٠١٢٣٤٥٦٧٨٩'),translate(available::text,'0123456789','٠١٢٣٤٥٦٧٨٩');
+    need,available;
   end if;
   insert into naturecare_private.marketer_point_adjustments(member_id,points,reason,actor,operation_id,applied)
    values(p_marketer,p_points,why,actor,p_operation,need) returning * into a;

@@ -195,9 +195,8 @@ test('Club admin controls',async t=>{
    assert.equal(club.clubLevel(await programme('Mira')).current?.id,1);
    // A deduction above the available balance is refused with the real numbers, and changes nothing.
    const all=await available('Mira');
-   const arabic=n=>String(n).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
    const before=await count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1',[mira]);
-   await assert.rejects(adjust(mira,-(all+7),'استرجاع نقاط مكررة'),err=>err.message===`لا يمكن خصم ${arabic(all+7)} نقطة: الرصيد المتاح ${arabic(all)} نقطة فقط.`);
+   await assert.rejects(adjust(mira,-(all+7),'استرجاع نقاط مكررة'),err=>err.message===`لا يمكن خصم ${all+7} نقطة: الرصيد المتاح ${all} نقطة فقط.`);
    assert.equal(await available('Mira'),all);assert.equal(Number((await programme('Mira')).debt),0,'never a debt');
    assert.equal(await count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1',[mira]),before);
    // The exact balance can be deducted.

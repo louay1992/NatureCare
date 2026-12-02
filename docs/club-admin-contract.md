@@ -144,8 +144,8 @@ admin_club_adjust_points(
 
 Errors: `أدخلي عدد نقاط غير صفري حتى مليون`, `اكتبي سبب التعديل (3 إلى 300 حرف)`,
 `تاريخ الانتهاء للنقاط المضافة فقط`, `تاريخ انتهاء النقاط بين يوم وخمس سنوات من الآن`, `المسوّقة غير موجودة`, and
-the overdraft refusal with the real numbers in Arabic-Indic digits, for example
-`لا يمكن خصم ١٢٠ نقطة: الرصيد المتاح ٨٠ نقطة فقط.` (the console can show the balance from the members list before
+the overdraft refusal with the real numbers in Latin digits (like every number the apps and console show), for example
+`لا يمكن خصم 120 نقطة: الرصيد المتاح 80 نقطة فقط.` (the console can show the balance from the members list before
 submitting).
 
 The marketer sees adjustments in `marketer_programme().point_adjustments` (newest first, up to 100):
