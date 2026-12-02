@@ -1885,6 +1885,16 @@ const http = require("node:http");
     await page.waitForTimeout(1600);
     await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-done.png") });
     orders = workingOrders;
+    // Online again and still the first captain (who holds stock): a server without captain_stock_page: the saved list, silently, and the movements say they are not there yet.
+    stockServer = false;
+    await page.getByTestId("tab-stock").click();
+    await page.getByRole("button",{name:/^زيت منخفض، متاح \d+$/}).waitFor();
+    assert.equal(await page.getByTestId("stock-source-notice").count(),0,"an older server falls back without a warning");
+    await page.getByRole("button",{name:/^زيت منخفض، متاح \d+$/}).click();
+    await page.getByTestId("sheet-panel").getByText("سجل الحركة غير متاح بعد على الخادم.",{exact:true}).waitFor();
+    await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();
+    await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
+    stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
     await page
@@ -1907,16 +1917,6 @@ const http = require("node:http");
     await page.waitForTimeout(1400);
     await page.screenshot({ path: path.join(out, "today-calm.png") });
     assert.equal(await page.getByTestId("order-" + id).count(), 0);
-    // A server without captain_stock_page: the saved list, silently, and the movements say they are not there yet.
-    stockServer = false;
-    await page.getByTestId("tab-stock").click();
-    await page.getByRole("button",{name:"زيت منخفض، متاح 4",exact:true}).waitFor();
-    assert.equal(await page.getByTestId("stock-source-notice").count(),0,"an older server falls back without a warning");
-    await page.getByRole("button",{name:"زيت منخفض، متاح 4",exact:true}).click();
-    await page.getByTestId("sheet-panel").getByText("سجل الحركة غير متاح بعد على الخادم.",{exact:true}).waitFor();
-    await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();
-    await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
-    stockServer = true;
     await page.getByTestId("tab-home").click();
     allowed = false;
     await page
