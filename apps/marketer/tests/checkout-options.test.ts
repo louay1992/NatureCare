@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, optionsPacket, paymentTags, prepaidMessage, whatsappLink,
-  type CheckoutOptions } from "../src/live/storefront/checkoutOptions.ts";
+import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, paymentTags, prepaidMessage, shippingLine,
+  whatsappLink, type CheckoutOptions } from "../src/live/storefront/checkoutOptions.ts";
 import { offlineEstimate } from "../src/live/storefront/outboxModel.ts";
-import type { Catalog } from "../src/live/model.ts";
+import { checkoutCustomer, type Catalog } from "../src/live/model.ts";
 
 const on: CheckoutOptions = { door_enabled: true, door_fee: 1500, shamcash_enabled: true, prepaid_ready: true };
 
@@ -54,4 +54,22 @@ test("an offline door order adds the saved door fee; an unknown fee is left to t
   assert.deepEqual([offlineEstimate(catalog, cart, "pr1", "a1", 1500).delivery_fee, offlineEstimate(catalog, cart, "pr1", "a1", 1500).total], [6500, 51500]);
   assert.equal(offlineEstimate(catalog, cart, "pr1", "a1", null).total, null);
   assert.equal(offlineEstimate(catalog, cart, "pr1", "a1").delivery_fee, 5000);
+});
+
+test("a shipping area: no choices, street and cash to the server, and no street address needed", () => {
+  const ship: CheckoutOptions = { door_enabled: false, door_fee: 0, shamcash_enabled: false, prepaid_ready: false, fulfillment: "shipping", shipping_company: "زاجل" };
+  assert.equal(isShipping(ship), true);
+  assert.equal(isShipping(on), false);
+  assert.equal(isShipping(null), false);
+  assert.equal(hasChoices(ship), false, "no delivery or payment choice in a shipping area");
+  assert.equal(shippingLine(ship), "شحن عبر زاجل");
+  assert.equal(shippingLine({ shipping_company: " " }), "شحن");
+  // A door or Sham Cash choice left from a delivery area falls back to street and cash: what v2 accepts for shipping.
+  const left = { ...blankChoice(), mode: "door" as const, payment: "shamcash_cod" as const };
+  assert.deepEqual(optionsPacket(allowedChoice(left, ship)), { delivery_mode: "street", payment_method: "cash" });
+  const c = { name: " عادل ", phone: "0933 111 111", address: "قدسيا، قرب الساحة", note: " اتصلي قبل " };
+  assert.deepEqual(checkoutCustomer({ ...c, address: "" }, true), { name: "عادل", phone: "0933111111", address: "", note: "اتصلي قبل" });
+  assert.equal(checkoutCustomer(c, true).address, "", "a stale street address is not sent with a shipping order");
+  assert.throws(() => checkoutCustomer({ ...c, address: "" }), /عنواناً/, "a delivery order still needs its address");
+  assert.throws(() => checkoutCustomer({ ...c, phone: "12" }, true), /موبايل/);
 });

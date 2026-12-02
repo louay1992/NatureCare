@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, Share, View } from "react-native";
 import Animated, { FadeInDown, FadeOutUp, LinearTransition, ReduceMotion } from "react-native-reanimated";
-import { Banknote, Check, Copy, House, MapPin, MessageCircle, RefreshCw, Share2, Smartphone } from "lucide-react-native";
+import { Banknote, Check, Copy, House, MapPin, MessageCircle, RefreshCw, Share2, Smartphone, Truck } from "lucide-react-native";
 import { ChoiceCards, MeaningBadge, SkeletonBlock, StateGlyph } from "@naturecare/ui";
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
@@ -56,6 +56,26 @@ function DoorConfirmActions({ fee, onConfirm }: { fee: string; onConfirm: () => 
     <Button title={`متابعة وإضافة ${fee}`} onPress={() => { onConfirm(); close(); }} />
     <Button title="إبقاء التوصيل إلى الشارع" variant="ghost" onPress={close} />
   </>;
+}
+
+/** A shipping area (20261202200000) in place of the delivery choice and the street address: the shipping company carries
+ * the order to its branch, the customer collects it there and pays the company in cash. */
+export function ShippingNotice({ company }: { company?: string | null }) {
+  const color = usePalette(), corners = useCorners();
+  const name = company?.trim();
+  return (
+    <Animated.View entering={enter} exiting={leave} layout={settle} testID="shipping-notice" accessible
+      accessibilityLabel={`${name ? "شحن عبر " + name : "شحن"}. يستلم الزبون الطلب من فرع شركة الشحن ويدفع المبلغ نقداً للشركة، ولا حاجة لعنوان في الشارع.`}
+      style={{ flexDirection: "row-reverse", gap: space.md, padding: space.md, borderRadius: corners.md, backgroundColor: color.brandSoft }}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: color.surface }}>
+        <Truck size={20} color={color.brand} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Txt style={{ fontFamily: "ArabicBold" }}>{name ? "شحن عبر " + name : "طلب شحن"}</Txt>
+        <Txt kind="small" tone="soft">تحمل شركة الشحن الطلب إلى فرعها، ويستلمه الزبون من هناك ويدفع المبلغ نقداً للشركة. لا حاجة لعنوان في الشارع.</Txt>
+      </View>
+    </Animated.View>
+  );
 }
 
 /** The home address, in short fields the captain can read at the door. */

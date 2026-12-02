@@ -84,6 +84,9 @@ export type Quote = {
   door_fee?: number;
   delivery_mode?: "street" | "door";
   payment_method?: "cash" | "shamcash_cod" | "shamcash_prepaid";
+  // 20261202200000: a shipping area names its fulfilment and company; delivery_fee is then the shipping fee.
+  fulfillment?: "shipping";
+  shipping_company?: string | null;
   items: { name: string; qty: number; unit_price: number; profit: number }[];
 };
 export type Submission = {
@@ -133,18 +136,17 @@ export function lineFor(product: Product, qty: string, profit: string): Item {
     throw Error("مبلغ الربح يتجاوز السقف المسموح لهذا المنتج.");
   return { product_id: product.id, qty: q, profit: value };
 }
-export function checkoutCustomer(c: Customer) {
+/** The customer as the server receives her. A shipping order needs no street address: the customer collects it from the
+ * shipping company's branch, so the address is left empty. */
+export function checkoutCustomer(c: Customer, shipping = false) {
   const phone = localPhone(c.phone);
-  if (
-    c.name.trim().length < 1 ||
-    !/^\+?\d{7,16}$/.test(phone) ||
-    c.address.trim().length < 3
-  )
-    throw Error("أدخلي اسم الزبون ورقم موبايل صالحاً وعنواناً تفصيلياً.");
+  if (c.name.trim().length < 1 || !/^\+?\d{7,16}$/.test(phone))
+    throw Error(shipping ? "أدخلي اسم الزبون ورقم موبايل صالحاً." : "أدخلي اسم الزبون ورقم موبايل صالحاً وعنواناً تفصيلياً.");
+  if (!shipping && c.address.trim().length < 3) throw Error("أدخلي اسم الزبون ورقم موبايل صالحاً وعنواناً تفصيلياً.");
   return {
     name: c.name.trim(),
     phone,
-    address: c.address.trim(),
+    address: shipping ? "" : c.address.trim(),
     note: c.note.trim(),
   };
 }

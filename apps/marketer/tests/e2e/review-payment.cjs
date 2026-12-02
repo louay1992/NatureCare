@@ -1,6 +1,8 @@
 // Door delivery and Sham Cash payments (owner batch, 2 December 2026; server 20261202150000), against synthetic
 // server answers only: order tags, the door choice and its fee confirmation, the home address, each payment method,
-// the review, the prepaid code with copy and WhatsApp, and «تم الدفع» after the captain confirms.
+// the review, the prepaid code with copy and WhatsApp, and «تم الدفع» after the captain confirms. Then a shipping area
+// (server 20261202200000): the company in place of the delivery choice, no street address, no payment step, cash to the
+// company, and a v2 order with street and cash.
 // REVIEW_PAYMENT=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -18,7 +20,8 @@ function createPaymentFixture() {
     quotes: [], submits: [], codeReads: 0, paidAfterSubmit: false,
     options: { door_enabled: true, door_fee: 1500, shamcash_enabled: true },
     catalog: { categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }],
-      areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }, { id: "a2", name: "دمّر", province_id: "pr1", delivery_fee: 6000 }],
+      areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }, { id: "a2", name: "دمّر", province_id: "pr1", delivery_fee: 6000 },
+        { id: "a3", name: "قدسيا", province_id: "pr1", delivery_fee: 7000 }],
       products: [{ id: "p1", name: "كريم مرطّب", category_id: "c1", description: "كريم يومي", price: 45000, max_profit: 5000, max_order_qty: 6, media: [] }] },
     orders: [
       order({ ...base, id: "d1", order_no: 301, status: "assigned", customer_name: "سلمى الحلبي", delivery_fee: 6500, items: [line("p1", "كريم مرطّب", 1, 50000, 5000)],
@@ -38,13 +41,22 @@ function createPaymentFixture() {
     if (name === "commerce_my_order_events") { j([{ status: "assigned", at: now(), kind: "created" }]); return true; }
     if (name === "commerce_checkout_options") {
       const area = body().p_area;
-      j({ ...state.options, prepaid_ready: area ? area === "a1" : null });
+      if (area === "a3") j({ door_enabled: false, door_fee: 0, shamcash_enabled: false, prepaid_ready: false, fulfillment: "shipping", shipping_company: "زاجل" });
+      else j({ ...state.options, prepaid_ready: area ? area === "a1" : null });
       return true;
     }
     if (name === "commerce_quote_order_v2") {
       const input = body(); state.quotes.push(input);
       const items = input.p_items.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 45000 + i.profit, profit: i.profit }));
       const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
+      if (input.p_area === "a3") {
+        // As the server: a shipping area takes only street and cash, and names its company.
+        if (input.p_options.delivery_mode !== "street" || input.p_options.payment_method !== "cash") { r.fulfill({ status: 400, contentType: "application/json",
+          body: JSON.stringify({ code: "P0001", message: "طلب الشحن يدفعه الزبون نقداً لشركة الشحن عند الاستلام" }) }); return true; }
+        j({ revision: "v2-shipping", items_total: itemsTotal, area_fee: 7000, door_fee: 0, delivery_fee: 7000, total: itemsTotal + 7000, delivery_mode: "street",
+          payment_method: "cash", payment_status: "due", fulfillment: "shipping", shipping_company: "زاجل", items });
+        return true;
+      }
       const door = input.p_options.delivery_mode === "door" ? 1500 : 0;
       j({ revision: "v2-" + input.p_options.delivery_mode + "-" + input.p_options.payment_method, items_total: itemsTotal, area_fee: 5000, door_fee: door,
         delivery_fee: 5000 + door, total: itemsTotal + 5000 + door, delivery_mode: input.p_options.delivery_mode, payment_method: input.p_options.payment_method, items });
@@ -54,9 +66,9 @@ function createPaymentFixture() {
       const packet = body(); state.submits.push(packet);
       const id = "n-" + packet.p_request.slice(0, 8);
       if (!find(id)) {
-        const door = packet.p_options.delivery_mode === "door" ? 1500 : 0;
-        state.orders.unshift(order({ ...base, id, order_no: 310, status: "assigned", customer_name: packet.p_customer.name, customer_phone: packet.p_customer.phone,
-          customer_address: packet.p_customer.address, delivery_fee: 5000 + door,
+        const door = packet.p_options.delivery_mode === "door" ? 1500 : 0, fee = packet.p_area === "a3" ? 7000 : 5000 + door;
+        state.orders.unshift(order({ ...base, id, order_no: 310 + state.submits.length - 1, status: "assigned", customer_name: packet.p_customer.name, customer_phone: packet.p_customer.phone,
+          customer_address: packet.p_customer.address, delivery_fee: fee,
           items: packet.p_items.map((i) => line(i.product_id, "كريم مرطّب", i.qty, 45000 + i.profit, i.profit)),
           payment: pay(packet.p_options.delivery_mode, packet.p_options.payment_method, packet.p_options.payment_method === "shamcash_prepaid" ? "awaiting" : "due", door) }));
       }
@@ -210,6 +222,49 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   assert.equal(await page.getByTestId("prepaid-code").count(), 0, "the code is hidden once paid");
   await shot("payment-14-paid");
   mark("after the captain's confirmation the card shows «تم الدفع» and hides the code");
+
+  // 5) A shipping area: the company in place of the delivery choice and the street address, no payment step.
+  await button("العودة إلى طلباتي").click();
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await button("كل المنتجات").click().catch(() => {});
+  await button("كريم مرطّب").first().click();
+  await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
+  await button("أضيفي إلى السلة").click();
+  await button("عرض السلة").click();
+  await button("إتمام الطلب").click();
+  await page.fill('input[aria-label="اسم الزبون"]', "عادل المصري");
+  await page.fill('input[aria-label="رقم موبايل الزبون"]', "0955777888");
+  await button("التالي").click();
+  await button("اختاري المحافظة").click();
+  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
+  await button("اختاري المنطقة").click();
+  await page.getByRole("radio", { name: "قدسيا", exact: true }).click();
+  await page.getByTestId("shipping-notice").waitFor();
+  await visible("شحن عبر زاجل").waitFor();
+  assert.equal(await page.getByTestId("delivery-mode").count(), 0, "no street or door choice in a shipping area");
+  assert.equal(await page.getByText("عنوان نقطة الاستلام في الشارع", { exact: true }).filter({ visible: true }).count(), 0, "no street address");
+  assert.equal(await page.getByText("الدفع", { exact: true }).filter({ visible: true }).count(), 0, "no payment step");
+  await visible("الشحن").waitFor();
+  await shot("payment-15-shipping-place");
+  await button("مراجعة السعر وأجرة الشحن").click();
+  await visible("يدفعه الزبون لشركة الشحن").waitFor();
+  await visible("أجرة الشحن").waitFor();
+  await visible("نقداً لشركة الشحن عند الاستلام").waitFor();
+  await visible("قدسيا · شحن عبر زاجل").waitFor();
+  assert.equal(await page.getByText("أجرة التوصيل", { exact: true }).filter({ visible: true }).count(), 0, "no delivery wording");
+  assert.equal(fixture.quotes.at(-1).p_area, "a3");
+  assert.deepEqual(fixture.quotes.at(-1).p_options, { delivery_mode: "street", payment_method: "cash" });
+  await shot("payment-16-shipping-review");
+  await button("تأكيد وإرسال الطلب").click();
+  await visible("شحن عبر زاجل · من فرع الشركة").waitFor();
+  const shipped = fixture.submits.at(-1);
+  assert.equal(fixture.submits.length, 2);
+  assert.equal(shipped.p_revision, "v2-shipping");
+  assert.deepEqual(shipped.p_options, { delivery_mode: "street", payment_method: "cash" });
+  assert.equal(shipped.p_customer.address, "", "a shipping order goes without a street address");
+  await visible("أجرة الشحن").waitFor();
+  await shot("payment-17-shipping-sent");
+  mark("shipping area: the company instead of the delivery choice, no street address or payment step, the review in shipping words, v2 with street and cash");
 
   fs.writeFileSync(path.join(out, "payment-review.json"), JSON.stringify(report, null, 2));
 }

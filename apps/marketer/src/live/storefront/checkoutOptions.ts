@@ -7,8 +7,11 @@ export type DeliveryMode = "street" | "door";
 export type PaymentMethod = "cash" | "shamcash_cod" | "shamcash_prepaid";
 export type PaymentStatus = "due" | "awaiting" | "paid";
 export type DoorAddress = { street: string; building: string; floor: string; apartment: string; landmark: string };
-/** What the administration allows now (commerce_checkout_options); null on a server without the feature. */
-export type CheckoutOptions = { door_enabled: boolean; door_fee: number; shamcash_enabled: boolean; prepaid_ready: boolean | null };
+/** What the administration allows now (commerce_checkout_options); null on a server without the feature. A shipping area
+ * (20261202200000) answers with its company and no door or Sham Cash: the company carries the order to its branch and the
+ * customer pays it in cash there. */
+export type CheckoutOptions = { door_enabled: boolean; door_fee: number; shamcash_enabled: boolean; prepaid_ready: boolean | null;
+  fulfillment?: "shipping"; shipping_company?: string | null };
 export type CheckoutChoice = { mode: DeliveryMode; door: DoorAddress; payment: PaymentMethod };
 /** The payment and delivery facts of an order as the server returns them (absent on an older server). */
 export type OrderPayment = { delivery_mode: DeliveryMode; door_fee: number; area_fee?: number; door_address?: Partial<DoorAddress> | null;
@@ -18,6 +21,12 @@ export type PaymentCode = { order_id: string; order_no: number; total: number; c
 
 export const blankDoor = (): DoorAddress => ({ street: "", building: "", floor: "", apartment: "", landmark: "" });
 export const blankChoice = (): CheckoutChoice => ({ mode: "street", door: blankDoor(), payment: "cash" });
+
+/** A shipping area: no street address, no door delivery, cash to the shipping company. */
+export const isShipping = (o: { fulfillment?: string | null } | null | undefined) => o?.fulfillment === "shipping";
+/** «شحن عبر زاجل», or «شحن» when the company is not named. */
+export const shippingLine = (o: { shipping_company?: string | null } | null | undefined) =>
+  o?.shipping_company?.trim() ? "شحن عبر " + o.shipping_company.trim() : "شحن";
 
 /** The choices only matter when the administration turned at least one option on. */
 export const hasChoices = (o: CheckoutOptions | null | undefined): o is CheckoutOptions => !!o && (o.door_enabled || o.shamcash_enabled);

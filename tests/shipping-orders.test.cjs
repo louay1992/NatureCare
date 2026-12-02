@@ -351,5 +351,27 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const q=areas.find(a=>a.area_id===shipArea);
    assert.deepEqual([q.name,q.province,q.company_id,q.company,Number(q.delivery_fee),Number(q.officer_fee)],['Qudsaya','Damascus',company,'Zajil',15,3]);
   });
+
+  await t.test('checkout in a shipping area: shipping with its company, no door or Sham Cash, and no street address needed',async()=>{
+   await as('admin');await one('select admin_save_checkout_settings(true,1500,true)');
+   await as('Mira');
+   const opts=await one('select commerce_checkout_options($1)',[shipArea]);
+   assert.deepEqual([opts.fulfillment,opts.shipping_company,opts.door_enabled,opts.shamcash_enabled,opts.prepaid_ready],['shipping','Zajil',false,false,false]);
+   assert.equal((await one('select commerce_checkout_options($1)',[area])).door_enabled,true,'a delivery area keeps the door choice');
+   const list=JSON.stringify([{product_id:id(1),qty:1,profit:10}]);
+   const quote=options=>one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,shipArea,list,JSON.stringify(options)]);
+   await assert.rejects(quote({delivery_mode:'door',door_address:{street:'Main street',building:'1',floor:'2'}}),/الشحن/);
+   await assert.rejects(quote({payment_method:'shamcash_cod'}),/الشحن/);
+   const q=await quote({});
+   assert.deepEqual([q.fulfillment,q.shipping_company,Number(q.delivery_fee)],['shipping','Zajil',15]);
+   const person={name:'Adel',phone:'0933111111',address:'',note:'call before'};
+   const o=await one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(990),q.revision,province,shipArea,JSON.stringify(person),list,'{}']);
+   const row=await order(o);
+   assert.deepEqual([row.fulfillment_type,row.delivery_mode,row.payment_method,row.customer_address],['shipping','street','cash','']);
+   await as('Mira');
+   const home=await one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,area,list,'{}']);
+   assert.equal(home.fulfillment,undefined,'a delivery quote is unchanged');
+   await assert.rejects(one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(991),home.revision,province,area,JSON.stringify(person),list,'{}']),/عنوانه/,'a delivery order still needs its address');
+  });
  }finally{await db.close();}
 });

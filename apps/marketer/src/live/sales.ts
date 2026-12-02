@@ -6,7 +6,7 @@ import { service, ServerError } from "./api";
 import { vault } from "./vault";
 import { personalOrders, type PersonalPacket, type PersonalQuote } from "./personalOrders";
 import { balanceShort } from "./balance";
-import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
+import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
 type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice };
@@ -120,8 +120,10 @@ export function useSales(owner: string) {
     setChoiceState(next);
     forget();
   };
-  /** The customer as the server receives her: a door order carries the home address as one sentence. */
-  const orderCustomer = (c: Customer = customer) => (choice.mode === "door" ? { ...c, address: doorSentence(choice.door) || c.address } : c);
+  /** The customer as the server receives her: a door order carries the home address as one sentence, and a shipping order
+   * none (the customer collects it from the shipping company's branch). */
+  const orderCustomer = (c: Customer = customer, shipping = false) =>
+    (shipping ? { ...c, address: "" } : choice.mode === "door" ? { ...c, address: doorSentence(choice.door) || c.address } : c);
   const choiceProblem = (options: CheckoutOptions | null | undefined) => {
     if (!hasChoices(options) || fromBalance) return "";
     if (choice.mode === "door" && Object.keys(doorProblems(choice.door)).length) return "أكملي عنوان باب المنزل: الشارع والبناء والطابق.";
@@ -133,7 +135,8 @@ export function useSales(owner: string) {
   };
 
   async function review(catalog?: Catalog, options?: CheckoutOptions | null) {
-    checkoutCustomer(orderCustomer());
+    const shipping = !fromBalance && isShipping(options);
+    checkoutCustomer(orderCustomer(customer, shipping), shipping);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
     if (fromBalance) {
       const context = await personalOrders.context();
@@ -148,7 +151,8 @@ export function useSales(owner: string) {
     setEstimate(null);
     const problem = choiceProblem(options);
     if (problem) throw Error(problem);
-    const chosen = hasChoices(options) ? allowedChoice(choice, options) : null;
+    // A shipping area always goes through v2 (street, cash): only v2 takes a shipping order without a street address.
+    const chosen = hasChoices(options) || shipping ? allowedChoice(choice, options) : null;
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
       const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined);
@@ -170,8 +174,10 @@ export function useSales(owner: string) {
     if (!estimate || fromBalance || pending) throw Error("راجعي تفاصيل الطلب أولاً.");
     // The prepaid code comes from the server: a prepaid order cannot wait on the phone.
     if (options && choice.payment === "shamcash_prepaid") throw Error("الدفع المسبق بشام كاش يحتاج اتصالاً لعرض رمز الدفع. اختاري الدفع عند الاستلام أو أعيدي المحاولة بالاتصال.");
+    const shipping = isShipping(options);
     const entry = newEntry({ p_request: randomUUID(), p_revision: "", p_province: province, p_area: area,
-      p_customer: checkoutCustomer(orderCustomer()), p_items: cart, ...(options ? { p_options: optionsPacket(choice) } : {}) }, estimate, Date.now());
+      p_customer: checkoutCustomer(orderCustomer(customer, shipping), shipping), p_items: cart,
+      ...(options ? { p_options: optionsPacket(shipping ? allowedChoice(choice, options) : choice) } : {}) }, estimate, Date.now());
     await keep(entry);
     await saves.current;
     await vault.remove(draftKey).catch(() => {});
@@ -218,7 +224,7 @@ export function useSales(owner: string) {
           p_revision: quote.revision,
           p_province: province,
           p_area: area,
-          p_customer: checkoutCustomer(orderCustomer()),
+          p_customer: checkoutCustomer(orderCustomer(customer, quote.fulfillment === "shipping"), quote.fulfillment === "shipping"),
           p_items: cart,
           // A v2 quote names its payment method: the same choice goes with the order.
           ...(quote.payment_method ? { p_options: optionsPacket(choice) } : {}),

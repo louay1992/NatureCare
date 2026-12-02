@@ -158,6 +158,7 @@ export const service = {
     () => requestRpc("marketer_order_revisions", { p_order: order }), readOrderRevisions,
   ), signal),
   // With a delivery and payment choice the order goes through the v2 functions (20261202150000); without one, as before.
+  // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
   quote: (province: string, area: string, items: Item[], options?: OptionsPacket) =>
     options
       ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: items, p_options: options })
@@ -176,7 +177,8 @@ export const service = {
     if (!data || typeof data !== "object") return null;
     const o = data as CheckoutOptions;
     return { door_enabled: o.door_enabled === true, door_fee: Number(o.door_fee) || 0, shamcash_enabled: o.shamcash_enabled === true,
-      prepaid_ready: typeof o.prepaid_ready === "boolean" ? o.prepaid_ready : null };
+      prepaid_ready: typeof o.prepaid_ready === "boolean" ? o.prepaid_ready : null,
+      ...(o.fulfillment === "shipping" ? { fulfillment: "shipping" as const, shipping_company: typeof o.shipping_company === "string" ? o.shipping_company : null } : {}) };
   },
   /** The captain's Sham Cash code for her own prepaid order, while it waits for the payment. */
   paymentCode: (order: string) => rpc<PaymentCode>("commerce_order_payment_code", { p_order: order }),
