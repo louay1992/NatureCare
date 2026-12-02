@@ -41,7 +41,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
     const goalVouchers=full?[{id:'gv1',code:'NC-7A2F-19C4',marketer:'ليلى حداد',title:'هدف العيد',status:'used',amount:15000,order_no:412,expires_at:iso(10)},{id:'gv2',code:'NC-0B3D-88E1',marketer:'رنا خوري',title:'هدف العيد',status:'active',expires_at:iso(3)}]:[];
     const programme={club_schema:1,claims,tiers:[{id:1,title:'بداية',threshold:0,benefits:'ترحيب'},{id:2,title:'متألقة',threshold:500,benefits:'شحن مجاني مرة شهرياً'},{id:3,title:'محترفة',threshold:1500,benefits:''},{id:4,title:'سفيرة NatureCare',threshold:4000,benefits:''}],
      campaigns:full?[{id:'c1',title:'أسبوع العناية',extra_points:3,active:true,starts_at:iso(-2),ends_at:iso(5),collection_id:'collection-1'}]:[],collections:[{id:'collection-1',name:'العناية'}],
-     metrics:full?{earned:18450,available:9320,reserved:1800,redeemed:6150,cost:1250000,late:1}:{earned:0,available:0,reserved:0,redeemed:0,cost:0,late:0},
+     metrics:full?{earned:18450,available:9320,reserved:1800,redeemed:6150,cost:1250000,late:1,redeemed_30d:900,redeemed_prev_30d:null,claims_by_stage:{pending:2,preparing:0,with_captain:1,fulfilled:1,rejected:1},club_started_at:'2026-12-01T00:00:00Z'}:{earned:0,available:0,reserved:0,redeemed:0,cost:0,late:0},
      cards:[],devices:full?[{marketer:'ليلى حداد',version:'1.3.1',build:'130100',seen_at:iso(-1)},{marketer:'رنا خوري',version:null,seen_at:null}]:[],goal_results:[],voucher_schema:1,voucher_metrics:full?{issued:7,active:3,used:3,expired:1,credited:45000}:{issued:0,active:0,used:0,expired:0,credited:0},vouchers:goalVouchers};
     const tier=(id,title,threshold)=>({id,title,threshold});
     const members=full?[
@@ -55,6 +55,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      {id:'v4',code:'NC-55E0-AB12',marketer:'ليلى حداد',member_id:'m1',source:'manual',kind:'percent',value:20,cap:null,min_order:100000,title:'قسيمة من NatureCare',reason:'عيد ميلاد',status:'expired',expires_at:iso(-2)}]:[];
     const history=[{at:iso(-0.2),kind:'earned',points:120,title:'طلب #1204',reason:'4 قطع'},{at:iso(-0.3),kind:'adjustment',points:-50,title:'تعديل إداري',reason:'تصحيح طلب مكرر'},{at:iso(-2),kind:'redeemed',points:-1200,title:'مجموعة العناية بالبشرة',ref:'#900'},{at:iso(-2.2),kind:'campaign',points:36,title:'أسبوع العناية'},{at:iso(-40),kind:'expired',points:-80,title:'انتهاء دفعة'}];
     const tables={marketer_programme_settings:[{id:true,level_days:30,validity_days:365}],marketer_rewards:rewards,marketer_sales_goals:[],marketer_home_cards:[]};
+    if(fixture==='stress'){
+     const long='مجموعة العناية الفاخرة بالبشرة والشعر من NatureCare بإصدار الشتاء الخاص للمسوّقات المتميزات في كل المحافظات';
+     const person='ليلى عبد الرحمن الحسيني الدمشقية من فريق المزة والمالكي وأبو رمانة';
+     for(let i=0;i<5;i++)rewards.push({id:'low'+i,name:long+' '+(i+1),kind:'gift',category:'gift',points:1250+i,quantity:i%3+1,active:true,sort_order:10+i,delivery_method:'مع الكابتن'});
+     for(let i=0;i<4;i++)rewards.push({id:'end'+i,name:'عرض منتهٍ بعنوان طويل جداً لاختبار الالتفاف '+(i+1),kind:'gift',category:'sales',points:300,quantity:9,active:true,sort_order:20+i,ends_at:iso(-1-i),delivery_method:'مع الكابتن'});
+     for(let i=0;i<6;i++)claims.push({id:'late'+i,state:'pending',stage:'pending',revision:0,request_no:950+i,reward_name:long,marketer:person,cost:12500,recipient_name:person,phone:'0933'+String(100000+i),address:'دمشق، المزة، شارع الجلاء، بناء رقم 12، الطابق الثالث، قرب الحديقة',created_at:iso(-5-i)});
+     for(let i=0;i<5;i++)vouchers.push({id:'exp'+i,code:'NC-EX'+i+'0-'+String(1000+i),marketer:person,member_id:'m1',source:'manual',kind:'fixed',value:5000,title:long,reason:'تعويض',status:'active',expires_at:iso(1+i)});
+     members.push({id:'m9',name:person,phone:'0933999999',status:'approved',team:'فريق دمشق الكبير للمسوّقات المتميزات',team_id:'team-1',available:123456,debt:0,tier:tier(4,'سفيرة NatureCare',4000),level_points:9000,active_vouchers:5,last_activity:iso(-1)});
+    }
     window.clubCalls=[];window.fail={programme:fixture==='down'?1:0,members:0,issue:0,vouchers:fixture==='legacy'};window.delay=0;
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const backend={read:async name=>structuredClone(tables[name]??[]),
@@ -80,29 +89,38 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
    },{fixture,section});
    return {page,errors,club:page.locator('#club'),drawer:page.locator('dialog.club-drawer'),confirm:page.locator('dialog.club-confirm'),toast:page.locator('.club-toast')};
   };
-  const shot=async(page,name,{full=true}={})=>{if(!shots)return;await page.waitForTimeout(450);await page.screenshot({path:path.join(shots,name+'.png'),fullPage:full});};
+  const shot=async(page,name,{full=true}={})=>{if(!shots)return;if(full)await page.evaluate(()=>window.scrollTo(0,0));// a sticky bar would otherwise sit mid-page in a full capture
+  await page.waitForTimeout(450);await page.screenshot({path:path.join(shots,name+'.png'),fullPage:full});};
   const calls=(page,name)=>page.evaluate(n=>window.clubCalls.filter(x=>x[0]===n).map(x=>x[1]),name);
   const tab=(club,name)=>club.getByRole('navigation',{name:'أقسام النادي'}).getByRole('button',{name,exact:true});
 
   // 1. Overview: KPIs with a qualifying line, one warning tile, the claims bar, attention items.
   let {page,errors,club,drawer,confirm,toast}=await open();
   await club.getByRole('heading',{name:'مركز نادي NatureCare',level:1}).waitFor();
-  // Known totals for this fixture, worked out by hand: available 9,320 of 18,450 earned; redeemed in 30 days 900 (claim
-  // #880), nothing in the 30 before; 2 claims waiting, 3 open, 1 late (#900, 4 days); 2 active vouchers, 10,000 ل.س
+  // Known totals for this fixture, worked out by hand: available 9,320 of 18,450 earned; redeemed in 30 days 900 from the
+  // server's redeemed_30d, no previous window (the club started 1 December: redeemed_prev_30d is null, shown as «—»); 2 claims waiting, 3 open, 1 late (#900, 4 days); 2 active vouchers, 10,000 ل.س
   // outstanding, 1 expiring within 7 days (NC-0B3D-88E1); 3 live offers, 1 with 3 or fewer left (رصيد 50,000), 1 active
   // offer past its window (دفتر ملاحظات). Four problems in all.
   await club.locator('.club-kpi').first().waitFor();await page.waitForFunction(()=>document.querySelector('.club-money'));
   const kpi=async label=>(await club.locator('.club-kpi',{hasText:label}).innerText()).replace(/\s+/g,' ');
   assert.equal(await club.locator('.club-kpi').count(),5,'five numbers answer the question');
-  assert.match(await kpi('النقاط المتاحة'),/9,320 من 18\.5K مكتسبة/);
+  assert.match(await kpi('النقاط المتاحة'),/9,320 من 18\.5 ألف مكتسبة/);
   assert.equal(await club.locator('.club-kpi',{hasText:'النقاط المتاحة'}).locator('[title*="18,450"]').count(),1,'compact on the card, exact in the tooltip');
-  assert.match(await kpi('مستبدلة · 30 يوماً'),/900 كان 0/);
-  assert.match(await kpi('طلبات بانتظار التجهيز'),/2 3 مفتوحة 1 متأخر مراجعة الطلبات/);
-  assert.match(await kpi('القسائم الفعّالة'),/2 10K ل\.س لم تُستخدم 1 تنتهي خلال 7 أيام عرض القسائم/);
-  assert.match(await kpi('عروض تقارب النفاد'),/1 من 3 معروضة 1 ≤ 3 قطع تعديل الكمية 1 انتهت مدته أرشفة/);
-  assert.equal(await club.locator('.club-attention li').count(),4,'every problem rule fires once');
-  assert.deepEqual(await club.locator('.club-attention li').evaluateAll(rows=>rows.map(r=>r.dataset.attention+':'+r.querySelector('.club-flag').textContent.trim()+':'+r.querySelector('button').textContent.trim())),
-   ['claim:منذ 4 أيام:مراجعة الطلبات','offer:متبقٍّ 2:تعديل الكمية','offer:انتهى '+await page.evaluate(()=>new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',day:'numeric',month:'long'}).format(new Date(Date.now()-864e5)))+':أرشفة','voucher:بعد 3 أيام:عرض القسائم']);
+  assert.match(await kpi('مستبدلة · 30 يوماً'),/900 — قبلها/,'no fake zero for a window before the club');
+  assert.match(await kpi('طلبات بانتظار التجهيز'),/2 3 مفتوحة 1 متأخر$/);
+  assert.match(await kpi('القسائم الفعّالة'),/2 10 ألف ل\.س لم تُستخدم 1 تنتهي خلال أسبوع$/);
+  assert.match(await kpi('عروض تقارب النفاد'),/1 من 3 معروضة 1 يقارب النفاد 1 انتهت مدته$/);
+  assert.equal(await club.locator('.club-kpi .club-flag-row, .club-kpi [data-club-act]:not([data-club-act="attention"])').count(),0,'tiles carry counts, the list carries the actions');
+  assert.equal(await club.locator('.club-segments i').count(),4);assert.match(await club.locator('.club-ov-stage h2').innerText(),/5/,'the stage total comes from claims_by_stage');
+  assert.equal(await club.locator('.club-attention li[data-attention]').count(),4,'every problem rule fires once');
+  assert.deepEqual(await club.locator('.club-attention li[data-attention]').evaluateAll(rows=>rows.map(r=>r.dataset.attention+':'+r.querySelector('.club-flag').textContent.trim()+':'+r.querySelector('button').textContent.trim())),
+   ['claim:منذ 4 أيام:مراجعة الطلب','low:متبقٍّ 2:تعديل الكمية','ended:انتهى '+await page.evaluate(()=>new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'numeric',month:'long'}).format(new Date(Date.now()-864e5)))+':أرشفة','voucher:بعد 3 أيام:تمديد']);
+  // An amber count opens its rows in the list (filtered), with focus on the list.
+  await club.locator('.club-kpi',{hasText:'عروض تقارب النفاد'}).getByRole('button',{name:/يقارب النفاد/}).click();
+  assert.deepEqual(await club.locator('.club-attention li[data-attention]').evaluateAll(r=>r.map(x=>x.dataset.attention)),['low']);
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'club-attention-title');
+  await club.locator('.club-attention-panel').getByRole('button',{name:'عرض الكل'}).click();await page.waitForFunction(()=>document.querySelectorAll('.club-attention li[data-attention]').length===4);
+  assert.equal(await club.locator('.club-body').evaluate(b=>/[٠-٩]/.test(b.innerText)),false,'Latin digits only');
   assert.equal(await club.locator('.club-segments i').count(),4,'one segment per stage with claims');
   // Wordless: no sentence on the overview outside tooltips (only names, numbers, units, short baselines and verbs).
   const words=await club.locator('.club-body').evaluate(b=>[...b.querySelectorAll('p,small,span,h2,h3,strong,b,li>div')].filter(e=>!e.closest('details,.club-empty')&&e.children.length===0).map(e=>e.textContent.trim()).filter(t=>t.split(/\s+/).length>6));
@@ -143,7 +161,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await form.locator('.club-field-error',{hasText:'هذا الحقل مطلوب.'}).waitFor();
   assert.equal(await form.getByLabel('تكلفة النقاط',{exact:true}).evaluate(e=>e===document.activeElement&&e.getAttribute('aria-invalid')==='true'),true,'the error sits next to its field');
   await form.getByLabel('تكلفة النقاط',{exact:true}).fill('750');
-  await drawer.locator('.club-phone-points').getByText('٧٥٠ نقطة').waitFor();
+  await drawer.locator('.club-phone-points').getByText('750 نقطة').waitFor();
   await form.getByLabel('إتاحة العرض').check();
   await shot(page,'03-store-editor-1440',{full:false});
   await drawer.getByRole('button',{name:'حفظ العرض',exact:true}).click();
@@ -154,7 +172,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
   assert.equal(await opener.evaluate(e=>e===document.activeElement),true,'focus returns to the opener');
   // Escape closes; dirty edits ask first.
-  await club.locator('.club-offer[data-offer="r3"]').getByRole('button',{name:'تعديل',exact:true}).click();await form.waitFor();
+  await club.locator('.club-offer[data-offer="r3"]').getByRole('button',{name:'تعديل حقيبة عرض المنتجات',exact:true}).click();await form.waitFor();
   await form.getByLabel('اسم العرض',{exact:true}).fill('حقيبة عرض جديدة');await page.keyboard.press('Escape');
   await confirm.getByRole('heading',{name:'تجاهل التعديلات؟'}).waitFor();await confirm.getByRole('button',{name:'تجاهل التعديلات',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
@@ -186,12 +204,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const c1=club.locator('article[data-claim="claim-1"]'),c2=club.locator('article[data-claim="claim-2"]');
   await c1.waitFor();assert.deepEqual(await club.locator('.club-group-title').allInnerTexts().then(t=>t.map(x=>x.replace(/\s+/g,' ').trim())),['قيد المراجعة 2','مع الكابتن 1']);
   await c1.getByText('متأخر').waitFor();
+  assert.equal(await club.locator('.club-claim-panel').count(),0,'claims start as one-line rows');
+  await c1.getByRole('button',{name:'تجهيز',exact:true}).click();assert.equal(await c1.getByRole('button',{name:'تجهيز',exact:true}).getAttribute('aria-expanded'),'true');
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.club_act??document.activeElement?.dataset.clubAct),'toggle-claim','focus stays on the disclosure');
   await shot(page,'04-claims-1440');
   await c1.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();
   await c1.locator('.club-field-error',{hasText:'اختاري الكابتن'}).waitFor();
   await c1.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');await c1.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();
   await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();assert.equal((await calls(page,'club_reward_action')).at(-1).p_captain,'captain-1');
   await toast.getByText('أُسندت الجائزة للتجهيز.',{exact:true}).waitFor();
+  await c2.getByRole('button',{name:'تجهيز',exact:true}).click();assert.equal(await club.locator('.club-claim-panel').count(),1,'one claim open at a time');
   await c2.getByText('لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.',{exact:true}).waitFor();
   await c2.getByRole('button',{name:'إلغاء ورد النقاط',exact:true}).click();
   await confirm.getByRole('heading',{name:'إلغاء طلب #901؟'}).waitFor();await confirm.getByRole('button',{name:'الإبقاء على الطلب',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-confirm').open);
@@ -218,14 +240,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await drawer.getByRole('button',{name:'مراجعة الإصدار',exact:true}).click();
   await issue.locator('.club-field-error').first().waitFor();
   await issue.getByLabel('فريق كامل').check();await issue.getByLabel('الفريق',{exact:true}).selectOption('team-1');
-  await drawer.getByText('ستصل القسيمة إلى 2 مسوّقة مفعّلة في الفريق.',{exact:true}).waitFor();
+  await drawer.getByText('مسوّقات الفريق المفعّلات: 2',{exact:true}).waitFor();
   await issue.getByLabel('مسوّقة واحدة').check();
   await issue.getByRole('searchbox',{name:'بحث عن مسوّقة'}).fill('ليلى');
   await issue.getByRole('radio',{name:/ليلى حداد/}).check();
   await issue.getByLabel('عدة مسوّقات').check();
   await issue.getByRole('searchbox',{name:'بحث عن مسوّقة'}).fill('093');
   await issue.getByRole('checkbox',{name:/رنا خوري/}).check();
-  await drawer.getByText('2 مختارة: ليلى حداد، رنا خوري',{exact:true}).waitFor();
+  await drawer.getByText('المختارات (2): ليلى حداد، رنا خوري',{exact:true}).waitFor();
   assert.equal(await issue.getByLabel('الحد الأعلى للخصم (ل.س)',{exact:true}).count(),0,'the cap appears only for a percentage');
   await issue.getByLabel('نسبة من طلب').check();
   await issue.getByLabel('النسبة %',{exact:true}).fill('15');await issue.getByLabel('الحد الأعلى للخصم (ل.س)',{exact:true}).fill('25000');
@@ -233,13 +255,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await shot(page,'06-voucher-issue-1440',{full:false});
   await drawer.getByRole('button',{name:'مراجعة الإصدار',exact:true}).click();
   await drawer.getByRole('heading',{name:'راجعي قبل الإصدار'}).waitFor();
-  assert.match(await drawer.locator('.club-review').innerText(),/2 قسيمة[\s\S]*15% من طلب قادم، حتى 25,000 ل\.س[\s\S]*ليلى حداد، رنا خوري[\s\S]*50,000 ل\.س/);
+  assert.match(await drawer.locator('.club-review').innerText(),/قسيمتان[\s\S]*15% من طلب قادم، حتى 25,000 ل\.س[\s\S]*ليلى حداد، رنا خوري[\s\S]*50,000 ل\.س/);
   await shot(page,'07-voucher-review-1440',{full:false});
   await page.evaluate(()=>{window.fail.issue=1;});
-  await drawer.getByRole('button',{name:'إصدار 2 قسيمة',exact:true}).click();
+  await drawer.getByRole('button',{name:'إصدار قسيمتين',exact:true}).click();
   await drawer.getByText('تعذّر إصدار القسائم.',{exact:true}).waitFor();
-  await page.evaluate(()=>{window.delay=300;});await drawer.getByRole('button',{name:'إصدار 2 قسيمة',exact:true}).dblclick();
-  await drawer.getByRole('heading',{name:'صدرت 2 قسيمة'}).waitFor();await page.evaluate(()=>{window.delay=0;});
+  await page.evaluate(()=>{window.delay=300;});await drawer.getByRole('button',{name:'إصدار قسيمتين',exact:true}).dblclick();
+  await drawer.getByRole('heading',{name:'صدرت قسيمتان'}).waitFor();await page.evaluate(()=>{window.delay=0;});
   assert.equal(await drawer.evaluate(d=>d.open),true,'the second click of a double click does not close the success view');
   const issued=await calls(page,'admin_club_issue_vouchers');
   assert.equal(issued.length,2);assert.equal(issued[0].p_operation,issued[1].p_operation,'a retry reuses the operation id');
@@ -309,7 +331,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await tab(club,'حملات النقاط').click();await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();
   const cf=drawer.locator('[data-programme-form="campaign"]');await cf.waitFor();
   await cf.getByLabel('اسم الحملة',{exact:true}).fill('أسبوع الورد');await cf.getByLabel('أو مجموعة محددة',{exact:true}).selectOption('collection-1');
-  await cf.getByLabel('البداية بتوقيت دمشق',{exact:true}).fill('2026-12-01T09:00');await cf.getByLabel('النهاية بتوقيت دمشق',{exact:true}).fill('2026-12-05T21:00');await cf.getByLabel('تفعيل الحملة').check();
+  await cf.getByLabel('البداية بتوقيت دمشق',{exact:true}).fill('2026-12-01T09:00');assert.equal(await cf.locator('.field',{hasText:'البداية بتوقيت دمشق'}).locator('[data-date-preview]').innerText(),'1 كانون الأول 2026 في 9:00 ص','date preview in Latin digits');await cf.getByLabel('النهاية بتوقيت دمشق',{exact:true}).fill('2026-12-05T21:00');await cf.getByLabel('تفعيل الحملة').check();
   await drawer.getByRole('button',{name:'حفظ الحملة',exact:true}).click();await toast.getByText('حُفظت حملة «أسبوع الورد».',{exact:true}).waitFor();
   assert.equal((await calls(page,'marketer_point_campaigns')).at(-1).starts_at,'2026-12-01T06:00:00.000Z');
   await club.getByText('أسبوع الورد',{exact:true}).waitFor();
@@ -329,6 +351,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   ({page,errors,club}=await open({fixture:'empty',section:'store'}));
   await club.getByRole('button',{name:'إنشاء أول عرض',exact:true}).waitFor();await shot(page,'15-store-empty-1440');
   await tab(club,'نظرة عامة').click();await club.getByText('النادي جاهز لأول عرض',{exact:true}).waitFor();
+  assert.match((await club.locator('.club-kpi',{hasText:'مستبدلة'}).innerText()).replace(/\s+/g,' '),/30 يوماً — —$/,'missing server metrics read «—»');
+  assert.match((await club.locator('.club-kpi',{hasText:'طلبات بانتظار'}).innerText()).replace(/\s+/g,' '),/التجهيز — —$/);
   await tab(club,'طلبات الاستبدال').click();await club.getByText('لا طلبات استبدال بعد',{exact:true}).waitFor();
   await tab(club,'القسائم').click();await club.getByRole('button',{name:'إصدار أول قسيمة',exact:true}).waitFor();
   await tab(club,'المسوّقات').click();await club.getByText('لا مسوّقات في النادي بعد',{exact:true}).waitFor();
@@ -351,6 +375,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.evaluate(()=>{window.delay=900;});await club.getByRole('button',{name:'تحديث بيانات النادي'}).click();
   await club.locator('[data-club-line]:not([hidden])').waitFor();assert.ok(await club.locator('.club-offer').count(),'content stays visible during a refresh');
   await page.close();
+
+  // 9b. Stress: very long Arabic names, more than three problems of every kind, at three widths.
+  for(const [w,h] of [[1440,1000],[1024,900],[390,844]]){
+   ({page,errors,club}=await open({fixture:'stress',viewport:{width:w,height:h},...(w===390?{isMobile:true,hasTouch:true}:{})}));
+   await club.locator('.club-attention li[data-attention]').first().waitFor();
+   assert.deepEqual(await club.locator('.club-attention-group h3').allInnerTexts().then(t=>t.map(x=>x.replace(/\s+/g,' ').trim())),['طلبات متأخرة 7','عروض تقارب النفاد 6','عروض انتهت مدتها 5','قسائم تنتهي قريباً 6']);
+   assert.equal(await club.locator('.club-attention li[data-attention]').count(),12,'three rows per kind');
+   assert.equal(await page.evaluate(()=>window.innerWidth<=1440&&document.documentElement.scrollWidth<=window.innerWidth),true,'no horizontal scroll at '+w);
+   await shot(page,`17-stress-overview-${w}`);
+   if(w===1440){await club.getByRole('button',{name:'عرض 4 طلبات أخرى'}).click();await page.waitForFunction(()=>document.querySelectorAll('.club-attention li[data-attention="claim"]').length===7);
+    await tab(club,'متجر النقاط').click();await club.locator('.club-offer').first().waitFor();await shot(page,'18-stress-store-1440');
+    await tab(club,'طلبات الاستبدال').click();await club.locator('article.club-claim').first().waitFor();await shot(page,'19-stress-claims-1440');}
+   if(w===390){for(const [name,sel] of [['متجر النقاط','.club-offer'],['طلبات الاستبدال','article.club-claim'],['القسائم','li[data-voucher]']]){
+    await club.locator('.club-nav-menu summary').click();await club.locator('.club-nav-grid').getByRole('button',{name}).click();await club.locator(sel).first().waitFor();
+    assert.equal(await page.evaluate(()=>window.innerWidth===390&&document.documentElement.scrollWidth<=390),true,'no horizontal scroll in '+name);}
+    await shot(page,'19-stress-vouchers-390');}
+   assert.deepEqual(errors,[]);await page.close();
+  }
 
   // 10. Phone width (390px) and reduced motion: same journeys, no horizontal scroll, cards instead of a table, no motion.
   for(const [section,name] of [['overview','01-overview'],['store','02-store'],['claims','04-claims'],['vouchers','05-vouchers'],['members','09-members'],['tiers','12-tiers'],['campaigns','13-campaigns'],['goals','14-goals']]){
@@ -406,8 +448,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
    await drawer.getByLabel('المبلغ (ل.س)',{exact:true}).fill('5000');await drawer.getByLabel('سبب الإصدار (يصل المسوّقة)',{exact:true}).fill('مكافأة حضور التدريب');
    await drawer.getByRole('button',{name:'مراجعة الإصدار',exact:true}).click();await pause(800);
    await page.evaluate(()=>{window.fail.issue=1;window.delay=500;});
-   await drawer.getByRole('button',{name:'إصدار 1 قسيمة',exact:true}).click();await drawer.getByText('تعذّر إصدار القسائم.',{exact:true}).waitFor();await pause(900);
-   await drawer.getByRole('button',{name:'إصدار 1 قسيمة',exact:true}).click();await drawer.getByRole('heading',{name:'صدرت 1 قسيمة'}).waitFor();await pause(1400);
+   await drawer.getByRole('button',{name:'إصدار قسيمة',exact:true}).click();await drawer.getByText('تعذّر إصدار القسائم.',{exact:true}).waitFor();await pause(900);
+   await drawer.getByRole('button',{name:'إصدار قسيمة',exact:true}).click();await drawer.getByRole('heading',{name:'صدرت قسيمة'}).waitFor();await pause(1400);
    await drawer.getByRole('button',{name:'تم',exact:true}).click();await pause(600);
    await tab(club,'المسوّقات').click();await club.locator('tr[data-member-row="m2"]').waitFor();await pause(500);
    await club.locator('tr[data-member-row="m2"]').getByRole('button',{name:'التفاصيل',exact:true}).click();await drawer.getByText('سجل النقاط',{exact:true}).waitFor();await pause(800);

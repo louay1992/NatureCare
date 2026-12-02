@@ -1,7 +1,7 @@
 // The club centre's markup: pure functions from the centre's state to HTML. Behaviour lives in console-club-centre.js.
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon, badge } from "./console-views.js";
-import { damascusInput } from "./console-sales-programme.js";
+import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { METRICS, voucherLabel } from "./console-goal-wizard.js";
 
 export const SECTIONS = [
@@ -17,37 +17,67 @@ export const SECTIONS = [
   ["devices", "الأجهزة", "download-simple", "more"],
 ];
 export const CLAIM_STAGES = {
-  pending: ["قيد المراجعة", "amber"], preparing: ["قيد التجهيز", "blue"], with_captain: ["مع الكابتن", "blue"],
+  pending: ["قيد المراجعة", "gold"], preparing: ["قيد التجهيز", "palegold"], with_captain: ["مع الكابتن", "sage"],
   fulfilled: ["تم الاستلام", "green"], rejected: ["ألغي", "red"],
 };
 export const OPEN_STAGES = ["pending", "preparing", "with_captain"];
-export const VOUCHER_STATUS = { active: ["فعّالة", "green"], used: ["مستخدمة", "blue"], expired: ["منتهية", "gray"], cancelled: ["ملغاة", "red"] };
+export const VOUCHER_STATUS = { active: ["فعّالة", "green"], used: ["مستخدمة", "sage"], expired: ["منتهية", "gray"], cancelled: ["ملغاة", "red"] };
 export const OFFER_BADGES = { featured: ["مميّز", "gold"], new: ["جديد", "green"], limited: ["كمية محدودة", "amber"] };
 export const KINDS = { cash: "رصيد مالي", product: "منتج", gift: "هدية أو خدمة" };
 export const CATEGORIES = { product: "منتجات NatureCare", sales: "أدوات البيع", cash: "رصيد مالي", gift: "هدايا وخدمات" };
 const LOW_STOCK = 3, DAY = 864e5;
 
 const money = (v) => `${N(v)} ل.س`;
-const arDate = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", day: "numeric", month: "long" });
-const arTime = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", hour: "numeric", minute: "2-digit" });
-const arDay = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", weekday: "long", day: "numeric", month: "long" });
+// Arabic words with Latin digits everywhere in the console (owner's rule), one date format for the whole club.
+export const LOCALE = "ar-SY-u-nu-latn";
+const arDate = new Intl.DateTimeFormat(LOCALE, { timeZone: "Asia/Damascus", day: "numeric", month: "long" });
+const arTime = new Intl.DateTimeFormat(LOCALE, { timeZone: "Asia/Damascus", hour: "numeric", minute: "2-digit" });
+const arDay = new Intl.DateTimeFormat(LOCALE, { timeZone: "Asia/Damascus", weekday: "long", day: "numeric", month: "long" });
+const arFull = new Intl.DateTimeFormat(LOCALE, { timeZone: "Asia/Damascus", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
+// «16 كانون الأول 2026 في 1:56 م»: vouchers, goals, campaigns, cards, devices, reviews and date-field previews.
+export const fullDate = (v) => (v && Number.isFinite(Date.parse(v)) ? arFull.format(new Date(v)) : "—");
+// Arabic number agreement: 1 → the noun, 2 → the dual, 3–10 → plural, 11–99 → singular accusative, 100s → singular.
+export const NOUNS = {
+  day: ["يوم", ["يومان", "يومين"], "أيام", "يوماً", "يوم"], hour: ["ساعة", ["ساعتان", "ساعتين"], "ساعات", "ساعة", "ساعة"],
+  minute: ["دقيقة", ["دقيقتان", "دقيقتين"], "دقائق", "دقيقة", "دقيقة"], voucher: ["قسيمة", ["قسيمتان", "قسيمتين"], "قسائم", "قسيمة", "قسيمة"],
+  point: ["نقطة", ["نقطتان", "نقطتين"], "نقاط", "نقطة", "نقطة"], claim: ["طلب", ["طلبان", "طلبين"], "طلبات", "طلباً", "طلب"],
+  offer: ["عرض", ["عرضان", "عرضين"], "عروض", "عرضاً", "عرض"], marketer: ["مسوّقة", ["مسوّقتان", "مسوّقتين"], "مسوّقات", "مسوّقة", "مسوّقة"],
+};
+export function arCount(n, noun, { kase = "nom", bare = false } = {}) {
+  const f = NOUNS[noun], v = Math.abs(Math.trunc(Number(n) || 0)), r = v % 100;
+  if (v === 1 && !bare) return f[0];
+  if (v === 2 && !bare) return f[1][kase === "nom" ? 0 : 1];
+  const word = v === 1 ? f[0] : v === 2 ? f[1][kase === "nom" ? 0 : 1] : r >= 3 && r <= 10 ? f[2] : r >= 11 ? f[3] : v === 0 ? f[3] : f[4];
+  return `${N(v)} ${word}`;
+}
+// Compact for cards («18.5 ألف»); the exact value goes in the tooltip.
+export function compactAr(v) {
+  if (v === undefined || v === null || v === "" || !Number.isFinite(Number(v))) return "—";
+  const n = Number(v), a = Math.abs(n), one = (x) => (Math.round(x * 10) / 10).toLocaleString("en-US");
+  return a >= 1e6 ? `${one(n / 1e6)} مليون` : a >= 1e4 ? `${one(n / 1e3)} ألف` : N(n);
+}
 const dayKey = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit" });
 const valid = (v) => v && Number.isFinite(Date.parse(v));
 export const shortDate = (v) => (valid(v) ? arDate.format(new Date(v)) : "—");
 export const ago = (v, now = Date.now()) => {
   if (!valid(v)) return "";
   const days = Math.floor((now - Date.parse(v)) / DAY);
-  if (days <= 0) { const hours = Math.max(0, Math.floor((now - Date.parse(v)) / 36e5)); return hours < 1 ? "الآن" : `منذ ${N(hours)} ساعة`; }
-  return days === 1 ? "منذ يوم" : days === 2 ? "منذ يومين" : `منذ ${N(days)} أيام`;
+  if (days <= 0) { const hours = Math.max(0, Math.floor((now - Date.parse(v)) / 36e5)); return hours < 1 ? "الآن" : `منذ ${arCount(hours, "hour", { kase: "gen" })}`; }
+  return `منذ ${arCount(days, "day", { kase: "gen" })}`;
 };
-const until = (v, now = Date.now()) => {
+export const until = (v, now = Date.now()) => {
   if (!valid(v)) return "";
   const days = Math.ceil((Date.parse(v) - now) / DAY);
-  return days <= 0 ? "ينتهي اليوم" : days === 1 ? "ينتهي غداً" : `ينتهي بعد ${N(days)} أيام`;
+  return days <= 0 ? "ينتهي اليوم" : days === 1 ? "ينتهي غداً" : `ينتهي بعد ${arCount(days, "day", { kase: "gen" })}`;
 };
 const option = (value, label, current) => `<option value="${E(value)}"${String(value) === String(current ?? "") ? " selected" : ""}>${E(label)}</option>`;
+// A date field shows its value as a sentence-free preview in the club's date format (the native control's display
+// follows the browser's locale, so it is never the only reading).
+export const datePreview = (local) => {
+  try { return local ? fullDate(damascusTime(local)) : "لم يُحدَّد"; } catch { return "تاريخ غير صالح"; }
+};
 export const field = (name, label, value = "", attrs = "", hint = "") =>
-  `<label class="field"><span>${E(label)}</span><input name="${name}" aria-label="${E(label)}" value="${E(value ?? "")}" ${attrs}>${hint ? `<small class="field-hint">${E(hint)}</small>` : ""}</label>`;
+  `<label class="field"><span>${E(label)}</span><input name="${name}" aria-label="${E(label)}" value="${E(value ?? "")}" ${attrs}>${/datetime-local/.test(attrs) ? `<small class="club-date-preview" data-date-preview aria-live="polite">${E(datePreview(value))}</small>` : ""}${hint ? `<small class="field-hint">${E(hint)}</small>` : ""}</label>`;
 export const area = (name, label, value = "", attrs = "", hint = "") =>
   `<label class="field wide"><span>${E(label)}</span><textarea name="${name}" aria-label="${E(label)}" rows="3" ${attrs}>${E(value ?? "")}</textarea>${hint ? `<small class="field-hint">${E(hint)}</small>` : ""}</label>`;
 export const select = (name, label, items, current = "", attrs = "") =>
@@ -101,82 +131,97 @@ export function offerState(item, now = Date.now()) {
   if (!item.active) return ["مسودة", "gray", "draft"];
   if (valid(item.ends_at) && Date.parse(item.ends_at) <= now) return ["انتهت مدته", "red", "ended"];
   if (Number(item.quantity) <= 0) return ["نفدت الكمية", "red", "out"];
-  if (valid(item.starts_at) && Date.parse(item.starts_at) > now) return ["مجدول", "blue", "scheduled"];
+  if (valid(item.starts_at) && Date.parse(item.starts_at) > now) return ["مجدول", "palegold", "scheduled"];
   return ["معروض للمسوّقات", "green", "live"];
 }
-// The overview answers one question: «هل النادي بخير، وما الذي يحتاج تدخلي الآن؟». Five numbers, each with one baseline;
-// problems are flagged on the tile and on the item itself with the action beside them; explanations live in tooltips.
-// Problem rules: a claim pending more than 3 days; a live offer with 3 or fewer left; a voucher expiring within 7 days;
-// an active offer whose window has ended.
-const compactFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-export const compact = (v) => (v === undefined || v === null || v === "" ? "—" : Math.abs(Number(v)) >= 10000 ? compactFmt.format(Number(v)) : N(v));
+// The overview answers one question: «هل النادي بخير، وما الذي يحتاج تدخلي الآن؟». Five numbers, each with one baseline
+// and, when something is wrong, an amber count that opens its rows in «يحتاج تدخلك», the one place to act.
+// Problem rules: a claim pending more than 3 days; a live offer with 3 or fewer left; an active offer whose window has
+// ended; a voucher expiring within 7 days. Period numbers come from the server only (redeemed_30d, redeemed_prev_30d,
+// claims_by_stage); when it does not send them the screen says «—», never a client estimate.
+export const compact = compactAr;
 const exact = (v, unit = "") => (v === undefined || v === null || v === "" ? "لا توجد بيانات" : `${N(v)}${unit}`);
+const num = (v) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+export const PROBLEMS = {
+  claim: ["طلبات متأخرة", "طلب ينتظر التجهيز أكثر من ثلاثة أيام"], low: ["عروض تقارب النفاد", "عرض معروض بقي منه 3 أو أقل"],
+  ended: ["عروض انتهت مدتها", "عرض مفعّل انتهت فترته؛ لا تراه المسوّقات"], voucher: ["قسائم تنتهي قريباً", "قسيمة فعّالة تنتهي خلال سبعة أيام"],
+};
 export function clubHealth(st, now = Date.now()) {
   const m = st.programme?.metrics ?? {}, claims = st.programme?.claims ?? [], stage = (c) => c.stage ?? c.state;
-  const inWindow = (c, from, to) => valid(c.created_at) && now - Date.parse(c.created_at) >= from * DAY && now - Date.parse(c.created_at) < to * DAY;
-  const fulfilled = claims.filter((c) => stage(c) === "fulfilled");
-  const redeemed30 = fulfilled.filter((c) => inWindow(c, 0, 30)).reduce((s, c) => s + Number(c.cost ?? 0), 0);
-  const redeemedPrev = fulfilled.filter((c) => inWindow(c, 30, 60)).reduce((s, c) => s + Number(c.cost ?? 0), 0);
-  const pending = claims.filter((c) => stage(c) === "pending");
-  const late = pending.filter((c) => valid(c.created_at) && now - Date.parse(c.created_at) > 3 * DAY).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const byStage = m.claims_by_stage && typeof m.claims_by_stage === "object" ? m.claims_by_stage : null;
+  const late = claims.filter((c) => stage(c) === "pending" && valid(c.created_at) && now - Date.parse(c.created_at) > 3 * DAY).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const live = st.rewards.filter((r) => offerState(r, now)[2] === "live");
-  const low = live.filter((r) => Number(r.quantity) <= LOW_STOCK);
+  const low = live.filter((r) => Number(r.quantity) <= LOW_STOCK).sort((a, b) => Number(a.quantity) - Number(b.quantity));
   const ended = st.rewards.filter((r) => offerState(r, now)[2] === "ended");
   const ov = st.overviewVouchers;
   const active = ov?.rows ?? (st.programme?.vouchers ?? []).filter((v) => v.status === "active");
   const expiring = active.filter((v) => v.status === "active" && valid(v.expires_at) && Date.parse(v.expires_at) - now < 7 * DAY).sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at));
   return {
-    available: m.available, earned: m.earned, redeemedTotal: m.redeemed, redeemed30, redeemedPrev,
-    pending: pending.length, open: claims.filter((c) => OPEN_STAGES.includes(stage(c))).length,
-    late: Math.max(Number(m.late ?? 0), late.length), lateClaims: late,
-    vouchersActive: ov?.metrics?.active ?? st.programme?.voucher_metrics?.active, outstanding: ov?.metrics?.outstanding_fixed, expiring,
+    available: num(m.available), earned: num(m.earned), redeemedTotal: num(m.redeemed), redeemed30: num(m.redeemed_30d), redeemedPrev: num(m.redeemed_prev_30d),
+    started: m.club_started_at ?? null, byStage,
+    pending: byStage ? num(byStage.pending) ?? 0 : null, open: byStage ? OPEN_STAGES.reduce((s, k) => s + (num(byStage[k]) ?? 0), 0) : null,
+    late: Math.max(num(m.late) ?? 0, late.length), lateClaims: late,
+    vouchersActive: num(ov?.metrics?.active ?? st.programme?.voucher_metrics?.active), outstanding: num(ov?.metrics?.outstanding_fixed), expiring,
     live: live.length, low, ended,
   };
 }
+export function attentionGroups(st, now = Date.now()) {
+  const h = clubHealth(st, now);
+  return {
+    claim: h.lateClaims.map((c) => ({ id: c.id, name: `#${c.request_no ?? "—"} · ${c.reward_name ?? ""}`, meta: c.marketer ?? "", chip: ago(c.created_at, now), act: ["مراجعة الطلب", "open-claim", c.id] })),
+    low: h.low.map((r) => ({ id: r.id, name: r.name, meta: CATEGORIES[r.category] ?? KINDS[r.kind] ?? "", chip: Number(r.quantity) <= 0 ? "نفدت" : `متبقٍّ ${N(r.quantity)}`, act: ["تعديل الكمية", "edit-offer", r.id] })),
+    ended: h.ended.map((r) => ({ id: r.id, name: r.name, meta: CATEGORIES[r.category] ?? KINDS[r.kind] ?? "", chip: `انتهى ${shortDate(r.ends_at)}`, act: ["أرشفة", "archive-offer", r.id] })),
+    voucher: h.expiring.map((v) => ({ id: v.id, name: v.code, code: true, meta: v.marketer ?? "", chip: until(v.expires_at, now).replace("ينتهي ", ""), act: ["تمديد", "voucher-extend-from-overview", v.id] })),
+  };
+}
 export function attentionList(st, now = Date.now()) {
-  const h = clubHealth(st, now), rows = [];
-  for (const c of h.lateClaims.slice(0, 3)) rows.push({ kind: "claim", name: `#${c.request_no ?? "—"} · ${c.reward_name ?? ""}`, meta: c.marketer ?? "", chip: ago(c.created_at, now), tip: "طلب ينتظر التجهيز أكثر من ثلاثة أيام", act: ["مراجعة الطلبات", "go", "claims"] });
-  for (const r of h.low.slice(0, 3)) rows.push({ kind: "offer", name: r.name, meta: CATEGORIES[r.category] ?? KINDS[r.kind] ?? "", chip: Number(r.quantity) <= 0 ? "نفد" : `متبقٍّ ${N(r.quantity)}`, tip: "عرض معروض بقي منه 3 أو أقل", act: ["تعديل الكمية", "edit-offer", r.id] });
-  for (const r of h.ended.slice(0, 3)) rows.push({ kind: "offer", name: r.name, meta: CATEGORIES[r.category] ?? KINDS[r.kind] ?? "", chip: `انتهى ${shortDate(r.ends_at)}`, tip: "عرض مفعّل انتهت فترته؛ لا تراه المسوّقات", act: ["أرشفة", "archive-offer", r.id] });
-  for (const v of h.expiring.slice(0, 3)) rows.push({ kind: "voucher", name: v.code, code: true, meta: v.marketer ?? "", chip: until(v.expires_at, now).replace("ينتهي ", ""), tip: "قسيمة فعّالة تنتهي خلال سبعة أيام", act: ["عرض القسائم", "go", "vouchers"] });
-  return rows;
+  const g = attentionGroups(st, now);
+  return Object.entries(g).flatMap(([kind, rows]) => rows.map((r) => ({ kind, ...r })));
 }
 export function overview(st, now = Date.now()) {
-  const h = clubHealth(st, now), claims = st.programme?.claims ?? [];
-  const flag = (text, tip, action) => `<div class="club-flag-row"><span class="club-flag" title="${E(tip)}">${icon("warning-circle")}${E(text)}</span>${action}</div>`;
-  const tile = (label, ic, value, valueTip, baseline, extra = "", entity = "") =>
-    `<article class="club-kpi${entity ? ` ${entity}` : ""}"><div class="club-kpi-top"><span>${E(label)}</span><span class="club-kpi-icon" aria-hidden="true">${icon(ic)}</span></div><strong title="${E(valueTip)}">${value}</strong><small class="club-kpi-base">${baseline}</small>${extra}</article>`;
-  const prevSmall = h.redeemedPrev < 100;
-  const delta = h.redeemedPrev && !prevSmall ? Math.round(((h.redeemed30 - h.redeemedPrev) / h.redeemedPrev) * 100) : null;
-  const deltaHtml = delta === null ? `<span class="club-was" title="آخر 30 يوماً السابقة">كان ${E(compact(h.redeemedPrev))}</span>` : `<span class="club-delta" title="مقارنة بالثلاثين يوماً السابقة: ${E(N(h.redeemedPrev))}">${delta >= 0 ? "▲" : "▼"} ${E(N(Math.abs(delta)))}% عن السابقة</span>`;
+  const h = clubHealth(st, now), claims = st.programme?.claims ?? [], groups = attentionGroups(st, now);
+  const chip = (kind, text) => `<button type="button" class="club-flag-chip" data-club-act="attention" data-id="${kind}" aria-controls="club-attention" title="${E(PROBLEMS[kind][1])}"><span class="club-flag">${icon("warning-circle")}${E(text)}</span></button>`;
+  const tile = (label, ic, value, valueTip, baseline, chips = "", entity = "") =>
+    `<article class="club-kpi${entity ? ` ${entity}` : ""}"><div class="club-kpi-top"><span>${E(label)}</span><span class="club-kpi-icon" aria-hidden="true">${icon(ic)}</span></div><strong title="${E(valueTip)}">${value}</strong><small class="club-kpi-base">${baseline}</small>${chips ? `<div class="club-kpi-chips">${chips}</div>` : ""}</article>`;
+  const since = h.started ? `منذ انطلاق النادي في ${shortDate(h.started)}` : "";
+  let base30;
+  if (h.redeemed30 === null) base30 = '<span class="club-was" title="لا يرسل الخادم رقم الثلاثين يوماً بعد">—</span>';
+  else if (h.redeemedPrev === null) base30 = `<span class="club-was" title="${E(since ? `لا فترة سابقة للمقارنة؛ ${since}` : "لا فترة سابقة للمقارنة")}">— قبلها</span>`;
+  else if (h.redeemedPrev < 100) base30 = `<span class="club-was" title="الثلاثون يوماً السابقة: ${E(N(h.redeemedPrev))} نقطة">كان ${E(compactAr(h.redeemedPrev))}</span>`;
+  else { const d = Math.round(((h.redeemed30 - h.redeemedPrev) / h.redeemedPrev) * 100); base30 = `<span class="club-delta" title="الثلاثون يوماً السابقة: ${E(N(h.redeemedPrev))} نقطة">${d >= 0 ? "▲" : "▼"} ${E(N(Math.abs(d)))}% عن السابقة</span>`; }
   const lowShare = h.live ? h.low.length / h.live : 0;
-  const kpis = `<section class="club-kpis" aria-label="حال النادي">
-    ${tile("النقاط المتاحة", "star-four", E(compact(h.available)), `${exact(h.available, " نقطة")}: تستطيع المسوّقات استبدالها الآن، وهي التزام على الشركة.`, `<span title="كل النقاط المكتسبة منذ البداية: ${E(exact(h.earned))}">من ${E(compact(h.earned))} مكتسبة</span>`, "", "points")}
-    ${tile("مستبدلة · 30 يوماً", "package", E(compact(h.redeemed30)), `تقديري: نقاط الطلبات المسلّمة التي أُنشئت خلال آخر 30 يوماً من آخر ${N(claims.length)} طلب (${N(h.redeemed30)} نقطة). منذ البداية: ${exact(h.redeemedTotal)}.`, deltaHtml, "", "points")}
-    ${tile("طلبات بانتظار التجهيز", "clock-counter-clockwise", E(N(h.pending)), "طلبات استبدال لم تُجهّز بعد", `<span>${E(N(h.open))} مفتوحة</span>`, h.late ? flag(`${N(h.late)} متأخر`, "أكثر من ثلاثة أيام دون تجهيز", act("مراجعة الطلبات", "go", "claims", "text")) : "")}
-    ${tile("القسائم الفعّالة", "ticket", E(compact(h.vouchersActive)), "قسائم يمكن استخدامها الآن", h.outstanding === undefined ? '<span title="القيمة القائمة للقسائم الثابتة تظهر بعد تحميل القسائم">—</span>' : `<span class="club-money" title="قيمة القسائم الثابتة الفعّالة التي لم تُستخدم: ${E(N(h.outstanding))} ل.س">${E(compact(h.outstanding))} ل.س لم تُستخدم</span>`, h.expiring.length ? flag(`${N(h.expiring.length)} تنتهي خلال 7 أيام`, "قسائم فعّالة تقترب من نهايتها", act("عرض القسائم", "go", "vouchers", "text")) : "")}
+  const kpis = `<section class="club-kpis club-ov-kpis" aria-label="حال النادي">
+    ${tile("النقاط المتاحة", "star-four", E(compactAr(h.available)), `${exact(h.available, " نقطة")}: تستطيع المسوّقات استبدالها الآن، وهي التزام على الشركة.`, h.earned === null ? "<span>—</span>" : `<span title="كل النقاط المكتسبة: ${E(exact(h.earned))}">من ${E(compactAr(h.earned))} مكتسبة</span>`, "", "points")}
+    ${tile("مستبدلة · 30 يوماً", "package", E(compactAr(h.redeemed30)), h.redeemed30 === null ? "لا يرسل الخادم هذا الرقم بعد" : `${N(h.redeemed30)} نقطة في طلبات سُلّمت خلال آخر 30 يوماً. منذ البداية: ${exact(h.redeemedTotal)}.`, base30, "", "points")}
+    ${tile("طلبات بانتظار التجهيز", "clock-counter-clockwise", E(h.pending === null ? "—" : N(h.pending)), "طلبات استبدال لم تُجهّز بعد", `<span>${h.open === null ? "—" : `${E(N(h.open))} مفتوحة`}</span>`, groups.claim.length ? chip("claim", `${N(groups.claim.length)} متأخر`) : "")}
+    ${tile("القسائم الفعّالة", "ticket", E(compactAr(h.vouchersActive)), "قسائم يمكن استخدامها الآن", h.outstanding === null ? '<span title="تظهر قيمة القسائم الثابتة بعد تحميل القسائم">—</span>' : `<span class="club-money" title="قيمة القسائم الثابتة الفعّالة التي لم تُستخدم: ${E(N(h.outstanding))} ل.س">${E(compactAr(h.outstanding))} ل.س لم تُستخدم</span>`, groups.voucher.length ? chip("voucher", `${N(groups.voucher.length)} ${groups.voucher.length === 1 ? "تنتهي" : "تنتهي"} خلال أسبوع`) : "")}
     ${tile("عروض تقارب النفاد", "warning-circle", E(N(h.low.length)), "عروض معروضة بقي منها 3 أو أقل", `<span>من ${E(N(h.live))} معروضة</span><span class="club-bar small" role="img" aria-label="${E(N(h.low.length))} من ${E(N(h.live))}"><i style="--p:${lowShare}"></i></span>`,
-      `${h.low.length ? flag(`${N(h.low.length)} ≤ 3 قطع`, "كمية العرض في المتجر 3 أو أقل", act("تعديل الكمية", "store-low", "", "text")) : ""}${h.ended.length ? flag(`${N(h.ended.length)} انتهت مدته`, "عرض مفعّل انتهت فترته ولا تراه المسوّقات", act("أرشفة", "archive-offer", h.ended[0].id, "text")) : ""}`)}
+      `${groups.low.length ? chip("low", `${N(groups.low.length)} ${groups.low.length === 1 ? "يقارب" : "تقارب"} النفاد`) : ""}${groups.ended.length ? chip("ended", `${N(groups.ended.length)} ${groups.ended.length === 1 ? "انتهت مدته" : "انتهت مدتها"}`) : ""}`)}
   </section>`;
-  const rows = attentionList(st, now);
+  const filter = PROBLEMS[st.attentionKind] ? st.attentionKind : "";
+  const total = Object.values(groups).reduce((s, g) => s + g.length, 0);
+  const row = (kind, x) => `<li data-attention="${kind}"><div class="grow"><strong>${x.code ? `<span class="club-code" dir="ltr">${E(x.name)}</span>` : E(x.name)}</strong><small>${E(x.meta)}</small></div><span class="club-flag" title="${E(PROBLEMS[kind][1])}">${icon("warning-circle")}${E(x.chip)}</span>${act(x.act[0], x.act[1], x.act[2], "secondary")}</li>`;
+  const list = Object.entries(groups).filter(([kind, rows]) => rows.length && (!filter || kind === filter)).map(([kind, rows]) => {
+    const shown = filter ? rows : rows.slice(0, 3);
+    return `<li class="club-attention-group"><h3>${E(PROBLEMS[kind][0])} <span class="club-count warm">${E(N(rows.length))}</span></h3></li>${shown.map((x) => row(kind, x)).join("")}${rows.length > shown.length ? `<li class="club-attention-more">${act(`عرض ${arCount(rows.length - shown.length, kind === "voucher" ? "voucher" : kind === "claim" ? "claim" : "offer", { kase: "gen" })} أخرى`, "attention", kind, "text", "caret-down", 'aria-controls="club-attention"')}</li>` : ""}`;
+  }).join("");
   const empty = !st.rewards.length && !claims.length;
-  const attention = `<section class="panel club-panel club-attention-panel"><div class="club-panel-head"><h2 title="كل ما يخالف قواعد النادي الآن: طلب متأخر، عرض يقارب النفاد أو انتهت مدته، قسيمة تنتهي خلال سبعة أيام">يحتاج تدخلك <span class="club-count${rows.length ? " warm" : ""}">${E(N(rows.length))}</span></h2></div>
-    ${rows.length ? `<ul class="club-attention">${rows.map((x) => `<li data-attention="${x.kind}"><div class="grow"><strong>${x.code ? `<span class="club-code" dir="ltr">${E(x.name)}</span>` : E(x.name)}</strong><small>${E(x.meta)}</small></div><span class="club-flag" title="${E(x.tip)}">${icon("warning-circle")}${E(x.chip)}</span>${act(x.act[0], x.act[1], x.act[2], "secondary")}</li>`).join("")}</ul>`
+  const attention = `<section class="panel club-panel club-attention-panel" id="club-attention" aria-labelledby="club-attention-title"><div class="club-panel-head"><h2 id="club-attention-title" tabindex="-1" title="كل ما يخالف قواعد النادي الآن: طلب متأخر أكثر من ثلاثة أيام، عرض يقارب النفاد أو انتهت مدته، قسيمة تنتهي خلال سبعة أيام">يحتاج تدخلك <span class="club-count${total ? " warm" : ""}">${E(N(total))}</span></h2>${filter ? act("عرض الكل", "attention", "", "text", "x") : ""}</div>
+    ${total ? `<ul class="club-attention">${list}</ul>`
       : empty ? emptyState("النادي جاهز لأول عرض", "تظهر هنا الطلبات المتأخرة والعروض التي تقارب النفاد بعد أن تبدأ المسوّقات الاستبدال.", act("إنشاء أول عرض", "new-offer", "", "primary", "plus"), "star-four")
         : emptyState("لا شيء ينتظرك الآن", "لا طلبات متأخرة، ولا عروض تقارب النفاد، ولا قسائم تنتهي هذا الأسبوع.", "", "check-circle")}</section>`;
-  const stageCount = Object.fromEntries(Object.keys(CLAIM_STAGES).map((k) => [k, claims.filter((c) => (c.stage ?? c.state) === k).length]));
-  const segments = Object.entries(CLAIM_STAGES).map(([k, [t, tone]]) => ({ k, t, tone, n: stageCount[k] }));
-  const total = claims.length;
-  const bar = `<section class="panel club-panel"><div class="club-panel-head"><h2 title="آخر ${E(N(total))} طلب استبدال حسب مرحلته. المحجوز يعود إلى الرصيد عند الإلغاء.">الطلبات حسب المرحلة <span class="club-count">${E(N(total))}</span></h2>${act("فتح الطلبات", "go", "claims", "text", "arrow-left")}</div>
-    ${total ? `<div class="club-segments" role="img" aria-label="${E(segments.map((s) => `${s.t} ${s.n}`).join("، "))}">${segments.filter((s) => s.n).map((s) => `<i class="${s.tone}" style="flex-grow:${s.n}" title="${E(s.t)}: ${E(N(s.n))} (${E(N(Math.round((s.n / total) * 100)))}%)"></i>`).join("")}</div>
+  const segments = Object.entries(CLAIM_STAGES).map(([k, [t, tone]]) => ({ k, t, tone, n: h.byStage ? num(h.byStage[k]) ?? 0 : null }));
+  const stageTotal = h.byStage ? segments.reduce((s, x) => s + x.n, 0) : null;
+  const bar = `<section class="panel club-panel club-ov-stage"><div class="club-panel-head"><h2 title="كل طلبات الاستبدال حسب مرحلتها، كما يعدّها الخادم. المحجوز يعود إلى الرصيد عند الإلغاء.">الطلبات حسب المرحلة <span class="club-count">${E(stageTotal === null ? "—" : N(stageTotal))}</span></h2>${act("فتح الطلبات", "go", "claims", "text", "arrow-left")}</div>
+    ${stageTotal ? `<div class="club-segments" role="img" aria-label="${E(segments.map((s) => `${s.t} ${s.n}`).join("، "))}">${segments.filter((s) => s.n).map((s) => `<i class="${s.tone}" style="flex-grow:${s.n}" title="${E(s.t)}: ${E(N(s.n))} (${E(N(Math.round((s.n / stageTotal) * 100)))}%)"></i>`).join("")}</div>
     <ul class="club-legend">${segments.map((s) => `<li>${dot(s.t, s.tone)}<b>${E(N(s.n))}</b></li>`).join("")}</ul>
-    <details class="club-table-toggle"><summary>عرض كجدول</summary><div class="table-scroll"><table><thead><tr><th>المرحلة</th><th class="num">الطلبات</th><th class="num">النسبة</th></tr></thead><tbody>${segments.map((s) => `<tr><td>${E(s.t)}</td><td class="num">${E(N(s.n))}</td><td class="num">${E(N(Math.round((s.n / total) * 100)))}%</td></tr>`).join("")}</tbody></table></div></details>`
-      : `<p class="club-quiet">لا طلبات بعد.</p>`}</section>`;
+    <details class="club-table-toggle"><summary>عرض كجدول</summary><div class="table-scroll"><table><thead><tr><th>المرحلة</th><th class="num">الطلبات</th><th class="num">النسبة</th></tr></thead><tbody>${segments.map((s) => `<tr><td>${E(s.t)}</td><td class="num">${E(N(s.n))}</td><td class="num">${E(N(Math.round((s.n / stageTotal) * 100)))}%</td></tr>`).join("")}</tbody></table></div></details>`
+      : `<p class="club-quiet">${stageTotal === 0 ? "لا طلبات بعد." : "—"}</p>`}</section>`;
   const leaders = (st.leaders ?? []).slice().sort((a, b) => Number(b.points) - Number(a.points)).slice(0, 6), top1 = Number(leaders[0]?.points ?? 0) || 1;
-  const top = `<section class="panel club-panel"><div class="club-panel-head"><h2 title="القطع في الطلبات المسلّمة × جائزة القطعة وقت الطلب">نقاط بيع المنتجات</h2>${act("كل المسوّقات", "go", "members", "text", "arrow-left")}</div>
-    ${leaders.length ? `<ol class="club-leaders">${leaders.map((r, i) => `<li style="--share:${Number(r.points) / top1}"><span class="club-rank">${E(N(i + 1))}</span><div class="grow"><strong>${E(r.name)}</strong><small>${r.role === "marketer" ? "مسوّقة" : "مشرفة"}</small></div><b title="${E(N(r.points))} نقطة">${E(compact(r.points))} <small>نقطة</small></b></li>`).join("")}</ol>`
+  const top = `<section class="panel club-panel club-ov-leaders"><div class="club-panel-head"><h2 title="القطع في الطلبات المسلّمة × جائزة القطعة وقت الطلب">نقاط بيع المنتجات</h2>${act("كل المسوّقات", "go", "members", "text", "arrow-left")}</div>
+    ${leaders.length ? `<ol class="club-leaders">${leaders.map((r, i) => `<li style="--share:${Number(r.points) / top1}"><span class="club-rank">${E(N(i + 1))}</span><div class="grow"><strong>${E(r.name)}</strong><small>${r.role === "marketer" ? "مسوّقة" : "مشرفة"}</small></div><b title="${E(N(r.points))} نقطة">${E(compactAr(r.points))} <small>نقطة</small></b></li>`).join("")}</ol>`
       : `<p class="club-quiet">لا نقاط بيع بعد.</p>`}</section>`;
-  return `${kpis}<div class="club-columns">${attention}<div class="club-stack">${bar}${top}</div></div>`;
+  return `<div class="club-overview">${kpis}${attention}${bar}${top}</div>`;
 }
 
 // ---------- Store ----------
@@ -191,27 +236,29 @@ export function storeFilter(st) {
     return !q || `${r.name} ${r.description ?? ""} ${KINDS[r.kind] ?? ""}`.toLocaleLowerCase("ar").includes(q);
   });
 }
+const kindIcon = (r) => (r.kind === "cash" ? "wallet" : r.kind === "product" ? "leaf" : "gift");
+const hasImage = (r) => !!(r.image_url && /^https:\/\//.test(r.image_url));
 export function offerArt(r, cls = "club-offer-art") {
-  return r.image_url && /^https:\/\//.test(r.image_url)
-    ? `<div class="${cls}"><img src="${E(r.image_url)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span aria-hidden="true">${icon(r.kind === "cash" ? "wallet" : r.kind === "product" ? "leaf" : "gift")}</span></div>`
-    : `<div class="${cls} is-empty"><span aria-hidden="true">${icon(r.kind === "cash" ? "wallet" : r.kind === "product" ? "leaf" : "gift")}</span></div>`;
+  return hasImage(r)
+    ? `<div class="${cls}"><img src="${E(r.image_url)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span aria-hidden="true">${icon(kindIcon(r))}</span></div>`
+    : `<div class="${cls} is-empty"><span aria-hidden="true">${icon(kindIcon(r))}</span></div>`;
 }
 function offerCard(r, i, n, reorder, settled) {
-  const [label, tone, key] = offerState(r), b = OFFER_BADGES[r.badge];
+  const [label, tone, key] = offerState(r), b = OFFER_BADGES[r.badge], image = hasImage(r);
   const qty = Number(r.quantity ?? 0), low = qty <= LOW_STOCK && key !== "draft" && key !== "archived";
   const window = valid(r.ends_at) ? `حتى ${shortDate(r.ends_at)}` : valid(r.starts_at) && Date.parse(r.starts_at) > Date.now() ? `يبدأ ${shortDate(r.starts_at)}` : "دون موعد انتهاء";
-  return `<article class="club-offer${key === "archived" ? " is-archived" : ""}${settled === r.id ? " is-settled" : ""}" data-offer="${E(r.id)}" style="--i:${Math.min(i, 8)}"${reorder ? ' draggable="true"' : ""} aria-label="${E(r.name)}">
-    ${offerArt(r)}
+  const title = `<div class="club-offer-line">${b ? `<span class="club-word ${b[1]}">${E(b[0])}</span>` : `<span class="club-word muted">${E(CATEGORIES[r.category] ?? KINDS[r.kind] ?? "")}</span>`}${dot(label, tone)}</div>
+      <h3>${E(r.name)}</h3><small>${E(b ? CATEGORIES[r.category] ?? KINDS[r.kind] ?? "" : KINDS[r.kind] ?? "")} · ${E(window)}</small>`;
+  return `<article class="club-offer${image ? " has-image" : ""}${key === "archived" ? " is-archived" : ""}${settled === r.id ? " is-settled" : ""}" data-offer="${E(r.id)}" style="--i:${Math.min(i, 8)}"${reorder ? ' draggable="true"' : ""} aria-label="${E(r.name)}">
+    ${image ? offerArt(r) : ""}
     <div class="club-offer-body">
-      <div class="club-offer-line">${b ? `<span class="club-word ${b[1]}">${E(b[0])}</span>` : `<span class="club-word muted">${E(CATEGORIES[r.category] ?? KINDS[r.kind] ?? "")}</span>`}${dot(label, tone)}</div>
-      <h3>${E(r.name)}</h3>
-      <small>${E(b ? CATEGORIES[r.category] ?? KINDS[r.kind] ?? "" : KINDS[r.kind] ?? "")} · ${E(window)}</small>
-      <p class="club-offer-points"><b>${E(N(r.points))}</b> نقطة</p>
-      <p class="club-stock${low ? " low" : ""}">${low ? icon("warning-circle") : ""}${qty <= 0 ? "نفدت الكمية" : `متبقٍّ ${E(N(qty))}`}${r.kind === "cash" && Number(r.cash) ? ` · ${E(money(r.cash))}` : ""}</p>
+      ${image ? title : `<div class="club-offer-head"><span class="club-offer-tile" aria-hidden="true">${icon(kindIcon(r))}</span><div class="grow">${title}</div></div>`}
+      <div class="club-offer-figures"><p class="club-offer-points"><b>${E(N(r.points))}</b> نقطة</p>
+      <p class="club-stock${low ? " low" : ""}">${low ? icon("warning-circle") : ""}${qty <= 0 ? "نفدت الكمية" : `متبقٍّ ${E(N(qty))}`}${r.kind === "cash" && Number(r.cash) ? ` · ${E(money(r.cash))}` : ""}</p></div>
     </div>
     <div class="club-offer-actions">
-      ${key === "archived" ? act("استعادة", "restore-offer", r.id, "secondary", "arrows-clockwise") : `${act("تعديل", "edit-offer", r.id, "secondary", "pencil-simple")}
-      <label class="club-switch"><input type="checkbox" data-club-toggle="${E(r.id)}"${r.active ? " checked" : ""}><span class="sr-only">إتاحة ${E(r.name)} في المتجر</span><i aria-hidden="true"></i></label>`}
+      ${key === "archived" ? act("استعادة", "restore-offer", r.id, "secondary", "arrows-clockwise") : `${act("تعديل", "edit-offer", r.id, "secondary", "pencil-simple", `aria-label="تعديل ${E(r.name)}"`)}
+      <label class="club-switch"><input type="checkbox" data-club-toggle="${E(r.id)}"${r.active ? " checked" : ""}><span class="sr-only">إتاحة ${E(r.name)} في المتجر</span><i aria-hidden="true"></i><span class="club-switch-state" aria-hidden="true">${r.active ? "متاح" : "موقوف"}</span></label>`}
       <details class="club-menu"><summary class="button icon-button" aria-label="إجراءات ${E(r.name)}">${icon("dots-three")}</summary><div class="club-menu-list">
         ${act("تكرار العرض", "duplicate-offer", r.id, "plain", "copy")}
         ${key !== "archived" ? `${i > 0 ? act("نقل للأمام", "move-offer", r.id, "plain", "arrow-right", 'data-dir="-1"') : ""}${i < n - 1 ? act("نقل للخلف", "move-offer", r.id, "plain", "arrow-left", 'data-dir="1"') : ""}${act("أرشفة العرض", "archive-offer", r.id, "plain", "archive")}` : ""}
@@ -242,8 +289,8 @@ export function offerPreview(r) {
   return `<div class="club-phone" aria-hidden="true"><div class="club-phone-bar"><span>متجر النقاط</span><small>رصيدك ٨٥٠ نقطة</small></div>
     <div class="club-phone-card">${offerArt(r, "club-phone-art")}${b ? `<span class="club-word ${b[1]}">${E(b[0])}</span>` : ""}
     <strong>${E(r.name || "اسم العرض")}</strong><small>${E(CATEGORIES[r.category] ?? "")}</small>
-    <b class="club-phone-points">${E(points.toLocaleString("ar-SY"))} نقطة</b>
-    <small class="${qty <= 0 ? "warn" : ""}">${qty <= 0 ? "بانتظار عودة التوفر" : points <= 850 ? "متاحة برصيدك الآن" : `تحتاجين ${(points - 850).toLocaleString("ar-SY")} نقطة إضافية`}</small>
+    <b class="club-phone-points">${E(N(points))} نقطة</b>
+    <small class="${qty <= 0 ? "warn" : ""}">${qty <= 0 ? "بانتظار عودة التوفر" : points <= 850 ? "متاحة برصيدك الآن" : `تحتاجين ${N(points - 850)} نقطة إضافية`}</small>
     <span class="club-phone-button">اكتشفي المكافأة</span></div></div>`;
 }
 export function offerForm(r, products) {
@@ -283,10 +330,12 @@ export function claimMatches(c, f) {
   const q = f.query.trim().toLocaleLowerCase("ar");
   return !q || `${c.request_no ?? ""} ${c.reward_name ?? ""} ${c.marketer ?? ""} ${c.phone ?? ""} ${c.recipient_name ?? ""}`.toLocaleLowerCase("ar").includes(q);
 }
-function claimCard(c, captains, settled, now) {
+const CLAIM_ACTION = { pending: "تجهيز", preparing: "تسليم", with_captain: "متابعة" };
+function claimCard(c, captains, settled, now, open) {
   const stage = c.stage ?? c.state, [label, tone] = CLAIM_STAGES[stage] ?? [stage, "gray"];
   const late = stage === "pending" && valid(c.created_at) && now - Date.parse(c.created_at) > 3 * DAY;
   const needsAddress = stage === "pending" && !String(c.address ?? "").trim() && c.kind !== "cash";
+  const panelId = `claim-panel-${c.id}`, primary = c.state === "pending" && stage === "pending";
   const form = c.state === "pending" ? `<form data-programme-form="club_claim" data-claim="${E(c.id)}" data-revision="${E(c.revision ?? 0)}" class="club-claim-form">
     ${stage === "pending" ? select("captain", "كابتن ومستودع التجهيز", captains, "", 'aria-label="كابتن ومستودع التجهيز"') : ""}
     ${needsAddress ? `<p class="wide club-note">${icon("warning-circle")}<span>لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.</span></p>${field("recipient_name", "اسم المستلمة", c.recipient_name ?? "", 'maxlength="120"')}${field("recipient_phone", "رقم المستلمة", c.phone ?? "", 'inputmode="tel" maxlength="20"')}${field("recipient_address", "عنوان الاستلام", "", 'maxlength="500"')}` : ""}
@@ -294,13 +343,12 @@ function claimCard(c, captains, settled, now) {
     <p class="wide club-form-error" data-form-error role="alert" hidden></p>
     <div class="button-row wide">${stage === "pending" ? '<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>' : stage === "preparing" ? '<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>' : ""}
     <button class="button danger-quiet" type="submit" value="${stage === "with_captain" ? "returned" : "cancel"}">${stage === "with_captain" ? "إثبات استرجاع الهدية وإلغاء" : "إلغاء ورد النقاط"}</button></div></form>` : "";
-  return `<article class="club-claim${settled === c.id ? " is-settled" : ""}" data-claim="${E(c.id)}">
-    <div class="club-claim-head"><div class="grow"><div class="club-row-status">${dot(label, tone)}${late ? `<span class="club-late">${icon("warning-circle")}متأخر</span>` : ""}<small>${E(ago(c.created_at, now))}</small></div>
-      <h3>#${E(c.request_no ?? "—")} · ${E(c.reward_name ?? "جائزة")}</h3>
-      <small class="club-meta">${E(c.marketer ?? "")} · ${c.cost ? `${E(N(c.cost))} نقطة` : "جائزة تحدٍّ دون خصم نقاط"}${c.product ? ` · ${E(c.product)}` : ""}</small></div>
-      <b class="club-row-figure">${c.cost ? `${E(N(c.cost))}<small>نقطة</small>` : `<small>هدية</small>`}</b></div>
-    <dl class="club-claim-facts"><div><dt>المستلمة</dt><dd>${E(c.recipient_name || "—")}</dd></div><div><dt>الهاتف</dt><dd dir="ltr">${E(c.phone || "—")}</dd></div><div class="wide"><dt>العنوان</dt><dd>${E(c.address || "—")}</dd></div>${c.captain ? `<div><dt>الكابتن</dt><dd>${E(c.captain)}</dd></div>` : ""}</dl>
-    ${form}</article>`;
+  return `<article class="club-claim${open ? " is-open" : ""}${settled === c.id ? " is-settled" : ""}" data-claim="${E(c.id)}">
+    <div class="club-claim-row"><div class="grow"><h3>#${E(c.request_no ?? "—")} · ${E(c.reward_name ?? "جائزة")}</h3><small class="club-meta">${E(c.marketer ?? "")} · ${E(ago(c.created_at, now))}</small></div>
+      <span class="club-claim-chips">${dot(label, tone)}${late ? `<span class="club-flag">${icon("warning-circle")}متأخر</span>` : ""}</span>
+      <b class="club-row-figure">${c.cost ? `${E(N(c.cost))}<small>نقطة</small>` : `<small>هدية تحدٍّ</small>`}</b>
+      <button type="button" class="button ${primary ? "primary" : "secondary"} club-claim-toggle" data-club-act="toggle-claim" data-id="${E(c.id)}" aria-expanded="${open}" aria-controls="${panelId}">${E(CLAIM_ACTION[c.state === "pending" ? stage : ""] ?? "التفاصيل")}${icon("caret-down")}</button></div>
+    ${open ? `<div class="club-claim-panel" id="${panelId}"><dl class="club-claim-facts"><div><dt>المستلمة</dt><dd>${E(c.recipient_name || "—")}</dd></div><div><dt>الهاتف</dt><dd dir="ltr">${E(c.phone || "—")}</dd></div><div><dt>العنوان</dt><dd>${E(c.address || "—")}</dd></div>${c.product ? `<div><dt>المنتج</dt><dd>${E(c.product)}</dd></div>` : ""}${c.captain ? `<div><dt>الكابتن</dt><dd>${E(c.captain)}</dd></div>` : ""}</dl>${form}</div>` : ""}</article>`;
 }
 export function claims(st, captains, now = Date.now()) {
   const f = st.claimsView, all = st.programme?.claims ?? [];
@@ -312,7 +360,7 @@ export function claims(st, captains, now = Date.now()) {
   if (!all.length) return toolbar + emptyState("لا طلبات استبدال بعد", "حين تستبدل مسوّقة نقاطها من المتجر يظهر طلبها هنا لتجهيزه وإسناده.", act("فتح متجر النقاط", "go", "store", "secondary", "star-four"), "package");
   if (!rows.length) return toolbar + emptyState("لا طلبات تطابق التصفية", f.query ? `لا نتائج لـ«${f.query}». جرّبي رقم الطلب أو رقم هاتف المستلمة.` : "لا طلبات في هذه المرحلة الآن.", act("مسح البحث والتصفية", "clear-filters", "claims", "secondary", "x"), "magnifying-glass");
   const groups = Object.keys(CLAIM_STAGES).map((k) => [k, rows.filter((c) => stageOf(c) === k)]).filter(([, list]) => list.length);
-  return toolbar + `<div class="club-claim-groups" data-club-results="claims">${groups.map(([k, list]) => `<section class="club-claim-group"><h2 class="club-group-title">${dot(CLAIM_STAGES[k][0], CLAIM_STAGES[k][1])}<b>${E(N(list.length))}</b></h2>${list.map((c) => claimCard(c, captains, st.settled, now)).join("")}</section>`).join("")}</div>`;
+  return toolbar + `<div class="club-claim-groups" data-club-results="claims">${groups.map(([k, list]) => `<section class="club-claim-group"><h2 class="club-group-title">${dot(CLAIM_STAGES[k][0], CLAIM_STAGES[k][1])}<b>${E(N(list.length))}</b></h2>${list.map((c) => claimCard(c, captains, st.settled, now, st.claimsView.open === c.id)).join("")}</section>`).join("")}</div>`;
 }
 
 // ---------- Vouchers ----------
@@ -322,7 +370,7 @@ export const voucherValue = (v) => (v.kind === "percent" ? `${N(v.value)}%${Numb
 function voucherRow(v, now, settled) {
   const [label, tone] = VOUCHER_STATUS[v.status] ?? [v.status, "gray"];
   const meta = [v.marketer, v.source === "manual" ? (v.reason ? `يدوية: ${v.reason}` : "يدوية") : v.goal ? `هدف «${v.goal}»` : "من هدف", voucherValue(v)].filter(Boolean).join(" · ");
-  const detail = v.status === "used" ? `أُضيف ${money(v.amount)}${v.order_no ? ` · طلب #${v.order_no}` : ""}` : v.status === "active" ? `${until(v.expires_at, now)} · ${shortDate(v.expires_at)}` : v.status === "cancelled" ? (v.cancel_reason ? `سبب الإلغاء: ${v.cancel_reason}` : "أُلغيت") : `انتهت ${shortDate(v.expires_at)} دون استخدام`;
+  const detail = v.status === "used" ? `أُضيف ${money(v.amount)}${v.order_no ? ` · طلب #${v.order_no}` : ""}` : v.status === "active" ? `${until(v.expires_at, now)} · ${fullDate(v.expires_at)}` : v.status === "cancelled" ? (v.cancel_reason ? `سبب الإلغاء: ${v.cancel_reason}` : "أُلغيت") : `انتهت ${fullDate(v.expires_at)} دون استخدام`;
   return `<li class="club-row${settled === v.id ? " is-settled" : ""}" data-voucher="${E(v.id)}"><div class="grow"><div class="club-row-status">${dot(label, tone)}<small>${E(detail)}</small></div>
     <h3>${codeChip(v.code)}<span class="club-row-title">${E(v.title || "قسيمة")}</span></h3><small class="club-meta">${E(meta)}</small></div>
     ${(v.status === "active" || v.status === "expired") && v.id && !v.locked ? `<div class="club-row-actions">${act(v.status === "expired" ? "إعادة تفعيل" : "تمديد", "voucher-extend", v.id, "secondary", "calendar-blank")}${v.status === "active" ? act("إلغاء", "voucher-cancel", v.id, "danger-quiet", "x") : ""}</div>` : `<b class="club-row-figure">${v.status === "used" ? E(N(v.amount)) + "<small>ل.س</small>" : ""}</b>`}</li>`;
@@ -351,19 +399,19 @@ export function issueForm(st, teams) {
   if (d.step === "done") return `<div class="club-drawer-form">${drawerHead("صدرت القسائم", "", "VOUCHERS")}<div class="club-drawer-body club-success">
     <div class="club-ticket-stack" aria-hidden="true"><span></span><span></span><span class="top">${icon("ticket")}</span></div>
     <span class="club-success-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></span>
-    <h3>صدرت ${E(N(d.count))} قسيمة</h3><p>تصل كل مسوّقة إشعاراً، وتظهر القسيمة في محفظتها حتى ${E(shortDate(d.expiresAt))}.</p>
-    <ul class="club-issued">${d.issued.slice(0, 8).map((x) => `<li>${codeChip(x.code)}<small>${E(d.names[x.marketer_id] ?? "")}</small></li>`).join("")}${d.count > 8 ? `<li><small>و${E(N(d.count - 8))} أخرى</small></li>` : ""}</ul></div>
+    <h3>صدرت ${E(arCount(d.count, "voucher"))}</h3><p>تصل كل مسوّقة إشعاراً، وتظهر القسيمة في محفظتها حتى ${E(fullDate(d.expiresAt))}.</p>
+    <ul class="club-issued">${d.issued.slice(0, 8).map((x) => `<li>${codeChip(x.code)}<small>${E(d.names[x.marketer_id] ?? "")}</small></li>`).join("")}${d.count > 8 ? `<li><small>و${E(arCount(d.count - 8, "voucher", { bare: true }))} أخرى</small></li>` : ""}</ul></div>
     <div class="club-drawer-foot"><button type="button" class="button secondary" data-club-act="issue-again">إصدار قسائم أخرى</button><button type="button" class="button primary" data-club-close>تم</button></div></div>`;
   if (d.step === "review") {
     const each = d.kind === "fixed" ? money(d.value) : `${N(d.value)}% من طلب قادم${d.cap ? `، حتى ${money(d.cap)}` : ""}`;
     return `<form class="club-drawer-form" data-club-form="issue-confirm">${drawerHead("راجعي قبل الإصدار", "لا يمكن التراجع عن الإصدار، لكن يمكن إلغاء كل قسيمة لاحقاً.", "VOUCHERS")}
-      <div class="club-drawer-body"><div class="club-review"><div class="club-review-hero">${icon("ticket")}<div><strong>${E(N(d.total))} قسيمة</strong><small>${E(each)}</small></div></div>
+      <div class="club-drawer-body"><div class="club-review"><div class="club-review-hero">${icon("ticket")}<div><strong>${E(arCount(d.total, "voucher"))}</strong><small>${E(each)}</small></div></div>
       <dl><div><dt>المستلمات</dt><dd>${d.mode === "team" ? `كل مسوّقات ${E(d.teamName)}` : `${E(d.recipients.slice(0, 4).map((id) => d.names[id]).filter(Boolean).join("، "))}${d.recipients.length > 4 ? ` و${E(N(d.recipients.length - 4))} أخريات` : ""}`}</dd></div>
       <div><dt>العنوان الظاهر للمسوّقة</dt><dd>${E(d.title || "قسيمة من NatureCare")}</dd></div><div><dt>الحد الأدنى للطلب</dt><dd>${d.minOrder ? E(money(d.minOrder)) : "دون حد"}</dd></div>
-      <div><dt>تنتهي</dt><dd>${E(damascusInput(d.expiresAt).replace("T", " "))} بتوقيت دمشق</dd></div><div><dt>السبب (يصل المسوّقة)</dt><dd>${E(d.reason)}</dd></div>
+      <div><dt>تنتهي</dt><dd>${E(fullDate(d.expiresAt))}</dd></div><div><dt>السبب (يصل المسوّقة)</dt><dd>${E(d.reason)}</dd></div>
       ${d.kind === "fixed" ? `<div><dt>أقصى تكلفة</dt><dd>${E(money(d.value * d.total))}</dd></div>` : d.cap ? `<div><dt>أقصى تكلفة</dt><dd>${E(money(d.cap * d.total))}</dd></div>` : ""}</dl></div>
       <p class="club-form-error" data-form-error role="alert" hidden></p></div>
-      ${drawerFoot(`إصدار ${N(d.total)} قسيمة`, "رجوع للتعديل", "").replace('data-club-close>رجوع للتعديل', 'data-club-act="issue-back">رجوع للتعديل')}</form>`;
+      ${drawerFoot(`إصدار ${arCount(d.total, "voucher", { kase: "gen" })}`, "رجوع للتعديل", "").replace('data-club-close>رجوع للتعديل', 'data-club-act="issue-back">رجوع للتعديل')}</form>`;
   }
   const mode = d.mode;
   const memberList = (d.results ?? []).map((m) => `<label class="club-pick"><input type="${mode === "one" ? "radio" : "checkbox"}" name="pick" value="${E(m.id)}" data-name="${E(m.name)}"${picked.has(m.id) ? " checked" : ""}><span class="grow"><strong>${E(m.name)}</strong><small>${E([m.team, m.phone].filter(Boolean).join(" · "))}</small></span><b>${E(N(m.available ?? 0))} <small>نقطة</small></b></label>`).join("");
@@ -371,9 +419,9 @@ export function issueForm(st, teams) {
     <div class="club-drawer-body"><p class="club-form-error" data-form-error role="alert" hidden></p>
     <fieldset class="club-fieldset"><legend>1. لمن؟</legend>
       <div class="club-segmented" role="radiogroup" aria-label="المستلمات">${[["one", "مسوّقة واحدة"], ["many", "عدة مسوّقات"], ["team", "فريق كامل"]].map(([v, t]) => `<label><input type="radio" name="mode" value="${v}"${mode === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
-      ${mode === "team" ? `${select("team", "الفريق", [["", "اختاري الفريق"], ...teams], d.team, 'data-club-select="issue-team"')}<p class="club-hint" data-team-count>${d.teamState === "loading" ? "جارٍ عدّ مسوّقات الفريق…" : d.teamState === "error" ? "تعذّر جلب مسوّقات الفريق. أعيدي اختيار الفريق." : d.team ? `ستصل القسيمة إلى ${N(d.teamCount)} مسوّقة مفعّلة في الفريق.` : ""}</p>`
+      ${mode === "team" ? `${select("team", "الفريق", [["", "اختاري الفريق"], ...teams], d.team, 'data-club-select="issue-team"')}<p class="club-hint" data-team-count>${d.teamState === "loading" ? "جارٍ عدّ مسوّقات الفريق…" : d.teamState === "error" ? "تعذّر جلب مسوّقات الفريق. أعيدي اختيار الفريق." : d.team ? `مسوّقات الفريق المفعّلات: ${N(d.teamCount)}` : ""}</p>`
         : `${search("issue", d.query, "اسم المسوّقة أو رقم هاتفها", "بحث عن مسوّقة")}<div class="club-picks" data-issue-results>${d.searchState === "loading" ? '<p class="club-hint">جارٍ البحث…</p>' : d.searchState === "error" ? `<p class="club-hint">تعذّر البحث. ${act("إعادة المحاولة", "issue-search", "", "text")}</p>` : memberList || `<p class="club-hint">${d.query ? "لا مسوّقات بهذا الاسم أو الرقم. جرّبي رقم الهاتف." : "ابدئي بكتابة الاسم أو الرقم."}</p>`}</div>
-        ${picked.size ? `<p class="club-picked">${icon("check-circle")}<span>${mode === "one" ? "المختارة" : `${N(picked.size)} مختارة`}: ${E([...picked.keys()].slice(0, 3).map((id) => d.names[id]).join("، "))}${picked.size > 3 ? "…" : ""}</span></p>` : ""}`}
+        ${picked.size ? `<p class="club-picked">${icon("check-circle")}<span>${mode === "one" ? "المختارة" : `المختارات (${N(picked.size)})`}: ${E([...picked.keys()].slice(0, 3).map((id) => d.names[id]).join("، "))}${picked.size > 3 ? "…" : ""}</span></p>` : ""}`}
     </fieldset>
     <fieldset class="club-fieldset"><legend>2. القيمة</legend>
       <div class="club-segmented" role="radiogroup" aria-label="نوع القسيمة">${[["fixed", "مبلغ ثابت"], ["percent", "نسبة من طلب"]].map(([v, t]) => `<label><input type="radio" name="kind" value="${v}"${d.kind === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
@@ -430,7 +478,7 @@ export function memberDrawer(st) {
       ${next ? `<div class="club-tier-progress"><div class="club-bar" role="progressbar" aria-label="التقدم نحو ${E(next.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress * 100)}"><i style="--p:${progress}"></i></div><small>${E(N(s.level_points ?? 0))} نقطة مبيعات في آخر ${E(N(s.level_days ?? 30))} يوماً · يتبقى ${E(N(gap))} لمستوى «${E(next.title)}»</small></div>` : tierName(s.tier) ? '<small class="club-hint">في أعلى مستوى.</small>' : ""}
       <dl class="club-member-stats">${[["expected", "في الطريق"], ["reserved", "محجوزة"], ["redeemed", "مستبدلة"], ["expiring_30", "تنتهي خلال 30 يوماً"]].map(([k, t]) => `<div><dt>${t}</dt><dd>${E(N(s[k] ?? 0))}</dd></div>`).join("")}</dl>
       <div class="button-row">${act("تعديل النقاط", "adjust", "", "primary", "note-pencil")}${act("إصدار قسيمة لها", "issue-member", m.id, "secondary", "ticket")}</div></section>
-    ${(d.vouchers ?? []).length ? `<section class="club-member-vouchers"><h3>قسائمها <span class="club-count">${E(N(d.vouchers.length))}</span></h3><ul class="club-rows">${d.vouchers.slice(0, 4).map((v) => `<li class="club-row"><div class="grow"><div class="club-row-status">${dot(VOUCHER_STATUS[v.status]?.[0] ?? v.status, VOUCHER_STATUS[v.status]?.[1] ?? "gray")}<small>${E(v.status === "active" ? until(v.expires_at) : shortDate(v.expires_at))}</small></div><h3><span class="club-code" dir="ltr">${E(v.code)}</span> · ${E(v.title || "قسيمة")}</h3><small class="club-meta">${E(voucherValue(v))}</small></div></li>`).join("")}</ul></section>` : ""}
+    ${(d.vouchers ?? []).length ? `<section class="club-member-vouchers"><h3>قسائمها <span class="club-count">${E(N(d.vouchers.length))}</span></h3><ul class="club-rows">${d.vouchers.slice(0, 4).map((v) => `<li class="club-row"><div class="grow"><div class="club-row-status">${dot(VOUCHER_STATUS[v.status]?.[0] ?? v.status, VOUCHER_STATUS[v.status]?.[1] ?? "gray")}<small>${E(v.status === "active" ? `${until(v.expires_at)} · ${fullDate(v.expires_at)}` : fullDate(v.expires_at))}</small></div><h3><span class="club-code" dir="ltr">${E(v.code)}</span> · ${E(v.title || "قسيمة")}</h3><small class="club-meta">${E(voucherValue(v))}</small></div></li>`).join("")}</ul></section>` : ""}
     <section class="club-history"><h3>سجل النقاط</h3>${groups.length ? groups.map((g) => `<h4>${E(g.label)}</h4><ul>${g.rows.map((h) => {
       const [ic, kind] = HISTORY[h.kind] ?? ["star-four", h.kind ?? "حركة"], pts = Number(h.points ?? 0);
       return `<li><span class="club-history-icon" aria-hidden="true">${icon(ic)}</span><div class="grow"><strong>${E(h.title || kind)}</strong><small>${E([kind, h.reason, h.order_no ? `طلب #${h.order_no}` : ""].filter(Boolean).join(" · "))}</small></div><div class="club-history-figure">${h.points === null || h.points === undefined ? `<b class="club-history-money">${Number(h.amount) ? E(money(h.amount)) : ""}</b>` : `<b class="${pts > 0 ? "plus" : pts < 0 ? "minus" : ""}" dir="ltr">${pts > 0 ? "+" : pts < 0 ? "−" : ""}${E(N(Math.abs(pts)))}</b>`}<small>${E(valid(h.at) ? arTime.format(new Date(h.at)) : "")}</small></div></li>`;
@@ -459,12 +507,12 @@ function adjustForm(st, head) {
   if (d.view === "confirm") {
     const p = adjustPreview(st, a.points);
     return `<form class="club-drawer-form" data-club-form="adjust-confirm">${head}<div class="club-drawer-body"><div class="club-review ${a.points < 0 ? "is-minus" : "is-plus"}">
-      <div class="club-review-hero">${icon(a.points < 0 ? "warning-circle" : "plus")}<div><strong>${a.points < 0 ? "خصم" : "إضافة"} ${E(N(Math.abs(a.points)))} نقطة</strong><small>${a.points < 0 ? "من" : "إلى"} رصيد ${E(m.name ?? "")}</small></div></div>
+      <div class="club-review-hero">${icon(a.points < 0 ? "warning-circle" : "plus")}<div><strong>${a.points < 0 ? "خصم" : "إضافة"} ${E(arCount(Math.abs(a.points), "point", { kase: "gen" }))}</strong><small>${a.points < 0 ? "من" : "إلى"} رصيد ${E(m.name ?? "")}</small></div></div>
       <dl><div><dt>الرصيد الآن</dt><dd>${E(N(p.now))}</dd></div><div><dt>الرصيد بعد التعديل</dt><dd><b>${E(N(Math.max(0, p.after)))}</b></dd></div>
       ${p.before ? `<div><dt>المستوى</dt><dd>${p.tierAfter !== p.before ? `<span class="club-tier-change">${E(p.before)} ← <b>${E(p.tierAfter)}</b></span>` : `${E(p.before)} (دون تغيير)`}</dd></div>` : ""}
-      <div><dt>السبب (يصلها مع الإشعار)</dt><dd>${E(a.reason)}</dd></div>${a.points > 0 ? `<div><dt>الصلاحية</dt><dd>${a.expiresAt ? E(damascusInput(a.expiresAt).replace("T", " ")) : "صلاحية النقاط المعتادة"}</dd></div>` : ""}</dl></div>
+      <div><dt>السبب (يصلها مع الإشعار)</dt><dd>${E(a.reason)}</dd></div>${a.points > 0 ? `<div><dt>الصلاحية</dt><dd>${a.expiresAt ? E(fullDate(a.expiresAt)) : "صلاحية النقاط المعتادة"}</dd></div>` : ""}</dl></div>
       <p class="club-form-error" data-form-error role="alert" hidden></p></div>
-      <div class="club-drawer-foot"><button type="button" class="button secondary" data-club-act="adjust-back">رجوع للتعديل</button><button type="submit" class="button ${a.points < 0 ? "danger" : "primary"}">${a.points < 0 ? "خصم" : "إضافة"} ${E(N(Math.abs(a.points)))} نقطة</button></div></form>`;
+      <div class="club-drawer-foot"><button type="button" class="button secondary" data-club-act="adjust-back">رجوع للتعديل</button><button type="submit" class="button ${a.points < 0 ? "danger" : "primary"}">${a.points < 0 ? "خصم" : "إضافة"} ${E(arCount(Math.abs(a.points), "point", { kase: "gen" }))}</button></div></form>`;
   }
   const amount = Math.trunc(Number(a.amount) || 0), signed = a.direction === "deduct" ? -amount : amount, p = adjustPreview(st, signed);
   return `<form class="club-drawer-form" data-club-form="adjust" novalidate>${head}<div class="club-drawer-body"><p class="club-form-error" data-form-error role="alert" hidden></p>
@@ -490,13 +538,13 @@ export function tiers(st) {
 export function campaignState(c, now = Date.now()) {
   if (!c.active) return ["متوقفة", "gray"];
   if (valid(c.ends_at) && Date.parse(c.ends_at) <= now) return ["انتهت", "gray"];
-  if (valid(c.starts_at) && Date.parse(c.starts_at) > now) return ["مجدولة", "blue"];
+  if (valid(c.starts_at) && Date.parse(c.starts_at) > now) return ["مجدولة", "palegold"];
   return ["جارية", "green"];
 }
 export function campaigns(st) {
   const head = `<div class="club-toolbar">${resultsHead("حملات نقاط المنتجات والمجموعات", st.campaigns.length, act("حملة جديدة", "new-campaign", "", "primary", "plus"))}<p class="club-hint">تُثبَّت النقاط الإضافية على بنود الطلب وقت إنشائه، ولا يتغير القديم بتعديل الحملة.</p></div>`;
   if (!st.campaigns.length) return head + emptyState("لا حملات نقاط", "أطلقي حملة تمنح نقاطاً إضافية لكل قطعة من منتج أو مجموعة خلال فترة محددة.", act("إطلاق أول حملة", "new-campaign", "", "primary", "plus"), "chart-line-up");
-  return head + `<ul class="club-rows">${st.campaigns.map((c) => { const [t, tone] = campaignState(c); return `<li class="club-row${st.settled === c.id ? " is-settled" : ""}"><div class="grow"><div class="club-row-status">${dot(t, tone)}<small>${E(shortDate(c.starts_at))} – ${E(shortDate(c.ends_at))}</small></div><h3>${E(c.title)}</h3><small class="club-meta">+${E(N(c.extra_points))} نقطة لكل قطعة</small></div><div class="club-row-actions">${act("تعديل", "edit-campaign", c.id, "secondary", "pencil-simple")}</div></li>`; }).join("")}</ul>`;
+  return head + `<ul class="club-rows">${st.campaigns.map((c) => { const [t, tone] = campaignState(c); return `<li class="club-row${st.settled === c.id ? " is-settled" : ""}"><div class="grow"><div class="club-row-status">${dot(t, tone)}<small>${E(fullDate(c.starts_at))} – ${E(fullDate(c.ends_at))}</small></div><h3>${E(c.title)}</h3><small class="club-meta">+${E(N(c.extra_points))} نقطة لكل قطعة</small></div><div class="club-row-actions">${act("تعديل", "edit-campaign", c.id, "secondary", "pencil-simple")}</div></li>`; }).join("")}</ul>`;
 }
 export function campaignForm(c, products, collections, teams) {
   return `<form data-programme-form="campaign" class="club-drawer-form" novalidate>${drawerHead(c.title ? "تعديل الحملة" : "حملة جديدة", "نقاط إضافية لكل قطعة خلال الفترة.", "POINTS CAMPAIGN")}
@@ -509,20 +557,24 @@ export function campaignForm(c, products, collections, teams) {
 }
 export function goals(st) {
   if (st.wizard) return `<section class="panel club-panel goal-wizard-block"><div class="club-panel-head"><div><h2>${E(st.wizardGoal?.title ? "تعديل الهدف" : "هدف جديد")}</h2></div></div><div class="goal-wizard-host" data-goal-wizard-host></div></section>`;
-  const vm = st.programme?.voucher_metrics, rows = (list, row, none) => (list.length ? list.map(row).join("") : `<p class="club-quiet">${E(none)}</p>`);
+  const gv = st.goalVouchers ?? { rows: [], metrics: {}, state: "idle" }, vm = gv.metrics ?? {}, issued = Number(vm.issued ?? gv.rows.length ?? 0);
+  const rows = (list, row, none) => (list.length ? list.map(row).join("") : none ? `<p class="club-quiet">${E(none)}</p>` : "");
+  const none = !st.goals.length && !issued ? "لا أهداف بعد. أنشئي هدفاً بقسيمة أو جائزة وسترين تكلفته قبل نشره." : !st.goals.length ? "لا أهداف حالية؛ القسائم أدناه من أهداف سابقة." : "";
+  const tiles = [["issued", "صدرت"], ["active", "فعّالة"], ["used", "استُخدمت"], ["expired", "انتهت"]];
   return `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>أهداف المبيعات</h2><p>معالج من خمس خطوات يحاكي النتيجة على الطلبات المسلّمة قبل النشر.</p></div><button type="button" class="button primary" data-new-programme="goal">${icon("target")}<span>هدف جديد</span></button></div>
-    ${rows(st.goals, (g) => `<div class="list-row"><div class="grow"><strong>${E(g.title)}</strong><small>${E(N(g.target))} · ${E(METRICS[g.metric ?? "units"]?.[0] ?? "")} · حتى ${E(damascusInput(g.ends_at).replace("T", " "))}</small>${g.voucher_kind ? `<small class="goal-voucher-note">${E(voucherLabel(g))}</small>` : ""}</div>${badge(g.active ? "منشور" : "مسودة", g.active ? "green" : "gray")}<button class="button secondary" type="button" data-goal-edit="${E(g.id)}">تعديل</button></div>`, "لا أهداف بعد. أنشئي هدفاً بقسيمة أو جائزة وسترين تكلفته قبل نشره.")}</section>
-    ${vm ? `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>قسائم الأهداف</h2><p>آخر ما صدر. الإدارة الكاملة في «القسائم».</p></div>${act("كل القسائم", "go", "vouchers", "text", "arrow-left")}</div><div class="goal-sim-tiles compact">${[["issued", "صدرت"], ["active", "فعّالة"], ["used", "استُخدمت"], ["expired", "انتهت"]].map(([k, t]) => `<div><small>${E(t)}</small><strong>${E(N(vm[k] ?? 0))}</strong></div>`).join("")}<div><small>أُضيف إلى الأرصدة</small><strong>${E(money(vm.credited ?? 0))}</strong></div></div>
-      ${rows((st.programme.vouchers ?? []).slice(0, 8), (v) => `<div class="list-row"><div class="grow"><strong>${E(v.code)} · ${E(v.marketer)}</strong><small>${E(v.title)} · ${v.status === "used" ? `أُضيف ${E(money(v.amount))}${v.order_no ? ` · طلب #${E(v.order_no)}` : ""}` : `حتى ${E(damascusInput(v.expires_at).replace("T", " "))}`}</small></div>${badge(VOUCHER_STATUS[v.status]?.[0] ?? v.status, VOUCHER_STATUS[v.status]?.[1] ?? "gray")}</div>`, "لم تصدر قسائم أهداف بعد.")}</section>` : ""}
+    ${rows(st.goals, (g) => `<div class="list-row"><div class="grow"><strong>${E(g.title)}</strong><small>${E(N(g.target))} · ${E(METRICS[g.metric ?? "units"]?.[0] ?? "")} · حتى ${E(fullDate(g.ends_at))}</small>${g.voucher_kind ? `<small class="goal-voucher-note">${E(voucherLabel(g))}</small>` : ""}</div>${badge(g.active ? "منشور" : "مسودة", g.active ? "green" : "gray")}<button class="button secondary" type="button" data-goal-edit="${E(g.id)}">تعديل</button></div>`, none)}</section>
+    ${issued || gv.rows.length ? `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>قسائم الأهداف</h2><p>الأرقام نفسها في «القسائم» عند اختيار مصدر الأهداف.</p></div>${act("كل القسائم", "go-goal-vouchers", "", "text", "arrow-left")}</div>
+      <div class="club-mini-kpis club-goal-kpis">${tiles.map(([k, t]) => `<div><small>${E(t)}</small><strong>${E(vm[k] === undefined ? "—" : N(vm[k]))}</strong></div>`).join("")}<div class="accent"><small>أُضيف إلى الأرصدة</small><strong>${E(vm.credited === undefined ? "—" : money(vm.credited))}</strong></div></div>
+      ${rows(gv.rows.slice(0, 8), (v) => `<div class="list-row"><div class="grow"><strong>${E(v.code)} · ${E(v.marketer)}</strong><small>${E(v.title)} · ${v.status === "used" ? `أُضيف ${E(money(v.amount))}${v.order_no ? ` · طلب #${E(v.order_no)}` : ""}` : `حتى ${E(fullDate(v.expires_at))}`}</small></div>${badge(VOUCHER_STATUS[v.status]?.[0] ?? v.status, { green: "green", red: "red" }[VOUCHER_STATUS[v.status]?.[1]] ?? "gray")}</div>`, "")}</section>` : ""}
     <section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>تقدم المشاركات</h2><p>الأهداف الجارية وما انتهى خلال أسبوعين.</p></div></div>${rows(st.programme?.goal_results ?? [], (r) => `<div class="list-row"><div class="grow"><strong>${E(r.title)} · ${E(r.marketer)}</strong><small>${E(N(r.progress))} / ${E(N(r.target))} · ${r.eligible === false ? "لم تبلغ حد المشاركة" : "مشاركة مؤهلة"}</small></div><div class="club-bar small" aria-hidden="true"><i style="--p:${Math.min(1, Number(r.progress) / Math.max(1, Number(r.target)))}"></i></div></div>`, "لا مشاركات في أهداف جارية.")}</section>`;
 }
 export function cards(st) {
   const counts = st.programme?.cards ?? [];
   return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>أداء إعلانات الرئيسية</h2><p>مرات الفتح والنقر لكل إعلان في تطبيق المسوّقة.</p></div><button type="button" class="button secondary" data-action="marketer-home-cards">${icon("image")}<span>إدارة الإعلانات</span></button></div>
-    ${st.cards.length ? `<ul class="club-rows flat">${st.cards.map((c) => { const n = counts.find((x) => x.card_id === c.id); return `<li class="club-row"><div class="grow"><h3>${E(c.name)}</h3><small class="club-meta">${E(damascusInput(c.starts_at).replace("T", " ") || "دون بداية محددة")} · ${E(damascusInput(c.ends_at).replace("T", " ") || "دون نهاية محددة")}</small></div><b class="club-row-figure">${E(N(n?.opens ?? 0))}<small>فتح</small></b><b class="club-row-figure">${E(N(n?.clicks ?? 0))}<small>نقرة</small></b></li>`; }).join("")}</ul>` : `<p class="club-quiet">لا إعلانات بعد.</p>`}</section>`;
+    ${st.cards.length ? `<ul class="club-rows flat">${st.cards.map((c) => { const n = counts.find((x) => x.card_id === c.id); return `<li class="club-row"><div class="grow"><h3>${E(c.name)}</h3><small class="club-meta">${E(c.starts_at ? fullDate(c.starts_at) : "دون بداية محددة")} · ${E(c.ends_at ? fullDate(c.ends_at) : "دون نهاية محددة")}</small></div><b class="club-row-figure">${E(N(n?.opens ?? 0))}<small>فتح</small></b><b class="club-row-figure">${E(N(n?.clicks ?? 0))}<small>نقرة</small></b></li>`; }).join("")}</ul>` : `<p class="club-quiet">لا إعلانات بعد.</p>`}</section>`;
 }
 export function devices(st) {
   const list = (st.programme?.devices ?? []).filter((d) => !st.deviceFilter || (st.deviceFilter === "manual" ? d.version === "1.1.0" : !d.version));
   return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>آخر بلاغ لكل جهاز</h2><p>إصدار تطبيق المسوّقة على كل جهاز.</p></div>${select("device_filter", "تصفية الأجهزة", [["", "كل الأجهزة"], ["manual", "يحتاج تثبيتاً يدوياً"], ["unknown", "الإصدار غير معروف"]], st.deviceFilter, 'data-club-select="devices"').replace('class="field"', 'class="field compact club-inline-field"')}</div>
-    ${list.length ? `<ul class="club-rows flat">${list.map((d) => `<li class="club-row"><div class="grow"><h3>${E(d.marketer)}</h3><small class="club-meta">${d.seen_at ? E(damascusInput(d.seen_at).replace("T", " ")) : "لم يصل بلاغ بعد"}</small></div><span class="club-meta" dir="ltr">${d.version ? E(d.version) + " · " + E(d.build) : "الإصدار غير معروف"}</span></li>`).join("")}</ul>` : `<p class="club-quiet">لا أجهزة في هذا العرض.</p>`}</section>`;
+    ${list.length ? `<ul class="club-rows flat">${list.map((d) => `<li class="club-row"><div class="grow"><h3>${E(d.marketer)}</h3><small class="club-meta">${d.seen_at ? E(fullDate(d.seen_at)) : "لم يصل بلاغ بعد"}</small></div><span class="club-meta" dir="ltr">${d.version ? E(d.version) + " · " + E(d.build) : "الإصدار غير معروف"}</span></li>`).join("")}</ul>` : `<p class="club-quiet">لا أجهزة في هذا العرض.</p>`}</section>`;
 }

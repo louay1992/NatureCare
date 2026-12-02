@@ -1013,7 +1013,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .club-adjust-preview{padding:12px 14px;border-radius:12px;background:var(--mint);color:var(--forest);font-weight:600;font-size:13px;font-variant-numeric:tabular-nums}
 .club-tier-change b{color:var(--forest)}
 @keyframes club-breathe{50%{opacity:.35}}
-@media(max-width:1200px){.club-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.club-kpi:nth-child(4){border-inline-start:0}.club-kpi:nth-child(n+4){border-top:1px solid var(--line)}}
+@media(max-width:1180px){.club-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.club-kpi:nth-child(4){border-inline-start:0}.club-kpi:nth-child(n+4){border-top:1px solid var(--line)}}
 @media(max-width:760px){.club-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.club-kpi{border-top:1px solid var(--line);padding:14px}.club-kpi:nth-child(-n+2){border-top:0}.club-kpi:nth-child(odd){border-inline-start:0}.club-kpi:nth-child(4){border-inline-start:1px solid var(--line)}.club-kpi:last-child{grid-column:1/-1}.club-kpi strong{font-size:24px}
  .club-attention li{padding:12px 16px;flex-wrap:wrap}.club-attention li>.button{margin-inline-start:auto}.club-leaders li::after{inset-inline-start:16px;width:calc((100% - 32px) * var(--share,0))}}
 @media(prefers-reduced-motion:reduce){.club-sync.is-busy::before{animation:none}}
@@ -1042,9 +1042,9 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .club-toolbar,.club-claim-groups,.club-claim-group,.club-stack,.club-skeleton,.club-drawer-body,.club-fieldset,.club-member-summary,.club-review,.club-member-vouchers{grid-template-columns:minmax(0,1fr)}
 .club-toolbar>*,.club-claim-group>*,.club-drawer-body>*{min-width:0}
 
-/* Phone section menu, mobile attention rows, sync pill. */
+/* Section menu (a grid instead of a cut tab strip below 1180px), mobile attention rows, sync pill. */
 .club-nav-menu{display:none}
-@media(max-width:760px){
+@media(max-width:1180px){
  .club-nav-track{display:none}
  .club-nav-menu{display:block;position:relative}
  .club-nav-menu>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 14px;background:#fff;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-weight:700;color:var(--forest)}
@@ -1072,3 +1072,74 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .club-toast[popover]{inset:auto;top:16px;left:50%;margin:0;border:0;overflow:visible;color:#fff;background:var(--forest)}
 .club-toast[popover]:not(:popover-open){display:none}
 .club-table td>.club-tier,.club-table td>.club-status{align-self:flex-start}
+
+/* Club centre, round 2 (independent critique). Claim stages take their own palette colours: gold, pale gold, sage,
+   forest, terracotta. One place to act (the attention list); tiles carry an amber count that opens it. */
+.club-status.gold{color:#8b6522}.club-status.gold i{background:#c99a3e}
+.club-status.palegold{color:#7a6a3a}.club-status.palegold i{background:#d9c48f}
+.club-status.sage{color:#4f6f52}.club-status.sage i{background:#8fae8b}
+.club-status.green i{background:var(--brand)}.club-status.red{color:#9b4b3c}.club-status.red i{background:#c47a69}
+.club-segments i.gold{background:#c99a3e}.club-segments i.palegold{background:#d9c48f}.club-segments i.sage{background:#8fae8b}
+.club-chip{min-height:44px}
+.club-kpi-chips{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:2px}
+.club-flag-chip{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;cursor:pointer;border-radius:999px}
+.club-flag-chip .club-flag{transition:background-color .15s var(--club-in),transform .15s var(--club-in)}
+.club-flag-chip:hover .club-flag{background:#f3e3bf}
+.club-flag-chip:active .club-flag{transform:scale(.96)}
+/* Overview grid: tiles, then the attention list with the leaderboard under it, the stage bar beside them. */
+.club-overview{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"kpis kpis" "attn stage" "lead stage";gap:20px;align-items:start}
+.club-overview>.club-ov-kpis{grid-area:kpis}.club-overview>.club-attention-panel{grid-area:attn}.club-overview>.club-ov-stage{grid-area:stage}.club-overview>.club-ov-leaders{grid-area:lead}
+.club-overview>.panel{margin:0}
+.club-attention-panel{scroll-margin-top:96px}
+.club-attention-panel h2:focus-visible{outline:3px solid #5f8f6e;outline-offset:4px;border-radius:6px}
+.club-attention .club-attention-group{display:block;padding:14px 24px 4px;border-top:1px solid var(--line);background:#fcfcf8}
+.club-attention .club-attention-group h3{display:flex;align-items:center;gap:8px;font-size:12px;color:#5d6b5a;font-weight:700}
+.club-attention .club-attention-group+li{border-top:0}
+.club-attention .club-attention-more{padding:4px 24px 10px;border-top:0}
+.club-attention .club-attention-more .button{min-height:44px}
+/* Claims: one row each; the preparation form opens for one claim at a time. */
+.club-claim{padding:0;gap:0;overflow:hidden}
+.club-claim-row{display:flex;align-items:center;gap:14px;padding:12px 16px;min-height:64px}
+.club-claim-row h3{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.club-claim-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.club-claim-toggle{min-height:44px;min-width:104px;flex:none}
+.club-claim-toggle .icon{width:16px;height:16px;transition:transform .2s var(--club-in)}
+.club-claim-toggle[aria-expanded=true] .icon{transform:rotate(180deg)}
+.club-claim-panel{display:grid;gap:12px;padding:4px 16px 16px;border-top:1px solid #f0f2ec;animation:club-panel-open .2s var(--club-in) both}
+.club-claim.is-open{border-color:#d5dfd2;box-shadow:0 8px 24px #173f360d}
+@keyframes club-panel-open{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+/* Store: a 56px icon tile beside the title when there is no image; the 16:10 strip only for real images. */
+.club-offer-head{display:flex;align-items:flex-start;gap:12px}
+.club-offer-tile{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:12px;background:linear-gradient(160deg,var(--mint),#f5f6f1);color:#7f9a7c;flex:none}
+.club-offer-tile .icon{width:26px;height:26px}
+.club-offer-figures{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
+.club-offer-figures .club-offer-points{margin:0}
+.club-switch{width:auto;gap:8px;padding-inline:4px}
+.club-switch-state{font-size:12px;font-weight:600;color:#5d6b5a;min-width:38px}
+.club-switch input:checked~.club-switch-state{color:var(--forest)}
+.club-date-preview{font-size:11.5px;color:#5d6b5a;font-weight:600}
+@media(max-width:1180px){
+ .club-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .club-kpis>.club-kpi{grid-column:span 2;border-inline-start:1px solid var(--line);border-top:0}
+ .club-kpis>.club-kpi:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
+ .club-kpis>.club-kpi:nth-child(1),.club-kpis>.club-kpi:nth-child(4){border-inline-start:0}
+}
+@media(max-width:1100px){.club-overview{grid-template-columns:minmax(0,1fr);grid-template-areas:"kpis" "attn" "stage" "lead"}}
+@media(max-width:760px){
+ .club-overview{grid-template-areas:"attn" "kpis" "stage" "lead";gap:16px}
+ .club-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .club-kpis>.club-kpi,.club-kpis>.club-kpi:nth-child(n+4){grid-column:auto;border-top:1px solid var(--line);border-inline-start:1px solid var(--line)}
+ .club-kpis>.club-kpi:nth-child(-n+2){border-top:0}.club-kpis>.club-kpi:nth-child(odd){border-inline-start:0}
+ .club-kpis>.club-kpi:last-child:nth-child(odd){grid-column:1/-1}
+ .club-attention .club-attention-group,.club-attention .club-attention-more{padding-inline:16px}
+ .club-mini-kpis>div:nth-last-child(2):nth-child(odd){grid-column:1/-1}
+ .club-offer-grid{grid-template-columns:minmax(0,1fr)}
+ .club-offer-actions>.button{flex:0 0 auto;width:auto;padding:0 12px}.club-offer-actions>.button>span{position:static;width:auto;height:auto;overflow:visible;clip:auto}
+ .club-claim-row{flex-wrap:wrap;gap:8px 12px}.club-claim-row>.grow{flex-basis:100%}.club-claim-chips{justify-content:flex-start;flex:1}.club-claim-toggle{min-width:96px}
+}
+@media(prefers-reduced-motion:reduce){.club-claim-panel{animation:none}}
+/* A section sliding in from the side must never widen a phone layout viewport (overflow clip keeps sticky working). */
+.club{overflow-x:clip;overflow-clip-margin:12px}
+.club-goal-kpis{grid-template-columns:repeat(5,minmax(0,1fr));margin:0 24px 16px}
+.club .goal-rows .club-goal-kpis+.list-row{border-top:1px solid var(--line)}
+@media(max-width:760px){.club-goal-kpis{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 16px 14px}.club-goal-kpis .accent{grid-column:1/-1}.club-offer-actions .club-switch{width:auto;min-width:96px}}

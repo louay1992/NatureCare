@@ -24,7 +24,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     programme: null, settings: null, rewards: [], goals: [], cards: [], tiers: [], campaigns: [], leaders: [],
     core: "idle", coreError: "", refreshing: false, settled: null, deviceFilter: "",
     store: { filter: "all", query: "", animate: true },
-    claimsView: { stage: "open", query: "" },
+    claimsView: { stage: "open", query: "", open: null }, attentionKind: "", goalVouchers: null,
     vouchersView: { query: "", status: "", source: "", offset: 0, total: 0, rows: [], metrics: {}, state: "idle", error: "", fallback: false },
     membersView: { query: "", team: "", offset: 0, total: 0, rows: [], state: "idle", error: "" },
     member: null, issue: null, offer: null, campaign: null, wizard: null, wizardGoal: null, drawer: null,
@@ -147,7 +147,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     return new Promise((resolve) => {
       const opener = document.activeElement;
       confirmBox.innerHTML = `<form method="dialog" class="club-confirm-body" novalidate><span class="round-icon ${tone === "danger" ? "red" : tone}" aria-hidden="true">${icon(tone === "danger" ? "warning-circle" : tone === "amber" ? "note-pencil" : "calendar-blank")}</span><h2 id="club-confirm-title">${E(title)}</h2><p>${E(text)}</p>
-        ${date ? `<label class="field"><span>${E(date.label)}</span><input name="date" type="datetime-local" required value="${E(date.value)}"></label>` : ""}
+        ${date ? `<label class="field"><span>${E(date.label)}</span><input name="date" type="datetime-local" required value="${E(date.value)}"><small class="club-date-preview" data-date-preview aria-live="polite">${E(V.datePreview(date.value))}</small></label>` : ""}
         ${reason ? `<label class="field"><span>${E(reason.label)}</span><textarea name="reason" rows="2" ${reason.required ? 'required minlength="4"' : ""} maxlength="300">${E(reason.value ?? "")}</textarea></label>` : ""}
         <div class="club-confirm-actions"><button type="button" class="button secondary" data-answer="no">${E(cancel)}</button><button type="submit" class="button ${tone === "danger" ? "danger" : "primary"}" data-answer="yes">${E(confirm)}</button></div></form>`;
       const form = confirmBox.querySelector("form");
@@ -179,7 +179,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       const [programme, settings, rewards, goals, cards] = await Promise.all([api.programme(), api.read("marketer_programme_settings"), api.read("marketer_rewards"), api.read("marketer_sales_goals"), api.read("marketer_home_cards")]);
       Object.assign(st, { programme: programme ?? {}, settings: settings?.[0] ?? {}, rewards: (rewards ?? []).slice().sort(byOrder), goals: goals ?? [], cards: cards ?? [], tiers: programme?.tiers ?? [], campaigns: programme?.campaigns ?? [], leaders: data().salesResults?.rewards ?? [], core: "ready" });
       st.synced = new Date(); st.refreshError = "";
-      void loadOverviewVouchers();
+      void loadOverviewVouchers(); st.goalVouchers = null; if (st.section === "goals") void loadGoalVouchers();
     } catch (error) {
       if (first) { st.core = "error"; st.coreError = error.message || "تعذّر تحميل بيانات النادي."; }
       else st.refreshError = error.message || "تعذّر التحديث.";
@@ -196,6 +196,11 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     try { const r = await api.vouchers({ status: "active", limit: 200 }); st.overviewVouchers = { rows: r.rows, metrics: r.metrics }; }
     catch { st.overviewVouchers = null; }
     if (st.section === "overview" && !st.wizard) paint();
+  }
+  async function loadGoalVouchers() {
+    try { const r = await api.vouchers({ source: "goal", limit: 8 }); st.goalVouchers = { rows: r.rows, metrics: r.metrics, state: "ready" }; }
+    catch { const p = st.programme ?? {}; st.goalVouchers = { rows: p.vouchers ?? [], metrics: p.voucher_metrics ?? {}, state: "fallback" }; }
+    paintSection("goals");
   }
   async function loadVouchers({ append = false } = {}) {
     const v = st.vouchersView, request = ++voucherRequest;
@@ -240,7 +245,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     const sync = $("[data-club-sync]"), mins = st.synced ? Math.floor((Date.now() - st.synced) / 6e4) : null;
     sync.textContent = st.refreshing ? "جارٍ التحديث…" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث قبل ${N(mins)} د`;
     sync.className = `club-sync${st.refreshing ? " is-busy" : st.refreshError ? " is-error" : mins === null ? "" : " is-fresh"}`;
-    if (st.synced) sync.title = `آخر تحديث ${new Intl.DateTimeFormat("ar-SY", { hour: "numeric", minute: "2-digit" }).format(st.synced)}`;
+    if (st.synced) sync.title = `آخر تحديث ${new Intl.DateTimeFormat(V.LOCALE, { hour: "numeric", minute: "2-digit" }).format(st.synced)}`;
     body.classList.toggle("is-stale", st.refreshing);
     $('[data-club-act="refresh"]').setAttribute("aria-busy", String(st.refreshing));
   }
@@ -295,6 +300,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     if (focus) body.focus({ preventScroll: true });
     if (st.core === "ready" && next === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
     if (st.core === "ready" && next === "members" && st.membersView.state === "idle") void loadMembers();
+    if (st.core === "ready" && next === "goals" && !st.goalVouchers) void loadGoalVouchers();
   }
 
   // ---------- Goals ----------
@@ -374,6 +380,17 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       case "retry-vouchers": return loadVouchers();
       case "retry-members": return loadMembers();
       case "go": return show(id, { focus: true });
+      // The tiles' amber counts open their rows in «يحتاج تدخلك», the one place to act.
+      case "attention": {
+        st.attentionKind = id; if (st.section !== "overview") show("overview"); else paint();
+        const panel = body.querySelector("#club-attention"); panel?.scrollIntoView?.({ block: "start", behavior: reduced() ? "auto" : "smooth" });
+        panel?.querySelector("#club-attention-title")?.focus({ preventScroll: true });
+        return;
+      }
+      case "open-claim": st.claimsView = { ...st.claimsView, stage: "open", query: "", open: id }; show("claims"); body.querySelector(`article[data-claim="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" }); body.querySelector(`[data-club-act="toggle-claim"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); return;
+      case "toggle-claim": st.claimsView.open = st.claimsView.open === id ? null : id; paint(); body.querySelector(`[data-club-act="toggle-claim"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); if (st.claimsView.open) body.querySelector(`#claim-panel-${CSS.escape(id)}`)?.scrollIntoView?.({ block: "nearest" }); return;
+      case "voucher-extend-from-overview": return voucherAction("extend", id, button);
+      case "go-goal-vouchers": Object.assign(st.vouchersView, { source: "goal", status: "", query: "", state: "idle" }); return show("vouchers", { focus: true });
       case "copy-code": {
         try { await navigator.clipboard.writeText(id); toast(`نُسخ الرمز ${id}.`); }
         catch { const r = document.createRange(); r.selectNodeContents(button.querySelector(".club-code") ?? button); getSelection().removeAllRanges(); getSelection().addRange(r); toast(`حُدّد الرمز ${id}؛ انسخيه بـ Ctrl+C.`, "error"); }
@@ -432,10 +449,10 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
   }
 
   async function voucherAction(kind, id, button) {
-    const v = st.vouchersView.rows.find((x) => x.id === id); if (!v) return;
+    const v = st.vouchersView.rows.find((x) => x.id === id) ?? st.overviewVouchers?.rows?.find((x) => x.id === id); if (!v) return;
     const answer = kind === "cancel"
       ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? "المسوّقة"} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, cancel: "الإبقاء عليها", reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
-      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.shortDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? "المسوّقة"} إشعار.` : `تنتهي الآن ${V.shortDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", cancel: "تراجع", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
+      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.fullDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? "المسوّقة"} إشعار.` : `تنتهي الآن ${V.fullDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", cancel: "تراجع", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
     if (!answer) return;
     busy(true, button);
     try {
@@ -443,8 +460,8 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       const row = await api.voucherAction({ voucher: id, action: kind, expiresAt: answer.date, reason: answer.reason, operation });
       delete button.dataset.operation;
       Object.assign(v, row ?? (kind === "cancel" ? { status: "cancelled", cancel_reason: answer.reason } : { expires_at: answer.date, status: "active" }));
-      settle(id); toast(kind === "cancel" ? `أُلغيت القسيمة ${v.code}.` : `مُدّدت القسيمة ${v.code} حتى ${V.shortDate(answer.date)}.`);
-      busy(false, button); void loadVouchers();
+      settle(id); toast(kind === "cancel" ? `أُلغيت القسيمة ${v.code}.` : `مُدّدت القسيمة ${v.code} حتى ${V.fullDate(answer.date)}.`);
+      busy(false, button); st.goalVouchers = null; if (st.section === "vouchers") void loadVouchers(); else st.vouchersView.state = "idle"; void loadOverviewVouchers();
     } catch (error) { busy(false, button); toast(error.message || "تعذّر تنفيذ العملية على القسيمة.", "error"); }
   }
 
@@ -496,6 +513,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     if (!form) return;
     form.querySelectorAll(".club-field-error:not([data-adjust-over])").forEach((x) => { if (x.parentElement.contains(t)) { x.remove(); t.removeAttribute("aria-invalid"); } });
     if (form.closest("[data-club-drawer]")) { drawerDirty = true; setDirty(true); }
+    if (t.type === "datetime-local") { const out = t.closest(".field")?.querySelector("[data-date-preview]"); if (out) out.textContent = V.datePreview(t.value); }
     if (form.dataset.programmeForm === "reward") { syncOffer(form); const preview = form.querySelector("[data-offer-preview]"); if (preview) preview.innerHTML = V.offerPreview(st.offer); }
     if (form.dataset.clubForm === "issue") syncIssue(form);
     if (form.dataset.clubForm === "adjust") { syncAdjust(form); adjustLive(form); }
@@ -506,6 +524,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     if (t.dataset.clubToggle) {
       const r = reward(t.dataset.clubToggle); if (!r || saving) { t.checked = !t.checked; return; }
       const before = r.active; r.active = t.checked;
+      const state = t.closest(".club-switch")?.querySelector(".club-switch-state"); if (state) state.textContent = t.checked ? "متاح" : "موقوف";
       const { sort_order, archived_at, created_at, updated_at, ...editable } = r; // eslint-disable-line no-unused-vars
       return saveReward(editable, r.active ? `«${r.name}» معروض الآن في المتجر.` : `أُوقف «${r.name}» وأصبح مسودة.`, () => { r.active = before; });
     }
@@ -651,8 +670,8 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
         busy(false, submit); drawerDirty = false; setDirty(false);
         settleUntil = Date.now() + 450;
         d.issued = result.issued; d.count = result.count; d.step = "done"; d.operation = uuid(); paintDrawer(); focusInto(drawer);
-        toast(`صدرت ${N(result.count)} قسيمة.`);
-        st.vouchersView.state = "idle"; if (st.section === "vouchers") void loadVouchers();
+        toast(`صدرت ${V.arCount(result.count, "voucher")}.`);
+        st.vouchersView.state = "idle"; st.goalVouchers = null; if (st.section === "vouchers") void loadVouchers(); void loadOverviewVouchers();
         if (st.member) void loadMember();
       } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "إصدار القسائم يحتاج تحديث الخادم. لم تصدر أي قسيمة." : error.message || "تعذّر إصدار القسائم. لم تصدر أي قسيمة؛ يمكنك إعادة المحاولة بأمان."); }
       return;
@@ -683,7 +702,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
         await loadMember();
         countTo(drawer.querySelector("[data-member-available]"), before, after);
         m.adjust = { ...a, operation: uuid() };
-        toast(a.points > 0 ? `أُضيفت ${N(a.points)} نقطة إلى رصيد ${m.row.name}.` : `خُصمت ${N(-a.points)} نقطة من رصيد ${m.row.name}.`);
+        toast(a.points > 0 ? `أُضيفت ${V.arCount(a.points, "point")} إلى رصيد ${m.row.name}.` : `خُصمت ${V.arCount(-a.points, "point")} من رصيد ${m.row.name}.`);
         settle(m.row.id); paintSection("members");
       } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "تعديل النقاط يحتاج تحديث الخادم. لم يتغير الرصيد." : error.message || "تعذّر تعديل النقاط. لم يتغير الرصيد؛ يمكنك إعادة المحاولة بأمان."); }
     }

@@ -31,6 +31,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
       return {window:{days:14},audience:24,reached,winners,capped:winners<reached,voucher_cost:winners*each,voucher_max:winners*(args.p_goal.voucher_cap||each),prize_cost:0,total_cost:winners*each,median:Math.round(t/2),
        distribution:[{key:'none',count:5},{key:'quarter',count:3},{key:'half',count:4},{key:'three',count:2},{key:'near',count:24-14-reached},{key:'reached',count:reached}],
        leaders:[{name:'ليلى',progress:t+3,reached:true},{name:'رنا',progress:t,reached:true},{name:'هدى',progress:Math.max(1,t-2),reached:false}]};}
+     // The goals tab reads goal vouchers from the same list as the Vouchers tab (admin_club_vouchers, source goal).
+     if(name==='admin_club_vouchers')return {total:programme.vouchers.length,metrics:programme.voucher_metrics,rows:structuredClone(programme.vouchers)};
      return structuredClone(programme);},
      client:{from:table=>({upsert:async row=>{window.goalCalls.push([table,structuredClone(row)]);const list=tables[table];const i=list.findIndex(x=>x.id===row.id);if(i>=0)list[i]=row;else list.push(row);return {error:null};}})}};
     // The goals section of the club centre page, opened on the wizard (the console's «إنشاء هدف» entry).

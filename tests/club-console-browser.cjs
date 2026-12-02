@@ -37,10 +37,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await tab('الأهداف').click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).click();
   await sheet.getByRole('list',{name:'خطوات إنشاء الهدف'}).waitFor();await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('repeat');
   await sheet.getByRole('button',{name:'إلغاء',exact:true}).click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).waitFor();
-  await tab('طلبات الاستبدال').click();await c1.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');await c1.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_captain,'captain-1');
+  // Each claim is one row; its preparation form opens as a disclosure, one claim at a time.
+  await tab('طلبات الاستبدال').click();await c1.getByRole('button',{name:'تجهيز',exact:true}).click();await c1.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');await c1.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_captain,'captain-1');
   await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).click();await c1.getByRole('button',{name:'إثبات استرجاع الهدية وإلغاء',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_revision,1);
   // A claim without a delivery address (older apps): the admin enters the recipient while preparing.
-  assert.equal(await c1.getByLabel('عنوان الاستلام',{exact:true}).count(),0);await c2.getByText('لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.',{exact:true}).waitFor();
+  assert.equal(await c1.getByLabel('عنوان الاستلام',{exact:true}).count(),0);await c2.getByRole('button',{name:'تجهيز',exact:true}).click();await c2.getByText('لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.',{exact:true}).waitFor();
   await c2.getByLabel('رقم المستلمة',{exact:true}).fill('0933 000-222');await c2.getByLabel('عنوان الاستلام',{exact:true}).fill('دمشق، المزة، شارع الجلاء');await c2.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');
   await c2.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();await c2.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();
   assert.deepEqual((await call('club_reward_action')).p_recipient,{name:'رنا',phone:'0933000222',address:'دمشق، المزة، شارع الجلاء'});assert.equal((await call('club_reward_action')).p_claim,'claim-2');
