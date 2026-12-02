@@ -65,7 +65,7 @@ function Headline({ voucher, retired, usable }: { voucher: GoalVoucher; retired:
   // Retired values keep one size, so the strike-through reads as one line.
   const cut = voucher.kind === "percent" && !retired ? text.indexOf(" ") : -1;
   return (
-    <Txt kind="heading" tone={usable ? "ink" : "soft"} numberOfLines={1} style={[tabular, retired && { textDecorationLine: "line-through" }]}>
+    <Txt kind="heading" tone={usable ? "ink" : "soft"} numberOfLines={retired ? 2 : 1} style={[tabular, retired && { textDecorationLine: "line-through" }]}>
       {cut > 0 ? text.slice(0, cut) : text}
       {cut > 0 && <Txt kind="small" tone="soft">{text.slice(cut)}</Txt>}
     </Txt>
