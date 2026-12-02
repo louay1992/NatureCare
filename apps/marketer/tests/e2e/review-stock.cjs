@@ -9,7 +9,12 @@ const path = require("node:path");
 
 function createStockFixture() {
   const now = () => new Date().toISOString();
-  const inDays = (d) => new Date(Date.now() + d * 86400000 + 3600000).toISOString();
+  // Noon in Damascus (UTC+3), d Damascus days from today: «غداً» holds whatever hour the journey runs (now + 25h was the
+  // day after tomorrow there from 23:00).
+  const inDays = (d) => {
+    const day = 86400000, damascus = 3 * 3600000;
+    return new Date((Math.floor((Date.now() + damascus) / day) + d) * day + 12 * 3600000 - damascus).toISOString();
+  };
   const product = (id, name, price, alternatives = []) => ({ id, name, category_id: "c1", description: "منتج للعناية اليومية", price, max_profit: 5000,
     max_order_qty: 20, media: [], alternatives });
   const state = {
