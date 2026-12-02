@@ -19,6 +19,7 @@ import {
 import * as Haptics from "expo-haptics";
 import { Icon, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { ease } from "@naturecare/ui";
 
 const native = Platform.OS !== "web";
 
@@ -186,7 +187,7 @@ export function Stagger({ index, group, children }: { index: number; group: stri
   useEffect(() => {
     if (!play) return;
     const t = setTimeout(() => seen.add(group), 70 * 6 + 260);
-    Animated.timing(v, { toValue: 1, duration: 220, delay: index * 70, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    Animated.timing(v, { toValue: 1, duration: 220, delay: index * 70, easing: ease.out, useNativeDriver: native }).start();
     return () => clearTimeout(t);
   }, [play, index, group, v]);
   if (!play) return <>{children}</>;
@@ -239,7 +240,7 @@ export function LongPressMenu({
         Animated.timing(press, { toValue: 1, duration: 160, useNativeDriver: native }),
       ]).start();
       lift.setValue(0);
-      Animated.timing(lift, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+      Animated.timing(lift, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native }).start();
     } else {
       press.setValue(1);
       lift.setValue(1);
@@ -445,11 +446,16 @@ export function FlashFrame({ on, children }: { on: boolean; children: React.Reac
   useEffect(() => {
     if (!on || !motion) return;
     v.setValue(1);
-    Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
   }, [on, motion, v]);
+  // The accent sits on its own layer behind the card and only its opacity fades, so the native driver runs the fade on
+  // the UI thread: the highlight starts right after a navigation, when JavaScript is busiest.
   return (
-    <Animated.View style={{ borderRadius: 22, padding: 2, margin: -2, backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: ["rgba(0,0,0,0)", colors.accent] }) }}>
+    <View style={{ borderRadius: 22, padding: 2, margin: -2 }}>
+      <Animated.View
+        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: 22, backgroundColor: colors.accent, opacity: v, pointerEvents: "none" }}
+      />
       {children}
-    </Animated.View>
+    </View>
   );
 }

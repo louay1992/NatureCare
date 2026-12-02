@@ -5,7 +5,6 @@ import React, { useContext, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
-  Easing,
   Platform,
   Pressable,
   View,
@@ -17,6 +16,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { ease } from "@naturecare/ui";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
 import { PaymentPills } from "./PaymentSheets";
@@ -60,7 +60,7 @@ function Turn({ open, children }: { open: boolean; children: React.ReactNode }) 
   const motion = useMotion();
   const v = useAnimatedValue(open ? 1 : 0);
   useEffect(() => {
-    if (motion) Animated.timing(v, { toValue: open ? 1 : 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    if (motion) Animated.timing(v, { toValue: open ? 1 : 0, duration: 200, easing: ease.out, useNativeDriver: Platform.OS !== "web" }).start();
     else v.setValue(open ? 1 : 0);
   }, [open, motion, v]);
   return <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>{children}</Animated.View>;
