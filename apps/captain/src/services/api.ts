@@ -393,6 +393,12 @@ const methods = {
       }),
     );
   },
+  /** 3.7: the captain's private note and planned time on his order in delivery (empty clears). */
+  async setPlan(id: string, note: string, eta: string | null) {
+    return unwrap<{ captain_note: string | null; captain_note_at: string | null; captain_eta: string | null }>(
+      await client.rpc("captain_set_plan", { p_order: id, p_note: note.trim() || null, p_eta: eta }),
+    );
+  },
   async requestPrice(order: Order, total: string, reason: string) {
     return unwrap(
       await client.rpc(

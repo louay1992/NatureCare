@@ -7,7 +7,8 @@ import {
   View,
   Pressable,
 } from "react-native";
-import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, fitFont, useTheme } from "./primitives";
+import { Text, Button, Card, Hero, Icon, Empty, BackBar, FlexSwitch, RtlStrip, fitFont, useTheme } from "./primitives";
+import { defaultLenses, lensKeys, lensLabels, parseLenses, serializeLenses, sortChoices, type Lens, type LensKey } from "../domain/lens";
 import { cashPaid, date, money, walletFee } from "../domain/model";
 import type { Order, Snapshot, Statement } from "../domain/types";
 import { OrderCard } from "./OrderCard";
@@ -416,6 +417,39 @@ const sampleOrder = {
     { id: "p2", product_id: "p2", qty: 1, unit_price: 10000, list_price: 10000, products: { name: "زيت الأرغان" } },
   ],
 } as unknown as Order;
+/** 3.7: one row per order state: grouped by area or not, and the sort that state opens with. */
+function LensPreferences({ value, onChange }: { value: Preferences; onChange: (p: Partial<Preferences>) => void }) {
+  const { colors, s } = useTheme();
+  const lenses = parseLenses(value.lenses);
+  const set = (key: LensKey, lens: Lens) => onChange({ lenses: serializeLenses({ ...lenses, [key]: lens }) });
+  return (
+    <View style={{ gap: 14 }} testID="lens-preferences">
+      <Text style={{ fontWeight: "700" }}>ترتيب كل حالة</Text>
+      {lensKeys.map((key) => (
+        <View key={key} style={{ gap: 8, paddingBottom: 12, borderBottomWidth: 1, borderColor: colors.border }}>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={{ fontWeight: "700", flex: 1 }}>{lensLabels[key]}</Text>
+            <Text style={[s.muted, { fontSize: 13 }]}>حسب المنطقة</Text>
+            <FlexSwitch label={"حسب المنطقة في " + lensLabels[key]} value={lenses[key].group} onChange={(v) => set(key, { ...lenses[key], group: v })} />
+          </View>
+          <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { gap: 8 }]}>
+            {sortChoices[key].map((c) => {
+              const on = lenses[key].sort === c.key;
+              return (
+                <Pressable key={c.key} accessibilityRole="radio" accessibilityLabel={`${lensLabels[key]}: ${c.label}`} accessibilityState={{ checked: on }}
+                  onPress={() => set(key, { ...lenses[key], sort: c.key })}
+                  style={[s.chip, { minHeight: 44, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card }]}>
+                  {on && <Icon name="check" size={14} />}
+                  <Text style={{ fontSize: 14, fontWeight: on ? "700" : "400" }}>{c.label}</Text>
+                </Pressable>
+              );
+            })}
+          </RtlStrip>
+        </View>
+      ))}
+    </View>
+  );
+}
 export function PreferencesScreen({
   value,
   onChange,
@@ -458,7 +492,7 @@ export function PreferencesScreen({
       {!!hint && <Text style={[s.muted, { fontSize: 13 }]}>{hint}</Text>}
     </View>
   );
-  const toggle = (key: "haptics" | "hideBalance" | "hideNotificationAmounts" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems", label: string, hint?: string) => (
+  const toggle = (key: "haptics" | "hideBalance" | "hideNotificationAmounts" | "privateProfit" | "cardAddress" | "cardNote" | "cardContacts" | "cardItems" | "askPlan", label: string, hint?: string) => (
     <View key={key} style={{ gap: 4 }}>
       <View style={[s.row, { justifyContent: "space-between", minHeight: 48 }]}>
         <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
@@ -525,11 +559,18 @@ export function PreferencesScreen({
           ["compact", "مطوية"],
           ["detailed", "مفتوحة"],
         ])}
-        {choice("sort", "الترتيب", [
-          ["newest", "الأحدث أولاً"],
-          ["oldest", "الأقدم أولاً"],
-          ["area", "حسب العنوان"],
-        ])}
+        <LensPreferences value={value} onChange={onChange} />
+        {choice("reorder", "طريقة الترتيب اليدوي", [
+          ["drag", "السحب والإفلات"],
+          ["arrows", "الأسهم"],
+        ], "يبدأ الترتيب اليدوي بالضغط المطوّل ثانيتين على زر الترتيب في الطلبات.")}
+        {toggle("askPlan", "اسألني عن ملاحظتي ووقتي عند بدء التوصيل", "تظهر على بطاقة الطلب مثل «المزة · ٤:١٥ م» ويمكنك ترتيب «قيد التوصيل» بها.")}
+        <Button
+          label="إرجاع ترتيب الطلبات للوضع الافتراضي"
+          outline
+          icon="undo"
+          onPress={() => onChange({ lenses: serializeLenses(defaultLenses), manualOrders: "", areaOrder: "", statusOrder: "" })}
+        />
       </>)}
       {section("التسليم والتجهيز", "truck", <>
         {choice("deliveryHold", "تأكيد التسليم", [
