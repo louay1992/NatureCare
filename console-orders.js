@@ -109,15 +109,20 @@ export function paymentFlags(p){
 }
 export function paymentBlock(p){
  if(!p)return '';
- const status={due:'للتحصيل عند الباب',awaiting:'بانتظار الدفع المسبق',paid:'تم الدفع'}[p.status]||p.status;
+ // A shipping order (20261202210000): the company collects cash with its collection fee, or the customer paid the
+ // administration's Sham Cash code in advance (confirmed from «الشحن»).
+ const ship=p.fulfillment==='shipping';
+ const status={due:ship?'تحصّله شركة الشحن عند الاستلام':'للتحصيل عند الباب',awaiting:'بانتظار الدفع المسبق',paid:'تم الدفع'}[p.status]||p.status;
  const door=p.door_address?[p.door_address.street,p.door_address.building&&'بناء '+p.door_address.building,p.door_address.floor&&'الطابق '+p.door_address.floor,p.door_address.apartment&&'شقة '+p.door_address.apartment].filter(Boolean).join('، ')+(p.door_address.landmark?' — '+p.door_address.landmark:''):'';
  return `<section class="detail-block payment-block" data-testid="order-payment"><h3>التوصيل والدفع</h3>
-  <div class="line-item"><span>طريقة التوصيل</span><b>${p.delivery_mode==='door'?'لباب المنزل':'إلى الشارع'}</b></div>
+  <div class="line-item"><span>طريقة التوصيل</span><b>${ship?'شحن · من فرع شركة الشحن':p.delivery_mode==='door'?'لباب المنزل':'إلى الشارع'}</b></div>
   ${p.delivery_mode==='door'?`<div class="line-item"><span>أجرة المنطقة</span><b>${M(p.area_fee||0)}</b></div><div class="line-item"><span>أجرة التوصيل لباب المنزل</span><b>${M(p.door_fee||0)}</b></div>${door?`<p class="caption">${E(door)}</p>`:''}`:''}
-  <div class="line-item"><span>طريقة الدفع</span><b>${E(PAYMENT_LABELS[p.method]||p.method)}</b></div>
+  <div class="line-item"><span>طريقة الدفع</span><b>${E(p.method_label||PAYMENT_LABELS[p.method]||p.method)}</b></div>
+  ${ship&&p.collection_fee!=null?`<div class="line-item"><span>رسوم التحصيل على الزبون</span><b>${p.method==='shamcash_prepaid'?'لا رسوم · دفع مسبق':M(p.collection_fee)}</b></div>`:''}
   <div class="line-item"><span>حالة الدفع</span><b>${E(status)}${p.paid_at&&p.status==='paid'?' · '+date(p.paid_at):''}</b></div>
   ${p.changed_at?`<p class="caption">${icon('warning-circle')} غيّر الكابتن طريقة الدفع ${date(p.changed_at)}. التفاصيل في سجل الطلب.</p>`:''}
-  ${p.method!=='cash'?'<p class="caption">ثمن المنتجات يبقى على عهدة الكابتن للإدارة أياً كانت طريقة الدفع؛ أجرته تشمل أجرة باب المنزل.</p>':''}</section>`;
+  ${ship?`<p class="caption">${p.method==='shamcash_prepaid'?'يُدفع إلى رمز شام كاش الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة.':'رسوم التحصيل تُحسب على المنتجات وأجرة الشحن معاً وتدخل في إجمالي الطلب.'}</p>`
+   :p.method!=='cash'?'<p class="caption">ثمن المنتجات يبقى على عهدة الكابتن للإدارة أياً كانت طريقة الدفع؛ أجرته تشمل أجرة باب المنزل.</p>':''}</section>`;
 }
 function statusCell(o,hold){
  const flags=[];

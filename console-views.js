@@ -254,14 +254,25 @@ function captainSettings(d){
   `<article class="list-row"><div class="grow"><h3>${E(c.name)}</h3><small>${E(lookup(d.warehouses,c.warehouse_id,'بلا مستودع'))}</small></div>${button('المناطق','edit','captain-areas:'+c.id,'secondary','map-pin')}</article>`
  ).join('')||'<p class="padded">لا توجد حسابات كباتن بعد.</p>'}</div></section>`;
 }
-// Door delivery and Sham Cash (20261202150000): what the marketer app offers at checkout.
+// Door delivery (20261202150000) and the payment methods of each kind of order (20261202210000): what the marketer app
+// offers at checkout. Shipping orders are paid in cash to the company (with its collection fee) or by Sham Cash in
+// advance to the administration's code; never by Sham Cash on delivery.
+const deliveryMethodNames={cash:'نقداً عند الاستلام',shamcash_cod:'شام كاش عند الاستلام',shamcash_prepaid:'شام كاش مسبقاً'};
+const shippingMethodNames={cash:'نقداً لشركة الشحن',shamcash_prepaid:'شام كاش مسبقاً'};
+const methodList=(list,names)=>{const on=(Array.isArray(list)?list:[]).filter(m=>names[m]);return on.length?on.map(m=>badge(names[m],'green')).join(' '):badge('غير محدد','gray');};
 function checkoutSettingsCard(x){
  if(!x||!('door_delivery_enabled' in x))return '';
+ const methods='delivery_payment_methods' in x;
+ const delivery=methods?x.delivery_payment_methods:(x.shamcash_enabled?['cash','shamcash_cod','shamcash_prepaid']:['cash']);
  return `<section class="panel settings-card checkout-settings" data-testid="checkout-settings"><span class="round-icon blue">${icon('truck')}</span><h2>التوصيل لباب المنزل والدفع</h2>
-  <p>خيارات تظهر للمسوّقة عند إتمام الطلب، وتنعكس على الطلب والكابتن.</p>
+  <p>خيارات تظهر للمسوّقة عند إتمام الطلب، وتنعكس على الطلب والكابتن ومسؤول الشحن.</p>
   <dl class="detail-grid"><div class="detail-line"><dt>التوصيل لباب المنزل</dt><dd>${x.door_delivery_enabled?badge('متاح · أجرة إضافية '+M(x.door_delivery_fee),'green'):badge('غير متاح','gray')}</dd></div>
-  <div class="detail-line"><dt>الدفع بشام كاش</dt><dd>${x.shamcash_enabled?badge('متاح · عند الاستلام أو مسبقاً','green'):badge('غير متاح','gray')}</dd></div></dl>
-  ${button('ضبط التوصيل والدفع','edit','checkout-settings','primary','sliders-horizontal')}<p class="caption">رمز شام كاش لكل كابتن من «المستخدمون ← تفاصيل الكابتن». الأجرة الجديدة للطلبات الجديدة فقط.</p></section>`;
+  <div class="detail-line"><dt>الدفع في طلبات التوصيل</dt><dd data-testid="delivery-methods">${methodList(delivery,deliveryMethodNames)}</dd></div>
+  ${methods?`<div class="detail-line"><dt>الدفع في طلبات الشحن</dt><dd data-testid="shipping-methods">${methodList(x.shipping_payment_methods,shippingMethodNames)}</dd></div>
+  <div class="detail-line"><dt>رمز شام كاش لطلبات الشحن</dt><dd>${x.shipping_shamcash_code?`<bdi dir="ltr">${E(x.shipping_shamcash_code)}</bdi>${x.shipping_shamcash_name?' · '+E(x.shipping_shamcash_name):''}`
+   :(x.shipping_payment_methods||[]).includes('shamcash_prepaid')?badge('لم يُضف · الدفع المسبق للشحن معطّل','amber'):badge('لم يُضف','gray')}</dd></div>`:''}</dl>
+  <div class="card-actions">${button('ضبط التوصيل لباب المنزل','edit','checkout-settings','secondary','sliders-horizontal')}${methods?button('خيارات الدفع','edit','payment-settings','primary','credit-card'):''}</div>
+  <p class="caption">رمز شام كاش لكل كابتن من «المستخدمون ← تفاصيل الكابتن» لطلبات التوصيل. رسوم التحصيل في طلبات الشحن النقدية تُحسب على قيمة المنتجات وأجرة الشحن معاً وتُضاف إلى ما يدفعه الزبون. الأجرة الجديدة للطلبات الجديدة فقط.</p></section>`;
 }
 export function settings(s){const x=s.data.settings;return `${captainSettings(s.data)}<div class="settings-grid">${checkoutSettingsCard(x)}<section class="panel settings-card"><span class="round-icon green">${icon('sliders-horizontal')}</span><h2>حدود ربح المشرفة</h2><p>حدان عامان. تختار المشرفة نسبة لكل منتج أو مجموعة منتجات ضمنهما.</p><div class="limits-value">${x?`${N(x.supervisor_min)}<small>%</small> <span>إلى</span> ${N(x.supervisor_max)}<small>%</small>`:'غير محددة'}</div>${button('ضبط الحدود','edit','limits','primary','sliders-horizontal')}<p class="caption">تعديل الإعداد لا يغيّر أسعار وأرباح الطلبات المحفوظة.</p></section><section class="panel settings-card"><span class="round-icon blue">${icon('shield-check')}</span><h2>قرارات موحّدة، تطبيقات مترابطة</h2><ul class="check-list"><li>أسعار الطلب ومصادر الأرباح محفوظة عند الإنشاء.</li><li>قبول المسوّقة من مشرفة فريقها.</li><li>كابتن واحد لكل منطقة، ومستودع محدد للكابتن.</li><li>حجز عند التوصيل، وخصم نهائي عند التسليم.</li></ul></section></div>`;}
 export function renderPage(s){if(s.route==='diagnostics')return diagnosticsPanel(s.diagnostics);const views={'peer-stock':peerTransferPage,'peer-cash':peerTransferPage,staff:usersPage,training:practiceIntro,home:homePage,orders:ordersPage,catalogue:cataloguePage,teams:teamsPage,coverage,stock:warehouseWorkspace,'invoices':invoiceWorkspace,transfers:transferWorkspace,shipping:shippingPage,finance,pickups:pickupPage,followups:followupsPage,decisions:decisionsPage,rounds:roundsPage,versions:versionsPage,rewards,profitability,activity:auditPage,settings,goals:program,points:()=>'<div class="club-slot" data-club-slot></div>',investments:program};return (s.route==='orders'||s.route==='catalogue'||s.route==='points'?'':pageHeading(s))+(s.error?`<section class="error-panel" role="alert"><h2>تعذر تحديث البيانات</h2><p>${E(s.error)}</p>${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}<p>لا تنفذ عمليات اعتماد قبل نجاح التحديث.</p></section>`:'')+(s.loaded||(s.route==='staff'&&s.data.staffLoaded)?views[s.route](s):`<div class="skeleton-grid" aria-label="جارٍ تحميل البيانات" aria-busy="true">${Array.from({length:6},()=>'<div class="skeleton-card"><span></span><span></span><span></span></div>').join('')}</div>`);}
