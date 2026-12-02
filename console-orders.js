@@ -5,6 +5,7 @@ import {personalReturnHistory} from './console-personal-returns.js';
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {holdFlag,heldOrders} from './console-supply.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بانتظار الإسناد','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -93,15 +94,16 @@ function notesCell(o){
  if(o.captain_note||o.captain_eta){const plan=[o.captain_note,etaText(o.captain_eta)].filter(Boolean).join(' · ');parts.push(`<span class="note-pill captain" title="${E('خطة الكابتن: '+plan)}">${icon('truck')}<span>${E(plan)}</span></span>`);}
  return parts.join('')||'<span class="muted">—</span>';
 }
-function statusCell(o){
+function statusCell(o,hold){
  const flags=[];
+ if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));
  if(o.status==='cancelled'&&o.cancelled_by&&o.cancelled_by!=='admin')flags.push(`<span class="flag">${E(CANCELLED_BY[o.cancelled_by])}</span>`);
  if(o.status==='cancelled'&&o.cancelled_by==='admin')flags.push('<span class="flag admin-cancel sr-only">ألغته الإدارة</span>');
  if(o.pricing)flags.push('<span class="flag pricing" title="طلب تعديل سعر بانتظار القرار">سعر</span>');
  if(o.stale)flags.push('<span class="flag stale">متأخر</span>');
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
-export function orderRow(o){
+export function orderRow(o,hold){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}">
   <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><span class="order-number">#${E(o.order_no)}</span><small>${E(shortDate(o.created_at))}</small></button></td>
   <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
@@ -109,7 +111,7 @@ export function orderRow(o){
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
   <td>${o.team_no?`<span class="clip" title="${E((o.team||'')+' · '+(o.team_code||''))}"><b>#${E(o.team_no)}</b> · ${E(o.marketer||o.buyer_name||'')}</span>`:`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي · '+E(o.buyer_name||''):o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
-  <td class="status-cell">${statusCell(o)}</td>
+  <td class="status-cell">${statusCell(o,hold)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
 }
 
@@ -117,7 +119,7 @@ const inline=(key,label,options,value)=>`<label class="filter-control"><span cla
 const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
 export function ordersPage(s){
  const d=s.data,st=s.orders||blankOrders(),f=st.filters,res=st.result,facets=res?.facets||{},leaders=st.leaders;
- const chosen=new Set(f.statuses||[]),active=activeFilters(f);
+ const chosen=new Set(f.statuses||[]),active=activeFilters(f),held=heldOrders(s);
  const names=[...chosen].map(k=>(FACETS.find(x=>x[0]===k)||[,k])[1]);
  const statusLabel=names.length?names.slice(0,2).join('، ')+(names.length>2?' +'+(names.length-2):''):'كل الحالات';
  const attention=!chosen.size&&Number(facets.waiting)>0?`<b class="attn" title="بانتظار الإسناد">${N(facets.waiting)}</b>`:'';
@@ -143,6 +145,7 @@ export function ordersPage(s){
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?N(res.total)+' طلب':'')}">الطلبات</h1>
   <label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الهاتف أو العنوان" placeholder="بحث: رقم، زبون، هاتف…" value="${E(f.search)}"></label>
   ${popover('status',st,`${icon('stack')}<span>${E(statusLabel)}</span>${f.stale?'<b class="attn stale">متأخرة</b>':''}${attention}${icon('caret-down')}`,facetsPanel)}
+  ${held.size?`<button type="button" class="button text stock-hold-chip" data-action="supply-open" data-value="holds" title="الطلبات التي ينقصها مخزون مستودع الكابتن">${icon('package')}<span>بانتظار المخزون</span><b class="attn">${N(held.size)}</b></button>`:''}
   ${inline('date','التاريخ',DATE_PRESETS,f.date)}
   ${popover('filters',st,`${icon('sliders-horizontal')}<span>فلاتر${active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length?' ('+N(active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length)+')':''}</span>`,filtersPanel,'wide')}
   ${inline('sort','الترتيب',OPTIONS.sort,f.sort)}
@@ -155,7 +158,7 @@ export function ordersPage(s){
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(orderRow).join('')}</tbody></table></div>
+  body=`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)} طلب · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b></span><span class="button-row">${res.offset>0?button('السابق','orders-page','prev','secondary'):''}${to<total?button('التالي','orders-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;
