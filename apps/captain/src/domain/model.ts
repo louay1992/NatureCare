@@ -71,7 +71,7 @@ export function walletPaid(order: Pick<Order, "order_source">) { return order.or
 export function cashDue(order: Pick<Order,"order_source"|"total"> & Partial<Pick<Order,"fulfillment_type"|"payment_method"|"payment_status">>) {
   return walletPaid(order) || order.fulfillment_type === "shipping" || prepaidPaid(order) ? 0 : Number(order.total);
 }
-// ── Door delivery and Sham Cash (20261202130000) ──
+// ── Door delivery and Sham Cash (20261202150000) ──
 export const paymentLabels: Record<PaymentMethod, string> = {
   cash: "نقداً عند الاستلام", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً",
 };

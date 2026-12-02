@@ -7,6 +7,8 @@ import { AccessibilityInfo } from "react-native";
 export type UITheme = {
   surface: string; surfaceAlt: string; ink: string; inkSoft: string; line: string;
   brand: string; brandSoft: string; onBrand: string; gold: string; goldSoft: string;
+  /** Text and icons on goldSoft (at least 4.5:1 in every theme). */
+  goldInk: string;
   success: string; successSoft: string; warning: string; warningSoft: string;
   danger: string; dangerSoft: string; info: string; infoSoft: string;
   /** Behind every window: 70% of the darkest brand tone (owner reference). */
@@ -27,10 +29,10 @@ export type UITheme = {
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */
 export const defaultTheme: UITheme = {
   surface: "#ffffff", surfaceAlt: "#ecf0e5", ink: "#14301f", inkSoft: "#4a6253", line: "#e1e7d9",
-  brand: "#0f4a2b", brandSoft: "#e3efe2", onBrand: "#fffaf0", gold: "#d4aa5c", goldSoft: "#f7ecd3",
+  brand: "#0f4a2b", brandSoft: "#e3efe2", onBrand: "#fffaf0", gold: "#d4aa5c", goldSoft: "#f7ecd3", goldInk: "#7a5516",
   success: "#1f7a4d", successSoft: "#dff2e6", warning: "#9a5b00", warningSoft: "#fdecc8",
   danger: "#a8321f", dangerSoft: "#fbe3de", info: "#1f5f7a", infoSoft: "#dcedf4",
-  scrim: "rgba(8,30,18,0.70)", radius: { sm: 10, md: 16, lg: 24 }, font: {}, density: "comfortable",
+  scrim: "rgba(8,30,18,0.70)", radius: { sm: 10, md: 16, lg: 24 }, font: {}, density: "comfortable", textScale: 1,
 };
 
 type Ctx = { theme: UITheme; reduceMotion: boolean };

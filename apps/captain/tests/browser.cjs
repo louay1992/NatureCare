@@ -77,7 +77,7 @@ const http = require("node:http");
   const appReports = [];
   // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
   let ops34 = null;
-  // Door delivery and Sham Cash (20261202130000): off (not found) until its part of the journey.
+  // Door delivery and Sham Cash (20261202150000): off (not found) until its part of the journey.
   let payments = null;
   const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
@@ -144,7 +144,7 @@ const http = require("node:http");
       stage: null, stage_note: null, requested_at: now(), assigned_at: now() }],
     done: [],
   };
-  // Stock holds (server 20261202120000): off (an older server answers 404) until their part of the journey.
+  // Stock holds (server 20261202140000): off (an older server answers 404) until their part of the journey.
   let stockHolds = null;
   const supplyRequests = [];
   const tomorrow = new Date(Date.now() + 26 * 3600_000).toISOString();
@@ -2045,7 +2045,7 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "wallet-order-details.png") });
     await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
-    // Door delivery and Sham Cash prepaid (20261202130000): tags, delivery waits for «تأكيد الدفع», the method can
+    // Door delivery and Sham Cash prepaid (20261202150000): tags, delivery waits for «تأكيد الدفع», the method can
     // change (told to the administration and the marketer), and a paid order collects nothing at the door.
     const prepaid = { ...base, id: "00000000-0000-0000-0000-0000000000b1", order_no: 1501, status: "in_delivery", order_source: "marketer_app",
       customer_name: "زبونة شام كاش", customer_address: "المزة، شارع الفيلات، بناء 12، الطابق 3 — قرب الفرن", note: null, total: 66500, items_total: 60000,

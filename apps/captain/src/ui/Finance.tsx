@@ -671,7 +671,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const [pending, setPending] = useState<PeerTransfer[]>([]), [round, setRound] = useState<Round | null>(null);
   const [kind, setKind] = useState<FeedKind>("all");
   const [how, setHow] = useState(false), [receipt, setReceipt] = useState<number | null>(null);
-  // Door delivery and Sham Cash (20261202130000): the period's delivered orders by payment method (optional).
+  // Door delivery and Sham Cash (20261202150000): the period's delivered orders by payment method (optional).
   const [pay, setPay] = useState<PaymentBreakdown | null>(null), [payOpen, setPayOpen] = useState(false);
   const r = useMemo(() => range(period, custom, today), [period, custom, today]);
   const read = useRef(0);

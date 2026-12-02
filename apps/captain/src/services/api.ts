@@ -148,7 +148,7 @@ const methods = {
     }));
   },
   /** null when the server has no Club yet (older acceptance or preview stacks). */
-  // Door delivery and Sham Cash (20261202130000). A server without them answers "not found": null / undefined.
+  // Door delivery and Sham Cash (20261202150000). A server without them answers "not found": null / undefined.
   async confirmPayment(order: string, request: string) {
     return unwrap<PaymentResult>(await client.rpc("captain_confirm_payment", { p_order: order, p_request: request }));
   },

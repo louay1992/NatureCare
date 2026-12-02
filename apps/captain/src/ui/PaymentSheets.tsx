@@ -1,4 +1,4 @@
-// Door delivery and Sham Cash for the captain (owner batch, 2 December 2026; server 20261202130000):
+// Door delivery and Sham Cash for the captain (owner batch, 2 December 2026; server 20261202150000):
 // «تأكيد الدفع» for a prepaid Sham Cash order (then nothing is collected at the door), and «تغيير طريقة الدفع», which
 // the administration and the marketer are told about. Custody is unchanged: the products stay owed to the company.
 import React, { useEffect, useRef, useState } from "react";

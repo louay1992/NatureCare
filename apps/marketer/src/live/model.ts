@@ -62,7 +62,7 @@ export type Order = {
   items: { product_id?: string; name: string; qty: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
   // Discounts approved by the administration, taken from this order's profit (absent on an older server).
   adjustments?: { amount: number; reason: string; decided_at: string }[];
-  // Door delivery and the payment method (absent on a server before 20261202130000).
+  // Door delivery and the payment method (absent on a server before 20261202150000).
   payment?: OrderPayment;
 };
 export type Profile = {

@@ -153,7 +153,7 @@ export function OrderCard({
   /** The order waits for stock (server stock holds): the strip opens the supply and confirm actions. */
   hold?: StockHold;
   onHold?: (o: Order) => void;
-  /** Sham Cash (20261202130000): confirm a prepaid payment or change the payment method. */
+  /** Sham Cash (20261202150000): confirm a prepaid payment or change the payment method. */
   onPayment?: (kind: "confirm" | "method", o: Order) => void;
 }) {
   const { colors, s } = useTheme();

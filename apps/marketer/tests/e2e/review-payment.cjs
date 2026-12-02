@@ -1,4 +1,4 @@
-// Door delivery and Sham Cash payments (owner batch, 2 December 2026; server 20261202130000), against synthetic
+// Door delivery and Sham Cash payments (owner batch, 2 December 2026; server 20261202150000), against synthetic
 // server answers only: order tags, the door choice and its fee confirmation, the home address, each payment method,
 // the review, the prepaid code with copy and WhatsApp, and «تم الدفع» after the captain confirms.
 // REVIEW_PAYMENT=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>

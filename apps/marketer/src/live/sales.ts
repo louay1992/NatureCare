@@ -28,7 +28,7 @@ export function useSales(owner: string) {
   const [fromBalance, setFromBalanceState] = useState(false);
   const [balanceQuote, setBalanceQuote] = useState<PersonalQuote | null>(null);
   const [balanceTeam, setBalanceTeam] = useState("");
-  // Door delivery and the payment method (20261202130000), kept with the draft.
+  // Door delivery and the payment method (20261202150000), kept with the draft.
   const [choice, setChoiceState] = useState<CheckoutChoice>(blankChoice);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");

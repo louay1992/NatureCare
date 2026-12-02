@@ -1,4 +1,4 @@
-// Stock availability in the area's warehouse (server: 20261202120000_order_stock_holds.sql). The server decides, the
+// Stock availability in the area's warehouse (server: 20261202140000_order_stock_holds.sql). The server decides, the
 // app only explains: before sending, a cart line that the captain serving the area cannot cover yet shows why and
 // when it is expected, with two choices (wait, or replace it by an alternative); a sent order that waits for stock
 // carries «بانتظار توفر المخزون» on its card and details. A server without these functions answers "not found" and

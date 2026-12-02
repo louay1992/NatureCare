@@ -176,7 +176,7 @@ type Overlay =
   | { kind: "shipping"; order: Order; priceMode?: undefined }
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
   | { kind: "reassign"; order: Order; priceMode?: undefined }
-  // Sham Cash (20261202130000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
+  // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
   | { kind: "payment"; order: Order; forDelivery?: boolean; priceMode?: undefined }
   | { kind: "payment-method"; order: Order; priceMode?: undefined };
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];

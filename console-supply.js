@@ -1,4 +1,4 @@
-// Stock holds and supply requests in the console (server: 20261202120000_order_stock_holds.sql). Orders that a
+// Stock holds and supply requests in the console (server: 20261202140000_order_stock_holds.sql). Orders that a
 // captain's warehouse cannot serve yet, the captains' supply requests (urgent when customers' orders wait), the
 // expected-availability settings, and the same signals on the home page, in the orders list and in an order.
 // Read from admin_stock_attention(); null on a server without it, and then nothing here renders.
