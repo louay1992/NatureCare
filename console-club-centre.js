@@ -524,7 +524,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     if (t.dataset.clubToggle) {
       const r = reward(t.dataset.clubToggle); if (!r || saving) { t.checked = !t.checked; return; }
       const before = r.active; r.active = t.checked;
-      const state = t.closest(".club-switch")?.querySelector(".club-switch-state"); if (state) state.textContent = t.checked ? "متاح" : "موقوف";
+      const state = t.closest(".club-switch")?.querySelector(".club-switch-state"); if (state) state.textContent = V.switchState(r);
       const { sort_order, archived_at, created_at, updated_at, ...editable } = r; // eslint-disable-line no-unused-vars
       return saveReward(editable, r.active ? `«${r.name}» معروض الآن في المتجر.` : `أُوقف «${r.name}» وأصبح مسودة.`, () => { r.active = before; });
     }

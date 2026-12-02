@@ -22,7 +22,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
     const goals=[{id:'goal-old',title:'هدف العيد',reward:'قسيمة',metric:'orders',target:12,starts_at:'2026-12-01T06:00:00.000Z',ends_at:'2026-12-20T19:00:00.000Z',active:true,team_id:null,product_id:null,collection_id:null,reward_id:null,minimum_contribution:1,voucher_kind:'percent',voucher_value:10,voucher_cap:20000,voucher_days:14,max_winners:20}];
     const tables={marketer_programme_settings:[{id:true,level_days:30}],marketer_rewards:[{id:'gift-1',name:'حقيبة عرض',kind:'gift',points:100,quantity:3,active:true}],marketer_sales_goals:goals,marketer_home_cards:[]};
     const programme={club_schema:1,claims:[],tiers:[],campaigns:[],collections:[{id:'collection-1',name:'العناية بالبشرة'}],metrics:{},goal_results:[],
-     voucher_schema:1,voucher_metrics:{issued:7,active:3,used:3,expired:1,credited:45000},
+     voucher_schema:1,voucher_metrics:{issued:2,active:1,used:1,expired:0,credited:15000},
      vouchers:[{id:'v1',code:'NC-7A2F-19C4',marketer:'ليلى',title:'هدف العيد',status:'used',amount:15000,order_no:412,expires_at:'2026-12-30T10:00:00Z'},{id:'v2',code:'NC-0B3D-88E1',marketer:'رنا',title:'هدف العيد',status:'active',expires_at:'2026-12-30T10:00:00Z'}]};
     window.goalCalls=[];window.simulationFailures=Number(window.simulationFailures||0);window.simulationDelay=1200;
     const backend={read:async name=>structuredClone(tables[name]??[]),rpc:async(name,args)=>{window.goalCalls.push([name,structuredClone(args)]);
