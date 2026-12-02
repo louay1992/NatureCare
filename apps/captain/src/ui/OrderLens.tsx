@@ -479,11 +479,12 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
     tick();
   };
   const pan = Gesture.Pan()
-    // The handle owns the touch at once (no competition with the list's scroll), unless a drop is still settling.
-    .manualActivation(true)
+    // The handle owns the touch at once (no competition with the list's scroll): a zero distance activates it on the
+    // touch itself. Not by hand: on Android the touch-down reaches the gesture before it has begun, so a hand activation
+    // there is dropped and the row would never move. A drop that is still settling refuses a new drag.
+    .minDistance(0)
     .onTouchesDown((_e, manager) => {
       if (settling.get()) manager.fail();
-      else manager.activate();
     })
     .onStart(() => {
       active.set(slot.get());
