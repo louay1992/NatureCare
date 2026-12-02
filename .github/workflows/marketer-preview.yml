@@ -61,7 +61,7 @@ jobs:
       PREVIEW_APP: ${{ inputs.app }}
       PREVIEW_MESSAGE: ${{ inputs.message }}
       EXPO_PUBLIC_MARKETER_PREVIEW: ${{ inputs.app == 'marketer' && '1' || '0' }}
-      MARKETER_PREVIEW_BUILD_NUMBER: '10303'
+      MARKETER_PREVIEW_BUILD_NUMBER: '10400'
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
     steps:

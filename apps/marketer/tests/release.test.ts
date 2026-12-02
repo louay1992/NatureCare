@@ -36,3 +36,10 @@ test("the build workflow checks the same version, build number and artifact name
   );
   assert.equal(app.android.package, "net.naturecare.marketer");
 });
+
+test("the preview workflow reviews the same build number as app.json", () => {
+  // The protected Expo preview job pins the reviewed build number; a version bump that leaves it behind is refused
+  // only after the publish starts (2 December 2026), so check it with the other version gates.
+  const preview = readFileSync(new URL("../../../.github/workflows/marketer-preview.yml", import.meta.url), "utf8");
+  assert.match(preview, new RegExp(`MARKETER_PREVIEW_BUILD_NUMBER: '${app.android.versionCode}'`));
+});
