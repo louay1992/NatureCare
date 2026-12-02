@@ -831,6 +831,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();
   await page.getByRole("button",{name:"إخفاء الحديقة",exact:true}).click();
   await page.getByRole("button",{name:"إيقاف تنبيه انتهاء النقاط",exact:true}).click();
+  // Each choice is saved by its own request; wait for both to reach the fake server before checking them.
+  for (let i = 0; i < 50 && !(club.preferences.garden === "hide" && club.preferences.expiry_reminders === false); i++) await page.waitForTimeout(100);
   assert.equal(club.preferences.garden,"hide");assert.equal(club.preferences.expiry_reminders,false);
   await page.getByRole("button",{name:"تم",exact:true}).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
