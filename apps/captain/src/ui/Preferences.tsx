@@ -4,7 +4,8 @@
 // «مراجعة» lists each change as before ← after with its own undo and «اعتماد التفضيلات» applies them; each tile with
 // changes not applied carries a gold dot. Leaving with changes (the back button, Android back, a tab) asks first: apply
 // and leave, leave without saving, or keep editing. A new theme lands with a circular reveal.
-// Follow-up and WhatsApp settings save at once on the server (they are not device preferences), in «الطلبات».
+// The foot shows only while something waits. The cards kept on the server (follow-up and WhatsApp in «الطلبات», the
+// shipping settings) report their changes to the same bar and are applied with the same press (PendingChanges).
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -14,6 +15,7 @@ import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, us
 import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
 import { prefFields, sectionOf } from "../domain/prefChanges";
+import { PendingProvider, usePendingRegistry } from "./PendingChanges";
 import { CircularReveal, NavShapePreview, ThemeList, ThemePreview } from "./ThemeStudio";
 import { NavEditor } from "./NavEditor";
 import { OrderCard } from "./OrderCard";
@@ -106,7 +108,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     if (!saving && !differs(draft, base, edited)) setDraft(value);
   }
   const list = useMemo(() => draftChanges(value, draft, prefFields), [value, draft]);
-  const changes = list.length;
+  // The cards that save their own settings (follow-up messages, shipping days, fees and reminder) report here too: one bar,
+  // one count, one approval for the whole screen. The review lists the preferences; the cards' changes go with them.
+  const cards = usePendingRegistry();
+  const own = list.length;
+  const changes = own + cards.count;
   const [reviewing, setReviewing] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const closeReview = useRef<(() => void) | null>(null);
@@ -120,7 +126,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   // Nothing left to review (the last change undone, all discarded or applied): the review closes itself. While saving,
   // the preferences pass through the draft (and back on a failure), so that moment is not an empty review.
   useEffect(() => { if (!changes && !saving) closeReview.current?.(); }, [changes, saving]);
-  const discard = () => { tick(); setDraft(value); setLeaving(null); };
+  const discard = () => { tick(); setDraft(value); cards.discardAll(); setLeaving(null); };
   const undo = (key: string) => { tick(); setDraft((d) => undoChange(d, value, prefFields, key)); };
 
   const tick = () => {
@@ -154,7 +160,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
       () => { setSaving(false); throw new Error("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً."); },
     );
   };
-  const apply = (at: { x: number; y: number }) =>
+  const applyOwn = (at: { x: number; y: number }) =>
     new Promise<void>((resolve, reject) => {
       const next = draft;
       if (motion && next.theme !== value.theme) {
@@ -162,6 +168,13 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         setReveal({ x: at.x, y: at.y, color: palettes[next.theme].bg });
       } else commit(next).then(resolve, reject);
     });
+  // The preferences first (a theme change plays its reveal), then each card's change; a card that is not ready says why.
+  const apply = async (at: { x: number; y: number }) => {
+    // A card that is not ready stops everything before anything is saved (applyAll throws first, showing its fields).
+    if (cards.problem) await cards.applyAll();
+    if (own) await applyOwn(at);
+    await cards.applyAll();
+  };
   const reset = () => {
     const next = { ...draft };
     for (const k of edited) (next as Record<string, unknown>)[k] = defaults[k];
@@ -178,12 +191,13 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     <PrefChoice key={key} icon={icon(iconName)} title={title} detail={detail} value={draft[key] as K} options={options} onChange={(v) => set({ [key]: v })} />
   );
   const tiles: PrefSectionItem<SectionKey>[] = sections.filter((x) => x.key !== "shipping" || shipping).map((x) => ({
-    key: x.key, title: x.title, short: x.short, dot: list.some((c) => sectionOf(c.key) === x.key),
+    key: x.key, title: x.title, short: x.short, dot: list.some((c) => sectionOf(c.key) === x.key) || cards.sections.has(x.key),
     icon: (color) => <Icon name={x.icon} size={20} color={color} />,
   }));
   const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
 
   return (
+    <PendingProvider registry={cards.registry}>
     <View style={{ flex: 1 }}>
       {/* The list shrinks over the same 200ms as the footer grows (the leave question), so no gap opens between them. */}
       <Reanimated.ScrollView
@@ -269,7 +283,6 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
               <PrefAction icon={icon("undo")} title="إرجاع ترتيب الطلبات للوضع الافتراضي" detail="الترتيب والتجميع واليدوي في كل الحالات"
                 onPress={() => set({ lenses: serializeLenses(defaultLenses), manualOrders: "", areaOrder: "", statusOrder: "" })} />
             </PrefGroup>
-            {followups?.(2)}
           </>}
           {section === "delivery" && <>
             <PrefGroup order={0} title="تأكيد التسليم">
@@ -297,8 +310,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
                 : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.", "pref-private-profit")}
             </PrefGroup>
           </>}
-          {section === "shipping" && shipping}
         </PrefSectionBody>
+        {/* Cards with their own server settings stay mounted while another section shows, so a change survives switching
+            sections until it is approved or dropped. */}
+        <View style={section === "orders" ? null : { display: "none" }}>{followups?.(2)}</View>
+        <View style={section === "shipping" ? null : { display: "none" }}>{shipping}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمدها"
           onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
@@ -312,11 +328,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
           apply={apply}
           onDiscard={discard}
           onReview={() => { tick(); setReviewError(""); setReviewing(true); }}
-          idle="تتغيّر المعاينة فوراً، ولا يُعتمد شيء قبل مراجعة التغييرات."
           leaving={!!leaving}
           onStay={() => setLeaving(null)}
-          onLeft={() => {
+          onLeft={(applied) => {
             const go = leaving;
+            if (!applied) cards.discardAll();
             setLeaving(null);
             go?.();
           }}
@@ -352,6 +368,13 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
               <ChangeRow change={change} index={index} onUndo={undo} disabled={applying} />
             </Reanimated.View>
           ))}
+          {cards.count > 0 && (
+            <Reanimated.View layout={motion ? rowMove : undefined}>
+              <Text testID="prefs-review-cards" style={[s.muted, { fontSize: 14 }]}>
+                {`ومعها ${changesCount(cards.count)} في بطاقات المتابعة والشحن، تُعتمد بالضغطة نفسها، ويُتراجع عنها من بطاقتها.`}
+              </Text>
+            </Reanimated.View>
+          )}
         </Sheet>
       )}
       <CircularReveal
@@ -364,6 +387,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         onDone={() => setReveal(null)}
       />
     </View>
+    </PendingProvider>
   );
 }
 

@@ -42,7 +42,11 @@ export type ReassignCandidates =
   | { role: "none"; rows: [] };
 
 // ---- shipping settings (captain_shipping_settings): when a parcel is due for pickup / return, per delivery area ----
-export type ShippingSettingsArea = { area_id: string; name: string; province: string | null; pickup_days: number; return_days: number; is_default: boolean };
+export type ShippingSettingsArea = {
+  area_id: string; name: string; province: string | null; pickup_days: number; return_days: number; is_default: boolean;
+  /** The area's terms set by the administration (server 20261202140000): its company, the customer's shipping fee, the officer's wage. */
+  company_id?: string | null; company?: string | null; delivery_fee?: number | string | null; officer_fee?: number | string | null;
+};
 export type ShippingSettings = { defaults: { pickup_days: number; return_days: number }; areas: ShippingSettingsArea[] };
 /** What is saved: 1 <= pickup_days < return_days <= 120 per area. */
 export type ShippingSettingsSave = { areas: { area_id: string; pickup_days: number; return_days: number }[] };

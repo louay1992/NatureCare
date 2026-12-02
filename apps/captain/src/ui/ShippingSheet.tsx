@@ -354,7 +354,7 @@ export function ShippingSheet({
   ) : (
     <View style={{ gap: 12 }}>
       {updateBanner}
-      <ChooseList groups={groups} height={cardH} disabled={readonly} onChoose={choose} />
+      <ChooseList groups={groups} height={cardH} disabled={readonly} onChoose={choose} auto={autoStageHint(order.shipping_stage)} />
     </View>
   );
 
@@ -519,7 +519,14 @@ function Line({ label, value, ltr }: { label: string; value: string; ltr?: boole
 
 /** The moves as cards: the main one filled; quick contact outcomes as chips; other moves (folded when more than 3);
  *  the reassign entry; the cancel card last. */
-function ChooseList({ groups, height, disabled, onChoose }: { groups: ReturnType<typeof groupOps>; height: number; disabled: boolean; onChoose: (op: ShippingOp) => void }) {
+/** The stages that move by themselves on the server (20261202130000): what the officer reads above the next step. */
+function autoStageHint(stage: ShippingStage | null | undefined): string | null {
+  if (stage === "handed_to_carrier") return "تصير «في الطريق» تلقائياً بعد 24 ساعة من التسليم للشركة، ويمكنك تسجيلها قبل ذلك.";
+  if (stage === "in_transit") return "تصير «تم الوصول» تلقائياً بعد أيام الاستلام المحددة لهذه المنطقة في إعدادات الشحن، ويمكنك تسجيلها قبل ذلك.";
+  return null;
+}
+
+function ChooseList({ groups, height, disabled, onChoose, auto }: { groups: ReturnType<typeof groupOps>; height: number; disabled: boolean; onChoose: (op: ShippingOp) => void; auto?: string | null }) {
   const { colors, s } = useTheme();
   const { primary, quick, others, cancel, reassign } = groups;
   const fold = others.length > 3;
@@ -534,6 +541,12 @@ function ChooseList({ groups, height, disabled, onChoose }: { groups: ReturnType
   return (
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ fontWeight: "700" }}>الخطوة التالية</Text>
+      {auto ? (
+        <View style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
+          <Icon name="hourglass" size={16} color={colors.info} />
+          <Text style={{ flex: 1, fontSize: 13, lineHeight: 21, color: colors.info }}>{auto}</Text>
+        </View>
+      ) : null}
       {primary ? <OpCard op={primary} main height={height} disabled={disabled} onChoose={onChoose} /> : null}
       {quick.length ? (
         <View style={{ gap: 6 }}>

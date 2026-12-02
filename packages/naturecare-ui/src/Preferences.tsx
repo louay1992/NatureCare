@@ -216,11 +216,11 @@ type BarState = "idle" | "busy";
 /**
  * The foot of a preferences screen, the same pattern as every setting that waits for a confirmation (owner,
  * 2 December 2026): while the draft differs from what is applied, the «N تغييرات · تجاهل · مراجعة» bar (ChangesBar);
- * otherwise a short line on how the screen applies. Leaving with changes raises a short question in the same place:
+ * otherwise nothing: the foot slides away. Leaving with changes raises a short question in the same place:
  * apply and leave, leave without saving, or keep editing. `apply` saves (and rejects with a message on failure); it
  * receives the point that was pressed, for a reveal that starts there.
  */
-export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, onLeft, onStay, idle, testID = "prefs-footer" }: {
+export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, onLeft, onStay, testID = "prefs-footer" }: {
   changes: number;
   onReview: () => void;
   onDiscard: () => void;
@@ -230,7 +230,6 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
   /** Left after «اعتماد والخروج» succeeded (true) or «الخروج دون حفظ» (false). */
   onLeft: (applied: boolean) => void;
   onStay: () => void;
-  idle: string;
   testID?: string;
 }) {
   const theme = useUITheme();
@@ -252,6 +251,22 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
     }
     Animated.timing(rise, { toValue: 0, duration: 150, easing: ease.out, useNativeDriver: native }).start(({ finished }) => { if (finished) setQuestion(false); });
   }, [asking, reduced, rise]);
+  // Shown only while something waits for approval (owner, 2 December 2026): a change, the way-out question or a save in
+  // flight. It slides up from the bottom edge when needed and back down when not, so the screen never jumps by its height
+  // in one frame. Mounted fresh with changes, the bar inside only fades: a first change is one motion, not two.
+  const wanted = changes > 0 || asking || question || state !== "idle";
+  const [present, setPresent] = useState(wanted);
+  // Adjusted during render: it appears at once, and with reduced motion it also leaves at once (no slide to wait for).
+  if (wanted && !present) setPresent(true);
+  if (!wanted && present && reduced) setPresent(false);
+  const [height, setHeight] = useState(0);
+  const slide = useRef(new Animated.Value(wanted ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) { slide.setValue(wanted ? 1 : 0); return; }
+    const move = Animated.timing(slide, { toValue: wanted ? 1 : 0, duration: wanted ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
+    move.start(({ finished }) => { if (finished && !wanted) setPresent(false); });
+    return () => move.stop();
+  }, [wanted, reduced, slide]);
   const run = async (event: GestureResponderEvent | null) => {
     if (flight.current) return;
     flight.current = true;
@@ -272,9 +287,12 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
     }
   };
   const busy = state === "busy";
+  if (!present) return null;
   return (
-    <View testID={testID} style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
-      shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6 }}>
+    <Animated.View testID={testID} pointerEvents={wanted ? "auto" : "none"} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+      style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
+        shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6,
+        opacity: slide, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [height || 80, 0] }) }] }}>
       {!!error && asking && (
         <View accessibilityRole="alert" style={[rtlRow, { gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.dangerSoft }]}>
           <StateGlyph meaning="problem" size={20} />
@@ -294,10 +312,9 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
           </Pressable>
         </Animated.View>
       ) : (
-        <ChangesBar count={changes} onDiscard={onDiscard} onReview={onReview} disabled={busy}
-          idle={<T size={13} center color={theme.inkSoft}>{idle}</T>} />
+        <ChangesBar count={changes} onDiscard={onDiscard} onReview={onReview} disabled={busy} />
       )}
-    </View>
+    </Animated.View>
   );
 }
 

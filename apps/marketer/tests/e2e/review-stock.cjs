@@ -9,12 +9,9 @@ const path = require("node:path");
 
 function createStockFixture() {
   const now = () => new Date().toISOString();
-  // Noon in Damascus (UTC+3), d Damascus days from today: «غداً» holds whatever hour the journey runs (now + 25h was the
-  // day after tomorrow there from 23:00).
-  const inDays = (d) => {
-    const day = 86400000, damascus = 3 * 3600000;
-    return new Date((Math.floor((Date.now() + damascus) / day) + d) * day + 12 * 3600000 - damascus).toISOString();
-  };
+  // Noon in Damascus, d calendar days ahead: the app counts Damascus days, so "now + 25 h" read «خلال يومين» between
+  // 23:00 and 24:00 there (20:00-21:00 UTC). Noon keeps every run on the same words.
+  const inDays = (d) => new Date(Math.floor((Date.now() + 3 * 3600000) / 86400000) * 86400000 - 3 * 3600000 + d * 86400000 + 12 * 3600000).toISOString();
   const product = (id, name, price, alternatives = []) => ({ id, name, category_id: "c1", description: "منتج للعناية اليومية", price, max_profit: 5000,
     max_order_qty: 20, media: [], alternatives });
   const state = {

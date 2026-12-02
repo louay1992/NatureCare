@@ -8,6 +8,7 @@ import { PrefGroup, PrefRow } from "@naturecare/ui";
 import { Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
+import { usePendingChange } from "./PendingChanges";
 import { api } from "../services/api";
 import type { CaptainSettings } from "../domain/operations34";
 import { defaultTemplates, fill, unresolved, variables, type MessageKind } from "../domain/whatsapp";
@@ -25,6 +26,16 @@ function Template({ kind, saved, captain, onSaved }: { kind: MessageKind; saved?
   const dirty = text !== base;
   const preview = fill(text, { customer: "سارة", captain, orderNo: 1042 });
   const key = kind === "no_answer" ? "wa_no_answer" : "wa_phone_off";
+  const fallback = defaultTemplates[kind];
+  // Typing the default text back (or «استعادة الرسالة الافتراضية») saves as «الافتراضية» on the server.
+  const save = async () => {
+    setError("");
+    try { onSaved(await api.saveSettings(text.trim() === fallback ? { [key + "_default"]: true } : { [key]: text })); }
+    catch (e) { setError((e as Error).message); throw e; }
+  };
+  const problem = !text.trim() ? "اكتب نص الرسالة قبل الاعتماد." : unresolved(preview) ? "في الرسالة متغير غير معروف؛ استخدم الأزرار." : null;
+  // In the preferences the screen's bar approves it; elsewhere it keeps its own buttons.
+  const pooled = usePendingChange("followup-" + kind, { count: dirty ? 1 : 0, apply: save, discard: () => setText(base), problem, section: "orders" });
   return (
     <View style={{ gap: 8 }} testID={"template-" + kind}>
       <TextInput accessibilityLabel={kind === "no_answer" ? "نص رسالة عدم الرد" : "نص رسالة الهاتف المغلق"} multiline value={text} maxLength={1000}
@@ -45,15 +56,20 @@ function Template({ kind, saved, captain, onSaved }: { kind: MessageKind; saved?
         {unresolved(preview) && <Text style={{ color: colors.red, fontSize: 12 }}>في النص متغير غير معروف؛ استخدم الأزرار أعلاه.</Text>}
       </View>
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-      <View style={[s.row, { gap: 8 }]}>
-        <View style={{ flex: 1 }}><StateButton label="حفظ" disabled={!dirty || !text.trim() || unresolved(preview)} doneLabel="حُفظت" onPress={async () => {
-          try { onSaved(await api.saveSettings({ [key]: text })); } catch (e) { setError((e as Error).message); throw e; }
-        }} /></View>
-        <View style={{ flex: 1 }}><StateButton outline label="إلغاء التغييرات" disabled={!dirty} onPress={async () => setText(base)} /></View>
-      </View>
-      <StateButton outline label="استعادة الرسالة الافتراضية" disabled={!saved} doneLabel="استُعيدت" onPress={async () => {
-        try { const next = await api.saveSettings({ [key + "_default"]: true }); setText(defaultTemplates[kind]); onSaved(next); } catch (e) { setError((e as Error).message); throw e; }
-      }} />
+      {!pooled ? (
+        <View style={[s.row, { gap: 8 }]}>
+          <View style={{ flex: 1 }}><StateButton label="حفظ" disabled={!dirty || !!problem} doneLabel="حُفظت" onPress={save} /></View>
+          <View style={{ flex: 1 }}><StateButton outline label="إلغاء التغييرات" disabled={!dirty} onPress={async () => setText(base)} /></View>
+        </View>
+      ) : null}
+      {pooled ? (
+        // Brings the default text back into the editor; the bar approves it like any other change.
+        <StateButton outline label="استعادة الرسالة الافتراضية" disabled={text === fallback} onPress={async () => setText(fallback)} />
+      ) : (
+        <StateButton outline label="استعادة الرسالة الافتراضية" disabled={!saved} doneLabel="استُعيدت" onPress={async () => {
+          try { const next = await api.saveSettings({ [key + "_default"]: true }); setText(fallback); onSaved(next); } catch (e) { setError((e as Error).message); throw e; }
+        }} />
+      )}
     </View>
   );
 }
@@ -85,16 +101,22 @@ function TemplateRow({ kind, saved, captain, onSaved }: { kind: MessageKind; sav
           <Icon name="chev" size={18} color={colors.muted} />
         </Animated.View>
       </Pressable>
-      {open && <Rise motion={motion}><View style={{ paddingHorizontal: 14, paddingBottom: 14 }}><Template kind={kind} saved={saved} captain={captain} onSaved={onSaved} /></View></Rise>}
+      {/* The editor stays mounted when folded, so an unapproved edit is kept (and counted by the bar) until approved or dropped. */}
+      <View style={open ? null : { display: "none" }}>
+        <Rise motion={motion} play={open}><View style={{ paddingHorizontal: 14, paddingBottom: 14 }}><Template kind={kind} saved={saved} captain={captain} onSaved={onSaved} /></View></Rise>
+      </View>
     </View>
   );
 }
 
-function Rise({ motion, children }: { motion: boolean; children: React.ReactNode }) {
+/** Rises into place each time `play` turns on (the editor stays mounted while folded, so it replays on every opening). */
+function Rise({ motion, play = true, children }: { motion: boolean; play?: boolean; children: React.ReactNode }) {
   const a = useAnimatedValue(motion ? 0 : 1);
   useEffect(() => {
-    if (motion) Animated.timing(a, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
-  }, [a, motion]);
+    if (!motion || !play) return;
+    a.setValue(0);
+    Animated.timing(a, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+  }, [a, motion, play]);
   return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] }}>{children}</Animated.View>;
 }
 

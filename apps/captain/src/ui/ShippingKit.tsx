@@ -24,8 +24,9 @@ export const buzz = (kind: "select" | "success" | "error") => {
 };
 
 /** Content that arrives: rises 16dp (or only fades) while it fades in, after an optional delay. */
-export function Reveal({ children, delay = 0, kind = "rise", ms = shippingMotion.stage.in }: { children: ReactNode; delay?: number; kind?: "rise" | "fade"; ms?: number }) {
-  const still = useStill();
+/** Rises (or fades) into place once. `instant`: already in place (content that arrives with its container's own motion). */
+export function Reveal({ children, delay = 0, kind = "rise", ms = shippingMotion.stage.in, instant = false }: { children: ReactNode; delay?: number; kind?: "rise" | "fade"; ms?: number; instant?: boolean }) {
+  const still = useStill() || instant;
   const t = useAnimatedValue(still ? 1 : 0);
   useEffect(() => {
     if (still) { t.setValue(1); return; }
@@ -64,7 +65,7 @@ export function FieldError({ message }: { message: string }) {
   if (!message) return null;
   return (
     <Reveal kind="fade">
-      <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 13, marginTop: 4 }}>{message}</Text>
+      <Text selectable accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 13, marginTop: 4 }}>{message}</Text>
     </Reveal>
   );
 }

@@ -1,4 +1,5 @@
 import { orderProfit, type Order } from "../model.ts";
+import type { ShippingStage } from "./shipping.ts";
 
 export const trackingStatuses = ["new", "assigned", "in_delivery", "no_answer", "closed", "other", "delivered", "cancelled", "returned"] as const;
 export type TrackingStatus = typeof trackingStatuses[number];
@@ -6,7 +7,11 @@ export type OrderTracking = {
   id: string; order_no: number; status: TrackingStatus; revision: number;
   updated_at: string; started: boolean; profit: number | null; profit_recorded: boolean;
   status_note?: string | null;
+  /** Set for a shipping order (server 20261202120000): the card follows the shipping stages instead of the delivery steps. */
+  shipping_stage?: ShippingStage;
 };
+const shippingStages: ShippingStage[] = ["awaiting_confirmation", "awaiting_handoff", "handed_to_carrier", "in_transit", "arrived",
+  "delivery_failed", "delivered_by_carrier", "return_started", "return_received", "reassigned"];
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const trackingLifetime = 24 * 60 * 60 * 1000;
 export const trackingSteps = ["تم التسجيل", "مع الكابتن", "قيد التوصيل", "تم التسليم"];
@@ -24,12 +29,14 @@ export function readOrderTracking(input: unknown): OrderTracking[] {
     if ((rows.get(v.id)?.revision ?? -1) >= v.revision) continue;
     rows.set(v.id, { id: v.id, order_no: v.order_no, status: v.status, revision: v.revision,
       updated_at: v.updated_at, started: v.started, profit: v.profit, profit_recorded: v.profit_recorded,
-      ...(typeof v.status_note === "string" ? { status_note: v.status_note.trim().slice(0, 600) } : {}) });
+      ...(typeof v.status_note === "string" ? { status_note: v.status_note.trim().slice(0, 600) } : {}),
+      ...(shippingStages.includes(v.shipping_stage as ShippingStage) ? { shipping_stage: v.shipping_stage } : {}) });
   }
   return [...rows.values()];
 }
 export function visibleTracking(rows: OrderTracking[], now = Date.now()) {
-  return rows.filter((row) => row.started && (!trackingTerminal(row.status) ||
+  // A shipping order shows from its creation: the confirmation with the customer is part of its journey.
+  return rows.filter((row) => (row.started || !!row.shipping_stage) && (!trackingTerminal(row.status) ||
     (Date.parse(row.updated_at) <= now + 60_000 && now - Date.parse(row.updated_at) < trackingLifetime)))
     .sort((a, b) => Number(trackingTerminal(a.status)) - Number(trackingTerminal(b.status)) ||
       Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id));
@@ -42,7 +49,33 @@ export function trackingFromOrders(orders: Order[]): OrderTracking[] {
     started: true, profit: orderProfit(o).profit, profit_recorded: false,
   }));
 }
+const shippingTitles: Record<ShippingStage, string> = {
+  awaiting_confirmation: "بانتظار تأكيد الزبون", awaiting_handoff: "جاهزة للتسليم لشركة الشحن", handed_to_carrier: "طلبك مع شركة الشحن",
+  in_transit: "شحنتك في الطريق", arrived: "وصلت إلى فرع الشركة", delivery_failed: "تعذّر تسليم الشحنة", delivered_by_carrier: "تم توصيل طلبك",
+  return_started: "الشحنة في طريق الرجوع", return_received: "تم إرجاعه · الزبون لم يستلم", reassigned: "حُوّلت الشحنة لطلب آخر",
+};
+const shippingDetails: Partial<Record<ShippingStage, string>> = {
+  awaiting_confirmation: "مسؤول الشحن يتواصل مع الزبون ليؤكد المعلومات والمبلغ",
+  awaiting_handoff: "أكّد الزبون؛ تُسلَّم الشحنة لشركة الشحن قريباً",
+  arrived: "الشحنة في فرع الشركة بانتظار أن يستلمها الزبون",
+  delivery_failed: "لم يستلم الزبون في المحاولة الأخيرة؛ تتابعها الشركة",
+  return_started: "الشحنة عائدة من شركة الشحن",
+  return_received: "عادت الشحنة دون أن يستلمها الزبون، ولا يُحتسب لها ربح",
+  reassigned: "أُعطيت الشحنة لطلب آخر بالمنتجات نفسها",
+};
+
+/** The shipping journey: what the card says, mirroring trackingPresentation for a shipping stage. */
+function shippingPresentation(row: OrderTracking, stage: ShippingStage) {
+  const success = stage === "delivered_by_carrier";
+  const detail = success ? (row.profit_recorded ? "ربحك المُسجّل لهذا الطلب" : "يُقيَّد ربحك عند وصول مال شركة الشحن")
+    : shippingDetails[stage] ?? "تتحدّث المراحل مع حالة الشحنة الفعلية";
+  const route = trackingRoute(row.status, stage);
+  return { title: shippingTitles[stage], detail, step: route.current, exception: ["delivery_failed", "return_started"].includes(stage),
+    terminal: trackingTerminal(row.status), success };
+}
+
 export function trackingPresentation(row: OrderTracking) {
+  if (row.shipping_stage) return shippingPresentation(row, row.shipping_stage);
   const exception = ["no_answer", "closed", "other"].includes(row.status);
   const title = row.status === "delivered" ? "تم توصيل طلبك" : row.status === "cancelled" ? "أُلغي الطلب" :
     row.status === "returned" ? "أُعيد الطلب" : row.status === "no_answer" ? "بانتظار ردّ الزبون" :
@@ -61,8 +94,28 @@ export const trackingStatusLabels: Record<TrackingStatus, string> = {
   new: "تم التسجيل", assigned: "مع الكابتن", in_delivery: "قيد التوصيل", no_answer: "لم يردّ",
   closed: "العنوان مغلق", other: "ملاحظة أخرى", delivered: "تم التسليم", cancelled: "أُلغي الطلب", returned: "أُعيد الطلب",
 };
+/** The kinds of stop a route can show: the delivery statuses, and the shipping stops. */
+export type ShippingStop = "confirm" | "carrier" | "transit" | "arrived" | "failed" | "back" | "moved";
+export type RouteStop = { kind: TrackingStatus | ShippingStop; label: string; complete: boolean; active: boolean };
+const shippingStopLabels: Record<ShippingStop | "delivered", string> = {
+  confirm: "تأكيد الزبون", carrier: "مع شركة الشحن", transit: "في الطريق", arrived: "وصلت للفرع", failed: "تعذّر التسليم",
+  delivered: "تم التسليم", back: "تم الإرجاع", moved: "حُوّلت لطلب آخر",
+};
+/** The shipping route: confirm → with the company → on the road → arrived → delivered; a failed attempt is a stop before the
+ *  end, and a way back replaces the road. Each stage has exactly one active stop, never a false completion. */
+function shippingRoute(stage: ShippingStage): { current: number; stops: RouteStop[] } {
+  const back = ["return_started", "return_received", "reassigned"].includes(stage);
+  const kinds: (ShippingStop | "delivered")[] = back ? ["confirm", "carrier", stage === "reassigned" ? "moved" : "back"]
+    : stage === "delivery_failed" ? ["confirm", "carrier", "transit", "failed", "delivered"] : ["confirm", "carrier", "transit", "arrived", "delivered"];
+  const current = { awaiting_confirmation: 0, awaiting_handoff: 1, handed_to_carrier: 1, in_transit: 2, arrived: 3, delivery_failed: 3,
+    delivered_by_carrier: 4, return_started: 2, return_received: 2, reassigned: 2 }[stage];
+  const labels = { ...shippingStopLabels, back: stage === "return_started" ? "قيد الرجوع" : "تم الإرجاع" };
+  return { current, stops: kinds.map((kind, index) => ({ kind, label: labels[kind], complete: index < current, active: index === current })) };
+}
+
 /** A stop or return is a real stop on the route, never a completed delivery. */
-export function trackingRoute(status: TrackingStatus) {
+export function trackingRoute(status: TrackingStatus, shippingStage?: ShippingStage): { current: number; stops: RouteStop[] } {
+  if (shippingStage) return shippingRoute(shippingStage);
   const stops: TrackingStatus[] = ["new", "assigned", "in_delivery", "delivered"];
   if (["no_answer", "closed", "other"].includes(status)) stops.splice(3, 0, status);
   else if (status === "cancelled") stops[3] = "cancelled";

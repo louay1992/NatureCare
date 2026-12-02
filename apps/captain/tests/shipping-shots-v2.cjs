@@ -41,6 +41,12 @@ const http = require("node:http");
   const due = () => orders.filter((o) => o.status === "in_delivery" && o.shipping_handed_at).map((o) => { const days = Math.floor((Date.now() - Date.parse(o.shipping_handed_at)) / 864e5);
     const state = days >= 14 ? "return" : days >= 7 ? "pickup" : null; return state && { order_id: o.id, state, days, pickup_days: 7, return_days: 14 }; }).filter(Boolean);
   const company = { id: "co1", name: "زاجل للشحن", tracking_url: "https://zajil.example/t/{waybill}", return_loss_bearer: "naturecare" };
+  // Batch 8: the orders spread over two provinces and three areas, so each state shows its area headings and filters.
+  if (batch === 8) {
+    const areaOf = { 3002: "a2", 3004: "a5", 3010: "a2", 3012: "a5" };
+    orders = orders.map((o) => (areaOf[o.order_no] ? { ...o, area_id: areaOf[o.order_no], governorate: areaOf[o.order_no] === "a5" ? "دمشق" : "حلب" } : o));
+    orders.push({ ...orders[0], id: uid(12), order_no: 3012, customer_name: "جود الأحمد", area_id: "a5", governorate: "دمشق", shipping_contact: "closed", status: "closed" });
+  }
   const receipts = {}; let slow = 0;
   let fees = [
     { company_id: "co1", company: "زاجل للشحن", updated_at: now(), updated_by_admin: false,
@@ -77,7 +83,10 @@ const http = require("node:http");
         : { ...c, exceptions: [...c.exceptions.filter((e) => e.area_id !== body.p_area), ...(body.p_tiers.length ? [{ ...c.areas.find((x) => x.area_id === body.p_area), tiers: body.p_tiers, updated_at: now(), updated_by_admin: false }] : [])] });
       result = fees;
     }
-    else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [{ area_id: "a1", name: "الشهباء", province: "حلب", pickup_days: 7, return_days: 14, is_default: true }, { area_id: "a2", name: "الفرقان", province: "حلب", pickup_days: 5, return_days: 12, is_default: false }] };
+    else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [
+      { area_id: "a1", name: "الشهباء", province: "حلب", pickup_days: 7, return_days: 14, is_default: true, company_id: "co1", company: "زاجل للشحن", delivery_fee: 15000, officer_fee: 3000 },
+      { area_id: "a2", name: "الفرقان", province: "حلب", pickup_days: 5, return_days: 12, is_default: false, company_id: "co1", company: "زاجل للشحن", delivery_fee: 15000, officer_fee: 3000 },
+      { area_id: "a4", name: "الزهرة", province: "حمص", pickup_days: 7, return_days: 14, is_default: true, company_id: "co2", company: "الأمل للشحن", delivery_fee: 20000, officer_fee: 2500 }] };
     else if (p.endsWith("/captain_shipping_stock")) result = { companies: [{ id: "co1", name: "زاجل للشحن", pieces: 10, orders: 5, products: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 8, orders: 4 }, { product_id: "p2", name: "زيت الأرغان", qty: 2, orders: 1 }] }],
       by_product: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 8, orders: 4, companies: [{ id: "co1", name: "زاجل للشحن", qty: 8 }] }, { product_id: "p2", name: "زيت الأرغان", qty: 2, orders: 1, companies: [{ id: "co1", name: "زاجل للشحن", qty: 2 }] }],
       orders: orders.filter((o) => o.status === "in_delivery").map((o) => ({ order_id: o.id, order_no: o.order_no, customer_name: o.customer_name, company_id: "co1", stage: o.shipping_stage, waybill_no: o.waybill_no, days: Math.floor((Date.now() - Date.parse(o.shipping_handed_at)) / 864e5), items: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 2 }] })) };
@@ -96,6 +105,8 @@ const http = require("node:http");
       result = {};
     } else if (p.endsWith("/captain_workbench")) result = { incoming: [], outgoing: [], edits: [] };
     else if (p.endsWith("/captain_withdrawals")) result = { custody: 0, fees_total: 0, open: [], done: [] };
+    else if (p.includes("/rpc/captain_operations") && batch === 8) result = { now: now(), followups: [], revisions: [], decisions: [], settings: {},
+      areas: [{ id: "a1", name: "الشهباء", province: "حلب" }, { id: "a2", name: "الفرقان", province: "حلب" }, { id: "a5", name: "المزة", province: "دمشق" }], provinces: [] };
     else if (p.includes("/rpc/captain_operations")) return route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
     return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(result) });
   });
@@ -103,6 +114,12 @@ const http = require("node:http");
   page.on("pageerror", (e) => errors.push(e.message));
   const shot = async (name, full = false) => { await page.waitForTimeout(600); await page.screenshot({ path: path.join(out, name + ".png"), fullPage: full }); console.log("shot", name); };
   const tap = async (loc) => { await loc.first().scrollIntoViewIfNeeded().catch(() => {}); await loc.first().click(); await page.waitForTimeout(450); };
+  // The screen's «N تغييرات» bar: «مراجعة» lists the changes, «اعتماد التفضيلات» applies them all (cards included).
+  const applyAll = async () => {
+    await tap(page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }));
+    await tap(page.getByTestId("prefs-review-apply"));
+    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+  };
   const card = (n) => page.getByTestId("order-" + uid(n));
   const reveal = async (n) => { for (let i = 0; i < 14 && !(await card(n).count()); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 420); await page.waitForTimeout(220); } await card(n).scrollIntoViewIfNeeded(); };
   const openSheet = async (n, label) => { await reveal(n); await tap(card(n).getByRole("button", { name: label, exact: true })); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }); await page.waitForTimeout(400); };
@@ -116,7 +133,8 @@ const http = require("node:http");
     await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     if (process.env.THEME) { // THEME=night|coast: pick the theme through the app's own preferences, then come back
       await page.getByRole("button", { name: "تخصيص عرض الطلبات" }).first().click();
-      await tap(page.getByTestId("theme-" + process.env.THEME)); await tap(page.getByTestId("theme-apply")); await page.waitForTimeout(600);
+      await tap(page.getByTestId("theme-" + process.env.THEME)); await applyAll(); await page.waitForTimeout(1200);
+      await page.getByRole("button", { name: /^رجوع إلى / }).first().click(); await page.waitForTimeout(600);
       await page.getByText("الطلبات", { exact: true }).last().click(); await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     }
     if (batch === 1) {
@@ -182,7 +200,7 @@ const http = require("node:http");
       for (let i = 0; i < 25 && !(await st.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
       await st.scrollIntoViewIfNeeded(); await shot("6-01-settings-days");
       await page.getByTestId("pickup-days-a1").fill("15").catch(() => {}); await shot("6-02-settings-invalid");
-      await page.getByTestId("pickup-days-a1").fill("6").catch(() => {});
+      await page.getByTestId("pickup-days-a1").fill("6").catch(() => {}); await page.waitForTimeout(400); await shot("6-02b-settings-bar");
       for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(250); }
       await shot("6-03-reminder-template");
     }
@@ -199,11 +217,19 @@ const http = require("node:http");
       await page.getByTestId("fees-co1-company-band-2-to").fill("200000"); await page.getByTestId("fees-co1-company-band-3-fee").fill("6500"); await page.keyboard.press("Tab");
       await page.waitForTimeout(400); await page.getByTestId("fees-co1-company-band-2").scrollIntoViewIfNeeded(); await shot("7-05-fees-end-before-start");
       await page.getByTestId("fees-co1-company-band-2-to").fill("400000"); await page.keyboard.press("Tab"); await page.waitForTimeout(300);
-      await tap(page.getByTestId("fees-co1-company-save")); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
+      await shot("7-05b-fees-bar-counts"); // the screen's bar appears with the change count
+      await applyAll(); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
       await tap(page.getByTestId("fees-exception-a2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-exception-a2").scrollIntoViewIfNeeded(); await shot("7-07-fees-exception-open");
       await tap(page.getByTestId("fees-co1-add-exception")); await page.waitForTimeout(500); await page.getByTestId("fees-co1-add-exception").or(page.getByTestId("fees-pick-a1")).first().scrollIntoViewIfNeeded(); await shot("7-08-fees-pick-area");
       await tap(page.getByTestId("fees-pick-a3")); await page.waitForTimeout(600); await page.getByTestId("fees-co1-new-exception").scrollIntoViewIfNeeded(); await shot("7-09-fees-new-exception");
       await tap(page.getByTestId("fees-co2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-co2").scrollIntoViewIfNeeded(); await shot("7-10-fees-empty-company");
+    }
+    if (batch === 8) { // each state sorted by province and area, with its own filters
+      await reveal(1); await page.getByTestId("filter-confirm-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-01-confirm-filters-areas");
+      await tap(page.getByTestId("filter-confirm-chip-no_answer")); await page.waitForTimeout(500); await shot("8-02-confirm-no-answer");
+      await tap(page.getByTestId("filter-confirm-chip-all"));
+      await tap(page.getByTestId("filter-confirm-area-a2")); await page.waitForTimeout(500); await shot("8-03-confirm-area");
+      await page.getByTestId("filter-at_company-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-04-at-company-filters");
     }
     console.log("page errors:", JSON.stringify(errors));
   } catch (e) { console.error("FAILED", e.message.split("\n")[0]); await page.screenshot({ path: path.join(out, "zz-failure-b" + batch + ".png") }).catch(() => {}); process.exitCode = 1; }

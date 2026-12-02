@@ -21,7 +21,10 @@ import {
   type GroupedShippingSection, type ShippingCompany, type ShippingDue, type ShippingDueMap, type ShippingSectionKey,
 } from "../domain/shipping";
 import { shippingSearchMatches } from "../domain/shipping-match";
+import { applySectionFilter, sectionAreaGroups, sectionFilterOptions, type FilterContext, type FilterOption, type SectionFilter } from "../domain/shipping-filters";
+import type { AreaName } from "../domain/operations34";
 import type { Order } from "../domain/types";
+import { buzz } from "./ShippingKit";
 
 const native = Platform.OS !== "web";
 const FINISHED: ShippingSectionKey[] = ["delivered", "returned", "reassigned"];
@@ -127,6 +130,46 @@ function ActionStrip({ icon, label, hint, tone, onPress, testID }: { icon: strin
       {hint ? <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{hint}</Text> : null}
       <Icon name="chev" size={14} color={t.ink} />
     </Pressable>
+  );
+}
+
+/** One row of choices inside a section (a state's own filters, its areas, its companies): «الكل» then each choice with its count.
+ *  The chosen chip fills; a long row wraps. Shown only when it offers two choices or more. */
+function FilterRow({ label, options, value, onChange, testID }: { label: string; options: FilterOption[]; value?: string; onChange: (v?: string) => void; testID: string }) {
+  const { colors, s } = useTheme();
+  if (!options.length) return null;
+  const chip = (key: string | undefined, text: string, count?: number) => {
+    const on = value === key || (!key && !value);
+    return (
+      <Pressable key={key ?? "all"} testID={testID + "-" + (key ?? "all")} accessibilityRole="button" accessibilityState={{ selected: on }}
+        accessibilityLabel={count == null ? `${label}: الكل` : `${label}: ${text}، ${count}`} hitSlop={{ top: 6, bottom: 6 }}
+        onPress={() => { if (!on) buzz("select"); onChange(on ? undefined : key); }}
+        style={({ pressed }) => [s.row, { gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: on ? 2 : 1,
+          borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : pressed ? colors.soft : colors.card }]}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: on ? colors.primary : colors.text }} numberOfLines={1}>{text}</Text>
+        {count != null ? <Text style={{ fontSize: 12, fontWeight: "700", color: colors.muted, fontVariant: ["tabular-nums"] }}>{count}</Text> : null}
+      </Pressable>
+    );
+  };
+  return (
+    // Wrapped, not scrolled sideways: every choice and «الكل» stay in view in a right-to-left row.
+    <View testID={testID} accessibilityLabel={label} style={[s.row, { gap: 6, flexWrap: "wrap", paddingVertical: 2 }]}>
+      {chip(undefined, "الكل")}
+      {options.map((o) => chip(o.key, o.label, o.count))}
+    </View>
+  );
+}
+
+/** The heading of one area inside a section (province · area and how many). Always shown, also for a single area or a
+ *  filtered view: a province can mix delivery and shipping areas, so the officer always sees where each parcel goes. */
+function AreaHeading({ label, count }: { label: string; count: number }) {
+  const { colors, s } = useTheme();
+  return (
+    <View accessibilityRole="header" style={[s.row, { gap: 6, paddingTop: 6, paddingHorizontal: 4 }]}>
+      <Icon name="pin" size={14} color={colors.muted} />
+      <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: colors.muted }} numberOfLines={1}>{label}</Text>
+      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.muted, fontVariant: ["tabular-nums"] }}>{count}</Text>
+    </View>
   );
 }
 
@@ -267,9 +310,12 @@ function FollowCompany({ rows, companyFor, trackFor, daysFor, onOpen, onClose, o
 
 export function ShippingSection({
   orders, due, companies, country, template, reminded, matches, readonly, refresh, renderCard, onRemind, onReassign, onOpenShipping, onOpenOrder, onError,
-  currency,
+  currency, areas = [], provinces = [],
 }: {
   orders: Order[];
+  /** Area and province names (captain_operations), for the area headings and the area filter inside each state. */
+  areas?: AreaName[];
+  provinces?: { id: string; name: string }[];
   due: ShippingDueState;
   companies: Record<string, ShippingCompany>;
   country: string;
@@ -297,6 +343,9 @@ export function ShippingSection({
   const [limits, setLimits] = useState<Partial<Record<ShippingSectionKey, number>>>({});
   const [view, setView] = useState<"list" | "stock">("list");
   const [sheet, setSheet] = useState<null | { kind: "remind"; queue: Order[] } | { kind: "follow" }>(null);
+  const [filters, setFilters] = useState<Partial<Record<ShippingSectionKey, SectionFilter>>>({});
+  // «اليوم» and «آخر 7 أيام» count from when the screen opened (a lazy initializer, so render stays pure).
+  const [now] = useState(Date.now);
   const q = query.trim();
   const mine = useMemo(() => orders.filter(isShipping), [orders]);
   const nameOf = useCallback((o: Order) => (o.shipping_company_id ? companies[o.shipping_company_id]?.name ?? "" : ""), [companies]);
@@ -332,6 +381,11 @@ export function ShippingSection({
   }, [view]);
 
   const pullRefresh = useMemo<Refresh>(() => ({ refreshing: refresh.refreshing, onRefresh: () => { refresh.onRefresh(); void due.refresh(); } }), [refresh, due]);
+  const filterCtx = useMemo<FilterContext>(() => ({
+    due: due.map, reminded, matches, areas, provinces, now,
+    companies: Object.fromEntries(Object.entries(companies).map(([id, c]) => [id, c.name])),
+  }), [due.map, reminded, matches, areas, provinces, companies, now]);
+  const setFilter = (key: ShippingSectionKey, patch: SectionFilter) => setFilters((f) => ({ ...f, [key]: { ...f[key], ...patch } }));
   const isOpen = (sec: GroupedShippingSection) => (q ? true : toggled[sec.key] ?? !FINISHED.includes(sec.key));
   let cardIndex = 0;
 
@@ -422,7 +476,12 @@ export function ShippingSection({
         sections.map((sec, si) => {
           const open = isOpen(sec);
           const limit = limits[sec.key] ?? PAGE;
-          const shown = sec.orders.slice(0, limit);
+          // Inside each state: its own filters, then the orders under one heading per area (province, then area).
+          const choice = filters[sec.key] ?? {};
+          const options = sectionFilterOptions(sec.key, sec.orders, filterCtx);
+          const filtered = applySectionFilter(sec.key, sec.orders, choice, filterCtx);
+          const shown = filtered.slice(0, limit);
+          const areaGroups = sectionAreaGroups(shown, filterCtx);
           const strong = sec.count > 0 && (sec.key === "return_due" || sec.key === "pickup_due" || sec.key === "failed");
           const start = cardIndex;
           if (open) cardIndex += shown.length;
@@ -440,24 +499,41 @@ export function ShippingSection({
                     <ActionStrip testID="follow-company-action" tone="danger" icon="pin" label="تابع الشركة" hint="تتبّع واستلام المرتجع"
                       onPress={() => setSheet({ kind: "follow" })} />
                   ) : null}
-                  {shown.map((o, i) => (
-                    <Stagger key={o.id} index={start + i} group="shipping-list">
-                      {renderCard(o, {
-                        shippingDue: due.map[o.id] ?? null,
-                        shippingCompany: o.shipping_company_id && companies[o.shipping_company_id]
-                          ? { name: companies[o.shipping_company_id].name, tracking_url_template: companies[o.shipping_company_id].tracking_url } : null,
-                        shippingVisible: open && start + i < 6,
-                        // The match chip only where it changes a decision: the new confirmed order, or a parcel at risk of a return.
-                        shippingMatch: Boolean(matches[o.id]?.length) && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed"
-                          || due.map[o.id]?.state === "return"),
-                        shippingReminded: reminded.has(o.id),
-                        onReassign,
-                        onRemind: sec.key === "pickup_due" && o.customer_phone ? remindOne : undefined,
+                  <FilterRow testID={"filter-" + sec.key + "-chip"} label="تصفية حسب الحالة" options={options.chips} value={choice.chip} onChange={(chip) => setFilter(sec.key, { chip })} />
+                  <FilterRow testID={"filter-" + sec.key + "-area"} label="تصفية حسب المنطقة" options={options.areas} value={choice.area} onChange={(area) => setFilter(sec.key, { area })} />
+                  <FilterRow testID={"filter-" + sec.key + "-company"} label="تصفية حسب الشركة" options={options.companies} value={choice.company} onChange={(company) => setFilter(sec.key, { company })} />
+                  {filtered.length === 0 ? (
+                    <View style={[s.row, { gap: 8, paddingVertical: 10, paddingHorizontal: 4 }]}>
+                      <Text style={[s.muted, { flex: 1 }]}>لا طلبات بهذا الاختيار.</Text>
+                      <Button label="عرض الكل" outline onPress={() => setFilters((f) => ({ ...f, [sec.key]: {} }))} />
+                    </View>
+                  ) : null}
+                  {areaGroups.map((g) => (
+                    <React.Fragment key={g.key}>
+                      <AreaHeading label={g.label} count={g.orders.length} />
+                      {g.orders.map((o) => {
+                        const i = shown.indexOf(o);
+                        return (
+                          <Stagger key={o.id} index={start + i} group="shipping-list">
+                            {renderCard(o, {
+                              shippingDue: due.map[o.id] ?? null,
+                              shippingCompany: o.shipping_company_id && companies[o.shipping_company_id]
+                                ? { name: companies[o.shipping_company_id].name, tracking_url_template: companies[o.shipping_company_id].tracking_url } : null,
+                              shippingVisible: open && start + i < 6,
+                              // The match chip only where it changes a decision: the new confirmed order, or a parcel at risk of a return.
+                              shippingMatch: Boolean(matches[o.id]?.length) && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed"
+                                || due.map[o.id]?.state === "return"),
+                              shippingReminded: reminded.has(o.id),
+                              onReassign,
+                              onRemind: sec.key === "pickup_due" && o.customer_phone ? remindOne : undefined,
+                            })}
+                          </Stagger>
+                        );
                       })}
-                    </Stagger>
+                    </React.Fragment>
                   ))}
-                  {sec.count > limit ? (
-                    <Button label={`عرض المزيد (${sec.count - limit})`} outline onPress={() => setLimits((l) => ({ ...l, [sec.key]: limit + PAGE }))} />
+                  {filtered.length > limit ? (
+                    <Button label={`عرض المزيد (${filtered.length - limit})`} outline onPress={() => setLimits((l) => ({ ...l, [sec.key]: limit + PAGE }))} />
                   ) : null}
                 </View>
               </Collapsible>

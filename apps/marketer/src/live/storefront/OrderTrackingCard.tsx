@@ -9,37 +9,41 @@ import { themedStyles, usePalette } from "../../design/Theme";
 import { timing } from "../../design/motion";
 import { rtlRow } from "./controls";
 import { trackingPresentation, trackingRoute, type OrderTracking } from "./orderTracking";
-import { DeliveryMotion, deliveryIcons } from "./DeliveryMotion";
+import { DeliveryMotion, routeIcons, shippingMotion } from "./DeliveryMotion";
 
 export function OrderTrackingCard({ order, hidden, stale, open, selector, navigation }: {
   order: OrderTracking; hidden: boolean; stale: boolean; open: () => void; selector?: React.ReactNode; navigation?: React.ReactNode;
 }) {
   const color = usePalette(), styles = useStyles();
-  const state = trackingPresentation(order), route = trackingRoute(order.status);
+  // A shipping order follows its own stages (confirm, the company, the road, the branch), drawn with a truck.
+  const stage = order.shipping_stage, motion = stage ? shippingMotion(stage) : null;
+  const state = trackingPresentation(order), route = trackingRoute(order.status, stage);
   const [expandedNote, expandNote] = useState<string>();
   const progressValue = route.current / (route.stops.length - 1);
   const progress = useSharedValue(progressValue);
   useEffect(() => { progress.set(timing(progressValue, 350)); }, [progress, progressValue]);
   const progressStyle = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
-  const ink = order.status === "cancelled" ? "#FFC4BE" : state.exception || order.status === "returned" ? "#FFE3B0" : state.success ? "#B7EACF" : color.onHero;
+  // A parcel that came back or went to another order is a calm outcome, not a cancellation: amber, never red.
+  const calm = stage === "return_received" || stage === "reassigned";
+  const ink = order.status === "cancelled" && !calm ? "#FFC4BE" : state.exception || calm || order.status === "returned" ? "#FFE3B0" : state.success ? "#B7EACF" : color.onHero;
   const time = new Intl.DateTimeFormat("ar-SY", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" }).format(new Date(order.updated_at));
   return <View style={styles.card} testID="order-tracking-card">
     <View style={styles.top}>
       <View style={styles.flex}><Txt kind="caption" tone="onHero">متابعة طلبك · #{order.order_no}</Txt><Txt kind="caption" tone="onHero" style={styles.muted}>آخر تحديث {time}{stale ? " · دون اتصال" : ""}</Txt></View>
       {selector}
     </View>
-    <Animated.View key={order.status} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={styles.summary}>
-      <DeliveryMotion status={order.status} ink={ink} size={48} />
+    <Animated.View key={stage ?? order.status} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={styles.summary}>
+      <DeliveryMotion status={motion?.status ?? order.status} icon={motion?.icon} ink={ink} size={48} />
       <View style={styles.flex}>
         <Txt kind="title" tone="onHero" style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">{state.title}</Txt>
-        {state.exception && order.status !== "other" && !state.success && <Txt kind="caption" tone="onHero" style={styles.muted}>{state.detail}</Txt>}
+        {(stage ? !state.success : state.exception && order.status !== "other" && !state.success) && <Txt kind="caption" tone="onHero" style={styles.muted}>{state.detail}</Txt>}
       </View>
     </Animated.View>
     <View accessible accessibilityRole="progressbar" accessibilityLabel={`مراحل الطلب ${order.order_no}`}
       accessibilityValue={{ min: 0, max: route.stops.length - 1, now: route.current, text: route.stops[route.current].label }} style={styles.journey}>
       <View style={styles.track}><Animated.View style={[styles.fill, { backgroundColor: ink }, progressStyle]} /></View>
       <View style={styles.stops}>{route.stops.map((stop) => {
-        const Icon = deliveryIcons[stop.kind];
+        const Icon = routeIcons[stop.kind];
         return <View key={stop.kind} style={styles.stop}>
           <View style={[styles.dot, (stop.complete || stop.active) && { borderColor: ink }, stop.complete && { backgroundColor: ink }]}>
             {stop.complete ? <Check size={13} color={color.heroFrom} /> : <Icon size={14} color={stop.active ? ink : color.heroMuted} />}
@@ -48,7 +52,7 @@ export function OrderTrackingCard({ order, hidden, stale, open, selector, naviga
         </View>;
       })}</View>
     </View>
-    {order.status === "other" && <View style={styles.note}>
+    {order.status === "other" && !stage && <View style={styles.note}>
       <View style={styles.top}><StickyNote size={17} color={ink} /><Txt kind="caption" tone="onHero" style={styles.flex}>ملاحظة التوصيل</Txt></View>
       <Txt kind="small" tone="onHero" numberOfLines={expandedNote === order.id ? undefined : 3}>{state.detail}</Txt>
       {(order.status_note?.length ?? 0) > 80 && <Pressable accessibilityRole="button" accessibilityLabel={expandedNote === order.id ? "طي ملاحظة التوصيل" : "قراءة ملاحظة التوصيل كاملة"}
@@ -61,7 +65,7 @@ export function OrderTrackingCard({ order, hidden, stale, open, selector, naviga
       <Txt kind="heading" tone="onHero" testID="tracking-profit">{hidden ? "••••" : order.profit == null ? "بانتظار التحقق" : formatMoney(order.profit)}</Txt>
     </View>}
     <View style={styles.footer}>
-      {navigation ?? <Txt kind="caption" tone="onHero" style={styles.muted}>رحلة طلبك</Txt>}
+      {navigation ?? <Txt kind="caption" tone="onHero" style={styles.muted}>{stage ? "رحلة شحنتك" : "رحلة طلبك"}</Txt>}
       <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل الطلب ${order.order_no}`} onPress={open}
         style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
         <Txt kind="small" style={styles.actionText}>التفاصيل</Txt><ArrowLeft size={16} color={color.onHero} />
