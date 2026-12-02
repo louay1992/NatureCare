@@ -322,7 +322,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {manage}
       <Timeline order={o} shipping={shipping} />
-      <OrderRevisionsView order={o} hideAmounts={hideAmounts} />
+      <OrderRevisionsView order={o} hideAmounts={hideAmounts} shipping={!!shipping} />
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => (
@@ -334,8 +334,9 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           </View>
         ))}
         {o.items_total != null && <Row label="قيمة المنتجات" value={hide(o.items_total)} /> }
-        <Row label="أجرة التوصيل" value={hide(o.delivery_fee)} tone="soft" />
-        <Row label="المطلوب من الزبون" value={hide(o.total)} strong tone="brand" />
+        {/* A shipping order: the company carries it and collects the total from the customer. */}
+        <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(o.delivery_fee)} tone="soft" />
+        <Row label={shipping ? "يدفعه الزبون لشركة الشحن" : "المطلوب من الزبون"} value={hide(o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>
