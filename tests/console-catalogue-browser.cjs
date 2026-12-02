@@ -232,7 +232,11 @@ window.supabase={createClient:()=>({
   assert.deepEqual([iconRow.image_url,iconRow.launcher_icon,iconRow.starts_at,iconRow.ends_at],[null,'ramadan',null,null]);
   assert.match(await sheet.locator('.detail-block').first().textContent(),/أيقونة الهاتف:\s*رمضان/);
   await sheet.getByRole('tab',{name:'تطبيق الكابتن'}).click();
-  assert.equal(await sheet.locator('[name=launcher_icon]').count(),0,'the captain app ships no occasion icons yet');
+  await sheet.locator('[data-app-logo-new]').click();
+  const captainIcon=sheet.locator('#app-logo-editor [name=launcher_icon]');
+  assert.deepEqual(await captainIcon.locator('option').evaluateAll(o=>o.map(x=>x.value)),['','ramadan','eid','mothers','newyear'],'the captain app ships the same occasions');
+  assert.equal(await sheet.locator('[data-app-icon-preview]').getAttribute('src'),'/console-assets/captain-icon-default.png');
+  await sheet.getByText('تتبدّل على هاتف الكابتن').waitFor();
 
   // The programme becomes available after the new schema is installed.
   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});

@@ -147,6 +147,14 @@ def tap(label, **kwargs):
     time.sleep(0.4)
 
 
+def hold(label, seconds=3.4, **kwargs):
+    """A long press on a hold-to-confirm control (default hold 3 s): released just after it confirms, so the finger
+    is not still down when the form closes and the release cannot land on the control underneath."""
+    x, y = find(label, **kwargs)
+    shell(f'input swipe {x} {y} {x} {y} {int(seconds * 1000)}')
+    time.sleep(1)
+
+
 def enter(label, value, move=None):
     tap(label, editable=True, move=move)
     assert re.fullmatch(r'[A-Za-z0-9]+', value)
@@ -199,7 +207,7 @@ find('QA-SHIP-100', exact=False)
 tap(f'تفاصيل مناقلة {number}')
 tap('تسجيل الاستلام')
 enter(f'سليم {PRODUCT_NAME}', '65')
-tap('تأكيد الاستلام', move='down')
+hold('تأكيد الاستلام بالضغط المطوّل', move='down')
 state('65:35:0:0:65:1')
 find('سليم 65 · في الطريق 35', exact=False, move='down')
 print('Android and the database agree on the first receipt of 65 units.', flush=True)
@@ -209,7 +217,7 @@ enter(f'سليم {PRODUCT_NAME}', '31')
 enter(f'تالف {PRODUCT_NAME}', '2')
 enter(f'ناقص {PRODUCT_NAME}', '2')
 enter('سبب الفرق أو ملاحظة الاستلام', 'FixtureCountDifference', move='down')
-tap('تأكيد الاستلام', move='down')
+hold('تأكيد الاستلام بالضغط المطوّل', move='down')
 state('96:0:2:2:96:2')
 find('سليم 96 · في الطريق 0', exact=False, move='down')
 print('Android and the database agree on both receipts, 96 stock, 2 damaged and 2 missing.', flush=True)

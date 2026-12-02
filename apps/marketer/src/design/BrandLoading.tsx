@@ -3,6 +3,7 @@ import { AppState, StyleSheet, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 import { LiveBrandMark } from "../live/BrandLogo";
+import { AnimatedLogo } from "@naturecare/ui";
 import { themedStyles, usePalette } from "./Theme";
 import { Txt } from "./kit";
 import { space } from "./tokens";
@@ -34,6 +35,12 @@ export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact 
     return () => cancelAnimation(progress);
   }, [active, progress, reduced]);
   const traced = useAnimatedProps(() => ({ strokeDashoffset: -progress.get() * perimeter }));
+  // The full-screen opening: the NatureCare emblem assembles (ring, flower, leaf) and hands over to the bag logo,
+  // then waits calmly. Compact inline loaders keep the traced frame around the live (console-set) logo.
+  if (!compact) return <View style={[styles.scene, onHero && styles.onHero]} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>
+    <AnimatedLogo size={size * 2} mode="wait" active={active} image={require("../../assets/marketer-mark.png")} label="شعار NatureCare للمسوّقات" />
+    <Txt kind="body" tone={onHero ? "onHero" : "soft"}>{label}</Txt>
+  </View>;
   return <View style={[styles.scene, compact && styles.compact, onHero && styles.onHero]} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>
     <View style={{ width: frame, height: frame, alignItems: "center", justifyContent: "center" }}>
       <LiveBrandMark size={size} animated />

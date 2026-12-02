@@ -26,6 +26,8 @@ export type Preferences = {
 } & {
   haptics: boolean;
   hideBalance: boolean;
+  /** Amounts in system notifications are masked (••••), so they never show on the lock screen. */
+  hideNotificationAmounts: boolean;
   autoDownload: boolean;
   privateProfit: boolean;
   /** The captain's own bottom bar: four tab ids in order, comma separated (see domain/navigation). */
@@ -62,6 +64,7 @@ export const defaults: Preferences = {
   haptics: true,
   home: "home",
   hideBalance: false,
+  hideNotificationAmounts: true,
   basketSide: "left",
   // The current bar stays the default on upgrade (design reference v1.7, section 3).
   navStyle: "classic",
@@ -99,7 +102,7 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["haptics", "hideBalance", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan"] as const) {
+  for (const key of ["haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }

@@ -28,6 +28,11 @@ URL-encoded. The owner only attaches the APK and presses Publish.
 
 For any work that changes how something looks, moves or is interacted with (marketer app, captain app, console):
 
+0. **The owner's quality bar is binding:** `docs/design-quality-standard.ar.md`. Design the whole journey, never ship
+   static or default-looking windows, and choose and build the motion from the start (animated logo, icons, screen
+   transitions, waiting states, micro-interactions). Build new components in the shared kit `packages/naturecare-ui`
+   (`@naturecare/ui`) and use it in both apps.
+
 1. **NatureCare comes first and overrides every tool below.** The binding references are
    `docs/naturecare-apps-design-reference.ar.md`, `docs/naturecare-development-plan.ar.md` (section 8: motion) and
    `docs/ui-ux-reference-adoption.ar.md`. Always keep:

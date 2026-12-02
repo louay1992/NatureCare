@@ -247,7 +247,7 @@ test('pending invoices reach the admin home and captain alerts follow the two in
   const review=(number,approve,expected)=>one("admin_decide_inventory_invoice($1,$2,'قرار تجريبي',$3::jsonb)",
     [id(number),approve,JSON.stringify(expected)]);
   const pending=(offset=0)=>one('admin_pending_inventory_invoices($1)',[offset]);
-  const notices=async()=> (await db.query("select kind,title from public.notifications where kind in ('invoice_added','invoice_approved') order by created_at")).rows;
+  const notices=async()=> (await db.query("select kind,title from public.notifications where kind in ('invoice_added','invoice_approved','invoice_rejected') order by created_at")).rows;
   await db.exec('set role authenticated');
   await as(sender);
   await submit(20,2);
@@ -284,8 +284,9 @@ test('pending invoices reach the admin home and captain alerts follow the two in
 
   const added={kind:'invoice_added',title:'أضافت الإدارة فاتورة #'+management.invoice_no};
   const approved={kind:'invoice_approved',title:'اعتمدت الإدارة فاتورة #'+first.rows[0].invoice_no};
+  const rejected={kind:'invoice_rejected',title:'رفضت الإدارة فاتورة #'+first.rows[1].invoice_no};
   await as(sender);
-  assert.deepEqual(await notices(),[added,approved]);
+  assert.deepEqual(await notices(),[added,approved,rejected]);
   await as(colleague);
   assert.deepEqual(await notices(),[added]);
   await as(other);
@@ -293,6 +294,6 @@ test('pending invoices reach the admin home and captain alerts follow the two in
   await db.exec('reset role');
   const {rows}=await db.query("select payload->>'captain_id' as recipient,payload->>'title' as title from net.calls order by id");
   assert.deepEqual(rows.map(row=>[row.recipient,row.title]).sort(),
-    [[id(4),added.title],[id(5),added.title],[id(4),approved.title]].sort());
+    [[id(4),added.title],[id(5),added.title],[id(4),approved.title],[id(4),rejected.title]].sort());
  }finally{await db.close();}
 });

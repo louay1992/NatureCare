@@ -94,12 +94,14 @@ export function HoldToConfirm({
   const { colors, s } = useTheme();
   const progress = useAnimatedValue(0);
   const holding = useRef(false);
+  const ready = useRef(false);
   const holdSeconds =
     prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         holding.current = false;
+        ready.current = false;
         progress.stopAnimation();
         progress.setValue(0);
       }
@@ -121,8 +123,8 @@ export function HoldToConfirm({
   };
   const holdLabel =
     holdSeconds === 2
-      ? "اضغط مطوّلًا لثانيتين"
-      : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ";
+      ? "اضغط مطوّلًا لثانيتين ثم ارفع إصبعك"
+      : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ ثم ارفع إصبعك";
   if (!holdSeconds)
     return (
       <Button
@@ -149,6 +151,7 @@ export function HoldToConfirm({
       pressRetentionOffset={0}
       onPressIn={() => {
         holding.current = true;
+        ready.current = false;
         progress.setValue(0);
         Animated.timing(progress, {
           toValue: 1,
@@ -159,12 +162,23 @@ export function HoldToConfirm({
         }).start();
       }}
       onLongPress={() => {
-        if (holding.current && AppState.currentState === "active") commit();
+        // The hold is complete: signal it and confirm on release. Confirming while the finger is still down closes
+        // this sheet under the finger, and on Android the release then lands in the next window and can leave its
+        // touches stuck, so the next tap is ignored.
+        if (!holding.current || AppState.currentState !== "active") return;
+        ready.current = true;
+        if (prefs.haptics && Platform.OS !== "web")
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       }}
       onPress={(event) => {
         if (Platform.OS === "web" && "key" in event.nativeEvent) commit();
       }}
       onPressOut={() => {
+        if (ready.current) {
+          ready.current = false;
+          if (AppState.currentState === "active") commit();
+          return;
+        }
         if (!holding.current) return;
         holding.current = false;
         progress.stopAnimation();

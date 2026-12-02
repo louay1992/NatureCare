@@ -98,6 +98,7 @@ module.exports = {
       "./plugins/with-release-signing.js",
       "./plugins/with-layout-direction.js",
       "./plugins/with-native-push.js",
+      "./plugins/occasion-icons.js",
       "expo-secure-store",
       "expo-sharing",
       [
@@ -130,6 +131,7 @@ module.exports = {
       },
     },
     web: { bundler: "metro", name: "كابتن NatureCare" },
-    experiments: { reactCompiler: false, ...(sharedPreview ? {baseUrl:"/captain"} : {}) },
+    // tsconfig "paths" only give TypeScript the shared kit's React types; Metro resolves "@naturecare/ui" itself (metro.config.js).
+    experiments: { reactCompiler: false, tsconfigPaths: false, ...(sharedPreview ? {baseUrl:"/captain"} : {}) },
   },
 };

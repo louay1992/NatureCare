@@ -3,7 +3,12 @@ import "react-native-url-polyfill/auto";
 
 // The fixture review renders the real feature, but never boots production push, routing or account data.
 // Expo replaces this public build flag statically. The review component also checks preview + loopback at runtime.
-if (process.env.EXPO_PUBLIC_PEER_REVIEW === "1") {
+if (process.env.EXPO_PUBLIC_KIT_GALLERY === "1") {
+  // «أساسيات»: the shared kit gallery for design review; never in a production bundle (metro.config.js).
+  const { registerRootComponent } = require("expo") as typeof import("expo");
+  const KitGallery = require("./src/review/KitGallery").default as typeof import("./src/review/KitGallery").default;
+  registerRootComponent(KitGallery);
+} else if (process.env.EXPO_PUBLIC_PEER_REVIEW === "1") {
   const { registerRootComponent } = require("expo") as typeof import("expo");
   const PeerReview = require("./src/review/PeerReview").default as typeof import("./src/review/PeerReview").default;
   registerRootComponent(PeerReview);

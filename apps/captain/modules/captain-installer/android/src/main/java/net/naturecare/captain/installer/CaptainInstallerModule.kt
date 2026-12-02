@@ -1,5 +1,6 @@
 package net.naturecare.captain.installer
 
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
@@ -20,10 +21,18 @@ import org.json.JSONObject
 class CaptainInstallerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CaptainInstaller")
+    // Occasion launcher icons: the activity-aliases written by plugins/occasion-icons.js. "default" is
+    // MainActivityDefault (enabled in the manifest); an occasion "eid" is MainActivityEid, and so on.
+    Function("currentIcon") { names: List<String> -> currentIcon(names) }
+    Function("applyIcon") { name: String, names: List<String> -> applyIcon(name, names) }
     AsyncFunction("pushState") { CaptainPushStore(requireNotNull(appContext.reactContext)).state() }
     AsyncFunction("flushPush") { CaptainPushStore(requireNotNull(appContext.reactContext)).sync() }
     AsyncFunction("savePushBinding") { id: String, secret: String, token: String, owner: String, binding: String, generation: Double ->
       CaptainPushStore(requireNotNull(appContext.reactContext)).bind(id, secret, token, owner, binding, generation.toLong())
+      true
+    }
+    AsyncFunction("setNotificationPrivacy") { hideAmounts: Boolean ->
+      CaptainPushService.setHideAmounts(requireNotNull(appContext.reactContext), hideAmounts)
       true
     }
     AsyncFunction("clearPushBinding") {
@@ -87,6 +96,38 @@ class CaptainInstallerModule : Module() {
       true
     }
   }
+  private val iconContext get() = requireNotNull(appContext.reactContext)
+
+  private fun iconComponent(name: String) = ComponentName(iconContext.packageName,
+    "${iconContext.packageName}.MainActivity${if (name == DEFAULT_ICON) "Default" else name.replaceFirstChar { it.uppercase() }}")
+
+  private fun iconEnabled(name: String) = when (iconContext.packageManager.getComponentEnabledSetting(iconComponent(name))) {
+    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> name == DEFAULT_ICON
+    else -> false
+  }
+
+  private fun currentIcon(names: List<String>): String = (listOf(DEFAULT_ICON) + names).firstOrNull { iconEnabled(it) } ?: DEFAULT_ICON
+
+  // Enable the wanted alias first so the app never has no launcher entry, then disable the others.
+  private fun applyIcon(name: String, names: List<String>): Boolean {
+    val all = listOf(DEFAULT_ICON) + names
+    require(name in all) { "Unknown launcher icon" }
+    if (all.count { iconEnabled(it) } == 1 && iconEnabled(name)) return false
+    val packages = iconContext.packageManager
+    packages.setComponentEnabledSetting(iconComponent(name), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+    for (other in all) {
+      if (other != name) {
+        packages.setComponentEnabledSetting(iconComponent(other), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+      }
+    }
+    return true
+  }
+
+  private companion object {
+    const val DEFAULT_ICON = "default"
+  }
+
   private fun signerSet(signatures: Array<out Signature>): Set<String> = signatures.map { signature ->
     MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
   }.toSet()

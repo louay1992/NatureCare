@@ -1,14 +1,14 @@
 // «حسابي» as the captain's financial centre (3.4): what he owes now and how it formed, the day's ledger with the
 // balance before and after every entry, receipts, and statements (PDF and Excel) — all from the one custody ledger.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Share, TextInput, View } from "react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pull, type Refresh } from "./motion";
-import { Card, Empty, Icon, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
-import { useAnimatedValue } from "./animation";
+import { Card, Empty, Icon, Sheet, StatusBadge, Text, useTheme, RollingNumber } from "./primitives";
+import { SkeletonBlock } from "./Loading";
 import { StateButton } from "./StateButton";
 import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
@@ -28,21 +28,9 @@ function range(p: Period, custom: { from: string; to: string }, today: string) {
 const periodLabel: Record<Period, string> = { today: "اليوم", week: "آخر 7 أيام", month: "هذا الشهر", custom: "فترة مخصصة" };
 const dayName = (d: string, today: string) => (d === today ? "اليوم" : d === shiftDay(today, -1) ? "أمس" : d);
 
-/** Skeleton blocks that keep the layout of what is loading. */
+/** Skeleton blocks that keep the layout of what is loading (shared kit sweep; still under reduced motion). */
 function Skeleton({ h, w = "100%" }: { h: number; w?: number | `${number}%` }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(0.5);
-  useEffect(() => {
-    if (!motion) return;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(v, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
-      Animated.timing(v, { toValue: 0.5, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [motion, v]);
-  return <Animated.View style={{ height: h, width: w, borderRadius: 14, backgroundColor: colors.soft, opacity: v }} />;
+  return <SkeletonBlock height={h} width={w} radius={14} />;
 }
 
 // ───────── One ledger row: direction, amount, time, references, balance before → after, status ─────────

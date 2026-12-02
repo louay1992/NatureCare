@@ -1,0 +1,78 @@
+// «أساسيات»: a review gallery of the shared NatureCare kit inside the captain app. Built only with
+// EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
+import React, { useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { AnimatedLogo, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useToast, type TransitionKind } from "@naturecare/ui";
+
+const steps = ["المستلم", "المبلغ", "المراجعة", "الإرسال"];
+const kinds: TransitionKind[] = ["forward", "back", "fade", "expand", "rise", "pop"];
+
+function Gallery() {
+  const toast = useToast();
+  const [step, setStep] = useState(1);
+  const [kind, setKind] = useState<TransitionKind>("forward");
+  const [key, setKey] = useState(0);
+  const [logoKey, setLogoKey] = useState(0);
+  const button = (label: string, onPress: () => void, testID?: string) => (
+    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 14, borderRadius: 12, justifyContent: "center",
+      backgroundColor: pressed ? "#0b3a21" : "#0f4a2b", transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+      <Text style={{ color: "#fffaf0", fontWeight: "700" }}>{label}</Text>
+    </Pressable>
+  );
+  const title = (t: string) => <Text style={{ fontSize: 17, fontWeight: "700", color: "#14301f", textAlign: "right", marginTop: 8 }}>{t}</Text>;
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: "#f7f8f3" }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+      {title("الشعار المتحرك")}
+      <View style={{ flexDirection: "row-reverse", gap: 16, alignItems: "center", justifyContent: "center" }}>
+        <AnimatedLogo key={"a" + logoKey} size={120} mode="intro" testID="kit-logo-intro" />
+        <AnimatedLogo key={"b" + logoKey} size={120} mode="wait" image={require("../../assets/captain-512.png")} testID="kit-logo-handover" />
+      </View>
+      {button("إعادة تشغيل الشعار", () => setLogoKey(k => k + 1), "kit-replay-logo")}
+      {title("الرسائل المنبثقة")}
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+        {button("تم الحفظ", () => toast.show({ title: "حُفظت المسودة", message: "تجدها في مركز العمليات", meaning: "done" }), "kit-toast-done")}
+        {button("تنبيه", () => toast.show({ title: "العهدة المتاحة أقل من المبلغ", meaning: "attention" }), "kit-toast-attention")}
+        {button("مشكلة مع إجراء", () => toast.show({ title: "تعذّر الإرسال", message: "انقطع الاتصال قبل الرد", meaning: "problem", action: { label: "إعادة", onPress: () => {} } }), "kit-toast-problem")}
+        {button("معلومة", () => toast.show({ title: "وصل طلب جديد إلى منطقتك", meaning: "info" }), "kit-toast-info")}
+      </View>
+      {title("التلميحات")}
+      <View style={{ flexDirection: "row-reverse", gap: 12 }}>
+        <Tooltip label="المبلغ المحجوز لتحويلات لم يؤكدها المستلم بعد" trigger="press">
+          <Pressable testID="kit-tooltip" accessibilityRole="button" accessibilityLabel="ما المحجوز؟" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "#dcedf4", alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: "#1f5f7a", fontWeight: "700" }}>i</Text>
+          </Pressable>
+        </Tooltip>
+      </View>
+      {title("مؤشر الخطوات")}
+      <Stepper steps={steps} current={step} onStep={setStep} />
+      <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+        {button("التالي", () => setStep(s => Math.min(steps.length - 1, s + 1)), "kit-step-next")}
+        {button("السابق", () => setStep(s => Math.max(0, s - 1)), "kit-step-back")}
+      </View>
+      {title("الشارات (أربعة معانٍ)")}
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+        <MeaningBadge label="مُسلَّم" meaning="done" icon />
+        <MeaningBadge label="يحتاج متابعة" meaning="attention" icon />
+        <MeaningBadge label="ملغى" meaning="problem" icon />
+        <MeaningBadge label="قيد التوصيل" meaning="info" icon />
+      </View>
+      {title("انتقالات الشاشات")}
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+        {kinds.map(k => button(k, () => { setKind(k); setKey(n => n + 1); }, "kit-transition-" + k))}
+      </View>
+      <View style={{ height: 120, borderRadius: 16, overflow: "hidden", backgroundColor: "#ecf0e5" }}>
+        <ScreenTransition kind={kind} transitionKey={key}>
+          <View style={{ flex: 1, margin: 12, borderRadius: 14, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: "#14301f", fontWeight: "700" }}>{kind}</Text>
+          </View>
+        </ScreenTransition>
+      </View>
+      {title("هياكل التحميل")}
+      <SkeletonList count={2} />
+    </ScrollView>
+  );
+}
+
+export default function KitGallery() {
+  return <NatureCareUIProvider><ToastProvider><Gallery /></ToastProvider></NatureCareUIProvider>;
+}

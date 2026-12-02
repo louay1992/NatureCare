@@ -2,7 +2,7 @@ name: Captain peer operations acceptance
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', '.github/workflows/captain-peer-validation.yml']
+    paths: ['apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', '.github/workflows/captain-peer-validation.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:
