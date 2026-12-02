@@ -1,113 +1,101 @@
-// The officer's sheet for a shipping order (docs/design/captain-shipping-ui.ar.md sections 1-3): header with the journey,
-// the money block, then one of four views inside the app's Sheet: choose the next step, fill it in, confirm it (final
-// steps only), and the success mark. Saving never shows a generic spinner: the NatureCare emblem pulses after 400ms.
+// The officer's sheet for a shipping order (docs/design/captain-shipping-ui.ar.md + captain-shipping-plan-v2.ar.md).
+// It renders the app's Sheet itself when `onClose` is given (so the main button is pinned in the Sheet footer, above the
+// keyboard, instead of living inside the scroll). Views: choose the next step (a main card, quick contact outcomes, other
+// moves, the reassign entry), fill it in (forms per move, the camera for the hand-over notice), confirm (final moves only),
+// update the notice (after a reassign) and the success view (with the WhatsApp / image share offer after a hand-over).
+// After the first step the big header collapses to one line so the form is visible at once.
 // Motion: transform/opacity on the native driver; widths, stroke offsets and colours on JS; nothing sets state per frame.
 // Reduced motion (app preference or system) gives the final state at once, colours and texts still carry the meaning.
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, BackHandler, Linking, Platform, Pressable, TextInput, View } from "react-native";
-import * as Haptics from "expo-haptics";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, BackHandler, Linking, Pressable, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { ScreenTransition, StateGlyph, ease, useReduceMotion, type TransitionKind } from "@naturecare/ui";
-import { Card, CopyButton, Icon, RollingNumber, StatusBadge, Text, UiContext, fitFont, toneColors, useMotion, useTheme } from "./primitives";
+import { ScreenTransition, StateGlyph, ease, type TransitionKind } from "@naturecare/ui";
+import { Card, CopyButton, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, fitFont, toneColors, useTheme } from "./primitives";
 import { money } from "../domain/model";
 import { api } from "../services/api";
 import {
-  defaultBearer, failureReasons, isShipping, latinDigits, noOpsReason, normalizeWaybill, parseLoss, shippingOpLabels, shippingOpRules,
-  shippingOps, shippingStages, stepIssue, trackingLink, waybillOk, type ShippingOp, type StepIssue,
+  defaultBearer, failureReasons, isShipping, latinDigits, noOpsReason, normalizeWaybill, parseLoss, shippingOpRules, shippingOps, shippingStages,
+  defaultPickupReminderTemplate, stepIssue, trackingLink, waybillOk, type ShippingCompany, type ShippingDue, type ShippingOp, type StepIssue,
 } from "../domain/shipping";
+import { cancelReasons, dueChip, groupOps, latestReceipt, needsReceiptUpdate, opFooterLabels, opTitles } from "../domain/shipping-flow";
+import type { ShippingReceipt } from "../domain/shipping-stock";
 import type { Order, ShippingStage } from "../domain/types";
 import { useAnimatedValue } from "./animation";
 import { CompanyLoading } from "./Loading";
 import { ShippingJourney } from "./ShippingJourney";
+import { FieldError, FieldLabel, PillButton, Reveal, buzz, native, usePress, useStill } from "./ShippingKit";
 import { NatureLogoLoader, ShippingGlyph, shippingMotion, useDelayedFlag, useShake, type ShippingGlyphName } from "./ShippingMotion";
+import { ShippingReceiptCapture, type ConfirmedReceipt } from "./ShippingReceiptCapture";
+import { PickupReminder, ShareActions, ShareOffer, type ShareContext } from "./ShippingShare";
+import type { ShippingPayload } from "./shippingActions";
 
-type Company = { id: string; name: string; tracking_url: string | null; return_loss_bearer?: "naturecare" | "captain" };
-export type ShippingPayload = { waybill?: string; note: string; bearer?: "naturecare" | "captain"; loss?: number };
+export type { ShippingPayload };
 
-type Step = "choose" | "form" | "confirm";
+type Step = "choose" | "form" | "confirm" | "update";
 type Phase = "idle" | "saving" | "success" | "error";
 type Bearer = "naturecare" | "captain";
-const stepOrder: Record<Step, number> = { choose: 0, form: 1, confirm: 2 };
-const native = Platform.OS !== "web";
+const stepOrder: Record<Step, number> = { choose: 0, form: 1, update: 1, confirm: 2 };
 const stageGlyph: Record<ShippingStage, ShippingGlyphName> = {
-  awaiting_handoff: "parcel", handed_to_carrier: "parcel", in_transit: "truck", delivery_failed: "fail",
-  delivered_by_carrier: "check", return_started: "return", return_received: "return",
+  awaiting_confirmation: "parcel", awaiting_handoff: "parcel", handed_to_carrier: "parcel", in_transit: "truck", arrived: "parcel", delivery_failed: "fail",
+  delivered_by_carrier: "check", return_started: "return", return_received: "return", reassigned: "return",
 };
-
-/** True when no motion should play: the app preference or the system setting. */
-function useStill() {
-  const motion = useMotion();
-  const kit = useReduceMotion();
-  return !motion || kit;
-}
-const buzz = (kind: "select" | "success" | "error") => {
-  if (!native) return;
-  const run = kind === "select" ? Haptics.selectionAsync() : Haptics.notificationAsync(kind === "success" ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error);
-  void run.catch(() => {});
-};
-
-/** Content that arrives: rises 16dp (or only fades) while it fades in, after an optional delay. */
-function Reveal({ children, delay = 0, kind = "rise", ms = shippingMotion.stage.in }: { children: ReactNode; delay?: number; kind?: "rise" | "fade"; ms?: number }) {
-  const still = useStill();
-  const t = useAnimatedValue(still ? 1 : 0);
-  useEffect(() => {
-    if (still) { t.setValue(1); return; }
-    const run = Animated.timing(t, { toValue: 1, duration: ms, delay, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
-  }, [still, t, delay, ms]);
-  return (
-    <Animated.View style={{ opacity: t, transform: kind === "rise" ? [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] : [] }}>
-      {children}
-    </Animated.View>
-  );
-}
-
-/** Press feedback shared by rows and buttons: scale 1 -> .96 -> 1 (spring), or only a dimmer face without motion. */
-function usePress() {
-  const motion = useMotion();
-  const scale = useAnimatedValue(1);
-  return {
-    scale,
-    handlers: {
-      onPressIn: () => { if (motion) Animated.timing(scale, { toValue: 0.96, duration: shippingMotion.press, useNativeDriver: native }).start(); },
-      onPressOut: () => { Animated.spring(scale, { toValue: 1, speed: 30, bounciness: 8, useNativeDriver: native }).start(); },
-    },
-  };
-}
+const noteIssueFields = ["reason", "note"];
 
 /** The officer's sheet for a shipping order: where the parcel is, and the next move the server allows. */
 export function ShippingSheet({
-  order,
-  currency,
-  readonly,
-  onRun,
-  onClose,
+  order, currency, readonly, onRun, onClose, onReassign, reassignAvailable = false, due, pickupTemplate, company: companyProp, phoneCountry, onReceiptUpdated,
 }: {
   order: Order;
   currency: string;
   readonly: boolean;
+  /** Runs one move on the server (CaptainApp: `shippingCall` from ./shippingActions). Resolves when accepted, throws the Arabic reason. */
   onRun: (op: ShippingOp, payload: ShippingPayload) => Promise<void>;
-  /** Optional: called 900ms after the success mark so the sheet closes itself once the caller stops closing it early. */
+  /** When given, the sheet renders the app's Sheet itself (pinned footer) and closes with it: do NOT wrap it in another Sheet. */
   onClose?: () => void;
+  /** Opens the reassign screen (Engineer C). The entry card shows only when `reassignAvailable` is true. */
+  onReassign?: () => void;
+  reassignAvailable?: boolean;
+  /** The server's due state of this order (header chip; «ذكّر الزبون بالاستلام» for `pickup`). */
+  due?: { state: ShippingDue["state"]; days: number } | null;
+  /** The captain's pickup-reminder template (default: defaultPickupReminderTemplate). */
+  pickupTemplate?: string | null;
+  /** The order's shipping company when the caller already has it (else the sheet fetches the list). */
+  company?: ShippingCompany | null;
+  /** The configured phone country code for WhatsApp numbers (default 963). */
+  phoneCountry?: string;
+  /** Called after an updated notice is confirmed, so the caller refreshes the order (the banner goes away). */
+  onReceiptUpdated?: () => void | Promise<void>;
 }) {
   const { colors, s } = useTheme();
   const still = useStill();
   const { prefs } = React.useContext(UiContext);
   const large = prefs.font === "large";
 
-  // ---- the shipping company (a failed fetch no longer stays silent) ----
-  const [companies, setCompanies] = useState<{ status: "loading" | "ok" | "error"; rows: Company[] }>({ status: "loading", rows: [] });
+  // ---- the shipping company (a failed fetch is not silent) ----
+  const [companies, setCompanies] = useState<{ status: "loading" | "ok" | "error"; rows: ShippingCompany[] }>({ status: "loading", rows: [] });
   const [attempt, setAttempt] = useState(0);
   const retryCompanies = () => { setCompanies((c) => ({ ...c, status: "loading" })); setAttempt((n) => n + 1); };
   useEffect(() => {
+    if (companyProp) return;
     let live = true;
     api.shippingCompanies()
-      .then((rows) => live && setCompanies({ status: "ok", rows: rows as Company[] }))
+      .then((rows) => live && setCompanies({ status: "ok", rows: rows as ShippingCompany[] }))
       .catch(() => live && setCompanies({ status: "error", rows: [] }));
     return () => { live = false; };
-  }, [attempt]);
-  const company = companies.rows.find((c) => c.id === order.shipping_company_id);
+  }, [attempt, companyProp]);
+  const company = companyProp ?? companies.rows.find((c) => c.id === order.shipping_company_id);
+  const companyStatus = companyProp ? "ok" : companies.status;
+
+  // ---- the confirmed notice photos (for the share actions) ----
+  const [receipts, setReceipts] = useState<ShippingReceipt[]>([]);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const stageNow = order.shipping_stage;
+  const mayHaveReceipt = !!stageNow && stageNow !== "awaiting_confirmation" && stageNow !== "awaiting_handoff";
+  const loadReceipts = useCallback(() => {
+    api.shippingReceiptList(order.id).then((rows) => { if (alive.current) setReceipts(rows); }).catch(() => {});
+  }, [order.id]);
+  useEffect(() => { if (mayHaveReceipt && !readonly) loadReceipts(); }, [mayHaveReceipt, readonly, loadReceipts, order.receipt_update_pending]);
 
   // ---- the journey of the sheet ----
   const [step, setStep] = useState<Step>("choose");
@@ -116,25 +104,34 @@ export function ShippingSheet({
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<Bearer | null>(null);
   const [loss, setLoss] = useState("0");
+  const [infoOk, setInfoOk] = useState(false);
+  const [amountOk, setAmountOk] = useState(false);
+  const [receipt, setReceipt] = useState<ConfirmedReceipt | null>(null);
+  const [updated, setUpdated] = useState<ConfirmedReceipt | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [issue, setIssue] = useState<StepIssue | null>(null);
   const [failure, setFailure] = useState("");
   const [slow, setSlow] = useState(false);
-  const [doneLabel, setDoneLabel] = useState("");
+  const [done, setDone] = useState<{ label: string; offer: boolean; receipt: ShippingReceipt | null } | null>(null);
+  const [savedWaybill, setSavedWaybill] = useState("");
   const bearer: Bearer = picked ?? defaultBearer(company);
 
   const available = isShipping(order) ? shippingOps(order) : [];
-  const stage = order.shipping_stage ? shippingStages[order.shipping_stage] : null;
+  const stage = stageNow ? shippingStages[stageNow] : null;
   const link = trackingLink(company?.tracking_url, order.waybill_no);
   const cod = Number(order.cod_amount ?? Number(order.items_total) + Number(order.delivery_fee));
+  const amountText = money(cod, currency);
   const rule = op ? shippingOpRules[op] : null;
   const saving = phase === "saving";
+  const locked = saving || uploading;
+  const chip = dueChip(due);
+  const pendingUpdate = needsReceiptUpdate(order) && !updated;
 
-  const alive = useRef(true);
   const flight = useRef(false);
   const swapping = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => { alive.current = false; timers.current.forEach(clearTimeout); }, []);
+  useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(() => alive.current && fn(), ms)); };
 
   // Leaving one view for another: the old one fades out (120ms), the new one arrives from the side of travel.
@@ -149,19 +146,23 @@ export function ShippingSheet({
     Animated.timing(out, { toValue: 0, duration: 120, easing: ease.in, useNativeDriver: native }).start(({ finished }) => (finished ? swap() : (swapping.current = false)));
   };
 
-  const choose = (next: ShippingOp) => { setOp(next); setIssue(null); setFailure(""); setPhase("idle"); go("form"); };
-  const back = () => { if (saving) return; setIssue(null); setFailure(""); go(step === "confirm" ? "form" : "choose"); };
+  const choose = (next: ShippingOp) => {
+    if (next === "reassign") { onReassign?.(); return; }
+    if (next !== op) { setNote(""); setInfoOk(false); setAmountOk(false); }
+    setOp(next); setIssue(null); setFailure(""); setPhase("idle"); go("form");
+  };
+  const back = () => { if (locked) return; setIssue(null); setFailure(""); go(step === "confirm" ? "form" : "choose"); };
 
   // The sheet follows the server: if the chosen move is no longer allowed (the stage moved on), go back to the list.
   if (op && !available.includes(op) && phase !== "success" && phase !== "saving") { setOp(null); setStep("choose"); }
 
-  // Android back goes one step back inside the sheet instead of leaving it; never while saving.
+  // Android back goes one step back inside the sheet instead of leaving it; never while saving or uploading.
   useEffect(() => {
-    if (step === "choose" || saving) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
+    if (step === "choose" || phase === "success") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { if (!locked) back(); return true; });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, saving, op]);
+  }, [step, locked, op, phase]);
 
   // ---- saving: 0-400ms the label, 400ms+ the emblem, 8s a slow hint, 20s a timeout; typed fields always stay ----
   const showLogo = useDelayedFlag(saving);
@@ -174,6 +175,7 @@ export function ShippingSheet({
   const buttonShake = useShake();
   const fieldShake = useShake();
 
+  /** ONE error: a field issue shows under its field, anything else above the footer button; never both. */
   const fail = (message: string, field?: StepIssue | null) => {
     setPhase("error"); setFailure(field ? "" : message); setIssue(field ?? null);
     buttonShake.run(); if (field) fieldShake.run(); buzz("error");
@@ -181,24 +183,32 @@ export function ShippingSheet({
     later(() => setPhase((p) => (p === "error" ? "idle" : p)), 1600);
   };
 
+  const fields = () => ({ waybill, note, loss, infoOk, amountOk, receiptId: receipt ? receipt.receipt.id : null });
+
   async function save() {
     if (!op || flight.current || saving || readonly) return;
-    const found = stepIssue(op, { waybill, note, loss });
+    const found = stepIssue(op, fields());
     if (found) return fail(found.message, found);
     flight.current = true;
     setPhase("saving"); setSlow(false); setIssue(null); setFailure("");
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const payload: ShippingPayload = { waybill: op === "handoff" ? normalizeWaybill(waybill) : undefined, note: note.trim(), bearer, loss: parseLoss(loss) ?? 0 };
+      const payload: ShippingPayload = {
+        waybill: op === "handoff" ? normalizeWaybill(waybill) : undefined, note: note.trim(), bearer, loss: parseLoss(loss) ?? 0,
+        receiptId: op === "handoff" ? receipt?.receipt.id ?? null : undefined, infoOk, amountOk,
+      };
       await Promise.race([
         onRun(op, payload),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("TIMEOUT")), shippingMotion.timeout); }),
       ]);
       if (!alive.current) return;
-      setDoneLabel(`${shippingOpLabels[op]}: تم`);
+      const label = `${opTitles[op]}: تم`;
+      const offer = op === "handoff";
+      if (offer) { setSavedWaybill(normalizeWaybill(waybill)); loadReceipts(); }
+      setDone({ label, offer, receipt: offer ? receipt?.receipt ?? null : null });
       setPhase("success"); buzz("success");
-      AccessibilityInfo.announceForAccessibility?.(`${shippingOpLabels[op]}: تم`);
-      if (onClose) later(onClose, shippingMotion.closeAfterSuccess);
+      AccessibilityInfo.announceForAccessibility?.(label);
+      if (onClose && !offer) later(onClose, shippingMotion.closeAfterSuccess);
     } catch (e) {
       if (!alive.current) return;
       const message = (e as Error).message;
@@ -213,30 +223,45 @@ export function ShippingSheet({
   function submitForm() {
     if (!op || !rule) return;
     if (!rule.final) return void save();
-    const found = stepIssue(op, { waybill, note, loss });
+    const found = stepIssue(op, fields());
     if (found) return fail(found.message, found);
     go("confirm");
   }
 
-  // ---- views ----
-  const fieldsLocked = saving;
-  const cardH = large ? 64 : 56;
+  /** An updated notice was confirmed on the server (it cleared the banner): tell the caller, then offer to share it. */
+  const updatedConfirmed = (v: ConfirmedReceipt | null) => {
+    setUpdated(v);
+    if (!v) return;
+    setDone({ label: "تم تحديث الإشعار", offer: true, receipt: v.receipt });
+    setPhase("success"); buzz("success"); loadReceipts();
+    AccessibilityInfo.announceForAccessibility?.("تم تحديث إشعار الشحن");
+    void Promise.resolve(onReceiptUpdated?.()).catch(() => {});
+  };
 
-  const header = (
+  // ---- pieces ----
+  const shareOrder = { ...order, waybill_no: savedWaybill || order.waybill_no };
+  const shareContext: ShareContext = { order: shareOrder, company, country: phoneCountry };
+  const shareReceipt = latestReceipt(receipts);
+  const fieldsLocked = locked;
+  const cardH = large ? 64 : 56;
+  const fullHeader = step === "choose" && phase !== "success";
+
+  const fullHead = (
     <Card style={{ backgroundColor: colors.soft, gap: 10 }}>
       <View style={s.row}>
-        <ShippingGlyph name={order.shipping_stage ? stageGlyph[order.shipping_stage] : "truck"} size={28} color={colors.primary} />
+        <ShippingGlyph name={stageNow ? stageGlyph[stageNow] : "truck"} size={28} color={colors.primary} />
         <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700" }}>{order.customer_name} · #{order.order_no}</Text>
       </View>
       {stage ? (
-        <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}`} accessibilityLiveRegion="polite" style={[s.row, { flexWrap: "wrap" }]}>
+        <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}${chip ? "، " + chip.label : ""}`} accessibilityLiveRegion="polite" style={[s.row, { flexWrap: "wrap" }]}>
           <StatusBadge label={stage.label} tone={stage.tone} />
+          {chip ? <StatusBadge label={chip.label} tone={chip.tone} /> : null}
         </View>
       ) : null}
-      {order.shipping_stage ? <ShippingJourney stage={order.shipping_stage} /> : null}
-      {companies.status === "loading" ? (
+      {stageNow ? <ShippingJourney stage={stageNow} /> : null}
+      {companyStatus === "loading" ? (
         <CompanyLoading onRetry={retryCompanies} />
-      ) : companies.status === "error" ? (
+      ) : companyStatus === "error" ? (
         <View style={[s.row, { flexWrap: "wrap" }]}>
           <Text accessibilityRole="alert" style={[s.muted, { color: colors.red }]}>تعذّر جلب الشركة · رابط التتبّع غير متاح.</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="أعد المحاولة" onPress={retryCompanies} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
@@ -261,10 +286,11 @@ export function ShippingSheet({
           ) : null}
         </View>
       ) : null}
+      {shareReceipt ? <ShareActions context={shareContext} receipt={shareReceipt} readonly={readonly} /> : null}
+      {due?.state === "pickup" ? <PickupReminder context={shareContext} template={pickupTemplate ?? defaultPickupReminderTemplate} days={due.days} readonly={readonly} /> : null}
     </Card>
   );
 
-  const amountText = money(cod, currency);
   const moneyBlock = (
     <Card style={{ gap: 2 }}>
       <Text style={s.muted}>يدفعه الزبون للشركة</Text>
@@ -274,6 +300,25 @@ export function ShippingSheet({
     </Card>
   );
 
+  // After the first step the big header folds into one line (name, amount, stage), so the form is visible at once.
+  const miniHead = (
+    <Reveal kind="fade" ms={160}>
+      <View testID="shipping-mini-header" style={{ gap: 4, padding: 10, borderRadius: 16, backgroundColor: colors.soft }}>
+        <View style={s.row}>
+          <ShippingGlyph name={stageNow ? stageGlyph[stageNow] : "truck"} size={22} color={colors.primary} />
+          <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontWeight: "700", fontSize: 15, lineHeight: 22 }}>{order.customer_name} · #{order.order_no}</Text>
+          <Text accessibilityLabel={`المبلغ على الزبون للشركة ${amountText}`} numberOfLines={1} style={{ fontWeight: "700", fontSize: 15, lineHeight: 22, fontVariant: ["tabular-nums"], flexShrink: 0 }}>{amountText}</Text>
+        </View>
+        {stage ? (
+          <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}`} style={[s.row, { flexWrap: "wrap" }]}>
+            <StatusBadge label={stage.label} tone={stage.tone} />
+            {chip ? <StatusBadge label={chip.label} tone={chip.tone} /> : null}
+          </View>
+        ) : null}
+      </View>
+    </Reveal>
+  );
+
   const readonlyNotice = readonly ? (
     <View accessible accessibilityRole="alert" style={[s.row, { padding: 12, borderRadius: 14, backgroundColor: colors.soft, borderWidth: 1, borderColor: colors.border }]}>
       <Icon name="lock" size={20} color={colors.muted} />
@@ -281,55 +326,97 @@ export function ShippingSheet({
     </View>
   ) : null;
 
+  const updateBanner = pendingUpdate ? (
+    <Reveal>
+      <View testID="shipping-update-banner" accessible accessibilityRole="alert" accessibilityLabel="حدّث اسم المستلم عند الشركة ثم صوّر الإشعار المعدّل"
+        style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 2, borderColor: colors.warning, backgroundColor: colors.warningFill }}>
+        <View style={s.row}>
+          <ShippingGlyph name="parcel" size={28} color={colors.warning} />
+          <Text style={{ flex: 1, fontWeight: "700", color: colors.warning }}>حدّث اسم المستلم عند الشركة ثم صوّر الإشعار المعدّل</Text>
+        </View>
+        <Text style={{ fontSize: 13, color: colors.text }}>هذه الشحنة أُخذت من طلب آخر. اسم المستلم على إشعار الشركة ما زال القديم.</Text>
+        <PillButton testID="shipping-update-open" label="صوّر الإشعار المعدّل" icon="camera" disabled={readonly} onPress={() => { setIssue(null); go("update"); }} />
+      </View>
+    </Reveal>
+  ) : null;
+
+  const groups = groupOps(stageNow, available, reassignAvailable && !!onReassign);
   const chooseView = !available.length ? (
-    <View accessible accessibilityLiveRegion="polite" style={{ alignItems: "center", gap: 10, paddingVertical: 12 }} testID="shipping-no-ops">
-      <StateGlyph meaning="info" size={44} />
-      <Text style={{ fontWeight: "700", textAlign: "center" }}>لا إجراءات متاحة الآن</Text>
-      <Text style={[s.muted, { textAlign: "center" }]}>{noOpsReason(order)}</Text>
-      {onClose ? <ClosePill label="إغلاق" onPress={onClose} /> : null}
+    <View style={{ gap: 12 }}>
+      {updateBanner}
+      <View accessible accessibilityLiveRegion="polite" style={{ alignItems: "center", gap: 10, paddingVertical: 12 }} testID="shipping-no-ops">
+        <StateGlyph meaning="info" size={44} />
+        <Text style={{ fontWeight: "700", textAlign: "center" }}>لا إجراءات متاحة الآن</Text>
+        <Text style={[s.muted, { textAlign: "center" }]}>{noOpsReason(order)}</Text>
+        {onClose ? <PillButton label="إغلاق" kind="outline" onPress={onClose} /> : null}
+      </View>
     </View>
   ) : (
-    <ChooseList ops={available} height={cardH} disabled={readonly} onChoose={choose} />
+    <View style={{ gap: 12 }}>
+      {updateBanner}
+      <ChooseList groups={groups} height={cardH} disabled={readonly} onChoose={choose} />
+    </View>
   );
 
+  const waybillError = issue?.field === "waybill" ? issue.message : "";
+  const noteError = issue && noteIssueFields.includes(issue.field) ? issue.message : "";
   const formView = op && rule ? (
     <View style={{ gap: 12 }}>
-      <StepHeader title={shippingOpLabels[op]} glyph={rule.glyph} tone={rule.tone} onBack={back} disabled={saving} />
+      <StepHeader title={opTitles[op]} glyph={rule.glyph} tone={rule.tone} onBack={back} disabled={locked} />
       <Text style={s.muted}>{rule.hint}</Text>
       <View pointerEvents={fieldsLocked ? "none" : "auto"} style={{ gap: 12, opacity: fieldsLocked ? 0.6 : 1 }}>
+        {rule.form === "confirm" ? (
+          <ConfirmFields order={order} amountText={amountText} infoOk={infoOk} amountOk={amountOk} onInfo={setInfoOk} onAmount={setAmountOk}
+            error={issue?.field === "confirm" ? issue.message : ""} shake={fieldShake.x} locked={fieldsLocked} />
+        ) : null}
         {rule.form === "waybill" ? (
-          <Animated.View style={{ transform: [{ translateX: fieldShake.x }] }}>
-            <WaybillField value={waybill} onChange={(v) => { setWaybill(v); if (issue) setIssue(null); }} error={issue?.field === "waybill" ? issue.message : ""} locked={fieldsLocked} />
-          </Animated.View>
+          <>
+            <Animated.View style={{ transform: [{ translateX: fieldShake.x }] }}>
+              <WaybillField value={waybill} onChange={(v) => { setWaybill(v); if (issue) setIssue(null); }} error={waybillError} locked={fieldsLocked} />
+            </Animated.View>
+            <ShippingReceiptCapture order={order} kind="handoff" value={receipt} onChange={(v) => { setReceipt(v); if (issue) setIssue(null); }} onBusy={setUploading}
+              readonly={readonly} error={issue?.field === "receipt" ? issue.message : ""} />
+          </>
         ) : null}
         {rule.form === "reason" ? (
           <Animated.View style={{ transform: [{ translateX: fieldShake.x }] }}>
-            <ReasonField value={note} onChange={(v) => { setNote(v); if (issue) setIssue(null); }} error={issue?.field === "reason" ? issue.message : ""} locked={fieldsLocked} />
+            <ReasonField label="سبب فشل المحاولة" chips={failureReasons} value={note} onChange={(v) => { setNote(v); if (issue) setIssue(null); }} error={noteError} locked={fieldsLocked} />
+          </Animated.View>
+        ) : null}
+        {rule.form === "cancel" ? (
+          <Animated.View style={{ transform: [{ translateX: fieldShake.x }] }}>
+            <ReasonField label="سبب إلغاء الزبون" chips={cancelReasons} value={note} onChange={(v) => { setNote(v); if (issue) setIssue(null); }} error={noteError} locked={fieldsLocked} />
           </Animated.View>
         ) : null}
         {rule.form === "return" ? (
           <ReturnFields bearer={bearer} onBearer={(b) => { setPicked(b); buzz("select"); }} loss={loss} onLoss={(v) => { setLoss(latinDigits(v)); if (issue) setIssue(null); }}
             currency={currency} error={issue?.field === "loss" ? issue.message : ""} shake={fieldShake.x} locked={fieldsLocked} />
         ) : null}
-        {rule.form !== "reason" ? <NoteField value={note} onChange={setNote} locked={fieldsLocked} /> : null}
+        {op === "contact_other" || op === "reopen" ? (
+          <Animated.View style={{ transform: [{ translateX: fieldShake.x }] }}>
+            <NoteField required label={op === "reopen" ? "سبب إعادة التواصل" : "ما الذي جرى مع الزبون؟"} value={note} onChange={(v) => { setNote(v); if (issue) setIssue(null); }} error={noteError} locked={fieldsLocked} />
+          </Animated.View>
+        ) : null}
+        {!["contact_other", "reopen", "delivery_failed", "cancel_by_customer"].includes(op) ? <OptionalNote value={note} onChange={setNote} locked={fieldsLocked} /> : null}
       </View>
     </View>
   ) : null;
 
   const confirmView = op && rule ? (
     <View style={{ gap: 12 }}>
-      <StepHeader title="راجع قبل التأكيد" glyph={rule.glyph} tone={rule.tone} onBack={back} disabled={saving} />
+      <StepHeader title="راجع قبل التأكيد" glyph={rule.glyph} tone={rule.tone} onBack={back} disabled={locked} />
       <Card style={{ gap: 8, backgroundColor: colors.soft }}>
-        <Text style={{ fontWeight: "700" }}>{shippingOpLabels[op]}</Text>
-        {op === "handoff" ? <Line label="رقم البوليصة" value={normalizeWaybill(waybill)} ltr /> : null}
-        {op === "delivery_failed" ? <Line label="السبب" value={note.trim()} /> : null}
+        <Text style={{ fontWeight: "700" }}>{opTitles[op]}</Text>
+        {op === "delivery_failed" || op === "cancel_by_customer" ? <Line label="السبب" value={note.trim()} /> : null}
+        {op === "deliver" ? <Line label="المبلغ" value={amountText} /> : null}
         {op === "receive_return" ? (
           <>
+            <Line label="الحالة" value="تم إرجاعه، الزبون لم يستلم" />
             <Line label="الخسارة" value={bearer === "captain" ? "عليّ" : "على الشركة (تعوّضني الإدارة)"} />
             <Line label="المبلغ" value={money(parseLoss(loss) ?? 0, currency)} />
           </>
         ) : null}
-        {op !== "delivery_failed" && note.trim() ? <Line label="ملاحظة" value={note.trim()} /> : null}
+        {!["delivery_failed", "cancel_by_customer"].includes(op) && note.trim() ? <Line label="ملاحظة" value={note.trim()} /> : null}
       </Card>
       {rule.final ? (
         <Reveal kind="fade">
@@ -342,57 +429,64 @@ export function ShippingSheet({
     </View>
   ) : null;
 
-  const successView = (
-    <ScreenTransition kind="pop" transitionKey="done" style={{ flex: 0 }}>
-      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={doneLabel} style={{ alignItems: "center", gap: 12, paddingVertical: 16 }} testID="shipping-success">
-        <NatureLogoLoader variant="done" size={72} label="تم" />
-        <Text style={{ fontWeight: "700", textAlign: "center" }}>{doneLabel}</Text>
-      </View>
-    </ScreenTransition>
+  const updateView = (
+    <View style={{ gap: 12 }}>
+      <StepHeader title="تحديث إشعار الشحن" glyph="parcel" tone="warning" onBack={back} disabled={locked} />
+      <Text style={s.muted}>بعد أن تحدّث اسم المستلم عند الشركة، صوّر الإشعار الجديد. يحلّ محل الإشعار القديم ويصل إلى المسوّق.</Text>
+      <ShippingReceiptCapture order={order} kind="updated" value={updated} onChange={updatedConfirmed} onBusy={setUploading} readonly={readonly}
+        title="صوّر الإشعار المعدّل" hint="الإشعار الذي يحمل اسم المستلم الجديد عند الشركة." testID="shipping-receipt-updated" />
+    </View>
   );
 
-  const inStep = step !== "choose";
-  const buttonLabel = readonly ? "للقراءة فقط (لا اتصال)" : step === "confirm" ? "تأكيد نهائي" : rule?.final ? "متابعة" : "حفظ الخطوة";
-  const showFooter = phase !== "success" && inStep && !!op;
+  const successView = done ? (
+    <ScreenTransition kind="pop" transitionKey="done" style={{ flex: 0 }}>
+      <View style={{ alignItems: "center", gap: 12, paddingVertical: done.offer ? 4 : 16 }} testID="shipping-success">
+        <View accessible accessibilityLiveRegion="polite" accessibilityLabel={done.label} style={{ alignItems: "center", gap: 8 }}>
+          <NatureLogoLoader variant="done" size={done.offer ? 56 : 72} label="تم" />
+          <Text style={{ fontWeight: "700", textAlign: "center" }}>{done.label}</Text>
+        </View>
+        {done.offer ? <ShareOffer context={shareContext} receipt={done.receipt ?? shareReceipt} readonly={readonly} /> : null}
+      </View>
+    </ScreenTransition>
+  ) : null;
 
-  return (
+  const buttonLabel = readonly ? "للقراءة فقط (لا اتصال)" : step === "confirm" ? "تأكيد نهائي" : op ? opFooterLabels[op] : "حفظ الخطوة";
+  const showFooter = phase !== "success" && (step === "form" || step === "confirm") && !!op;
+  const offerFooter = phase === "success" && !!done?.offer && !!onClose;
+
+  const body = (
     <View testID="shipping-sheet" style={{ gap: 12 }}>
-      {header}
-      {moneyBlock}
+      {fullHeader ? <>{fullHead}{moneyBlock}</> : miniHead}
       {readonlyNotice}
       {phase === "success" ? successView : (
         <Animated.View style={{ opacity: out }}>
           <ScreenTransition key={step} kind={kind} transitionKey={step} style={{ flex: 0 }}>
-            {step === "choose" ? chooseView : step === "form" ? formView : confirmView}
+            {step === "choose" ? chooseView : step === "form" ? formView : step === "confirm" ? confirmView : updateView}
           </ScreenTransition>
         </Animated.View>
       )}
-      {showFooter ? (
-        <View style={{ gap: 8 }}>
-          {!!failure && (
-            <Reveal kind="fade">
-              <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 14 }}>{failure}</Text>
-            </Reveal>
-          )}
-          <FooterButton label={buttonLabel} phase={phase} showLogo={showLogo} disabled={readonly} shakeX={buttonShake.x} onPress={step === "confirm" ? () => void save() : submitForm} />
-          {saving && slow ? <Text accessibilityLiveRegion="polite" style={[s.muted, { textAlign: "center" }]}>الاتصال بطيء، ننتظر الخادم…</Text> : null}
-        </View>
-      ) : null}
     </View>
   );
+
+  const footer = showFooter ? (
+    <View style={{ gap: 8 }}>
+      {!!failure && (
+        <Reveal kind="fade">
+          <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 14 }}>{failure}</Text>
+        </Reveal>
+      )}
+      <FooterButton label={buttonLabel} phase={phase} showLogo={showLogo} disabled={readonly || uploading} shakeX={buttonShake.x} onPress={step === "confirm" ? () => void save() : submitForm} />
+      {saving && slow ? <Text accessibilityLiveRegion="polite" style={[s.muted, { textAlign: "center" }]}>الاتصال بطيء، ننتظر الخادم…</Text> : null}
+    </View>
+  ) : offerFooter ? (
+    <FooterButton label="تم" phase="idle" showLogo={false} disabled={false} shakeX={buttonShake.x} onPress={() => onClose?.()} />
+  ) : null;
+
+  if (!onClose) return <View style={{ gap: 12 }}>{body}{footer}</View>;
+  return <Sheet title={`شحن الطلب #${order.order_no}`} onClose={onClose} closeDisabled={locked} footer={footer}>{body}</Sheet>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-
-function ClosePill({ label, onPress }: { label: string; onPress: () => void }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, borderWidth: 1, borderColor: colors.border, justifyContent: "center" }}>
-      <Text style={{ fontWeight: "700", color: colors.primary }}>{label}</Text>
-    </Pressable>
-  );
-}
 
 /** Back arrow in the sheet's own header (never at the bottom) + the title of the view. */
 function StepHeader({ title, glyph, tone, onBack, disabled }: { title: string; glyph: ShippingGlyphName; tone: "info" | "success" | "warning" | "danger"; onBack: () => void; disabled?: boolean }) {
@@ -423,10 +517,11 @@ function Line({ label, value, ltr }: { label: string; value: string; ltr?: boole
   );
 }
 
-/** The list of allowed steps as choice cards: the first (the main step) is filled, the others outlined; 5+ fold away. */
-function ChooseList({ ops, height, disabled, onChoose }: { ops: ShippingOp[]; height: number; disabled: boolean; onChoose: (op: ShippingOp) => void }) {
+/** The moves as cards: the main one filled; quick contact outcomes as chips; other moves (folded when more than 3);
+ *  the reassign entry; the cancel card last. */
+function ChooseList({ groups, height, disabled, onChoose }: { groups: ReturnType<typeof groupOps>; height: number; disabled: boolean; onChoose: (op: ShippingOp) => void }) {
   const { colors, s } = useTheme();
-  const [main, ...others] = ops;
+  const { primary, quick, others, cancel, reassign } = groups;
   const fold = others.length > 3;
   const [open, setOpen] = useState(!fold);
   const spin = useAnimatedValue(open ? 1 : 0);
@@ -439,7 +534,15 @@ function ChooseList({ ops, height, disabled, onChoose }: { ops: ShippingOp[]; he
   return (
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ fontWeight: "700" }}>الخطوة التالية</Text>
-      <OpCard op={main} main height={height} disabled={disabled} onChoose={onChoose} />
+      {primary ? <OpCard op={primary} main height={height} disabled={disabled} onChoose={onChoose} /> : null}
+      {quick.length ? (
+        <View style={{ gap: 6 }}>
+          <Text style={[s.muted, { fontWeight: "700" }]}>نتيجة التواصل مع الزبون</Text>
+          <View accessibilityRole="toolbar" style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+            {quick.map((q) => <QuickOutcome key={q} op={q} disabled={disabled} onChoose={onChoose} />)}
+          </View>
+        </View>
+      ) : null}
       {fold ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`عمليات أخرى (${others.length})`} onPress={() => setOpen((v) => !v)}
           style={[s.row, { minHeight: 48, justifyContent: "space-between", paddingHorizontal: 4 }]}>
@@ -452,7 +555,28 @@ function ChooseList({ ops, height, disabled, onChoose }: { ops: ShippingOp[]; he
       {open ? others.map((op, i) => (
         <Reveal key={op} delay={fold ? i * 45 : 0}><OpCard op={op} height={height} disabled={disabled} onChoose={onChoose} /></Reveal>
       )) : null}
+      {reassign ? <OpCard op="reassign" height={height} disabled={disabled} onChoose={onChoose} /> : null}
+      {cancel ? <OpCard op="cancel_by_customer" height={height} disabled={disabled} onChoose={onChoose} /> : null}
     </View>
+  );
+}
+
+/** A quick contact outcome («لم يرد» / «مغلق» / «ملاحظة أخرى»): a 48dp chip with its glyph; opens the short form. */
+function QuickOutcome({ op, disabled, onChoose }: { op: ShippingOp; disabled: boolean; onChoose: (op: ShippingOp) => void }) {
+  const { colors } = useTheme();
+  const still = useStill();
+  const press = usePress();
+  const tone = toneColors(colors, shippingOpRules[op].tone);
+  return (
+    <Animated.View style={{ flexGrow: 1, transform: still ? [] : [{ scale: press.scale }] }}>
+      <Pressable testID={`shipping-op-${op}`} accessibilityRole="button" accessibilityLabel={`${opTitles[op]}. ${shippingOpRules[op].hint}`} accessibilityState={{ disabled }} disabled={disabled}
+        onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={() => { buzz("select"); onChoose(op); }}
+        style={({ pressed }) => ({ minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1,
+          borderColor: colors.border, backgroundColor: tone.fill, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
+        <ShippingGlyph name={shippingOpRules[op].glyph} size={22} color={tone.ink} />
+        <Text style={{ fontWeight: "700", fontSize: 14, color: colors.text }}>{opTitles[op]}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -475,24 +599,24 @@ function OpCard({ op, main, height, disabled, onChoose }: { op: ShippingOp; main
   const pick = () => {
     if (disabled || busy.current) return;
     busy.current = true; setPlaying(true); buzz("select");
-    const done = () => { busy.current = false; onChoose(op); };
-    if (still) return done();
+    const finish = () => { busy.current = false; onChoose(op); };
+    if (still) return finish();
     if (!main) Animated.timing(fill, { toValue: 1, duration: shippingMotion.select, easing: ease.out, useNativeDriver: false }).start();
-    timer.current = setTimeout(done, shippingMotion.select);
+    timer.current = setTimeout(finish, shippingMotion.select);
   };
-  const ink = main ? "#fff" : colors.text;
+  const ink = main ? "#fff" : op === "cancel_by_customer" ? colors.red : colors.text;
   return (
     <Animated.View style={{ transform: still ? [] : [{ scale: press.scale }] }}>
-      <Pressable testID={`shipping-op-${op}`} accessibilityRole="button" accessibilityLabel={`${shippingOpLabels[op]}. ${rule.hint}`} accessibilityState={{ disabled }} disabled={disabled}
+      <Pressable testID={`shipping-op-${op}`} accessibilityRole="button" accessibilityLabel={`${opTitles[op]}. ${rule.hint}`} accessibilityState={{ disabled }} disabled={disabled}
         onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={pick} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         style={({ pressed }) => [s.row, { minHeight: height, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, gap: 12, overflow: "hidden", borderWidth: 1,
-          borderColor: main ? colors.action : colors.border, backgroundColor: main ? colors.action : colors.card, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 }]}>
+          borderColor: main ? colors.action : op === "cancel_by_customer" ? colors.red : colors.border, backgroundColor: main ? colors.action : colors.card, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 }]}>
         {!main ? (
           <Animated.View pointerEvents="none" style={{ position: "absolute", right: 0, top: 0, bottom: 0, backgroundColor: tone.fill, width: fill.interpolate({ inputRange: [0, 1], outputRange: [0, width] }) }} />
         ) : null}
         <ShippingGlyph name={rule.glyph} size={28} color={main ? "#fff" : tone.ink} play={playing} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: "700", fontSize: 15, color: ink }}>{shippingOpLabels[op]}</Text>
+          <Text style={{ fontWeight: "700", fontSize: 15, color: ink }}>{opTitles[op]}</Text>
           <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 20, color: main ? "#ffffffd9" : colors.muted }}>{rule.hint}</Text>
         </View>
         <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="back" size={18} color={ink} /></View>
@@ -501,18 +625,63 @@ function OpCard({ op, main, height, disabled, onChoose }: { op: ShippingOp; main
   );
 }
 
-function FieldLabel({ children, optional }: { children: string; optional?: boolean }) {
-  const { s } = useTheme();
-  return <Text style={[s.muted, { fontWeight: "700", marginBottom: 4 }]}>{optional ? `${children} (اختياري)` : children}</Text>;
+const AnimatedInput = Animated.createAnimatedComponent(TextInput);
+const AnimatedCheckPath = Animated.createAnimatedComponent(Path);
+function AnimatedCheck({ progress, color, width = 2.6 }: { progress: Animated.Value; color: string; width?: number }) {
+  return (
+    <AnimatedCheckPath d="M5 12.5L10 17.5L19 7" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="22 22"
+      strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [22, 0] })} />
+  );
 }
 
-function FieldError({ message }: { message: string }) {
-  const { colors } = useTheme();
-  if (!message) return null;
+/** The confirm move: the customer's details and the amount to read out, and TWO explicit checks (info right, amount confirmed). */
+function ConfirmFields({ order, amountText, infoOk, amountOk, onInfo, onAmount, error, shake, locked }: {
+  order: Order; amountText: string; infoOk: boolean; amountOk: boolean; onInfo: (v: boolean) => void; onAmount: (v: boolean) => void; error: string; shake: Animated.Value; locked: boolean;
+}) {
+  const { colors, s } = useTheme();
   return (
-    <Reveal kind="fade">
-      <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 13, marginTop: 4 }}>{message}</Text>
-    </Reveal>
+    <View style={{ gap: 12 }}>
+      <Card style={{ gap: 6, backgroundColor: colors.soft }}>
+        <Line label="الزبون" value={order.customer_name} />
+        {order.customer_phone ? <Line label="الهاتف" value={order.customer_phone} ltr /> : null}
+        {order.customer_address ? <Line label="العنوان" value={[order.governorate, order.customer_address].filter(Boolean).join("، ")} /> : null}
+        <View style={[s.row, { alignItems: "baseline" }]}>
+          <Text style={[s.muted, { minWidth: 72 }]}>المبلغ</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontWeight: "700", fontSize: fitFont(amountText, 22), fontVariant: ["tabular-nums"] }}>{amountText}</Text>
+        </View>
+      </Card>
+      <Animated.View style={{ gap: 8, transform: [{ translateX: shake }] }}>
+        <CheckRow testID="shipping-check-info" on={infoOk} label="المعلومات صحيحة" detail="الاسم والهاتف والعنوان كما قالها الزبون" onToggle={() => { onInfo(!infoOk); buzz("select"); }} disabled={locked} />
+        <CheckRow testID="shipping-check-amount" on={amountOk} label="المبلغ مؤكد" detail={`الزبون وافق على دفع ${amountText} للشركة`} onToggle={() => { onAmount(!amountOk); buzz("select"); }} disabled={locked} />
+        <FieldError message={error} />
+      </Animated.View>
+    </View>
+  );
+}
+
+function CheckRow({ on, label, detail, onToggle, disabled, testID }: { on: boolean; label: string; detail: string; onToggle: () => void; disabled: boolean; testID: string }) {
+  const { colors, s } = useTheme();
+  const still = useStill();
+  const t = useAnimatedValue(on ? 1 : 0);
+  useEffect(() => {
+    if (still) { t.setValue(on ? 1 : 0); return; }
+    const run = Animated.timing(t, { toValue: on ? 1 : 0, duration: 220, easing: ease.out, useNativeDriver: false });
+    run.start();
+    return () => run.stop();
+  }, [on, t, still]);
+  return (
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel={`${label}. ${detail}`} disabled={disabled} onPress={onToggle}
+      style={[s.row, { minHeight: 64, paddingHorizontal: 12, paddingVertical: 8, gap: 12, borderRadius: 16, borderWidth: on ? 2 : 1, borderColor: on ? colors.green : colors.border, backgroundColor: on ? colors.successFill : colors.card }]}>
+      <Animated.View style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 2, alignItems: "center", justifyContent: "center",
+        borderColor: t.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.green] }),
+        backgroundColor: t.interpolate({ inputRange: [0, 1], outputRange: [colors.card, colors.green] }) }}>
+        <Svg width={20} height={20} viewBox="0 0 24 24"><AnimatedCheck progress={t} color="#fff" width={3} /></Svg>
+      </Animated.View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontWeight: "700" }}>{label}</Text>
+        <Text style={{ fontSize: 13, lineHeight: 20, color: colors.muted }}>{detail}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -556,9 +725,7 @@ function WaybillField({ value, onChange, error, locked }: { value: string; onCha
         />
         {/* the field is left-aligned (LTR text), so the accepted mark sits at its left end, the start of the text */}
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 14, top: 0, bottom: 0, justifyContent: "center", opacity: accept }}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <AnimatedCheck progress={accept} color={colors.green} />
-          </Svg>
+          <Svg width={20} height={20} viewBox="0 0 24 24"><AnimatedCheck progress={accept} color={colors.green} /></Svg>
         </Animated.View>
       </View>
       <FieldError message={error} />
@@ -566,23 +733,14 @@ function WaybillField({ value, onChange, error, locked }: { value: string; onCha
   );
 }
 
-const AnimatedInput = Animated.createAnimatedComponent(TextInput);
-const AnimatedCheckPath = Animated.createAnimatedComponent(Path);
-function AnimatedCheck({ progress, color }: { progress: Animated.Value; color: string }) {
-  return (
-    <AnimatedCheckPath d="M5 12.5L10 17.5L19 7" fill="none" stroke={color} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="22 22"
-      strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [22, 0] })} />
-  );
-}
-
-/** The reason of a failed attempt: free text plus four quick chips that fill the field and stay editable. */
-function ReasonField({ value, onChange, error, locked }: { value: string; onChange: (v: string) => void; error: string; locked: boolean }) {
+/** A required reason: free text plus quick chips that fill the field and stay editable. */
+function ReasonField({ label, chips, value, onChange, error, locked }: { label: string; chips: readonly string[]; value: string; onChange: (v: string) => void; error: string; locked: boolean }) {
   const { colors, s } = useTheme();
   return (
     <View style={{ gap: 8 }}>
-      <FieldLabel>سبب فشل المحاولة</FieldLabel>
+      <FieldLabel>{label}</FieldLabel>
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        {failureReasons.map((r) => {
+        {chips.map((r) => {
           const on = value.trim() === r;
           return (
             <Pressable key={r} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`سبب سريع: ${r}`} disabled={locked}
@@ -595,12 +753,12 @@ function ReasonField({ value, onChange, error, locked }: { value: string; onChan
       </View>
       <TextInput
         testID="shipping-reason"
-        accessibilityLabel="سبب فشل المحاولة"
+        accessibilityLabel={label}
         value={value}
         onChangeText={onChange}
         editable={!locked}
         multiline
-        placeholder="سبب فشل المحاولة (مطلوب)"
+        placeholder={`${label} (مطلوب)`}
         placeholderTextColor={colors.muted}
         style={[s.input, { minHeight: 80, textAlignVertical: "top", borderColor: error ? colors.red : colors.field, borderWidth: error ? 2 : 1 }]}
       />
@@ -609,14 +767,30 @@ function ReasonField({ value, onChange, error, locked }: { value: string; onChan
   );
 }
 
-function NoteField({ value, onChange, locked }: { value: string; onChange: (v: string) => void; locked: boolean }) {
+/** A note box; `required` is for moves that cannot be saved without it. */
+function NoteField({ value, onChange, locked, required, label = "ملاحظة", error = "" }: { value: string; onChange: (v: string) => void; locked: boolean; required?: boolean; label?: string; error?: string }) {
   const { colors, s } = useTheme();
   return (
     <View>
-      <FieldLabel optional>ملاحظة</FieldLabel>
-      <TextInput testID="shipping-note" accessibilityLabel="ملاحظة (اختياري)" value={value} onChangeText={onChange} editable={!locked} multiline placeholder="ملاحظة"
-        placeholderTextColor={colors.muted} style={[s.input, { minHeight: 80, maxHeight: 120, textAlignVertical: "top" }]} />
+      {required ? <FieldLabel>{label}</FieldLabel> : <FieldLabel optional>{label}</FieldLabel>}
+      <TextInput testID="shipping-note" accessibilityLabel={required ? `${label} (مطلوب)` : `${label} (اختياري)`} value={value} onChangeText={onChange} editable={!locked} multiline placeholder={required ? `${label} (مطلوب)` : label}
+        placeholderTextColor={colors.muted} style={[s.input, { minHeight: 80, maxHeight: 120, textAlignVertical: "top", borderColor: error ? colors.red : colors.field, borderWidth: error ? 2 : 1 }]} />
+      <FieldError message={error} />
     </View>
+  );
+}
+
+/** The optional note stays folded behind one line so the form is short; it opens by itself when it already has text. */
+function OptionalNote({ value, onChange, locked }: { value: string; onChange: (v: string) => void; locked: boolean }) {
+  const { colors, s } = useTheme();
+  const [open, setOpen] = useState(value.trim().length > 0);
+  if (open) return <Reveal kind="fade"><NoteField value={value} onChange={onChange} locked={locked} /></Reveal>;
+  return (
+    <Pressable testID="shipping-note-toggle" accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel="إضافة ملاحظة (اختياري)" onPress={() => setOpen(true)}
+      style={[s.row, { minHeight: 44, paddingHorizontal: 4 }]}>
+      <Icon name="plus" size={18} color={colors.primary} />
+      <Text style={{ fontWeight: "700", fontSize: 14, color: colors.primary }}>إضافة ملاحظة (اختياري)</Text>
+    </Pressable>
   );
 }
 
@@ -689,8 +863,8 @@ function BearerOption({ on, label, onPress, disabled }: { on: boolean; label: st
 }
 
 /**
- * The one main button of the sheet (52dp, the action colour). While saving it shows the label, then after 400ms the
- * pulsing NatureCare emblem (never a spinner); a failure shakes it and turns it red for a moment.
+ * The one main button of the sheet (52dp, the action colour), pinned in the Sheet footer. While saving it shows the
+ * label, then after 400ms the pulsing NatureCare emblem (never a spinner); a failure shakes it and turns it red for a moment.
  */
 function FooterButton({ label, phase, showLogo, disabled, shakeX, onPress }: { label: string; phase: Phase; showLogo: boolean; disabled: boolean; shakeX: Animated.Value; onPress: () => void }) {
   const { colors } = useTheme();

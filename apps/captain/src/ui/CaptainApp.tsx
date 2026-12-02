@@ -84,8 +84,16 @@ import { PeerTransfers } from "./PeerTransfers";
 import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
-import { ShippingSheet, type ShippingPayload } from "./ShippingSheet";
-import { isShipping, shippingOpLabels, type ShippingOp } from "../domain/shipping";
+import { ShippingSheet } from "./ShippingSheet";
+import { shippingCall } from "./shippingActions";
+import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue } from "./ShippingSection";
+import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
+import { ShippingReassign } from "./ShippingReassign";
+import { ShippingSettings } from "./ShippingSettings";
+import { isResting } from "./shippingBadgeCore";
+import { isShipping } from "../domain/shipping";
+import { opTitles } from "../domain/shipping-flow";
+import { findReassignMatches, markReminded, remindedToday } from "../domain/shipping-match";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
@@ -158,18 +166,9 @@ type Overlay =
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
-  | { kind: "shipping"; order: Order; priceMode?: undefined };
-/** One shipping step on the server; the server decides whether the order may make it. */
-function shippingCall(id: string, op: ShippingOp, p: ShippingPayload) {
-  switch (op) {
-    case "handoff": return api.shippingHandoff(id, p.waybill || "", p.note);
-    case "in_transit": return api.shippingProgress(id, "in_transit", p.note);
-    case "delivery_failed": return api.shippingProgress(id, "delivery_failed", p.note);
-    case "deliver": return api.shippingDeliver(id, p.note);
-    case "start_return": return api.shippingStartReturn(id, p.note);
-    default: return api.shippingReceiveReturn(id, p.bearer || "naturecare", p.loss || 0, p.note);
-  }
-}
+  | { kind: "shipping"; order: Order; priceMode?: undefined }
+  // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
+  | { kind: "reassign"; order: Order; priceMode?: undefined };
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
   title: string;
@@ -306,6 +305,24 @@ function AppContent() {
   // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
   const work = useMemo(() => (data?.orders || []).filter((o) => !isPrivate(o)), [data?.orders]);
   const privateOrders = useMemo(() => privateOpen(data?.orders || []), [data?.orders]);
+  // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
+  // beside «طلبات التوصيل» (the choice is remembered in his preferences).
+  const shippingOrders = useMemo(() => work.filter(isShipping), [work]);
+  const [shippingAreas, setShippingAreas] = useState(0);
+  const settingsOwner = data?.owner;
+  useEffect(() => {
+    if (!settingsOwner || model.readonly) return;
+    let live = true;
+    api.captainShippingSettings().then((r) => { if (live) setShippingAreas(r.areas.length); }).catch(() => {});
+    return () => { live = false; };
+  }, [settingsOwner, model.readonly]);
+  const showShip = shippingOrders.length > 0 || shippingAreas > 0;
+  const ordersMode = showShip ? prefs.ordersMode : "delivery";
+  const shippingOnline = Boolean(data) && !model.readonly && showShip;
+  const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
+  const shippingDue = useShippingDue(shippingOnline, dueKey);
+  const shippingCompanies = useShippingCompanies(shippingOnline);
+  const shippingMatches = useMemo(() => findReassignMatches(shippingOrders), [shippingOrders]);
   // 3.4: follow-ups, edits and decisions per order. Due times move with a clock that holds still while the captain
   // touches or scrolls the list, so nothing reorders under his finger.
   const ops: Operations | undefined = data?.operations;
@@ -328,12 +345,14 @@ function AppContent() {
     const result: Partial<Record<OrderFilter, number>> = {};
     if (postponedList.length) result.postponed = postponedList.length;
     for (const order of current) {
+      // With the officer's switch on, shipping orders live on their own screen and leave the delivery counts.
+      if (showShip && isShipping(order)) continue;
       result[order.status] = (result[order.status] || 0) + 1;
       if (followupStatuses.includes(order.status))
         result.followup = (result.followup || 0) + 1;
     }
     return result;
-  }, [current, postponedList]);
+  }, [current, postponedList, showShip]);
   // 3.7: each state shows through its own lens (area groups, a sort, or the captain's manual order).
   const lenses = useMemo(() => parseLenses(prefs.lenses), [prefs.lenses]);
   const manualOrders = useMemo(() => parseManual(prefs.manualOrders), [prefs.manualOrders]);
@@ -343,10 +362,11 @@ function AppContent() {
   const lensCtx = useMemo(() => ({ followups: byOrder, now, manual: manualOrders[lensKey] || [], routeAreas }), [byOrder, now, manualOrders, lensKey, routeAreas]);
   const filteredOrders = useMemo(() => {
     if (filter === "postponed" && !query.trim()) return applyLens(postponedList, lens.sort, lensCtx);
-    const list = filterOrders(query.trim() ? work : current, filter === "postponed" ? "followup" : filter, query, "newest");
+    const base = query.trim() ? work : current;
+    const list = filterOrders(showShip ? base.filter((o) => !isShipping(o)) : base, filter === "postponed" ? "followup" : filter, query, "newest");
     // A search reads across every state, newest first; a state reads through its lens.
     return query.trim() ? list : applyLens(list, lens.sort, lensCtx);
-  }, [work, current, postponedList, filter, query, lens.sort, lensCtx]);
+  }, [work, current, postponedList, filter, query, lens.sort, lensCtx, showShip]);
   // «طلبات جديدة (N)»: orders that arrive while the captain works wait behind a badge; changes to orders already on
   // the list apply at once. The baseline is every order known when the list was last applied.
   const listKey = `${filter}|${query.trim()}|${prefs.lenses}|${prefs.manualOrders}|${prefs.areaOrder}`;
@@ -399,6 +419,26 @@ function AppContent() {
   const activeCount =
     openStatuses.reduce((sum, status) => sum + (counts[status] || 0), 0) +
     privateOrders.length;
+  // The switch's live counts: open delivery orders (his private sales included) and shipping orders still on their way.
+  const deliveryCount = useMemo(
+    () => current.filter((o) => !isShipping(o) && openStatuses.includes(o.status)).length + privateOrders.length,
+    [current, privateOrders],
+  );
+  const shippingCount = useMemo(() => shippingOrders.filter((o) => o.shipping_stage && !isResting(o.shipping_stage)).length, [shippingOrders]);
+  const shippingNeedsYou = useMemo(() => shippingUrgent(shippingOrders, shippingDue.map), [shippingOrders, shippingDue.map]);
+  // «ذكّر الزبائن»: who was reminded today (the mark expires at midnight, Damascus time).
+  const remindedIds = useMemo(() => remindedToday(prefs.pickupReminded, damascusDay(now)), [prefs.pickupReminded, now]);
+  const markReminder = (o: Order) =>
+    void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
+  const chooseMode = (m: "delivery" | "shipping") => void model.savePreferences({ ordersMode: m }).catch(() => {});
+  const withSwitcher = (inner: React.ReactNode) => (
+    <View style={{ flex: 1 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 2 }}>
+        <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
+      </View>
+      <ModeStage mode={ordersMode}>{inner}</ModeStage>
+    </View>
+  );
   const rows = useMemo(
       () => (data ? pickingRows(work, model.prepared) : []),
       [data, work, model.prepared],
@@ -1172,6 +1212,44 @@ function AppContent() {
       );
     } else if (screen === "orders" && arrange) {
       page = renderArrange();
+    } else if (screen === "orders" && ordersMode === "shipping") {
+      page = withSwitcher(
+        <ShippingSection
+          orders={work}
+          due={shippingDue}
+          companies={shippingCompanies}
+          country={data.settings.phone_country || ""}
+          template={prefs.pickupReminderTemplate}
+          reminded={remindedIds}
+          matches={shippingMatches}
+          readonly={model.readonly}
+          refresh={refreshControl}
+          currency={currency}
+          onRemind={markReminder}
+          onReassign={(o) => setOverlay({ kind: "reassign", order: o })}
+          onOpenShipping={(o) => setOverlay({ kind: "shipping", order: o })}
+          onOpenOrder={(id) => void openOrder(id)}
+          onError={(m) => show(m, true)}
+          renderCard={(o, extra) => (
+            <OrderCard
+              key={o.id + prefs.cards}
+              order={o}
+              currency={currency}
+              business={business}
+              country={data.settings.phone_country || ""}
+              captain={data.captain.name}
+              requests={data.prices}
+              changing={changingOrder === o.id}
+              actionsDisabled={model.busy || model.readonly || Boolean(changingOrder)}
+              onAction={(x, k) => changeStatus(x, k)}
+              onDetail={(x) => setOverlay({ kind: "details", order: x })}
+              onStatus={(x) => setOverlay({ kind: "status", order: x })}
+              onError={(m) => show(m, true)}
+              {...extra}
+            />
+          )}
+        />,
+      );
     } else if (screen === "orders") {
       const filtered = shownOrders;
       // «حسب المنطقة» in every state (3.7): headers by the real area and province ids, in the captain's own order of
@@ -1681,7 +1759,12 @@ function AppContent() {
             void model.savePreferences(p).catch((e) => show(e.message, true))
           }
           onBack={() => navigate(preferencesBack)}
-          extra={ops ? <FollowupPreferences settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
+          extra={ops || showShip ? (
+            <>
+              {ops ? <FollowupPreferences settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : null}
+              {showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : null}
+            </>
+          ) : undefined}
           backLabel={
             preferencesBack === "home"
               ? "رجوع إلى اليوم"
@@ -1850,6 +1933,8 @@ function AppContent() {
           )}
         </ScrollView>
       );
+    // The delivery list stays as it was; with the officer's switch on, it sits under the switch.
+    if (screen === "orders" && showShip && !arrange && ordersMode === "delivery") page = withSwitcher(page);
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
@@ -1872,8 +1957,34 @@ function AppContent() {
     if (overlay.kind === "shipping" || (overlay.kind === "status" && isShipping(overlay.order))) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return (
-        <Sheet title={`شحن الطلب #${o.order_no}`} onClose={() => setOverlay(null)}>
-          <ShippingSheet key={o.id} order={o} currency={currency} readonly={model.readonly} onClose={() => setOverlay(null)} onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${shippingOpLabels[op]}: تم`, false)} />
+        <ShippingSheet
+          key={o.id}
+          order={o}
+          currency={currency}
+          readonly={model.readonly}
+          onClose={() => setOverlay(null)}
+          onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${opTitles[op]}: تم`, false)}
+          onReassign={() => setOverlay({ kind: "reassign", order: o })}
+          reassignAvailable={Boolean(shippingMatches[o.id]?.length)}
+          due={shippingDue.map[o.id] ?? null}
+          pickupTemplate={prefs.pickupReminderTemplate}
+          company={o.shipping_company_id ? shippingCompanies[o.shipping_company_id] : undefined}
+          phoneCountry={data.settings.phone_country || undefined}
+          onReceiptUpdated={async () => { await model.refresh(); }}
+        />
+      );
+    }
+    if (overlay.kind === "reassign") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
+      return (
+        <Sheet title="استبدال المستلم" onClose={() => setOverlay(null)}>
+          <ShippingReassign
+            key={o.id}
+            order={o}
+            currency={currency}
+            onClose={() => setOverlay(null)}
+            onConfirm={(source, target, note) => run(() => api.shippingReassign(source, target, note), "تم تحويل الشحنة إلى الطلب الجديد", false)}
+          />
         </Sheet>
       );
     }
@@ -2485,6 +2596,7 @@ function AppContent() {
             )}
             {screen === "orders" &&
               !arrange &&
+              ordersMode === "delivery" &&
               filter === "in_delivery" &&
               rows.length > 0 && (
                 // 3.7: the basket as a small living logo the captain can drag anywhere (saved), never a pill over the cards.
@@ -2502,7 +2614,7 @@ function AppContent() {
                 />
               )}
             {renderOverlay()}
-            {lensOpen && screen === "orders" && data && (
+            {lensOpen && screen === "orders" && ordersMode === "delivery" && data && (
               <LensSheet
                 key={lensKey}
                 lensKey={lensKey}

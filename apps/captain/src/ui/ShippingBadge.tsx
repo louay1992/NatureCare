@@ -1,5 +1,5 @@
 // The stage badge of a shipping order card (docs/design/captain-shipping-ui.ar.md 2.1 and 3.5): a chip with the stage's
-// glyph, a slim four-point journey bar, and the waybill / company / tracking details. When the stage changes the old chip
+// glyph, a slim five-point journey bar, and the waybill / company / tracking details. When the stage changes the old chip
 // leaves (fade + 6dp up, 200ms) and the new one arrives (scale 0.9 to 1, pop, 280ms) while the bar fills (400ms): all on
 // the native driver (opacity, transform), nothing sets state per frame. Reduced motion shows the final state at once.
 import React, { useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { ShippingGlyph, shippingMotion } from "./ShippingMotion";
 import { shippingStages } from "../domain/shipping";
 import type { ShippingStage } from "../domain/types";
 import {
-  badgeLabel, badgeSpec, createLoopPool, glyphFor, isResting, isWarningStage, segmentHalf, segmentsFilled,
+  badgeLabel, badgeSpec, contactChip, dueChip, createLoopPool, glyphFor, isResting, isWarningStage, segmentHalf, segmentsFilled,
   type BadgeDensity,
 } from "./shippingBadgeCore";
 
@@ -41,13 +41,13 @@ function Turn({ open, children }: { open: boolean; children: React.ReactNode }) 
   return <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>{children}</Animated.View>;
 }
 
-/** Four slim segments that fill from the right (the start in RTL) as the parcel moves on. */
+/** Five slim segments that fill from the right (the start in RTL) as the parcel moves on. */
 function JourneyBar({ stage, height, ink, track }: { stage: ShippingStage; height: number; ink: string; track: string }) {
   const motion = useMotion();
   const filled = segmentsFilled(stage);
   const half = segmentHalf(stage);
   const target = (i: number) => (filled[i] ? (i === 0 && half ? 0.5 : 1) : 0);
-  const values = [useAnimatedValue(target(0)), useAnimatedValue(target(1)), useAnimatedValue(target(2)), useAnimatedValue(target(3))];
+  const values = [useAnimatedValue(target(0)), useAnimatedValue(target(1)), useAnimatedValue(target(2)), useAnimatedValue(target(3)), useAnimatedValue(target(4))];
   useEffect(() => {
     const anims = values.map((v, i) => Animated.timing(v, { toValue: target(i), duration: shippingMotion.journey, delay: i * 60, easing: ease.inOut, useNativeDriver: native }));
     if (!motion) { values.forEach((v, i) => v.setValue(target(i))); return; }
@@ -68,7 +68,7 @@ function JourneyBar({ stage, height, ink, track }: { stage: ShippingStage; heigh
 }
 
 export function ShippingBadge({
-  stage, waybill, density, room, expanded, onToggle, company, visible = true, trackingUrl, onTrack, onCopy, testID,
+  stage, waybill, density, room, expanded, onToggle, company, visible = true, trackingUrl, onTrack, onCopy, contact, due, testID,
 }: {
   stage: ShippingStage;
   waybill?: string | null;
@@ -85,6 +85,10 @@ export function ShippingBadge({
   onTrack?: () => void;
   /** Copies the whole waybill; the badge shows its own check. */
   onCopy?: (waybill: string) => void;
+  /** orders.shipping_contact: while awaiting confirmation, the last contact outcome shows as a small chip. */
+  contact?: "no_answer" | "closed" | "other" | null;
+  /** The due state of this order (captain_shipping_due): shows a second chip next to the stage chip. */
+  due?: { state: "pickup" | "return" } | null;
   testID?: string;
 }) {
   const { colors, s } = useTheme();
@@ -145,7 +149,11 @@ export function ShippingBadge({
   const showWaybill = !!waybill && (spec.waybillInline || detailsOpen);
   const showCompany = !!company && (spec.companyInline || detailsOpen);
   const showTrack = !!trackingUrl && !!onTrack && detailsOpen;
-  const barInk = isWarningStage(stage) ? colors.warning : stage === "return_received" ? colors.muted : colors.primary;
+  const barInk = isWarningStage(stage) ? colors.warning : stage === "return_received" || stage === "reassigned" ? colors.muted : colors.primary;
+  const chip = stage === "awaiting_confirmation" ? contactChip(contact) : null;
+  const chipTone = chip ? toneColors(colors, chip.tone) : null;
+  const dueC = dueChip(due, stage);
+  const dueTone = dueC ? toneColors(colors, dueC.tone) : null;
 
   const copyIt = () => {
     if (!waybill) return;
@@ -191,11 +199,21 @@ export function ShippingBadge({
           <ShippingGlyph key={shown} name={glyphFor(shown)} size={spec.glyph} color={t.ink} play={visible && appActive} loop={looping} />
           <Text numberOfLines={spec.labelLines} style={{ fontSize: density === "dense" ? 12 : 13, lineHeight: 21, fontWeight: "700", color: t.ink, flexShrink: 1 }}>{meta.label}</Text>
         </Animated.View>
+        {dueC && dueTone && (
+          <View accessible accessibilityRole="text" accessibilityLabel={dueC.label} style={[s.row, { backgroundColor: dueTone.fill, borderRadius: 12, paddingHorizontal: 9, minHeight: 24, flexShrink: 0 }]}>
+            <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: dueTone.ink }}>{dueC.label}</Text>
+          </View>
+        )}
+        {chip && chipTone && (
+          <View accessible accessibilityRole="text" accessibilityLabel={"آخر تواصل: " + chip.label} style={[s.row, { backgroundColor: chipTone.fill, borderRadius: 12, paddingHorizontal: 9, minHeight: 24, flexShrink: 0 }]}>
+            <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: chipTone.ink }}>{chip.label}</Text>
+          </View>
+        )}
         {spec.toggle && hasDetails && (
           <Pressable
             testID={testID ? testID + "-toggle" : undefined}
             accessibilityRole="button"
-            accessibilityLabel={open ? "إخفاء تفاصيل الشحنة" : "تفاصيل الشحنة"}
+            accessibilityLabel={open ? "إخفاء تفاصيل الشحنة" : "إظهار تفاصيل الشحنة"}
             accessibilityState={{ expanded: open }}
             onPress={toggle}
             style={({ pressed }) => ({ width: 44, height: 44, marginVertical: -10, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: pressed || open ? colors.soft : "transparent" })}

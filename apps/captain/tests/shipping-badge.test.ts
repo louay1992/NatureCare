@@ -1,21 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { badgeLabel, badgeSpec, createLoopPool, glyphFor, isResting, isWarningStage, segmentHalf, segmentsFilled, stagePoint } from "../src/ui/shippingBadgeCore.ts";
+import { contactChip, dueChip, badgeLabel, badgeSpec, createLoopPool, glyphFor, isResting, isWarningStage, segmentHalf, segmentsFilled, stagePoint } from "../src/ui/shippingBadgeCore.ts";
 import type { ShippingStage } from "../src/domain/types.ts";
 
-const stages: ShippingStage[] = ["awaiting_handoff", "handed_to_carrier", "in_transit", "delivery_failed", "delivered_by_carrier", "return_started", "return_received"];
+const stages: ShippingStage[] = ["awaiting_confirmation", "awaiting_handoff", "handed_to_carrier", "in_transit", "arrived", "delivery_failed", "delivered_by_carrier", "return_started", "return_received", "reassigned"];
 
-test("the seven stages map onto four journey points", () => {
-  assert.deepEqual(stages.map(stagePoint), [0, 0, 1, 1, 2, 2, 3]);
-  assert.deepEqual(segmentsFilled("in_transit"), [true, true, false, false]);
-  assert.deepEqual(segmentsFilled("return_received"), [true, true, true, true]);
-  assert.equal(segmentHalf("awaiting_handoff"), true);
+test("the ten stages map onto five journey points", () => {
+  assert.deepEqual(stages.map(stagePoint), [0, 0, 1, 2, 3, 2, 4, 2, 4, 4]);
+  assert.deepEqual(segmentsFilled("in_transit"), [true, true, true, false, false]);
+  assert.deepEqual(segmentsFilled("return_received"), [true, true, true, true, true]);
+  assert.equal(segmentHalf("awaiting_confirmation"), true);
+  assert.equal(segmentHalf("awaiting_handoff"), false);
   assert.equal(segmentHalf("handed_to_carrier"), false);
 });
 
 test("each stage wears one glyph; resting and warning stages are told apart", () => {
-  assert.deepEqual(stages.map(glyphFor), ["parcel", "parcel", "truck", "fail", "check", "return", "return"]);
-  assert.deepEqual(stages.filter(isResting), ["delivered_by_carrier", "return_received"]);
+  assert.deepEqual(stages.map(glyphFor), ["parcel", "parcel", "parcel", "truck", "parcel", "fail", "check", "return", "return", "return"]);
+  assert.deepEqual(stages.filter(isResting), ["delivered_by_carrier", "return_received", "reassigned"]);
   assert.deepEqual(stages.filter(isWarningStage), ["delivery_failed", "return_started"]);
 });
 
@@ -40,4 +41,15 @@ test("only three truck loops run at once and slots come back", () => {
   assert.equal(pool.claim(), true);
   for (let i = 0; i < 10; i++) pool.release();
   assert.equal(pool.used, 0);
+});
+
+test("the contact and due chips", () => {
+  assert.deepEqual(contactChip("no_answer"), { label: "لم يرد", tone: "warning" });
+  assert.equal(contactChip("closed")?.label, "مغلق");
+  assert.equal(contactChip("other")?.label, "ملاحظة");
+  assert.equal(contactChip(null), null);
+  assert.deepEqual(dueChip({ state: "pickup" }, "in_transit"), { label: "حان وقت الاستلام", tone: "warning" });
+  assert.deepEqual(dueChip({ state: "return" }, "arrived"), { label: "حان موعد استردادها", tone: "danger" });
+  assert.equal(dueChip(null, "return_started")?.tone, "danger");
+  assert.equal(dueChip(null, "in_transit"), null);
 });

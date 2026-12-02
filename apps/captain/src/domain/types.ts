@@ -16,7 +16,12 @@ export interface Item {
   list_price: number;
   products: { name: string };
 }
-export type ShippingStage = "awaiting_handoff" | "handed_to_carrier" | "in_transit" | "delivery_failed" | "delivered_by_carrier" | "return_started" | "return_received";
+/** The shipping journey, in order: awaiting_confirmation (officer contacts the customer) -> awaiting_handoff (customer confirmed
+ *  details and amount) -> handed_to_carrier -> in_transit -> arrived -> delivered_by_carrier. Side paths: delivery_failed,
+ *  return_started -> return_received, and reassigned (terminal: the parcel went to another confirmed order). Server: 20261202090000. */
+export type ShippingStage = "awaiting_confirmation" | "awaiting_handoff" | "handed_to_carrier" | "in_transit" | "arrived" | "delivery_failed" | "delivered_by_carrier" | "return_started" | "return_received" | "reassigned";
+/** The last contact outcome recorded while the stage is still awaiting_confirmation. */
+export type ShippingContact = "no_answer" | "closed" | "other";
 export interface Order {
   id: string;
   order_no: number;
@@ -56,6 +61,15 @@ export interface Order {
   cod_state?: "not_due" | "due_from_carrier" | "settled" | "written_off";
   return_loss_bearer?: "naturecare" | "captain" | null;
   return_loss_amount?: number | null;
+  /** Confirmation step (20261202090000): last contact outcome, when the customer confirmed, and the amount he confirmed. */
+  shipping_contact?: ShippingContact | null;
+  shipping_confirmed_at?: string | null;
+  shipping_confirmed_total?: number | null;
+  /** True after a reassign: the notice must be updated at the company and photographed again (kind "updated"). */
+  receipt_update_pending?: boolean;
+  /** Reassign links: the order whose parcel this one took, and the order that took this one's parcel. */
+  reassigned_from?: string | null;
+  reassigned_to?: string | null;
   order_items: Item[];
 }
 export interface Captain {

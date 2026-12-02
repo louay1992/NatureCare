@@ -1,4 +1,5 @@
 import { defaultTabs, parseTabs, serializeTabs } from "./navigation.ts";
+import { normalizeReminded } from "./shipping-match.ts";
 import { parseIdList, parseLenses, parseManual, serializeLenses, serializeManual } from "./lens.ts";
 export const themeIds = ["cedar", "coast", "night"] as const;
 export const basketViews = ["list", "tiles", "progress"] as const;
@@ -19,6 +20,8 @@ const options = {
   cardDensity: ["comfortable", "compact", "dense"],
   // 3.7: how the captain moves orders, area groups and state chips into his own order.
   reorder: ["drag", "arrows"],
+  // The orders area of a captain who is also a shipping officer: delivery orders or shipping orders (remembered).
+  ordersMode: ["delivery", "shipping"],
 } as const;
 type ChoiceKey = keyof typeof options;
 export type Preferences = {
@@ -53,6 +56,10 @@ export type Preferences = {
   /** 3.7: where the basket bubble sits (0 top … 1 bottom, on basketSide), and whether its «drag me» hint was seen. */
   basketY: number;
   basketHintSeen: boolean;
+  /** The officer's editable pickup-reminder WhatsApp message ({name} {company} {waybill} {days}); empty = the default text. */
+  pickupReminderTemplate: string;
+  /** Cards already reminded today, "YYYY-MM-DD:id,id" (see domain/shipping-match). */
+  pickupReminded: string;
 };
 
 export const defaults: Preferences = {
@@ -90,6 +97,9 @@ export const defaults: Preferences = {
   askPlan: true,
   basketY: 1,
   basketHintSeen: false,
+  ordersMode: "delivery",
+  pickupReminderTemplate: "",
+  pickupReminded: "",
 };
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -114,6 +124,8 @@ export function normalizePreferences(raw: unknown): Preferences {
   result.navTabs = serializeTabs(parseTabs(values.navTabs, result.privateProfit));
   if (typeof values.collapsedAreas === "string") result.collapsedAreas = values.collapsedAreas.split(",").filter((x) => /^[\w-]{1,40}$/.test(x)).slice(0, 200).join(",");
   if (typeof values.basketY === "number" && Number.isFinite(values.basketY)) result.basketY = Math.max(0, Math.min(1, values.basketY));
+  if (typeof values.pickupReminderTemplate === "string") result.pickupReminderTemplate = values.pickupReminderTemplate.trim().slice(0, 600);
+  result.pickupReminded = normalizeReminded(values.pickupReminded);
   result.lenses = serializeLenses(parseLenses(values.lenses));
   result.manualOrders = serializeManual(parseManual(values.manualOrders));
   result.areaOrder = parseIdList(values.areaOrder).join(",");

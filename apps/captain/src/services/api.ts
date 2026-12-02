@@ -29,6 +29,12 @@ import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload 
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
 import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPreferences, StockRequestContext, StockRequestPage, StockRequestDetails } from "../domain/peer-transfers";
 import type { PeerProofIntent, PeerProofRecord } from "../domain/peer-proofs";
+import type { ShippingCompany, ShippingContactOutcome, ShippingDue } from "../domain/shipping";
+import { validateShippingReceipt, type ReassignCandidates, type ShippingReceipt, type ShippingSettings, type ShippingSettingsSave, type ShippingReceiptIntent, type ShippingReceiptKind, type ShippingStock } from "../domain/shipping-stock";
+import * as FileSystem from "expo-file-system/legacy";
+import { Buffer } from "buffer";
+import { randomUUID } from "expo-crypto";
+import { Platform } from "react-native";
 import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
@@ -206,12 +212,17 @@ const methods = {
   },
   // Shipping orders (a shipping company delivers and collects the cash). The server decides every transition.
   async shippingCompanies() {
-    return unwrap<{ id: string; name: string; tracking_url: string | null }[]>(await client.rpc("shipping_company_lookup"));
+    return unwrap<ShippingCompany[]>(await client.rpc("shipping_company_lookup"));
   },
-  async shippingHandoff(order: string, waybill: string, note: string) {
-    return unwrap(await client.rpc("shipping_handoff", { p_order: order, p_waybill: waybill.trim(), p_note: note.trim() || null }));
+  /** Contact step. outcome: no_answer | closed | other (note required) | confirmed (needs infoOk and amountOk) | reopen (note required) | cancel (note required). */
+  async shippingContact(order: string, outcome: ShippingContactOutcome, note: string, infoOk = false, amountOk = false) {
+    return unwrap(await client.rpc("shipping_contact", { p_order: order, p_outcome: outcome, p_note: note.trim() || null, p_info_ok: infoOk, p_amount_ok: amountOk }));
   },
-  async shippingProgress(order: string, stage: "in_transit" | "delivery_failed", note: string) {
+  /** Hand-over to the company: waybill plus the id of a confirmed receipt (kind "handoff"; see uploadShippingReceipt). */
+  async shippingHandoff(order: string, waybill: string, receiptId: string, note: string) {
+    return unwrap(await client.rpc("shipping_handoff", { p_order: order, p_waybill: waybill.trim(), p_receipt: receiptId, p_note: note.trim() || null }));
+  },
+  async shippingProgress(order: string, stage: "in_transit" | "arrived" | "delivery_failed", note: string) {
     return unwrap(await client.rpc("shipping_progress", { p_order: order, p_stage: stage, p_note: note.trim() || null }));
   },
   async shippingDeliver(order: string, note: string) {
@@ -222,6 +233,55 @@ const methods = {
   },
   async shippingReceiveReturn(order: string, bearer: "naturecare" | "captain", loss: number, note: string) {
     return unwrap(await client.rpc("shipping_receive_return", { p_order: order, p_bearer: bearer, p_loss: loss, p_note: note.trim() || null }));
+  },
+  // Shipping notice photo (private bucket "shipping-receipts"), same contract as the peer proofs.
+  async shippingReceiptIntent(order: string, request: string, name: string, mime: string, size: number, kind: ShippingReceiptKind = "handoff") {
+    return unwrap<ShippingReceiptIntent>(await client.rpc("shipping_receipt_intent", { p_order: order, p_request: request, p_name: name, p_mime: mime, p_size: size, p_kind: kind }));
+  },
+  async shippingReceiptConfirm(id: string) {
+    return unwrap<ShippingReceipt>(await client.rpc("shipping_receipt_confirm", { p_id: id }));
+  },
+  async shippingReceiptList(order: string) {
+    return unwrap<ShippingReceipt[]>(await client.rpc("shipping_receipt_list", { p_order: order }));
+  },
+  /** intent -> storage upload -> confirm, for a local file (uri, plus `file` on web when the picker gives one). Returns the
+   *  confirmed receipt. Pass the same `request` again to retry the same photo safely (the server is idempotent per request). */
+  async uploadShippingReceipt(order: string, file: { uri: string; file?: File; name: string; mimeType: string; size: number }, kind: ShippingReceiptKind = "handoff", request?: string): Promise<ShippingReceipt> {
+    const checked = validateShippingReceipt(file);
+    const intent: ShippingReceiptIntent = await methods.shippingReceiptIntent(order, request ?? randomUUID(), checked.name, checked.mimeType, checked.size, kind);
+    if (!intent.confirmed) {
+      let bytes: ArrayBuffer;
+      if (Platform.OS === "web") bytes = file.file ? await file.file.arrayBuffer() : await (await fetch(file.uri)).arrayBuffer();
+      else {
+        const encoded = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+        // Copy exactly the decoded bytes; Buffer.buffer alone may include an unrelated pooled allocation.
+        bytes = Uint8Array.from(Buffer.from(encoded, "base64")).buffer;
+      }
+      if (bytes.byteLength !== checked.size) throw Error("تغيّر حجم الصورة؛ اختر الصورة من جديد.");
+      const uploaded = await client.storage.from(intent.bucket).upload(intent.path, bytes, { contentType: checked.mimeType, upsert: false });
+      if (uploaded.error && !["409", "Duplicate"].includes(String((uploaded.error as { statusCode?: string }).statusCode)) && !/already exists|duplicate/i.test(uploaded.error.message)) throw uploaded.error;
+    }
+    return methods.shippingReceiptConfirm(intent.id);
+  },
+  /** The officer's pieces still with the companies (per company, per product, and the orders). `company` narrows to one. */
+  async captainShippingStock(company?: string | null) {
+    return unwrap<ShippingStock>(await client.rpc("captain_shipping_stock", { p_company: company ?? null }));
+  },
+  /** Parcels this order could give away (role "source" rows are target orders) or take (role "target"); see ReassignCandidates. */
+  async shippingReassignCandidates(order: string) {
+    return unwrap<ReassignCandidates>(await client.rpc("shipping_reassign_candidates", { p_order: order }));
+  },
+  /** Derived due state of the officer's open shipping orders (use dueMapOf to index by order id). */
+  async captainShippingDue() {
+    return unwrap<ShippingDue[]>(await client.rpc("captain_shipping_due"));
+  },
+  /** Reads (no argument) or saves the pickup/return days per area. */
+  async captainShippingSettings(save?: ShippingSettingsSave) {
+    return unwrap<ShippingSettings>(await client.rpc("captain_shipping_settings", { p_save: save ?? null }));
+  },
+  /** Cancels `source` as reassigned and moves its parcel (waybill, stage) to `target`; the notice must then be photographed again. */
+  async shippingReassign(source: string, target: string, note: string) {
+    return unwrap(await client.rpc("shipping_reassign", { p_source: source, p_target: target, p_note: note.trim() || null }));
   },
   async requestDecision(order: string, reason: DecisionReason, note: string, request: string) {
     return unwrap<Decision>(await client.rpc("captain_request_decision", { p_order: order, p_reason: reason, p_note: note, p_request: request }));

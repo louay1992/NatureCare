@@ -102,6 +102,11 @@ export function OrderCard({
   onPlan,
   shippingCompany,
   shippingVisible = true,
+  shippingDue,
+  shippingMatch = false,
+  shippingReminded = false,
+  onReassign,
+  onRemind,
 }: {
   order: Order;
   currency: string;
@@ -125,6 +130,16 @@ export function OrderCard({
   shippingCompany?: { name?: string | null; tracking_url_template?: string | null } | null;
   /** Shipping orders: false while the card is off screen, so its glyph does not play. */
   shippingVisible?: boolean;
+  /** Shipping orders: the server due state (captain_shipping_due) of this order; adds the due chip. */
+  shippingDue?: { state: "pickup" | "return" } | null;
+  /** Shipping orders: a parcel at the company can be swapped with this order (client hint, domain/shipping-match): adds a chip. */
+  shippingMatch?: boolean;
+  /** Shipping orders: the customer was reminded to collect today (a small marker). */
+  shippingReminded?: boolean;
+  /** Shipping orders: opens «استبدال المستلم» (card menu and the match chip). */
+  onReassign?: (o: Order) => void;
+  /** Shipping orders due for pickup: opens WhatsApp with the reminder message for this customer. */
+  onRemind?: (o: Order) => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -220,6 +235,10 @@ export function OrderCard({
     // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
     ...(isShipping(o) && action && !actionsDisabled
       ? [{ label: shippingMoves ? "إجراءات الشحنة" : "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
+    ...(onRemind && isShipping(o) && shippingDue?.state === "pickup" && o.customer_phone && !actionsDisabled
+      ? [{ label: shippingReminded ? "ذكّر الزبون مجدداً" : "ذكّر الزبون بالاستلام", icon: "wa", onPress: () => onRemind(o) }] : []),
+    ...(onReassign && isShipping(o) && shippingMoves && shippingOps(o).includes("reassign") && !actionsDisabled
+      ? [{ label: "استبدال المستلم", icon: "swap", onPress: () => onReassign(o) }] : []),
     ...(trackUrl ? [{ label: "تتبّع الشحنة", icon: "pin", onPress: () => link(trackUrl) }] : []),
     ...(isShipping(o) && o.waybill_no ? [{ label: "نسخ رقم البوليصة", icon: "copy", onPress: () => copy(o.waybill_no!, "رقم البوليصة") }] : []),
     ...contactButtons.filter((b) => b.url).map((b) => ({ label: b.label, icon: b.icon, onPress: () => link(b.url!) })),
@@ -356,7 +375,26 @@ export function OrderCard({
           trackingUrl={trackUrl}
           onTrack={trackUrl ? () => link(trackUrl) : undefined}
           onCopy={(v) => copy(v, "رقم البوليصة")}
+          contact={o.shipping_contact}
+          due={shippingDue}
         />
+      ) : null}
+      {shipping && (shippingReminded || (shippingMatch && onReassign)) ? (
+        <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+          {shippingMatch && onReassign ? (
+            <Pressable testID={"shipping-match-" + o.id} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={() => onReassign(o)}
+              style={({ pressed }) => [s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: pressed ? colors.soft : colors.infoFill, borderWidth: 1, borderColor: colors.info }]}>
+              <Icon name="swap" size={14} color={colors.info} />
+              <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.info }}>شحنة مطابقة متاحة</Text>
+            </Pressable>
+          ) : null}
+          {shippingReminded ? (
+            <View testID={"shipping-reminded-" + o.id} accessible accessibilityLabel="ذُكّر الزبون اليوم" style={[s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: colors.successFill }]}>
+              <Icon name="checkc" size={14} color={colors.green} />
+              <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.green }}>ذُكّر اليوم</Text>
+            </View>
+          ) : null}
+        </View>
       ) : null}
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
@@ -495,7 +533,8 @@ export function OrderCard({
       )}
       {/* Actions: the stage's main action, the state, and the contacts the captain keeps on his cards. */}
       {(action || isOpen || showContacts) && (
-        <View style={[s.row, { gap: 6, borderTopWidth: comfy ? StyleSheet.hairlineWidth : 0, borderColor: colors.border, paddingTop: comfy ? 10 : 2 }]}>
+        // A shipping card gives the main button its own full-width row (its label is long), the state and contacts wrap below it.
+        <View style={[s.row, { gap: 6 }, shipping ? { flexWrap: "wrap", rowGap: 6 } : null, { borderTopWidth: comfy ? StyleSheet.hairlineWidth : 0, borderColor: colors.border, paddingTop: comfy ? 10 : 2 }]}>
           {action && (
             <Pressable
               accessibilityRole="button"
@@ -503,10 +542,13 @@ export function OrderCard({
               disabled={actionsDisabled}
               accessibilityState={{ disabled: actionsDisabled }}
               onPress={() => onAction(o, action)}
-              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0, minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, shipping ? { width: "100%" } : { flex: 1, minWidth: 0 }, { minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
               <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color={quiet ? colors.primary : "#fff"} size={18} />
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.actionText, { color: quiet ? colors.primary : "#fff", flexShrink: 1 }]}>{actionLabel}</Text>
+              <Text
+                {...(shipping ? {} : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 })}
+                style={[styles.actionText, { color: quiet ? colors.primary : "#fff", flexShrink: 1 }, shipping ? { textAlign: "center" } : null]}
+              >{actionLabel}</Text>
             </Pressable>
           )}
           {isOpen && (
@@ -515,7 +557,7 @@ export function OrderCard({
               accessibilityLabel="تغيير حالة الطلب"
               accessibilityHint="يفتح الحالات وملاحظة الكابتن"
               onPress={() => onStatus(o)}
-              style={({ pressed }) => [s.row, styles.action, statusLabel ? { flexGrow: action ? 0 : 1, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, statusLabel ? { flexGrow: action && !shipping ? 0 : 0, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
             >
               <Icon name="note" color={colors.primary} size={18} />
               {statusLabel && (
@@ -525,7 +567,7 @@ export function OrderCard({
               )}
             </Pressable>
           )}
-          {!action && <View style={{ flex: 1 }} />}
+          {(!action || shipping) && <View style={{ flex: 1 }} />}
           {showContacts &&
             contactButtons
               // Dense cards and narrow screens keep fewer buttons; the rest stay in «⋯».
