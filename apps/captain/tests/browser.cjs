@@ -77,6 +77,8 @@ const http = require("node:http");
   const appReports = [];
   // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
   let ops34 = null;
+  // Door delivery and Sham Cash (20261202110000): off (not found) until its part of the journey.
+  let payments = null;
   const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
@@ -485,6 +487,20 @@ const http = require("node:http");
     else if (/\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
       // A deployed 3.4 server has no peer operations yet: optional attention must not break login or the dashboard.
       return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
+    }
+    else if (/\/rpc\/(captain_payment_breakdown|captain_payment_account|captain_confirm_payment|captain_change_payment_method)$/.test(p)) {
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+      if (!payments) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
+      const name = p.split("/").pop();
+      payments.calls.push({ name, body });
+      if (name === "captain_payment_account") result = { code: "SC-2201-5588", account_name: "محمد التجريبي" };
+      else if (name === "captain_payment_breakdown") result = payments.breakdown;
+      else {
+        const o = orders.find((x) => x.id === body.p_order);
+        if (name === "captain_confirm_payment") Object.assign(o, { payment_status: "paid", paid_at: now() });
+        else Object.assign(o, { payment_method: body.p_method, payment_status: body.p_method === "shamcash_prepaid" ? "awaiting" : "due" });
+        result = { order_id: o.id, order_no: o.order_no, method: o.payment_method, status: o.payment_status, paid_at: o.paid_at || null, changed: name !== "captain_confirm_payment" };
+      }
     }
     else if (ops34Names.test(p)) {
       const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
@@ -1996,6 +2012,7 @@ const http = require("node:http");
       customer_name: "مستلمة الرصيد", note: null, total: 67000, items_total: 60000, delivery_fee: 7000, fulfillment_warehouse_id: "w1",
       order_items: [{ ...base.order_items[0], id: "ia1" }] };
     orders = [...orders, personal];
+    const ops34Saved = ops34;
     ops34 = null;
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await page.getByTestId("tab-orders").click();
@@ -2028,6 +2045,82 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "wallet-order-details.png") });
     await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    // Door delivery and Sham Cash prepaid (20261202110000): tags, delivery waits for «تأكيد الدفع», the method can
+    // change (told to the administration and the marketer), and a paid order collects nothing at the door.
+    const prepaid = { ...base, id: "00000000-0000-0000-0000-0000000000b1", order_no: 1501, status: "in_delivery", order_source: "marketer_app",
+      customer_name: "زبونة شام كاش", customer_address: "المزة، شارع الفيلات، بناء 12، الطابق 3 — قرب الفرن", note: null, total: 66500, items_total: 60000,
+      delivery_fee: 6500, delivery_mode: "door", door_fee: 1500, door_address: { street: "المزة، شارع الفيلات", building: "12", floor: "3", landmark: "قرب الفرن" },
+      payment_method: "shamcash_prepaid", payment_status: "awaiting", fulfillment_warehouse_id: "w1", order_items: [{ ...base.order_items[0], id: "ib1" }] };
+    orders = [...orders, prepaid];
+    payments = { calls: [], breakdown: { from: "2026-12-02", to: "2026-12-02", awaiting: 1, currency: "ل.س",
+      methods: [{ method: "cash", label: "نقداً عند الاستلام", orders: 2, company: 120000, wages: 10000, door_fees: 0, received: 130000 },
+        { method: "shamcash_cod", label: "شام كاش عند الاستلام", orders: 0, company: 0, wages: 0, door_fees: 0, received: 0 },
+        { method: "shamcash_prepaid", label: "شام كاش مسبقاً", orders: 1, company: 60000, wages: 6500, door_fees: 1500, received: 66500 }],
+      totals: { orders: 3, company: 180000, wages: 16500, door_fees: 1500, door_orders: 1, received: 196500, cash: 130000, shamcash: 66500 } } };
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    const prepaidCard = page.getByTestId("order-" + prepaid.id);
+    await page.getByTestId("fresh-orders").or(prepaidCard).first().waitFor();
+    if (await page.getByTestId("fresh-orders").count()) await page.getByTestId("fresh-orders").click();
+    await prepaidCard.waitFor();
+    await page.getByTestId("pay-" + prepaid.id + "-door").waitFor();
+    await page.getByTestId("pay-" + prepaid.id + "-awaiting").waitFor();
+    await page.getByTestId("confirm-payment-" + prepaid.id).waitFor();
+    assert.match(norm(await prepaidCard.innerText()), /بانتظار الدفع المسبق/);
+    await prepaidCard.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "payment-card-awaiting.png") });
+    // Delivery first asks for the payment confirmation; nothing is delivered.
+    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
+    await page.getByTestId("payment-before-delivery").waitFor();
+    await page.getByTestId("captain-shamcash-code").getByText("SC-2201-5588").waitFor();
+    assert.equal(calls.filter((c) => c.path.endsWith("/deliver_order") && c.body?.p_order === prepaid.id).length, 0);
+    await page.screenshot({ path: path.join(out, "payment-confirm-before-delivery.png") });
+    // Change the method from the sheet: Sham Cash on delivery, with a reason.
+    await page.getByTestId("payment-open-method").click();
+    await page.getByTestId("payment-methods").waitFor();
+    await page.getByTestId("method-shamcash_cod").click();
+    await page.getByTestId("payment-method-note").fill("الزبونة تفضّل الدفع عند الوصول");
+    await page.screenshot({ path: path.join(out, "payment-change-method.png") });
+    await page.getByTestId("payment-method-save").click();
+    await page.getByTestId("pay-" + prepaid.id + "-cod").waitFor();
+    const change = payments.calls.find((c) => c.name === "captain_change_payment_method");
+    assert.deepEqual([change.body.p_order, change.body.p_method, change.body.p_note], [prepaid.id, "shamcash_cod", "الزبونة تفضّل الدفع عند الوصول"]);
+    assert.match(change.body.p_request, /^[0-9a-f-]{36}$/);
+    assert.match(norm(await prepaidCard.innerText()), /للتحصيل بشام كاش/);
+    // Back to prepaid from the card menu, then «تأكيد الدفع» on the card.
+    await prepaidCard.getByRole("button", { name: "إجراءات الطلب " + prepaid.order_no, exact: true }).click();
+    await page.getByRole("menuitem", { name: "تغيير طريقة الدفع", exact: true }).click();
+    await page.getByTestId("method-shamcash_prepaid").click();
+    await page.getByTestId("payment-method-save").click();
+    await page.getByTestId("confirm-payment-" + prepaid.id).click();
+    await page.getByTestId("payment-confirm").waitFor();
+    assert.equal(await page.getByTestId("payment-before-delivery").count(), 0, "opened from the card, not by a delivery");
+    await page.getByTestId("payment-confirm").click();
+    await page.getByTestId("pay-" + prepaid.id + "-paid").waitFor();
+    assert.equal(payments.calls.filter((c) => c.name === "captain_confirm_payment").length, 1);
+    assert.match(norm(await prepaidCard.innerText()), /مدفوع مسبقاً · لا تحصيل/);
+    assert.doesNotMatch(norm(await prepaidCard.innerText()), /66,500/, "a paid prepaid order shows nothing to collect");
+    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
+    // The delivery confirmation collects 0 and explains the custody.
+    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
+    await page.getByTestId("confirm-delivery-hold").waitFor();
+    assert.equal(norm(await page.getByTestId("confirm-delivery-amount").innerText()), "0 ل.س");
+    assert.match(norm(await page.getByTestId("confirm-delivery-prepaid").innerText()), /لا تحصيل عند الباب[\s\S]*على عهدتك للإدارة/);
+    await page.screenshot({ path: path.join(out, "payment-delivery-zero.png") });
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
+    await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
+    // «حسابي»: the period by payment method (cash in hand, Sham Cash received, door fees within the wages).
+    ops34 = ops34Saved;
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("payment-breakdown").waitFor();
+    assert.match(norm(await page.getByTestId("payment-breakdown").getAttribute("aria-label")), /نقداً 130,000.ل\.س، شام كاش 66,500.ل\.س/);
+    await page.getByTestId("payment-breakdown").click();
+    await page.getByTestId("payment-method-shamcash_prepaid").waitFor();
+    assert.match(norm(await page.getByTestId("payment-method-shamcash_prepaid").innerText()), /للإدارة 60,000.ل\.س · أجورك 6,500.ل\.س \(منها لباب المنزل 1,500.ل\.س\)/);
+    assert.equal(await page.getByTestId("payment-method-shamcash_cod").count(), 0, "a method without orders is not listed");
+    await page.getByTestId("payment-breakdown").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "payment-finance-breakdown.png") });
+    ops34 = null;
     networkDown = true;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
