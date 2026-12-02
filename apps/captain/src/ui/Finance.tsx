@@ -647,10 +647,11 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     finally { if (n === read.current) setLoading(false); }
     api.custodyLog({ from: r.from, to: r.to, desc: true, limit: FEED_LIMIT }).then((x) => { if (n === read.current) setLog(x); })
       .catch((e) => { if (n === read.current) setLogError((e as Error).message); });
-    // Optional on older servers: pending transfers and the last round only add context.
-    if (onPeer) api.peerPage({ kind: "cash", direction: "outgoing", status: "pending" }).then((x) => { if (n === read.current) setPending(x.rows || []); }).catch(() => {});
+    // Optional on older servers: pending transfers and the last round only add context. Pending transfers are read
+    // whatever the transfer shortcut shows, so a reserved amount on the card always has its entries under «معلّقة».
+    api.peerPage({ kind: "cash", direction: "outgoing", status: "pending" }).then((x) => { if (n === read.current) setPending(x.rows || []); }).catch(() => {});
     api.rounds().then((x) => { if (n === read.current) setRound(x?.[0] || null); }).catch(() => {});
-  }, [r, onPeer]);
+  }, [r]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
   const maxDay = Math.max(1, ...(o?.days || []).map((d) => d.delivered));
   const rangeText = r.from === r.to ? dayTitle(r.from, today) : `${dayDate(r.from)} ← ${dayDate(r.to)}`;
@@ -720,7 +721,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             ) : (
               <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><KitLogo size={44} mode="wait" label="جارٍ تحميل المركز المالي" /></View>
             )}
-            {o?.peer_reserved != null && (
+            {/* The split is an exception: only when part of the custody is actually held by a pending transfer. */}
+            {!!o && Number(o.peer_reserved ?? 0) > 0 && (
               <SplitBar testID="custody-split" parts={[
                 { key: "available", label: "متاح للتحويل والتسديد", value: Number(o.peer_available), text: m(Number(o.peer_available)), tone: "light" },
                 { key: "reserved", label: "محجوز لتحويل معلّق", value: Number(o.peer_reserved), text: m(Number(o.peer_reserved)), tone: "accent" },
@@ -832,7 +834,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               <View style={{ gap: 6 }}>
                 <DayHeader title="معلّقة" trailing="لا تدخل في الرصيد الجاري" />
                 {pending.map((t) => (
-                  <Pressable key={t.id} testID={"pending-" + t.id} accessibilityRole="button" onPress={() => onPeer?.()}
+                  <Pressable key={t.id} testID={"pending-" + t.id} accessibilityRole="button" onPress={() => (onPeerTransfer ? onPeerTransfer(t.id) : onPeer?.())}
                     accessibilityLabel={`تحويل عهدة إلى ${t.receiver_name}، ${m(Number(t.amount || 0))}، بانتظار استلامه`}
                     style={[s.row, { gap: 12, padding: 12, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: colors.accent, backgroundColor: colors.warningFill }]}>
                     <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="hourglass" size={18} color={colors.warning} /></View>
