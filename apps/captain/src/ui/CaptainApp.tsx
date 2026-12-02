@@ -20,7 +20,6 @@ import {
   Pressable,
   ScrollView,
   Dimensions,
-  Switch,
   StyleSheet,
   TextInput,
   View,
@@ -135,6 +134,12 @@ import {
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
+type Diagnostic = { error: string } | { permission: string; configured: boolean; bound: boolean; preview: boolean };
+const permissionText = (p: string) =>
+  p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
+/** The header's way back, named after where it leads. */
+const backLabelTo = (screen: string) =>
+  ({ settings: "رجوع إلى الإعدادات", hub: "رجوع إلى متجرك", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "finance-log"
   | "statement"
@@ -256,7 +261,8 @@ function AppContent() {
     [confirmation, setConfirmation] = useState<Confirmation | null>(null),
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
     [toast, setToast] = useState<{ text: string; error: boolean } | null>(null),
-    [diagnostic, setDiagnostic] = useState(""),
+    [diagnostic, setDiagnostic] = useState<Diagnostic | null>(null),
+    [diagBusy, setDiagBusy] = useState(false),
     [otaBusy, setOtaBusy] = useState(false),
     [refreshing, setRefreshing] = useState(false),
     [confirmationError, setConfirmationError] = useState(""),
@@ -1865,7 +1871,7 @@ function AppContent() {
           <PrefGroup order={0} title="التطبيق">
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
             <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
-              onPress={() => { navigate("diagnostics"); setDiagnostic(""); }} />
+              onPress={() => { navigate("diagnostics"); setDiagnostic(null); }} />
             <PrefAction icon={<Icon name="refresh" size={18} color={colors.primary} />} title="تحديث التطبيق" detail={release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}
               value={appVersion} badge={release ? 1 : 0} onPress={() => navigate("updates")} />
           </PrefGroup>
@@ -1884,96 +1890,79 @@ function AppContent() {
         </ScrollView>
       );
     else if (screen === "diagnostics")
+      // Two groups: what the captain can do for notifications on this phone, then a check that lists each link
+      // (permission, Firebase in this build, the account binding) as a row with its own state.
       page = (
-        <ScrollView contentContainerStyle={s.content}>
+        <ScrollView contentContainerStyle={s.content} testID="diagnostics-screen">
           <BackBar label="رجوع إلى الإعدادات" onPress={() => navigate("settings")} title="الإشعارات وفحص الاتصال" />
-          <Card style={{ gap: 12 }}>
-            <Text>
-              الإشعارات تربط بهذا الحساب والجهاز، وتفتح الطلب المرتبط بها.
-            </Text>
-            <Button
-              label="تفعيل إشعارات الجهاز"
-              icon="bell"
-              disabled={model.busy || model.readonly}
-              onPress={() => void enablePush()}
-            />
-            <Button
-              label="فحص الحالة"
-              outline
-              onPress={() =>
-                void push
-                  .diagnostics()
-                  .then((d) =>
-                    setDiagnostic(
-                      `إذن الإشعارات: ${d.permission}\nإعداد Firebase: ${d.configured ? "مضمن" : "غير مضمن في هذا البناء"}\nربط الحساب: ${d.bound ? "محفوظ" : "غير محفوظ"}\n${d.preview ? "نسخة معاينة بحزمة مستقلة" : ""}`,
-                    ),
-                  )
-                  .catch((e) => setDiagnostic(e.message))
-              }
-            />
-            <Button
-              label="إرسال إشعار تجريبي للجهاز"
-              outline
-              disabled={model.busy || model.readonly}
-              onPress={() =>
-                void run(
-                  () => push.test(),
-                  "تم إرسال الاختبار لهذا الجهاز",
-                  false,
-                ).catch(() => {})
-              }
-            />
-            {diagnostic && <Text selectable>{diagnostic}</Text>}
-            <Button
-              label="فتح إعدادات الجهاز"
-              outline
-              onPress={() => void Linking.openSettings()}
-            />
-          </Card>
+          <Text style={s.muted}>تصل إشعارات الطلبات إلى هذا الهاتف وحسابك فقط، وتفتح الطلب المرتبط بها.</Text>
+          <PrefGroup order={0} title="الإشعارات على هذا الهاتف">
+            <PrefAction testID="diag-enable" icon={<Icon name="bell" size={18} color={colors.primary} />} title="تفعيل إشعارات الجهاز" detail="يطلب الإذن ويربط هذا الهاتف بحسابك"
+              disabled={model.busy || model.readonly} onPress={() => void enablePush()} />
+            <PrefAction testID="diag-test" icon={<Icon name="msg" size={18} color={colors.primary} />} title="إرسال إشعار تجريبي" detail="يصلك خلال ثوانٍ إن كان الاتصال سليماً"
+              disabled={model.busy || model.readonly} onPress={() => void run(() => push.test(), "تم إرسال الاختبار لهذا الجهاز", false).catch(() => {})} />
+            <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="فتح إعدادات الجهاز" detail="للسماح بالإشعارات إن رفضتها سابقاً"
+              onPress={() => void Linking.openSettings()} />
+          </PrefGroup>
+          <PrefGroup order={1} title="فحص الاتصال">
+            {diagnostic && "error" in diagnostic && (
+              <PrefRow icon={<Icon name="xc" size={18} color={colors.red} />} title="تعذّر الفحص" detail={diagnostic.error} />
+            )}
+            {diagnostic && !("error" in diagnostic) && (
+              <>
+                <PrefRow icon={<Icon name={diagnostic.permission === "granted" ? "checkc" : "xc"} size={18} color={diagnostic.permission === "granted" ? colors.green : colors.red} />}
+                  title="إذن الإشعارات" detail={permissionText(diagnostic.permission)} />
+                <PrefRow icon={<Icon name={diagnostic.configured ? "checkc" : "xc"} size={18} color={diagnostic.configured ? colors.green : colors.red} />}
+                  title="خدمة الإشعارات" detail={diagnostic.configured ? "مضمّنة في هذا البناء" : "غير مضمّنة في هذا البناء"} />
+                <PrefRow icon={<Icon name={diagnostic.bound ? "checkc" : "xc"} size={18} color={diagnostic.bound ? colors.green : colors.red} />}
+                  title="ربط الهاتف بحسابك" detail={diagnostic.bound ? "محفوظ" : "غير محفوظ: اضغط «تفعيل إشعارات الجهاز»"} />
+                {diagnostic.preview && <PrefRow icon={<Icon name="info" size={18} color={colors.primary} />} title="نسخة معاينة" detail="حزمة مستقلة عن التطبيق المنشور" />}
+              </>
+            )}
+            <PrefAction testID="diag-check" icon={<Icon name="refresh" size={18} color={colors.primary} />}
+              title={diagBusy ? "جارٍ الفحص…" : diagnostic ? "إعادة الفحص" : "فحص الحالة"} detail={diagnostic ? undefined : "يعرض كل حلقة في وصول الإشعار وحالتها"}
+              disabled={diagBusy}
+              onPress={() => {
+                setDiagBusy(true);
+                void push.diagnostics()
+                  .then((d) => setDiagnostic({ permission: d.permission, configured: d.configured, bound: d.bound, preview: d.preview }))
+                  .catch((e) => setDiagnostic({ error: e.message }))
+                  .finally(() => setDiagBusy(false));
+              }} />
+          </PrefGroup>
         </ScrollView>
       );
     else if (screen === "updates")
+      // The version first, then the app's own update (automatic download, a search with its waiting label, the APK
+      // ready to install), then the interface update delivered over the air.
       page = (
-        <ScrollView contentContainerStyle={s.content}>
-          <BackBar label="رجوع" onPress={() => navigate(updatesBack)} />
-          <Text style={s.heading}>تحديث التطبيق</Text>
-          <Card style={{ gap: 12 }}>
-            <Text>الإصدار الحالي: {appVersion}</Text>
-            {updates.supported && (
-              <>
-                <View style={s.row}>
-                  <Text style={{ flex: 1 }}>
-                    تنزيل التحديثات تلقائيًا عبر Wi-Fi
-                  </Text>
-                  <Switch
-                    accessibilityLabel="تنزيل التحديثات تلقائيًا عبر Wi-Fi"
-                    value={prefs.autoDownload}
-                    trackColor={{ true: colors.action, false: colors.border }}
-                    onValueChange={(autoDownload) =>
-                      void model
-                        .savePreferences({ autoDownload })
-                        .catch((e) => show(e.message, true))
-                    }
-                  />
-                </View>
-                <Button
-                  label={updates.checking ? "جارٍ البحث…" : "البحث عن تحديث"}
-                  disabled={updates.checking || updates.downloading}
-                  icon="refresh"
-                  onPress={() => void checkUpdates()}
-                />
-              </>
-            )}
-            {release && (
-              <ApkUpdate release={release} updates={updates} busy={model.busy} />
-            )}
-          </Card>
+        <ScrollView contentContainerStyle={s.content} testID="updates-screen">
+          <BackBar label={backLabelTo(updatesBack)} onPress={() => navigate(updatesBack)} title="تحديث التطبيق" />
+          <View style={[s.card, s.row, { gap: 14, padding: 16 }]}>
+            <View style={{ width: 56, height: 56, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
+              <KitLogo size={56} image={brandSource} label={"شعار " + business} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={s.muted}>الإصدار الحالي</Text>
+              <Text style={{ fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }}>{appVersion}{config.preview ? " · معاينة" : ""}</Text>
+              <Text style={{ fontSize: 13, fontWeight: "700", color: release ? colors.action : colors.green }}>{release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}</Text>
+            </View>
+          </View>
+          {updates.supported && (
+            <PrefGroup order={0} title="التطبيق">
+              <PrefRow icon={<Icon name="flash" size={18} color={colors.primary} />} title="تنزيل التحديثات تلقائياً" detail="عبر Wi-Fi فقط، ثم يسألك قبل التثبيت">
+                <FlexSwitch label="تنزيل التحديثات تلقائيًا عبر Wi-Fi" value={prefs.autoDownload}
+                  onChange={(autoDownload) => void model.savePreferences({ autoDownload }).catch((e) => show(e.message, true))} />
+              </PrefRow>
+              <PrefAction testID="updates-check" icon={<Icon name="search" size={18} color={colors.primary} />}
+                title={updates.checking ? "جارٍ البحث…" : "البحث عن تحديث"} disabled={updates.checking || updates.downloading} onPress={() => void checkUpdates()} />
+            </PrefGroup>
+          )}
+          {release && <ApkUpdate release={release} updates={updates} busy={model.busy} />}
           {Updates.isEnabled && !config.quickPreview && (
-            <Card style={{ gap: 12 }}>
-              <Text style={{ fontWeight: "700" }}>تحديث الواجهات</Text>
-              <Button
-                label="التحقق من تحديث الواجهات"
-                disabled={otaBusy || model.busy}
+            <PrefGroup order={1} title="الواجهات">
+              <PrefAction icon={<Icon name="refresh" size={18} color={colors.primary} />} title={otaBusy ? "جارٍ التحقق…" : "التحقق من تحديث الواجهات"}
+                detail="تحديث صغير يصل دون تثبيت جديد" disabled={otaBusy || model.busy}
                 onPress={() => {
                   setOtaBusy(true);
                   void Updates.checkForUpdateAsync()
@@ -1995,9 +1984,8 @@ function AppContent() {
                     })
                     .catch((e) => show(e.message, true))
                     .finally(() => setOtaBusy(false));
-                }}
-              />
-            </Card>
+                }} />
+            </PrefGroup>
           )}
         </ScrollView>
       );

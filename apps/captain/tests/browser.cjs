@@ -2250,6 +2250,21 @@ const http = require("node:http");
     stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    // Settings' two inner screens: the notification check lists each link with its state; the update screen
+    // leads with the version. Both name their way back.
+    await page.getByTestId("settings-screen").waitFor();
+    await page.getByRole("button", { name: "الإشعارات وفحص الاتصال", exact: true }).click();
+    await page.getByTestId("diag-check").click();
+    await page.getByText("إذن الإشعارات", { exact: true }).waitFor();
+    await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
+    await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "settings-updates.png") });
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByTestId("settings-screen").waitFor();
     await page
       .getByRole("button", { name: "تسجيل الخروج", exact: true })
       .click();
