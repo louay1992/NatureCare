@@ -13,8 +13,10 @@ const errorMessage = (e: unknown) => e instanceof Error ? e.message : "تعذّ�
 const title = (t: TransferRow | TransferDetails) => `مناقلة #${t.transfer_no}`;
 const time = (value:string) => new Date(value).toLocaleString("ar-SY-u-nu-latn",{timeZone:"Asia/Damascus",dateStyle:"short",timeStyle:"short"});
 
-export function StockTransfers({ readonly, header, onStockChanged, stamp }: {
+export function StockTransfers({ readonly, header, onStockChanged, stamp, initialId }: {
   readonly:boolean; header?: React.ReactNode; onStockChanged:()=>void; stamp?: number;
+  /** Opens this transfer at once (a held order's «استلام المناقلة»). */
+  initialId?: string;
 }) {
   const { colors,s } = useTheme();
   const [page,setPage] = useState<{rows:TransferRow[];total:number;offset:number}>();
@@ -63,6 +65,13 @@ export function StockTransfers({ readonly, header, onStockChanged, stamp }: {
     return ()=>handler.remove();
   },[detail,editing,opening]);
 
+  const opened=useRef(false);
+  useEffect(()=>{
+    if(!initialId||opened.current||readonly)return;
+    opened.current=true;
+    queueMicrotask(()=>void open(initialId));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[initialId,readonly]);
   async function open(id:string,alreadyOpen=false){
     if(opening||readonly)return;
     setOpening(true);

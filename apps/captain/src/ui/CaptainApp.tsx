@@ -98,6 +98,9 @@ import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
+import { StockHoldPanel } from "./StockHold";
+import { SupplyScreen } from "./Supply";
+import { holdsByOrder } from "../domain/supply";
 import {ClubRewards} from "./ClubRewards";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
@@ -107,6 +110,8 @@ import { randomUUID } from "expo-crypto";
 import { useCaptain } from "../services/useCaptain";
 import { api, ConflictError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
+import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
+import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
@@ -124,6 +129,7 @@ import {
   statusFilters,
   statuses,
   subscriptionTitle,
+  awaitingPayment,
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
@@ -149,7 +155,8 @@ type Screen =
   | "sale"
   | "withdrawals"
   | "profits"
-  | "club-rewards";
+  | "club-rewards"
+  | "supply";
 type Overlay =
   | {
       kind: "details" | "status" | "price";
@@ -161,13 +168,17 @@ type Overlay =
   | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined }
   | { kind: "cart" }
   | { kind: "receipt"; order: Order; priceMode?: undefined }
+  | { kind: "hold"; order: Order; priceMode?: undefined }
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
   | { kind: "shipping"; order: Order; priceMode?: undefined }
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
-  | { kind: "reassign"; order: Order; priceMode?: undefined };
+  | { kind: "reassign"; order: Order; priceMode?: undefined }
+  // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
+  | { kind: "payment"; order: Order; forDelivery?: boolean; priceMode?: undefined }
+  | { kind: "payment-method"; order: Order; priceMode?: undefined };
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
   title: string;
@@ -227,6 +238,7 @@ function AppContent() {
       "statement",
       "round",
       "hub",
+      "supply",
     ] as string[]
   ).includes(route)
     ? (route as Screen)
@@ -327,6 +339,7 @@ function AppContent() {
   const ops: Operations | undefined = data?.operations;
   const byOrder = useMemo(() => followupsByOrder(ops?.followups), [ops?.followups]);
   const revByOrder = useMemo(() => new Map((ops?.revisions || []).map((r) => [r.order_id, r])), [ops?.revisions]);
+  const holdByOrder = useMemo(() => holdsByOrder(data?.holds), [data?.holds]);
   const decByOrder = useMemo(() => {
     const m = new Map<string, Decision>();
     for (const d of ops?.decisions || []) if (!m.has(d.order_id)) m.set(d.order_id, d);
@@ -454,6 +467,11 @@ function AppContent() {
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const [peerBack, setPeerBack] = useState<Screen>("hub");
+  // Stock holds: where the supply screen returns to, and a transfer to open on arrival («استلام المناقلة»).
+  const [supplyBack, setSupplyBack] = useState<Screen>("orders");
+  const [transferTarget, setTransferTarget] = useState<string | undefined>();
+  const openSupply = (from: Screen) => { setOverlay(null); setSupplyBack(from); navigate("supply"); };
+  const openTransfer = (id?: string) => { setOverlay(null); setTransferTarget(id); navigate("stock-transfers"); };
   const [peerKind, setPeerKind] = useState<"cash" | "stock" | undefined>();
   const [peerId, setPeerId] = useState<string>();
   const [peerRequestId, setPeerRequestId] = useState<string>();
@@ -581,6 +599,10 @@ function AppContent() {
         setScreen("stock");
         return true;
       }
+      if (screen === "supply") {
+        setScreen(supplyBack);
+        return true;
+      }
       if (screen === "sale") {
         setScreen(saleBack);
         return true;
@@ -628,6 +650,7 @@ function AppContent() {
     preferencesBack,
     updatesBack,
     saleBack,
+    supplyBack,
     updatePrompt,
     dismissUpdate,
   ]);
@@ -830,6 +853,11 @@ function AppContent() {
       );
       return;
     }
+    // A prepaid Sham Cash order is delivered after the captain confirms the money arrived (or changes the method).
+    if (status === "delivered" && awaitingPayment(o)) {
+      setOverlay({ kind: "payment", order: o, forDelivery: true });
+      return;
+    }
     // 3.7: starting a delivery first offers the captain's private note and planned time (skippable, or off in his
     // preferences).
     if (status === "in_delivery" && o.status !== "in_delivery" && prefs.askPlan && !planned) {
@@ -929,6 +957,16 @@ function AppContent() {
     }
     setOverlay(null);
     show(note || eta ? "الطلب الآن قيد التوصيل، وحُفظت خطتك" : "الطلب الآن قيد التوصيل");
+  }
+  /** Applies a payment result to the order in the snapshot; a confirmation asked by a delivery continues to it. */
+  function paymentSaved(o: Order, r: PaymentResult, forDelivery = false) {
+    const next: Order = { ...o, payment_method: r.method, payment_status: r.status, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null) };
+    setOverlay(null);
+    show(r.status === "paid" ? "تم تأكيد الدفع؛ لا تحصيل عند الباب" : r.changed === false ? "لم تتغير طريقة الدفع" : "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
+    if (forDelivery && r.status === "paid") return next;
+    void model.mutate(async () => null, (snap) => ({ ...snap, orders: snap.orders.map((x) => (x.id === o.id ? { ...x, ...next } : x)) }))
+      .catch(() => void model.refresh());
+    return null;
   }
   async function savePlan(o: Order, note: string, eta: string | null) {
     const saved = await model.mutate(() => api.setPlan(o.id, note, eta), (snapshot) => ({
@@ -1171,6 +1209,10 @@ function AppContent() {
     <View style={{ gap: 12 }}>
       <Text accessibilityRole="header" style={s.pageTitle}>المخزون</Text>
       {data?.peerAvailable && <Button label="مناقلة لكابتن" icon="box" outline onPress={() => openPeer("stock")} />}
+      {data?.holds !== undefined && !model.readonly && (
+        <Button testID="stock-supply" label={data.holds.length ? `طلب من مسؤول التوريد · ${data.holds.length} طلب ينتظر` : "طلب من مسؤول التوريد"}
+          icon="truck" outline onPress={() => openSupply(screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock")} />
+      )}
       <SegmentTabs
         items={[
           { key: "stock" as const, label: "الجرد" },
@@ -1178,7 +1220,7 @@ function AppContent() {
           { key: "stock-invoices" as const, label: "فواتير المنتجات" },
         ]}
         value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"}
-        onChange={(k) => navigate(k)}
+        onChange={(k) => { setTransferTarget(undefined); navigate(k); }}
       />
     </View>
   );
@@ -1531,6 +1573,9 @@ function AppContent() {
               } : undefined}
               onOps={ops ? (kind, o) => (kind === "resume" ? void resume(o) : setOverlay({ kind, order: o })) : undefined}
               onPlan={model.readonly ? undefined : (o) => setOverlay({ kind: "plan", order: o, start: false })}
+              hold={holdByOrder.get(item.id)}
+              onHold={(o) => setOverlay({ kind: "hold", order: o })}
+              onPayment={model.readonly ? undefined : (kind, o) => setOverlay(kind === "confirm" ? { kind: "payment", order: o } : { kind: "payment-method", order: o })}
             />
             </FlashFrame>
             </Stagger>
@@ -1750,9 +1795,13 @@ function AppContent() {
         ownerId={data.owner} readonly={model.readonly} hidden={prefs.hideBalance} initialKind={peerKind} initialId={peerId}
         initialRequestId={peerRequestId}
         onBack={() => navigate(peerBack)} onChanged={() => { void model.refresh(); }} />;
+    else if (screen === "supply")
+      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} readonly={model.readonly} onBack={() => navigate(supplyBack)}
+        onTransfer={(id) => openTransfer(id)} /> : <View style={s.content}><Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." /></View>;
     else if (screen === "stock-transfers")
       page = data.captain.warehouse_id ? <StockTransfers
-        key={data.owner+":"+data.captain.warehouse_id}
+        key={data.owner+":"+data.captain.warehouse_id+":"+(transferTarget||"")}
+        initialId={transferTarget}
         readonly={model.readonly}
         header={stockHeader}
         stamp={data.savedAt}
@@ -1996,6 +2045,35 @@ function AppContent() {
         </Sheet>
       );
     }
+    if (overlay.kind === "hold") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, hold = holdByOrder.get(o.id);
+      return (
+        <Sheet title="توفر المخزون" onClose={() => setOverlay(null)}>
+          {hold ? (
+            <StockHoldPanel key={o.id} hold={hold} readonly={model.readonly} confirm={() => api.confirmStock(o.id)}
+              onSupply={() => openSupply(screen)} onTransfer={(id) => openTransfer(id)}
+              onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
+              onCleared={() => { setOverlay(null); show(`اكتمل مخزون الطلب #${o.order_no}`); void model.refresh(); }} />
+          ) : (
+            <View style={{ alignItems: "center", gap: 8, paddingVertical: 12 }}>
+              <Text style={{ fontWeight: "700" }}>لم يعد الطلب ينتظر مخزوناً</Text>
+              <Button label="إغلاق" outline onPress={() => setOverlay(null)} />
+            </View>
+          )}
+        </Sheet>
+      );
+    }
+    if (overlay.kind === "payment" || overlay.kind === "payment-method") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, close = () => setOverlay(null);
+      return overlay.kind === "payment"
+        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} forDelivery={overlay.forDelivery} onClose={close}
+            onDone={(r) => {
+              // A confirmation asked by a delivery continues to the delivery confirmation with the paid order.
+              const paid = paymentSaved(o, r, overlay.forDelivery);
+              if (paid) changeStatus(paid, "delivered");
+            }} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
+        : <PaymentMethodSheet key={o.id} order={o} onClose={close} onDone={(r) => paymentSaved(o, r)} />;
+    }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);
       const settings = ops?.settings || {};
@@ -2099,6 +2177,8 @@ function AppContent() {
               })
             }
             onEdit={() => setOverlay({ kind: "edit", order: overlay.order })}
+            onHold={() => setOverlay({ kind: "hold", order: overlay.order })}
+            onPayment={model.readonly ? undefined : (kind) => setOverlay(kind === "confirm" ? { kind: "payment", order: overlay.order } : { kind: "payment-method", order: overlay.order })}
             onHandoff={() => setOverlay({ kind: "handoff", order: overlay.order })}
             onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
             onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}

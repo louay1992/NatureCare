@@ -25,9 +25,14 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { StateGlyph } from "@naturecare/ui";
+import { StateGlyph, Stepper as StepTrack } from "@naturecare/ui";
+import { service } from "../api";
+import { vault } from "../vault";
+import { DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTags, PrepaidCodeCard, plusMoney } from "../storefront/CheckoutChoices";
+import { doorProblems, doorSentence, hasChoices, paymentLabels, type CheckoutOptions } from "../storefront/checkoutOptions";
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
 import type { OutboxEntry } from "../storefront/outboxModel";
+import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -56,6 +61,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [undoError, setUndoError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
+  const stock = useCartStock(sales);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const lines = sales.cart.map((i) => {
     const p = catalog.products.find((product) => product.id === i.product_id);
@@ -97,6 +104,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       )}
       {!!undoError && <Banner tone="warning" message={undoError} />}
       {stale > 0 && <Banner tone="danger" message="بعض المنتجات لم تعد في الكتالوج. أزيليها قبل المتابعة." />}
+      {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
       {lines.map(({ i, p, preview }) => (
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
@@ -127,6 +135,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
                   </>}
                 </Pressable>
+              {stock.byProduct.get(i.product_id) && <StockLineNote item={{ ...stock.byProduct.get(i.product_id)!, name: p.name }} onReplace={() => stock.setReplacing(i)} />}
             </>
           )}
           </Card>
@@ -136,6 +145,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
         <Txt kind="caption" tone="faint">أجرة التوصيل والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
+        {!!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
         <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
       </Card>
     </ScrollView>
@@ -150,6 +160,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Button icon={ArrowLeft} title="إتمام الطلب" disabled={!!stale || needsReview || editing != null || !lines.length} onPress={checkout} />
       </View>
     </View>
+    {stock.replacing && <AlternativesGallery area={sales.area} line={stock.replacing} catalog={catalog} profits={profits} hideAmounts={hideAmounts}
+      close={() => stock.setReplacing(null)} replaced={stock.replace} />}
     {lines.map(({ i, p }) => p && editing === i.product_id ? <ProfitEdit key={i.product_id} item={i} product={p} remembered={profits[p.id]} hidden={hideAmounts} close={() => setEditing(null)} onSave={sales.upsert} /> : null)}
     </View>
   );
@@ -197,9 +209,16 @@ function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
 type KnownCustomer = { name: string; phone: string; address?: string | null };
 export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
   /** The order just kept on the phone without a connection, and how to keep one (see ../outbox.ts). */
-  queued?: OutboxEntry; keepOffline?: () => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void }) {
+  queued?: OutboxEntry; keepOffline?: (options: CheckoutOptions | null) => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void }) {
   const color = usePalette();
-  const [step, setStep] = useState(sales.pending ? 3 : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? 3 : 1);
+  type Stage = "customer" | "place" | "payment" | "review";
+  const [stage, setStage] = useState<Stage>(sales.pending ? "review" : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? "review" : "customer");
+  // Door delivery and Sham Cash (20261202150000): what the administration allows now, read when the area is known.
+  // undefined while loading; null on a server without the feature. The last answer is kept for offline orders.
+  const [options, setOptions] = useState<CheckoutOptions | null | undefined>(undefined);
+  const [optionsSaved, setOptionsSaved] = useState(false);
+  const [doorErrors, setDoorErrors] = useState(false);
+  const [prepaidSent, setPrepaidSent] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
@@ -229,23 +248,54 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
     sales.setFromBalance(on);
     if (on && autofill && context) sales.editCustomer({ ...c, name: c.name || context.name, phone: c.phone || localPhone(context.phone) });
   }
+  useEffect(() => {
+    let live = true;
+    service.checkoutOptions(sales.area || undefined).then((value) => {
+      if (!live) return;
+      setOptions(value); setOptionsSaved(false);
+      if (value) void vault.set("checkout.options", value).catch(() => {});
+    }).catch(() => {
+      // No connection: the last answer saved on the phone (prepaid then waits for a connection).
+      void vault.get<CheckoutOptions>("checkout.options").then((saved) => { if (live) { setOptions(saved ? { ...saved, prepaid_ready: null } : null); setOptionsSaved(!!saved); } })
+        .catch(() => { if (live) setOptions(null); });
+    });
+    return () => { live = false; };
+  }, [sales.area]);
+  const choices = !wallet && hasChoices(options);
+  const choice = sales.choice;
   const set = (k: keyof typeof c, v: string) => { setFieldError(""); sales.editCustomer({ ...c, [k]: v }); };
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
-  const steps = ["الزبون", "العنوان", "المراجعة"];
+  const stages: Stage[] = choices ? ["customer", "place", "payment", "review"] : ["customer", "place", "review"];
+  const stageTitles: Record<Stage, string> = { customer: "الزبون", place: choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
+  const steps = stages.map((key) => stageTitles[key]);
+  const stepIndex = Math.max(0, stages.indexOf(stage === "payment" && !choices ? "review" : stage));
   const previous = sales.pending ? undefined : recentCustomerOrder(orders, c.phone);
   const duplicate = previous && previous.id !== duplicateApproved ? previous : undefined;
+  const door = choices && choice.mode === "door";
+  function review() {
+    void run(async () => { await sales.review(catalog, choices ? options : null); setStage("review"); });
+  }
   function next() {
     setFieldError("");
     try {
-      if (step === 1) { checkoutCustomer({ ...c, address: c.address || "---" }); setStep(2); }
-      else if (step === 2) {
+      if (stage === "customer") { checkoutCustomer({ ...c, address: c.address || "---" }); setStage("place"); }
+      else if (stage === "place") {
         if (!sales.province || !sales.area) throw Error("اختاري المحافظة والمنطقة.");
-        if (c.address.trim().length < 3) throw Error("اكتبي عنواناً تفصيلياً.");
-        checkoutCustomer(c);
-        void run(async () => { await sales.review(catalog); setStep(3); });
-      }
+        if (door) {
+          if (Object.keys(doorProblems(choice.door)).length) { setDoorErrors(true); throw Error("أكملي عنوان باب المنزل: الشارع والبناء والطابق."); }
+          checkoutCustomer({ ...c, address: doorSentence(choice.door) });
+        } else {
+          if (c.address.trim().length < 3) throw Error(choices ? "اكتبي عنوان نقطة الاستلام في الشارع." : "اكتبي عنواناً تفصيلياً.");
+          checkoutCustomer(c);
+        }
+        if (choices) setStage("payment"); else review();
+      } else if (stage === "payment") review();
     } catch (e) { setFieldError((e as Error).message); }
+  }
+  async function send() {
+    setPrepaidSent(!wallet && !!q?.payment_method && choice.payment === "shamcash_prepaid");
+    await confirm();
   }
   if (confirmationId && confirmationWallet) {
     const placed = walletOrders?.find((order) => order.id === confirmationId);
@@ -285,6 +335,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         { label: "الزبون", value: placed.customer_name },
         { label: "المبلغ الإجمالي", value: hide(placed.total), strong: true },
         { label: "أجرة التوصيل", value: hide(placed.delivery_fee) },
+        ...(placed.payment?.delivery_mode === "door" ? [{ label: "منها توصيل لباب المنزل", value: hide(placed.payment.door_fee) }] : []),
+        ...(placed.payment && placed.payment.method !== "cash" ? [{ label: "طريقة الدفع", value: paymentLabels[placed.payment.method] }] : []),
         { label: "التاريخ", value: formatDate(placed.created_at) },
       ]}>
         <Button title="مشاركة تأكيد الطلب" variant="ghost" onPress={() => {
@@ -294,6 +346,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         }} />
       </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل رقمه وتفاصيله." />}
       {!!shareError && <Banner tone="warning" message={shareError} />}
+      {(placed ? placed.payment?.method === "shamcash_prepaid" : prepaidSent) && <PrepaidCodeCard orderId={confirmationId} hideAmounts={hideAmounts} refreshKey={placed?.payment?.status} />}
       <Button send completed title="أُرسل الطلب" onPress={() => {}} />
       {placed && openOrder && <Button title="فتح تفاصيل الطلب" onPress={() => openOrder(confirmationId)} />}
       {!placed && refresh && <Button title="تحديث تفاصيل الطلب" variant="secondary" onPress={refresh} loading={busy} />}
@@ -302,17 +355,13 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
   }
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={`إتمام الطلب، ${steps[step - 1]}`}
-        accessibilityValue={{ min: 1, max: 3, now: step }} style={{ flexDirection: "row-reverse", gap: space.xs }}>
-        {steps.map((t, i) => (
-          <View key={t} style={{ flex: 1, gap: 4 }}>
-            <View style={{ height: 4, borderRadius: 2, backgroundColor: step > i ? color.brand : color.line }} />
-            <Txt kind="caption" tone={step === i + 1 ? "brand" : "faint"} style={{ textAlign: "center" }}>{t}</Txt>
-          </View>
-        ))}
-      </View>
+      <StepTrack steps={steps} current={stepIndex} onStep={sales.pending ? undefined : (index) => {
+        if (index >= stepIndex) return;
+        setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
+      }} />
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
-      {step === 1 && (
+      {stage === "review" && !wallet && !sales.pending && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, choices ? options : null); })} />}
+      {stage === "customer" && (
         <Card style={{ gap: space.md }}>
           {(canPayFromBalance || sales.fromBalance) && <View style={{ gap: space.sm }}>
             <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: space.md, minHeight: touch }}>
@@ -344,19 +393,29 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
           <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
         </Card>
       )}
-      {step === 2 && (
+      {stage === "place" && (
         <Card style={{ gap: space.md }}>
           <SearchSelect label="المحافظة" options={catalog.provinces} value={sales.province} error={fieldError && !sales.province ? "اختاري المحافظة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(id, ""); }} />
           {!!sales.province && <SearchSelect label="المنطقة" options={catalog.areas.filter((a) => a.province_id === sales.province)} value={sales.area} error={fieldError && !sales.area ? "اختاري المنطقة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(sales.province, id); }} />}
-          <Field error={fieldError && c.address.trim().length < 3 ? "اكتبي عنواناً تفصيلياً" : undefined} label="العنوان التفصيلي" multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />
+          {choices && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
+          {door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />
+          : <Field error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
           <Field label="ملاحظة للكابتن (اختياري)" multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
-          <Button title="مراجعة السعر وأجرة التوصيل" loading={busy} disabled={!!estimate?.short} onPress={next} />
-          <Button variant="ghost" title="رجوع" onPress={() => setStep(1)} />
+          <Button title={choices ? "التالي: طريقة الدفع" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || options === undefined && !wallet} onPress={next} />
+          <Button variant="ghost" title="رجوع" onPress={() => setStage("customer")} />
         </Card>
       )}
-      {step === 3 && (
+      {stage === "payment" && choices && options && (
+        <Card style={{ gap: space.md }}>
+          <Txt kind="heading">طريقة الدفع</Txt>
+          <PaymentChoice options={options} choice={choice} offline={optionsSaved} onChange={(next) => { setFieldError(""); sales.setChoice(next); }} />
+          <Button title="مراجعة السعر وأجرة التوصيل" loading={busy} onPress={next} />
+          <Button variant="ghost" title="رجوع" onPress={() => setStage("place")} />
+        </Card>
+      )}
+      {stage === "review" && (
         <Card style={{ gap: space.sm }}>
           {sales.pending ? (
             <Banner tone="warning" message="هذا طلب سبق إرساله ولم يصلنا تأكيده. اضغطي للتحقق من نفس الإرسال، ولن يُنشأ طلب ثانٍ." />
@@ -388,6 +447,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
               {sales.estimate.lines.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
               <Row label="قيمة المنتجات" value={hide(sales.estimate.items_total)} />
               <Row label="أجرة التوصيل" value={sales.estimate.delivery_fee == null ? "تُحسب عند الإرسال" : hide(sales.estimate.delivery_fee)} />
+              {choices && choice.mode === "door" && <Row label="منها توصيل لباب المنزل" value={options ? hide(options.door_fee) : "—"} tone="soft" />}
+              {choices && <Row label="طريقة الدفع" value={paymentLabels[choice.payment]} tone="soft" />}
               <Row label="ربحك المتوقع" value={hide(sales.estimate.profit)} tone="success" />
               <Row label="المطلوب من الزبون (تقديري)" value={sales.estimate.total == null ? "—" : hide(sales.estimate.total)} strong tone="brand" />
             </>
@@ -396,10 +457,16 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
               <>
                 <Txt kind="title">مراجعة الطلب</Txt>
                 <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
-                <Txt tone="soft">{c.address}</Txt>
+                <Txt tone="soft">{sales.orderCustomer().address}</Txt>
+                {q.payment_method && <PaymentTags payment={{ delivery_mode: q.delivery_mode ?? "street", door_fee: q.door_fee ?? 0, method: q.payment_method,
+                  status: q.payment_method === "shamcash_prepaid" ? "awaiting" : "due" }} />}
                 {q.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={formatMoney(i.unit_price * i.qty)} />)}
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
-                <Row label="أجرة التوصيل" value={formatMoney(q.delivery_fee)} />
+                {q.delivery_mode === "door" && q.area_fee != null ? <>
+                  <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
+                  <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />
+                </> : <Row label="أجرة التوصيل" value={formatMoney(q.delivery_fee)} />}
+                {q.payment_method && <Row label="طريقة الدفع" value={paymentLabels[q.payment_method]} />}
                 <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
                 <Row label="المطلوب من الزبون" value={formatMoney(q.total)} strong tone="brand" />
               </>
@@ -412,11 +479,11 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
             <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
           </Card>}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
-            <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline()} />
+            <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(choices ? options ?? null : null)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog); })} />
           </> : <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
-            disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void confirm()} />}
-          {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStep(2); }} />}
+            disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
+          {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
     </ScrollView>

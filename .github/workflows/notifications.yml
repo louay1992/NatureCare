@@ -59,6 +59,9 @@ jobs:
       - run: node tests/personal-returns-console-browser.cjs
       - run: node tests/console-earnings-browser.cjs
       - run: node tests/console-stock-browser.cjs
+      - run: node tests/console-supply-browser.cjs
+      - run: node tests/console-payments-browser.cjs
+      - run: node tests/console-shipping-browser.cjs
       - run: node tests/console-users-browser.cjs
       - run: node tests/console-teams-browser.cjs
       - run: node tests/console-orders-browser.cjs

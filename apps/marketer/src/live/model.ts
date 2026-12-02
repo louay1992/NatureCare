@@ -1,3 +1,4 @@
+import type { OptionsPacket, OrderPayment } from "./storefront/checkoutOptions";
 export type Item = { product_id: string; qty: number; profit: number };
 export type Customer = {
   name: string;
@@ -61,6 +62,8 @@ export type Order = {
   items: { product_id?: string; name: string; qty: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
   // Discounts approved by the administration, taken from this order's profit (absent on an older server).
   adjustments?: { amount: number; reason: string; decided_at: string }[];
+  // Door delivery and the payment method (absent on a server before 20261202150000).
+  payment?: OrderPayment;
 };
 export type Profile = {
   name: string;
@@ -76,6 +79,11 @@ export type Quote = {
   items_total: number;
   delivery_fee: number;
   total: number;
+  // commerce_quote_order_v2: the area fee and the door fee inside delivery_fee, and the chosen method.
+  area_fee?: number;
+  door_fee?: number;
+  delivery_mode?: "street" | "door";
+  payment_method?: "cash" | "shamcash_cod" | "shamcash_prepaid";
   items: { name: string; qty: number; unit_price: number; profit: number }[];
 };
 export type Submission = {
@@ -85,6 +93,8 @@ export type Submission = {
   p_area: string;
   p_customer: Customer;
   p_items: Item[];
+  /** Delivery and payment choice; present only when the server offers it (sent through the v2 functions). */
+  p_options?: OptionsPacket;
 };
 export const statuses: Record<string, string> = {
   new: "بانتظار الإسناد",
@@ -168,7 +178,7 @@ export function registerProblems(f: RegisterForm): Partial<Record<keyof Register
   return out;
 }
 
-export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" | "admin_cancel" | "edit" | "marketer_cancel" };
+export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" | "admin_cancel" | "edit" | "marketer_cancel" | "payment" | "payment_method"; note?: string };
 
 // The person's earnings ledger as the server keeps it (balance already excludes withdrawals in progress).
 export type LedgerEntry = { id: number; kind: string; role: string | null; amount: number; order_no: number | null; reason: string | null; at: string };

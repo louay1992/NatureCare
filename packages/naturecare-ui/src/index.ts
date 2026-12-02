@@ -23,3 +23,5 @@ export { Segmented } from "./Segmented";
 export type { SegmentOption } from "./Segmented";
 export { SyncChip, SplitBar, QuickActions, DayHeader, FlowBars, Waterfall } from "./Money";
 export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
+export { ChoiceCards } from "./Choice";
+export type { ChoiceOption } from "./Choice";

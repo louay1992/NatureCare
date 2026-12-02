@@ -1,6 +1,7 @@
 import { escapeHTML as E, number as N, date } from './console-model.js';
 import { badge, button, empty, icon, panelHead } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
+import { supplyPanel } from './console-supply.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
@@ -70,7 +71,7 @@ export function movementTable(data,offset,action='inventory-move-page') {
 
 export function warehouseWorkspace(s) {
   const st = s.stock;
-  if (!st.warehouse) return warehouseDirectory(s);
+  if (!st.warehouse) return supplyPanel(s)+warehouseDirectory(s);
   const w = st.warehouses?.find(row=>row.id===st.warehouse) || s.data.warehouses.find(row=>row.id===st.warehouse);
   if (!w) return st.error?inventoryError(st.error,'inventory-retry'):'<p role="status">جارٍ تحميل المستودع…</p>';
   const header = `<section class="panel warehouse-profile"><div>
