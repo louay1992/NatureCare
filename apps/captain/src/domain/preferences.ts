@@ -1,4 +1,5 @@
 import { defaultTabs, parseTabs, serializeTabs } from "./navigation.ts";
+import { parseIdList, parseLenses, parseManual, serializeLenses, serializeManual } from "./lens.ts";
 export const themeIds = ["cedar", "coast", "night"] as const;
 export const basketViews = ["list", "tiles", "progress"] as const;
 export const deliveryHolds = ["2", "3", "5", "tap"] as const;
@@ -16,6 +17,8 @@ const options = {
   navStyle: ["classic", "orb", "compact"],
   // Order cards: comfortable (about 2 per screen), compact (3) or dense (4).
   cardDensity: ["comfortable", "compact", "dense"],
+  // 3.7: how the captain moves orders, area groups and state chips into his own order.
+  reorder: ["drag", "arrows"],
 } as const;
 type ChoiceKey = keyof typeof options;
 export type Preferences = {
@@ -39,6 +42,17 @@ export type Preferences = {
   /** 3.4: «قيد التوصيل» grouped by area, and the area groups the captain folded. */
   groupArea: boolean;
   collapsedAreas: string;
+  /** 3.7: one lens per order state (grouped by area, sort): see domain/lens. */
+  lenses: string;
+  /** 3.7: the captain's manual order of orders per state, of area groups, and of the state chips. */
+  manualOrders: string;
+  areaOrder: string;
+  statusOrder: string;
+  /** 3.7: offer the private note and planned time when a delivery starts. */
+  askPlan: boolean;
+  /** 3.7: where the basket bubble sits (0 top … 1 bottom, on basketSide), and whether its «drag me» hint was seen. */
+  basketY: number;
+  basketHintSeen: boolean;
 };
 
 export const defaults: Preferences = {
@@ -68,6 +82,14 @@ export const defaults: Preferences = {
   cardItems: false,
   groupArea: false,
   collapsedAreas: "",
+  reorder: "drag",
+  lenses: serializeLenses(parseLenses("")),
+  manualOrders: "",
+  areaOrder: "",
+  statusOrder: "",
+  askPlan: true,
+  basketY: 1,
+  basketHintSeen: false,
 };
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -85,11 +107,16 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea"] as const) {
+  for (const key of ["haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }
   result.navTabs = serializeTabs(parseTabs(values.navTabs, result.privateProfit));
   if (typeof values.collapsedAreas === "string") result.collapsedAreas = values.collapsedAreas.split(",").filter((x) => /^[\w-]{1,40}$/.test(x)).slice(0, 200).join(",");
+  if (typeof values.basketY === "number" && Number.isFinite(values.basketY)) result.basketY = Math.max(0, Math.min(1, values.basketY));
+  result.lenses = serializeLenses(parseLenses(values.lenses));
+  result.manualOrders = serializeManual(parseManual(values.manualOrders));
+  result.areaOrder = parseIdList(values.areaOrder).join(",");
+  result.statusOrder = parseIdList(values.statusOrder, 20).join(",");
   return result;
 }

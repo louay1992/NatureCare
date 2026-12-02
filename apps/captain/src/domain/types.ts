@@ -37,6 +37,8 @@ export interface Order {
   delivered_at?: string;
   captain_note?: string;
   captain_note_at?: string;
+  /** The captain's planned time for an order in delivery (captain_set_plan); cleared when it leaves delivery. */
+  captain_eta?: string | null;
   note?: string;
   restored_at?: string | null;
   list_total?: number;
