@@ -9,7 +9,7 @@ import { ListLoading } from "./Loading";
 import { Collapsible } from "./ShippingSwitcher";
 import { api } from "../services/api";
 import { defaultPickupReminderTemplate, renderTemplate } from "../domain/shipping";
-import { daysIssue, parseDays, reminderPlaceholders, unknownPlaceholders } from "../domain/shipping-settings";
+import { daysIssue, parseDays, reminderPlaceholders, templateForDisplay, templateForStorage, unknownPlaceholders } from "../domain/shipping-settings";
 import { type ShippingSettings as Settings, type ShippingSettingsArea } from "../domain/shipping-stock";
 import type { Preferences } from "../domain/preferences";
 
@@ -79,13 +79,15 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
   };
 
   // ---- the reminder message ----
-  const saved = prefs.pickupReminderTemplate || defaultPickupReminderTemplate;
+  // The box shows the Arabic names of the placeholders; the stored message keeps {name} {company} {waybill} {days}.
+  const saved = templateForDisplay(prefs.pickupReminderTemplate || defaultPickupReminderTemplate);
+  const fallback = templateForDisplay(defaultPickupReminderTemplate);
   const [text, setText] = useState(saved);
   const [sel, setSel] = useState({ start: saved.length, end: saved.length });
   const [tplError, setTplError] = useState("");
   useEffect(() => { queueMicrotask(() => setText(saved)); }, [saved]);
-  const preview = useMemo(() => renderTemplate(text, { name: "سارة", company: "شركة الأمل للشحن", waybill: "AB12345", days: 8 }), [text]);
-  const unknown = unknownPlaceholders(text);
+  const preview = useMemo(() => renderTemplate(templateForStorage(text), { name: "سارة", company: "شركة الأمل للشحن", waybill: "AB12345", days: 8 }), [text]);
+  const unknown = unknownPlaceholders(templateForStorage(text));
   const dirty = text.trim() !== saved;
   const isDefault = !prefs.pickupReminderTemplate;
 
@@ -128,7 +130,7 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
           style={[s.input, { minHeight: 130, textAlignVertical: "top", lineHeight: 24, paddingTop: 10 }]} />
         <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
           {placeholders.map(([p, label]) => (
-            <Pressable key={p} accessibilityRole="button" accessibilityLabel={"إدراج " + label} onPress={() => setText((t) => t.slice(0, sel.start) + p + t.slice(sel.end))} style={[s.chip, { minHeight: 44, backgroundColor: colors.soft }]}>
+            <Pressable key={p} accessibilityRole="button" accessibilityLabel={"إدراج " + label} onPress={() => setText((t) => t.slice(0, sel.start) + `{${label}}` + t.slice(sel.end))} style={[s.chip, { minHeight: 44, backgroundColor: colors.soft }]}>
               <Icon name="plus" size={14} color={colors.primary} />
               <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary }}>{label}</Text>
             </Pressable>
@@ -144,14 +146,14 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
           <View style={{ flex: 1 }}>
             <StateButton testID="template-save" label="حفظ الرسالة" doneLabel="حُفظت" disabled={!dirty || !text.trim() || unknown.length > 0} onPress={async () => {
               setTplError("");
-              try { await onSave({ pickupReminderTemplate: text.trim() === defaultPickupReminderTemplate ? "" : text.trim() }); } catch (e) { setTplError(message(e)); throw e; }
+              try { const stored = templateForStorage(text.trim()); await onSave({ pickupReminderTemplate: stored === defaultPickupReminderTemplate ? "" : stored }); } catch (e) { setTplError(message(e)); throw e; }
             }} />
           </View>
           <View style={{ flex: 1 }}><StateButton outline label="إلغاء التغييرات" disabled={!dirty} onPress={async () => setText(saved)} /></View>
         </View>
-        <StateButton outline testID="template-reset" label="استعادة الرسالة الافتراضية" doneLabel="استُعيدت" disabled={isDefault && text === defaultPickupReminderTemplate} onPress={async () => {
+        <StateButton outline testID="template-reset" label="استعادة الرسالة الافتراضية" doneLabel="استُعيدت" disabled={isDefault && text === fallback} onPress={async () => {
           setTplError("");
-          try { await onSave({ pickupReminderTemplate: "" }); setText(defaultPickupReminderTemplate); } catch (e) { setTplError(message(e)); throw e; }
+          try { await onSave({ pickupReminderTemplate: "" }); setText(fallback); } catch (e) { setTplError(message(e)); throw e; }
         }} />
       </Card>
     </View>

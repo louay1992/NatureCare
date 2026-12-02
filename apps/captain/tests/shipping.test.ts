@@ -31,8 +31,9 @@ test("a stage offers only the moves the server allows", () => {
 test("the card's main button says what happens next", () => {
   assert.equal(shippingActionLabel({ shipping_stage: "awaiting_confirmation", status: "assigned" }), "تواصل وأكّد مع الزبون");
   assert.equal(shippingActionLabel({ shipping_stage: "awaiting_handoff", status: "assigned" }), "سلّم الشحنة للشركة");
-  assert.equal(shippingActionLabel({ shipping_stage: "in_transit", status: "in_delivery" }), "إجراءات الشحنة");
-  assert.equal(shippingActionLabel({ shipping_stage: "arrived", status: "in_delivery" }), "إجراءات الشحنة");
+  assert.equal(shippingActionLabel({ shipping_stage: "in_transit", status: "in_delivery" }), "سجّل وصول الشحنة");
+  assert.equal(shippingActionLabel({ shipping_stage: "arrived", status: "in_delivery" }), "سجّل استلام الزبون");
+  assert.equal(shippingActionLabel({ shipping_stage: "return_started", status: "in_delivery" }), "استلم الشحنة الراجعة");
   assert.equal(shippingActionLabel({ shipping_stage: "delivered_by_carrier", status: "delivered" }), null);
   assert.equal(shippingActionLabel({ shipping_stage: "reassigned", status: "cancelled" }), null);
 });

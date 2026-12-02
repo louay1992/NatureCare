@@ -120,13 +120,13 @@ const http = require("node:http");
     await page.waitForTimeout(700);
     await shot("09-list-in-delivery");
     await reveal(4); await shot("09-list-in-delivery-2");
-    for (const [n, name] of [[3, "in-transit"], [4, "delivery-failed"], [6, "return-started"]]) {
-      await open(n, "إجراءات الشحنة");
+    for (const [n, name, label] of [[3, "in-transit", "سجّل وصول الشحنة"], [4, "delivery-failed", "تابع المحاولة الفاشلة"], [6, "return-started", "استلم الشحنة الراجعة"]]) {
+      await open(n, label);
       await shot("10-sheet-" + name);
       await close();
     }
     // 3. Failed attempt form, return form (company default), confirm step, small screen
-    await open(3, "إجراءات الشحنة");
+    await open(3, "سجّل وصول الشحنة");
     await page.getByRole("button", { name: /عمليات أخرى/ }).first().click().catch(() => {});
     await shot("10-sheet-in-transit-more");
     await page.getByRole("button", { name: /محاولة تسليم فاشلة/ }).first().click();

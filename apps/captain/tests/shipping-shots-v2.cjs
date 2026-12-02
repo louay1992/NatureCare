@@ -42,7 +42,7 @@ const http = require("node:http");
     const state = days >= 14 ? "return" : days >= 7 ? "pickup" : null; return state && { order_id: o.id, state, days, pickup_days: 7, return_days: 14 }; }).filter(Boolean);
   const company = { id: "co1", name: "زاجل للشحن", tracking_url: "https://zajil.example/t/{waybill}", return_loss_bearer: "naturecare" };
   const receipts = {}; let slow = 0;
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Damascus", deviceScaleFactor: 2, serviceWorkers: "block" });
+  const context = await browser.newContext({ viewport: { width: Number(process.env.W || 390), height: Number(process.env.H || 844) }, timezoneId: "Asia/Damascus", deviceScaleFactor: 2, serviceWorkers: "block" });
   await context.routeWebSocket("**/*", (ws) => ws.close());
   await context.route("**/*", async (route) => {
     const req = route.request(), u = new URL(req.url());
@@ -101,13 +101,18 @@ const http = require("node:http");
     await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
     await page.getByText("الطلبات", { exact: true }).last().click();
     await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
+    if (process.env.THEME) { // THEME=night|coast: pick the theme through the app's own preferences, then come back
+      await page.getByRole("button", { name: "تخصيص عرض الطلبات" }).first().click();
+      await tap(page.getByTestId("theme-" + process.env.THEME)); await tap(page.getByTestId("theme-apply")); await page.waitForTimeout(600);
+      await page.getByText("الطلبات", { exact: true }).last().click(); await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
+    }
     if (batch === 1) {
       await shot("1-01-delivery-with-switcher");
       await tap(page.getByTestId("switch-shipping"));
       await page.getByTestId("shipping-list").waitFor();
       await shot("1-02-shipping-top");
       for (let i = 3; i <= 7; i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 700); await shot("1-0" + i + "-shipping-scroll"); }
-      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setViewportSize({ width: Number(process.env.W || 390), height: Number(process.env.H || 844) });
     }
     if (batch >= 2) { await tap(page.getByTestId("switch-shipping")); await page.getByTestId("shipping-list").waitFor(); }
     if (batch === 2) {
@@ -139,11 +144,11 @@ const http = require("node:http");
     }
     if (batch === 4) {
       for (const [n, name] of [[7, "handed"], [4, "in-transit"], [5, "arrived-pickup-due"], [6, "failed-return-due"], [10, "update-pending"]]) {
-        await reveal(n); const btn = card(n).getByRole("button", { name: "إجراءات الشحنة", exact: true });
+        await reveal(n); const btn = card(n).getByRole("button", { name: /^(سجّل خروجها للطريق|سجّل وصول الشحنة|سجّل استلام الزبون|تابع المحاولة الفاشلة|استلم الشحنة الراجعة)$/ });
         if (await btn.count()) { await tap(btn); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }).catch(() => {}); await shot("4-" + name); await closeSheet(); }
         else { await card(n).scrollIntoViewIfNeeded(); await shot("4-" + name + "-card"); }
       }
-      await openSheet(6, "إجراءات الشحنة"); await page.getByRole("button", { name: /عمليات أخرى/ }).first().click().catch(() => {}); await page.waitForTimeout(500); await shot("4-other-ops");
+      await openSheet(6, "تابع المحاولة الفاشلة"); await page.getByRole("button", { name: /عمليات أخرى/ }).first().click().catch(() => {}); await page.waitForTimeout(500); await shot("4-other-ops");
       await tap(page.getByRole("button", { name: /رجعت|تم إرجاعه/ })).catch(() => {}); await shot("4-return-form"); await closeSheet();
       await tap(page.getByTestId("section-delivered")); await tap(page.getByTestId("section-returned")); await reveal(8); await shot("4-delivered-and-returned-cards");
     }

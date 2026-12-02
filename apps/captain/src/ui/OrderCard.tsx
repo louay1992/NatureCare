@@ -234,7 +234,7 @@ export function OrderCard({
   const actions: MenuAction[] = [
     // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
     ...(isShipping(o) && action && !actionsDisabled
-      ? [{ label: shippingMoves ? "إجراءات الشحنة" : "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
+      ? [{ label: shippingActionLabel(o) ?? "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
     ...(onRemind && isShipping(o) && shippingDue?.state === "pickup" && o.customer_phone && !actionsDisabled
       ? [{ label: shippingReminded ? "ذكّر الزبون مجدداً" : "ذكّر الزبون بالاستلام", icon: "wa", onPress: () => onRemind(o) }] : []),
     ...(onReassign && isShipping(o) && shippingMoves && shippingOps(o).includes("reassign") && !actionsDisabled
@@ -299,7 +299,7 @@ export function OrderCard({
       accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
       accessibilityState={{ expanded: full }}
       onPress={() => setExpanded(!expanded)}
-      hitSlop={4}
+      hitSlop={6}
       style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed || full ? colors.soft : "transparent", borderWidth: 1, borderColor: colors.border }]}
     >
       <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>{full ? "أقل" : "المنتجات"}</Text>
@@ -382,7 +382,7 @@ export function OrderCard({
       {shipping && (shippingReminded || o.receipt_update_pending || (shippingMatch && onReassign)) ? (
         <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
           {shippingMatch && onReassign ? (
-            <Pressable testID={"shipping-match-" + o.id} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={() => onReassign(o)}
+            <Pressable testID={"shipping-match-" + o.id} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={() => onReassign(o)} hitSlop={{ top: 6, bottom: 6 }}
               style={({ pressed }) => [s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: pressed ? colors.soft : colors.infoFill, borderWidth: 1, borderColor: colors.info }]}>
               <Icon name="swap" size={14} color={colors.info} />
               <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.info }}>شحنة مطابقة متاحة</Text>

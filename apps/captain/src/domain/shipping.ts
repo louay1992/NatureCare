@@ -83,7 +83,13 @@ export function shippingActionLabel(o: Pick<Order, "shipping_stage" | "status">)
   switch (o.shipping_stage) {
     case "awaiting_confirmation": return "تواصل وأكّد مع الزبون";
     case "awaiting_handoff": return "سلّم الشحنة للشركة";
-    default: return "إجراءات الشحنة";
+    // From the company on, the button names the next likely step (the sheet still offers every allowed move).
+    case "handed_to_carrier": return "سجّل خروجها للطريق";
+    case "in_transit": return "سجّل وصول الشحنة";
+    case "arrived": return "سجّل استلام الزبون";
+    case "delivery_failed": return "تابع المحاولة الفاشلة";
+    case "return_started": return "استلم الشحنة الراجعة";
+    default: return "تفاصيل الشحنة";
   }
 }
 

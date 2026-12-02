@@ -479,7 +479,7 @@ export function ShippingSheet({
       {saving && slow ? <Text accessibilityLiveRegion="polite" style={[s.muted, { textAlign: "center" }]}>الاتصال بطيء، ننتظر الخادم…</Text> : null}
     </View>
   ) : offerFooter ? (
-    <FooterButton label="تم" phase="idle" showLogo={false} disabled={false} shakeX={buttonShake.x} onPress={() => onClose?.()} />
+    <FooterButton label="تم" quiet phase="idle" showLogo={false} disabled={false} shakeX={buttonShake.x} onPress={() => onClose?.()} />
   ) : null;
 
   if (!onClose) return <View style={{ gap: 12 }}>{body}{footer}</View>;
@@ -866,7 +866,7 @@ function BearerOption({ on, label, onPress, disabled }: { on: boolean; label: st
  * The one main button of the sheet (52dp, the action colour), pinned in the Sheet footer. While saving it shows the
  * label, then after 400ms the pulsing NatureCare emblem (never a spinner); a failure shakes it and turns it red for a moment.
  */
-function FooterButton({ label, phase, showLogo, disabled, shakeX, onPress }: { label: string; phase: Phase; showLogo: boolean; disabled: boolean; shakeX: Animated.Value; onPress: () => void }) {
+function FooterButton({ label, quiet, phase, showLogo, disabled, shakeX, onPress }: { label: string; quiet?: boolean; phase: Phase; showLogo: boolean; disabled: boolean; shakeX: Animated.Value; onPress: () => void }) {
   const { colors } = useTheme();
   const still = useStill();
   const press = usePress();
@@ -877,11 +877,12 @@ function FooterButton({ label, phase, showLogo, disabled, shakeX, onPress }: { l
       <Pressable testID="shipping-submit" accessibilityRole="button" accessibilityLabel={text} accessibilityState={{ disabled: disabled || saving, busy: saving }} disabled={disabled}
         onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={onPress}
         style={({ pressed }) => ({ minHeight: 52, borderRadius: 26, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 6,
-          backgroundColor: failed ? colors.red : colors.action, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
+          // quiet: a dismiss beside a filled follow-up on the same surface (one filled action per sheet).
+          backgroundColor: failed ? colors.red : quiet ? "transparent" : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
         <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
           {saving ? (showLogo ? <NatureLogoLoader variant="save" size={24} label="جارٍ حفظ الخطوة" /> : <Icon name="hourglass" size={20} color="#fff" />) : failed ? <Icon name="xc" size={20} color="#fff" /> : null}
         </View>
-        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 16, color: "#fff", flexShrink: 1, textAlign: "center" }}>{text}</Text>
+        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 16, color: quiet && !failed ? colors.text : "#fff", flexShrink: 1, textAlign: "center" }}>{text}</Text>
       </Pressable>
     </Animated.View>
   );
