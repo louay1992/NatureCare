@@ -96,7 +96,7 @@ export function PickupReminder({ context, template, days, readonly }: { context:
   const { busy, error, run } = useShareRun();
   return (
     <View style={{ gap: 6 }}>
-      <PillButton testID="shipping-pickup-reminder" label="ذكّر الزبون بالاستلام" icon="wa" disabled={readonly} busy={busy === "wa"} onPress={() => void run("wa", () => openWhatsApp(reminderWhatsApp({ ...context, template, days })))} />
+      <PillButton testID="shipping-pickup-reminder" kind="outline" label="ذكّر الزبون بالاستلام" icon="wa" disabled={readonly} busy={busy === "wa"} onPress={() => void run("wa", () => openWhatsApp(reminderWhatsApp({ ...context, template, days })))} />
       <FieldError message={error} />
     </View>
   );

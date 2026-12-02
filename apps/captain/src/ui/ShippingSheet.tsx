@@ -335,7 +335,7 @@ export function ShippingSheet({
           <Text style={{ flex: 1, fontWeight: "700", color: colors.warning }}>حدّث اسم المستلم عند الشركة ثم صوّر الإشعار المعدّل</Text>
         </View>
         <Text style={{ fontSize: 13, color: colors.text }}>هذه الشحنة أُخذت من طلب آخر. اسم المستلم على إشعار الشركة ما زال القديم.</Text>
-        <PillButton testID="shipping-update-open" label="صوّر الإشعار المعدّل" icon="camera" disabled={readonly} onPress={() => { setIssue(null); go("update"); }} />
+        <PillButton testID="shipping-update-open" kind="outline" label="صوّر الإشعار المعدّل" icon="camera" disabled={readonly} onPress={() => { setIssue(null); go("update"); }} />
       </View>
     </Reveal>
   ) : null;
