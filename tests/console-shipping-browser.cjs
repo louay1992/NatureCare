@@ -19,7 +19,7 @@ window.supabase={createClient:()=>({
   if(name==='commerce_admin_data')data={categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]};
   if(name==='commerce_operations_summary')data={waiting:[],waiting_count:0,reservations:[]};
   if(name==='earnings_admin_overview')data={withdrawals:[],captains:[],settings:{},totals:{},negative:[]};
-  if(name==='admin_shipping_overview')data={companies:[company],officer_fees:[{captain_id:'cap-1',name:'سامي',orders:2,total:6000,order_ids:['o-3','o-4']}],return_losses:[{captain_id:'cap-1',name:'سامي',orders:1,total:25000,order_ids:['o-9']}],stages:{}};
+  if(name==='admin_shipping_overview')data={companies:[company],officer_fees:[{captain_id:'cap-1',name:'سامي',orders:2,total:6000,order_ids:['o-3','o-4']}],reimbursements:[{captain_id:'cap-1',name:'نور',orders:1,total:40000,order_ids:['o-8']}],return_losses:[{captain_id:'cap-1',name:'سامي',orders:1,total:25000,order_ids:['o-9']}],stages:{}};
   if(name==='admin_shipping_orders'){window.shipCalls.push({name,args});const f=args.p_filters;const list=rows.filter(r=>(!f.company||r.company_id===f.company)&&(!f.stage||r.stage===f.stage)&&(!f.cod||r.cod_state===f.cod)&&(!f.search||String(r.order_no)===f.search));data={total:list.length,offset:0,rows:list};}
   if(name==='admin_shipping_coverage')data={captains:[{id:'cap-1',name:'سامي'}],provinces:[{id:'p-1',name:'حلب',active:true,areas:[{id:'a-1',name:'الشهباء',active:true,mode:'shipping',company_id:'co-1',captain_id:'cap-1',captain_name:'سامي',delivery_fee:10000,officer_fee:3000},{id:'a-2',name:'الفرقان',active:true,mode:'delivery',company_id:null,captain_id:null,captain_name:null,delivery_fee:7000,officer_fee:0}]}]};
   if(name==='admin_shipping_settlements')data={rows:[{id:'s-1',settlement_no:7,company_name:'زاجل',received_on:'2026-11-28',orders:3,gross_amount:450000,fees_total:10000,expected_net:440000,received_amount:430000,difference:-10000,created_by:'admin@example.test'}]};
@@ -50,6 +50,18 @@ window.supabase={createClient:()=>({
   assert.equal(await page.locator('a[href="https://zajil.example/t/ZJ-102"]').count(),1,'tracking link');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-orders.png',fullPage:true});
 
+  // the order sheet shows the journey and the amounts; a phone shows cards without sideways scrolling
+  await page.locator('tr',{hasText:'#103'}).getByRole('button',{name:'إجراء'}).click();
+  await sheet.locator('.ship-journey').waitFor();
+  assert.equal(await sheet.locator('.ship-journey li.is-current').innerText(),'سُلّم للزبون');
+  assert.ok(await sheet.getByText('المبلغ على الشركة').isVisible());
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-sheet.png'});
+  await sheet.getByRole('button',{name:'إلغاء'}).or(sheet.getByRole('button',{name:'إغلاق'})).first().click();
+  await page.setViewportSize({width:390,height:840});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'no sideways scroll on a phone');
+  assert.ok(await page.locator('#page td[data-label="الزبون"]').first().isVisible(),'cells carry their labels as cards');
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1280,height:840});
   await page.locator('[data-ship-filter=search]').fill('103');await page.waitForTimeout(600);
   assert.equal(await page.locator('#page tbody tr').count(),1);
   await page.locator('[data-ship-filter=search]').fill('');await page.waitForTimeout(600);
@@ -73,6 +85,7 @@ window.supabase={createClient:()=>({
   await page.getByRole('tab',{name:/التسويات/}).click();
   await page.getByText('كشوف التسوية').waitFor();
   assert.ok(await page.getByText('أجور مسؤولي الشحن غير المدفوعة').isVisible());
+  assert.ok(await page.getByText('تعويض المرتجعات على الشركة').isVisible());
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-settlements.png',fullPage:true});
   await page.locator('tr',{hasText:'زاجل'}).first().getByRole('button',{name:'تسجيل تحويل'}).click();
   await sheet.locator('input[name=received]').fill('290000');

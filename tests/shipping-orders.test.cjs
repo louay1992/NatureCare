@@ -203,6 +203,17 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),ov.officer_fees[0].orders);
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),0,'paid once');
    assert.equal(await balance(),0,'a return loss never touches custody');
+   const o7=await place(id(47),[{product_id:id(1),qty:1,profit:10}],shipArea);
+   await as('cap1');await one('select shipping_handoff($1,$2)',[o7,'ZJ-7007']);await one('select shipping_receive_return($1,$2,$3,null)',[o7,'naturecare',40]);
+   await as('admin');
+   const back=(await one('select admin_shipping_overview()')).reimbursements;
+   assert.deepEqual(back.map(r=>[r.name,Number(r.total),r.orders]),[['Sami',40,1]],'a loss on the company is a reimbursement owed to the captain');
+   assert.equal(await one('select admin_pay_return_reimbursements($1)',[back[0].order_ids]),1);
+   assert.equal(await one('select admin_pay_return_reimbursements($1)',[back[0].order_ids]),0,'reimbursed once');
+   assert.deepEqual((await one('select admin_shipping_overview()')).reimbursements,[]);
+   assert.equal(await balance(),0,'reimbursement never touches custody');
+   await as('cap1');await assert.rejects(one('select admin_pay_return_reimbursements($1)',[[o7]]),/غير مسموح/);
+   await as('admin');
    const o5=await place(id(45),[{product_id:id(1),qty:1,profit:10}],shipArea);
    await as('cap1');await one('select shipping_handoff($1,$2)',[o5,'ZJ-5005']);await one('select shipping_deliver($1,null)',[o5]);
    await as('admin');await assert.rejects(one('select admin_write_off_shipping_order($1,null)',[o5]),/سبب/);
