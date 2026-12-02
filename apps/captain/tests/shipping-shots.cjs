@@ -84,47 +84,64 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
-    await page.getByRole("tab", { name: /الطلبات/ }).first().click().catch(async () => page.getByText("الطلبات", { exact: true }).first().click());
+    await page.getByText("الطلبات", { exact: true }).last().click();
     await page.getByTestId("order-" + uid(1)).waitFor({ timeout: 15000 });
-    await shot("01-list-top");
-    for (const [i, n] of [[2, 3], [3, 5], [4, 7]]) { await page.getByTestId("order-" + uid(n)).scrollIntoViewIfNeeded(); await shot("01-list-" + i); }
-    const open = async (n, label) => { await page.getByTestId("order-" + uid(n)).getByRole("button", { name: label }).first().click(); await page.waitForTimeout(500); };
-    // Step 1: awaiting hand-off -> choose -> waybill -> confirm -> saving -> success
-    await open(1, /تسليم الشحنة للشركة/);
-    await shot("02-sheet-awaiting-choose");
-    failNext = null;
-    await page.getByRole("button", { name: /سلّمت الشحنة للشركة/ }).first().click().catch(() => {});
+    const reveal = async (n) => {
+      const card = page.getByTestId("order-" + uid(n));
+      for (let i = 0; i < 12 && !(await card.count()); i++) { await page.mouse.move(195, 500); await page.mouse.wheel(0, 420); await page.waitForTimeout(250); }
+      await card.scrollIntoViewIfNeeded();
+      return card;
+    };
+    const open = async (n, label) => { const card = await reveal(n); await card.getByRole("button", { name: label, exact: typeof label === "string" }).last().click(); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }).catch(() => { console.log("SHEET DID NOT OPEN for order", n, JSON.stringify(errors)); return page.screenshot({ path: path.join(out, "zz-not-open-" + n + ".png") }); }); await page.waitForTimeout(500); };
+    const close = async () => { await page.getByRole("button", { name: "إغلاق" }).first().click().catch(() => page.keyboard.press("Escape")); await page.waitForTimeout(500); };
+    await shot("01-list-new");
+    if (!process.env.SKIP_FLOW1) {
+    // 1. Hand-off: choose -> waybill -> accepted -> failure -> saving -> success -> card
+    await open(1, /تسليم الشحنة/);
+    await shot("02-sheet-choose");
+    await page.getByRole("button", { name: /سلّمت الشحنة للشركة/ }).first().click();
     await shot("03-sheet-waybill-empty");
-    await page.getByLabel("رقم البوليصة").fill("ZJ-5530012");
-    await shot("04-sheet-waybill-filled");
+    await page.getByRole("button", { name: /حفظ الخطوة/ }).click();
+    await shot("04-sheet-waybill-required");
+    await page.getByLabel("رقم البوليصة").fill("zj-5530012");
+    await shot("05-sheet-waybill-accepted");
     failNext = "رقم البوليصة مستخدم لطلب آخر عند هذه الشركة";
-    await page.getByRole("button", { name: /تأكيد|التالي|متابعة/ }).first().click().catch(() => {});
-    await shot("05-sheet-confirm-or-failure");
-    await page.getByRole("button", { name: /تأكيد/ }).first().click().catch(() => {});
+    await page.getByRole("button", { name: /حفظ الخطوة/ }).click();
     await shot("06-sheet-failure");
-    slow = 1800;
-    await page.getByRole("button", { name: /تأكيد|أعد/ }).first().click().catch(() => {});
-    await page.waitForTimeout(1000); await shot("07-sheet-saving");
-    await page.waitForTimeout(1500); await shot("08-sheet-success");
+    slow = 2200;
+    await page.getByRole("button", { name: /حفظ الخطوة|أعد/ }).click();
+    await page.waitForTimeout(900); await shot("07-sheet-saving");
+    await page.waitForTimeout(2200); await shot("08-sheet-success");
     slow = 0;
-    await page.waitForTimeout(1200);
-    await shot("09-list-after-handoff");
-    // The other stages' sheets
-    for (const [n, name] of [[3, "in-transit"], [4, "delivery-failed"], [6, "return-started"], [5, "delivered-resting"], [7, "return-received-resting"]]) {
-      await page.getByTestId("order-" + uid(n)).scrollIntoViewIfNeeded();
-      await page.getByTestId("order-" + uid(n)).getByRole("button", { name: /إجراءات الشحنة|تفاصيل الشحنة/ }).first().click().catch(() => page.getByTestId("order-" + uid(n)).click());
-      await shot("10-sheet-" + name);
-      await page.keyboard.press("Escape"); await page.getByRole("button", { name: /إغلاق/ }).first().click().catch(() => {});
-      await page.waitForTimeout(400);
+    await page.waitForTimeout(1500);
     }
-    // Return form with the company default, and a small screen with the keyboard's height taken away
-    await page.getByTestId("order-" + uid(3)).scrollIntoViewIfNeeded();
-    await open(3, /إجراءات الشحنة/);
-    await page.getByRole("button", { name: /رجعت الشحنة/ }).first().click().catch(() => {});
-    await shot("11-sheet-return-form");
-    await page.setViewportSize({ width: 360, height: 520 });
-    await page.getByLabel("مبلغ الخسارة").focus().catch(() => {});
-    await shot("12-small-screen-keyboard");
+    // 2. In delivery: the list and each stage's choices
+    await page.getByText("قيد التوصيل", { exact: true }).first().click();
+    await page.waitForTimeout(700);
+    await shot("09-list-in-delivery");
+    await reveal(4); await shot("09-list-in-delivery-2");
+    for (const [n, name] of [[3, "in-transit"], [4, "delivery-failed"], [6, "return-started"]]) {
+      await open(n, "إجراءات الشحنة");
+      await shot("10-sheet-" + name);
+      await close();
+    }
+    // 3. Failed attempt form, return form (company default), confirm step, small screen
+    await open(3, "إجراءات الشحنة");
+    await page.getByRole("button", { name: /عمليات أخرى/ }).first().click().catch(() => {});
+    await shot("10-sheet-in-transit-more");
+    await page.getByRole("button", { name: /محاولة تسليم فاشلة/ }).first().click();
+    await shot("11-sheet-failed-attempt-form");
+    await page.getByRole("button", { name: "رجوع" }).first().click();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: /عمليات أخرى/ }).first().click().catch(() => {});
+    await page.getByRole("button", { name: /رجعت الشحنة/ }).first().click();
+    await shot("12-sheet-return-form");
+    await page.getByLabel("مبلغ الخسارة").fill("٢٥٠٠٠");
+    await shot("13-sheet-return-filled");
+    await page.getByRole("button", { name: "متابعة", exact: true }).last().click();
+    await shot("14-sheet-confirm-final");
+    await page.setViewportSize({ width: 360, height: 560 });
+    await page.waitForTimeout(500); await shot("15-small-screen");
     await page.setViewportSize({ width: 390, height: 844 });
     console.log("page errors:", JSON.stringify(errors));
   } catch (e) { console.error("FAILED", e.message); await page.screenshot({ path: path.join(out, "zz-failure.png") }).catch(() => {}); process.exitCode = 1; }
