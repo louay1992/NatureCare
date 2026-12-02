@@ -31,7 +31,7 @@ function useApplied() {
   return (count: number) => toast.show({ title: "اعتُمدت التغييرات", message: changesCount(count), meaning: "done", durationMs: 2600 });
 }
 
-export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, visual, expanded, children, footerTop }: {
+export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, visual, expanded, children, footerTop, onLeaving }: {
   title: string;
   draft: Draft<T>;
   onClose: () => void;
@@ -46,6 +46,8 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
   children: React.ReactNode;
   /** Shown above the bar (a running total). */
   footerTop?: React.ReactNode;
+  /** «الخروج دون حفظ» was pressed: a live preview goes back to what is applied under the closing scrim. */
+  onLeaving?: () => void;
 }) {
   const styles = useStyles();
   const applied = useApplied();
@@ -75,9 +77,12 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
         {!!draft.error && !reviewing && <Banner tone="danger" message={draft.error} />}
         {footerTop}
         {leaving && draft.changed
-          ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} stay={() => setLeftWith(null)} />
-          : <ChangesBar count={draft.count} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
-            idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />}
+          ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} stay={() => setLeftWith(null)} leave={onLeaving} />
+          // On the way into the question the bar fades out (150ms) instead of vanishing.
+          : <Animated.View exiting={quietOut}>
+            <ChangesBar count={draft.count} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
+              idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />
+          </Animated.View>}
       </>}>
         {children}
       </Sheet>
@@ -87,8 +92,8 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
 }
 
 /** Asked when she closes with changes not applied: apply them on the way out, leave without them, or keep editing. */
-export function LeavePrompt({ busy, count, apply, stay, applyTitle = "اعتماد والخروج", question = "اعتماديها قبل الخروج؟" }: {
-  busy: boolean; count: number; apply: () => Promise<boolean> | void; stay: () => void;
+export function LeavePrompt({ busy, count, apply, stay, leave, applyTitle = "اعتماد والخروج", question = "اعتماديها قبل الخروج؟" }: {
+  busy: boolean; count: number; apply: () => Promise<boolean> | void; stay: () => void; leave?: () => void;
   /** The way forward: apply on the way out, or (for an order edit) review before saving. */
   applyTitle?: string; question?: string;
 }) {
@@ -99,7 +104,7 @@ export function LeavePrompt({ busy, count, apply, stay, applyTitle = "اعتما
     <Animated.View entering={reduced ? quietIn : FadeInDown.duration(220).easing(EASE_OUT)} exiting={quietOut} style={styles.leaving} testID="changes-leave">
       <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(count)}). ${question}`}</Txt>
       <Button title={applyTitle} loading={busy} onPress={() => void apply()} />
-      <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={closeNow} />
+      <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={() => { leave?.(); closeNow(); }} />
       <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={stay}
         style={({ pressed }) => [styles.stay, pressed && { opacity: 0.6 }]}>
         <Txt kind="small" tone="brand" style={styles.stayText}>متابعة التعديل</Txt>

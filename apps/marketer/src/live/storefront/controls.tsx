@@ -12,6 +12,7 @@ import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle,
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
+const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
 
 export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual }: {
   icon: LucideIcon;
@@ -65,6 +66,10 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  // While the keyboard opens, is open or has just closed, the frame follows the keyboard at once instead of easing its
+  // height over 200ms behind it.
+  const [keyboardHold, setKeyboardHold] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [isClosing, setIsClosing] = useState(false);
   const [closed, setClosed] = useState(false);
   const progress = useSharedValue(0);
@@ -96,9 +101,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     }, 160);
   }, []);
   useEffect(() => {
-    const listener = Keyboard.addListener("keyboardDidShow", () => { setKeyboardOpen(true); reveal(); });
-    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
-    return () => { listener.remove(); hidden.remove(); clearTimeout(timer.current); };
+    const hold = () => { clearTimeout(holdTimer.current); setKeyboardHold(true); };
+    const release = () => { clearTimeout(holdTimer.current); holdTimer.current = setTimeout(() => setKeyboardHold(false), 400); };
+    const willShow = Keyboard.addListener("keyboardWillShow", hold);
+    const willHide = Keyboard.addListener("keyboardWillHide", hold);
+    const listener = Keyboard.addListener("keyboardDidShow", () => { hold(); setKeyboardOpen(true); reveal(); });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => { hold(); release(); setKeyboardOpen(false); });
+    return () => { willShow.remove(); willHide.remove(); listener.remove(); hidden.remove(); clearTimeout(timer.current); clearTimeout(holdTimer.current); };
   }, [reveal]);
   const finishClose = useCallback(() => {
     if (!mounted.current || !closing.current || closeFinished.current) return;
@@ -137,7 +146,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
             200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
             bottom never opens while the frame shrinks. */}
-        <Animated.View layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)}
+        <Animated.View layout={keyboardOpen || keyboardHold ? undefined : frameTransition}
           style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }]}>
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && styles.flex, panel]}>
         <View pointerEvents="none" style={styles.tail} />

@@ -29,7 +29,7 @@ export function Appearance({ current, preview, save, close }: {
   const busy = appearance.busy;
   const update = appearance.set;
   return (
-    <DraftSheet title="مظهر التطبيق" draft={appearance} onClose={close} applyTitle="اعتماد المظهر"
+    <DraftSheet title="مظهر التطبيق" draft={appearance} onClose={close} applyTitle="اعتماد المظهر" onLeaving={() => preview(current)}
       idle="تظهر المعاينة فوراً، ولا يُعتمد شيء قبل مراجعة التغييرات."
       note="المعاينة تعرض المظهر الجديد الآن، لكنه لا يُحفظ قبل الاعتماد."
       visual={(change, side) => change.key === "theme" ? <View style={styles.mini} aria-hidden>

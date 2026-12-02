@@ -30,3 +30,4 @@ export type { Change, DraftField } from "./draft";
 export { useDraft } from "./useDraft";
 export type { Draft } from "./useDraft";
 export { ChangesBar, ChangeRow } from "./ChangesBar";
+export { PendingDot } from "./PendingDot";

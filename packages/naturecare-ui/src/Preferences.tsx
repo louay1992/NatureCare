@@ -23,6 +23,7 @@ import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { Chevron, digits, rtlRow, T, touch } from "./internal";
 import { Segmented, type SegmentOption } from "./Segmented";
 import { ChangesBar } from "./ChangesBar";
+import { PendingDot } from "./PendingDot";
 import { changesCount } from "./draft";
 
 export type PrefSectionItem<K extends string> = {
@@ -72,7 +73,6 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const pop = useRef(new Animated.Value(1)).current;
-  const dot = useRef(new Animated.Value(item.dot ? 1 : 0)).current;
   const press = useRef(new Animated.Value(1)).current;
   const was = useRef(active);
   useEffect(() => {
@@ -83,10 +83,6 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
     }
     was.current = active;
   }, [active, reduced, pop]);
-  useEffect(() => {
-    if (reduced) { dot.setValue(item.dot ? 1 : 0); return; }
-    Animated.timing(dot, { toValue: item.dot ? 1 : 0, duration: item.dot ? duration.enter : duration.exit, easing: item.dot ? ease.pop : ease.out, useNativeDriver: native }).start();
-  }, [item.dot, reduced, dot]);
   // The on-brand layer shows exactly where the sliding highlight is.
   const on = at.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" });
   const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
@@ -108,8 +104,7 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 6, bottom: 6, alignItems: "center", justifyContent: "center", gap: 2, opacity: on, transform: [{ scale: pop }] }}>
           {face(theme.onBrand)}
         </Animated.View>
-        <Animated.View pointerEvents="none" style={{ position: "absolute", top: 5, left: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: theme.gold,
-          borderWidth: 1.5, borderColor: theme.surface, opacity: dot, transform: [{ scale: dot }] }} />
+        <PendingDot on={!!item.dot} testID={"pref-dot-" + item.key} />
       </Animated.View>
     </Pressable>
   );
@@ -245,11 +240,17 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
   const flight = useRef(false);
   const rise = useRef(new Animated.Value(0)).current;
   const asking = leaving && changes > 0;
+  // The question stays on screen while it fades out (150ms), then the bar fades back in its place.
+  const [question, setQuestion] = useState(asking);
+  if (asking && !question) setQuestion(true);
   useEffect(() => {
-    if (!asking) return;
-    rise.setValue(0);
-    // Under reduced motion the question only fades in.
-    Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : duration.enter, easing: ease.out, useNativeDriver: native }).start();
+    if (asking) {
+      rise.setValue(0);
+      // Under reduced motion the question only fades in.
+      Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : 220, easing: ease.out, useNativeDriver: native }).start();
+      return;
+    }
+    Animated.timing(rise, { toValue: 0, duration: 150, easing: ease.out, useNativeDriver: native }).start(({ finished }) => { if (finished) setQuestion(false); });
   }, [asking, reduced, rise]);
   const run = async (event: GestureResponderEvent | null) => {
     if (flight.current) return;
@@ -280,9 +281,10 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
           <T size={13} bold color={theme.danger} style={{ flex: 1 }}>{error}</T>
         </View>
       )}
-      {asking ? (
-        <Animated.View testID="prefs-leave" style={{ gap: 10, opacity: rise, transform: [{ translateY: reduced ? 0 : rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
-          <T size={14} color={theme.inkSoft} accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(changes)}). اعتمادها قبل الخروج؟`}</T>
+      {question ? (
+        <Animated.View testID="prefs-leave" pointerEvents={asking ? "auto" : "none"}
+          style={{ gap: 10, opacity: rise, transform: [{ translateY: reduced || !asking ? 0 : rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+          <T size={14} color={theme.inkSoft} accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(Math.max(1, changes))}). اعتمادها قبل الخروج؟`}</T>
           <View style={[rtlRow, { gap: 8 }]}>
             <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event)} testID="prefs-leave-apply" />
             <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />

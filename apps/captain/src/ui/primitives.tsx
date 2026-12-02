@@ -15,6 +15,7 @@ import {
   StyleSheet,
   Platform,
   KeyboardAvoidingView,
+  Keyboard,
   ScrollView,
   useWindowDimensions,
   AccessibilityInfo,
@@ -22,8 +23,11 @@ import {
   type ViewStyle,
   type StyleProp,
   type ScrollViewProps,
+  type GestureResponderEvent,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import Reanimated, { LinearTransition } from "react-native-reanimated";
+import { EASE_IN_OUT } from "./easing";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -210,7 +214,7 @@ export function Button({
   testID,
 }: {
   label: string;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
   icon?: string;
   color?: string;
   outline?: boolean;
@@ -655,6 +659,7 @@ export interface Anchor {
   width: number;
   height: number;
 }
+const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 export function Sheet({
   title,
   children,
@@ -685,6 +690,16 @@ export function Sheet({
     { blurTarget } = useContext(UiContext),
     a = useAnimatedValue(0);
   const [availableHeight, setAvailableHeight] = useState(height);
+  // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
+  const [keyboardHold, setKeyboardHold] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hold = () => { clearTimeout(timer); setKeyboardHold(true); };
+    const release = () => { hold(); timer = setTimeout(() => setKeyboardHold(false), 400); };
+    const subs = [Keyboard.addListener("keyboardWillShow", hold), Keyboard.addListener("keyboardDidShow", hold),
+      Keyboard.addListener("keyboardWillHide", hold), Keyboard.addListener("keyboardDidHide", release)];
+    return () => { clearTimeout(timer); subs.forEach((sub) => sub.remove()); };
+  }, []);
   const motion = useMotion();
   const panelWidth = Math.min(
     width - insets.left - insets.right - 24,
@@ -741,6 +756,34 @@ export function Sheet({
         ),
       )
     : (width - panelWidth) / 2;
+  const body = (
+    <>
+          <View style={s.sheetHeading}>
+              <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
+                {title}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+                accessibilityState={{ disabled: closeDisabled }}
+                disabled={closeDisabled}
+                onPress={close}
+                style={s.iconButton}
+              >
+                <Icon name="x" />
+              </Pressable>
+            </View>
+            <ScrollView
+              style={{ flexGrow: 0, flexShrink: 1 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={{ padding: 16, paddingBottom: 30, gap: 12 }}
+            >
+              {children}
+            </ScrollView>
+            {footer && <View style={s.sheetFooter}>{footer}</View>}
+      </>
+  );
   const dx = anchor ? anchor.x + anchor.width / 2 - (left + panelWidth / 2) : 0;
   const dy = anchor ? anchor.y + anchor.height / 2 - top - panelHeight / 2 : 80;
   return (
@@ -789,70 +832,58 @@ export function Sheet({
         ]}
         pointerEvents="box-none"
       >
-        <Animated.View
-          testID={testID ?? "sheet-panel"}
-          style={[
-            s.sheet,
-            {
-              flexShrink: 1,
+        {anchor ? (
+          <Animated.View
+            testID={testID ?? "sheet-panel"}
+            style={[
+              s.sheet,
+              {
+                flexShrink: 1,
+                width: panelWidth,
+                maxHeight: panelHeight,
+                height: panelHeight,
+                marginLeft: left - 12,
+                opacity: motion ? a : 1,
+                transform: [
+                  { translateX: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) : 0 },
+                  { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) : 0 },
+                  { scale: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [0.12, 1] }) : 1 },
+                ],
+              },
+            ]}
+          >
+            {body}
+          </Animated.View>
+        ) : (
+          // A bottom sheet changes height (a review row undone, the footer swapping to a question): its frame carries
+          // the change over 200ms (ease in-out), so the top edge glides instead of jumping. The entrance plays on a
+          // wrapper that fills the space and never resizes; the panel's colour runs on below its content, clipped by the
+          // rounded frame, so no gap opens while the frame shrinks. The frame follows the keyboard at once.
+          <Animated.View
+            pointerEvents="box-none"
+            style={{
+              flex: 1,
               width: panelWidth,
-              maxHeight: panelHeight,
-              ...(anchor ? { height: panelHeight, marginLeft: left - 12 } : {}),
+              justifyContent: "flex-end",
               opacity: motion ? a : 1,
               transform: [
-                {
-                  translateX: motion
-                    ? a.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [dx, 0],
-                      })
-                    : 0,
-                },
-                {
-                  translateY: motion
-                    ? a.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [dy, 0],
-                      })
-                    : 0,
-                },
-                {
-                  scale: motion
-                    ? a.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [anchor ? 0.12 : 0.96, 1],
-                      })
-                    : 1,
-                },
+                { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) : 0 },
+                { scale: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) : 1 },
               ],
-            },
-          ]}
-        >
-          <View style={s.sheetHeading}>
-            <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
-              {title}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="إغلاق"
-              accessibilityState={{ disabled: closeDisabled }}
-              disabled={closeDisabled}
-              onPress={close}
-              style={s.iconButton}
-            >
-              <Icon name="x" />
-            </Pressable>
-          </View>
-          <ScrollView
-            style={{ flexGrow: 0, flexShrink: 1 }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            contentContainerStyle={{ padding: 16, paddingBottom: 30, gap: 12 }}
+            }}
           >
-            {children}
-          </ScrollView>
-          {footer && <View style={s.sheetFooter}>{footer}</View>}
-        </Animated.View>
+            <Reanimated.View
+              testID={testID ?? "sheet-panel"}
+              layout={motion && !keyboardHold ? sheetFrame : undefined}
+              style={[s.sheet, { flexShrink: 1, maxHeight: panelHeight }]}
+            >
+              <View style={{ flexShrink: 1, backgroundColor: s.sheet.backgroundColor }}>
+                <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />
+                {body}
+              </View>
+            </Reanimated.View>
+          </Animated.View>
+        )}
       </KeyboardAvoidingView>
     </View>
   );

@@ -6,12 +6,13 @@
 // and leave, leave without saving, or keep editing. A new theme lands with a circular reveal.
 // Follow-up and WhatsApp settings save at once on the server (they are not device preferences), in «الطلبات».
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
 import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
   type PrefSectionItem } from "@naturecare/ui";
 import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
-import { StateButton } from "./StateButton";
+import Reanimated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { EASE_IN_OUT, EASE_OUT } from "./easing";
 import { prefFields, sectionOf } from "../domain/prefChanges";
 import { CircularReveal, NavShapePreview, ThemeList, ThemePreview } from "./ThemeStudio";
 import { NavEditor } from "./NavEditor";
@@ -21,6 +22,10 @@ import { defaultLenses, lensKeys, lensLabels, parseLenses, serializeLenses, sort
 import { defaults, normalizePreferences, type Preferences } from "../domain/preferences";
 import type { Order } from "../domain/types";
 
+const footerFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
+// An undone review row fades out in place while the rows under it glide up; the sheet's frame carries the height.
+const rowExit = FadeOut.duration(150).easing(EASE_OUT);
+const rowMove = LinearTransition.duration(200).easing(EASE_IN_OUT);
 type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "shipping";
 const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
   { key: "look", title: "المظهر", icon: "palette" },
@@ -104,7 +109,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   const [reviewError, setReviewError] = useState("");
   const closeReview = useRef<(() => void) | null>(null);
   const toast = useToast();
-  const { width, height } = useWindowDimensions();
+  const [applying, setApplying] = useState(false);
   // Leaving another way while the review is open closes the review and asks the same question.
   useEffect(() => {
     onGuard(changes ? (proceed) => { closeReview.current?.(); setLeaving(() => proceed); return true; } : null);
@@ -295,40 +300,51 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
           <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
         </Pressable>
       </ScrollView>
-      <PrefDraftFooter
-        changes={changes}
-        apply={apply}
-        onDiscard={discard}
-        onReview={() => { tick(); setReviewError(""); setReviewing(true); }}
-        idle="تتغيّر المعاينة فوراً، ولا يُعتمد شيء قبل مراجعة التغييرات."
-        leaving={!!leaving}
-        onStay={() => setLeaving(null)}
-        onLeft={() => {
-          const go = leaving;
-          setLeaving(null);
-          go?.();
-        }}
-      />
+      {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
+      <Reanimated.View layout={motion ? footerFrame : undefined}>
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
+        <PrefDraftFooter
+          changes={changes}
+          apply={apply}
+          onDiscard={discard}
+          onReview={() => { tick(); setReviewError(""); setReviewing(true); }}
+          idle="تتغيّر المعاينة فوراً، ولا يُعتمد شيء قبل مراجعة التغييرات."
+          leaving={!!leaving}
+          onStay={() => setLeaving(null)}
+          onLeft={() => {
+            const go = leaving;
+            setLeaving(null);
+            go?.();
+          }}
+        />
+      </Reanimated.View>
       {reviewing && (
         <Sheet title="مراجعة التغييرات" testID="prefs-review" closeRef={closeReview} onClose={() => setReviewing(false)} footer={<View style={{ gap: 8 }}>
           {!!reviewError && <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{reviewError}</Text>}
-          <StateButton testID="prefs-review-apply" label="اعتماد التفضيلات" savingLabel="جارٍ الاعتماد…" doneLabel="اعتُمدت التفضيلات" disabled={!changes}
-            onPress={async () => {
+          {/* No «done» morph: the review closes and the toast confirms. A new theme's reveal starts where she pressed. */}
+          <Button testID="prefs-review-apply" label={applying ? "جارٍ الاعتماد…" : "اعتماد التفضيلات"} disabled={!changes || applying}
+            onPress={(event) => {
               const count = changes;
+              const at = { x: event?.nativeEvent?.pageX ?? 0, y: event?.nativeEvent?.pageY ?? 0 };
               setReviewError("");
-              try {
-                await apply({ x: width / 2, y: height * 0.8 });
-              } catch (problem) {
-                setReviewError((problem as Error).message);
-                throw problem;
-              }
-              toast.show({ title: "اعتُمدت التغييرات", message: changesCount(count), meaning: "done", durationMs: 2600 });
-              closeReview.current?.();
+              setApplying(true);
+              void apply(at).then(() => {
+                setApplying(false);
+                toast.show({ title: "اعتُمدت التغييرات", message: changesCount(count), meaning: "done", durationMs: 2600 });
+                closeReview.current?.();
+              }, (problem: Error) => {
+                setApplying(false);
+                setReviewError(problem.message);
+              });
             }} />
-          <Button label="تجاهل التغييرات" outline onPress={discard} />
+          <Button label="تجاهل التغييرات" outline disabled={applying} onPress={discard} />
         </View>}>
           <Text style={[s.muted, { fontSize: 14 }]}>لم يُعتمد شيء بعد. راجع كل تغيير قبل الاعتماد، أو تراجع عن أي واحد منها.</Text>
-          {list.map((change, index) => <ChangeRow key={change.key} change={change} index={index} onUndo={undo} />)}
+          {list.map((change, index) => (
+            <Reanimated.View key={change.key} exiting={motion ? rowExit : undefined} layout={motion ? rowMove : undefined}>
+              <ChangeRow change={change} index={index} onUndo={undo} disabled={applying} />
+            </Reanimated.View>
+          ))}
         </Sheet>
       )}
       <CircularReveal
