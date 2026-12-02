@@ -19,6 +19,7 @@
   - `frontend-design` و`skill-creator` (Anthropic).
   - `expo-native-ui` و`expo-router` و`expo-ui` و`expo-animation` (Expo).
   - `vercel-react-best-practices` و`react-native-skills` (Vercel).
+  - `dashboard-design` (Otabek Abdiraimov، MIT)، بعد حذف كتلة الإعلانات الترويجية من `SKILL.md`.
   - كلها للاستئناس فقط؛ هوية NatureCare وRTL ومعيار الجودة وحزمة `@naturecare/ui` تغلبها (مكتوب في `CLAUDE.md`).
 - **Probity (`@nizos/probity`، خليفة TDD Guard):** حزمة تطوير جديدة، و`probity.config.ts`، وخطاف `PreToolUse` في `.claude/settings.json`.
   - يفرض الاختبار أولاً على `netlify/**` و`tests/**` فقط، ويستثني `netlify/database/**`.

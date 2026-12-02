@@ -79,6 +79,10 @@ For any work that changes how something looks, moves or is interacted with (mark
      are not Next.js.
    - **Skill Creator** (`.claude/skills/skill-creator`, Anthropic, Apache 2.0) is for building and testing new project
      skills, not for UI work.
+   - **Dashboard Design** (`.claude/skills/dashboard-design`, Otabek Abdiraimov, MIT) covers KPI cards, charts, filters,
+     states and a screenshot QA pass for the console and the apps' stats screens. Its default "house style" (blue accent,
+     grey page) never applies: NatureCare's palette, fonts, RTL and the 60/30/10 split win. I removed its promotional
+     "Sign-off" block from `SKILL.md`; keep it out when updating the skill.
    - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
      references from real products.
      - Its paid search must never receive project data.
