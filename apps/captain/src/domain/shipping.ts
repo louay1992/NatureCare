@@ -326,3 +326,18 @@ export function whatsappNoticeLink(
   ];
   return "https://wa.me/" + to + "?text=" + encodeURIComponent(lines.join("\n"));
 }
+
+/** Every amount of a shipping order for its officer (20261202210000). Cash: the customer pays the company the total, the
+ *  collection fee included (computed on products and shipping together). Sham Cash in advance: paid to the
+ *  administration's code and confirmed by it, so the company collects nothing. */
+export type ShippingAmounts = { products: number; shipping: number; collection: number | null; total: number; due: number;
+  method: string; headline: string; prepaid: boolean; paid: boolean };
+export function shippingAmounts(o: Pick<Order, "items_total" | "delivery_fee" | "total" | "collection_fee" | "payment_method" | "payment_status">): ShippingAmounts {
+  const products = Number(o.items_total) || 0, shipping = Number(o.delivery_fee) || 0;
+  const collection = o.collection_fee == null ? null : Number(o.collection_fee);
+  const total = o.total == null ? products + shipping + (collection ?? 0) : Number(o.total);
+  const prepaid = o.payment_method === "shamcash_prepaid", paid = o.payment_status === "paid";
+  return { products, shipping, collection, total, due: prepaid ? 0 : total, prepaid, paid,
+    method: prepaid ? "شام كاش مسبقاً · تؤكده الإدارة" : "نقداً لشركة الشحن عند الاستلام",
+    headline: !prepaid ? "يدفعه الزبون للشركة" : paid ? "دفعه الزبون مسبقاً بشام كاش" : "بانتظار دفع الزبون المسبق بشام كاش" };
+}

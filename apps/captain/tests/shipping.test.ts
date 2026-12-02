@@ -122,3 +122,18 @@ test("the new steps validate what the server requires", () => {
   assert.equal(stepIssue("handoff", { ...f, receiptId: "r1" }), null);
   assert.match(noOpsReason({ fulfillment_type: "shipping", shipping_stage: "reassigned", status: "cancelled" }), /طلب آخر/);
 });
+
+test("the officer sees every amount of a shipping order: products, shipping fee, collection fee and the total", async () => {
+  const { shippingAmounts } = await import("../src/domain/shipping.ts");
+  const cash = { items_total: 100000, delivery_fee: 30000, total: 133000, collection_fee: 3000, payment_method: "cash", payment_status: "due" } as Order;
+  assert.deepEqual(shippingAmounts(cash), { products: 100000, shipping: 30000, collection: 3000, total: 133000, due: 133000,
+    method: "نقداً لشركة الشحن عند الاستلام", headline: "يدفعه الزبون للشركة", prepaid: false, paid: false });
+  // Paid in advance by Sham Cash to the administration: no collection fee, nothing for the company to collect.
+  const prepaid = { items_total: 100000, delivery_fee: 30000, total: 130000, collection_fee: 0, payment_method: "shamcash_prepaid", payment_status: "awaiting" } as Order;
+  assert.deepEqual([shippingAmounts(prepaid).due, shippingAmounts(prepaid).headline, shippingAmounts(prepaid).method, shippingAmounts(prepaid).collection],
+    [0, "بانتظار دفع الزبون المسبق بشام كاش", "شام كاش مسبقاً · تؤكده الإدارة", 0]);
+  assert.equal(shippingAmounts({ ...prepaid, payment_status: "paid" }).headline, "دفعه الزبون مسبقاً بشام كاش");
+  // An older order without the fee: its total as before, and no collection line.
+  const old = { items_total: 50000, delivery_fee: 10000, total: 60000 } as Order;
+  assert.deepEqual([shippingAmounts(old).collection, shippingAmounts(old).total, shippingAmounts(old).due], [null, 60000, 60000]);
+});

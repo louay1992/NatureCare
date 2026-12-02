@@ -126,7 +126,7 @@ export function useSales(owner: string) {
     (shipping ? { ...c, address: "" } : choice.mode === "door" ? { ...c, address: doorSentence(choice.door) || c.address } : c);
   const choiceProblem = (options: CheckoutOptions | null | undefined) => {
     if (!hasChoices(options) || fromBalance) return "";
-    if (choice.mode === "door" && Object.keys(doorProblems(choice.door)).length) return "أكملي عنوان باب المنزل: الشارع والبناء والطابق.";
+    if (choice.mode === "door" && !isShipping(options) && Object.keys(doorProblems(choice.door)).length) return "أكملي عنوان باب المنزل: الشارع والبناء والطابق.";
     return "";
   };
   const clearQuote = (q: Quote | null) => {

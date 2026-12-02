@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, paymentTags, prepaidMessage, shippingLine,
-  whatsappLink, type CheckoutOptions } from "../src/live/storefront/checkoutOptions.ts";
+import { allowedChoice, allowedMethods, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, methodLabel, optionsPacket, paymentTags, prepaidMessage,
+  shippingLine, totalLabel, whatsappLink, type CheckoutOptions } from "../src/live/storefront/checkoutOptions.ts";
 import { offlineEstimate } from "../src/live/storefront/outboxModel.ts";
 import { checkoutCustomer, type Catalog } from "../src/live/model.ts";
 
@@ -72,4 +72,40 @@ test("a shipping area: no choices, street and cash to the server, and no street 
   assert.equal(checkoutCustomer(c, true).address, "", "a stale street address is not sent with a shipping order");
   assert.throws(() => checkoutCustomer({ ...c, address: "" }), /عنواناً/, "a delivery order still needs its address");
   assert.throws(() => checkoutCustomer({ ...c, phone: "12" }, true), /موبايل/);
+});
+
+test("the administration's methods: each kind of order offers only its list, and a choice falls back to an allowed one", () => {
+  // An older server sends no list: cash, plus every Sham Cash method when it is on.
+  assert.deepEqual(allowedMethods(on), ["cash", "shamcash_cod", "shamcash_prepaid"]);
+  assert.deepEqual(allowedMethods({ ...on, shamcash_enabled: false }), ["cash"]);
+  assert.deepEqual(allowedMethods(null), ["cash"]);
+  // Delivery: prepaid only, or cash only.
+  const prepaidOnly: CheckoutOptions = { ...on, door_enabled: false, methods: ["shamcash_prepaid"] };
+  assert.equal(hasChoices(prepaidOnly), true, "a single method other than cash is still shown, so the marketer knows it");
+  assert.equal(hasChoices({ ...on, door_enabled: false, methods: ["cash"] }), false);
+  assert.equal(allowedChoice(blankChoice(), prepaidOnly).payment, "shamcash_prepaid", "cash is no longer offered");
+  assert.equal(allowedChoice({ ...blankChoice(), payment: "shamcash_prepaid" }, { ...on, methods: ["cash", "shamcash_prepaid"], prepaid_ready: false }).payment, "cash",
+    "prepaid not ready falls back to cash when Sham Cash on delivery is off");
+  // Shipping: cash to the company or Sham Cash in advance; never Sham Cash on delivery, even when the list names it.
+  const ship: CheckoutOptions = { door_enabled: false, door_fee: 0, shamcash_enabled: true, prepaid_ready: true, methods: ["cash", "shamcash_cod", "shamcash_prepaid"],
+    fulfillment: "shipping", shipping_company: "زاجل" };
+  assert.deepEqual(allowedMethods(ship), ["cash", "shamcash_prepaid"]);
+  assert.equal(hasChoices(ship), true, "a shipping order gets the payment step when prepaid is offered");
+  assert.equal(allowedChoice({ ...blankChoice(), payment: "shamcash_cod" }, ship).payment, "cash");
+  assert.deepEqual(optionsPacket(allowedChoice({ ...blankChoice(), mode: "door", payment: "shamcash_prepaid" }, ship)), { delivery_mode: "street", payment_method: "shamcash_prepaid" });
+  assert.equal(allowedChoice({ ...blankChoice(), payment: "shamcash_prepaid" }, { ...ship, prepaid_ready: false }).payment, "cash", "no shipping code yet: back to cash");
+  assert.equal(allowedChoice(blankChoice(), { ...ship, methods: ["shamcash_prepaid"] }).payment, "shamcash_prepaid", "prepaid only for shipping");
+});
+
+test("words for shipping payments: the company's cash, who receives the total, and the administration's code", () => {
+  assert.equal(methodLabel("cash", true), "نقداً لشركة الشحن عند الاستلام");
+  assert.equal(methodLabel("cash"), "نقداً عند الاستلام");
+  assert.equal(methodLabel("shamcash_prepaid", true), "شام كاش مسبقاً");
+  assert.equal(totalLabel("cash", true), "يدفعه الزبون لشركة الشحن");
+  assert.equal(totalLabel("shamcash_prepaid", true), "يحوّله الزبون مسبقاً بشام كاش");
+  assert.equal(totalLabel("shamcash_prepaid", false, true), "دفعه الزبون مسبقاً بشام كاش");
+  assert.equal(totalLabel("shamcash_cod", false), "المطلوب من الزبون");
+  const text = prepaidMessage({ order_no: 901, customer_name: "عادل", code: "SC-SHIP-9001", account_name: "NatureCare", payee: "administration" }, "131,500 ل.س");
+  assert.match(text, /تؤكد الإدارة الدفع وتُشحن طلبيتك/);
+  assert.doesNotMatch(text, /الكابتن/);
 });

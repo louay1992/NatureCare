@@ -12,8 +12,8 @@ import { usePalette, useCorners } from "../../design/Theme";
 import { formatDate, formatMoney } from "../../design/format";
 import { Sheet, useSheetClose } from "./controls";
 import { service } from "../api";
-import { doorProblems, paymentTags, prepaidMessage, whatsappLink, type CheckoutChoice, type CheckoutOptions, type DoorAddress,
-  type OrderPayment, type PaymentCode } from "./checkoutOptions";
+import { allowedMethods, doorProblems, isShipping, paymentTags, prepaidMessage, whatsappLink, type CheckoutChoice, type CheckoutOptions, type DoorAddress,
+  type OrderPayment, type PaymentCode, type PaymentMethod } from "./checkoutOptions";
 
 const enter = FadeInDown.duration(240).reduceMotion(ReduceMotion.System);
 const leave = FadeOutUp.duration(160).reduceMotion(ReduceMotion.System);
@@ -60,19 +60,22 @@ function DoorConfirmActions({ fee, onConfirm }: { fee: string; onConfirm: () => 
 
 /** A shipping area (20261202200000) in place of the delivery choice and the street address: the shipping company carries
  * the order to its branch, the customer collects it there and pays the company in cash. */
-export function ShippingNotice({ company }: { company?: string | null }) {
+export function ShippingNotice({ company, methods = ["cash"] }: { company?: string | null; methods?: PaymentMethod[] }) {
   const color = usePalette(), corners = useCorners();
   const name = company?.trim();
+  const cash = methods.includes("cash"), prepaid = methods.includes("shamcash_prepaid");
+  const pays = cash && prepaid ? "ويدفع نقداً للشركة أو بشام كاش مسبقاً" : prepaid ? "بعد أن يدفع بشام كاش مسبقاً" : "ويدفع المبلغ نقداً للشركة";
+  const text = `تحمل شركة الشحن الطلب إلى فرعها، ويستلمه الزبون من هناك ${pays}. لا حاجة لعنوان في الشارع.`;
   return (
     <Animated.View entering={enter} exiting={leave} layout={settle} testID="shipping-notice" accessible
-      accessibilityLabel={`${name ? "شحن عبر " + name : "شحن"}. يستلم الزبون الطلب من فرع شركة الشحن ويدفع المبلغ نقداً للشركة، ولا حاجة لعنوان في الشارع.`}
+      accessibilityLabel={`${name ? "شحن عبر " + name : "شحن"}. ${text}`}
       style={{ flexDirection: "row-reverse", gap: space.md, padding: space.md, borderRadius: corners.md, backgroundColor: color.brandSoft }}>
       <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: color.surface }}>
         <Truck size={20} color={color.brand} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt style={{ fontFamily: "ArabicBold" }}>{name ? "شحن عبر " + name : "طلب شحن"}</Txt>
-        <Txt kind="small" tone="soft">تحمل شركة الشحن الطلب إلى فرعها، ويستلمه الزبون من هناك ويدفع المبلغ نقداً للشركة. لا حاجة لعنوان في الشارع.</Txt>
+        <Txt kind="small" tone="soft">{text}</Txt>
       </View>
     </Animated.View>
   );
@@ -96,28 +99,52 @@ export function DoorFields({ door, onChange, showErrors }: { door: DoorAddress; 
   );
 }
 
-/** Cash, or Sham Cash on delivery or prepaid. Prepaid needs the area captain's Sham Cash account and a connection. */
+/** The methods the administration offers for this order. Delivery: cash, or Sham Cash on delivery or prepaid (prepaid
+ * needs the area captain's Sham Cash account and a connection). Shipping: cash to the company with its collection fee,
+ * or Sham Cash in advance to the administration's code. */
 export function PaymentChoice({ options, choice, onChange, offline }: { options: CheckoutOptions; choice: CheckoutChoice; onChange: (c: CheckoutChoice) => void; offline: boolean }) {
   const color = usePalette();
+  const methods = allowedMethods(options);
+  const shipping = isShipping(options);
+  const prepaidReason = options.prepaid_ready === false ? (shipping ? "غير متاح لطلبات الشحن الآن" : "غير متاح لهذه المنطقة الآن")
+    : offline ? "يحتاج اتصالاً لعرض رمز الدفع" : undefined;
+  if (shipping) return (
+    <Animated.View layout={settle} style={{ gap: space.sm }}>
+      <ChoiceCards<PaymentMethod> label="طريقة الدفع" value={choice.payment} testID="payment-method" onChange={(payment) => onChange({ ...choice, payment })} options={[
+        ...(methods.includes("cash") ? [{ key: "cash" as const, title: "نقداً لشركة الشحن", detail: "يدفع الزبون المبلغ مع رسوم التحصيل للشركة عند استلام الطلب من فرعها.",
+          icon: <Banknote size={18} color={color.brand} /> }] : []),
+        ...(methods.includes("shamcash_prepaid") ? [{ key: "shamcash_prepaid" as const, title: "شام كاش مسبقاً", detail: "يحوّل الزبون المبلغ لحساب الإدارة قبل الشحن، دون رسوم تحصيل.",
+          icon: <Smartphone size={18} color={color.brand} />, disabled: !!prepaidReason, reason: prepaidReason }] : []),
+      ]} />
+      {choice.payment === "shamcash_prepaid" && <Animated.View entering={enter} exiting={leave}>
+        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع." />
+      </Animated.View>}
+    </Animated.View>
+  );
+  const shamMethods = methods.filter((m) => m !== "cash");
   const sham = choice.payment !== "cash";
-  const prepaidReason = options.prepaid_ready === false ? "غير متاح لهذه المنطقة الآن" : offline ? "يحتاج اتصالاً لعرض رمز الدفع" : undefined;
+  const onlyPrepaid = shamMethods.length === 1 && shamMethods[0] === "shamcash_prepaid";
+  const shamReason = !shamMethods.length ? "غير متاح حالياً" : onlyPrepaid ? prepaidReason : undefined;
+  const shamDetail = shamMethods.length === 2 ? "عند الاستلام أو دفع مسبق قبل التوصيل." : onlyPrepaid ? "دفع مسبق قبل التوصيل إلى رمز كابتن الطلب." : "يحوّل الزبون للكابتن عند وصول الطلب.";
   return (
     <Animated.View layout={settle} style={{ gap: space.sm }}>
       <ChoiceCards label="طريقة الدفع" value={sham ? "shamcash" : "cash"} testID="payment-method" onChange={(k) => {
         if (k === "cash") onChange({ ...choice, payment: "cash" });
-        else if (!sham) onChange({ ...choice, payment: "shamcash_cod" });
+        else if (!sham && shamMethods.length) onChange({ ...choice, payment: shamMethods[0] });
       }} options={[
-        { key: "cash", title: "نقداً عند الاستلام", detail: "يدفع الزبون المبلغ للكابتن عند التسليم.", icon: <Banknote size={18} color={color.brand} /> },
-        { key: "shamcash", title: "شام كاش", detail: "عند الاستلام أو دفع مسبق قبل التوصيل.", icon: <Smartphone size={18} color={color.brand} />,
-          disabled: !options.shamcash_enabled, reason: options.shamcash_enabled ? undefined : "غير متاح حالياً" },
+        ...(methods.includes("cash") ? [{ key: "cash" as const, title: "نقداً عند الاستلام", detail: "يدفع الزبون المبلغ للكابتن عند التسليم.", icon: <Banknote size={18} color={color.brand} /> }] : []),
+        { key: "shamcash" as const, title: shamMethods.length === 1 ? (onlyPrepaid ? "شام كاش مسبقاً" : "شام كاش عند الاستلام") : "شام كاش", detail: shamDetail,
+          icon: <Smartphone size={18} color={color.brand} />, disabled: !!shamReason, reason: shamReason },
       ]} />
-      {sham && <Animated.View entering={enter} exiting={leave} style={{ gap: space.sm, paddingRight: space.lg }}>
+      {sham && shamMethods.length === 2 && <Animated.View entering={enter} exiting={leave} style={{ gap: space.sm, paddingRight: space.lg }}>
         <ChoiceCards label="توقيت الدفع بشام كاش" value={choice.payment} testID="shamcash-timing" onChange={(payment) => onChange({ ...choice, payment })} options={[
           { key: "shamcash_cod", title: "عند الاستلام", detail: "يحوّل الزبون للكابتن عند وصول الطلب." },
           { key: "shamcash_prepaid", title: "دفع مسبق", detail: "ترسلين للزبون رمز شام كاش لكابتن الطلب بعد الإرسال.",
             disabled: !!prepaidReason, reason: prepaidReason },
         ]} />
-        {choice.payment === "shamcash_prepaid" && <Banner tone="info" message="بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيده الدفع." />}
+      </Animated.View>}
+      {choice.payment === "shamcash_prepaid" && <Animated.View entering={enter} exiting={leave}>
+        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيده الدفع." />
       </Animated.View>}
     </Animated.View>
   );
@@ -138,6 +165,7 @@ export function PaymentRows({ payment, hide }: { payment?: OrderPayment | null; 
   return <>
     {payment.delivery_mode === "door" && payment.area_fee != null && <Row label="أجرة المنطقة" value={hide(payment.area_fee)} tone="soft" />}
     {payment.delivery_mode === "door" && <Row label="توصيل لباب المنزل" value={hide(payment.door_fee) === "••••" ? "••••" : plusMoney(payment.door_fee)} tone="soft" />}
+    {payment.fulfillment === "shipping" && Number(payment.collection_fee) > 0 && <Row label="رسوم التحصيل" value={hide(Number(payment.collection_fee))} tone="soft" />}
     <Row label="طريقة الدفع" value={payment.method_label ?? ""} tone="soft" />
   </>;
 }
@@ -163,6 +191,7 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
   useEffect(() => () => clearTimeout(copyTimer.current), []);
   const load = useCallback(() => { setLoading(true); setError(""); setAttempt((n) => n + 1); }, []);
   const amount = code ? formatMoney(code.total) : "";
+  const admin = code?.payee === "administration";
   const message = code?.code ? prepaidMessage(code, amount) : "";
   async function copy() {
     if (!code?.code) return;
@@ -191,15 +220,16 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
       {!!error && <Banner tone="warning" message={error} action={{ title: "إعادة المحاولة", onPress: load }} />}
       {code?.status === "paid" && <Animated.View entering={enter} style={{ alignItems: "center", gap: space.xs, paddingVertical: space.sm }}>
         <StateGlyph meaning="done" size={48} />
-        <Txt kind="heading">أكّد الكابتن استلام الدفع</Txt>
-        {!!code.paid_at && <Txt kind="caption" tone="soft">{formatDate(code.paid_at)} · لا يُحصّل شيء عند الباب</Txt>}
+        <Txt kind="heading">{admin ? "أكّدت الإدارة استلام الدفع" : "أكّد الكابتن استلام الدفع"}</Txt>
+        {!!code.paid_at && <Txt kind="caption" tone="soft">{formatDate(code.paid_at)} · {admin ? "لا يُحصّل شيء عند الاستلام" : "لا يُحصّل شيء عند الباب"}</Txt>}
       </Animated.View>}
       {code && code.status !== "paid" && !code.available && <Banner tone="info" message={["delivered", "cancelled", "returned"].includes(code.order_status)
-        ? "الطلب مغلق؛ لم يعد رمز الدفع معروضاً." : "لا يوجد حساب شام كاش لكابتن الطلب حالياً. تواصلي مع الإدارة أو اطلبي من الكابتن تغيير طريقة الدفع."} />}
+        ? "الطلب مغلق؛ لم يعد رمز الدفع معروضاً." : admin ? "لم تضف الإدارة رمز شام كاش لطلبات الشحن بعد. تواصلي مع الإدارة أو اطلبي تغيير طريقة الدفع إلى النقد لشركة الشحن."
+        : "لا يوجد حساب شام كاش لكابتن الطلب حالياً. تواصلي مع الإدارة أو اطلبي من الكابتن تغيير طريقة الدفع."} />}
       {code?.available && !!code.code && <Animated.View entering={enter} style={{ gap: space.sm }}>
         <Row label="المطلوب تحويله" value={hideAmounts ? "••••" : amount} strong tone="brand" />
         <View style={{ borderRadius: corners.md, borderWidth: 1.5, borderStyle: "dashed", borderColor: color.brand, backgroundColor: color.brandSoft, padding: space.md, gap: 2 }}>
-          <Txt kind="caption" tone="soft">رمز شام كاش لكابتن الطلب</Txt>
+          <Txt kind="caption" tone="soft">{admin ? "رمز شام كاش للإدارة (طلبات الشحن)" : "رمز شام كاش لكابتن الطلب"}</Txt>
           <Txt selectable testID="prepaid-code" style={{ fontFamily: "ArabicBold", fontSize: 22, lineHeight: 34, textAlign: "center", writingDirection: "ltr", letterSpacing: 1 }}>{code.code}</Txt>
           {!!code.account_name && <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>باسم {code.account_name}</Txt>}
         </View>
@@ -208,7 +238,8 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
           <View style={{ flex: 1 }}><Button icon={copied ? Check : Copy} variant="secondary" title={copied ? "نُسخ الرمز" : "نسخ الرمز"} onPress={() => void copy()} /></View>
           <View style={{ flex: 1 }}><Button icon={Share2} variant="secondary" title="مشاركة" onPress={() => void Share.share({ message }).catch(() => setNotice("تعذّرت المشاركة."))} /></View>
         </View>
-        <Txt kind="caption" tone="soft">بعد التحويل يؤكد الكابتن الدفع، فتتحول الحالة إلى «تم الدفع» ويصلك إشعار.</Txt>
+        <Txt kind="caption" tone="soft">{admin ? "بعد التحويل تؤكد الإدارة الدفع، فتتحول الحالة إلى «تم الدفع» وتُشحن الطلبية."
+          : "بعد التحويل يؤكد الكابتن الدفع، فتتحول الحالة إلى «تم الدفع» ويصلك إشعار."}</Txt>
       </Animated.View>}
       {!!notice && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{notice}</Txt>}
       {code && code.status !== "paid" && <Button icon={RefreshCw} variant="ghost" small title="تحديث حالة الدفع" loading={loading} onPress={load} />}

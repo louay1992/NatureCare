@@ -25,6 +25,7 @@ import { deliveryWindow, followupConfirmation } from "../storefront/orderReview"
 import { OrderHoldCard, OrderHoldTag } from "../storefront/StockNotice";
 import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../storefront/stockAvailability";
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
+import { totalLabel } from "../storefront/checkoutOptions";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -353,10 +354,10 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           </View>
         ))}
         {o.items_total != null && <Row label="قيمة المنتجات" value={hide(o.items_total)} /> }
-        {/* A shipping order: the company carries it and collects the total from the customer. */}
+        {/* A shipping order: the company carries it; with cash it collects the total, its collection fee included. */}
         <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(o.delivery_fee)} tone="soft" />
         <PaymentRows payment={o.payment} hide={hide} />
-        <Row label={shipping ? "يدفعه الزبون لشركة الشحن" : o.payment?.method === "shamcash_prepaid" && o.payment.status === "paid" ? "دفعه الزبون مسبقاً" : "المطلوب من الزبون"} value={hide(o.total)} strong tone="brand" />
+        <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>

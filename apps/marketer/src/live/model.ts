@@ -87,6 +87,9 @@ export type Quote = {
   // 20261202200000: a shipping area names its fulfilment and company; delivery_fee is then the shipping fee.
   fulfillment?: "shipping";
   shipping_company?: string | null;
+  // 20261202210000: a cash shipping order adds the company's collection fee (on products and shipping) to its total;
+  // 0 when paid in advance, null when the company has no fee bands.
+  collection_fee?: number | null;
   items: { name: string; qty: number; unit_price: number; profit: number }[];
 };
 export type Submission = {

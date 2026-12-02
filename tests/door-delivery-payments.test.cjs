@@ -60,7 +60,7 @@ test('door delivery and Sham Cash payments',async t=>{
 
   await t.test('options are off by default and only the administration changes them',async()=>{
    await as('Mira');
-   assert.deepEqual(await one('select commerce_checkout_options($1)',[area]),{door_enabled:false,door_fee:0,shamcash_enabled:false,prepaid_ready:false});
+   assert.deepEqual(await one('select commerce_checkout_options($1)',[area]),{door_enabled:false,door_fee:0,methods:['cash'],shamcash_enabled:false,prepaid_ready:false});
    await assert.rejects(quote({delivery_mode:'door',door_address:door}),/لباب المنزل غير متاح/);
    await assert.rejects(quote({payment_method:'shamcash_cod'}),/شام كاش غير متاح/);
    await assert.rejects(one('select admin_save_checkout_settings(true,1500,true)'),/الإدارة/);
@@ -68,7 +68,7 @@ test('door delivery and Sham Cash payments',async t=>{
    await as('admin');
    await assert.rejects(one('select admin_save_checkout_settings(true,0,true)'),/حدّد أجرة/);
    const saved=await one('select admin_save_checkout_settings(true,1500,true)');
-   assert.deepEqual(saved,{door_enabled:true,door_fee:1500,shamcash_enabled:true,prepaid_ready:null});
+   assert.deepEqual(saved,{door_enabled:true,door_fee:1500,methods:['cash','shamcash_cod','shamcash_prepaid'],shamcash_enabled:true,prepaid_ready:null});
   });
 
   await t.test('Sham Cash codes: the console sets them, the captain reads his own, nobody else lists them',async()=>{

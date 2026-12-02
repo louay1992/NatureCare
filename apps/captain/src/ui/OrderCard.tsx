@@ -1,4 +1,4 @@
-import { isShipping, shippingActionLabel, shippingOps, trackingLink } from "../domain/shipping";
+import { isShipping, shippingActionLabel, shippingAmounts, shippingOps, trackingLink } from "../domain/shipping";
 import { ShippingBadge } from "./ShippingBadge";
 import { isResting } from "./shippingBadgeCore";
 import React, { useContext, useEffect, useState } from "react";
@@ -374,7 +374,7 @@ export function OrderCard({
             {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {isShipping(o) ? "يدفعه الزبون للشركة" : collectLabel(o, isOpen)} · {pieces} قطعة
+            {isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen)} · {pieces} قطعة
           </Text>
         </View>
       </View>
@@ -536,11 +536,24 @@ export function OrderCard({
                 </View>
               ))}
               <View style={{ paddingVertical: 10, gap: 4 }}>
-                <Text style={s.muted}>
-                  منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
-                  {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
-                </Text>
-                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{isShipping(o) ? "على الزبون للشركة" : "المطلوب"}: {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}</Text>
+                {isShipping(o) ? (() => {
+                  // A shipping order: products, shipping and the company's collection fee (on both) make the total.
+                  const a = shippingAmounts(o);
+                  return <>
+                    <Text style={s.muted}>
+                      منتجات {money(a.products, currency)} + شحن {money(a.shipping, currency)}
+                      {a.collection != null && a.collection > 0 ? ` + رسوم التحصيل ${money(a.collection, currency)}` : ""}
+                    </Text>
+                    <Text style={s.muted}>{a.method}</Text>
+                    <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{a.prepaid ? "الإجمالي" : "على الزبون للشركة"}: {money(a.total, currency)}</Text>
+                  </>;
+                })() : <>
+                  <Text style={s.muted}>
+                    منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
+                    {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
+                  </Text>
+                  <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(cashDue(o), currency)}</Text>
+                </>}
               </View>
             </View>
             {o.captain_note && o.status !== "delivered" && (
