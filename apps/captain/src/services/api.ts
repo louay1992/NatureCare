@@ -31,6 +31,7 @@ import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPre
 import type { PeerProofIntent, PeerProofRecord } from "../domain/peer-proofs";
 import type { ShippingCompany, ShippingContactOutcome, ShippingDue } from "../domain/shipping";
 import { validateShippingReceipt, type ReassignCandidates, type ShippingReceipt, type ShippingSettings, type ShippingSettingsSave, type ShippingReceiptIntent, type ShippingReceiptKind, type ShippingStock } from "../domain/shipping-stock";
+import type { FeeSchedule, FeeTier } from "../domain/shipping-fees";
 import * as FileSystem from "expo-file-system/legacy";
 import { Buffer } from "buffer";
 import { randomUUID } from "expo-crypto";
@@ -266,6 +267,14 @@ const methods = {
   /** The officer's pieces still with the companies (per company, per product, and the orders). `company` narrows to one. */
   async captainShippingStock(company?: string | null) {
     return unwrap<ShippingStock>(await client.rpc("captain_shipping_stock", { p_company: company ?? null }));
+  },
+  /** The officer's collection-fee bands per company he ships with, with his area exceptions. */
+  async captainShippingFees() {
+    return unwrap<FeeSchedule[]>(await client.rpc("captain_shipping_fees"));
+  },
+  /** Saves (an empty list removes) a company's bands, or those of one of his areas of it when `area` is set; returns the new list. */
+  async captainSaveShippingFees(company: string, area: string | null, tiers: FeeTier[]) {
+    return unwrap<FeeSchedule[]>(await client.rpc("captain_save_shipping_fees", { p_company: company, p_area: area, p_tiers: tiers }));
   },
   /** Parcels this order could give away (role "source" rows are target orders) or take (role "target"); see ReassignCandidates. */
   async shippingReassignCandidates(order: string) {

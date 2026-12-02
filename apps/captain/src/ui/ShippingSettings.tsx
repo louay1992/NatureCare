@@ -1,5 +1,6 @@
 // The shipping officer's settings, in the captain's preferences: per shipping area, after how many days a parcel at the
-// company becomes «جاهزة للاستلام» and «حان موعد استردادها» (server: captain_shipping_settings), and the editable pickup
+// company becomes «جاهزة للاستلام» and «حان موعد استردادها» (server: captain_shipping_settings), each company's collection
+// fees by amount band (ShippingFees), and the editable pickup
 // reminder WhatsApp message (kept in the captain's preferences) with a live preview and a reset.
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
@@ -7,6 +8,7 @@ import { Card, Icon, Text, useTheme } from "./primitives";
 import { StateButton } from "./StateButton";
 import { ListLoading } from "./Loading";
 import { Collapsible } from "./ShippingSwitcher";
+import { ShippingFees } from "./ShippingFees";
 import { api } from "../services/api";
 import { defaultPickupReminderTemplate, renderTemplate } from "../domain/shipping";
 import { daysIssue, parseDays, reminderPlaceholders, templateForDisplay, templateForStorage, unknownPlaceholders } from "../domain/shipping-settings";
@@ -119,6 +121,8 @@ export function ShippingSettings({ prefs, readonly, onSave }: { prefs: Preferenc
             </>
           )}
       </Card>
+
+      <ShippingFees readonly={readonly} />
 
       <Card style={{ gap: 10 }} testID="pickup-template">
         <View style={[s.row, { gap: 8 }]}>

@@ -1272,21 +1272,21 @@ document.addEventListener('change',e=>{
  if(e.target.matches('#practice-account [name=role]'))sheet.querySelectorAll('[data-team-field]').forEach(el=>{el.hidden=e.target.value!=='marketer';el.querySelector('select').required=!el.hidden;});if(e.target.closest('#editor,#practice-account'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();if(state.route==='pickups'&&['captain','province','status'].includes(e.target.dataset.filter))void loadPickups();if(e.target.dataset.filter==='warehouse')void loadInventory(e.target.value);}});
 document.addEventListener('input',e=>{
  if(e.target.matches('[data-ship-filter][type=search]')){shippingWork.filter(e.target);return;}
- if(e.target.closest('#ship-company-form,#ship-areas-form,#ship-settle-form,#ship-order-form')){dirty=true;shippingWork.sheetInput(e.target);return;}
+ if(e.target.closest('#ship-company-form,#ship-areas-form,#ship-settle-form,#ship-order-form,#ship-fees-form')){dirty=true;shippingWork.sheetInput(e.target);return;}
  if(e.target.matches('[data-peer-policy-search]')){peerWork.policySearch(e.target.value);return;}
  if(e.target.matches('[data-peer-filter][type=search]')){peerWork.filter(e.target);return;}
  if(e.target.closest('#peer-operation-form,#peer-settings-form,#peer-captain-policy-form'))dirty=true;
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('[data-ship-filter]')&&e.target.type!=='search'){shippingWork.filter(e.target,true);return;}
- if(e.target.closest('#ship-company-form,#ship-areas-form,#ship-settle-form,#ship-order-form')){dirty=true;shippingWork.sheetInput(e.target);return;}
+ if(e.target.closest('#ship-company-form,#ship-areas-form,#ship-settle-form,#ship-order-form,#ship-fees-form')){dirty=true;shippingWork.sheetInput(e.target);return;}
  if(e.target.matches('[data-peer-filter]')&&e.target.type!=='search'){peerWork.filter(e.target,true);return;}
  if(e.target.closest('#peer-operation-form,#peer-settings-form,#peer-captain-policy-form'))dirty=true;
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='peer-operation-form'||e.target.id==='peer-settings-form'||e.target.id==='peer-captain-policy-form'){e.preventDefault();await peerWork.submit(e.target);return;}
  if(e.target.id==='peer-filters'){e.preventDefault();return;}
- if(['ship-company-form','ship-areas-form','ship-settle-form','ship-order-form'].includes(e.target.id)){e.preventDefault();await shippingWork.submit(e.target);return;}
+ if(['ship-company-form','ship-areas-form','ship-settle-form','ship-order-form','ship-fees-form'].includes(e.target.id)){e.preventDefault();await shippingWork.submit(e.target);return;}
  if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
  if(e.target.id==='ops-decision-form'||e.target.id==='ops-round-form'){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='order-create'){e.preventDefault();await submitOrder();return;}
