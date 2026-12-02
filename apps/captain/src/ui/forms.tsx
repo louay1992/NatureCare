@@ -20,6 +20,7 @@ import { WalletPaidNote } from "./WalletNote";
 import type { Order, Status, Snapshot, OrderEvent } from "../domain/types";
 import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { api } from "../services/api";
+import { ListLoading } from "./Loading";
 export function Confirm({
   message,
   confirm,
@@ -454,7 +455,7 @@ export function OrderDetails({
           {error ? (
             <Text style={{ color: colors.red }}>{error}</Text>
           ) : events === null ? (
-            <Text>جارٍ تحميل السجل…</Text>
+            <ListLoading label="جارٍ تحميل السجل" count={2} lines={1} amount={false} />
           ) : events.length ? (
             events.slice(0, historyLimit).map((e, i) => (
               <View

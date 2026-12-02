@@ -13,6 +13,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome } from "../design/Chrome";
 import { ThemeProvider } from "../design/Theme";
+import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
@@ -368,9 +369,9 @@ export default function App() {
       <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <StatusBar style={chrome.dark ? "light" : "dark"} />
         {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
-        <Chrome.Provider value={report}>
+        <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}>
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
-        </Chrome.Provider>
+        </Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>
   );

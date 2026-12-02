@@ -2,7 +2,7 @@ name: Captain transfers on Android
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/captain/**', 'supabase/migrations/**', 'tests/captain-transfer-android.py', '.github/workflows/captain-transfer-acceptance.yml']
+    paths: ['apps/captain/**', 'supabase/migrations/**', 'tests/captain-transfer-android.py', '.github/workflows/captain-transfer-acceptance.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:

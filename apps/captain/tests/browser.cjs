@@ -74,6 +74,7 @@ const http = require("node:http");
     renewalStarted = resolve;
   });
   let readNotifications = [];
+  const appReports = [];
   // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
   let ops34 = null;
   const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_save_settings)$/;
@@ -392,6 +393,8 @@ const http = require("node:http");
       result = { days: body.p_days, orders: 1, pieces: 2, revenue: 55000, owed: 50000, profit: 5000, open: 0,
         products: [{ product_id: "p1", name: "مجموعة العناية اليومية", qty: 2, revenue: 55000, profit: 5000 }], by_day: [{ day: "2026-11-29", orders: 1, profit: 5000 }] };
     else if (p.endsWith("/native-device")) result = { ok: true };
+    else if (p.endsWith("/captain_report_app")) { appReports.push(body); result = null; }
+    else if (p.endsWith("/app_brand_logo")) result = null;
     else if (/\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
       // A deployed 3.4 server has no peer operations yet: optional attention must not break login or the dashboard.
       return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
@@ -602,7 +605,9 @@ const http = require("node:http");
     const transferScreen=page.getByTestId("stock-transfers-screen");
     await transferScreen.getByRole("button",{name:"تفاصيل مناقلة 42",exact:true}).click();
     const transferSheet=page.getByTestId("sheet-panel");
-    const receive=transferSheet.getByRole("button",{name:"تأكيد الاستلام",exact:true});
+    // Receipt is confirmed with the same deliberate hold as a delivery (default 3 seconds).
+    const receiveHold=transferSheet.getByTestId("transfer-receive-hold");
+    const receive={click:async()=>{await receiveHold.click({delay:3200});}};
     await transferSheet.getByRole("button",{name:"تسجيل الاستلام",exact:true}).click();
     await transferSheet.getByLabel("سليم مجموعة العناية اليومية",{exact:true}).fill("٦٥");
     await receive.click();
@@ -1339,11 +1344,17 @@ const http = require("node:http");
         await page.waitForTimeout(400);
       }
     };
-    await quiet();
-    let before = reads();
-    await drag(80);
-    await page.waitForTimeout(600);
-    assert.equal(reads(), before, "a short pull does not refresh");
+    // The app also refreshes on its own every 20 seconds; that tick can land inside the window. A short pull that
+    // refreshed would do so on every attempt, so one clean attempt out of three proves it does not.
+    let before = reads(), clean = false;
+    for (let attempt = 0; attempt < 3 && !clean; attempt++) {
+      await quiet();
+      before = reads();
+      await drag(80);
+      await page.waitForTimeout(600);
+      clean = reads() === before;
+    }
+    assert.ok(clean, "a short pull does not refresh");
     // A mouse drag selects text on the web, and pressing on a selection starts a native drag; touch has neither.
     await page.evaluate(() => getSelection()?.removeAllRanges());
     await quiet();
@@ -1634,6 +1645,11 @@ const http = require("node:http");
     await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
+    // The app tells the server which build each device runs, once per account and app run.
+    assert.ok(appReports.length >= 1, "the app reports its version");
+    assert.match(appReports[0].p_device, /^[0-9a-f-]{36}$/i);
+    assert.equal(appReports[0].p_platform, "web");
+    assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
       "PASS Captain integration: 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );

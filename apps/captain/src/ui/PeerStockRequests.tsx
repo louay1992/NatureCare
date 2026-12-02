@@ -11,6 +11,7 @@ import {
 import { Button, Card, Empty, Icon, SegmentTabs, Sheet, StatusBadge, Text, useTheme } from "./primitives";
 import { PeerFailure, PeerQuantityPulse, PeerStage, PeerTransferMark, PeerWaiting } from "./PeerMotion";
 import { PeerCaptainOption } from "./PeerCaptainOption";
+import { ListLoading } from "./Loading";
 
 const msg = (e: unknown) => e instanceof Error ? e.message : "تعذّر إكمال العملية. حاول مجدداً.";
 const uncertainError = (e: unknown) => e instanceof NetworkError || /network|fetch|timeout|تعذّر الاتصال/i.test(msg(e));
@@ -66,7 +67,7 @@ export function PeerStockRequests({ ownerId, readonly, initialId, close, changed
     ]} />
     {readonly && <Empty title="اتصل بالإنترنت" detail="تحتاج الطلبات إلى أحدث بيانات الخادم. المسودات محفوظة لحسابك." />}
     {!!error && <PeerFailure message={error} onRetry={() => void load()} busy={loading} />}
-    {loading && !page && !readonly && <PeerWaiting label="نحمّل طلبات البضاعة" />}
+    {loading && !page && !readonly && <ListLoading label="نحمّل طلبات البضاعة" testID="peer-waiting" />}
     {!loading && !error && !readonly && !page?.rows.length && <Empty title="لا توجد طلبات مطابقة" detail="يمكنك إنشاء طلب جديد أو مراجعة تبويب آخر." />}
     {!readonly && page?.rows.map(row => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.reference}، ${stockRequestStatus[row.status]}`} disabled={loading}
       testID={`peer-stock-request-row-${row.id}`} onPress={() => void open(row.id)} style={({ pressed }) => [s.card, { gap: 6, padding: 12, opacity: pressed ? 0.75 : 1 }]}>

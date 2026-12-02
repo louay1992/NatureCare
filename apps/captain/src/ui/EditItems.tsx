@@ -1,12 +1,13 @@
 // Edit an order's products: quantities and removals keep their saved prices; an added product on a marketer order
 // takes her price and saved profit, or waits for her approval. The server re-checks prices, stock and status.
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Pressable, TextInput, View } from "react-native";
+import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Text, useTheme } from "./primitives";
 import { api } from "../services/api";
 import { money, ascii } from "../domain/model";
 import { addedUnitPrice, editLines, editProblem, editSummary, type EditLine } from "../domain/operations";
 import type { CatalogProduct, Order } from "../domain/types";
+import { ListLoading } from "./Loading";
 
 export function EditItemsForm({
   order,
@@ -92,7 +93,7 @@ export function EditItemsForm({
           {error ? (
             <Text style={{ color: colors.red }}>{error}</Text>
           ) : catalog === null ? (
-            <ActivityIndicator color={colors.primary} />
+            <ListLoading label="جارٍ تحميل المنتجات" count={3} lines={1} />
           ) : (
             shown.slice(0, 40).map((p) => {
               const price = addedUnitPrice(order, p);

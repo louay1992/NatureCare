@@ -15,7 +15,6 @@ import {
   Animated,
   BackHandler,
   FlatList,
-  Image,
   Linking,
   Platform,
   Pressable,
@@ -61,6 +60,7 @@ import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from ".
 import { RoundCloseScreen } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
 import { AnimatedLogo } from "./AnimatedLogo";
+import { KitBridge } from "./KitBridge";
 import { BiometricGate } from "./BiometricGate";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
@@ -111,6 +111,7 @@ import {
 } from "../domain/model";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
+import { BrandImage } from "../services/branding";
 type Screen =
   | "finance-log"
   | "statement"
@@ -1405,7 +1406,7 @@ function AppContent() {
           {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
           {menu("الإعدادات والأمان والتحديثات", "lock", () => navigate("settings"))}
           <Card style={s.row}>
-            <Image source={require("../../assets/captain-192.png")} style={{ width: 48, height: 48, borderRadius: 14 }} />
+            <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
               <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
@@ -1442,7 +1443,7 @@ function AppContent() {
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
               {menu("الإعدادات", "lock", () => navigate("settings"))}
               <Card style={s.row}>
-                <Image source={require("../../assets/captain-192.png")} style={{ width: 48, height: 48, borderRadius: 14 }} />
+                <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
                   <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
@@ -1747,6 +1748,8 @@ function AppContent() {
             onOrder={(id) => void openOrder(id)}
             onPeer={(id) => openPeer("cash", id)}
             onStockRequest={(id) => openPeer("stock", undefined, id)}
+            onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
+            onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
@@ -1850,6 +1853,7 @@ function AppContent() {
   }
   return (
     <UiContext.Provider value={{ prefs, motion, blurTarget }}>
+      <KitBridge topInset={insets.top}>
       <View
         ref={root}
         collapsable={false}
@@ -1968,8 +1972,7 @@ function AppContent() {
                 }}
               >
                 <View style={s.row}>
-                  <Image
-                    source={require("../../assets/captain-192.png")}
+                  <BrandImage
                     accessibilityLabel="NatureCare كابتن التوصيل"
                     style={{ width: 40, height: 40, borderRadius: 12 }}
                   />
@@ -2390,6 +2393,7 @@ function AppContent() {
           </View>
         )}
       </View>
+      </KitBridge>
     </UiContext.Provider>
   );
 }

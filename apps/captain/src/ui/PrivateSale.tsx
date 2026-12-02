@@ -4,7 +4,6 @@
 // (Motion UI 3/7B); everything is instant with reduced motion.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   FlatList,
@@ -23,6 +22,7 @@ import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
+import { ListLoading, SummaryLoading } from "./Loading";
 
 export interface Rect {
   x: number;
@@ -111,7 +111,7 @@ export function SaleGallery({
               <Button label="إعادة المحاولة" outline icon="refresh" onPress={onRetry} />
             </View>
           )}
-          {products === null && !error && <ActivityIndicator color={colors.primary} />}
+          {products === null && !error && <ListLoading label="جارٍ تحميل المنتجات" count={4} lines={1} />}
         </View>
       }
       ListEmptyComponent={products ? <Empty title="لا منتجات مطابقة" detail="جرّب اسمًا آخر أو صنفًا آخر." /> : undefined}
@@ -604,7 +604,7 @@ export function PrivateProfits({
       {error ? (
         <Text style={{ color: colors.red }}>{error}</Text>
       ) : !data ? (
-        <ActivityIndicator color={colors.primary} />
+        <SummaryLoading label="جارٍ تحميل أرباحك" />
       ) : (
         <>
           <Card style={{ gap: 6 }}>

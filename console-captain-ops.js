@@ -4,17 +4,20 @@
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 
-export const OPS_ROUTES=['followups','decisions','rounds'];
+export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
 export const blankCaptainOps=()=>({
  followups:{filter:'postponed',offset:0,result:null,loading:false,error:''},
  decisions:{status:'open',offset:0,result:null,loading:false,error:''},
  rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
+ versions:{filter:'all',result:null,latest:null,loading:false,error:''},
  summary:null
 });
 
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
 const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['closed','مغلقة']];
+const VERSION_TABS=[['all','كل الكباتن'],['behind','يحتاج تحديثاً'],['silent','لم يُبلّغ بعد']];
+const CHANNELS={production:'الإصدار الرسمي',preview:'معاينة',acceptance:'قبول'};
 const ROUND_TABS=[['submitted','بانتظار المراجعة'],['acknowledged','روجعت'],['all','كل الجولات']];
 const FOLLOWUP_REASONS={customer_request:'طلب الزبون',not_available:'الزبون غير متاح',no_answer:'لم يرد',unreachable:'تعذّر الوصول إليه',other:'سبب آخر'};
 const OUTCOMES={agreed:'اتفق مع الزبون',no_answer:'لم يرد',call_again:'اتصال لاحق',cancel_requested:'الزبون يطلب الإلغاء'};
@@ -168,6 +171,36 @@ export function roundsPage(s){
   <p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
   ${status(st,'الجولات')}${list}</section>`;
 }
+// Which captain app build each captain's devices run (captain_report_app, from 3.7.0). A device is behind when its
+// official build is older than the published release; captains with no report have not opened 3.7.0 or later yet.
+const officialLatest=(st)=>Number(st.latest?.versionCode)||0;
+export function versionState(captain,latest){
+ const official=(captain.devices||[]).filter(d=>d.channel==='production');
+ if(!captain.devices?.length)return 'silent';
+ if(latest&&official.length&&official.every(d=>Number(d.version_code)<latest))return 'behind';
+ return 'current';
+}
+export function versionsPage(s){
+ const st=ops(s).versions,rows=st.result?.rows||[],latest=officialLatest(st);
+ const counts=rows.length?{all:rows.length,behind:rows.filter(c=>versionState(c,latest)==='behind').length,silent:rows.filter(c=>versionState(c,latest)==='silent').length}:null;
+ const shown=st.filter==='all'?rows:rows.filter(c=>versionState(c,latest)===st.filter);
+ const device=d=>{const old=d.channel==='production'&&latest&&Number(d.version_code)<latest;
+  return `<li class="ops-device"><b><bdi dir="ltr">${E(d.app_version)}</bdi></b> ${badge(CHANNELS[d.channel]||d.channel,d.channel==='production'?(old?'amber':'green'):'blue')}
+   <span>${E([d.model,d.platform==='android'&&d.os_version?'Android '+d.os_version:d.os_version].filter(Boolean).join(' · ')||'جهاز')}</span>
+   <span class="muted">آخر فتح ${E(date(d.last_seen_at))}</span></li>`;};
+ const list=shown.length?`<div class="list">${shown.map(c=>{const state=versionState(c,latest);
+  const [label,tone]=state==='behind'?['يحتاج تحديثاً','amber']:state==='silent'?['لم يُبلّغ بعد','gray']:['محدّث','green'];
+  return `<article class="list-row ops-version" data-version-captain="${E(c.captain_id)}">
+   <span class="round-icon ${tone}">${icon(state==='current'?'check-circle':state==='behind'?'download-simple':'circle')}</span>
+   <div class="grow"><h3>${E(c.name)} ${badge(label,tone)}${c.active?'':' '+badge('موقوف','gray')}</h3>
+    ${c.devices.length?`<ul class="ops-devices">${c.devices.map(device).join('')}</ul>`:'<p>لم يفتح الكابتن إصداراً يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).</p>'}</div></article>`;}).join('')}</div>`
+  :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا يوجد كباتن بعد':'لا يوجد كباتن في هذا القسم','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
+ const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخراً إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('إصدارات تطبيق الكابتن',head,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar">${tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab')}</div>
+  ${status(st,'الإصدارات')}${list}</section>`;
+}
+
 export function roundSheet(r){
  const sn=r.snapshot||{},m=sn.money||{},cur=sn.currency||'ل.س',money=v=>E(M(v??0,cur)),acknowledged=r.status==='acknowledged';
  const [label,tone]=ROUND_STATES[r.status]||['—','gray'];
@@ -233,8 +266,16 @@ export function opsHomePanel(summary){
 }
 
 // ---- Controller: reads, actions and forms. The console passes what it owns (state, sheet, session checks). ----
+// The published captain release, from the same feed the app updates from; none when the feed cannot be read.
+async function latestCaptainRelease(){
+ try{
+  const res=await fetch('/downloads/latest.json',{cache:'no-store'});
+  const r=res.ok?(await res.json())?.apps?.captain:null;
+  return r&&Number.isSafeInteger(r.versionCode)&&typeof r.versionName==='string'?{versionCode:r.versionCode,versionName:r.versionName}:null;
+ }catch{return null;}
+}
 export function captainOps(ctx){
- const {state,backend,sheet}=ctx,reads={followups:0,decisions:0,rounds:0};
+ const {state,backend,sheet}=ctx,reads={followups:0,decisions:0,rounds:0,versions:0};
  let summaryRead=0;
  const slice=route=>state.captainOps[route];
  const paint=route=>{
@@ -248,6 +289,12 @@ export function captainOps(ctx){
   const st=slice(route),read=++reads[route],session=ctx.session();
   st.loading=true;st.error='';paint(route);
   try{
+   if(route==='versions'){
+    const [rows,feed]=await Promise.all([backend.appVersions(),latestCaptainRelease()]);
+    if(!Array.isArray(rows))throw Error('تعذر قراءة الإصدارات. حدّث الصفحة بعد قليل.');
+    if(read===reads[route]&&session===ctx.session()){st.result={rows};st.latest=feed;}
+    return;
+   }
    const result=route==='followups'?await backend.followups(st.filter,st.offset)
     :route==='decisions'?await backend.decisions(st.status,st.offset):await backend.rounds(st.captain||null,st.status,st.offset);
    if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذر قراءة القائمة. حدّث الصفحة بعد قليل.');
@@ -268,13 +315,14 @@ export function captainOps(ctx){
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
   const st=slice(route);
-  if(route==='followups')st.filter=value;else st.status=value;
+  if(route==='followups'||route==='versions')st.filter=value;else st.status=value;
   st.offset=0;st.result=null;void load(route);
  }
  async function click(a,v){
   const route=state.route;
   if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;st.offset=0;st.result=null;ctx.navigate(target);return;}
   if(a==='ops-refresh'){void load(route);return;}
+  if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
   if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
   if(a==='ops-followup'){const f=row('followups',v);if(f)ctx.openSheet(followupSheet(f));return;}

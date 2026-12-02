@@ -20,6 +20,7 @@ import { PeerAmount, PeerFailure, PeerQuantityPulse, PeerReceiptReveal, PeerReci
 import { PeerProof } from "./PeerProof";
 import { PeerStockRequests } from "./PeerStockRequests";
 import { PeerCaptainOption } from "./PeerCaptainOption";
+import { ListLoading } from "./Loading";
 
 // A server without the peer migrations answers PostgREST's English "Could not find the function"; never show that.
 const message = (e: unknown) => {
@@ -207,7 +208,7 @@ export function PeerTransfers({ captainId, ownerId, readonly, hidden, initialKin
         </RtlStrip>
         {readonly ? <Empty title="العمليات تحتاج اتصالاً" detail="تُحفظ مسودتك. اتصل بالإنترنت لعرض أحدث البيانات وتأكيد الاستلام." /> : null}
         {!readonly && !!error && <PeerFailure message={error} onRetry={() => void load()} busy={loading} />}
-        {!readonly && loading && !page && <PeerWaiting label="نحضّر عملياتك" detail="نجمع الوارد والصادر من سجلات العهدة والمخزون" />}
+        {!readonly && loading && !page && <ListLoading label="نحضّر عملياتك" testID="peer-waiting" />}
         {!readonly && !loading && !error && !page?.rows.length && <Empty title={direction === "incoming" ? "لا عمليات تنتظر استلامك" : "لا عمليات مطابقة"}
           detail={direction === "incoming" ? "ستجد هنا النقد والبضاعة المرسلة إليك، لمراجعتها قبل التأكيد." : "غيّر الفلاتر أو أنشئ أول عملية."} />}
         {!readonly && page?.rows.map(row => <PeerRow key={row.id} row={row} hidden={hidden} busy={opening} open={() => void open(row.id)} />)}

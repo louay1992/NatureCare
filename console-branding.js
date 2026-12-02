@@ -6,14 +6,17 @@ import { badge, icon } from "./console-views.js";
 // 20261130000600_app_branding.sql and 20261130000700_app_launcher_icons.sql). An entry with a start or end time is
 // an occasion and wins over the permanent entry while its window is open; the in-app logo and the launcher icon are
 // chosen separately. The in-app logo is any uploaded image. Android shows a launcher icon only from the APK, so the
-// icon is one of those the app ships (apps/marketer/src/live/occasion-icons.ts); a new icon needs a release.
+// icon is one of those the app ships (apps/marketer/src/live/occasion-icons.ts, apps/captain/src/domain/occasion-icons.ts);
+// a new icon needs a release.
 const table = "app_brand_logos";
 const preview = (app, id) => `/console-assets/${app}-icon-${id}.png`;
 export const brandApps = [
-  { id: "marketer", name: "تطبيق المسوّقة", icons: [
+  { id: "marketer", name: "تطبيق المسوّقة", user: "المسوّقة", icons: [
     { id: "ramadan", name: "رمضان" }, { id: "eid", name: "العيد" }, { id: "mothers", name: "عيد الأم" }, { id: "newyear", name: "رأس السنة" },
   ] },
-  { id: "captain", name: "تطبيق الكابتن", icons: [] },
+  { id: "captain", name: "تطبيق الكابتن", user: "الكابتن", since: "3.7.0", icons: [
+    { id: "ramadan", name: "رمضان" }, { id: "eid", name: "العيد" }, { id: "mothers", name: "عيد الأم" }, { id: "newyear", name: "رأس السنة" },
+  ] },
 ];
 const types = ["image/png", "image/webp", "image/jpeg"];
 const maxBytes = 2 * 1024 * 1024;
@@ -71,7 +74,7 @@ function iconField(app, chosen) {
   return `<label class="field"><span>أيقونة الهاتف</span><select name="launcher_icon"><option value="">بدون تغيير</option>
       ${app.icons.map((i) => `<option value="${E(i.id)}"${i.id === chosen ? " selected" : ""}>${E(i.name)}</option>`).join("")}</select></label>
     <div class="field"><span>المعاينة</span><img data-app-icon-preview src="${E(shown ? preview(app.id, shown.id) : preview(app.id, "default"))}" alt="" width="72" height="72" style="border-radius:18px"></div>
-    <p class="wide">الأيقونات المتاحة مضمّنة في التطبيق. تتبدّل على هاتف المسوّقة عند خروجها من التطبيق بعد وصول التغيير، وقد يعيد بعض الهواتف ترتيب الأيقونة على الشاشة. أيقونة بتصميم جديد تحتاج إصداراً.</p>`;
+    <p class="wide">الأيقونات المتاحة مضمّنة في التطبيق${app.since ? " منذ الإصدار " + E(app.since) : ""}. تتبدّل على هاتف ${E(app.user)} عند الخروج من التطبيق بعد وصول التغيير، وقد يعيد بعض الهواتف ترتيب الأيقونة على الشاشة. أيقونة بتصميم جديد تحتاج إصداراً.</p>`;
 }
 
 function editor(logo, app) {
@@ -184,7 +187,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
       selected = saved;
       setDirty(false);
       render();
-      sheet.querySelector("[data-app-logo-saved]").textContent = "حُفظ الشعار. يظهر في التطبيق خلال دقائق" + (launcherIcon ? "، وتتبدّل أيقونة الهاتف عند خروج المسوّقة من التطبيق." : ".");
+      sheet.querySelector("[data-app-logo-saved]").textContent = "حُفظ الشعار. يظهر في التطبيق خلال دقائق" + (launcherIcon ? "، وتتبدّل أيقونة الهاتف عند خروج " + brandApps.find((item) => item.id === row.app).user + " من التطبيق." : ".");
     } catch (problem) {
       if (current()) error.textContent = problem.message;
     } finally {

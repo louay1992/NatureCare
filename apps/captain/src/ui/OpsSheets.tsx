@@ -16,6 +16,7 @@ import {
 } from "../domain/operations34";
 import { defaultTemplates, fill, messageFor, unresolved, waLink, waNumber, type MessageKind } from "../domain/whatsapp";
 import { api } from "../services/api";
+import { ListLoading } from "./Loading";
 
 /** A chip that can be chosen; the chosen one fills. */
 function Choice({ label, on, onPress, disabled, hint, testID }: { label: string; on: boolean; onPress: () => void; disabled?: boolean; hint?: string; testID?: string }) {
@@ -403,7 +404,7 @@ export function RevisionSheet({ order, currency, onClose, onAck, conflict }: {
       ) : undefined
     }>
       <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}{conflict ? " — راجع الفرق ثم أكّد التسليم بالبيانات الجديدة." : ""}</Text>
-      {!data && !error && <Text style={s.muted}>جارٍ تحميل التعديلات…</Text>}
+      {!data && !error && <ListLoading label="جارٍ تحميل التعديلات" count={2} lines={1} />}
       {!!error && !data && <Text style={{ color: colors.red }}>{error}</Text>}
       {merged.size > 0 && (
         <View style={{ gap: 8 }}>

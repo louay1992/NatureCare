@@ -13,6 +13,7 @@ import { date, money } from "../domain/model";
 import { withdrawalCheck, withdrawalStages } from "../domain/operations";
 import type { Preferences } from "../domain/preferences";
 import type { Withdrawal, WithdrawalBook, WithdrawalReceipt } from "../domain/types";
+import { ListLoading } from "./Loading";
 
 type Stage = keyof typeof withdrawalStages;
 
@@ -140,7 +141,7 @@ export function WithdrawalsScreen({
       </RtlStrip>
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
       {!view || (loading && !view.rows.length && page === undefined) ? (
-        <View style={{ gap: 10 }}>{[0, 1].map((i) => <View key={i} style={[s.card, { height: 150, opacity: 0.5, backgroundColor: colors.soft }]} />)}</View>
+        <ListLoading label="جارٍ تحميل طلبات القبض" count={2} lines={3} />
       ) : !view.rows.length ? (
         <Empty title={filter === "all" ? "لا طلبات قبض معك الآن" : "لا طلبات في هذه الحالة"} detail={filter === "all" ? "عندما تطلب مسوّقة من منطقتك مبلغًا يصلك هنا مع إشعار." : "اختر حالة أخرى أو «الكل»."} />
       ) : (

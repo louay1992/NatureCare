@@ -83,6 +83,7 @@ export class ConsoleBackend {
   decisions(status,offset=0){return this.rpc('admin_decisions',{p_status:status,p_offset:offset});}
   answerDecision(id,answer,close){return this.rpc('admin_answer_decision',{p_id:id,p_answer:answer,p_close:!!close});}
   rounds(captain,status,offset=0){return this.rpc('admin_rounds',{p_captain:captain||null,p_status:status,p_offset:offset});}
+  appVersions(captain=null){return this.rpc('admin_captain_app_versions',{p_captain:captain||null});}
   ackRound(id,note){return this.rpc('admin_ack_round',{p_id:id,p_note:note?.trim()||null});}
   orderRevisions(id){return this.rpc('admin_order_revisions',{p_order:id});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
