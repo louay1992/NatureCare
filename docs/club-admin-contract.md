@@ -280,6 +280,33 @@ the admin publishes it. Returns `{ "reward": { … } }`. Naturally idempotent.
 
 Errors: `إجراء غير صالح`, `العرض غير موجود`.
 
+## 7. Club overview numbers (`admin_marketer_programme()`)
+
+`admin_marketer_programme()` keeps its shape (`claims` still capped at 200, `vouchers` at 300, the existing
+`metrics` keys unchanged). New keys in `metrics`:
+
+```json
+{ "metrics": { "earned": 0, "available": 0, "reserved": 0, "redeemed": 0, "cost": 0, "late": 0,
+    "club_started_at": "2026-09-03T08:12:00+00:00",
+    "redeemed_30d": 1840,
+    "redeemed_prev_30d": null,
+    "claims_by_stage": { "pending": 214, "preparing": 3, "with_captain": 1, "fulfilled": 57, "rejected": 9 } },
+  "voucher_metrics": { "issued": 21, "active": 12, "used": 5, "expired": 3, "cancelled": 1,
+    "credited": 42500, "outstanding_fixed": 15000, "manual": 0, "goal": 21 } }
+```
+
+- `club_started_at`: the earliest club activity, the first points lot (`earned_at`) or claim (`created_at`); null when
+  the club has none.
+- `redeemed_30d`: points of fulfilled claims whose fulfilment time (`decided_at`) is in `[now − 30 days, now)`.
+- `redeemed_prev_30d`: the same for `[now − 60 days, now − 30 days)`. It is **null** when that window starts before
+  `club_started_at` (or the club has no activity), so the UI shows «—» instead of a fake 0.
+- `claims_by_stage`: counts of every claim by fulfilment stage, all five keys always present, not limited to the 200
+  claims in `claims`.
+- `voucher_metrics` now counts goal vouchers only and has exactly the shape and numbers of
+  `admin_club_vouchers(null, null, 'goal', …).metrics` (one shared server function), adding `cancelled`,
+  `outstanding_fixed`, `manual` (always 0 here) and `goal`. Before manual vouchers existed every voucher was a goal
+  voucher, so the old keys keep their meaning.
+
 ## Marketer-side changes (installed apps keep working)
 
 - `marketer_programme()` gains `club_admin_schema: 1`, `point_adjustments`, ordered `rewards`, and `level_points`

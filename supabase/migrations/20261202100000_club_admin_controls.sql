@@ -11,6 +11,8 @@ begin;
 --     Adjustments count in tier progress (level_points) within the level window, never below zero.
 --  3. Member ledger, members list and vouchers list for the console.
 --  4. Store offers gain an order, a highlight badge and archiving. Archived offers leave the marketer store.
+--  5. admin_marketer_programme().metrics gains honest 30-day redemption windows, claim stage counts and the club start;
+--     its voucher_metrics come from the same function as admin_club_vouchers(source=>'goal').
 -- Every admin write is idempotent on p_operation (naturecare_private.club_admin_operations), takes the marketer lock
 -- used by every points writer (61374), is audited in commerce_audit_log and tells the marketer in her notices.
 
@@ -484,32 +486,67 @@ declare m record;begin
 end $$;
 
 -- Vouchers list with filters, page and metrics (metrics follow the search and source, not the status filter).
+-- One scope and one metrics function serve this list and admin_marketer_programme().voucher_metrics, so the console's
+-- overview and its vouchers page always agree.
+create function naturecare_private.club_voucher_status(v naturecare_private.marketer_goal_vouchers) returns text language sql stable set search_path='' as $$
+ select case when v.state='used' then 'used' when v.state='cancelled' then 'cancelled' when v.expires_at<=now() then 'expired' else 'active' end
+$$;
+create function naturecare_private.club_voucher_scope(p_query text,p_source text) returns setof naturecare_private.marketer_goal_vouchers
+language sql stable security definer set search_path='' as $$
+ select v.* from naturecare_private.marketer_goal_vouchers v join public.marketer_memberships m on m.id=v.member_id
+ cross join lateral(select nullif(btrim(coalesce(p_query,'')),'') q) x
+ cross join lateral(select regexp_replace(coalesce(x.q,''),'[^0-9]','','g') digits) d
+ where(p_source is null or v.source=p_source)
+  and(x.q is null or v.code ilike naturecare_private.club_like(x.q) or m.name ilike naturecare_private.club_like(x.q) or v.title ilike naturecare_private.club_like(x.q)
+   or(length(d.digits)>=3 and regexp_replace(coalesce(m.phone,''),'[^0-9]','','g') like '%'||d.digits||'%'))
+$$;
+create function naturecare_private.club_voucher_metrics(p_query text,p_source text) returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('issued',count(*),'active',count(*) filter(where status='active'),'used',count(*) filter(where status='used'),
+  'expired',count(*) filter(where status='expired'),'cancelled',count(*) filter(where status='cancelled'),
+  'credited',coalesce(sum(amount) filter(where status='used'),0),
+  'outstanding_fixed',coalesce(sum(value) filter(where status='active' and kind='fixed'),0),
+  'manual',count(*) filter(where source='manual'),'goal',count(*) filter(where source='goal'))
+ from(select v.amount,v.value,v.kind,v.source,naturecare_private.club_voucher_status(v) status from naturecare_private.club_voucher_scope(p_query,p_source) v) s
+$$;
 create function public.admin_club_vouchers(p_query text default null,p_status text default null,p_source text default null,p_offset int default 0,p_limit int default 50) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
-declare q text:=nullif(btrim(coalesce(p_query,'')),'');digits text;lim int:=coalesce(p_limit,50);off int:=coalesce(p_offset,0);result jsonb;begin
+declare q text:=nullif(btrim(coalesce(p_query,'')),'');lim int:=coalesce(p_limit,50);off int:=coalesce(p_offset,0);result jsonb;begin
  if not public.is_admin() then raise exception 'غير مسموح';end if;
  if lim<1 or lim>200 or off<0 then raise exception 'حدود الصفحة غير صالحة';end if;
  if p_status is not null and p_status not in('active','used','expired','cancelled') then raise exception 'حالة القسيمة غير صالحة';end if;
  if p_source is not null and p_source not in('goal','manual') then raise exception 'مصدر القسيمة غير صالح';end if;
  if length(coalesce(q,''))>120 then raise exception 'نص البحث طويل';end if;
- digits:=regexp_replace(coalesce(q,''),'[^0-9]','','g');
- with scoped as(
-  select v.*,case when v.state='used' then 'used' when v.state='cancelled' then 'cancelled' when v.expires_at<=now() then 'expired' else 'active' end status
-  from naturecare_private.marketer_goal_vouchers v join public.marketer_memberships m on m.id=v.member_id
-  where(p_source is null or v.source=p_source)
-   and(q is null or v.code ilike naturecare_private.club_like(q) or m.name ilike naturecare_private.club_like(q) or v.title ilike naturecare_private.club_like(q)
-    or(length(digits)>=3 and regexp_replace(coalesce(m.phone,''),'[^0-9]','','g') like '%'||digits||'%'))),
- filtered as(select * from scoped where p_status is null or status=p_status),
+ with filtered as(select v.id,v.issued_at from naturecare_private.club_voucher_scope(q,p_source) v
+   where p_status is null or naturecare_private.club_voucher_status(v)=p_status),
  page as(select * from filtered order by issued_at desc,id offset off limit lim)
  select jsonb_build_object('total',(select count(*) from filtered),'offset',off,'limit',lim,
-  'metrics',(select jsonb_build_object('issued',count(*),'active',count(*) filter(where status='active'),'used',count(*) filter(where status='used'),
-    'expired',count(*) filter(where status='expired'),'cancelled',count(*) filter(where status='cancelled'),
-    'credited',coalesce(sum(amount) filter(where status='used'),0),
-    'outstanding_fixed',coalesce(sum(value) filter(where status='active' and kind='fixed'),0),
-    'manual',count(*) filter(where source='manual'),'goal',count(*) filter(where source='goal')) from scoped),
+  'metrics',naturecare_private.club_voucher_metrics(q,p_source),
   'rows',coalesce((select jsonb_agg(naturecare_private.club_voucher_admin(v) order by v.issued_at desc,v.id)
     from naturecare_private.marketer_goal_vouchers v join page p on p.id=v.id),'[]'::jsonb)) into result;
  return result;
+end $$;
+
+-- Admin programme: honest period numbers for the club overview, full claim stage counts, the club start, and goal
+-- voucher metrics from the same function as admin_club_vouchers(source=>'goal'). Everything else is unchanged.
+alter function public.admin_marketer_programme() rename to admin_marketer_programme_before_admin_controls;
+revoke all on function public.admin_marketer_programme_before_admin_controls() from public,anon,authenticated;
+create function public.admin_marketer_programme() returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare doc jsonb;started timestamptz;now_at timestamptz:=now();begin
+ if not public.is_admin() then raise exception 'غير مسموح';end if;
+ doc:=public.admin_marketer_programme_before_admin_controls();
+ select least((select min(earned_at) from naturecare_private.marketer_point_lots),(select min(created_at) from naturecare_private.marketer_reward_claims)) into started;
+ return doc||jsonb_build_object(
+  'metrics',coalesce(doc->'metrics','{}'::jsonb)||jsonb_build_object(
+   'club_started_at',started,
+   -- Fulfilled claims by fulfilment time (decided_at): [now-30d, now) and [now-60d, now-30d). The previous window is
+   -- null, not 0, when it starts before the club had any activity.
+   'redeemed_30d',coalesce((select sum(cost) from naturecare_private.marketer_reward_claims where state='fulfilled'
+     and decided_at>=now_at-interval '30 days' and decided_at<now_at),0),
+   'redeemed_prev_30d',case when started is null or started>now_at-interval '60 days' then null else coalesce((select sum(cost) from naturecare_private.marketer_reward_claims
+     where state='fulfilled' and decided_at>=now_at-interval '60 days' and decided_at<now_at-interval '30 days'),0) end,
+   'claims_by_stage',(select jsonb_object_agg(k,coalesce((select count(*) from naturecare_private.marketer_reward_fulfilment f where f.stage=k),0))
+     from unnest(array['pending','preparing','with_captain','fulfilled','rejected']) k)),
+  'voucher_metrics',naturecare_private.club_voucher_metrics(null,'goal'));
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -589,6 +626,8 @@ do $$declare r record;begin
  end loop;
 end $$;
 revoke all on function naturecare_private.goal_voucher_public(naturecare_private.marketer_goal_vouchers) from public,anon,authenticated;
+revoke all on function public.admin_marketer_programme() from public,anon;
+grant execute on function public.admin_marketer_programme() to authenticated;
 revoke all on function public.marketer_programme(),public.marketer_redeem_goal_voucher(uuid,uuid),
  public.admin_club_issue_vouchers(uuid[],text,numeric,numeric,numeric,timestamptz,text,text,uuid,uuid),
  public.admin_club_voucher_action(uuid,text,timestamptz,text,uuid),public.admin_club_adjust_points(uuid,integer,text,timestamptz,uuid),

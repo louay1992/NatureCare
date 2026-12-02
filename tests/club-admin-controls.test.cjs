@@ -323,6 +323,47 @@ test('Club admin controls',async t=>{
    assert.deepEqual([back.active,back.archived_at],[false,null],'unarchived offers stay off until the admin publishes them');
   });
 
+  await t.test('admin programme: 30-day redemption windows by fulfilment time, honest previous window, full stage counts, one voucher metric source',async()=>{
+   const metrics=async()=>{await as('admin');return (await one('select admin_marketer_programme()')).metrics;};
+   // The club started 50 days ago: the previous window (60 to 30 days ago) is not fully covered, so it has no number.
+   await raw("update naturecare_private.marketer_point_lots set earned_at=now()-interval '50 days' where earned_at<now()-interval '50 days'");
+   let m=await metrics();
+   assert.ok(Math.abs(Date.parse(m.club_started_at)-(Date.now()-50*86400000))<120000,'the earliest lot or claim');
+   assert.equal(m.redeemed_prev_30d,null,'never a fake 0');
+   const base=Number(m.redeemed_30d);
+   const claim=(n,cost,state,decided)=>raw(`insert into naturecare_private.marketer_reward_claims(id,member_id,reward_id,reward_name,kind,cost,state,decided_at)
+     values($1,$2,$3,'Window','gift',$4,$5,${decided})`,[id(n),huda,id(500),cost,state]);
+   await claim(6001,7,'fulfilled',"now()-interval '1 day'");
+   await claim(6002,11,'fulfilled',"now()-interval '30 days'+interval '2 minutes'");   // just inside the last 30 days
+   await claim(6003,13,'fulfilled',"now()-interval '30 days'-interval '2 minutes'");   // just inside the previous window
+   await claim(6004,17,'fulfilled',"now()-interval '60 days'+interval '2 minutes'");
+   await claim(6005,19,'fulfilled',"now()-interval '60 days'-interval '2 minutes'");   // outside both
+   await claim(6006,23,'rejected',"now()-interval '2 days'");                          // not fulfilled
+   await claim(6007,29,'pending','null');
+   m=await metrics();
+   assert.equal(Number(m.redeemed_30d),base+18,'counted by fulfilment time, last 30 days only');
+   assert.equal(m.redeemed_prev_30d,null);
+   // Activity 90 days ago covers the previous window: it now has a number.
+   await raw("update naturecare_private.marketer_point_lots set earned_at=now()-interval '90 days' where order_id=(select order_id from naturecare_private.marketer_point_lots order by earned_at limit 1)");
+   m=await metrics();
+   assert.ok(Math.abs(Date.parse(m.club_started_at)-(Date.now()-90*86400000))<120000);
+   assert.equal(Number(m.redeemed_prev_30d),30,'13 + 17: from 60 to 30 days ago');
+   // Stage counts cover every claim, beyond the 200 rows the claims list returns.
+   await raw(`insert into naturecare_private.marketer_reward_claims(id,member_id,reward_id,reward_name,kind,cost,state)
+     select gen_random_uuid(),$1,$2,'Bulk','gift',1,'pending' from generate_series(1,210)`,[huda,id(500)]);
+   m=await metrics();
+   const stages=await raw('select stage,count(*) n from naturecare_private.marketer_reward_fulfilment group by stage');
+   const expected={pending:0,preparing:0,with_captain:0,fulfilled:0,rejected:0};for(const r of stages)expected[r.stage]=Number(r.n);
+   assert.deepEqual(m.claims_by_stage,expected);assert.ok(m.claims_by_stage.pending>210);
+   await as('admin');const doc=await one('select admin_marketer_programme()');
+   assert.equal(doc.claims.length,200,'the list stays capped');
+   for(const k of ['earned','available','reserved','redeemed','cost','late'])assert.ok(k in doc.metrics,'existing metric '+k);
+   assert.ok(doc.club_schema===1&&doc.voucher_schema===1&&Array.isArray(doc.vouchers),'existing shape kept');
+   const list=await one("select admin_club_vouchers(null,null,'goal',0,1)");
+   assert.deepEqual(doc.voucher_metrics,list.metrics,'one source for goal voucher metrics');
+   assert.equal(doc.voucher_metrics.manual,0);assert.ok(doc.voucher_metrics.cancelled>=1);
+  });
+
   await t.test('access control: admin only, private tables closed, anon refused',async()=>{
    await as('Mira');
    for(const q of ["select admin_club_members(null,null,0,10)","select admin_club_vouchers(null,null,null,0,10)",`select admin_club_member('${mira}')`,
