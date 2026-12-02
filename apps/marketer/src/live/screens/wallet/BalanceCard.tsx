@@ -31,6 +31,7 @@ export function earnedLastMonth(statement: WalletStatement | null) {
 
 const ANCHOR = 30; // the pin: distance from the card's left edge
 const CATCH = 112; // pull distance that opens a new pickup
+const CORD_MAX = 800; // the cord's drawn length; its visible length is a scale of it
 const BOB = 46; // the round weight on the cord
 const GAP = 30; // room under the card; the weight hangs half over the card's edge
 // Pendulum: amplitude (deg), decay (s), period (s). Settles in about four seconds.
@@ -203,8 +204,9 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   }, [disabled, open, tick, impact, pull, hand, time, rest, armedNow, grab]);
   const cord = useAnimatedStyle(() => {
     const { p, dip, length, angle } = ropeGeometry(pull.get(), drop.get(), rest.get(), time.get(), hand.get());
-    return { height: length, opacity: drop.get() > 0.02 ? 1 : 0,
-      transform: [{ translateY: dip }, { rotate: `${-angle}deg` }, { scaleX: 1 - Math.min(0.45, Math.max(0, p) / 330) }] };
+    // A fixed-height cord stretched from its top with scaleY: composite-only, no layout pass per frame.
+    return { opacity: drop.get() > 0.02 ? 1 : 0,
+      transform: [{ translateY: dip }, { rotate: `${-angle}deg` }, { scaleX: 1 - Math.min(0.45, Math.max(0, p) / 330) }, { scaleY: length / CORD_MAX }] };
   });
   const tag = useAnimatedStyle(() => {
     const { p, dip, length, angle } = ropeGeometry(pull.get(), drop.get(), rest.get(), time.get(), hand.get());
@@ -273,8 +275,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3 },
   pinHead: { width: 9, height: 9, borderRadius: 5, backgroundColor: color.gold, borderWidth: 1.5, borderColor: color.goldSoft },
   ropeLayer: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
-  // Childless on purpose: its height is animated, and an absolute element with no children re-lays out nothing else.
-  cord: { position: "absolute", top: 0, left: ANCHOR - 1.5, width: 3, borderRadius: 2, backgroundColor: color.gold, borderLeftWidth: 1, borderLeftColor: color.goldInk, transformOrigin: "50% 0%", zIndex: 1 },
+  cord: { position: "absolute", top: 0, left: ANCHOR - 1.5, width: 3, height: CORD_MAX, backgroundColor: color.gold, borderLeftWidth: 1, borderLeftColor: color.goldInk, transformOrigin: "50% 0%", zIndex: 1 },
   bobHolder: { position: "absolute", left: ANCHOR - BOB / 2, top: 0, width: BOB, height: BOB, transformOrigin: `${BOB / 2}px 0px`, zIndex: 3 },
   eyelet: { position: "absolute", top: -5, left: BOB / 2 - 5, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: color.goldInk, zIndex: 1 },
   halo: { position: "absolute", top: 0, left: 0, width: BOB, height: BOB, borderRadius: BOB / 2, backgroundColor: color.gold },
