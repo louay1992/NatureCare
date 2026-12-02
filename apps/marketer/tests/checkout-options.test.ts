@@ -109,3 +109,17 @@ test("words for shipping payments: the company's cash, who receives the total, a
   assert.match(text, /تؤكد الإدارة الدفع وتُشحن طلبيتك/);
   assert.doesNotMatch(text, /الكابتن/);
 });
+
+test("shipping: every payment card says, lit, what it means for the collection fee; prepaid shows a fee of 0 and why", async () => {
+  const { paymentGlow, shippingCollection } = await import("../src/live/storefront/checkoutOptions.ts");
+  assert.deepEqual(paymentGlow("cash"), { text: "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً", tone: "gold" });
+  assert.deepEqual(paymentGlow("shamcash_prepaid"), { text: "بلا رسوم تحصيل · 0 ل.س", tone: "success" });
+  assert.equal(paymentGlow("shamcash_cod"), undefined, "never offered for shipping");
+  const prepaid = shippingCollection("shamcash_prepaid", 0);
+  assert.equal(prepaid?.value, 0);
+  assert.match(prepaid?.note ?? "", /لا تُحسب رسوم التحصيل مع الدفع المسبق بشام كاش/);
+  assert.match(prepaid?.note ?? "", /إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب/);
+  assert.deepEqual(shippingCollection("cash", 3900), { value: 3900, note: "تحسبها شركة الشحن على قيمة المنتجات وأجرة الشحن معاً" });
+  assert.equal(shippingCollection("cash", null), null, "a company without bands: no line");
+  assert.equal(shippingCollection("cash", 0), null);
+});

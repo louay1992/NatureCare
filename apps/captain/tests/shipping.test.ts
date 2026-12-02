@@ -137,3 +137,42 @@ test("the officer sees every amount of a shipping order: products, shipping fee,
   const old = { items_total: 50000, delivery_fee: 10000, total: 60000 } as Order;
   assert.deepEqual([shippingAmounts(old).collection, shippingAmounts(old).total, shippingAmounts(old).due], [null, 60000, 60000]);
 });
+
+test("a change of method on a shipping order: the officer confirms the fee it adds or removes and the new total", async () => {
+  const { methodChange: raw } = await import("../src/domain/shipping.ts");
+  const plain = (v: unknown): any => typeof v === "string" ? v.replace(/\u00A0/g, " ") : Array.isArray(v) ? v.map(plain) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
+  const methodChange = (...a: Parameters<typeof raw>) => plain(raw(...a));
+  const quote = { method: "cash", shipping: true, collection_before: 0, collection_after: 3900, total_before: 130000, total_after: 133900, reconfirm: true } as const;
+  const added = methodChange(quote, "ل.س");
+  assert.equal(added.fee, "added");
+  assert.equal(added.headline, "تُضاف رسوم تحصيل بقيمة 3,900 ل.س");
+  assert.equal(added.confirm, "تأكيد التغيير وإضافة 3,900 ل.س");
+  assert.equal(added.done, "تغيّرت طريقة الدفع وأُضيفت رسوم تحصيل 3,900 ل.س؛ أُبلغت المسوّقة والإدارة");
+  assert.deepEqual(added.rows, [["رسوم التحصيل", "0 ل.س", "3,900 ل.س"], ["الإجمالي", "130,000 ل.س", "133,900 ل.س"]]);
+  assert.match(added.reconfirm ?? "", /يعود الطلب لخطوة تأكيد الزبون/);
+  assert.match(added.reconfirm ?? "", /133,900 ل.س/);
+  const removed = methodChange({ ...quote, method: "shamcash_prepaid", collection_before: 3900, collection_after: 0, total_before: 133900, total_after: 130000, reconfirm: false }, "ل.س");
+  assert.equal(removed.fee, "removed");
+  assert.equal(removed.headline, "تُلغى رسوم التحصيل (3,900 ل.س): الدفع المسبق بشام كاش بلا رسوم تحصيل");
+  assert.equal(removed.confirm, "تأكيد التغيير وإلغاء الرسوم");
+  assert.equal(removed.reconfirm, null);
+  // No bands at the company: no fee either way, nothing to add.
+  const none = methodChange({ ...quote, collection_after: null, total_after: 130000, reconfirm: false }, "ل.س");
+  assert.deepEqual([none.fee, none.confirm, none.rows.length], [null, "تأكيد التغيير", 0]);
+  assert.equal(none.done, "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
+});
+
+test("a shipping order: Sham Cash prepaid shows a collection fee of 0 and says why; the officer never confirms that payment", async () => {
+  const { collectionLine } = await import("../src/domain/shipping.ts");
+  const { canChangePayment, officerConfirms } = await import("../src/domain/model.ts");
+  const base = { items_total: 100000, delivery_fee: 30000, total: 130000, collection_fee: 0, payment_method: "shamcash_prepaid", payment_status: "awaiting" } as Order;
+  assert.deepEqual(collectionLine(base), { amount: 0, note: "لا رسوم تحصيل مع الدفع المسبق بشام كاش" });
+  assert.deepEqual(collectionLine({ ...base, payment_method: "cash", collection_fee: 3900 }), { amount: 3900, note: "على قيمة المنتجات وأجرة الشحن معاً" });
+  assert.equal(collectionLine({ ...base, payment_method: "cash", collection_fee: null }), null, "a company without bands: no line");
+  const ship = { ...base, id: "o", order_no: 1, status: "assigned", order_source: "marketer_app", fulfillment_type: "shipping" } as Order;
+  assert.equal(officerConfirms(ship), false, "the administration confirms a payment to its own code");
+  assert.equal(officerConfirms({ ...ship, fulfillment_type: "delivery" }), true);
+  assert.equal(canChangePayment({ ...ship, shipping_stage: "awaiting_confirmation" }), true);
+  assert.equal(canChangePayment({ ...ship, shipping_stage: "awaiting_handoff" }), true);
+  assert.equal(canChangePayment({ ...ship, status: "in_delivery", shipping_stage: "handed_to_carrier" }), false, "not after the hand-off");
+});

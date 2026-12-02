@@ -69,6 +69,21 @@ export const paymentLabels: Record<PaymentMethod, string> = {
 /** The method's words for this kind of order: a shipping order's cash goes to the company. */
 export const methodLabel = (method: PaymentMethod, shipping = false) =>
   shipping && method === "cash" ? "نقداً لشركة الشحن عند الاستلام" : paymentLabels[method];
+/** The lit, glowing note inside each shipping payment card (owner, 2 December 2026): what the method means for the
+ *  company's collection fee. */
+export function paymentGlow(method: PaymentMethod): { text: string; tone: "gold" | "success" } | undefined {
+  if (method === "cash") return { text: "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً", tone: "gold" };
+  if (method === "shamcash_prepaid") return { text: "بلا رسوم تحصيل · 0 ل.س", tone: "success" };
+  return undefined;
+}
+/** The collection-fee line of a shipping order: its amount for cash to the company, 0 with the reason for Sham Cash
+ *  prepaid (and that a later change to cash adds it), none for a company without bands. */
+export function shippingCollection(method: PaymentMethod | null | undefined, fee: number | null | undefined): { value: number; note: string } | null {
+  if (method === "shamcash_prepaid") return { value: 0,
+    note: "لا تُحسب رسوم التحصيل مع الدفع المسبق بشام كاش. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب." };
+  if (fee == null || !(Number(fee) > 0)) return null;
+  return { value: Number(fee), note: "تحسبها شركة الشحن على قيمة المنتجات وأجرة الشحن معاً" };
+}
 /** Who receives the amount at the end: the label of the order's total line. */
 export function totalLabel(method: PaymentMethod | null | undefined, shipping: boolean, paid = false) {
   if (method === "shamcash_prepaid") return paid ? "دفعه الزبون مسبقاً بشام كاش" : "يحوّله الزبون مسبقاً بشام كاش";

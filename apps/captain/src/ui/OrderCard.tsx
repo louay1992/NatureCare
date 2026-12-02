@@ -36,7 +36,7 @@ import {
   mapLink,
   ascii,
   openStatuses,
-  awaitingPayment,
+  officerConfirms,
   canChangePayment,
   collectLabel,
   doorLine,
@@ -280,7 +280,7 @@ export function OrderCard({
     ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
     ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
-    ...(onPayment && awaitingPayment(o) && !actionsDisabled ? [{ label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
+    ...(onPayment && officerConfirms(o) && !actionsDisabled ? [{ label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
     ...(onPayment && canChangePayment(o) && !actionsDisabled ? [{ label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
   ];
   // Density (3.3.0): comfortable ≈ 2 cards a screen, compact ≈ 3, dense ≈ 4 on a 360 phone.
@@ -381,7 +381,7 @@ export function OrderCard({
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
-      <PaymentPills order={o} onConfirm={onPayment && awaitingPayment(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
+      <PaymentPills order={o} onConfirm={onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {shipping ? (

@@ -269,6 +269,14 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await page.getByRole("radio", { name: /^شام كاش مسبقاً/ }).waitFor();
   assert.equal(await page.getByRole("radio", { name: /عند الاستلام،/ }).filter({ visible: true }).count(), 0, "no Sham Cash on delivery for shipping");
   assert.equal(await page.getByTestId("shamcash-timing").count(), 0);
+  // Each card carries a lit note on the collection fee that glows again and again (still under reduced motion).
+  assert.equal(await page.getByTestId("ship-pay-cash-glow").innerText(), "تُضاف رسوم تحصيل على المنتجات وأجرة الشحن معاً");
+  assert.equal(await page.getByTestId("ship-pay-prepaid-glow").innerText(), "بلا رسوم تحصيل · 0 ل.س");
+  const halo = () => page.getByTestId("ship-pay-cash-glow-halo").evaluate((el) => Number(getComputedStyle(el).opacity));
+  const glows = [await halo()];
+  for (let i = 0; i < 4; i++) { await page.waitForTimeout(450); glows.push(await halo()); }
+  if (fixture.reducedMotion) assert.ok(glows.every((g) => Math.abs(g - glows[0]) < 0.01 && g > 0.1), "reduced motion: lit and still " + glows);
+  else assert.ok(Math.max(...glows) - Math.min(...glows) > 0.08, "the note glows again and again " + glows);
   await shot("payment-16-shipping-payment");
   await button("مراجعة السعر وأجرة الشحن").click();
   await visible("يدفعه الزبون لشركة الشحن").waitFor();
@@ -286,11 +294,13 @@ async function runPaymentReview({ page, shot, out, fixture }) {
 
   await button("تعديل البيانات").click();
   await page.getByRole("radio", { name: /^شام كاش مسبقاً/ }).click();
-  await visible("بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع.").waitFor();
+  await visible("بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب.").waitFor();
   await button("مراجعة السعر وأجرة الشحن").click();
   await visible("يحوّله الزبون مسبقاً بشام كاش").waitFor();
   await visible("53,000 ل.س").waitFor();
-  assert.equal(await page.getByText("رسوم التحصيل", { exact: true }).filter({ visible: true }).count(), 0, "no collection fee when paid in advance");
+  // Paid in advance: the collection fee is shown as 0, with why and what a later change to cash would do.
+  assert.match(await page.getByTestId("collection-row").innerText(), /رسوم التحصيل\s*0\s*ل\.س/);
+  await visible("لا تُحسب رسوم التحصيل مع الدفع المسبق بشام كاش. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب.").waitFor();
   assert.deepEqual(fixture.quotes.at(-1).p_options, { delivery_mode: "street", payment_method: "shamcash_prepaid" });
   await shot("payment-18-shipping-review-prepaid");
   await button("تأكيد وإرسال الطلب").click();
@@ -308,7 +318,8 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   const shipText = decodeURIComponent((await page.evaluate(() => window.__opened.at(-1))).split("text=")[1]);
   assert.match(shipText, /SC-SHIP-9001/); assert.match(shipText, /تؤكد الإدارة الدفع وتُشحن طلبيتك/); assert.match(shipText, /53,000/);
   await shot("payment-19-shipping-sent-prepaid");
-  mark("shipping prepaid: no collection fee, v2 with street and prepaid, the administration's code on the receipt and in the customer's message");
+  await visible("0 ل.س · لا تُحسب مع الدفع المسبق").waitFor();
+  mark("shipping prepaid: collection fee 0 with its reason, v2 with street and prepaid, the administration's code on the receipt and in the customer's message");
 
   // 6) A shipping order's detail: products, shipping fee, collection fee and the total the company collects.
   await button("العودة إلى طلباتي").click();

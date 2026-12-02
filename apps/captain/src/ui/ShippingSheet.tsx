@@ -11,11 +11,11 @@ import { AccessibilityInfo, Animated, BackHandler, Linking, Pressable, TextInput
 import Svg, { Path } from "react-native-svg";
 import { ScreenTransition, StateGlyph, ease, type TransitionKind } from "@naturecare/ui";
 import { Card, CopyButton, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, fitFont, toneColors, useTheme } from "./primitives";
-import { money } from "../domain/model";
+import { canChangePayment, money } from "../domain/model";
 import { api } from "../services/api";
 import {
   defaultBearer, failureReasons, isShipping, latinDigits, noOpsReason, normalizeWaybill, parseLoss, shippingOpRules, shippingOps, shippingStages,
-  defaultPickupReminderTemplate, shippingAmounts, stepIssue, trackingLink, waybillOk, type ShippingAmounts, type ShippingCompany, type ShippingDue, type ShippingOp, type StepIssue,
+  collectionLine, defaultPickupReminderTemplate, shippingAmounts, stepIssue, trackingLink, waybillOk, type ShippingAmounts, type ShippingCompany, type ShippingDue, type ShippingOp, type StepIssue,
 } from "../domain/shipping";
 import { cancelReasons, dueChip, groupOps, latestReceipt, needsReceiptUpdate, opFooterLabels, opTitles } from "../domain/shipping-flow";
 import type { ShippingReceipt } from "../domain/shipping-stock";
@@ -43,7 +43,7 @@ const noteIssueFields = ["reason", "note"];
 
 /** The officer's sheet for a shipping order: where the parcel is, and the next move the server allows. */
 export function ShippingSheet({
-  order, currency, readonly, onRun, onClose, onReassign, reassignAvailable = false, due, pickupTemplate, company: companyProp, phoneCountry, onReceiptUpdated,
+  order, currency, readonly, onRun, onClose, onReassign, onChangeMethod, reassignAvailable = false, due, pickupTemplate, company: companyProp, phoneCountry, onReceiptUpdated,
 }: {
   order: Order;
   currency: string;
@@ -54,6 +54,8 @@ export function ShippingSheet({
   onClose?: () => void;
   /** Opens the reassign screen (Engineer C). The entry card shows only when `reassignAvailable` is true. */
   onReassign?: () => void;
+  /** Opens «تغيير طريقة الدفع» (cash to the company or Sham Cash prepaid), offered until the hand-off. */
+  onChangeMethod?: () => void;
   reassignAvailable?: boolean;
   /** The server's due state of this order (header chip; «ذكّر الزبون بالاستلام» for `pickup`). */
   due?: { state: ShippingDue["state"]; days: number } | null;
@@ -268,6 +270,11 @@ export function ShippingSheet({
           : "لا تستلمه ولا يُسجَّل في عهدتك؛ تحصّله الشركة وتحوّله للإدارة."}</Text>
       </View>
       <AmountRows amounts={amounts} currency={currency} />
+      {onChangeMethod && !readonly && canChangePayment(order) ? (
+        <View style={[s.row, { justifyContent: "flex-start" }]}>
+          <PillButton testID="shipping-change-method" kind="outline" icon="swap" label="تغيير طريقة الدفع" onPress={onChangeMethod} />
+        </View>
+      ) : null}
       {stage ? (
         <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}${chip ? "، " + chip.label : ""}`} accessibilityLiveRegion="polite" style={[s.row, { flexWrap: "wrap" }]}>
           <StatusBadge label={stage.label} tone={stage.tone} />
@@ -520,19 +527,24 @@ function StepHeader({ title, glyph, tone, onBack, disabled }: { title: string; g
 /** The order's amounts, line by line: products, shipping fee, the collection fee (on both), the total and the payment. */
 function AmountRows({ amounts, currency }: { amounts: ShippingAmounts; currency?: string }) {
   const { s } = useTheme();
-  const rows: [string, string, boolean?][] = [
+  // Sham Cash prepaid carries a collection fee of 0, shown with its reason (owner, 2 December 2026).
+  const fee = collectionLine({ collection_fee: amounts.collection, payment_method: amounts.prepaid ? "shamcash_prepaid" : "cash" });
+  const rows: [string, string, boolean?, string?][] = [
     ["قيمة المنتجات", money(amounts.products, currency)],
     ["أجرة الشحن", money(amounts.shipping, currency)],
-    ...(amounts.collection != null && (amounts.collection > 0 || !amounts.prepaid) ? [["رسوم التحصيل", money(amounts.collection, currency)] as [string, string]] : []),
+    ...(fee ? [["رسوم التحصيل", money(fee.amount, currency), false, fee.amount ? undefined : fee.note] as [string, string, boolean, string?]] : []),
     ["الإجمالي", money(amounts.total, currency), true],
     ["الدفع", amounts.method],
   ];
   return (
     <View testID="shipping-amounts" style={{ gap: 2 }}>
-      {rows.map(([label, value, strong]) => (
-        <View key={label} accessible accessibilityLabel={`${label} ${value}`} style={[s.row, { alignItems: "baseline" }]}>
-          <Text style={[s.muted, { flex: 1, fontSize: 13, lineHeight: 20 }]}>{label}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }}>{value}</Text>
+      {rows.map(([label, value, strong, note]) => (
+        <View key={label} accessible accessibilityLabel={`${label} ${value}${note ? "، " + note : ""}`}>
+          <View style={[s.row, { alignItems: "baseline" }]}>
+            <Text style={[s.muted, { flex: 1, fontSize: 13, lineHeight: 20 }]}>{label}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }}>{value}</Text>
+          </View>
+          {note ? <Text testID="shipping-collection-note" style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{note}</Text> : null}
         </View>
       ))}
     </View>

@@ -12,7 +12,7 @@ import { usePalette, useCorners } from "../../design/Theme";
 import { formatDate, formatMoney } from "../../design/format";
 import { Sheet, useSheetClose } from "./controls";
 import { service } from "../api";
-import { allowedMethods, doorProblems, isShipping, paymentTags, prepaidMessage, whatsappLink, type CheckoutChoice, type CheckoutOptions, type DoorAddress,
+import { allowedMethods, doorProblems, isShipping, paymentGlow, paymentTags, prepaidMessage, shippingCollection, whatsappLink, type CheckoutChoice, type CheckoutOptions, type DoorAddress,
   type OrderPayment, type PaymentCode, type PaymentMethod } from "./checkoutOptions";
 
 const enter = FadeInDown.duration(240).reduceMotion(ReduceMotion.System);
@@ -111,13 +111,14 @@ export function PaymentChoice({ options, choice, onChange, offline }: { options:
   if (shipping) return (
     <Animated.View layout={settle} style={{ gap: space.sm }}>
       <ChoiceCards<PaymentMethod> label="طريقة الدفع" value={choice.payment} testID="payment-method" onChange={(payment) => onChange({ ...choice, payment })} options={[
-        ...(methods.includes("cash") ? [{ key: "cash" as const, title: "نقداً لشركة الشحن", detail: "يدفع الزبون المبلغ مع رسوم التحصيل للشركة عند استلام الطلب من فرعها.",
-          icon: <Banknote size={18} color={color.brand} /> }] : []),
-        ...(methods.includes("shamcash_prepaid") ? [{ key: "shamcash_prepaid" as const, title: "شام كاش مسبقاً", detail: "يحوّل الزبون المبلغ لحساب الإدارة قبل الشحن، دون رسوم تحصيل.",
-          icon: <Smartphone size={18} color={color.brand} />, disabled: !!prepaidReason, reason: prepaidReason }] : []),
+        ...(methods.includes("cash") ? [{ key: "cash" as const, title: "نقداً لشركة الشحن", detail: "يدفع الزبون الإجمالي للشركة عند استلام الطلب من فرعها.", testID: "ship-pay-cash",
+          icon: <Banknote size={18} color={color.brand} />, glow: paymentGlow("cash") }] : []),
+        ...(methods.includes("shamcash_prepaid") ? [{ key: "shamcash_prepaid" as const, title: "شام كاش مسبقاً", detail: "يحوّل الزبون المبلغ لحساب الإدارة قبل الشحن.", testID: "ship-pay-prepaid",
+          icon: <Smartphone size={18} color={color.brand} />, disabled: !!prepaidReason, reason: prepaidReason,
+          glow: prepaidReason ? undefined : paymentGlow("shamcash_prepaid") }] : []),
       ]} />
       {choice.payment === "shamcash_prepaid" && <Animated.View entering={enter} exiting={leave}>
-        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع." />
+        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب." />
       </Animated.View>}
     </Animated.View>
   );
@@ -165,9 +166,19 @@ export function PaymentRows({ payment, hide }: { payment?: OrderPayment | null; 
   return <>
     {payment.delivery_mode === "door" && payment.area_fee != null && <Row label="أجرة المنطقة" value={hide(payment.area_fee)} tone="soft" />}
     {payment.delivery_mode === "door" && <Row label="توصيل لباب المنزل" value={hide(payment.door_fee) === "••••" ? "••••" : plusMoney(payment.door_fee)} tone="soft" />}
-    {payment.fulfillment === "shipping" && Number(payment.collection_fee) > 0 && <Row label="رسوم التحصيل" value={hide(Number(payment.collection_fee))} tone="soft" />}
+    {payment.fulfillment === "shipping" && <CollectionRow method={payment.method} fee={payment.collection_fee} money={hide} />}
     <Row label="طريقة الدفع" value={payment.method_label ?? ""} tone="soft" />
   </>;
+}
+
+/** A shipping order's collection fee: its amount and how the company counts it, or 0 and why for Sham Cash prepaid. */
+export function CollectionRow({ method, fee, money, base }: { method?: PaymentMethod | null; fee?: number | null; money: (n: number) => string; base?: number }) {
+  const line = shippingCollection(method, fee);
+  if (!line) return null;
+  return <View testID="collection-row" style={{ gap: 2 }}>
+    <Row label="رسوم التحصيل" value={money(line.value)} tone={line.value ? "ink" : "success"} />
+    <Txt kind="caption" tone="soft">{line.note}{line.value && base != null ? ` (${money(base)}).` : line.value ? "." : ""}</Txt>
+  </View>;
 }
 
 /** The captain's Sham Cash code for a prepaid order, with copy, WhatsApp and share; then «تم الدفع». */

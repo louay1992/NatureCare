@@ -28,7 +28,7 @@ import { personalOrders, personalOrderState, type PersonalContext, type Personal
 import { StateGlyph, Stepper as StepTrack } from "@naturecare/ui";
 import { service } from "../api";
 import { vault } from "../vault";
-import { DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTags, PrepaidCodeCard, ShippingNotice, plusMoney } from "../storefront/CheckoutChoices";
+import { CollectionRow, DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTags, PrepaidCodeCard, ShippingNotice, plusMoney } from "../storefront/CheckoutChoices";
 import { allowedChoice, allowedMethods, doorProblems, doorSentence, hasChoices, isShipping, methodLabel, shippingLine, totalLabel,
   type CheckoutOptions, type PaymentMethod } from "../storefront/checkoutOptions";
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
@@ -378,7 +378,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         { label: "الزبون", value: placed.customer_name },
         { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي", value: hide(placed.total), strong: true },
         { label: sentShipping ? "أجرة الشحن" : "أجرة التوصيل", value: hide(placed.delivery_fee) },
-        ...(sentShipping && Number(placed.payment?.collection_fee) > 0 ? [{ label: "رسوم التحصيل", value: hide(Number(placed.payment?.collection_fee)) }] : []),
+        ...(sentShipping && Number(placed.payment?.collection_fee) > 0 ? [{ label: "رسوم التحصيل", value: hide(Number(placed.payment?.collection_fee)) }]
+          : sentShipping && placed.payment?.method === "shamcash_prepaid" ? [{ label: "رسوم التحصيل", value: hide(0) + " · لا تُحسب مع الدفع المسبق" }] : []),
         ...(sentShipping ? [{ label: "الاستلام", value: sentShipping + " · من فرع الشركة" }] : []),
         ...(placed.payment?.delivery_mode === "door" ? [{ label: "منها توصيل لباب المنزل", value: hide(placed.payment.door_fee) }] : []),
         ...(placed.payment && (placed.payment.method !== "cash" || sentShipping)
@@ -496,6 +497,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
               <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={sales.estimate.delivery_fee == null ? "تُحسب عند الإرسال" : hide(sales.estimate.delivery_fee)} />
               {door && <Row label="منها توصيل لباب المنزل" value={options ? hide(options.door_fee) : "—"} tone="soft" />}
               {shipping && choice.payment === "cash" && <Row label="رسوم التحصيل" value="تُحسب عند الإرسال" tone="soft" />}
+              {shipping && choice.payment === "shamcash_prepaid" && <CollectionRow method="shamcash_prepaid" fee={0} money={hide} />}
               {(choices || shipping) && <Row label="طريقة الدفع" value={methodLabel(choice.payment, shipping)} tone="soft" />}
               <Row label="ربحك المتوقع" value={hide(sales.estimate.profit)} tone="success" />
               <Row label={totalLabel(choice.payment, shipping) + " (تقديري)"} value={sales.estimate.total == null ? "—" : hide(sales.estimate.total)} strong tone="brand" />
@@ -517,10 +519,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />
                 </> : <Row label={shipped ? "أجرة الشحن" : "أجرة التوصيل"} value={formatMoney(q.delivery_fee)} />}
-                {shipped && Number(q.collection_fee) > 0 && <>
-                  <Row label="رسوم التحصيل" value={formatMoney(Number(q.collection_fee))} />
-                  <Txt kind="caption" tone="soft">تحسبها شركة الشحن على قيمة المنتجات وأجرة الشحن معاً ({formatMoney(q.items_total + q.delivery_fee)}).</Txt>
-                </>}
+                {shipped && <CollectionRow method={q.payment_method} fee={q.collection_fee} money={formatMoney} base={q.items_total + q.delivery_fee} />}
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
                 <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
                 <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />

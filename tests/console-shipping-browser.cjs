@@ -88,7 +88,7 @@ window.supabase={createClient:()=>({
   await page.locator('tr',{hasText:'#105'}).getByRole('button',{name:'إجراء'}).click();
   await sheet.getByTestId('ship-confirm-payment').waitFor();
   const prepaidFacts=await sheet.locator('.ship-facts').innerText();
-  assert.match(prepaidFacts,/لا رسوم · دفع مسبق/);assert.match(prepaidFacts,/المبلغ على الشركة\s*لا شيء · مدفوع مسبقاً/);
+  assert.match(prepaidFacts,/رسوم التحصيل على الزبون\s*0 ل\.س\s*لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن/);assert.match(prepaidFacts,/المبلغ على الشركة\s*لا شيء · مدفوع مسبقاً/);
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-prepaid.png'});
   await sheet.getByRole('button',{name:'تأكيد استلام الدفع'}).click();
   await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='captain_confirm_payment'));

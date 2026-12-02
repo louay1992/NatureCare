@@ -118,7 +118,7 @@ export function paymentBlock(p){
   <div class="line-item"><span>طريقة التوصيل</span><b>${ship?'شحن · من فرع شركة الشحن':p.delivery_mode==='door'?'لباب المنزل':'إلى الشارع'}</b></div>
   ${p.delivery_mode==='door'?`<div class="line-item"><span>أجرة المنطقة</span><b>${M(p.area_fee||0)}</b></div><div class="line-item"><span>أجرة التوصيل لباب المنزل</span><b>${M(p.door_fee||0)}</b></div>${door?`<p class="caption">${E(door)}</p>`:''}`:''}
   <div class="line-item"><span>طريقة الدفع</span><b>${E(p.method_label||PAYMENT_LABELS[p.method]||p.method)}</b></div>
-  ${ship&&p.collection_fee!=null?`<div class="line-item"><span>رسوم التحصيل على الزبون</span><b>${p.method==='shamcash_prepaid'?'لا رسوم · دفع مسبق':M(p.collection_fee)}</b></div>`:''}
+  ${ship&&p.collection_fee!=null?`<div class="line-item"><span>رسوم التحصيل على الزبون</span><b>${p.method==='shamcash_prepaid'?M(0)+' · لا تُحسب مع الدفع المسبق':M(p.collection_fee)}</b></div>`:''}
   <div class="line-item"><span>حالة الدفع</span><b>${E(status)}${p.paid_at&&p.status==='paid'?' · '+date(p.paid_at):''}</b></div>
   ${p.changed_at?`<p class="caption">${icon('warning-circle')} غيّر الكابتن طريقة الدفع ${date(p.changed_at)}. التفاصيل في سجل الطلب.</p>`:''}
   ${ship?`<p class="caption">${p.method==='shamcash_prepaid'?'يُدفع إلى رمز شام كاش الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة.':'رسوم التحصيل تُحسب على المنتجات وأجرة الشحن معاً وتدخل في إجمالي الطلب.'}</p>`
