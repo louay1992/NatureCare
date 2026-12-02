@@ -228,13 +228,13 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   };
   return (
     <View pointerEvents="box-none" style={styles.ropeLayer} onLayout={(event) => rest.set(Math.max(60, event.nativeEvent.layout.height - BOB - 4))}>
-      <Animated.View pointerEvents="none" style={[styles.cord, cord]}><View style={styles.cordCore} /></Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.cord, cord]} />
       <Animated.View {...responder.panHandlers} onPointerMove={Platform.OS === "web" ? holdDrag : undefined} style={[styles.bobHolder, tag]}>
         <View pointerEvents="none" style={styles.eyelet} />
         <Animated.View pointerEvents="none" style={[styles.halo, halo]} />
         <Pressable accessibilityRole="button" accessibilityLabel={pending ? "التحقق من طلب القبض" : "طلب قبض جديد"}
           accessibilityHint="اسحبي الزر الذهبي للأسفل أو اضغطي مرتين لإنشاء طلب قبض" accessibilityState={{ disabled }}
-          disabled={disabled} onPress={() => { grab?.(); impact(); open(); }} hitSlop={6}
+          disabled={disabled} onPress={() => { grab?.(); impact(); open(); }} hitSlop={6} pressRetentionOffset={16}
           style={({ pressed }) => [styles.bob, armed && styles.bobArmed, disabled && styles.bobDisabled, pressed && { transform: [{ scale: 0.94 }] }]}>
           <View pointerEvents="none" style={styles.bobShine} />
           <Animated.View style={chevron}>
@@ -273,8 +273,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3 },
   pinHead: { width: 9, height: 9, borderRadius: 5, backgroundColor: color.gold, borderWidth: 1.5, borderColor: color.goldSoft },
   ropeLayer: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
-  cord: { position: "absolute", top: 0, left: ANCHOR - 1.5, width: 3, borderRadius: 2, backgroundColor: color.gold, transformOrigin: "50% 0%", zIndex: 1 },
-  cordCore: { position: "absolute", top: 0, bottom: 0, left: 1, width: 1, backgroundColor: color.goldInk, opacity: 0.45 },
+  // Childless on purpose: its height is animated, and an absolute element with no children re-lays out nothing else.
+  cord: { position: "absolute", top: 0, left: ANCHOR - 1.5, width: 3, borderRadius: 2, backgroundColor: color.gold, borderLeftWidth: 1, borderLeftColor: color.goldInk, transformOrigin: "50% 0%", zIndex: 1 },
   bobHolder: { position: "absolute", left: ANCHOR - BOB / 2, top: 0, width: BOB, height: BOB, transformOrigin: `${BOB / 2}px 0px`, zIndex: 3 },
   eyelet: { position: "absolute", top: -5, left: BOB / 2 - 5, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: color.goldInk, zIndex: 1 },
   halo: { position: "absolute", top: 0, left: 0, width: BOB, height: BOB, borderRadius: BOB / 2, backgroundColor: color.gold },

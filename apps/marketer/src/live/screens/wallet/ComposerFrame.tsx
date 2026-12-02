@@ -47,7 +47,6 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
     const w = Math.max(1, size.w), h = Math.max(1, size.h);
     return {
       opacity: p.get() >= 0.5 ? 1 : 0,
-      borderRadius: interpolate(q, [0, 1], [radius.xl * (w / from.w), 0]),
       transform: [
         { translateX: interpolate(q, [0, 1], [from.x + from.w / 2 - w / 2, 0]) },
         { translateY: interpolate(q, [0, 1], [from.y + from.h / 2 - h / 2, 0]) },
