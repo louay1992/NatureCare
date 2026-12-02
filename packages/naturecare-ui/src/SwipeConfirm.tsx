@@ -137,6 +137,12 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
       if (!reduced) spin.set(withRepeat(withTiming(1, { duration: 900, easing: Easing.linear }), -1, false));
     }
   }, [committed, done, spin, reduced]);
+  // A confirmation already on its way when this mounts (the card re-rendered mid-request) reads as committed, not disabled.
+  useEffect(() => {
+    if (!pending || committed || !max) return;
+    x.set(max);
+    setCommitted(true);
+  }, [pending, committed, max, x]);
   // A confirmation that ended while this stays on screen failed: go home and offer the swipe again.
   useEffect(() => {
     if (wasPending.current && !pending && committed) {
@@ -225,7 +231,7 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
       <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, top: 0, bottom: 0, borderRadius: HEIGHT / 2, backgroundColor: fill }, fillStyle]} />
       <Animated.View pointerEvents="none" style={[{ position: "absolute", left: PAD * 4, right: THUMB + PAD * 3, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8 }, labelStyle]}>
         <T bold numberOfLines={1} color={theme.ink} style={{ flexShrink: 1 }}>{told ? "اسحب الدائرة إلى اليسار" : label}</T>
-        <Chevrons color={theme.ink} />
+        {!off && <Chevrons color={theme.ink} />}
       </Animated.View>
       <Animated.View pointerEvents="none" style={[{ position: "absolute", left: PAD * 2, right: THUMB + PAD * 3, alignItems: "center" }, pendingStyle]}>
         <T bold numberOfLines={1} color={theme.onBrand}>{pending ? pendingLabel : committed ? pendingLabel : ""}</T>
@@ -233,8 +239,9 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
       <GestureDetector gesture={pan}>
         <Animated.View testID={testID ? testID + "-thumb" : undefined}
           style={[{ position: "absolute", right: PAD, width: THUMB, height: THUMB, borderRadius: THUMB / 2, alignItems: "center", justifyContent: "center",
-            backgroundColor: off && !committed ? theme.inkSoft : fill, borderWidth: 2, borderColor: theme.gold }, thumbStyle]}>
-          <Animated.View style={[{ position: "absolute" }, arrowStyle]}><Arrow color={theme.onBrand} /></Animated.View>
+            // Disabled reads quieter than the live thumb in every theme: no fill, no gold, a soft arrow.
+            backgroundColor: off && !committed ? theme.surfaceAlt : fill, borderWidth: 2, borderColor: off && !committed ? theme.line : theme.gold }, thumbStyle]}>
+          <Animated.View style={[{ position: "absolute" }, arrowStyle]}><Arrow color={off && !committed ? theme.inkSoft : theme.onBrand} /></Animated.View>
           <Animated.View style={[{ position: "absolute" }, checkStyle]}><Check color={theme.onBrand} /></Animated.View>
           <Animated.View pointerEvents="none" style={[{ position: "absolute", width: THUMB + 2, height: THUMB + 2 }, ringStyle]}>
             <Svg width={THUMB + 2} height={THUMB + 2} viewBox="0 0 54 54">
