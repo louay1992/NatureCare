@@ -66,9 +66,9 @@ function salesPoints(s){
 // Delivered orders of the last 30 days by payment method: what the company is owed, the delivery wages (door fees
 // included) and what customers paid in cash or Sham Cash. The accounting rules do not change with the method.
 function paymentStatsPanel(p){
- const r=p?.result;
+ const r=p?.result&&Array.isArray(p.result.methods)&&p.result.totals?p.result:null;
  if(p?.error)return `<section class="panel payment-stats" data-testid="payment-stats"><p class="form-error" role="alert">${E(p.error)}</p></section>`;
- if(!r)return p?.loading?'<section class="panel payment-stats" aria-busy="true"><div class="skeleton-card"><span></span><span></span></div></section>':'';
+ if(!r)return p?.loading&&!p?.result?'<section class="panel payment-stats" aria-busy="true"><div class="skeleton-card"><span></span><span></span></div></section>':'';
  const methods=r.methods.map(m=>`<tr data-method="${E(m.method)}"><td><b>${E(m.label)}</b></td><td>${N(m.orders)}</td><td>${M(m.company)}</td><td>${M(m.wages)}${numeric(m.door_fees)?`<small>منها لباب المنزل ${M(m.door_fees)}</small>`:''}</td><td>${M(m.received)}</td></tr>`).join('');
  const captains=(r.captains||[]).map(c=>`<tr><td><b>${E(c.name)}</b></td><td>${N(c.totals.orders)}</td><td>${M(c.totals.cash)}</td><td>${M(c.totals.shamcash)}</td><td>${M(c.totals.wages)}</td><td>${c.awaiting?badge(N(c.awaiting)+' بانتظار الدفع','amber'):'—'}</td></tr>`).join('');
  return `<section class="panel payment-stats" data-testid="payment-stats">${panelHead('طرق الدفع والتوصيل','الطلبات المسلّمة في آخر 30 يوماً. ثمن المنتجات على الكابتن للإدارة أياً كانت طريقة الدفع.',r.awaiting?badge(N(r.awaiting)+' طلب بانتظار الدفع المسبق','amber'):'')}
