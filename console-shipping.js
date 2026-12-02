@@ -55,7 +55,7 @@ function ordersTab(s) {
         `${E(x.customer_name)}<small class="inventory-note">${phone(x.customer_phone)}</small>`,
         `${E(x.province || '—')}<small class="inventory-note">${E(x.area || '')}</small>`,
         `${E(x.company_name)}<small class="inventory-note">${waybill(x)}</small>`,
-        `${pill(STAGES, x.stage)}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
+        `${pill(STAGES, x.stage)}${x.due && x.due.state ? ' ' + badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') + `<small class="inventory-note">منذ ${N(x.due.days)} يوماً عند الشركة</small>` : ''}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
         x.cod_amount != null ? money(x.cod_amount) : money(Number(x.items_total) + Number(x.delivery_fee)),
         codPill(x, ov), E(x.officer_name || '—'), button('إجراء', 'ship-order', x.id, 'text')]))
       + `<div class="pager"><span>${N(r.total)} طلب</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;

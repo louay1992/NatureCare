@@ -180,5 +180,35 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    await as('cap1');await one('select shipping_deliver($1,null)',[b2]);
    assert.deepEqual([(await order(b2)).cod_state,Number((await order(b2)).cod_amount)],['due_from_carrier',Number((await order(b2)).items_total)+15]);
   });
+
+  await t.test('time: pickup and return days per area, set by the officer; the state follows the hand-over time',async()=>{
+   await as('cap1');
+   const d=await one('select captain_shipping_settings()');
+   assert.deepEqual([d.defaults.pickup_days,d.defaults.return_days,d.areas.length,d.areas[0].is_default],[7,14,1,true]);
+   await assert.rejects(one('select captain_shipping_settings($1::jsonb)',[JSON.stringify({areas:[{area_id:shipArea,pickup_days:10,return_days:10}]})]),/تسبق/);
+   await assert.rejects(one('select captain_shipping_settings($1::jsonb)',[JSON.stringify({areas:[{area_id:area,pickup_days:3,return_days:6}]})]),/غير تابعة لك/);
+   const saved=await one('select captain_shipping_settings($1::jsonb)',[JSON.stringify({areas:[{area_id:shipArea,pickup_days:3,return_days:6}]})]);
+   assert.deepEqual([saved.areas[0].pickup_days,saved.areas[0].return_days,saved.areas[0].is_default],[3,6,false]);
+   const due=async()=>Object.fromEntries((await one('select captain_shipping_due()')).map(x=>[x.order_id,x]));
+   assert.equal((await due())[b1],undefined,'a fresh hand-over is not due');
+   await raw("update orders set shipping_handed_at=now()-interval '4 days' where id=$1",[b1]);
+   assert.deepEqual([(await due())[b1].state,(await due())[b1].days],['pickup',4]);
+   await raw("update orders set shipping_handed_at=now()-interval '9 days' where id=$1",[b1]);
+   assert.equal((await due())[b1].state,'return');
+   await raw("update orders set shipping_handed_at=now()-interval '1 day',shipping_stage='return_started' where id=$1",[b1]);
+   assert.equal((await due())[b1].state,'return','a return the company started is waiting to be received');
+   await as('cap2');assert.deepEqual((await one('select captain_shipping_settings()')).areas,[],'another captain has no shipping areas');
+   assert.deepEqual(await one('select captain_shipping_due()'),[],'another captain has none');
+   await as('admin');const list=await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({search:String((await order(b1)).order_no)})]);
+   assert.equal(list.rows[0].due.state,'return','the console shows the same state');
+  });
+
+  await t.test('a returned order reads plainly to the marketer: returned, the customer did not receive it; no loss text',async()=>{
+   await as('cap1');await one('select shipping_receive_return($1,$2,$3,null)',[b1,'captain',7000]);
+   const ev=(await raw("select note from order_events where order_id=$1 order by created_at desc,id desc limit 3",[b1])).map(r=>r.note);
+   assert.ok(ev.some(n=>/الزبون لم يستلم/.test(n)));assert.ok(!ev.some(n=>/7000|الخسارة/.test(n)),'the loss is internal');
+   await as('Mira');const notice=await one('select marketer_shipping_notice($1)',[b1]);
+   assert.deepEqual([notice.stage,notice.returned_unclaimed],['return_received',true]);
+  });
  }finally{await db.close();}
 });
