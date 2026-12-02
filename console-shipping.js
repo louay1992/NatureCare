@@ -76,8 +76,8 @@ function settlementsTab(s) {
   <section class="panel">${panelHead('أجور مسؤولي الشحن غير المدفوعة', 'تُدفع من الشركة عن كل طلب سُلّم للزبون.')}
     ${!fees.length ? '<p class="padded">لا أجور مستحقة.</p>' : `<div class="table-scroll"><table><thead><tr><th>المسؤول</th><th>الطلبات</th><th>المبلغ</th><th></th></tr></thead><tbody>
       ${fees.map(x => `<tr><td>${E(x.name)}</td><td>${N(x.orders)}</td><td>${money(x.total)}</td><td>${button('تم الدفع', 'ship-pay-fees', x.captain_id, 'text', 'check')}</td></tr>`).join('')}</tbody></table></div>`}</section>
-  <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'تُقيَّد آلياً على عهدة الكابتن عند استلام المرتجع، وتظهر في كشفه ورصيده.')}
-    ${!losses.length ? '<p class="padded">لا خسائر مقيّدة.</p>' : `<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>المبلغ المقيّد</th></tr></thead><tbody>
+  <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'يدفعها الكابتن من جيبه عند استلام المرتجع، فلا تُقيَّد على عهدته ولا يُطالَب بها. للعلم فقط.')}
+    ${!losses.length ? '<p class="padded">لا خسائر على الكباتن.</p>' : `<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>المبلغ الذي تحمّله</th></tr></thead><tbody>
       ${losses.map(x => `<tr><td>${E(x.name)}</td><td>${N(x.orders)}</td><td>${money(x.total)}</td></tr>`).join('')}</tbody></table></div>`}</section>`;
 }
 

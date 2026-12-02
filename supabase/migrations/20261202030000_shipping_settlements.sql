@@ -11,8 +11,7 @@ begin;
 alter table public.delivery_areas add column officer_fee numeric(12,2) not null default 0 check (officer_fee between 0 and 9999999999.99);
 alter table public.orders
   add column officer_fee numeric(12,2) check (officer_fee is null or officer_fee >= 0),
-  add column officer_fee_paid_at timestamptz,
-  add column return_loss_settled_at timestamptz;
+  add column officer_fee_paid_at timestamptz;
 
 create or replace function naturecare_private.trg_order_fulfillment() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -191,18 +190,6 @@ begin
   return n;
 end $$;
 
-create function public.admin_settle_return_losses(p_orders uuid[]) returns integer
-language plpgsql security definer set search_path = '' as $$
-declare n integer;
-begin
-  if not public.is_admin() then raise exception 'غير مسموح'; end if;
-  update public.orders set return_loss_settled_at = now()
-  where id = any(p_orders) and fulfillment_type = 'shipping' and return_loss_bearer = 'captain'
-    and coalesce(return_loss_amount, 0) > 0 and return_loss_settled_at is null;
-  get diagnostics n = row_count;
-  return n;
-end $$;
-
 -- ───────────── read models for the console ─────────────
 create function public.admin_shipping_overview() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -227,7 +214,7 @@ begin
     'return_losses', coalesce((select jsonb_agg(x) from (select o.captain_id, cp.name, count(*) orders, sum(o.return_loss_amount) total,
         jsonb_agg(o.id) order_ids from public.orders o join public.captains cp on cp.id = o.captain_id
         where o.fulfillment_type = 'shipping' and o.return_loss_bearer = 'captain' and coalesce(o.return_loss_amount, 0) > 0
-          and o.return_loss_settled_at is null group by o.captain_id, cp.name order by cp.name) x), '[]'::jsonb),
+          group by o.captain_id, cp.name order by cp.name) x), '[]'::jsonb),
     'stages', coalesce((select jsonb_object_agg(k, v) from (select shipping_stage k, count(*) v from public.orders
         where fulfillment_type = 'shipping' group by shipping_stage) q), '{}'::jsonb));
 end $$;
@@ -293,11 +280,11 @@ begin
 end $$;
 
 revoke all on function public.admin_set_fulfillment(uuid,uuid[],text,uuid,uuid,numeric,numeric), public.admin_record_carrier_settlement(uuid,uuid,date,numeric,jsonb,text),
-  public.admin_write_off_shipping_order(uuid,text), public.admin_pay_officer_fees(uuid[]), public.admin_settle_return_losses(uuid[]),
+  public.admin_write_off_shipping_order(uuid,text), public.admin_pay_officer_fees(uuid[]),
   public.admin_shipping_overview(), public.admin_shipping_coverage(), public.admin_shipping_orders(jsonb),
   public.admin_shipping_settlements(uuid,integer) from public, anon;
 grant execute on function public.admin_set_fulfillment(uuid,uuid[],text,uuid,uuid,numeric,numeric), public.admin_record_carrier_settlement(uuid,uuid,date,numeric,jsonb,text),
-  public.admin_write_off_shipping_order(uuid,text), public.admin_pay_officer_fees(uuid[]), public.admin_settle_return_losses(uuid[]),
+  public.admin_write_off_shipping_order(uuid,text), public.admin_pay_officer_fees(uuid[]),
   public.admin_shipping_overview(), public.admin_shipping_coverage(), public.admin_shipping_orders(jsonb),
   public.admin_shipping_settlements(uuid,integer) to authenticated;
 
