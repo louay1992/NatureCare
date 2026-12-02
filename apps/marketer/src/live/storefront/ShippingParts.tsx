@@ -22,7 +22,7 @@ import { Zoomable } from "./Gallery";
 import { whatsappLink } from "./contact";
 import { isolateLtr } from "../../design/format";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
-  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
+  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
 
 /** Her shipping orders, fetched once with the list (revision = the list's refresh stamp). A failed refresh keeps the last result. */
 export function useShippingOrders(revision: number) {
@@ -47,7 +47,7 @@ export function ShippingLine({ shipping }: { shipping: ShippingOrder }) {
   </View>;
 }
 export const ShippingBadge = ({ shipping }: { shipping: ShippingOrder }) =>
-  <StateBadge label={shippingStageLabel(shipping)} meaning={shippingMeaning(shipping)} align="start" />;
+  <StateBadge label={shippingBadgeLabel(shipping)} meaning={shippingMeaning(shipping)} align="start" />;
 
 /** Calm outcome shown in place of the amounts when the parcel came back unclaimed or moved to another order. */
 export function ShippingOutcome({ shipping }: { shipping: ShippingOrder }) {

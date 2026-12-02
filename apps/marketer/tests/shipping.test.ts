@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentReceipt, isShippingOutcome, readShippingNotice, readShippingOrders, receiptExpired, ReceiptError, returnedUnclaimedText,
+import { shippingBadgeLabel, currentReceipt, isShippingOutcome, readShippingNotice, readShippingOrders, receiptExpired, ReceiptError, returnedUnclaimedText,
   reassignedText, safeTrackingUrl, shippingById, shippingMeaning, shippingMessage, shippingStageLabel, signedReceiptUrl, stageLabels } from "../src/live/storefront/shipping.ts";
 
 const id = "00112233-4455-4677-8899-aabbccddeeff", id2 = "10112233-4455-4677-8899-aabbccddeeff";
@@ -86,4 +86,10 @@ test("signed url helper maps storage answers with a stub", async () => {
   assert.equal(await problem(stub(null, true)), "network");
   assert.equal(await problem(stub({ data: { signedUrl: "http://x" }, error: null })), "network");
   assert.equal(await problem(stub({ data: { signedUrl: "https://x" }, error: null }), "other-bucket"), "forbidden");
+});
+
+test("a returned or reassigned order keeps a short badge; the full sentence lives in the outcome box", () => {
+  assert.equal(shippingBadgeLabel({ stage: "return_received", returned_unclaimed: true, reassigned: false }), "تم الإرجاع · لم يُستلم");
+  assert.equal(shippingBadgeLabel({ stage: "reassigned", returned_unclaimed: false, reassigned: true }), "حُوّلت لطلب آخر");
+  assert.equal(shippingBadgeLabel({ stage: "in_transit", returned_unclaimed: false, reassigned: false }), "في الطريق");
 });

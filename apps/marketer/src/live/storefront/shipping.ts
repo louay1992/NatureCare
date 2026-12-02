@@ -51,6 +51,13 @@ export function shippingStageLabel(order: Pick<ShippingOrder, "stage" | "returne
   return order.stage && isStage(order.stage) ? stageLabels[order.stage] : "قيد المعالجة";
 }
 
+/** The short word on a badge: the full outcome sentence is in the outcome box, so a long badge never squeezes the title. */
+export function shippingBadgeLabel(order: Pick<ShippingOrder, "stage" | "returned_unclaimed" | "reassigned">): string {
+  if (order.returned_unclaimed) return "تم الإرجاع · لم يُستلم";
+  if (order.reassigned) return "حُوّلت لطلب آخر";
+  return shippingStageLabel(order);
+}
+
 /** Same four badge meanings as the rest of the app. A returned parcel is calm information, not a problem. */
 export function shippingMeaning(order: Pick<ShippingOrder, "stage" | "returned_unclaimed" | "reassigned">): Meaning {
   if (order.returned_unclaimed || order.reassigned) return "info";
