@@ -403,7 +403,7 @@ function AppContent() {
   const [peerId, setPeerId] = useState<string>();
   const [peerRequestId, setPeerRequestId] = useState<string>();
   // Without a kind the list opens on every kind, so an incoming stock transfer is never hidden behind a cash filter.
-  const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
+  const openPeerNow = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     setPeerKind(kind);
     setPeerId(id);
     setPeerRequestId(requestId);
@@ -411,8 +411,15 @@ function AppContent() {
     setOverlay(null);
     setScreen("peer-transfers");
   };
-  // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx).
+  // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx). Every way
+  // to another screen goes through it, the header bell's notifications included.
   const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
+  const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
+    // The bell's panel closes first, so the question shows on the preferences.
+    setOverlay(null);
+    if (screen === "preferences" && prefsGuard.current?.(() => openPeerNow(kind, id, requestId))) return;
+    openPeerNow(kind, id, requestId);
+  };
   const setPrefsGuard = useCallback((guard: ((proceed: () => void) => boolean) | null) => {
     prefsGuard.current = guard;
   }, []);
