@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ban, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
-import { StateGlyph, useToast } from "@naturecare/ui";
+import { ChangesBar, StateGlyph, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { font, space, touch } from "../../design/tokens";
@@ -12,8 +12,8 @@ import { isMovedOn, service, ServerError } from "../api";
 import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
 import { Stepper } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, otherReason, type EditDraft } from "../storefront/orderEdit";
-import { changesCount } from "../storefront/changes";
+import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
+import { ChangeList, LeavePrompt } from "../storefront/DraftSheet";
 
 // Edit or cancel her own ordinary order while it waits for a captain or is assigned but not yet out for delivery
 // (owner batch, 2 December 2026). The server re-checks everything; a stale screen gets the order's real status back.
@@ -93,6 +93,8 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   const maxOf = (id: string) => catalog.products.find((p) => p.id === id)?.max_order_qty;
   const [draft, setDraft] = useState<EditDraft>(() => editDraft(order, maxOf));
   const [step, setStep] = useState<"edit" | "review">("edit");
+  // The draft she tried to close with: any new change answers the question by staying.
+  const [leftWith, setLeftWith] = useState<EditDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
   const [fieldError, setFieldError] = useState("");
@@ -107,9 +109,20 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
     setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.product_id === id ? { ...l, ...change } : l)) }));
   const setCustomer = (key: keyof EditDraft["customer"], value: string) => { setFieldError(""); setDraft((d) => ({ ...d, customer: { ...d.customer, [key]: value } })); };
   function review() {
+    setLeftWith(null);
     try { checkoutCustomer(draft.customer); setFieldError(""); setOutcome(undefined); setStep("review"); }
     catch (e) { setFieldError((e as Error).message); }
   }
+  const discard = () => { setFieldError(""); setOutcome(undefined); setLeftWith(null); setDraft(editDraft(order, maxOf)); setStep("edit"); };
+  // Undoing the last reviewed change leaves nothing to save: back to the edit.
+  const undo = (key: string) => {
+    const next = undoEdit(order, draft, key);
+    setDraft(next);
+    setOutcome(undefined);
+    if (!editChanges(order, next).length) setStep("edit");
+  };
+  const leaving = leftWith !== null && leftWith === draft;
+  const holdClose = () => { if (!changes.length) return false; setLeftWith(draft); return true; };
   async function save() {
     setBusy(true); setOutcome(undefined);
     const payload = editPayload(draft);
@@ -127,11 +140,18 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   }
   const refresh = () => { close(); void Promise.resolve(onChanged()).catch(() => {}); };
   return (
-    <Sheet title={step === "edit" ? `تعديل الطلب ${order.order_no}` : "مراجعة التعديل"} expanded busy={busy} onClose={close} footer={outcome?.kind === "moved" ? undefined : step === "edit" ? <>
+    <Sheet title={step === "edit" ? `تعديل الطلب ${order.order_no}` : "مراجعة التعديل"} expanded busy={busy} onClose={close} holdClose={outcome?.kind === "moved" ? undefined : holdClose}
+      footer={outcome?.kind === "moved" ? undefined : leaving ? (
+      // In the review the totals are already in view, so the way forward is saving; in the edit it is reviewing first.
+      <LeavePrompt busy={busy} count={changes.length} applyTitle={step === "review" ? "حفظ التعديل" : "مراجعة التعديل"}
+        question={step === "review" ? "حفظها قبل الخروج؟" : "مراجعتها وحفظها قبل الخروج؟"}
+        apply={step === "review" ? () => { setLeftWith(null); void save(); } : review} discard={discard} stay={() => setLeftWith(null)} />
+    ) : step === "edit" ? <>
       <View style={styles.totals} accessibilityLiveRegion="polite">
         <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong />
       </View>
-      <Button title={changes.length ? `مراجعة ${changesCount(changes.length)}` : "لا تغييرات بعد"} disabled={!changes.length} onPress={review} />
+      <ChangesBar count={changes.length} onDiscard={discard} onReview={review}
+        idle={<Txt kind="caption" tone="soft" style={styles.center}>غيّري الكميات أو بيانات الزبون، ثم راجعي التعديل قبل حفظه.</Txt>} />
     </> : <>
       {outcome?.kind === "error" && <Banner tone={outcome.retry ? "warning" : "danger"} message={outcome.message} />}
       <Button send title={outcome?.kind === "error" && outcome.retry ? "إعادة المحاولة" : "حفظ التعديل"} loading={busy} onPress={() => void save()} />
@@ -171,16 +191,7 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
         <Txt kind="caption" tone="soft">المنطقة وأجرة التوصيل ثابتتان. لتغيير المنطقة ألغي الطلب وأنشئي طلباً جديداً.</Txt>
       </> : <>
         <Txt kind="small" tone="soft">{order.status === "assigned" ? "بعد الحفظ يصل الكابتن إشعار بالتعديل." : "بعد الحفظ يظهر التعديل في سجل الطلب."}</Txt>
-        {changes.map((c, index) => (
-          <Animated.View key={c.key} entering={FadeInDown.delay(index * 45).duration(220).reduceMotion(ReduceMotion.System)} style={styles.change}>
-            <Txt kind="small" tone="soft">{c.label}</Txt>
-            <View style={styles.changeRow}>
-              <Txt style={[styles.before, styles.flexShrink]} numberOfLines={3}>{c.before}</Txt>
-              <Txt tone="brand" aria-hidden>←</Txt>
-              <Txt style={[styles.bold, styles.flexShrink]} numberOfLines={3}>{c.after}</Txt>
-            </View>
-          </Animated.View>
-        ))}
+        <ChangeList changes={changes} undo={undo} busy={busy} />
         <View style={styles.summary}>
           <CompareRow label="قيمة المنتجات" before={money(before.items_total)} after={money(after.items_total)} />
           <Row label="أجرة التوصيل" value={money(Number(order.delivery_fee))} />
@@ -258,8 +269,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   pressed: { opacity: 0.7 },
   mirror: { transform: [{ scaleX: -1 }] },
   totals: { paddingVertical: 2 },
-  change: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: 2 },
-  changeRow: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
   before: { color: color.inkSoft, textDecorationLine: "line-through" },
   compare: { ...rtlRow, justifyContent: "space-between", alignItems: "flex-start", gap: space.md },
   compareValues: { alignItems: "flex-start", flexShrink: 1 },

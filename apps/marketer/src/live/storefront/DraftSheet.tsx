@@ -1,0 +1,140 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeInDown, FadeOutDown, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { ChangeRow, ChangesBar, changesCount, useToast, type Change, type Draft } from "@naturecare/ui";
+import { Banner, Button, Txt } from "../../design/kit";
+import { font, space } from "../../design/tokens";
+import { themedStyles } from "../../design/Theme";
+import { Sheet, useSheetClose } from "./controls";
+
+// One pattern for every setting that waits for her confirmation (owner, 2 December 2026): while her choices differ
+// from what is applied, the «N تغييرات · تجاهل · مراجعة» bar holds the foot of the sheet; «مراجعة» lists each change
+// as before → after with its own undo, then applies or discards them all. Closing with changes not applied asks first.
+// After a save the toast «اعتُمدت التغييرات» confirms and the sheet closes; a failure keeps the draft and its message.
+
+type Visual = (change: Change, side: "before" | "after") => React.ReactNode;
+
+/** Toast after a save: what was applied, in her words. */
+function useApplied() {
+  const toast = useToast();
+  return (count: number) => toast.show({ title: "اعتُمدت التغييرات", message: changesCount(count), meaning: "done", durationMs: 2600 });
+}
+
+export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, visual, expanded, children, footerTop }: {
+  title: string;
+  draft: Draft<T>;
+  onClose: () => void;
+  /** The review's main button: «اعتماد المظهر». */
+  applyTitle: string;
+  /** A short line in the bar's place while nothing has changed. */
+  idle: string;
+  /** The review's opening line (e.g. that the preview is not saved yet). */
+  note?: string;
+  visual?: Visual;
+  expanded?: boolean;
+  children: React.ReactNode;
+  /** Shown above the bar (a running total). */
+  footerTop?: React.ReactNode;
+}) {
+  const styles = useStyles();
+  const applied = useApplied();
+  const [reviewing, setReviewing] = useState(false);
+  // The draft she tried to leave with: any new choice answers «اعتماديها قبل الخروج؟» by staying.
+  const [leftWith, setLeftWith] = useState<T | null>(null);
+  const leaving = leftWith !== null && leftWith === draft.draft;
+  const [done, setDone] = useState(false);
+  const close = useRef<(() => void) | null>(null);
+  // The sheet closes itself once the save has finished and it is no longer busy.
+  useEffect(() => { if (done && !draft.busy) close.current?.(); }, [done, draft.busy]);
+  async function apply() {
+    const count = draft.count;
+    if (!count) return false;
+    const ok = await draft.apply();
+    if (ok) { applied(count); setDone(true); }
+    return ok;
+  }
+  const holdClose = () => { if (!draft.changed) return false; setReviewing(false); setLeftWith(draft.draft); return true; };
+  return (
+    <>
+      <Sheet title={title} busy={draft.busy} onClose={onClose} holdClose={holdClose} closeRef={close} expanded={expanded} footer={<>
+        {!!draft.error && !reviewing && <Banner tone="danger" message={draft.error} />}
+        {footerTop}
+        {leaving && draft.changed
+          ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} discard={draft.discard} stay={() => setLeftWith(null)} />
+          : <ChangesBar count={draft.count} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
+            idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />}
+      </>}>
+        {children}
+      </Sheet>
+      {reviewing && <ChangesReview draft={draft} applyTitle={applyTitle} note={note} visual={visual} apply={apply} close={() => setReviewing(false)} />}
+    </>
+  );
+}
+
+/** Asked when she closes with changes not applied: apply them on the way out, leave without them, or keep editing. */
+export function LeavePrompt({ busy, count, apply, discard, stay, applyTitle = "اعتماد والخروج", question = "اعتماديها قبل الخروج؟" }: {
+  busy: boolean; count: number; apply: () => Promise<boolean> | void; discard: () => void; stay: () => void;
+  /** The way forward: apply on the way out, or (for an order edit) review before saving. */
+  applyTitle?: string; question?: string;
+}) {
+  const styles = useStyles();
+  const closeNow = useSheetClose();
+  return (
+    <Animated.View entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)} style={styles.leaving} testID="changes-leave">
+      <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(count)}). ${question}`}</Txt>
+      <Button title={applyTitle} loading={busy} onPress={() => void apply()} />
+      <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={() => { discard(); closeNow(); }} />
+      <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={stay}
+        style={({ pressed }) => [styles.stay, pressed && { opacity: 0.6 }]}>
+        <Txt kind="small" tone="brand" style={styles.stayText}>متابعة التعديل</Txt>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** The review sheet: every pending change as before → after, each with its own undo, then apply or discard all. */
+export function ChangesReview<T>({ draft, applyTitle, note, visual, apply, close }: {
+  draft: Draft<T>;
+  applyTitle: string;
+  note?: string;
+  visual?: Visual;
+  apply: () => Promise<boolean>;
+  close: () => void;
+}) {
+  const shut = useRef<(() => void) | null>(null);
+  // Nothing left to review (the last change undone, all discarded or applied): the review closes itself.
+  useEffect(() => { if (!draft.changed && !draft.busy) shut.current?.(); }, [draft.changed, draft.busy]);
+  return (
+    <Sheet title="مراجعة التغييرات" busy={draft.busy} onClose={close} closeRef={shut} footer={<>
+      {!!draft.error && <Banner tone="danger" message={draft.error} />}
+      <Button title={applyTitle} loading={draft.busy} disabled={!draft.changed} onPress={() => void apply()} />
+      <Button title="تجاهل التغييرات" variant="ghost" disabled={draft.busy} onPress={draft.discard} />
+    </>}>
+      <Txt kind="small" tone="soft">{note ?? "لم يُعتمد شيء بعد. راجعي كل تغيير قبل الاعتماد، أو تراجعي عن أي واحد منها."}</Txt>
+      <ChangeList changes={draft.changes} undo={draft.undo} busy={draft.busy} visual={visual} />
+    </Sheet>
+  );
+}
+
+/** The rows of a review; each leaves downwards when undone while the rest close the gap. */
+export function ChangeList({ changes, undo, busy, visual }: { changes: Change[]; undo: (key: string) => void; busy: boolean; visual?: Visual }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.list}>
+      {changes.map((change, index) => (
+        <Animated.View key={change.key} exiting={FadeOutDown.duration(150).reduceMotion(ReduceMotion.System)}
+          layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}>
+          <ChangeRow change={change} index={index} onUndo={undo} disabled={busy} before={visual?.(change, "before")} after={visual?.(change, "after")} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+const useStyles = themedStyles(() => StyleSheet.create({
+  idle: { textAlign: "center", paddingVertical: space.xs },
+  leaving: { gap: space.sm },
+  list: { gap: space.md },
+  stay: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
+  stayText: { fontFamily: font.bold, textDecorationLine: "underline" },
+}));

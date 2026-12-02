@@ -49,7 +49,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
 const SheetClose = createContext<() => void>(() => undefined);
 export const useSheetClose = () => useContext(SheetClose);
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose }: {
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
@@ -59,6 +59,8 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   /** Asked before the scrim, the close button or Back closes the sheet; returning true keeps it open (unsaved changes).
    *  The sheet's content can still close it with `useSheetClose()`. */
   holdClose?: () => boolean;
+  /** Receives the sheet's own animated close (skipping `holdClose`), for a parent that closes it after a save. */
+  closeRef?: React.MutableRefObject<(() => void) | null>;
 }) {
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -120,6 +122,11 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   }, [busy, finishClose, progress]);
   const requestClose = useCallback(() => close(false), [close]);
   const closeNow = useCallback(() => close(true), [close]);
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = closeNow;
+    return () => { closeRef.current = null; };
+  }, [closeRef, closeNow]);
   if (closed) return null;
   return (
     <Modal animationType="none" transparent onRequestClose={requestClose} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
