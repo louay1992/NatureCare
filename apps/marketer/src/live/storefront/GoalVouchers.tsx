@@ -1,4 +1,4 @@
-// «قسائمي»: vouchers earned from goals, with their status in the shared four meanings, and the sheet that redeems one.
+// «قسائمي»: vouchers earned from goals or issued by the admin, with their status (four shared meanings plus cancelled), and the sheet that redeems one.
 // A fixed voucher goes straight to the balance; a percent voucher applies to one delivered order placed after it was
 // issued. The server checks ownership, expiry, single use and the goal again; the sheet only offers what it accepts.
 import React, { useState } from "react";
@@ -25,7 +25,7 @@ function VoucherCard({ voucher, now, hidden, busy, onUse, index }: { voucher: Go
   const Icon = status === "used" ? TicketCheck : TicketPercent;
   return (
     <Animated.View entering={FadeInUp.duration(220).delay(Math.min(index, 5) * 70).reduceMotion(ReduceMotion.System)}>
-      <Card style={{ gap: space.sm, borderStyle: usable ? "dashed" : "solid", borderColor: usable ? c.gold : c.line, opacity: status === "expired" ? 0.78 : 1 }}>
+      <Card style={{ gap: space.sm, borderStyle: usable ? "dashed" : "solid", borderColor: usable ? c.gold : c.line, opacity: status === "expired" || status === "cancelled" ? 0.78 : 1 }}>
         <View style={{ ...rtlRow, gap: space.md, alignItems: "flex-start" }}>
           <View accessible={false} style={{ width: 48, height: 48, borderRadius: corners.md, alignItems: "center", justifyContent: "center",
             backgroundColor: usable ? c.goldSoft : c.surfaceAlt }}>
@@ -35,6 +35,7 @@ function VoucherCard({ voucher, now, hidden, busy, onUse, index }: { voucher: Go
             <Txt kind="caption" tone="soft" numberOfLines={1}>قسيمة · {voucher.title}</Txt>
             <Txt kind="heading" tone={usable ? "ink" : "soft"}>{voucherHeadline(voucher)}</Txt>
             <Txt kind="small" tone="soft">{voucherDetail(voucher)}</Txt>
+            {!!voucher.reason && <Txt kind="caption" tone="soft">{voucher.reason}</Txt>}
             <Txt kind="caption" tone="soft" selectable style={codeFace} accessibilityLabel={`رمز القسيمة ${voucher.code.split("").join(" ")}`}>{isolateLtr(voucher.code)}</Txt>
           </View>
           <MeaningBadge label={badge.label} meaning={badge.meaning} icon />
@@ -42,6 +43,8 @@ function VoucherCard({ voucher, now, hidden, busy, onUse, index }: { voucher: Go
         <Txt kind="small" tone={status === "soon" ? "warning" : "soft"}>
           {status === "used"
             ? `استُخدمت ${voucher.used_at ? programmeDate(voucher.used_at) : ""} · أُضيف ${masked(hidden, Number(voucher.amount))}${voucher.order_no ? ` · طلب ${voucher.order_no}` : ""}`
+            : status === "cancelled"
+              ? `أُلغيت ${voucher.cancelled_at ? programmeDate(voucher.cancelled_at) : ""}${voucher.cancel_reason ? ` · ${voucher.cancel_reason}` : ""}`
             : status === "expired"
               ? `انتهت صلاحيتها ${programmeDate(voucher.expires_at)}`
               : `صالحة حتى ${programmeDate(voucher.expires_at)} · باقي ${daysLeft(voucher, now)} ${daysLeft(voucher, now) === 1 ? "يوم" : "أيام"}`}
@@ -124,7 +127,7 @@ export function VoucherSheet({ voucher, data, hidden, busy, error, onClose, onCo
       )}
       <Row label="يُضاف إلى رصيدك" value={percent && !order ? "—" : masked(hidden, credit)} strong tone="brand" />
       <Row label="الصلاحية" value={`حتى ${programmeDate(voucher.expires_at)}`} />
-      <Txt kind="caption" tone="soft">تُستخدم القسيمة مرة واحدة، ويظهر أثرها في كشف حسابك باسم «قسيمة هدف». {percent ? "لا يتغير سعر الطلب نفسه." : ""}</Txt>
+      <Txt kind="caption" tone="soft">تُستخدم القسيمة مرة واحدة، ويظهر أثرها في كشف حسابك باسم «{voucher.source === "manual" ? "قسيمة" : "قسيمة هدف"}». {percent ? "لا يتغير سعر الطلب نفسه." : ""}</Txt>
       {!!error && <Banner tone="warning" message={error} />}
     </Sheet>
   );

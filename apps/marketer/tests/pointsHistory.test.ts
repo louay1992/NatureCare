@@ -33,3 +33,13 @@ test("closest reward ignores depleted stock and programme progress clamps suppor
   assert.equal(goalProgress(2, 5), 40);
   assert.match(programmeDate("2026-11-30T22:30:00Z"), /01\/12\/2026/);
 });
+
+test("admin adjustments appear with their sign and reason, and unused added points expire like any lot", () => {
+  const records = pointsHistory({ ...programme, point_adjustments: [
+    { id: "add", points: 40, reason: "تعويض", created_at: "2026-11-01T12:00:00Z", expires_at: "2026-11-30T11:00:00Z", remaining: 15 },
+    { id: "cut", points: -25, reason: "تصحيح", created_at: "2026-11-29T13:00:00Z" },
+  ] }, now);
+  const adjusted = records.filter((record) => record.kind === "adjusted");
+  assert.deepEqual(adjusted.map((record) => [record.points, record.gain, record.detail]), [[25, false, "تصحيح"], [40, true, "تعويض"]]);
+  assert.ok(records.some((record) => record.id === "expired.add" && record.points === 15 && !record.gain));
+});

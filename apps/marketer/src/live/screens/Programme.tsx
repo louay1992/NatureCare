@@ -101,7 +101,7 @@ const pointFilters: Record<PointsFilter, string> = {
   earned: "المكتسبة",
   redeemed: "الاستبدال",
   expired: "المنتهية",
-  reversed: "المعكوسة", released:"تحرير الحجز",
+  reversed: "المعكوسة", released:"تحرير الحجز", adjusted: "تعديلات الإدارة",
 };
 function ClubTabs({ value, onChange }: { value: keyof typeof tabs; onChange: (value: keyof typeof tabs) => void }) {
   const c = usePalette();
@@ -854,9 +854,9 @@ export function ProgrammeScreen({
                     </View>
                     <Txt
                       kind="small"
-                      tone={r.kind === "earned" || r.kind === "released" ? "success" : "soft"}
+                      tone={r.gain ? "success" : "soft"}
                     >
-                      {r.kind === "earned" || r.kind === "released" ? "+" : "−"}
+                      {r.gain ? "+" : "−"}
                       {r.points}
                     </Txt>
                     {!!r.claim && (
