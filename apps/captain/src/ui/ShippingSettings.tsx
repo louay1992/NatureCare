@@ -26,13 +26,15 @@ function Stepper({ label, value, onChange, invalid, testID }: { label: string; v
   const n = parseDays(value);
   const bump = (by: number) => onChange(String(Math.max(1, Math.min(120, (Number.isNaN(n) ? 0 : n) + by))));
   return (
-    <View style={{ flex: 1, gap: 4 }}>
+    // At least 152 wide (48 + 4 + 48 + 4 + 48): two fit side by side on a 390 screen, and they stack on narrower phones
+    // instead of overlapping, so a «+» never sits on the other stepper's «−».
+    <View style={{ flexGrow: 1, flexBasis: 152, gap: 4 }}>
       <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={2}>{label}</Text>
       <View style={[s.row, { gap: 4 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label + " أكثر"} onPress={() => bump(1)} style={[s.iconButton, { width: 44, height: 44 }]}><Icon name="plus" size={16} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={label + " أكثر"} onPress={() => bump(1)} style={[s.iconButton, { width: 48, height: 48 }]}><Icon name="plus" size={16} /></Pressable>
         <TextInput testID={testID} accessibilityLabel={label} keyboardType="number-pad" maxLength={3} value={value} onChangeText={onChange} selectTextOnFocus
-          style={[s.input, { flex: 1, minHeight: 44, minWidth: 48, paddingVertical: 6, paddingHorizontal: 4, textAlign: "center", fontWeight: "700", fontVariant: ["tabular-nums"], borderColor: invalid ? colors.red : colors.field }]} />
-        <Pressable accessibilityRole="button" accessibilityLabel={label + " أقل"} onPress={() => bump(-1)} style={[s.iconButton, { width: 44, height: 44 }]}><Icon name="minus" size={16} /></Pressable>
+          style={[s.input, { flex: 1, minHeight: 48, minWidth: 48, paddingVertical: 6, paddingHorizontal: 4, textAlign: "center", fontWeight: "700", fontVariant: ["tabular-nums"], borderColor: invalid ? colors.red : colors.field }]} />
+        <Pressable accessibilityRole="button" accessibilityLabel={label + " أقل"} onPress={() => bump(-1)} style={[s.iconButton, { width: 48, height: 48 }]}><Icon name="minus" size={16} /></Pressable>
       </View>
     </View>
   );
@@ -81,7 +83,7 @@ function AreaRow({ area, pickup, ret, onPickup, onReturn, fees }: { area: Shippi
         <Text style={[s.muted, { fontSize: 11 }]}>الأجرتان تحددهما الإدارة، ورسوم التحصيل تحددها أنت أدناه.</Text>
       </View>
       {area.is_default ? <Text style={[s.muted, { fontSize: 12 }]}>المواعيد على الافتراضي</Text> : null}
-      <View style={[s.row, { gap: 12, alignItems: "flex-start" }]}>
+      <View style={[s.row, { gap: 12, rowGap: 10, flexWrap: "wrap", alignItems: "flex-start" }]}>
         <Stepper testID={"pickup-days-" + area.area_id} label="بعد كم يوماً يصير جاهزاً للاستلام" value={pickup} onChange={onPickup} invalid={!!issue} />
         <Stepper testID={"return-days-" + area.area_id} label="بعد كم يوماً يحين موعد استرداده" value={ret} onChange={onReturn} invalid={!!issue} />
       </View>

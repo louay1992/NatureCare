@@ -3,6 +3,7 @@
 // company charges differently. A change applies to new orders only; the console reads and edits the same bands.
 import React, { useEffect, useMemo, useState } from "react";
 import { Animated, Pressable, TextInput, View } from "react-native";
+import { duration, ease } from "@naturecare/ui";
 import { Card, Icon, RollingNumber, Text, useTheme } from "./primitives";
 import { StateButton } from "./StateButton";
 import { ListLoading } from "./Loading";
@@ -89,6 +90,9 @@ function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, tr
 }) {
   const { colors, s } = useTheme();
   const [rows, setRows] = useState<DraftRow[]>(() => (initial.length ? draftFromTiers(initial) : addRow([])));
+  // The first rows arrive with the opening card (its height animates): only a band added later rises in, so the
+  // opening is one motion, not one per row.
+  const [firstKeys] = useState(() => new Set(rows.map((r) => r.key)));
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [trial, setTrial] = useState("");
   const [error, setError] = useState("");
@@ -124,7 +128,7 @@ function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, tr
         <Text style={[s.muted, { flex: 1, fontSize: 12, fontWeight: "700" }]} numberOfLines={1}>الرسوم (ل.س)</Text>
       </View>
       {rows.map((r, i) => (
-        <Reveal key={r.key} kind="rise" ms={200}>
+        <Reveal key={r.key} kind="rise" ms={200} instant={firstKeys.has(r.key)}>
           <BandRow testID={`${testID}-band-${i}`} index={i} from={rowFrom(rows, i)} row={r} last={i === rows.length - 1} only={rows.length === 1}
             issues={{ to: shown(i, "to"), fee: shown(i, "fee") }} onChange={(x) => change(i, x)}
             onRemove={() => { buzz("select"); setRows((list) => removeRow(list, i)); }} />
@@ -176,7 +180,8 @@ function Chevron({ open }: { open: boolean }) {
   const t = useAnimatedValue(open ? 1 : 0);
   useEffect(() => {
     if (still) { t.setValue(open ? 1 : 0); return; }
-    const run = Animated.timing(t, { toValue: open ? 1 : 0, duration: 200, useNativeDriver: true });
+    // A two-way state change: the kit's ease-in-out, not React Native's default curve.
+    const run = Animated.timing(t, { toValue: open ? 1 : 0, duration: duration.feedback, easing: ease.inOut, useNativeDriver: true });
     run.start();
     return () => run.stop();
   }, [open, still, t]);
