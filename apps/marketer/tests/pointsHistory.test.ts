@@ -31,8 +31,9 @@ test("closest reward ignores depleted stock and programme progress clamps suppor
   assert.equal(goalProgress(-1, 5), 0);
   assert.equal(goalProgress(6, 5), 100);
   assert.equal(goalProgress(2, 5), 40);
-  assert.equal(programmeDate("2026-11-30T22:30:00Z", now), "1 كانون الأول · 01:30", "Damascus is UTC+3");
-  assert.equal(programmeDate("2025-06-01T09:05:00Z", now), "1 حزيران 2025 · 12:05");
+  assert.equal(programmeDate("2026-11-30T22:30:00Z", now).replace(/\u00A0/g, " "), "1 كانون الأول · 01:30", "Damascus is UTC+3");
+  assert.ok(!programmeDate("2025-06-01T09:05:00Z", now).includes(" "), "date and time never break apart");
+  assert.equal(programmeDate("2025-06-01T09:05:00Z", now).replace(/\u00A0/g, " "), "1 حزيران 2025 · 12:05");
 });
 
 test("admin adjustments appear with their sign and reason, and unused added points expire like any lot", () => {

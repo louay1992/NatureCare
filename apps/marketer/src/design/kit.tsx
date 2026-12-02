@@ -204,9 +204,12 @@ export function Field({
   ltr = false,
   inputRef,
   icon: Icon,
+  hideLabel = false,
   ...props
 }: TextInputProps & {
   label: string;
+  /** Keeps the label for screen readers only (a search field whose placeholder says enough). */
+  hideLabel?: boolean;
   error?: string;
   hint?: string;
   password?: boolean;
@@ -223,9 +226,9 @@ export function Field({
   const reveal = useContext(KeyboardFocus);
   return (
     <View style={{ gap: space.xs }}>
-      <Txt kind="small" tone="soft">
+      {!hideLabel && <Txt kind="small" tone="soft">
         {label}
-      </Txt>
+      </Txt>}
       <View
         style={{
           flexDirection: "row-reverse",

@@ -232,6 +232,7 @@ export function ClubGarden({
   memoryKey,
   onPlantPress,
   onNewOrder,
+  header = true,
 }: {
   progress: number;
   compact?: boolean;
@@ -246,6 +247,8 @@ export function ClubGarden({
   onPlantPress?: (tier: GardenTier) => void;
   /** Shown as «طلب جديد» in the growing plant's sheet. */
   onNewOrder?: () => void;
+  /** False when the host card already shows the tier, its progress and what is left (no duplicate header or caption). */
+  header?: boolean;
 }) {
   const c = usePalette(), corners = useCorners(), night = useThemeName() === "night";
   const reduced = useReducedMotion();
@@ -383,7 +386,7 @@ export function ClubGarden({
         <View style={styles.flex} accessible accessibilityLabel={summary}>
           <Txt kind="small" tone="brand">حديقة إنجازك</Txt>
           <Txt kind="heading">{club ? gardenHeadline(plants) : progress >= 1 ? "أزهرت إنجازاتك" : progress >= 0.5 ? "إنجازك ينمو" : "بداية تنمو معكِ"}</Txt>
-          <Txt kind="caption" tone="soft">{caption}</Txt>
+          {header && <Txt kind="caption" tone="soft">{caption}</Txt>}
         </View>
         {sheet}
       </View>
@@ -406,12 +409,12 @@ export function ClubGarden({
   );
   return (
     <View style={{ gap: space.sm }}>
-      <View accessible accessibilityRole="summary" accessibilityLabel={summary}>
+      {header && <View accessible accessibilityRole="summary" accessibilityLabel={summary}>
         <Txt kind="small" tone="brand">حديقة إنجازك</Txt>
         <Txt kind="heading">{club ? gardenHeadline(plants) : progress >= 1 ? "أزهرت إنجازاتك" : "بداية تنمو معكِ"}</Txt>
         <Txt kind="caption" tone="soft">{caption}</Txt>
-      </View>
-      <View onLayout={measure} style={[styles.scene, { borderRadius: corners.md, backgroundColor: night ? c.surfaceAlt : c.surface, borderColor: c.line }]}>
+      </View>}
+      <View onLayout={measure} accessibilityLabel={header ? undefined : summary} style={[styles.scene, { borderRadius: corners.md, backgroundColor: night ? c.surfaceAlt : c.surface, borderColor: c.line }]}>
         {ready && <Backdrop width={fits ? width : slot * plants.length} height={PLANT_H + 46} c={c} night={night} />}
         {fits ? row : <RtlRail>{row}</RtlRail>}
       </View>

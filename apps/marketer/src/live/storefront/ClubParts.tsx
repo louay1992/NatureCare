@@ -8,13 +8,13 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { BadgeMinus, BadgePlus, ChevronDown, ChevronLeft, Gift, Heart, Hourglass, RotateCcw, ShoppingBag, Sprout, Star, Undo2, type LucideIcon } from "lucide-react-native";
 import { OfferTag, SkeletonBlock, useUITheme } from "@naturecare/ui";
-import { Button, Card, Txt } from "../../design/kit";
+import { Card, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { useFeedback } from "../../design/Feedback";
 import { RtlRail } from "./RtlRail";
 import { usePalette, useCorners } from "../../design/Theme";
 import { formatQty, isolateLtr, pointsCount, pointsUnit } from "../../design/format";
-import { radius, space, touch } from "../../design/tokens";
+import { radius, shadow, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
@@ -62,7 +62,7 @@ export function FilterRail<T extends string>({ options, value, onChange }: { opt
   }, [target, x, w, shown]);
   const pill = useAnimatedStyle(() => ({ opacity: shown.get(), width: w.get(), transform: [{ translateX: x.get() }] }));
   return (
-    <RtlRail fade={c.ivory} contentContainerStyle={{ ...rtlRow, gap: space.sm, paddingVertical: space.xs, position: "relative" }}>
+    <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ ...rtlRow, gap: space.sm, paddingVertical: space.xs, position: "relative" }}>
       <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: space.xs + 4, height: 40, borderRadius: radius.pill,
         borderCurve: "continuous", backgroundColor: c.brand }, pill]} />
       {options.map(([id, label]) => {
@@ -83,6 +83,36 @@ export function FilterRail<T extends string>({ options, value, onChange }: { opt
         );
       })}
     </RtlRail>
+  );
+}
+
+/** An accordion body that measures its content and animates its height (and opacity), so the content below glides
+ * instead of jumping. Opens in 220 ms, closes in 160 ms, ease-out, interruptible; reduced motion snaps. The content is
+ * mounted on first open only, and hidden from screen readers and touches while closed. */
+export function Collapsible({ open, children, gap = 0 }: { open: boolean; children: ReactNode; gap?: number }) {
+  const [measured, setMeasured] = useState(0);
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  const height = useSharedValue(0), fade = useSharedValue(0);
+  // Open from the start: appear in place. Opened by a tap: grow from 0 once the content is measured.
+  const snap = useRef(open);
+  useEffect(() => {
+    if (!measured && open) return;
+    const target = open ? measured : 0;
+    if (snap.current) { snap.current = false; height.set(target); fade.set(open ? 1 : 0); return; }
+    height.set(withTiming(target, { duration: open ? 220 : 160, easing: EASE_OUT, reduceMotion: reduce }));
+    fade.set(withTiming(open ? 1 : 0, { duration: open ? 220 : 120, easing: EASE_OUT, reduceMotion: reduce }));
+  }, [open, measured, height, fade]);
+  const style = useAnimatedStyle(() => ({ height: height.get(), opacity: fade.get() }));
+  if (!opened) return null;
+  return (
+    <Animated.View style={[{ overflow: "hidden" }, style]} pointerEvents={open ? "auto" : "none"}
+      accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} aria-hidden={!open}>
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, gap }}
+        onLayout={(e) => { const next = Math.ceil(e.nativeEvent.layout.height); setMeasured((m) => (m === next ? m : next)); }}>
+        {children}
+      </View>
+    </Animated.View>
   );
 }
 
@@ -123,54 +153,64 @@ export const rewardCategory = (r: Reward) =>
 /** Where she stands with this offer, in one honest line. */
 export function rewardStanding(r: Reward, available: number) {
   if (r.quantity <= 0) return { text: "بانتظار عودة التوفر", tone: "warning" as const };
-  if (r.points <= available) return { text: "متاحة برصيدك الآن", tone: "success" as const };
-  return { text: `تحتاجين ${pointsCount(r.points - available)} إضافية`, tone: "soft" as const };
+  if (r.points <= available) return { text: "برصيدك الآن", tone: "success" as const };
+  return { text: `ينقصكِ ${pointsCount(r.points - available)}`, tone: "soft" as const };
 }
 
-type OfferProps = { reward: Reward; available: number; favourite: boolean; club: boolean; busy: boolean; wide: boolean;
+type OfferProps = { reward: Reward; available: number; favourite: boolean; club: boolean; busy: boolean;
   onReview: (reward: Reward) => void; onFavourite: (reward: Reward) => void };
 
-export const OfferCard = memo(function OfferCard({ reward: r, available, favourite, club, busy, wide, onReview, onFavourite }: OfferProps) {
+/** The small thumbnail of a store row: the real image when there is one, otherwise a tinted icon tile. */
+function RewardThumb({ reward, featured, soldOut }: { reward: Reward; featured: boolean; soldOut: boolean }) {
   const c = usePalette();
-  const badge = offerBadge(r);
-  const featured = badge === "featured";
-  const standing = rewardStanding(r, available);
   return (
-    <View style={{ width: wide ? "48%" : "100%", flexGrow: wide ? 1 : 0, maxWidth: wide ? "49%" : "100%" }}>
-      {/* Featured: a gold hairline and a warm art tint. Restrained: no glow, no motion. */}
-      <Card style={{ height: "100%", borderColor: featured ? c.gold : c.line, borderWidth: featured ? 1.5 : 1 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل ${r.name}`} onPress={() => onReview(r)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}>
-          <RewardArt reward={r} featured={featured} />
-        </Pressable>
-        <View style={{ ...rtlRow, gap: space.sm, alignItems: "flex-start" }}>
+    <View accessible={false} style={{ width: 68, height: 68, borderRadius: radius.md, borderCurve: "continuous", overflow: "hidden", opacity: soldOut ? 0.45 : 1,
+      backgroundColor: featured ? c.goldSoft : c.brandSoft, alignItems: "center", justifyContent: "center" }}>
+      {reward.image_url
+        ? <Image source={{ uri: reward.image_url }} contentFit="cover" transition={0} style={{ width: 68, height: 68 }} />
+        : <Gift color={featured ? c.goldInk : c.brand} size={28} strokeWidth={1.6} aria-hidden />}
+    </View>
+  );
+}
+
+/** A store reward as one compact row (about 96 dp): thumbnail at the start, one tag, the title in two lines, the cost
+ * and her standing on one line, the favourite heart and a chevron. The whole row opens the reward sheet. */
+export const OfferCard = memo(function OfferCard({ reward: r, available, favourite, club, busy, onReview, onFavourite }: OfferProps) {
+  const c = usePalette(), corners = useCorners();
+  const badge = offerBadge(r);
+  const soldOut = r.quantity <= 0;
+  const featured = badge === "featured" && !soldOut;
+  const standing = soldOut ? { text: "نفدت الكمية", tone: "warning" as const }
+    : badge === "limited" ? { text: stockLine(r.quantity), tone: "warning" as const } : rewardStanding(r, available);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${r.name}، ${pointsCount(r.points)}، ${standing.text}`} accessibilityHint="يفتح تفاصيل المكافأة"
+      onPress={() => onReview(r)}>
+      {({ pressed }) => (
+        // Featured: a gold hairline. Restrained: no glow, no motion. A pressed row darkens its surface; it does not scale.
+        <View style={[{ ...rtlRow, gap: space.sm, alignItems: "center", paddingVertical: space.sm + 2, paddingHorizontal: space.md, borderRadius: corners.lg, borderCurve: "continuous",
+          backgroundColor: pressed ? c.surfaceAlt : c.surface, borderWidth: featured ? 1.5 : 1, borderColor: featured ? c.gold : c.line }, shadow.card]}>
+          <RewardThumb reward={r} featured={featured} soldOut={soldOut} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            {!!badge && <RewardTag badge={badge} />}
-            <Txt kind="caption" tone="soft" numberOfLines={1}>{rewardCategory(r)}</Txt>
-            <Txt kind="heading" numberOfLines={3}>{r.name}</Txt>
+            {soldOut ? <OfferTag label="نفدت" tone="attention" accessibilityLabel="نفدت الكمية" />
+              : !!badge && <RewardTag badge={badge} />}
+            <Txt kind="small" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{r.name}</Txt>
+            <Txt kind="caption" tone="soft" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={tabular}>
+              <Txt kind="caption" tone={soldOut ? "soft" : "brand"} style={{ fontFamily: "ArabicBold" }}>{pointsCount(r.points)}</Txt>
+              {"  ·  "}
+              <Txt kind="caption" tone={standing.tone}>{standing.text}</Txt>
+            </Txt>
           </View>
           {club && (
             <Pressable accessibilityRole="button" accessibilityLabel={`${favourite ? "إزالة من" : "إضافة إلى"} المفضلة: ${r.name}`}
-              accessibilityState={{ selected: favourite, disabled: busy }} disabled={busy} hitSlop={4}
-              style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill }} onPress={() => onFavourite(r)}>
-              {({ pressed }) => <MotionIcon icon={Heart} color={c.brand} fill={favourite ? c.brand : "none"} size={21} pressed={pressed} />}
+              accessibilityState={{ selected: favourite, disabled: busy }} disabled={busy}
+              hitSlop={4} style={{ width: 40, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill }} onPress={() => onFavourite(r)}>
+              {({ pressed: heart }) => <MotionIcon icon={Heart} color={c.brand} fill={favourite ? c.brand : "none"} size={20} pressed={heart} />}
             </Pressable>
           )}
+          <ChevronLeft size={18} color={c.inkSoft} aria-hidden />
         </View>
-        <Txt kind="heading" tone="brand" style={tabular}>{pointsCount(r.points)}</Txt>
-        <Txt kind="caption" tone={standing.tone}>{standing.text}</Txt>
-        {badge === "limited" && r.quantity > 0 && (
-          <View style={{ ...rtlRow, gap: space.xs, alignItems: "center" }}>
-            <Hourglass size={14} color={c.warning} strokeWidth={1.8} aria-hidden />
-            <Txt kind="caption" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{stockLine(r.quantity)}</Txt>
-          </View>
-        )}
-        {!!r.delivery_method && <Txt kind="caption" tone="soft" numberOfLines={2}>{r.delivery_method}</Txt>}
-        {/* Keeps the action at the foot of every card, so cards in a row read at an even height. */}
-        <View style={{ flexGrow: 1 }} />
-        <Button title="اكتشفي المكافأة" variant="secondary" small onPress={() => onReview(r)} />
-      </Card>
-    </View>
+      )}
+    </Pressable>
   );
 });
 
@@ -179,13 +219,14 @@ export function ClubSkeleton() {
   const theme = useUITheme();
   const corners = useCorners();
   const offer = (key: number) => (
-    <View key={key} style={{ backgroundColor: theme.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: theme.line, padding: space.lg, gap: space.sm }}>
-      <SkeletonBlock height={140} radius={radius.md} />
-      <SkeletonBlock width={64} height={20} radius={999} style={{ alignSelf: "flex-end" }} />
-      <SkeletonBlock width="40%" height={12} style={{ alignSelf: "flex-end" }} />
-      <SkeletonBlock width="72%" height={20} style={{ alignSelf: "flex-end" }} />
-      <SkeletonBlock width="34%" height={20} style={{ alignSelf: "flex-end" }} />
-      <SkeletonBlock height={40} radius={corners.md} />
+    <View key={key} style={{ ...rtlRow, gap: space.md, alignItems: "center", backgroundColor: theme.surface, borderRadius: corners.lg, borderWidth: 1,
+      borderColor: theme.line, padding: space.md }}>
+      <SkeletonBlock width={68} height={68} radius={radius.md} />
+      <View style={{ flex: 1, gap: 8, alignItems: "flex-end" }}>
+        <SkeletonBlock width={56} height={18} radius={999} />
+        <SkeletonBlock width="80%" height={14} />
+        <SkeletonBlock width="50%" height={12} />
+      </View>
     </View>
   );
   return (
@@ -197,7 +238,7 @@ export function ClubSkeleton() {
         <SkeletonBlock width={96} height={40} radius={999} />
         <SkeletonBlock width={84} height={40} radius={999} />
       </View>
-      {[0, 1].map(offer)}
+      {[0, 1, 2, 3].map(offer)}
     </View>
   );
 }
@@ -222,13 +263,14 @@ const HistoryRow = memo(function HistoryRow({ record, first, onClaim }: { record
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>{record.title}</Txt>
         {!!record.detail && <Txt kind="caption" tone="soft" selectable={record.kind === "adjusted"}>{record.kind === "adjusted" ? `السبب: ${record.detail}` : record.detail}</Txt>}
-        <Txt kind="caption" tone="soft" style={tabular}>{programmeTime(record.at)} · دمشق</Txt>
+        <Txt kind="caption" tone="soft" style={tabular}>{programmeTime(record.at)}</Txt>
       </View>
       <View style={{ alignItems: "flex-start", flexShrink: 0, gap: 0 }} accessible accessibilityLabel={recordAmountLabel(record)}>
         <Txt kind="body" tone={tone} style={[tabular, { fontFamily: "ArabicBold", textAlign: "left" }]}>{isolateLtr(`${record.gain ? "+" : "−"}${formatQty(record.points)}`)}</Txt>
         <Txt kind="caption" tone="soft" style={{ textAlign: "left" }}>{pointsUnit(record.points)}</Txt>
       </View>
-      {!!claim && <ChevronLeft size={18} color={c.inkSoft} aria-hidden style={{ marginTop: 9 }} />}
+      {/* The chevron slot is kept on every row so amounts line up whether or not a row opens a claim. */}
+      <View style={{ width: 18, marginTop: 9 }}>{!!claim && <ChevronLeft size={18} color={c.inkSoft} aria-hidden />}</View>
     </View>
   );
   if (!claim) return body();

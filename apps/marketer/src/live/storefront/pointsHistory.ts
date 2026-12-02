@@ -39,12 +39,20 @@ export function goalProgress(progress: number, target: number) {
 }
 
 const damascusDate = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
-/** «1 كانون الأول · 23:48» on the Damascus clock; the year only when it is not the current one. */
-export function programmeDate(iso: string, now = Date.now()) {
+// No-break spaces keep a date and its time on one line: «· 2027» or «14:20» is never orphaned.
+const NB = "\u00A0";
+/** «1 كانون الثاني 2027» on the Damascus clock; the year only when it is not the current one. */
+export function programmeDateOnly(iso: string, now = Date.now()) {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return "—";
   const p = damascusParts(at);
-  return `${p.d} ${months[p.m - 1]}${p.y === damascusParts(now).y ? "" : ` ${p.y}`} · ${p.time}`;
+  return `${p.d} ${months[p.m - 1]}${p.y === damascusParts(now).y ? "" : ` ${p.y}`}`.replace(/ /g, NB);
+}
+/** «1 كانون الأول · 23:48» on the Damascus clock, kept on one line; the year only when it is not the current one. */
+export function programmeDate(iso: string, now = Date.now()) {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "—";
+  return `${programmeDateOnly(iso, now)}${NB}·${NB}${damascusParts(at).time}`;
 }
 
 // ---- Points history grouped by day (Damascus) ---------------------------------------------------------------------

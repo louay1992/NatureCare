@@ -12,7 +12,7 @@ const days = (d) => hoursAgo(-d * 24);
 function fullClub() {
   return {
     club_schema: 1, club_admin_schema: 1, voucher_schema: 1, available: 130, expected: 40, reserved: 0, expiring: 0, debt: 0, level_days: 30, level_points: 640,
-    preferences: { target_reward: null, account_target: false, garden: "compact", expiry_reminders: true, remind_days: 7 }, favourites: ["kit-featured"], target: null,
+    preferences: { target_reward: null, account_target: false, garden: "show", expiry_reminders: true, remind_days: 7 }, favourites: ["kit-featured"], target: null,
     tiers: [{ id: 1, title: "بداية", threshold: 0, benefits: "" }, { id: 2, title: "متألقة", threshold: 500, benefits: "" }, { id: 3, title: "متميزة", threshold: 1500, benefits: "" }],
     rewards: [
       { id: "kit-featured", sort_order: 10, badge: "featured", name: "مجموعة العناية الفاخرة بزيت الأرغان والورد الدمشقي للبشرة الجافة والحساسة", description: "هدية للعناية اليومية",
@@ -113,14 +113,19 @@ async function runClubReview({ page, shot, fixture, out }) {
   assert.equal(await heading("مكافآتكِ القادمة تبدأ هنا").count(), 0, "no empty state while the first load resolves");
   await snap("01-loading");
   fixture.mode = "ok";
-  await page.getByRole("button", { name: /تفاصيل مجموعة العناية الفاخرة/ }).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(400);
 
   // Store: tags above the name, featured hairline, honest stock.
-  for (const label of ["عرض مميّز", "عرض جديد"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, label);
-  assert.equal(await page.getByLabel("عرض كمية محدودة", { exact: true }).count(), 2);
+  for (const label of ["عرض مميّز", "عرض جديد", "عرض كمية محدودة"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, label);
   await page.getByText("بقيت 3 قطع فقط", { exact: true }).waitFor();
-  assert.equal(await page.getByText("بانتظار عودة التوفر", { exact: true }).count(), 1, "a sold-out limited offer says it is waiting, not a stock count");
+  assert.equal(await page.getByLabel("نفدت الكمية", { exact: true }).count(), 1, "a sold-out offer says «نفدت», never «كمية محدودة»");
+  // Compact rows: at least three rewards on the first screen.
+  const visible = await page.evaluate(() => [...document.querySelectorAll('[role="button"][aria-label*="، "]')]
+    .filter((e) => /نقطة|نقاط/.test(e.getAttribute("aria-label") || "")).filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight - 110; }).length);
+  // Three at 390 with normal text (the owner's target); 360 and the larger app text keep at least two.
+  const need = w >= 390 && process.env.DESIGN_TEXT_SIZE !== "larger" ? 3 : 2;
+  assert.ok(visible >= need, `at least ${need} rewards fit the first screen (saw ${visible})`);
   await page.getByLabel("رصيدك 130 نقطة متاحة", { exact: true }).waitFor();
   await snap("02-store");
   await noHorizontalOverflow("store");
@@ -128,25 +133,37 @@ async function runClubReview({ page, shot, fixture, out }) {
   await snap("03-store-limited");
   await page.getByText("قناع الطين المغربي", { exact: true }).scrollIntoViewIfNeeded();
   await snap("04-store-new-soldout");
-  await button("تفاصيل سيروم فيتامين سي").click();
-  await page.getByText("مكافأتك من NatureCare", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).click();
+  await page.getByText("مكافأتك", { exact: true }).waitFor();
   assert.equal(await page.getByText("بقيت 3 قطع فقط", { exact: true }).count(), 2, "the sheet repeats the honest stock line");
   await snap("05-offer-limited");
   await button("إغلاق").click();
-  await page.getByText("مكافأتك من NatureCare", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });
+  // Sold out: the tag, a dimmed row and a disabled action with its reason.
+  await page.getByRole("button", { name: /^قناع الطين المغربي،/ }).click();
+  await page.getByText("نفدت الكمية حالياً. تعود المكافأة", { exact: false }).waitFor();
+  assert.ok(await button("نفدت الكمية").isDisabled(), "a sold-out reward cannot be redeemed");
+  await snap("05b-offer-soldout");
+  await button("إغلاق").click();
+  await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });
 
   // Vouchers: the new manual voucher arrives once; reason, minimum order and validity read clearly.
   await tab("أهدافي").click();
   await heading("قسائمي").waitFor();
-  await page.waitForTimeout(160);
+  await page.waitForTimeout(240);
   await page.getByText("تعويض من الإدارة", { exact: false }).first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: require("node:path").join(out, `club-${tag}-06a-voucher-arriving.png`) });
   await page.getByLabel("قسيمة جديدة", { exact: true }).waitFor();
   await page.getByText("3 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
-  await page.getByText("السبب: تعويض عن تأخر توصيل طلب 104", { exact: false }).waitFor();
-  await page.getByText("على طلب مسلَّم واحد، لطلب من 50,000 ل.س", { exact: true }).waitFor();
-  await page.getByText("تنتهي خلال يومين", { exact: true }).waitFor();
+  await page.getByText(/^على طلب مسلَّم واحد، لطلب من 50,000.ل\.س$/).waitFor();
+  assert.equal(await page.getByLabel("فعّالة", { exact: true }).count(), 0, "active is implied: no pill");
   await snap("06-vouchers");
+  // Reason and code sit behind «التفاصيل»; the content below glides open.
+  await button("تفاصيل القسيمة تعويض من الإدارة").click();
+  await page.getByText("السبب: تعويض عن تأخر توصيل طلب 104", { exact: false }).waitFor();
+  await page.waitForTimeout(300);
+  await page.getByText("تنتهي خلال يومين", { exact: true }).waitFor();
+  await snap("06b-voucher-details");
   await noHorizontalOverflow("vouchers");
   await page.getByText("مكافأة الالتزام", { exact: false }).first().scrollIntoViewIfNeeded();
   await snap("07-vouchers-manual-percent");
@@ -155,13 +172,16 @@ async function runClubReview({ page, shot, fixture, out }) {
   await page.getByRole("button", { name: "القسائم السابقة، 3", exact: true }).click();
   await page.getByLabel("ملغاة", { exact: true }).waitFor();
   for (const label of ["مستخدمة", "منتهية", "ملغاة"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, label);
-  assert.equal(await button("أضيفي القسيمة إلى رصيدي").count(), 1, "only the usable fixed voucher can be used");
-  assert.equal(await button("اختاري طلباً للقسيمة").count(), 2, "only the two usable percent vouchers can be used");
+  assert.equal(await button("أضيفي إلى رصيدي").count(), 1, "only the usable fixed voucher can be used");
+  assert.equal(await button("اختاري طلباً").count(), 2, "only the two usable percent vouchers can be used");
+  await button("تفاصيل القسيمة قسيمة ترحيب").click();
+  await page.getByText("سبب الإلغاء: أُصدرت بالخطأ وستصدر قسيمة بديلة", { exact: true }).waitFor();
+  await page.waitForTimeout(300);
   await page.getByText("سبب الإلغاء: أُصدرت بالخطأ وستصدر قسيمة بديلة", { exact: true }).scrollIntoViewIfNeeded();
   await snap("08-vouchers-retired");
   // The minimum order filters the orders offered.
   await page.getByText("مكافأة الالتزام", { exact: false }).first().scrollIntoViewIfNeeded();
-  await button("اختاري طلباً للقسيمة").first().click();
+  await button("اختاري طلباً").first().click();
   await page.getByRole("radio", { name: /^طلب 105/ }).waitFor();
   await page.getByText("الحد الأدنى للطلب", { exact: true }).waitFor();
   assert.equal(await page.getByRole("radio", { name: /^طلب 104/ }).count(), 1);
@@ -172,6 +192,14 @@ async function runClubReview({ page, shot, fixture, out }) {
   await tab("المتجر").click();
   await tab("أهدافي").click();
   await page.getByLabel("قسيمة جديدة", { exact: true }).waitFor();
+  // The goals tab: one tier header (name, bar, what is left) with the garden scene under it, and the help accordion.
+  await page.getByText("كيف يُحسب مستواي؟", { exact: true }).scrollIntoViewIfNeeded();
+  await page.getByText("كيف يُحسب مستواي؟", { exact: true }).click();
+  await page.getByText(/مع تعديلات الإدارة إضافةً وخصماً/).waitFor();
+  await page.waitForTimeout(1600);
+  await page.getByText(/مستواكِ خلال آخر/).scrollIntoViewIfNeeded();
+  await snap("06c-goals-garden");
+  assert.equal(await page.getByText("حديقة إنجازك", { exact: true }).count(), 0, "the garden does not repeat the tier header");
 
   // History: adjustments signed and coloured, reason as a muted line, grouped by day.
   await tab("السجل").click();
@@ -201,7 +229,7 @@ async function runClubReview({ page, shot, fixture, out }) {
   await snap("13-error");
   fixture.mode = "ok";
   await button("إعادة المحاولة").click();
-  await page.getByRole("button", { name: /تفاصيل مجموعة العناية الفاخرة/ }).waitFor();
+  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).waitFor();
   assert.equal(await page.getByLabel("قسيمة جديدة", { exact: true }).count(), 0, "seen vouchers are no longer new on the next visit");
 
   // Empty: every tab offers one useful next action.

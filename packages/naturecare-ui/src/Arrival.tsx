@@ -7,7 +7,7 @@ import { Animated, type StyleProp, type ViewStyle } from "react-native";
 import { ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
-export const arrivalTiming = { rise: 380, ringDelay: 160, ringIn: 160, ringOut: 640 } as const;
+export const arrivalTiming = { rise: 380, ringDelay: 160, ringIn: 180, ringOut: 760 } as const;
 
 export function Arrival({ play, children, onDone, radius, style }: {
   play: boolean; children: ReactNode; onDone?: () => void; radius?: number; style?: StyleProp<ViewStyle>;
@@ -44,10 +44,15 @@ export function Arrival({ play, children, onDone, radius, style }: {
       ],
     }]}>
       {children}
+      {/* A faint warm wash under the ring at its peak (the content stays readable through it). */}
       <Animated.View pointerEvents="none" accessible={false} style={{
-        position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius ?? theme.radius.lg, borderWidth: 2, borderColor: theme.gold,
-        opacity: ring.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 0.9, 0] }),
-        transform: [{ scale: ring.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1.012, 1.04] }) }],
+        position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius ?? theme.radius.lg, backgroundColor: theme.goldSoft,
+        opacity: ring.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 0.35, 0] }),
+      }} />
+      <Animated.View pointerEvents="none" accessible={false} style={{
+        position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius ?? theme.radius.lg, borderWidth: 3, borderColor: theme.gold,
+        opacity: ring.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] }),
+        transform: [{ scale: ring.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1.015, 1.035] }) }],
       }} />
     </Animated.View>
   );

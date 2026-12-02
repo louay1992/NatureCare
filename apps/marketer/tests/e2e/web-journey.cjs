@@ -813,7 +813,7 @@ const server = http.createServer((q, r) => {
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
   await page.getByRole("tab", {name:"المتجر",exact:true}).click();
-  await page.getByRole("button",{name:"تفاصيل مجموعة العناية",exact:true}).click();
+  await page.getByRole("button",{name:/^مجموعة العناية،/}).click();
   await page.getByRole("button",{name:"هذه مكافأتي القادمة",exact:true}).click();
   await page.getByRole("button",{name:"إزالة من هدفي",exact:true}).waitFor();
   await page.getByRole("button",{name:"إغلاق",exact:true}).click();
@@ -822,7 +822,7 @@ const server = http.createServer((q, r) => {
   assert.equal(club.preferences.target_reward,"gift-kit");
   assert.deepEqual(club.favourites,["gift-kit"]);
   await shot("11a-club-target");
-  await page.getByRole("button",{name:"تفاصيل مجموعة العناية",exact:true}).click();
+  await page.getByRole("button",{name:/^مجموعة العناية،/}).click();
   await page.getByRole("textbox",{name:"اسم مستلمة الجائزة",exact:true}).fill("ليلى حسن");
   await page.getByRole("textbox",{name:"رقم التواصل",exact:true}).fill("0933123456");
   await page.getByRole("textbox",{name:"عنوان استلام الجائزة",exact:true}).fill("المزة، بجانب الحديقة، بناء 5");
@@ -839,12 +839,14 @@ const server = http.createServer((q, r) => {
   await page.getByText("2 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
-  for (const label of ["فعّالة", "تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);
+  // The active list shows exception pills only («فعّالة» is implied there).
+  assert.equal(await page.getByLabel("فعّالة", { exact: true }).count(), 0, "no pill for a plain active voucher");
+  for (const label of ["تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);
   await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).waitFor();
   await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "قسائمي", exact: true }).scrollIntoViewIfNeeded();
   await shot("11d-goal-vouchers");
-  await page.getByRole("button", { name: "اختاري طلباً للقسيمة", exact: true }).click();
+  await page.getByRole("button", { name: "اختاري طلباً", exact: true }).click();
   const best = page.getByRole("radio", { name: "طلب 105، تضيف القسيمة 20,000 ل.س", exact: true });
   await best.waitFor();
   assert.equal(await best.getAttribute("aria-checked"), "true", "the best order is preselected");
@@ -852,7 +854,7 @@ const server = http.createServer((q, r) => {
   await shot("11e-voucher-percent");
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await best.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "أضيفي القسيمة إلى رصيدي", exact: true }).click();
+  await page.getByRole("button", { name: "أضيفي إلى رصيدي", exact: true }).click();
   await page.getByRole("button", { name: "تأكيد استخدام القسيمة", exact: true }).waitFor();
   await shot("11f-voucher-fixed");
   await page.getByRole("button", { name: "تأكيد استخدام القسيمة", exact: true }).click();

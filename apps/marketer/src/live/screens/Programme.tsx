@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from "react-native";
 import {
   CloudOff,
@@ -18,15 +17,14 @@ import {
   Target,
   TicketPercent,
   Trophy,
+  X,
 } from "lucide-react-native";
-import { SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
+import { OfferTag, SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
   FadeIn,
-  FadeInUp,
-  FadeOut,
   ReduceMotion,
   withTiming,
   useAnimatedStyle,
@@ -64,7 +62,7 @@ import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
 import { VoucherList, VoucherSheet } from "../storefront/GoalVouchers";
-import { AnimatedChevron, ClubSkeleton, FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, RewardTag, tabular } from "../storefront/ClubParts";
+import { AnimatedChevron, ClubSkeleton, Collapsible, FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, RewardTag, tabular } from "../storefront/ClubParts";
 import { PumpCounter } from "./wallet/PumpCounter";
 import { freshVoucherIds, goalVoucher, voucherCredit, voucherValue } from "../storefront/vouchers";
 import {
@@ -84,6 +82,7 @@ import {
   historyDays,
   pointsHistory,
   programmeDate,
+  programmeDay,
   type PointsFilter,
 } from "../storefront/pointsHistory";
 type Claim = Programme["claims"][number];
@@ -184,23 +183,25 @@ export function ProgrammeScreen({
   hidden,
   name = "",
   onChange,
+  onNewOrder,
 }: {
   owner: string;
   hidden: boolean;
   name?: string;
   onChange?: () => void;
+  /** Starts a new order (the garden's growing plant offers it). */
+  onNewOrder?: () => void;
 }) {
   const c = usePalette(),
     s = useStyles(),
-    dimensions = useWindowDimensions(),
-    columns = dimensions.width >= 400 && dimensions.fontScale <= 1.15,
     // Gold on the dark hero band: the light gold tone in every theme (night's goldSoft is dark).
     heroAccent = useThemeName() === "night" ? c.gold : c.goldSoft,
     notify = useNotify();
   const [data, setData] = useState<Programme | null>(),
     [tab, setTab] = useState<keyof typeof tabs>("store"),
     [filter, setFilter] = useState<RewardFilter>("all"),
-    [search, setSearch] = useState("");
+    [search, setSearch] = useState(""),
+    [searchOpen, setSearchOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<PointsFilter>("all"),
     [offer, setOffer] = useState<Reward>(),
     [goalOffer, setGoalOffer] = useState<string>(),
@@ -430,6 +431,7 @@ export function ProgrammeScreen({
     onUseVoucher = useCallback((v: GoalVoucher) => { setVoucherError(""); setVoucher(v); }, []),
     onArrived = useCallback((id: string) => setArrived((prev) => (prev.has(id) ? prev : new Set(prev).add(id))), []);
   const firstLoad = data === undefined;
+  const affordable = tab === "store" && filter === "available";
   return (
     <ScrollView
       contentContainerStyle={s.page}
@@ -464,25 +466,23 @@ export function ProgrammeScreen({
             </PopOnChange>
           )}
         </View>
-        {hasClub && level && (
-          <View style={{ gap: space.xs }}>
-            <Progress value={level.progress} height={6} track={c.heroFrom} fill={heroAccent}
-              label={level.next ? `التقدم إلى مستوى ${level.next.title}` : "أعلى مستوى"} />
-            <Txt kind="caption" tone="onHero" style={tabular}>
-              {level.next ? `${pointsCount(Math.max(0, level.next.threshold - level.points))} إنجاز للوصول إلى ${level.next.title}` : "وصلتِ إلى أعلى مستوى تقدير"}
-            </Txt>
-            <View style={s.heroMetrics}>
-              <Txt kind="caption" tone="onHero" style={tabular}>محجوزة {formatQty(data?.reserved ?? 0)}</Txt>
-              <Txt kind="caption" tone="onHero" style={tabular}>متوقعة {formatQty(data?.expected ?? 0)}</Txt>
-            </View>
+        {/* Spendable points only: achievement (tier) progress lives in the goals tab, so 130 never reads as needing 860. */}
+        {!!data && (
+          <View style={[s.row, { alignItems: "center", justifyContent: "space-between" }]}>
+            {hasClub && <View style={s.heroMetrics}>
+              <Txt kind="caption" tone="onHero" style={tabular}>محجوزة {formatQty(data.reserved ?? 0)}</Txt>
+              <Txt kind="caption" tone="onHero" style={tabular}>متوقعة {formatQty(data.expected ?? 0)}</Txt>
+            </View>}
+            {data.rewards.length > 0 && (
+              // A toggle for the «برصيدي الآن» filter: on, the store shows what her balance covers; off, everything.
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: affordable }} aria-pressed={affordable} hitSlop={4}
+                onPress={() => { setTab("store"); setSearch(""); setFilter(affordable ? "all" : "available"); }}
+                style={({ pressed }) => [s.heroAction, affordable && { backgroundColor: heroAccent }, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                <Gift size={16} color={c.heroFrom} strokeWidth={2} aria-hidden />
+                <Txt kind="small" style={{ fontFamily: "ArabicBold", color: c.heroFrom }}>{affordable ? "كل المكافآت" : "برصيدي الآن"}</Txt>
+              </Pressable>
+            )}
           </View>
-        )}
-        {!!data && data.rewards.length > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => { setTab("store"); setFilter("available"); setSearch(""); }}
-            style={({ pressed }) => [s.heroAction, { opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
-            <Gift size={16} color={c.heroFrom} strokeWidth={2} aria-hidden />
-            <Txt kind="small" style={{ fontFamily: "ArabicBold", color: c.heroFrom }}>مكافآت برصيدي الآن</Txt>
-          </Pressable>
         )}
       </LinearGradient>
       {firstLoad && loading && <ClubSkeleton />}
@@ -528,7 +528,7 @@ export function ProgrammeScreen({
           </Txt>
           {!!data.next_expiry && (
             <Txt kind="caption" tone="soft">
-              أقرب انتهاء {programmeDate(data.next_expiry)} · دمشق
+              أقرب انتهاء {programmeDay(data.next_expiry, now)}
             </Txt>
           )}
           <Button
@@ -582,22 +582,38 @@ export function ProgrammeScreen({
                     )}
                   </Card>
                 )}
-                <Field
-                  icon={Search}
-                  label="ابحثي عن مكافأة"
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="منتج، حقيبة، رصيد…"
-                />
-                <FilterRail options={rewardOptions} value={filter} onChange={setFilter} />
+                {/* With nothing in the catalogue, search and filters have nothing to act on: the empty panel alone. */}
+                {data.rewards.length > 0 && <>
+                  {/* Search opens on demand (the store is short): the rewards keep the first screen. */}
+                  {(searchOpen || !!search) && (
+                    <Field
+                      icon={Search}
+                      label="ابحثي عن مكافأة"
+                      hideLabel
+                      autoFocus={searchOpen && !search}
+                      value={search}
+                      onChangeText={setSearch}
+                      placeholder="ابحثي عن منتج، حقيبة، رصيد…"
+                    />
+                  )}
+                  <View style={[s.row, { flexWrap: "nowrap", alignItems: "center", gap: space.xs }]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={searchOpen || search ? "إغلاق البحث" : "ابحثي عن مكافأة"}
+                      accessibilityState={{ expanded: searchOpen || !!search }} aria-expanded={searchOpen || !!search}
+                      onPress={() => { if (searchOpen || search) { setSearch(""); setSearchOpen(false); } else setSearchOpen(true); }}
+                      style={({ pressed }) => [s.searchToggle, { backgroundColor: pressed ? c.surfaceAlt : c.surface }]}>
+                      {searchOpen || search ? <X size={20} color={c.brand} aria-hidden /> : <Search size={20} color={c.brand} aria-hidden />}
+                    </Pressable>
+                    <View style={s.flex}><FilterRail options={rewardOptions} value={filter} onChange={setFilter} /></View>
+                  </View>
+                </>}
                 {!offers.length && (
                   <ClubEmpty filtered={!!search.trim() || filter !== "all"}
                     reset={() => { setSearch(""); setFilter("all"); }} goals={() => setTab("goals")} />
                 )}
-                <View style={s.grid}>
+                <View style={s.list}>
                   {offers.map((r) => (
                     <OfferCard key={r.id} reward={r} available={data.available} favourite={favourites.has(r.id)} club={hasClub}
-                      busy={busy} wide={columns} onReview={onReview} onFavourite={onFavourite} />
+                      busy={busy} onReview={onReview} onFavourite={onFavourite} />
                   ))}
                 </View>
               </>
@@ -638,7 +654,7 @@ export function ProgrammeScreen({
                       onPress={() => setLevelDetails((value) => !value)} style={({ pressed }) => ({ minHeight: touch, flexDirection: "row-reverse", gap: space.sm, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
                       <Txt kind="small" tone="brand">كيف يُحسب مستواي؟</Txt><AnimatedChevron open={levelDetails} color={c.brand} />
                     </Pressable>
-                    {levelDetails && <Animated.View entering={FadeInUp.duration(200).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(130).reduceMotion(ReduceMotion.System)}><Txt kind="caption" tone="soft">يُحسب مستواكِ من صافي نقاط الإنجاز خلال الفترة: نقاط الطلبات المسلَّمة بعد المرتجعات، مع تعديلات الإدارة إضافةً وخصماً. الاستبدال لا يخفض مستواكِ.</Txt></Animated.View>}
+                    <Collapsible open={levelDetails}><Txt kind="caption" tone="soft">يُحسب مستواكِ من صافي نقاط الإنجاز خلال آخر {data.level_days} يوماً: نقاط الطلبات المسلَّمة بعد معالجة المرتجعات، مع تعديلات الإدارة إضافةً وخصماً. الاستبدال لا يخفض مستواكِ. وتُحتسب التحديات كذلك من تاريخ التسليم بعد معالجة المرتجعات.</Txt></Collapsible>
                     {!!level?.current?.benefits && (
                       <Txt kind="small">{level.current.benefits}</Txt>
                     )}
@@ -651,6 +667,8 @@ export function ProgrammeScreen({
                         levelPoints={data.level_points}
                         levelDays={data.level_days}
                         memoryKey={owner}
+                        header={false}
+                        onNewOrder={onNewOrder}
                       />
                     )}
                   </Card>
@@ -701,10 +719,7 @@ export function ProgrammeScreen({
                       </Txt>
                     )}
                     <Txt kind="caption" tone="soft">
-                      {programmeDate(g.ends_at)} · دمشق ·{" "}
-                      {Date.parse(g.ends_at) <= now
-                        ? "انتهت الفترة"
-                        : "الاحتساب من التسليم بعد معالجة المرتجعات"}
+                      {Date.parse(g.ends_at) <= now ? `انتهت الفترة ${programmeDay(g.ends_at, now)}` : `حتى ${programmeDay(g.ends_at, now)}`}
                     </Txt>
                     {goalClaimAction(g, now) === "claim" && (
                         <Button
@@ -793,15 +808,15 @@ export function ProgrammeScreen({
       )}
       {offer && (
         <Sheet
-          title="مكافأتك من NatureCare"
+          title="مكافأتك"
           busy={busy}
           onClose={() => setOffer(undefined)}
           footer={<Button
             title={
               pending
                 ? "التحقق من الاستبدال السابق"
-                : offer.quantity === 0
-                  ? "الجائزة غير متوفرة"
+                : offer.quantity <= 0
+                  ? "نفدت الكمية"
                   : offer.points > (data?.available ?? 0)
                     ? "تحتاجين نقاطاً إضافية"
                     : "تأكيد الاستبدال"
@@ -823,18 +838,22 @@ export function ProgrammeScreen({
             onPress={() => void redeem()}
           />}
         >
-          <RewardArt reward={offer} featured={offerBadge(offer) === "featured"} />
-          {!!offerBadge(offer) && <RewardTag badge={offerBadge(offer)!} />}
+          <View style={{ opacity: offer.quantity <= 0 ? 0.5 : 1 }}><RewardArt reward={offer} featured={offerBadge(offer) === "featured" && offer.quantity > 0} /></View>
+          {offer.quantity <= 0 ? <OfferTag label="نفدت" tone="attention" accessibilityLabel="نفدت الكمية" />
+            : !!offerBadge(offer) && <RewardTag badge={offerBadge(offer)!} />}
           <Txt kind="title">{offer.name}</Txt>
           <Txt kind="small" tone="soft">
             {offer.description}
           </Txt>
+          {offer.quantity <= 0 && !pending && (
+            <Banner tone="warning" animate={false} message="نفدت الكمية حالياً. تعود المكافأة إلى المتجر حين تتوفر، ويمكنكِ إضافتها إلى مفضّلتكِ لتجديها بسرعة." />
+          )}
           <Row label="النقاط المطلوبة" value={pointsCount(offer.points)} strong />
-          <Row
+          {offer.quantity > 0 && <Row
             label="رصيدكِ بعد الاستبدال"
             value={pointsCount(Math.max(0, (data?.available ?? 0) - offer.points))}
-          />
-          {offerBadge(offer) === "limited" && (
+          />}
+          {offerBadge(offer) === "limited" && offer.quantity > 0 && (
             <View style={[s.row, { alignItems: "center", gap: space.xs }]}>
               <Hourglass size={16} color={c.warning} strokeWidth={1.8} aria-hidden />
               <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{stockLine(offer.quantity)}</Txt>
@@ -857,7 +876,8 @@ export function ProgrammeScreen({
               {offer.terms}
             </Txt>
           )}
-          {hasClub && offer.kind !== "cash" && (
+          {/* Nothing to deliver while it is sold out: no recipient form. */}
+          {hasClub && offer.kind !== "cash" && offer.quantity > 0 && (
             <>
               <Field
                 label="اسم مستلمة الجائزة"
@@ -1072,7 +1092,8 @@ const useStyles = themedStyles((c, corners) =>
     flex: { flex: 1, minWidth: 0 },
     strip: { ...rtlRow, gap: space.sm, paddingVertical: space.xs },
     section: { gap: space.md },
-    grid: { ...rtlRow, alignItems: "stretch", flexWrap: "wrap", gap: space.md },
+    list: { gap: space.sm },
+    searchToggle: { width: touch, height: touch, borderRadius: radius.pill, borderWidth: 1, borderColor: c.lineStrong, alignItems: "center", justifyContent: "center" },
     column: { width: "48%", flexGrow: 1, maxWidth: "49%" },
     full: { width: "100%" },
     iconButton: {
