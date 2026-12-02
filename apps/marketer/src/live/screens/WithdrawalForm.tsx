@@ -250,6 +250,12 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           <Chip title="كامل المتاح" active={value === String(editableBalance)} disabled={busy} onPress={() => setValue(String(editableBalance))} />
         </View>
         {!hidden && minimum > 0 && <Txt kind="small" tone="soft">الحد الأدنى {formatMoney(minimum)} · تُخصم أجرة التوصيل من المبلغ.</Txt>}
+        {/* The net stays beside the field while typing (the counter above scrolls away on a short screen). */}
+        <View style={styles.net}>
+          <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
+          {amount == null ? <Txt kind="heading" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} kind="heading" />}
+        </View>
+        {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} tone="soft" />}
         {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
       </>}
       {step === "confirm" && <>
