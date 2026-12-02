@@ -8,9 +8,9 @@ import {sheetHead} from './console-forms.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
-  awaiting_handoff:['بانتظار التسليم للشركة','blue'], handed_to_carrier:['عند شركة الشحن','blue'], in_transit:['في الطريق','blue'],
-  delivery_failed:['محاولة فاشلة','amber'], delivered_by_carrier:['سُلّم للزبون','green'], return_started:['قيد الرجوع','amber'],
-  return_received:['رجع إلينا','gray']
+  awaiting_confirmation:['بانتظار تأكيد الزبون','blue'], awaiting_handoff:['جاهز للتسليم للشركة','blue'], handed_to_carrier:['تم التسليم للشركة','blue'],
+  in_transit:['في الطريق','blue'], arrived:['تم الوصول','blue'], delivery_failed:['محاولة فاشلة','amber'], delivered_by_carrier:['تم التسليم','green'],
+  return_started:['قيد الرجوع','amber'], return_received:['رجع إلينا','gray'], reassigned:['حُوّلت لطلب آخر','gray']
 };
 const COD = {not_due:['لا مستحق','gray'], due_from_carrier:['مستحق على الشركة','amber'], settled:['استُلم المال','green'], written_off:['مشطوب','red']};
 const TABS = [['orders','الطلبات','package'], ['settlements','التسويات والمستحقات','wallet'], ['setup','الشركات والمناطق','map-pin']];
@@ -150,9 +150,9 @@ function areasSheet(province, s) {
 
 function journey(x) {
   const back = ['return_started', 'return_received'].includes(x.stage);
-  const steps = back ? [['awaiting_handoff', 'بانتظار التسليم'], ['handed_to_carrier', 'عند الشركة'], ['return_started', 'قيد الرجوع'], ['return_received', 'رجع إلينا']]
-    : [['awaiting_handoff', 'بانتظار التسليم'], ['handed_to_carrier', 'عند الشركة'], ['in_transit', 'في الطريق'], ['delivered_by_carrier', 'سُلّم للزبون'], ['settled', 'استُلم المال']];
-  const key = x.cod_state === 'settled' ? 'settled' : x.stage === 'delivery_failed' ? 'in_transit' : x.stage;
+  const steps = back ? [['awaiting_confirmation', 'تأكيد الزبون'], ['handed_to_carrier', 'تم التسليم للشركة'], ['return_started', 'قيد الرجوع'], ['return_received', 'رجع إلينا']]
+    : [['awaiting_confirmation', 'تأكيد الزبون'], ['handed_to_carrier', 'تم التسليم للشركة'], ['in_transit', 'في الطريق'], ['arrived', 'تم الوصول'], ['delivered_by_carrier', 'تم التسليم'], ['settled', 'استُلم المال']];
+  const key = x.cod_state === 'settled' ? 'settled' : x.stage === 'delivery_failed' ? 'arrived' : x.stage === 'awaiting_handoff' ? 'awaiting_confirmation' : x.stage;
   const at = Math.max(0, steps.findIndex(([k]) => k === key));
   return `<ol class="ship-journey${x.stage === 'delivery_failed' ? ' has-warning' : ''}" style="--at:${at};--steps:${steps.length}" aria-label="مراحل الشحنة">${steps.map(([, l], i) =>
     `<li class="${i < at ? 'is-done' : i === at ? 'is-current' : ''}"${i === at ? ' aria-current="step"' : ''}><i>${i < at ? icon('check') : ''}</i><span>${E(l)}</span></li>`).join('')}</ol>`;
@@ -173,10 +173,10 @@ function orderSheet(x, ov) {
   const stage = x.stage, open = ['handed_to_carrier', 'in_transit', 'delivery_failed'].includes(stage);
   const act = (label, op, style = 'secondary', i = '') => button(label, 'ship-op', `${op}|${x.id}`, style, i);
   const close = `<footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
-  const body = stage === 'awaiting_handoff'
-    ? `<form id="ship-order-form" data-op="handoff" data-id="${E(x.id)}" novalidate><div class="sheet-body">${field('رقم البوليصة', '<input name="waybill" dir="ltr" maxlength="60" required autocomplete="off">', 'من وصل شركة الشحن عند التسليم.')}${field('ملاحظة', '<textarea name="note" rows="2" maxlength="500"></textarea>')}${formError}</div>${footer('تأكيد التسليم للشركة')}</form>`
+  const body = stage === 'awaiting_confirmation' || stage === 'awaiting_handoff'
+    ? `<div class="sheet-body"><p>${pill(STAGES, stage)}</p><p>يتولّى مسؤول الشحن التواصل مع الزبون وتأكيد المعلومات والمبلغ ثم تصوير إشعار الشحن وتسليم الشحنة للشركة من تطبيقه. لا يمكن إتمام هذه الخطوات من اللوحة.</p></div>${close}`
     : open ? `<div class="sheet-body"><p>${pill(STAGES, stage)} ${x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer">تتبع الشحنة</a>` : ''}</p>
-        <div class="peer-detail-actions">${act('الشحنة في الطريق', 'progress-in_transit', 'secondary', 'truck')}${act('محاولة فاشلة', 'progress-delivery_failed', 'secondary', 'warning-circle')}
+        <div class="peer-detail-actions">${act('الشحنة في الطريق', 'progress-in_transit', 'secondary', 'truck')}${act('تم الوصول', 'progress-arrived', 'secondary', 'map-pin')}${act('محاولة فاشلة', 'progress-delivery_failed', 'secondary', 'warning-circle')}
         ${act('استلمها الزبون ودفع', 'deliver', 'primary', 'check')}${act('بدأ الرجوع', 'start_return', 'secondary', 'arrow-right')}${act('رجعت الشحنة إلينا', 'receive_return', 'secondary', 'package')}</div></div>${close}`
     : stage === 'return_started' ? `<div class="sheet-body"><p>${pill(STAGES, stage)}</p><div class="peer-detail-actions">${act('رجعت الشحنة إلينا', 'receive_return', 'primary', 'package')}</div></div>${close}`
     : stage === 'delivered_by_carrier' && x.cod_state === 'due_from_carrier'
@@ -189,7 +189,7 @@ function orderSheet(x, ov) {
 function opSheet(x, op, note) {
   const failed = op === 'progress-delivery_failed';
   const receive = op === 'receive_return';
-  const title = {deliver:'تأكيد التسليم للزبون', start_return:'بدء الرجوع', receive_return:'استلام المرتجع', 'progress-in_transit':'الشحنة في الطريق', 'progress-delivery_failed':'محاولة فاشلة'}[op];
+  const title = {deliver:'تأكيد التسليم للزبون', start_return:'بدء الرجوع', receive_return:'استلام المرتجع', 'progress-in_transit':'الشحنة في الطريق','progress-arrived':'تم الوصول', 'progress-delivery_failed':'محاولة فاشلة'}[op];
   return `${sheetHead(title, 'طلب شحن #' + N(x.order_no))}<form id="ship-order-form" data-op="${E(op)}" data-id="${E(x.id)}" novalidate><div class="sheet-body"><div class="form-grid">
     ${receive ? field('خسارة المرتجع تقع على', `<select name="bearer">${Object.entries(BEARERS).map(([k, l]) => option(k, l, note.bearer)).join('')}</select>`) +
       field('مبلغ الخسارة (ل.س)', '<input name="loss" type="number" min="0" step="0.01" value="0">', 'أجرة الذهاب والعودة التي ضاعت. صفر إن لم تكن هناك خسارة.') : ''}
@@ -332,8 +332,7 @@ export function shippingController(ctx) {
       done = 'سُجّل التحويل وقُيّدت أرباح الطلبات.';
     } else if (form.id === 'ship-order-form') {
       const op = form.dataset.op, id = form.dataset.id, note = el.note?.value.trim() || null;
-      if (op === 'handoff') { if (el.waybill.value.trim().length < 3) return fail('اكتب رقم البوليصة (3 خانات على الأقل).'); name = 'shipping_handoff'; args = {p_order: id, p_waybill: el.waybill.value.trim(), p_note: note}; done = 'سُلّم الطلب لشركة الشحن.'; }
-      else if (op === 'write_off') { if (!note) return fail('اكتب سبب الشطب.'); name = 'admin_write_off_shipping_order'; args = {p_order: id, p_reason: note}; done = 'شُطب المبلغ.'; }
+      if (op === 'write_off') { if (!note) return fail('اكتب سبب الشطب.'); name = 'admin_write_off_shipping_order'; args = {p_order: id, p_reason: note}; done = 'شُطب المبلغ.'; }
       else if (op === 'deliver') { name = 'shipping_deliver'; args = {p_order: id, p_note: note}; done = 'سُجّل التسليم للزبون. المبلغ مستحق على الشركة.'; }
       else if (op === 'start_return') { name = 'shipping_start_return'; args = {p_order: id, p_note: note}; done = 'بدأ الرجوع.'; }
       else if (op === 'receive_return') { name = 'shipping_receive_return'; args = {p_order: id, p_bearer: el.bearer.value, p_loss: Number(el.loss.value || 0), p_note: note}; done = 'استُلم المرتجع وأُلغي الطلب.'; }
