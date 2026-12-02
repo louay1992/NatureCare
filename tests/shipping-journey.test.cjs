@@ -209,6 +209,10 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    assert.ok(ev.some(n=>/الزبون لم يستلم/.test(n)));assert.ok(!ev.some(n=>/7000|الخسارة/.test(n)),'the loss is internal');
    await as('Mira');const notice=await one('select marketer_shipping_notice($1)',[b1]);
    assert.deepEqual([notice.stage,notice.returned_unclaimed],['return_received',true]);
+   const mine=await one('select marketer_shipping_orders()');
+   assert.ok(mine.length>=3);assert.deepEqual(mine.find(x=>x.order_id===b1).returned_unclaimed,true);
+   assert.deepEqual(mine.find(x=>x.order_id===b2).has_notice,true);
+   await as('cap2');assert.deepEqual(await one('select marketer_shipping_orders()'),[],'only the marketer sees her own');
   });
  }finally{await db.close();}
 });

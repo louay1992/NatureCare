@@ -7,6 +7,7 @@ import { resolveServer } from "./config";
 import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
 import { createOrderReadQueue } from "./storefront/orderReadQueue";
+import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -120,8 +121,29 @@ const orderRead = createOrderReadQueue();
 export type OrderChangeResult = { order_id: string; status: string; changed?: boolean; summary?: string[]; total?: number; cancelled_by?: string };
 /** The order moved on (assigned, out for delivery, closed) after the screen was drawn. */
 export const isMovedOn = (error: unknown) => error instanceof ServerError && error.code === "NC409";
+// Shipping orders in one call, merged into her list by order id. An older server without the function reads as "none".
+async function marketerShippingOrders(): Promise<ShippingOrder[]> {
+  const { data, error, status } = await requestRpc("marketer_shipping_orders");
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return [];
+    throw new ServerError("تعذّر تحميل بيانات الشحن.", false, !status || status >= 500, status, error.code);
+  }
+  return readShippingOrders(data);
+}
+async function marketerShippingNotice(order: string): Promise<ShippingNotice | null> {
+  const { data, error, status } = await requestRpc("marketer_shipping_notice", { p_order: order });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new ServerError("تعذّر تحميل إشعار الشحن.", false, !status || status >= 500, status, error.code);
+  }
+  return readShippingNotice(data);
+}
+const receiptUrl = (receipt: Pick<ShippingReceipt, "bucket" | "path">): Promise<SignedReceipt> => signedReceiptUrl(client.storage, receipt);
 export const service = {
   register,
+  marketerShippingOrders,
+  marketerShippingNotice,
+  receiptUrl,
   changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: () => rpc<Profile | null>("staff_my_profile"),

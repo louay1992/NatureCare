@@ -107,6 +107,21 @@ begin
   execute n;
 end $$;
 
+
+-- Every shipping order of the marketer in one call, so her list can mark them without asking order by order.
+create function public.marketer_shipping_orders() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('order_id', o.id, 'stage', o.shipping_stage, 'company', c.name, 'waybill_no', o.waybill_no,
+      'has_notice', exists(select 1 from naturecare_private.shipping_receipts r where r.order_id = o.id and r.confirmed_at is not null),
+      'update_pending', o.receipt_update_pending, 'returned_unclaimed', o.shipping_stage = 'return_received', 'reassigned', o.shipping_stage = 'reassigned')
+    order by o.created_at desc), '[]'::jsonb)
+  from (select * from public.orders where fulfillment_type = 'shipping' and membership_id in
+      (select m.id from public.marketer_memberships m where m.auth_user_id = auth.uid()) order by created_at desc limit 300) o
+  join public.shipping_companies c on c.id = o.shipping_company_id
+$$;
+revoke all on function public.marketer_shipping_orders() from public, anon;
+grant execute on function public.marketer_shipping_orders() to authenticated;
+
 revoke all on function naturecare_private.shipping_days(uuid), naturecare_private.shipping_due(uuid) from public, anon, authenticated;
 revoke all on function public.captain_shipping_due(), public.captain_shipping_settings(jsonb) from public, anon;
 grant execute on function public.captain_shipping_due(), public.captain_shipping_settings(jsonb) to authenticated;
