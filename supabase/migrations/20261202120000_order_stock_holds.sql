@@ -139,6 +139,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   r record; product uuid := null; free integer; queue integer; incoming_queue integer; covered integer; missing integer;
   pos jsonb; v_eta jsonb; since timestamptz; candidates uuid[]; v_before jsonb := '{}'::jsonb; ord record; held_now boolean;
+  lockable uuid[];
 begin
   if p_warehouse is null or p_products is null or cardinality(p_products) = 0 then return; end if;
   -- The orders this refresh can change: waiting orders asking for the products, and orders holding them now.
@@ -148,6 +149,13 @@ begin
     where o.order_source = 'marketer_app' and o.status in ('new', 'assigned') and c.warehouse_id = p_warehouse
     union select h.order_id from naturecare_private.stock_holds_open h where h.warehouse_id = p_warehouse and h.product_id = any(p_products)) x;
   if cardinality(candidates) = 0 then return; end if;
+  -- Writing a hold or a notice takes a key-share lock on its order (the foreign keys). An order another transaction is
+  -- changing right now (a captain starting its delivery holds its row, then waits for this warehouse's delivery-stock
+  -- lock, which this transaction may hold) is skipped instead of waited for: it still takes its place in the queue
+  -- below, and its own transaction re-evaluates the warehouse when it commits (stock_hold_on_order), or leaves it as it
+  -- was when it rolls back. Waiting here would deadlock with it.
+  select coalesce(array_agg(l.id), '{}') into lockable from (
+    select o.id from public.orders o where o.id = any(candidates) order by o.id for key share skip locked) l;
   select coalesce(jsonb_object_agg(c.id::text, exists (select 1 from naturecare_private.stock_holds_open h where h.order_id = c.id)), '{}'::jsonb)
     into v_before from unnest(candidates) c(id);
 
@@ -169,7 +177,9 @@ begin
     covered := greatest(0, least(r.needed, free - queue));
     missing := r.needed - covered;
     queue := queue + r.needed;
-    if missing > 0 then
+    if not r.order_id = any(lockable) then
+      incoming_queue := incoming_queue + missing;
+    elsif missing > 0 then
       select h.created_at into since from public.order_stock_holds h where h.order_id = r.order_id and h.product_id = r.product_id and h.resolved_at is null;
       v_eta := naturecare_private.stock_eta(pos, missing, incoming_queue, since);
       incoming_queue := incoming_queue + missing;
@@ -194,6 +204,7 @@ begin
   -- Holds of lines that are no longer waiting here (reserved, cancelled, moved, removed from the order) close.
   update public.order_stock_holds h set resolved_at = now(), resolution = 'closed', updated_at = now()
   where h.resolved_at is null and h.warehouse_id = p_warehouse and h.product_id = any(p_products)
+    and h.order_id = any(lockable)
     and not exists (select 1 from public.orders o join public.captains c on c.id = o.captain_id
       join public.order_items i on i.order_id = o.id and i.product_id = h.product_id
       where o.id = h.order_id and o.order_source = 'marketer_app' and o.status in ('new', 'assigned') and c.warehouse_id = p_warehouse
@@ -201,7 +212,7 @@ begin
 
   for ord in select x.id, x.order_no, x.captain_id, x.status, x.membership_id,
       exists (select 1 from public.stock_reservations s where s.order_id = x.id) reserved
-    from public.orders x where x.id = any(candidates) loop
+    from public.orders x where x.id = any(lockable) loop
     held_now := exists (select 1 from naturecare_private.stock_holds_open h where h.order_id = ord.id);
     if held_now and not coalesce((v_before->>ord.id::text)::boolean, false) then
       perform public.notify('captain', ord.captain_id, 'stock_hold', 'warning', 'طلب بحاجة إجراء توفر',
