@@ -1,5 +1,6 @@
 // Swipe to confirm (owner's request, 2 December 2026: «اسحب للتأكيد» for sales deliveries and pickups, among the
 // captain's ways to confirm). A deliberate gesture that cannot happen by accident, and that reads as handing over:
+//   - Touching the thumb dips it to 0.94 at once (120ms), so it reads as grabbed before the finger moves.
 //   - The thumb starts at the reading edge (right) and travels with the finger 1:1 on the UI thread toward the left,
 //     which is forward in Arabic. A gold-to-green fill grows behind it; the label and its arrows fade and drift ahead.
 //   - Past 82% of the track, or flicked past half with speed, it commits: a click haptic as the threshold is crossed,
@@ -8,7 +9,7 @@
 //   - First sight: the thumb nudges forward once to teach the gesture. A tap on the track instead of a drag repeats
 //     the nudge and says «اسحب الدائرة».
 //   - If the confirmation fails (pending ends and the parent stays), the thumb returns home and the label comes back.
-// Reduced motion: no nudge, no springs; the thumb still follows the finger and the result settles at once.
+// Reduced motion: no nudge, no springs, no press dip; the thumb still follows the finger and the result settles at once.
 // Screen readers get a button: a double tap confirms. On the web, Enter or Space confirms.
 // Needs react-native-gesture-handler and react-native-reanimated (the captain app); imported from its own path so the
 // marketer app, which has neither gesture handler nor a use for this yet, never bundles it.
@@ -124,7 +125,7 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
   const markDrag = () => { draggedAt.current = Date.now(); };
   const nudge = () => {
     if (reduced || off || committed) return;
-    x.set(withSequence(withTiming(18, { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1) }), withSpring(0, { duration: 400, dampingRatio: 0.6 })));
+    x.set(withSequence(withTiming(18, { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1) }), withSpring(0, { duration: 400, dampingRatio: 0.8 })));
   };
 
   useEffect(() => { maxV.set(max); }, [max, maxV]);
@@ -175,12 +176,19 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
   );
 
   const startX = useSharedValue(0);
+  // The thumb answers the touch before the finger moves: it dips to 0.94 (120ms), and comes back on release (150ms).
+  const held = useSharedValue(0);
   const pan = Gesture.Pan()
     .enabled(!off && !committed && max > 0)
     .activeOffsetX([-6, 6])
     .failOffsetY([-14, 14])
     .hitSlop({ top: 8, bottom: 8, left: 8, right: 8 })
-    .onBegin(() => { cancelAnimation(x); startX.set(x.get()); })
+    .onBegin(() => {
+      cancelAnimation(x);
+      startX.set(x.get());
+      if (!reduced) held.set(withTiming(1, { duration: 120, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
+    })
+    .onFinalize(() => { held.set(withTiming(0, { duration: 150, easing: Easing.bezier(0.23, 1, 0.32, 1) })); })
     .onStart(() => { scheduleOnRN(markDrag); })
     .onUpdate((e) => {
       // Forward is toward the left: a negative translation moves the thumb ahead.
@@ -196,7 +204,7 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
       }
     });
 
-  const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -x.get() }] }));
+  const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -x.get() }, { scale: 1 - held.get() * 0.06 }] }));
   // The fill is absolute and childless: its width tracks the thumb without moving anything else.
   const fillStyle = useAnimatedStyle(() => ({
     width: Math.max(0, x.get()) + THUMB + PAD * 2,
