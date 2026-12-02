@@ -13,6 +13,8 @@ import {
   pointsWord,
   progressStage,
   stageOf,
+  lifeSegments,
+  SWAY_SETTLE,
   timelineEnd,
 } from "../src/live/storefront/garden.ts";
 import { budPath, leavesPath, petalsPath, plantForm, pollenPath, stem, stemPath } from "../src/live/storefront/gardenArt.ts";
@@ -84,7 +86,8 @@ test("scripts: arrival grows only the growing plant; a tier up blooms it, bursts
   assert.equal(gain.scripts[1].steps.at(-1)?.to, 0.48 * BLOOM_AT);
 
   const up = gardenScripts(480, 520, tiers, false);
-  assert.equal(up.scripts[1].drop, 0);
+  assert.equal(up.scripts[1].drop, undefined, "no second drop for a change while she watches");
+  assert.equal(gardenScripts(480, 520, tiers, true).scripts[1].drop, GARDEN_TIMING.dropAt);
   assert.equal(up.scripts[1].steps.at(-1)?.to, 1);
   assert.equal(up.scripts[1].steps.at(-1)?.curve, "linear", "the bloom runs on linear time; the petal geometry eases it");
   assert.equal(up.scripts[1].retarget, true, "a change on screen continues from the current frame");
@@ -164,4 +167,30 @@ test("timelines end after their last movement; losses are shorter and in-out", (
   const loss = gardenScripts(700, 650, tiers, false);
   assert.deepEqual(loss.change, { at: 0, ms: 480, curve: "inOut" });
   assert.equal(timelineEnd(loss), GARDEN_TIMING.droop);
+});
+
+test("life segments: a retarget finishes the climb in the wait; the bloom is linear only above BLOOM_AT", () => {
+  const up = gardenScripts(480, 520, tiers, false).scripts[1];
+  const from = up.from, bloom = up.steps[0];
+  // A refresh during the arrival: the plant is still at 0.6.
+  const segs = lifeSegments(up, 0.6);
+  assert.deepEqual(segs[0], { wait: 0, to: from, ms: GARDEN_TIMING.climb, curve: "out" });
+  assert.equal(segs[1].wait, bloom.at - GARDEN_TIMING.climb);
+  assert.equal(segs[1].to, BLOOM_AT);
+  assert.equal(segs[1].curve, "out");
+  assert.deepEqual({ to: segs[2].to, curve: segs[2].curve, wait: segs[2].wait }, { to: 1, curve: "linear", wait: 0 });
+  assert.equal(segs[1].ms + segs[2].ms, bloom.ms);
+  // Already past the start: no climb, and the bud finishes on the ease-out before the linear bloom.
+  assert.equal(lifeSegments(up, 0.78)[0].to, BLOOM_AT);
+  // Arrival scripts start from their own `from`, ignoring the current value.
+  const arrive = gardenScripts(null, 40, tiers, true).scripts[1];
+  assert.deepEqual(lifeSegments(arrive, 0.5), [{ wait: 0, to: 0.08 * BLOOM_AT, ms: GARDEN_TIMING.arrive, curve: "out" }]);
+  // A bloom that starts at BLOOM_AT or above stays one linear step.
+  assert.deepEqual(lifeSegments({ from: 0.85, steps: [{ at: 0, to: 1, ms: 720, curve: "linear" }] }, 0.85), [{ wait: 0, to: 1, ms: 720, curve: "linear" }]);
+});
+
+test("the gain sway counts its real spring settle in the timeline", () => {
+  assert.equal(SWAY_SETTLE, 600);
+  const gain = gardenScripts(150, 300, tiers, false);
+  assert.equal(timelineEnd(gain), Math.max(gain.scripts[1].sway!.at + SWAY_SETTLE, GARDEN_TIMING.fall + GARDEN_TIMING.grow));
 });

@@ -218,6 +218,8 @@ const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, 
 
 /** Points whose timeline completed this session, per marketer: a revisit with nothing new shows the garden still. */
 const sessionPoints = new Map<string, number>();
+/** Tier ups already celebrated this session, per marketer: never a second haptic and toast for the same bloom. */
+const firedTiers = new Map<string, Set<number>>();
 type Play = { token: number; timeline: GardenTimeline; end: number; to: number; tiersKey: string };
 
 export function ClubGarden({
@@ -265,18 +267,31 @@ export function ClubGarden({
   // so leaving mid-animation replays it next time instead of losing a tier up.
   const key = club && memoryKey ? "garden." + memoryKey : null;
   const [play, setPlay] = useState<Play | null>(null);
+  // The compact vignette stays on the tier that blooms until that timeline settles, even across a refresh mid-burst.
+  const [focusTier, setFocusTier] = useState<number | null>(null);
   const latest = useRef({ points, tiers: gardenTiers, tiersKey });
-  const settled = useRef<number | null>(null), pending = useRef<GardenTier | null>(null), fired = useRef(new Set<number>());
+  const settled = useRef<number | null>(null), pending = useRef<GardenTier | null>(null), localFired = useRef(new Set<number>());
   const target = useRef<{ token: number; to: number } | null>(null), tokens = useRef(0);
   useEffect(() => { latest.current = { points, tiers: gardenTiers, tiersKey }; }, [points, gardenTiers, tiersKey]);
+  const firedSet = useCallback(() => {
+    if (!key) return localFired.current;
+    let set = firedTiers.get(key);
+    if (!set) firedTiers.set(key, set = new Set());
+    return set;
+  }, [key]);
   const begin = useCallback((from: number | null, arrive: boolean) => {
     const { points: to, tiers: list, tiersKey: signature } = latest.current;
-    const timeline = carryCelebration(gardenScripts(from, to, list, arrive), pending.current, fired.current);
+    const fired = firedSet();
+    const raw = gardenScripts(from, to, list, arrive);
+    // A tier she fell back below can be celebrated again when she regains it.
+    for (const plant of raw.after) if (plant.status !== "bloomed") fired.delete(plant.tier.id);
+    const timeline = carryCelebration(raw, pending.current, fired);
     pending.current = timeline.celebrate?.tier ?? null;
+    if (timeline.celebrate) setFocusTier(timeline.celebrate.tier.id);
     const token = ++tokens.current;
     target.current = { token, to };
     setPlay({ token, timeline, end: timelineEnd(timeline), to, tiersKey: signature });
-  }, []);
+  }, [firedSet]);
   useEffect(() => {
     let live = true;
     const start = (previous: number | null) => {
@@ -297,12 +312,16 @@ export function ClubGarden({
   }, [points, tiersKey, play, begin]);
   // The timeline settles on the UI clock; unmounting cancels it and nothing is recorded.
   const clock = useSharedValue(0);
+  const remember = useCallback((to: number) => {
+    settled.current = to;
+    if (key) { sessionPoints.set(key, to); void vault.set(key, to).catch(() => {}); }
+  }, [key]);
   const settle = useCallback((token: number) => {
     const t = target.current;
     if (!t || t.token !== token) return;
-    settled.current = t.to;
-    if (key) { sessionPoints.set(key, t.to); void vault.set(key, t.to).catch(() => {}); }
-  }, [key]);
+    remember(t.to);
+    setFocusTier(null);
+  }, [remember]);
   useEffect(() => {
     if (!play) return;
     cancelAnimation(clock);
@@ -317,13 +336,16 @@ export function ClubGarden({
   const timeline = play?.timeline ?? null;
   const party = club ? timeline?.celebrate?.tier : undefined;
   // Fired by the celebrated plant on the UI clock, at the moment its pollen bursts.
+  // The new points count as seen from this moment: leaving during the rest of the timeline never replays it.
   const bloom = useCallback(() => {
-    if (!party || fired.current.has(party.id)) return;
-    fired.current.add(party.id);
+    const fired = firedSet();
+    if (!party || fired.has(party.id)) return;
+    fired.add(party.id);
     pending.current = null;
+    if (target.current) remember(target.current.to);
     notify(true);
     toast.show({ title: `أزهر مستوى جديد: ${party.title}`, meaning: "done" });
-  }, [party, notify, toast]);
+  }, [party, notify, toast, firedSet, remember]);
 
   const [open, setOpen] = useState<Plant>();
   const choose = useCallback((plant: Plant) => {
@@ -345,7 +367,8 @@ export function ClubGarden({
 
   if (compact) {
     // The hero vignette: the tier blooming in this timeline, else the plant growing now, else the top flower.
-    const focus = (party && plants.find((p) => p.tier.id === party.id)) ?? growing ?? plants[plants.length - 1];
+    const focus = (focusTier != null ? plants.find((p) => p.tier.id === focusTier && p.status === "bloomed") : undefined)
+      ?? (party && plants.find((p) => p.tier.id === party.id)) ?? growing ?? plants[plants.length - 1];
     const i = focus.index;
     return (
       <View style={styles.compact}>

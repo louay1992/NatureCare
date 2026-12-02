@@ -137,8 +137,10 @@ export type PlantScript = {
 };
 export const GARDEN_TIMING = {
   arrive: 820, dropAt: 480, fall: 380, splash: 320, grow: 560, bloom: 720, bloomStagger: 140, burstAfter: 280,
-  burst: 1000, sprout: 300, sway: 400, loss: 480, droop: 600, glow: 200,
+  burst: 1000, sprout: 300, sway: 400, swayDamping: 0.65, loss: 480, droop: 600, glow: 200, climb: 300,
 } as const;
+/** A duration-based spring keeps moving for about 1.5 × its perceptual duration (Reanimated's withSpring docs). */
+export const SWAY_SETTLE = Math.round(GARDEN_TIMING.sway * 1.5);
 export type GardenChange = { at: number; ms: number; curve: StepCurve };
 export type GardenTimeline = {
   event: GardenEvent;
@@ -170,7 +172,8 @@ export function gardenScripts(previous: number | null, points: number, tiers: re
     const dropAt = arrive ? T.dropAt : 0, land = dropAt + T.fall;
     change = { at: land, ms: T.grow, curve: "out" };
     const newTier = event.kind === "tierUp" ? event.tier.id : null;
-    if (growingBefore >= 0) scripts[growingBefore].drop = dropAt;
+    // One drop per visit: a change while she watches continues the plant without a second drop.
+    if (growingBefore >= 0 && arrive) scripts[growingBefore].drop = dropAt;
     let opened = 0;
     for (let i = 0; i < after.length; i++) {
       const plant = after[i];
@@ -228,9 +231,39 @@ export function timelineEnd(timeline: GardenTimeline) {
     for (const step of s.steps) end = Math.max(end, step.at + step.ms);
     if (s.drop != null) end = Math.max(end, s.drop + T.fall + T.splash);
     if (s.burst != null) end = Math.max(end, s.burst + T.burst);
-    if (s.sway) end = Math.max(end, s.sway.at + (s.sway.kind === "gain" ? T.sway : T.droop));
+    if (s.sway) end = Math.max(end, s.sway.at + (s.sway.kind === "gain" ? SWAY_SETTLE : T.droop));
   }
   return end;
+}
+
+/** The plant's `life` as timed segments (wait, then move to `to` over `ms`). A change that arrives before the plant has
+ * reached the script's start (a refresh during the arrival) uses the first wait to finish the climb instead of
+ * freezing, and a linear step (the bloom) runs linear only from BLOOM_AT, where the petal geometry takes the easing
+ * over; below it, the bud still swells on the ease-out. */
+export type LifeSegment = { wait: number; to: number; ms: number; curve: StepCurve };
+export function lifeSegments(script: PlantScript, current: number): LifeSegment[] {
+  const out: LifeSegment[] = [];
+  let clock = 0, value = script.retarget ? current : script.from;
+  const first = script.steps[0];
+  if (script.retarget && first && first.at > 0 && value < script.from - 0.001) {
+    const ms = Math.min(first.at, GARDEN_TIMING.climb);
+    out.push({ wait: 0, to: script.from, ms, curve: "out" });
+    clock = ms;
+    value = script.from;
+  }
+  for (const step of script.steps) {
+    let wait = Math.max(0, step.at - clock);
+    const curve = step.curve ?? "out";
+    if (curve === "linear" && value < BLOOM_AT && step.to > BLOOM_AT) {
+      const head = Math.round(step.ms * (BLOOM_AT - value) / (step.to - value));
+      out.push({ wait, to: BLOOM_AT, ms: head, curve: "out" });
+      out.push({ wait: 0, to: step.to, ms: step.ms - head, curve: "linear" });
+      wait = 0;
+    } else out.push({ wait, to: step.to, ms: step.ms, curve });
+    clock = step.at + step.ms;
+    value = step.to;
+  }
+  return out;
 }
 
 /** The sentence above the garden, from the growing plant's stage. */

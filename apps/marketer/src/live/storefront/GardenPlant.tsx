@@ -42,7 +42,7 @@ import {
   type PlantForm,
   type Stem,
 } from "./gardenArt";
-import { BLOOM_AT, GARDEN_TIMING as T, NEAR_AT, type PlantScript, type StepCurve } from "./garden";
+import { BLOOM_AT, GARDEN_TIMING as T, lifeSegments, NEAR_AT, type PlantScript, type StepCurve } from "./garden";
 
 const APath = Animated.createAnimatedComponent(Path);
 const ACircle = Animated.createAnimatedComponent(Circle);
@@ -100,29 +100,23 @@ export const GardenPlant = memo(function GardenPlant({ form, origin, width, heig
     if (reduced) {
       // Final state; only a plant that changed crossfades in.
       life.set(last); lean.set(0); ring.set(near(last) ? 1 : 0);
-      if (steps.length) { fade.set(0); fade.set(withTiming(1, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never })); }
+      if (steps.length) { fade.set(0.35); fade.set(withTiming(1, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never })); }
       else fade.set(1);
       if (script.burst != null) onBloom?.();
       return () => all.forEach(cancelAnimation);
     }
     fade.set(1);
     if (!script.retarget) { life.set(script.from); ring.set(settledNear ? 1 : 0); }
-    if (steps.length) {
-      let clock = 0;
-      const parts = steps.map((step) => {
-        const wait = Math.max(0, step.at - clock);
-        clock = step.at + step.ms;
-        return withDelay(wait, timed(step.to, step.ms, curves[step.curve ?? "out"]));
-      });
-      life.set(parts.length === 1 ? parts[0] : withSequence(...parts));
-    }
-    // The gold ring arrives on its own once the growth has settled, and leaves when the bud opens or recedes.
-    ring.set(near(last) ? withDelay(settle, timed(1, T.glow)) : timed(0, 160));
+    const parts = lifeSegments(script, life.get()).map((seg) => withDelay(seg.wait, timed(seg.to, seg.ms, curves[seg.curve])));
+    if (parts.length) life.set(parts.length === 1 ? parts[0] : withSequence(...parts));
+    // The gold ring arrives on its own once the growth has settled and leaves if the bud recedes. When the flower
+    // opens it is left alone: the (1 - bloom) term retires it as the petals unfold.
+    if (last < 1) ring.set(near(last) ? withDelay(settle, timed(1, T.glow)) : timed(0, 160));
     // Lean eases home from wherever it was, then sways or droops if this change calls for it.
     const home = timed(0, 160, EASE_IN_OUT);
     const s = script.sway;
     if (s?.kind === "gain")
-      lean.set(withSequence(home, withDelay(Math.max(0, s.at - 160), withSpring(0, { duration: T.sway, dampingRatio: 0.5, velocity: 70, reduceMotion: motion }))));
+      lean.set(withSequence(home, withDelay(Math.max(0, s.at - 160), withSpring(0, { duration: T.sway, dampingRatio: T.swayDamping, velocity: 70, reduceMotion: motion }))));
     else if (s?.kind === "loss")
       lean.set(withSequence(home, withDelay(Math.max(0, s.at - 160), withSequence(timed(-4, 240, EASE_IN_OUT), timed(0, 360, EASE_IN_OUT)))));
     else lean.set(home);
