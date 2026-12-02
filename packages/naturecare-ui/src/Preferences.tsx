@@ -260,6 +260,10 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
   if (wanted && !present) setPresent(true);
   if (!wanted && present && reduced) setPresent(false);
   const [height, setHeight] = useState(0);
+  // While the foot slides away, the bar keeps the last count, so it leaves with the foot as one piece instead of fading
+  // on its own.
+  const [lastCount, setLastCount] = useState(changes);
+  if (changes > 0 && changes !== lastCount) setLastCount(changes);
   const slide = useRef(new Animated.Value(wanted ? 1 : 0)).current;
   useEffect(() => {
     if (reduced) { slide.setValue(wanted ? 1 : 0); return; }
@@ -312,7 +316,7 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
           </Pressable>
         </Animated.View>
       ) : (
-        <ChangesBar count={changes} onDiscard={onDiscard} onReview={onReview} disabled={busy} />
+        <ChangesBar count={wanted ? changes : lastCount} onDiscard={onDiscard} onReview={onReview} disabled={busy} />
       )}
     </Animated.View>
   );
