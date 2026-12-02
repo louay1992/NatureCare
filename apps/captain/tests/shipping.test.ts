@@ -1,0 +1,124 @@
+// Shipping orders in the captain app: which moves each stage offers, the card's main label, the tracking link, and
+// that the cash this captain collects never includes an amount the shipping company collects.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  defaultBearer, isReturnPath, journeyLabels, isShipping, journeyPoint, journeyTone, latinDigits, noOpsReason, normalizeWaybill, parseLoss, shippingActionLabel, shippingOpLabels,
+  shippingOpRules, shippingOps, shippingStages, stepIssue, trackingLink, waybillOk, type ShippingOp,
+} from "../src/domain/shipping.ts";
+import type { Order, ShippingStage } from "../src/domain/types.ts";
+import { cashDue } from "../src/domain/model.ts";
+
+test("a stage offers only the moves the server allows", () => {
+  const ops = (shipping_stage: ShippingStage, status: Order["status"]) => shippingOps({ shipping_stage, status });
+  const contact = ["confirm", "contact_no_answer", "contact_closed", "contact_other", "cancel_by_customer"];
+  for (const st of ["assigned", "no_answer", "closed", "other"] as const) assert.deepEqual(ops("awaiting_confirmation", st), contact, st);
+  for (const st of ["cancelled", "delivered", "in_delivery"] as const) assert.deepEqual(ops("awaiting_confirmation", st), [], st);
+  assert.deepEqual(ops("awaiting_handoff", "assigned"), ["handoff", "reopen", "reassign", "cancel_by_customer"]);
+  assert.deepEqual(ops("awaiting_handoff", "no_answer"), ["handoff", "reopen", "cancel_by_customer"]);
+  assert.deepEqual(ops("awaiting_handoff", "cancelled"), []);
+  const company = ["deliver", "in_transit", "arrived", "delivery_failed", "start_return", "receive_return", "reassign"];
+  for (const st of ["handed_to_carrier", "in_transit", "arrived", "delivery_failed"] as const) {
+    assert.deepEqual(ops(st, "in_delivery"), company, st);
+    assert.deepEqual(ops(st, "assigned"), [], st);
+  }
+  assert.deepEqual(ops("return_started", "in_delivery"), ["receive_return", "reassign"]);
+  assert.deepEqual(ops("return_started", "assigned"), []);
+  for (const st of ["delivered_by_carrier", "return_received", "reassigned"] as const) assert.deepEqual(ops(st, "cancelled"), [], st);
+  for (const stage of Object.keys(shippingStages)) assert.ok(shippingStages[stage as ShippingStage].label);
+});
+
+test("the card's main button says what happens next", () => {
+  assert.equal(shippingActionLabel({ shipping_stage: "awaiting_confirmation", status: "assigned" }), "تواصل وأكّد مع الزبون");
+  assert.equal(shippingActionLabel({ shipping_stage: "awaiting_handoff", status: "assigned" }), "سلّم الشحنة للشركة");
+  assert.equal(shippingActionLabel({ shipping_stage: "in_transit", status: "in_delivery" }), "سجّل وصول الشحنة");
+  assert.equal(shippingActionLabel({ shipping_stage: "arrived", status: "in_delivery" }), "سجّل استلام الزبون");
+  assert.equal(shippingActionLabel({ shipping_stage: "return_started", status: "in_delivery" }), "استلم الشحنة الراجعة");
+  assert.equal(shippingActionLabel({ shipping_stage: "delivered_by_carrier", status: "delivered" }), null);
+  assert.equal(shippingActionLabel({ shipping_stage: "reassigned", status: "cancelled" }), null);
+});
+
+test("the tracking link puts the encoded waybill in the company's template", () => {
+  assert.equal(trackingLink("https://z.example/t/{waybill}", "ZJ 1/2"), "https://z.example/t/ZJ%201%2F2");
+  assert.equal(trackingLink(null, "ZJ-1"), null);
+  assert.equal(trackingLink("https://z.example/t/{waybill}", null), null);
+});
+
+test("the cash a captain collects excludes a shipping order, and a delivery order is unchanged", () => {
+  assert.equal(isShipping({ fulfillment_type: "shipping" }), true);
+  assert.equal(isShipping({}), false);
+  assert.equal(cashDue({ order_source: "marketer_app", total: 150000, fulfillment_type: "shipping" }), 0);
+  assert.equal(cashDue({ order_source: "marketer_app", total: 150000, fulfillment_type: "delivery" }), 150000);
+  assert.equal(cashDue({ order_source: "marketer_app", total: 150000 }), 150000);
+});
+
+test("the journey bar has five points and a failed attempt stays on the road", () => {
+  const expected = { awaiting_confirmation: 0, awaiting_handoff: 0, handed_to_carrier: 1, in_transit: 2, delivery_failed: 2, return_started: 2, arrived: 3, delivered_by_carrier: 4, return_received: 4, reassigned: 4 } as const;
+  for (const [stage, point] of Object.entries(expected)) assert.equal(journeyPoint(stage as keyof typeof expected), point, stage);
+  assert.equal(Object.keys(expected).length, Object.keys(shippingStages).length);
+  assert.equal(journeyTone("delivery_failed"), "warning");
+  assert.equal(journeyTone("return_started"), "warning");
+  assert.equal(journeyTone("delivered_by_carrier"), "success");
+  assert.equal(journeyTone("in_transit"), "info");
+  assert.equal(isReturnPath("return_started"), true);
+  assert.equal(isReturnPath("delivery_failed"), false);
+  assert.equal(journeyLabels.length, 5);
+  assert.equal(journeyTone("reassigned"), "neutral");
+});
+
+test("Arabic-Indic digits are normalised before the amount and the waybill are validated", () => {
+  assert.equal(latinDigits("١٢٣٫٥٠"), "123.50");
+  assert.equal(latinDigits("۴۵"), "45");
+  assert.equal(parseLoss("٢٥٠٠"), 2500);
+  assert.equal(parseLoss("12.5"), 12.5);
+  assert.equal(parseLoss(""), 0);
+  assert.equal(parseLoss("  "), 0);
+  assert.equal(parseLoss("-5"), null);
+  assert.equal(parseLoss("1e5"), null);
+  assert.equal(parseLoss("12.345"), null);
+  assert.equal(parseLoss("abc"), null);
+  assert.equal(normalizeWaybill(" zj-١٢٣ "), "ZJ-123");
+  assert.equal(waybillOk("ab"), false);
+  assert.equal(waybillOk("abc"), true);
+  assert.equal(waybillOk("x".repeat(61)), false);
+});
+
+test("each move validates only what it needs, with the designed Arabic messages", () => {
+  const f = { waybill: "", note: "", loss: "0" };
+  assert.equal(stepIssue("handoff", f)?.message, "اكتب رقم البوليصة (3 خانات على الأقل).");
+  assert.equal(stepIssue("handoff", { ...f, waybill: "ZJ1" }), null);
+  assert.equal(stepIssue("delivery_failed", f)?.field, "reason");
+  assert.equal(stepIssue("delivery_failed", { ...f, note: "لا رد" }), null);
+  assert.equal(stepIssue("receive_return", { ...f, loss: "-1" })?.message, "مبلغ الخسارة غير صالح.");
+  assert.equal(stepIssue("receive_return", { ...f, loss: "٠" }), null);
+  for (const op of ["in_transit", "deliver", "start_return"] as ShippingOp[]) assert.equal(stepIssue(op, f), null, op);
+});
+
+test("final steps are the ones that cannot be corrected, and every move has a rule and a label", () => {
+  const finals = (Object.keys(shippingOpRules) as ShippingOp[]).filter((op) => shippingOpRules[op].final);
+  assert.deepEqual(finals.sort(), ["cancel_by_customer", "deliver", "reassign", "receive_return"]);
+  for (const op of Object.keys(shippingOpLabels) as ShippingOp[]) assert.ok(shippingOpRules[op].hint, op);
+});
+
+test("the company's loss rule is the default, then NatureCare; and the empty state says why", () => {
+  assert.equal(defaultBearer({ return_loss_bearer: "captain" }), "captain");
+  assert.equal(defaultBearer({}), "naturecare");
+  assert.equal(defaultBearer(null), "naturecare");
+  assert.match(noOpsReason({ fulfillment_type: "delivery", shipping_stage: null, status: "assigned" }), /ليس طلب شحن/);
+  assert.match(noOpsReason({ fulfillment_type: "shipping", shipping_stage: "return_received", status: "cancelled" }), /الأخيرة/);
+  assert.match(noOpsReason({ fulfillment_type: "shipping", shipping_stage: "in_transit", status: "assigned" }), /قيد التوصيل/);
+});
+
+test("the new steps validate what the server requires", () => {
+  const f = { waybill: "ZJ1", note: "", loss: "0" };
+  assert.equal(stepIssue("confirm", f)?.field, "confirm");
+  assert.equal(stepIssue("confirm", { ...f, infoOk: true })?.field, "confirm");
+  assert.equal(stepIssue("confirm", { ...f, infoOk: true, amountOk: true }), null);
+  assert.equal(stepIssue("contact_other", f)?.field, "note");
+  assert.equal(stepIssue("contact_no_answer", f), null);
+  assert.equal(stepIssue("cancel_by_customer", f)?.field, "note");
+  assert.equal(stepIssue("reopen", { ...f, note: "غيّر العنوان" }), null);
+  assert.equal(stepIssue("handoff", { ...f, receiptId: null })?.field, "receipt");
+  assert.equal(stepIssue("handoff", { ...f, receiptId: "r1" }), null);
+  assert.match(noOpsReason({ fulfillment_type: "shipping", shipping_stage: "reassigned", status: "cancelled" }), /طلب آخر/);
+});

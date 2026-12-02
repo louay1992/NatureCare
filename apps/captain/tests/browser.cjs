@@ -442,6 +442,9 @@ const http = require("node:http");
     else if (p.endsWith("/native-device")) result = { ok: true };
     else if (p.endsWith("/captain_report_app")) { appReports.push(body); result = null; }
     else if (p.endsWith("/app_brand_logo")) result = null;
+    // Shipping settings in the preferences: this captain has no shipping areas, so no days and no collection fees.
+    else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [] };
+    else if (p.endsWith("/captain_shipping_fees") || p.endsWith("/captain_save_shipping_fees")) result = [];
     else if (/\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
       // A deployed 3.4 server has no peer operations yet: optional attention must not break login or the dashboard.
       return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});

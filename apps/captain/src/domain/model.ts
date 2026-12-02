@@ -66,7 +66,8 @@ export function amount(text: string): number | null {
 /** A purchase paid in full from the buyer's earnings balance (#91): nothing is collected from the recipient, and the
  *  delivery fee settles against what the captain owes the company. */
 export function walletPaid(order: Pick<Order, "order_source">) { return order.order_source === "personal_wallet"; }
-export function cashDue(order: Pick<Order,"order_source"|"total">) { return walletPaid(order) ? 0 : Number(order.total); }
+/** The cash this captain collects. A wallet order is already paid; a shipping order is paid to the shipping company. */
+export function cashDue(order: Pick<Order,"order_source"|"total"> & Partial<Pick<Order,"fulfillment_type">>) { return walletPaid(order) || order.fulfillment_type === "shipping" ? 0 : Number(order.total); }
 /** A wallet order's fee recorded against the captain's due: never a cash payment to the administration. */
 export function walletFee(payment: Pick<Payment, "kind">) { return payment.kind === "wallet_fee"; }
 /** Cash paid to the administration. A server before the wallet-fee split (20261201005000) counted fees in paid_total. */

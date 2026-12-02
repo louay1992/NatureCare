@@ -17,7 +17,7 @@ import { defaultLenses, lensKeys, lensLabels, parseLenses, serializeLenses, sort
 import { defaults, normalizePreferences, type Preferences } from "../domain/preferences";
 import type { Order } from "../domain/types";
 
-type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money";
+type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "shipping";
 const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
   { key: "look", title: "المظهر", icon: "palette" },
   { key: "nav", title: "التنقل", icon: "home" },
@@ -25,6 +25,8 @@ const sections: { key: SectionKey; title: string; short?: string; icon: string }
   { key: "orders", title: "الطلبات", icon: "box" },
   { key: "delivery", title: "التسليم", icon: "truck" },
   { key: "money", title: "المال", icon: "wallet" },
+  // Only for a shipping officer: days per area, collection fees per company and the pickup reminder, each saved on its own.
+  { key: "shipping", title: "الشحن", icon: "pin" },
 ];
 /** The preferences each section edits: they light its dot, count in the footer and come back with «استعادة الافتراضي». */
 const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
@@ -34,6 +36,7 @@ const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
   orders: ["lenses", "reorder", "askPlan", "manualOrders", "areaOrder", "statusOrder"],
   delivery: ["deliveryHold", "basketView", "basketCount", "basketSide"],
   money: ["hideBalance", "hideNotificationAmounts", "privateProfit"],
+  shipping: [],
 };
 const edited = Object.values(sectionPrefs).flat();
 const differs = (a: Preferences, b: Preferences, keys: (keyof Preferences)[]) => keys.filter((k) => a[k] !== b[k]).length;
@@ -61,7 +64,7 @@ const sampleOrder = {
 
 type Leave = (() => void) | null;
 
-export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع إلى حسابي", followups, onGuard }: {
+export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع إلى حسابي", followups, shipping, onGuard }: {
   value: Preferences;
   /** Saves the whole draft; rejects with a message when it could not. */
   save: (next: Preferences) => Promise<void>;
@@ -69,6 +72,8 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   backLabel?: string;
   /** 3.4: follow-up and WhatsApp settings kept on the server for the captain's account. */
   followups?: (order: number) => React.ReactNode;
+  /** The shipping officer's settings (ShippingSettings); its section shows only when given. */
+  shipping?: React.ReactNode;
   /** The app asks this before it leaves the screen another way (Android back, a tab): true when it held the way out. */
   onGuard: (guard: ((proceed: () => void) => boolean) | null) => void;
 }) {
@@ -149,7 +154,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   const choice = <K extends string>(key: keyof Preferences, title: string, iconName: string, options: { key: K; label: string; accessibilityLabel?: string; testID?: string }[], detail?: string) => (
     <PrefChoice key={key} icon={icon(iconName)} title={title} detail={detail} value={draft[key] as K} options={options} onChange={(v) => set({ [key]: v })} />
   );
-  const tiles: PrefSectionItem<SectionKey>[] = sections.map((x) => ({
+  const tiles: PrefSectionItem<SectionKey>[] = sections.filter((x) => x.key !== "shipping" || shipping).map((x) => ({
     key: x.key, title: x.title, short: x.short, dot: differs(draft, value, sectionPrefs[x.key]) > 0,
     icon: (color) => <Icon name={x.icon} size={20} color={color} />,
   }));
@@ -267,6 +272,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
                 : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.", "pref-private-profit")}
             </PrefGroup>
           </>}
+          {section === "shipping" && shipping}
         </PrefSectionBody>
         <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمدها"
           onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
