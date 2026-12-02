@@ -55,7 +55,7 @@ import {
   type Anchor,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, barTabs, hiddenDestinations, parseTabs, tabCatalog } from "../domain/navigation";
+import { activeTab, backTarget, barTabs, hiddenDestinations, parseTabs, tabCatalog } from "../domain/navigation";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
@@ -608,24 +608,12 @@ function AppContent() {
         setOverlay(null);
         return true;
       }
-      if (screen === "stock-invoices" || screen === "stock-transfers") {
-        setScreen("stock");
-        return true;
-      }
       if (screen === "supply") {
         setScreen(supplyBack);
         return true;
       }
       if (screen === "sale") {
         setScreen(saleBack);
-        return true;
-      }
-      if (screen === "profits") {
-        setScreen("account");
-        return true;
-      }
-      if (screen === "ledger") {
-        setScreen("account");
         return true;
       }
       if (screen === "preferences") {
@@ -636,23 +624,10 @@ function AppContent() {
         setScreen(updatesBack);
         return true;
       }
-      if (screen === "diagnostics") {
-        setScreen("settings");
-        return true;
-      }
-      if (screen === "club-rewards") {
-        setScreen("hub");
-        return true;
-      }
-      if (screen === "settings" || screen === "hub" || screen === "finance-log" || screen === "statement" || screen === "round") {
-        setScreen("account");
-        return true;
-      }
-      if (screen !== "home") {
-        setScreen("home");
-        return true;
-      }
-      return false;
+      const parent = backTarget(screen);
+      if (!parent) return false;
+      setScreen(parent as Screen);
+      return true;
     });
     return () => sub.remove();
   }, [

@@ -54,3 +54,15 @@ test("every destination stays reachable for every preset (bar or «المزيد�
   }
   assert.ok(hiddenDestinations(["home", "orders", "withdrawals", "account"], false).includes("stock"), "the stock stays reachable when «القبض» replaces it");
 });
+
+test("the phone's back button follows each screen's header", async () => {
+  const { backTarget } = await import("../src/domain/navigation.ts");
+  assert.equal(backTarget("settings"), "hub", "settings open from «متجرك» and return there");
+  assert.equal(backTarget("diagnostics"), "settings");
+  assert.equal(backTarget("club-rewards"), "hub");
+  for (const s of ["hub", "finance-log", "statement", "round", "profits", "ledger"]) assert.equal(backTarget(s), "account", s);
+  assert.equal(backTarget("stock-transfers"), "stock");
+  assert.equal(backTarget("stock-invoices"), "stock");
+  assert.equal(backTarget("orders"), "home");
+  assert.equal(backTarget("home"), null, "home leaves the app");
+});
