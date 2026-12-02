@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardFocus } from "../../../design/KeyboardFocus";
 import Animated, { Easing, FadeInLeft, FadeInRight, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
-import { Check, X } from "lucide-react-native";
+import { Check, ChevronDown, X } from "lucide-react-native";
 import { Txt } from "../../../design/kit";
 import { font, radius, space, touch } from "../../../design/tokens";
 import { themedStyles, usePalette } from "../../../design/Theme";
@@ -37,6 +39,24 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
       if (finished && !visible) scheduleOnRN(onExited);
     }));
   }, [visible, size.w, p, onExited, origin?.turned]);
+  // Same keyboard behaviour as the app's sheets: the focused field is scrolled above the keyboard, and the keyboard can
+  // be put away from the header.
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reveal = useCallback(() => {
+    clearTimeout(revealTimer.current);
+    revealTimer.current = setTimeout(() => {
+      if (Platform.OS === "web" || !Keyboard.isVisible()) return;
+      const input = TextInput.State.currentlyFocusedInput();
+      if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
+    }, 160);
+  }, []);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => { setKeyboardOpen(true); reveal(); });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    return () => { shown.remove(); hidden.remove(); clearTimeout(revealTimer.current); };
+  }, [reveal]);
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => { if (!busy) onClose(); return true; });
     return () => handler.remove();
@@ -71,24 +91,36 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
       {!!size.w && <Animated.View pointerEvents="none" style={[styles.front, { left: from.x, top: from.y, width: from.w, height: from.h }, frontFace]}>{front}</Animated.View>}
       {!!size.w && <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, backFace]}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
-          <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
-            <View pointerEvents="none" style={styles.glow} />
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
+          {/* Only the title bar (with close) and the footer stay fixed. The counter, the amounts and the steps scroll with
+              the fields, so on a short screen or with large text the fields never get squeezed out. */}
+          <LinearGradient colors={[color.heroFrom, color.heroFrom]} style={styles.bar}>
             <View style={styles.titleRow}>
               <Txt kind="heading" tone="onHero" accessibilityRole="header" style={styles.flex}>{title}</Txt>
+              {keyboardOpen && <Pressable accessibilityRole="button" accessibilityLabel="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} hitSlop={8}
+                style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}>
+                <ChevronDown size={20} color={color.onHero} aria-hidden />
+              </Pressable>}
               <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" disabled={busy} onPress={onClose} hitSlop={8}
                 style={({ pressed }) => [styles.close, (pressed || busy) && { opacity: 0.6 }]}>
                 <X size={20} color={color.onHero} aria-hidden />
               </Pressable>
             </View>
-            {hero}
           </LinearGradient>
-          {steps.length > 1 && <ComposerSteps labels={steps} current={step} />}
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            {/* Forward steps arrive from the left (the reading direction runs right to left); going back arrives from the right. */}
-            <Animated.View key={step} entering={(moved.forward ? FadeInLeft : FadeInRight).duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
+          <KeyboardFocus.Provider value={reveal}>
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" style={styles.flex}>
+            <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.hero}>
+              <View pointerEvents="none" style={styles.glow} />
+              {hero}
+            </LinearGradient>
+            {steps.length > 1 && <ComposerSteps labels={steps} current={step} />}
+            <View style={styles.body}>
+              {/* Forward steps arrive from the left (the reading direction runs right to left); going back arrives from the right. */}
+              <Animated.View key={step} entering={(moved.forward ? FadeInLeft : FadeInRight).duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
+            </View>
           </ScrollView>
-          <View style={styles.footer}>{footer}</View>
+          </KeyboardFocus.Provider>
+          <SafeAreaView edges={["bottom"]} style={styles.footer}>{footer}</SafeAreaView>
         </KeyboardAvoidingView>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, veil]}>
           <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -132,7 +164,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   backdrop: { backgroundColor: "#000" },
   front: { position: "absolute" },
   back: { backgroundColor: color.ivory, overflow: "hidden" },
-  hero: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.lg, gap: space.sm, overflow: "hidden" },
+  bar: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
+  hero: { paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.lg, gap: space.sm, overflow: "hidden" },
   glow: { position: "absolute", width: 260, height: 260, borderRadius: 130, top: -150, left: -80, backgroundColor: color.gold, opacity: 0.16 },
   titleRow: { ...rtlRow, gap: space.sm },
   close: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,250,240,0.12)" },
