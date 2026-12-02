@@ -7,6 +7,7 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
+import { PendingProvider, usePendingRegistry } from "./PendingChanges";
 import { PrefAction, PrefApplyBar, PrefChoice, PrefGroup, PrefRow, PrefSectionBody, PrefSections, type PrefSectionItem } from "@naturecare/ui";
 import { BackBar, FlexSwitch, Icon, RtlStrip, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { CircularReveal, NavShapePreview, ThemeList, ThemePreview } from "./ThemeStudio";
@@ -94,7 +95,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     setBase(value);
     if (!saving && !differs(draft, base, edited)) setDraft(value);
   }
-  const changes = differs(draft, value, edited);
+  // The cards that save their own settings (follow-up messages, shipping days, fees and reminder) report here too: one bar,
+  // one count, one approval for the whole screen.
+  const cards = usePendingRegistry();
+  const own = differs(draft, value, edited);
+  const changes = own + cards.count;
   useEffect(() => {
     onGuard(changes ? (proceed) => { setLeaving(() => proceed); return true; } : null);
     return () => onGuard(null);
@@ -131,7 +136,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
       () => { setSaving(false); throw new Error("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً."); },
     );
   };
-  const apply = (at: { x: number; y: number }) =>
+  const applyOwn = (at: { x: number; y: number }) =>
     new Promise<void>((resolve, reject) => {
       const next = draft;
       if (motion && next.theme !== value.theme) {
@@ -139,6 +144,13 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         setReveal({ x: at.x, y: at.y, color: palettes[next.theme].bg });
       } else commit(next).then(resolve, reject);
     });
+  // The preferences first (a theme change plays its reveal), then each card's change; a card that is not ready says why.
+  const apply = async (at: { x: number; y: number }) => {
+    // A card that is not ready stops everything before anything is saved (applyAll throws first, showing its fields).
+    if (cards.problem) await cards.applyAll();
+    if (own) await applyOwn(at);
+    await cards.applyAll();
+  };
   const reset = () => {
     const next = { ...draft };
     for (const k of edited) (next as Record<string, unknown>)[k] = defaults[k];
@@ -155,12 +167,13 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     <PrefChoice key={key} icon={icon(iconName)} title={title} detail={detail} value={draft[key] as K} options={options} onChange={(v) => set({ [key]: v })} />
   );
   const tiles: PrefSectionItem<SectionKey>[] = sections.filter((x) => x.key !== "shipping" || shipping).map((x) => ({
-    key: x.key, title: x.title, short: x.short, dot: differs(draft, value, sectionPrefs[x.key]) > 0,
+    key: x.key, title: x.title, short: x.short, dot: differs(draft, value, sectionPrefs[x.key]) > 0 || cards.sections.has(x.key),
     icon: (color) => <Icon name={x.icon} size={20} color={color} />,
   }));
   const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
 
   return (
+    <PendingProvider registry={cards.registry}>
     <View style={{ flex: 1 }}>
       <ScrollView
         ref={scroll}
@@ -244,7 +257,6 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
               <PrefAction icon={icon("undo")} title="إرجاع ترتيب الطلبات للوضع الافتراضي" detail="الترتيب والتجميع واليدوي في كل الحالات"
                 onPress={() => set({ lenses: serializeLenses(defaultLenses), manualOrders: "", areaOrder: "", statusOrder: "" })} />
             </PrefGroup>
-            {followups?.(2)}
           </>}
           {section === "delivery" && <>
             <PrefGroup order={0} title="تأكيد التسليم">
@@ -272,8 +284,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
                 : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.", "pref-private-profit")}
             </PrefGroup>
           </>}
-          {section === "shipping" && shipping}
         </PrefSectionBody>
+        {/* Cards with their own server settings stay mounted while another section shows, so a change survives switching
+            sections until it is approved or dropped. */}
+        <View style={section === "orders" ? null : { display: "none" }}>{followups?.(2)}</View>
+        <View style={section === "shipping" ? null : { display: "none" }}>{shipping}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمدها"
           onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
@@ -284,8 +299,9 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         apply={apply}
         leaving={!!leaving}
         onStay={() => setLeaving(null)}
-        onLeft={() => {
+        onLeft={(applied) => {
           const go = leaving;
+          if (!applied) cards.discardAll();
           setLeaving(null);
           go?.();
         }}
@@ -300,6 +316,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         onDone={() => setReveal(null)}
       />
     </View>
+    </PendingProvider>
   );
 }
 

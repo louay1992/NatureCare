@@ -92,7 +92,7 @@ function RevisionEntry({ revision, hideAmounts }: { revision: OrderRevision; hid
   </View>;
 }
 
-export function OrderRevisionsView({ order, hideAmounts, revision = 0 }: { order: Order; hideAmounts: boolean; revision?: number }) {
+export function OrderRevisionsView({ order, hideAmounts, revision = 0, shipping = false }: { order: Order; hideAmounts: boolean; revision?: number; shipping?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const result = useOrderRead(order, service.orderRevisions, revision);
@@ -107,7 +107,7 @@ export function OrderRevisionsView({ order, hideAmounts, revision = 0 }: { order
     {result.loading && <Txt kind="small" tone="soft">جارٍ تحميل سجل التعديلات…</Txt>}
     {result.failed && <Banner tone="warning" message="تعذّر تحميل سجل التعديلات."
       action={{ title: "إعادة تحميل التعديلات", onPress: result.retry }} />}
-    {!!result.value && !rows.length && <Txt kind="small" tone="soft">لا توجد تعديلات مسجلة بعد خروج الطلب للتوصيل.</Txt>}
+    {!!result.value && !rows.length && <Txt kind="small" tone="soft">{shipping ? "لا توجد تعديلات مسجلة بعد تأكيد الطلب مع الزبون." : "لا توجد تعديلات مسجلة بعد خروج الطلب للتوصيل."}</Txt>}
     {(all ? rows : rows.slice(0, 2)).map((row, index) => <RevisionEntry key={`${order.id}:${row.revision}:${row.at}:${index}`} revision={row} hideAmounts={hideAmounts} />)}
     {rows.length > 2 && <Button title={all ? "اختصار سجل التعديلات" : `عرض كل التعديلات (${rows.length})`} variant="ghost" small onPress={() => setAll((value) => !value)} />}
     {!!rows.length && <Txt kind="caption" tone="soft">الأحدث أولاً · التوقيت في دمشق</Txt>}

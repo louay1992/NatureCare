@@ -1279,6 +1279,8 @@ function AppContent() {
           template={prefs.pickupReminderTemplate}
           reminded={remindedIds}
           matches={shippingMatches}
+          areas={ops?.areas}
+          provinces={ops?.provinces}
           readonly={model.readonly}
           refresh={refreshControl}
           currency={currency}
@@ -2767,7 +2769,9 @@ function AppContent() {
             accessibilityLiveRegion="polite"
             style={{
               position: "absolute",
-              ...(overlay
+              // On «طلبات القبض» the custody counter and its falling amount sit at the bottom: the notice goes to the top there,
+              // so the captain sees the old amount, the drop and the new custody (owner, 2 December 2026).
+              ...(overlay || screen === "withdrawals"
                 ? { top: insets.top + 10 }
                 : { bottom: insets.bottom + 90 }),
               left: 20,

@@ -313,8 +313,9 @@ export function Dashboard({
       <Rise index={section++} play={play}>
         <Press
           testID="today-pulse"
-          accessibilityLabel={`سُلّمت اليوم ${deliveredToday.length} من ${dayTotal}، ${dayLine}${feesToday > 0 && !hideBalance ? "، أجورك اليوم " + money(feesToday, currency) : ""}. افتح المسلّمة اليوم`}
-          onPress={() => onOrders("delivered")}
+          accessibilityLabel={`سُلّمت اليوم ${deliveredToday.length} من ${dayTotal}، ${dayLine}${feesToday > 0 && !hideBalance ? "، أجورك اليوم " + money(feesToday, currency) : ""}. افتح طلبات قيد التوصيل`}
+          // The pulse leads to the work still to do (owner, 2 December 2026), not to what is already delivered.
+          onPress={() => onOrders("in_delivery")}
           style={[s.card, s.row, { gap: 14, padding: 14 }]}
         >
           <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.soft} fill={colors.green} ink={colors.text} muted={colors.muted} />

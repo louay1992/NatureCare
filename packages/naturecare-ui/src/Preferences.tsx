@@ -236,7 +236,12 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
   const [error, setError] = useState("");
   const flight = useRef(false);
   const rise = useRef(new Animated.Value(1)).current;
+  // The content rises when the way-out question replaces the button (and back); the bar's own arrival is the slide below,
+  // so a first change is one motion, not two.
+  const wasLeaving = useRef(leaving);
   useEffect(() => {
+    if (wasLeaving.current === leaving) return;
+    wasLeaving.current = leaving;
     if (reduced) { rise.setValue(1); return; }
     rise.setValue(0);
     Animated.timing(rise, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
@@ -246,6 +251,22 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
     const t = setTimeout(() => setState("idle"), 1400);
     return () => clearTimeout(t);
   }, [state]);
+  // Shown only while something waits for approval (owner, 2 December 2026): a change, a way out to confirm, the moment of
+  // success after approving, or a failure to read. It slides up from the bottom edge when needed and back down when not,
+  // so the screen never jumps by the bar's height in one frame (occasional; purpose: preventing a jarring change).
+  const wanted = changes > 0 || leaving || state !== "idle" || !!error;
+  const [present, setPresent] = useState(wanted);
+  // Adjusted during render: it appears at once, and with reduced motion it also leaves at once (no slide to wait for).
+  if (wanted && !present) setPresent(true);
+  if (!wanted && present && reduced) setPresent(false);
+  const [height, setHeight] = useState(0);
+  const slide = useRef(new Animated.Value(wanted ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) { slide.setValue(wanted ? 1 : 0); return; }
+    const run = Animated.timing(slide, { toValue: wanted ? 1 : 0, duration: wanted ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
+    run.start(({ finished }) => { if (finished && !wanted) setPresent(false); });
+    return () => run.stop();
+  }, [wanted, reduced, slide]);
   const run = async (event: GestureResponderEvent | null, leave: boolean) => {
     if (flight.current) return;
     flight.current = true;
@@ -267,9 +288,12 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
     }
   };
   const busy = state === "busy";
+  if (!present) return null;
   return (
-    <View testID={testID} style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
-      shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6 }}>
+    <Animated.View testID={testID} pointerEvents={wanted ? "auto" : "none"} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+      style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
+        shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6,
+        opacity: slide, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [height || 80, 0] }) }] }}>
       {!!error && (
         <View accessibilityRole="alert" style={[rtlRow, { gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.dangerSoft }]}>
           <StateGlyph meaning="problem" size={20} />
@@ -294,13 +318,13 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
             kind={state === "done" ? "success" : "primary"}
             busy={busy}
             disabled={!changes && state !== "done"}
-            label={state === "done" ? "اعتُمدت التفضيلات" : busy ? "جارٍ الاعتماد…" : changes ? "اعتماد التفضيلات" : "لا تغييرات بعد"}
+            label={state === "done" ? "اعتُمدت التغييرات" : busy ? "جارٍ الاعتماد…" : changes === 1 ? "اعتماد التغيير" : "اعتماد التغييرات"}
             count={state === "idle" && changes > 0 ? changes : 0}
             onPress={(event) => void run(event, false)}
           />
         )}
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 

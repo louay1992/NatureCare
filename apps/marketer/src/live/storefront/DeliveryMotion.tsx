@@ -1,13 +1,30 @@
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import { CircleX, DoorClosed, Motorbike, Package, PackageCheck, PhoneOff, StickyNote, Undo2, UserCheck } from "lucide-react-native";
+import { CircleX, DoorClosed, MapPin, Motorbike, Package, PackageCheck, PhoneCall, PhoneOff, Shuffle, StickyNote, Truck, Undo2, UserCheck, type LucideIcon } from "lucide-react-native";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence } from "react-native-reanimated";
 import { timing } from "../../design/motion";
-import type { TrackingStatus } from "./orderTracking";
+import type { ShippingStop, TrackingStatus } from "./orderTracking";
+import type { ShippingStage } from "./shipping";
 
 export const deliveryIcons = { new: Package, assigned: UserCheck, in_delivery: Motorbike, no_answer: PhoneOff,
   closed: DoorClosed, other: StickyNote, delivered: PackageCheck, cancelled: CircleX, returned: Undo2 };
-export function DeliveryMotion({ status, ink, size = 58 }: { status: TrackingStatus; ink: string; size?: number }) {
+/** The stops of a shipping route (orderTracking's shippingRoute): a truck for the company, never the delivery motorbike. */
+export const routeIcons: Record<TrackingStatus | ShippingStop, LucideIcon> = { ...deliveryIcons,
+  confirm: PhoneCall, carrier: Truck, transit: Truck, arrived: MapPin, failed: PhoneOff, back: Undo2, moved: Shuffle };
+/** A shipping stage drawn with the delivery motion vocabulary: which motion it moves with, and its own symbol. */
+export function shippingMotion(stage: ShippingStage): { status: TrackingStatus; icon: LucideIcon } {
+  switch (stage) {
+    case "awaiting_confirmation": return { status: "assigned", icon: PhoneCall };
+    case "awaiting_handoff": return { status: "assigned", icon: Package };
+    case "handed_to_carrier": case "in_transit": return { status: "in_delivery", icon: Truck };
+    case "arrived": return { status: "assigned", icon: MapPin };
+    case "delivery_failed": return { status: "no_answer", icon: PhoneOff };
+    case "delivered_by_carrier": return { status: "delivered", icon: PackageCheck };
+    case "reassigned": return { status: "other", icon: Shuffle };
+    default: return { status: "returned", icon: Undo2 };
+  }
+}
+export function DeliveryMotion({ status, ink, size = 58, icon }: { status: TrackingStatus; ink: string; size?: number; icon?: LucideIcon }) {
   const reduced = useReducedMotion();
   const phase = useSharedValue(0);
   useEffect(() => {
@@ -26,7 +43,7 @@ export function DeliveryMotion({ status, ink, size = 58 }: { status: TrackingSta
     { rotate: `${status === "no_answer" ? phase.get() * -8 : status === "closed" ? phase.get() * 3 : 0}deg` },
   ] }));
   const road = useAnimatedStyle(() => ({ transform: [{ translateX: phase.get() * 12 }], opacity: 0.4 + Math.abs(phase.get()) * 0.3 }));
-  const Icon = deliveryIcons[status];
+  const Icon = icon ?? deliveryIcons[status];
   return <View style={[styles.stage, { width: size + 22, height: size + 22 }]} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
     <View style={[styles.halo, { borderColor: ink }]} />
     <Animated.View style={symbol}><Icon size={size} strokeWidth={1.35} color={ink} /></Animated.View>
