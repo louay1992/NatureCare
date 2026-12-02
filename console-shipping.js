@@ -1,7 +1,7 @@
 // Shipping section of the console: orders that a shipping company delivers and collects the cash for.
 // Screens and the controller wired to the console session (same pattern as console-captain-ops.js and
 // console-peer-transfers.js). Every rule (stages, fees, settlement, profit) is a server decision; this file only
-// reads and calls the functions in 20261202020000_shipping_orders_foundation.sql and 20261202030000_shipping_settlements.sql.
+// reads and calls the functions in 20261202050000_shipping_orders_foundation.sql and 20261202060000_shipping_settlements.sql.
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, icon, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';

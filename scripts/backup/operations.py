@@ -33,7 +33,7 @@ OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','p
     'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
     'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'} | TRANSFER_TABLES
 
-# Shipping companies, area setup and company settlements (20261202020000, 20261202030000) rewind with the orders they pay.
+# Shipping companies, area setup and company settlements (20261202020000, 20261202060000) rewind with the orders they pay.
 OPTIONAL_RESTORE |= {'shipping_companies','carrier_settlements','carrier_settlement_items'}
 
 # In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).
