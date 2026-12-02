@@ -1,7 +1,8 @@
 import { recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Share, Switch, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
+import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
@@ -319,7 +320,8 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
                 <Txt style={{ fontFamily: "ArabicBold" }}>اطلب وادفع من رصيدي</Txt>
                 <Txt kind="caption" tone="soft">بسعر الكلفة دون ربحك، ويُخصم من رصيدك المالي.</Txt>
               </View>
-              <Switch accessibilityLabel="اطلب وادفع من رصيدي" value={sales.fromBalance} disabled={busy}
+              {/* The kit's switch (identity, motion, reduced motion, keyboard) instead of the platform default. */}
+              <FlexSwitch accessibilityLabel="اطلب وادفع من رصيدي" value={sales.fromBalance} disabled={busy}
                 onValueChange={(on) => void toggleBalance(on)} trackColor={{ true: color.brand, false: color.lineStrong }} />
             </View>
             {sales.fromBalance && <Banner tone="info" message={balanceNotice} />}
