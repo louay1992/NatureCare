@@ -146,7 +146,8 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     });
   // The preferences first (a theme change plays its reveal), then each card's change; a card that is not ready says why.
   const apply = async (at: { x: number; y: number }) => {
-    if (cards.problem) throw new Error(cards.problem);
+    // A card that is not ready stops everything before anything is saved (applyAll throws first, showing its fields).
+    if (cards.problem) await cards.applyAll();
     if (own) await applyOwn(at);
     await cards.applyAll();
   };

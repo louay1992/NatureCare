@@ -105,6 +105,8 @@ function BandEditor({ initial, saveLabel, readonly, onSave, onCancel, testID, tr
     count: dirty && !readonly ? 1 : 0, apply: run, section: "shipping",
     discard: () => { if (onCancel) onCancel(); else { setRows(initial.length ? draftFromTiers(initial) : addRow([])); setTouched({}); } },
     problem: issues.length ? "أكمل شرائح رسوم التحصيل: لكل شريحة نهايتها ورسومها، والأخيرة وحدها «وما فوق»." : null,
+    // Pressing the bar while a band is incomplete marks every field to fix, not only the ones already typed in.
+    reveal: () => setTouched(Object.fromEntries(rows.flatMap((r) => [[r.key + "to", true], [r.key + "fee", true]]))),
   });
   const shown = (i: number, field: "to" | "fee") => {
     const issue = issues.find((x) => x.row === i && x.field === field);

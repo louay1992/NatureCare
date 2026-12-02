@@ -127,7 +127,8 @@ const http = require("node:http");
     await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     if (process.env.THEME) { // THEME=night|coast: pick the theme through the app's own preferences, then come back
       await page.getByRole("button", { name: "تخصيص عرض الطلبات" }).first().click();
-      await tap(page.getByTestId("theme-" + process.env.THEME)); await tap(page.getByTestId("theme-apply")); await page.waitForTimeout(600);
+      await tap(page.getByTestId("theme-" + process.env.THEME)); await tap(page.getByTestId("prefs-apply")); await page.waitForTimeout(1200);
+      await page.getByRole("button", { name: /^رجوع إلى / }).first().click(); await page.waitForTimeout(600);
       await page.getByText("الطلبات", { exact: true }).last().click(); await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     }
     if (batch === 1) {

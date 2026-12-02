@@ -11,9 +11,11 @@ export type PendingChange = {
   problem?: string | null;
   /** The preferences section the card lives in, for the section's dot. */
   section?: string;
+  /** Shows every field that blocks the save (called when the bar is pressed while `problem` is set). */
+  reveal?: () => void;
 };
 type Meta = { count: number; problem: string | null; section?: string };
-type Fns = { apply: () => Promise<unknown>; discard: () => void };
+type Fns = { apply: () => Promise<unknown>; discard: () => void; reveal?: () => void };
 type Registry = { set: (id: string, meta: Meta | null, fns?: Fns) => void };
 
 const PendingContext = createContext<Registry | null>(null);
@@ -40,8 +42,17 @@ export function usePendingRegistry() {
     count: list.reduce((n, m) => n + m.count, 0),
     problem: list.find((m) => m.problem)?.problem ?? null,
     sections: new Set(list.filter((m) => m.count > 0).map((m) => m.section).filter(Boolean) as string[]),
-    /** Saves every card's change in turn; the first failure stops and is thrown (the bar shows it). */
-    applyAll: async () => { for (const f of [...fns.current.values()]) await f.apply(); },
+    /** Saves every card's change in turn; the first failure stops and is thrown (the bar shows it). A card that is not ready
+     *  blocks the whole approval: every such card shows its fields to fix, and the bar says why (the button is never
+     *  pre-disabled, so pressing it shows what to fix). */
+    applyAll: async () => {
+      const blocked = Object.entries(meta).filter(([, m]) => m.problem);
+      if (blocked.length) {
+        for (const [id] of blocked) fns.current.get(id)?.reveal?.();
+        throw new Error(blocked[0][1].problem as string);
+      }
+      for (const f of [...fns.current.values()]) await f.apply();
+    },
     discardAll: () => { for (const f of [...fns.current.values()]) f.discard(); },
   };
 }
@@ -60,7 +71,7 @@ export function usePendingChange(id: string, change: PendingChange): boolean {
   useEffect(() => {
     if (!registry) return;
     registry.set(id, count > 0 ? { count, problem: problem ?? null, section } : null,
-      count > 0 ? { apply: () => latest.current.apply(), discard: () => latest.current.discard() } : undefined);
+      count > 0 ? { apply: () => latest.current.apply(), discard: () => latest.current.discard(), reveal: () => latest.current.reveal?.() } : undefined);
   }, [registry, id, count, problem, section]);
   useEffect(() => () => registry?.set(id, null), [registry, id]);
   return !!registry;
