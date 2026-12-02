@@ -18,12 +18,13 @@ import { doorProblems, paymentTags, prepaidMessage, whatsappLink, type CheckoutC
 const enter = FadeInDown.duration(240).reduceMotion(ReduceMotion.System);
 const leave = FadeOutUp.duration(160).reduceMotion(ReduceMotion.System);
 const settle = LinearTransition.duration(220).reduceMotion(ReduceMotion.System);
+/** An added amount in words («إضافة 1,500 ل.س»): a bare plus sign moves around the digits inside an Arabic line. */
+export const plusMoney = (n: number) => "إضافة " + formatMoney(n);
 
 /** «التوصيل إلى شارع عام» or «التوصيل لباب المنزل» (+fee, after a confirmation). */
 export function DeliveryModeChoice({ options, choice, onChange }: { options: CheckoutOptions; choice: CheckoutChoice; onChange: (c: CheckoutChoice) => void }) {
   const color = usePalette();
   const [asking, setAsking] = useState(false);
-  const fee = formatMoney(options.door_fee);
   return <>
     <ChoiceCards label="طريقة التوصيل" value={choice.mode} testID="delivery-mode" onChange={(mode) => {
       if (mode === choice.mode) return;
@@ -31,20 +32,21 @@ export function DeliveryModeChoice({ options, choice, onChange }: { options: Che
       else onChange({ ...choice, mode: "street" });
     }} options={[
       { key: "street", title: "التوصيل إلى شارع عام", detail: "يلتقي الكابتن الزبون في نقطة استلام على الشارع.", icon: <MapPin size={18} color={color.brand} /> },
-      { key: "door", title: "التوصيل لباب المنزل", detail: "يصعد الكابتن إلى باب البيت بعنوان تفصيلي.", note: "+" + fee,
+      { key: "door", title: "التوصيل لباب المنزل", detail: "يصعد الكابتن إلى باب البيت بعنوان تفصيلي.", note: plusMoney(options.door_fee),
         icon: <House size={18} color={color.brand} />, disabled: !options.door_enabled, reason: options.door_enabled ? undefined : "غير متاح حالياً" },
     ]} />
-    {asking && <DoorConfirm fee={fee} onClose={() => setAsking(false)} onConfirm={() => onChange({ ...choice, mode: "door" })} />}
+    {asking && <DoorConfirm amount={options.door_fee} onClose={() => setAsking(false)} onConfirm={() => onChange({ ...choice, mode: "door" })} />}
   </>;
 }
 
-function DoorConfirm({ fee, onConfirm, onClose }: { fee: string; onConfirm: () => void; onClose: () => void }) {
+function DoorConfirm({ amount, onConfirm, onClose }: { amount: number; onConfirm: () => void; onClose: () => void }) {
+  const fee = formatMoney(amount);
   return <Sheet title="التوصيل لباب المنزل" onClose={onClose} footer={<DoorConfirmActions fee={fee} onConfirm={onConfirm} />}>
     <View style={{ alignItems: "center", gap: space.sm }} accessibilityLiveRegion="polite">
       <StateGlyph meaning="attention" size={48} />
       <Txt style={{ textAlign: "center" }} testID="door-confirm-message">سيتم إضافة أجور توصيل إضافية بقيمة {fee} بسبب اختيارك التوصيل لباب المنزل، هل تريد المتابعة؟</Txt>
     </View>
-    <Row label="أجور التوصيل لباب المنزل" value={"+" + fee} strong tone="brand" />
+    <Row label="أجور التوصيل لباب المنزل" value={plusMoney(amount)} strong tone="brand" />
     <Txt kind="caption" tone="soft">تُضاف إلى أجرة المنطقة وإلى المطلوب من الزبون، وتذهب للكابتن مع أجرته.</Txt>
   </Sheet>;
 }
@@ -115,7 +117,7 @@ export function PaymentRows({ payment, hide }: { payment?: OrderPayment | null; 
   if (!payment) return null;
   return <>
     {payment.delivery_mode === "door" && payment.area_fee != null && <Row label="أجرة المنطقة" value={hide(payment.area_fee)} tone="soft" />}
-    {payment.delivery_mode === "door" && <Row label="توصيل لباب المنزل" value={"+" + hide(payment.door_fee)} tone="soft" />}
+    {payment.delivery_mode === "door" && <Row label="توصيل لباب المنزل" value={hide(payment.door_fee) === "••••" ? "••••" : plusMoney(payment.door_fee)} tone="soft" />}
     <Row label="طريقة الدفع" value={payment.method_label ?? ""} tone="soft" />
   </>;
 }
@@ -162,7 +164,7 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
     <View testID="prepaid-card"><Card style={{ gap: space.sm }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
         <Smartphone size={20} color={color.brand} />
-        <Txt kind="heading" style={{ flex: 1 }}>الدفع المسبق بشام كاش</Txt>
+        <Txt kind="heading" style={{ flex: 1 }}>دفع مسبق بشام كاش</Txt>
         {code && <MeaningBadge label={code.status === "paid" ? "تم الدفع" : "بانتظار الدفع"} meaning={code.status === "paid" ? "done" : "attention"} icon testID="prepaid-status" />}
       </View>
       {loading && !code && <View style={{ gap: space.sm }} accessibilityLabel="جارٍ تحميل رمز الدفع"><SkeletonBlock height={18} width="60%" /><SkeletonBlock height={56} /><SkeletonBlock height={44} /></View>}

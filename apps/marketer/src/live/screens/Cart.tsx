@@ -27,7 +27,7 @@ import { personalOrders, personalOrderState, type PersonalContext, type Personal
 import { StateGlyph, Stepper as StepTrack } from "@naturecare/ui";
 import { service } from "../api";
 import { vault } from "../vault";
-import { DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
+import { DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTags, PrepaidCodeCard, plusMoney } from "../storefront/CheckoutChoices";
 import { doorProblems, doorSentence, hasChoices, paymentLabels, type CheckoutOptions } from "../storefront/checkoutOptions";
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
 import type { OutboxEntry } from "../storefront/outboxModel";
@@ -462,7 +462,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
-                  <Row label="توصيل لباب المنزل" value={"+" + formatMoney(q.door_fee ?? 0)} />
+                  <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />
                 </> : <Row label="أجرة التوصيل" value={formatMoney(q.delivery_fee)} />}
                 {q.payment_method && <Row label="طريقة الدفع" value={paymentLabels[q.payment_method]} />}
                 <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
