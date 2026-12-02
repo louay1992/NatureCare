@@ -196,9 +196,21 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
           accessible
           accessibilityRole="button"
           accessibilityLabel={label}
-          accessibilityHint="يفتح سلة التجهيز. يمكن سحبها إلى أي مكان."
-          accessibilityActions={[{ name: "activate", label: "فتح السلة" }]}
-          onAccessibilityAction={() => onOpen()}
+          accessibilityHint="يفتح سلة التجهيز. يمكن سحبها إلى أي مكان، أو نقلها من قائمة الإجراءات."
+          // A single-pointer alternative to dragging (WCAG 2.5.7): move it with the screen reader's actions.
+          accessibilityActions={[
+            { name: "activate", label: "فتح السلة" },
+            { name: "moveSide", label: side === "left" ? "انقلها إلى اليمين" : "انقلها إلى اليسار" },
+            { name: "moveUp", label: "انقلها للأعلى" },
+            { name: "moveDown", label: "انقلها للأسفل" },
+          ]}
+          onAccessibilityAction={(e) => {
+            const at = Math.max(0, Math.min(1, y));
+            if (e.nativeEvent.actionName === "moveSide") onPlace(side === "left" ? "right" : "left", at);
+            else if (e.nativeEvent.actionName === "moveUp") onPlace(side, Math.max(0, at - 0.25));
+            else if (e.nativeEvent.actionName === "moveDown") onPlace(side, Math.min(1, at + 0.25));
+            else onOpen();
+          }}
           style={[{ position: "absolute", left: 0, top: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.card,
             alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }, bubble]}
         >
