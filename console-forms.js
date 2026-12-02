@@ -1,4 +1,5 @@
 import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,priceDecision,areaReady} from './console-model.js';
+import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {orderSections,statusPill,CANCELLED_BY} from './console-orders.js';
 import {revisionsBlock} from './console-captain-ops.js';
@@ -7,7 +8,7 @@ const choice=(name,label,rows,value='',hint='اختر')=>`<label class="field"><
 const check=(name,label,value=false)=>`<label class="check-field"><input type="checkbox" name="${name}" ${value?'checked':''}><span>${label}</span></label>`;
 const text=(name,label,value='')=>`<label class="field wide"><span>${label}</span><textarea name="${name}" rows="3">${E(value)}</textarea></label>`;
 export const sheetHead=(title,subtitle='')=>`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(title)}</h2>${subtitle?`<p>${E(subtitle)}</p>`:''}</div>${button('إغلاق','close','','icon-button','x')}</header>`;
-const chooseFile=(name,label,accept)=>`<label class="field"><span>${label}</span><input name="${name}" type="file" accept="${accept}"></label>`;
+const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>${dropZone({name,label,accept,title:'اسحب الملف',compact:true})}</div>`;
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
 export function mediaRow(m={}){return `<fieldset class="media-editor-row"><legend>وسيط المنتج</legend><label class="field"><span>النوع</span><select name="media_kind">${[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما كروية']].map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field wide"><span>رابط الملف، أو روابط إطارات 360° كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>${chooseFile('media_file','اختيار ملف من الجهاز',imageTypes+',video/mp4,video/webm')}${field('media_alt','وصف الوسيط',m.alt||'')}<div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;}
 const teamSources={live:'التشغيل',practice:'التدريب'};

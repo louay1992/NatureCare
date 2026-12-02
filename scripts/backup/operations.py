@@ -33,6 +33,9 @@ OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','p
     'commerce_settings','sales_teams','team_product_margins','marketer_memberships','commerce_audit_log',
     'order_price_snapshots','stock_reservations','product_collections','product_collection_items','product_relations','marketer_home_cards'} | TRANSFER_TABLES
 
+# Shipping companies, area setup and company settlements (20261202050000, 20261202060000) rewind with the orders they pay.
+OPTIONAL_RESTORE |= {'shipping_companies','carrier_settlements','carrier_settlement_items'}
+
 # In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).
 OPTIONAL_RESTORE |= {'app_brand_logos'}
 # Keep the programme with its current private points and cash ledger during a
@@ -44,7 +47,7 @@ OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'markete
 PEER_JOURNAL = ['peer_transfers', 'peer_items', 'peer_events', 'peer_notice_keys', 'peer_proofs',
     'peer_stock_requests', 'peer_stock_request_items', 'peer_stock_request_events']
 PEER_SEQUENCES = [('peer_transfers', 'transfer_no'), ('peer_stock_requests', 'request_no')]
-POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards']
+POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards', 'marketer_goal_vouchers']
 
 
 def connection():
@@ -410,6 +413,15 @@ def apply_data(production, stage, business, copies):
                 team_current, team_called = cur.fetchone()
                 cur.execute('select coalesce(max(team_no),0) from public.sales_teams')
                 cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(team_sequence), sql.Literal(max(team_current + team_called, cur.fetchone()[0] + 1))))
+        if 'carrier_settlements' in business:
+            # Settlement numbers already written on statements are never issued again.
+            cur.execute("select pg_get_serial_sequence('public.carrier_settlements','settlement_no')")
+            settlement_sequence = cur.fetchone()[0]
+            if settlement_sequence:
+                cur.execute(sql.SQL('select last_value,is_called from {}').format(sql.SQL(settlement_sequence)))
+                settlement_current, settlement_called = cur.fetchone()
+                cur.execute('select coalesce(max(settlement_no),0) from public.carrier_settlements')
+                cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(settlement_sequence), sql.Literal(max(settlement_current + settlement_called, cur.fetchone()[0] + 1))))
         for table, column in PEER_SEQUENCES:
             # Operation numbers already shown to captains (NC-CASH-12, NC-REQ-4) are never issued again.
             cur.execute("select pg_get_serial_sequence(%s,%s)", ('naturecare_private.'+table, column))

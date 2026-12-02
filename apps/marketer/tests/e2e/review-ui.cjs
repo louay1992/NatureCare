@@ -21,6 +21,7 @@ async function runUIReview({ page, shot, out }) {
     await button("مظهر التطبيق").click();
     if (process.env.DESIGN_THEME === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
     if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
   }

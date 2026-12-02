@@ -1,4 +1,5 @@
 import { escapeHTML as E } from "./console-model.js";
+import { dropZone } from "./console-ui.js";
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 
@@ -80,7 +81,7 @@ function iconField(app, chosen) {
 function editor(logo, app) {
   return `<form id="app-logo-editor" class="form-grid">
     <label class="field"><span>اسم الشعار</span><input name="name" required maxlength="72" value="${E(logo.name)}" placeholder="مثال: شعار عيد الفطر"></label>
-    <label class="field"><span>صورة الشعار داخل التطبيق (اختياري)</span><input name="image_file" type="file" accept="${types.join(",")}"></label>
+    <div class="field"><span>صورة الشعار داخل التطبيق (اختياري)</span>${dropZone({ name: "image_file", label: "صورة الشعار داخل التطبيق (اختياري)", accept: types.join(","), title: "اسحب صورة الشعار", compact: true, icon: "image" })}</div>
     <label class="field wide"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(logo.image_url)}" placeholder="https://"></label>
     <p class="wide">صورة مربعة PNG أو WebP، 512×512 على الأقل وبحجم أقصاه 2 ميغابايت، والخلفية جزء من الشعار. تظهر في رأس التطبيق وشاشة الدخول خلال دقائق، بلا تحديث للتطبيق.</p>
     ${iconField(app, logo.launcher_icon || "")}

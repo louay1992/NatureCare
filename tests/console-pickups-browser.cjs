@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fixture=`
 window.DELIVERY_CONFIG=window.DELIVERY_CONFIG||{};
 const session={user:{id:'admin-test',email:'admin@example.test'},access_token:'fixture'};
-window.pickupMode='normal';window.pickupWrites=[];
+window.pickupMode='normal';window.pickupWrites=[];window.pickupCalls=[];
 const captains=[{id:'captain-1',name:'سامي'},{id:'captain-2',name:'نور'}];
 const settings={enabled:true,min:1000,fee:5000,manager_rate:0,deputy_rate:0};
 window.pickupRows=[
@@ -23,9 +23,10 @@ window.supabase={createClient:()=>({
   if(name==='commerce_operations_summary')data={waiting:[],waiting_count:0,reservations:[]};
   if(name==='earnings_admin_overview')data={withdrawals:window.pickupRows.filter(w=>w.status==='pending'),captains,settings,totals:{},negative:[]};
   if(name==='earnings_admin_pickups'){
+   window.pickupCalls.push(args||{});
    if(window.pickupMode==='legacy')return {data:null,error:{code:'PGRST202',message:'Missing function'}};
    if(window.pickupMode==='offline')return {data:null,error:{message:'تعذر الوصول لخدمة القبض'}};
-   data={requests:window.pickupRows,captains,provinces:[{id:'province-1',name:'دمشق'},{id:'province-2',name:'حلب'}],settings};
+   data={requests:window.pickupRows,captains,provinces:[{id:'province-1',name:'دمشق'},{id:'province-2',name:'حلب'}],settings,counts:{all:window.pickupRows.length,pending:1,unassigned:1,paid:1,rejected:0,cancelled:1,pending_amount:100000,pending_net:95000}};
   }
   if(name==='earnings_admin_assign_withdrawal'){
    window.pickupWrites.push({name,args});const row=window.pickupRows.find(w=>w.id===args.p_id);
@@ -56,19 +57,33 @@ window.supabase={createClient:()=>({
   const rows=page.locator('#page .list-row'),sheet=page.locator('#sheet');
   await rows.filter({hasText:'#41'}).waitFor();assert.equal(await rows.count(),3);
   if(process.env.PICKUP_SHOTS)await page.screenshot({path:'/tmp/nc-console-pickups-desktop.png',fullPage:true});
-  await page.getByLabel('حالة طلب القبض').selectOption('paid');
+  const statusTabs=page.getByRole('tablist',{name:'حالة طلب القبض'}),lastCall=()=>page.evaluate(()=>window.pickupCalls.at(-1));
+  await statusTabs.getByRole('tab',{name:/المصروفة\s*1/}).click();
   assert.equal(await rows.count(),1);
+  assert.equal(await statusTabs.getByRole('tab',{name:/المصروفة/}).getAttribute('aria-selected'),'true');
+  await page.waitForFunction(()=>window.pickupCalls.at(-1)?.p_status==='paid');
+  assert.deepEqual(await lastCall(),{p_captain:null,p_province:null,p_status:'paid'},'the status filter runs on the server');
+  // The sliding indicator settles under the chosen tab.
+  await page.waitForTimeout(350);
+  const [mark,chosen]=await Promise.all([statusTabs.locator('.tab-indicator').boundingBox(),statusTabs.getByRole('tab',{name:/المصروفة/}).boundingBox()]);
+  assert.ok(Math.abs(mark.x-chosen.x)<1.5&&Math.abs(mark.width-chosen.width)<1.5,'indicator under the selected tab');
   await rows.first().getByRole('button',{name:'تفاصيل طلب القبض'}).click();
   await sheet.getByRole('heading',{name:'إيصال طلب القبض #42'}).waitFor();
   await sheet.getByText('عهدة الكابتن قبل الصرف',{exact:true}).waitFor();
   assert.equal(await sheet.getByRole('button',{name:'صرف من المكتب'}).count(),0);
   await sheet.getByRole('button',{name:'تم',exact:true}).click();
-  await page.getByLabel('حالة طلب القبض').selectOption('cancelled');assert.equal(await rows.count(),1);
-  await page.getByLabel('حالة طلب القبض').selectOption('');
+  await statusTabs.getByRole('tab',{name:/الملغاة/}).click();assert.equal(await rows.count(),1);
+  await statusTabs.getByRole('tab',{name:/^الكل/}).click();
   await page.getByLabel('محافظة القبض').selectOption('province-2');assert.equal(await rows.count(),1);
   await page.getByLabel('محافظة القبض').selectOption('');
   await page.getByLabel('كابتن القبض').selectOption('captain-2');assert.equal(await rows.count(),1);
-  await page.getByLabel('كابتن القبض').selectOption('');
+  await page.waitForFunction(()=>window.pickupCalls.at(-1)?.p_captain==='captain-2');
+  await page.getByLabel('محافظة القبض').selectOption('province-2');
+  await page.waitForFunction(()=>window.pickupCalls.at(-1)?.p_province==='province-2');
+  assert.deepEqual(await lastCall(),{p_captain:'captain-2',p_province:'province-2',p_status:null});
+  await page.getByRole('button',{name:'مسح الفلاتر'}).click();
+  await rows.nth(2).waitFor();assert.equal(await rows.count(),3);
+  assert.equal(await page.getByLabel('كابتن القبض').inputValue(),'');
   await page.getByLabel('ابحث برقم القبض أو المستلم أو الموبايل…').fill('0933000011');assert.equal(await rows.count(),1);
   await rows.first().getByRole('button',{name:'تفاصيل طلب القبض'}).click();
   await sheet.getByText('ريم المستلمة',{exact:true}).waitFor();await sheet.getByText('الطابق الأول',{exact:true}).waitFor();

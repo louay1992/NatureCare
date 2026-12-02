@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { daysLeft, goalVoucher, sortedVouchers, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus, voucherValue } from "../src/live/storefront/vouchers.ts";
+import type { Goal, GoalVoucher, VoucherOrder } from "../src/live/programme.ts";
+
+const now = Date.parse("2026-12-10T12:00:00Z"), day = 86400000;
+const iso = (offset: number) => new Date(now + offset).toISOString();
+const voucher = (patch: Partial<GoalVoucher> = {}): GoalVoucher => ({ id: "v", code: "NC-7A2F-19C4", goal_id: "g", title: "هدف العيد", kind: "percent",
+  value: "10.00", cap: "20000.00", issued_at: iso(-2 * day), expires_at: iso(10 * day), state: "active", status: "active", ...patch });
+const order = (id: string, created: number, base: number | string, order_no = 100): VoucherOrder => ({ id, order_no, created_at: iso(created), delivered_at: iso(created + 3600000), base });
+
+test("status follows the server and the clock: active, soon in the last three days, used, expired", () => {
+  assert.equal(voucherStatus(voucher(), now), "active");
+  assert.equal(voucherStatus(voucher({ expires_at: iso(2 * day) }), now), "soon");
+  assert.equal(voucherStatus(voucher({ expires_at: iso(-1) }), now), "expired", "expired on the device clock before the next refresh");
+  assert.equal(voucherStatus(voucher({ status: "expired" }), now), "expired");
+  assert.equal(voucherStatus(voucher({ state: "used", status: "used", expires_at: iso(-day) }), now), "used", "a used voucher stays used after expiry");
+  assert.equal(voucherStatus(voucher({ expires_at: "invalid" }), now), "expired");
+  assert.deepEqual(Object.values(voucherBadges).map((b) => b.meaning).sort(), ["attention", "done", "info", "problem"], "the four shared meanings only");
+  assert.equal(daysLeft(voucher({ expires_at: iso(2.5 * day) }), now), 3);
+});
+
+test("percent credit matches the server: share of the marketer price, rounded to cents, capped; fixed is its value", () => {
+  assert.equal(voucherCredit(voucher(), order("a", day, "33333.33")), 3333.33);
+  assert.equal(voucherCredit(voucher(), order("b", day, 500000)), 20000, "capped");
+  assert.equal(voucherCredit(voucher(), null), 0);
+  assert.equal(voucherCredit(voucher({ kind: "fixed", value: "5000.00", cap: null }), null), 5000);
+});
+
+test("only orders placed after the issue and before the expiry are offered, best value first", () => {
+  const v = voucher();
+  const offered = voucherOrders(v, [order("before", -3 * day, 90000), order("small", -day, 10000, 101), order("big", day, 150000, 102), order("late", 11 * day, 90000), order("empty", 0, 0)]);
+  assert.deepEqual(offered.map((o) => o.id), ["big", "small"]);
+  assert.deepEqual(voucherOrders(voucher({ kind: "fixed" }), [order("x", day, 1)]), [], "a fixed voucher takes no order");
+});
+
+test("labels for a voucher and for the goal that will issue one", () => {
+  assert.equal(voucherValue({ kind: "fixed", value: "5000.00" }), "5,000 ل.س إلى رصيدك");
+  assert.equal(voucherValue(voucher()), "10% من سعر المسوّقة على طلب، حتى 20,000 ل.س");
+  assert.equal(voucherValue(null), "");
+  assert.deepEqual([voucherHeadline(voucher()), voucherDetail(voucher())], ["10% من سعر المسوّقة", "على طلب مسلَّم واحد، حتى 20,000 ل.س"]);
+  assert.deepEqual([voucherHeadline({ kind: "fixed", value: 5000 }), voucherDetail({ kind: "fixed" })], ["5,000 ل.س", "تُضاف إلى رصيدك"]);
+  const goal: Goal = { id: "g", title: "هدف", reward: "x", target: 5, progress: 1, ends_at: iso(day), voucher_kind: "fixed", voucher_value: "2500.00", voucher_days: 14 };
+  assert.deepEqual(goalVoucher(goal), { kind: "fixed", value: "2500.00", cap: undefined, days: 14 });
+  assert.equal(goalVoucher({ ...goal, voucher_kind: null }), null);
+});
+
+test("usable vouchers come first by nearest expiry, then used, then expired", () => {
+  const list = sortedVouchers({ vouchers: [
+    voucher({ id: "expired", expires_at: iso(-day) }),
+    voucher({ id: "used", state: "used", status: "used", used_at: iso(-day) }),
+    voucher({ id: "later", expires_at: iso(9 * day) }),
+    voucher({ id: "soon", expires_at: iso(day) }),
+  ] }, now);
+  assert.deepEqual(list.map((v) => v.id), ["soon", "later", "used", "expired"]);
+  assert.deepEqual(sortedVouchers(null, now), []);
+});

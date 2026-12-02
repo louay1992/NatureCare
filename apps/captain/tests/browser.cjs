@@ -145,9 +145,44 @@ const http = require("node:http");
   const catalog = [
     { id: "p1", name: "مجموعة العناية اليومية", category: "العناية", admin_price: 25000, profit_cap: 20, available: 12, max_order_qty: null,
       marketer: { price: 27500, max_profit: 5500, saved_profit: 2500 } },
-    { id: "p3", name: "زيت الأرغان", category: "الزيوت", admin_price: 30000, profit_cap: null, available: 4, max_order_qty: null,
+    { id: "p3", name: "زيت الأرغان", category: "الزيوت", barcode: "6291041500213", admin_price: 30000, profit_cap: null, available: 4, max_order_qty: null,
       marketer: { price: 33000, max_profit: 6600, saved_profit: null } },
   ];
+  // Server stock (captain_stock_page, captain_stock_movements). Off with stockServer=false: an older server answers
+  // PGRST202 and the app pages the saved snapshot instead.
+  let stockServer = true, stockFillers = false;
+  const baseStock = [
+    { product_id: "p1", name: "مجموعة العناية اليومية", category_id: "c-care", category: "العناية", barcode: "6290000000017", on_hand: 12, reserved: 3, image: null },
+    { product_id: "p2", name: "منتج نفد", category_id: "c-oil", category: "الزيوت", barcode: null, on_hand: 0, reserved: 0, image: null },
+    { product_id: "p3", name: "زيت منخفض", category_id: "c-oil", category: "الزيوت", barcode: "6291041500213", on_hand: 4, reserved: 2, image: null },
+  ];
+  const fillers = [
+    ...Array.from({ length: 52 }, (_, i) => ({ product_id: "f" + i, name: "منتج تجريبي " + String(i + 1).padStart(2, "0"), category_id: null, category: null,
+      barcode: null, on_hand: 20, reserved: 0, image: null })),
+  ];
+  const stockPage = (f = {}, offset = 0) => {
+    const rated = (stockFillers ? [...baseStock, ...fillers] : baseStock).map((r) => { const available = Math.max(0, r.on_hand - r.reserved); return { ...r, available, state: available <= 0 ? "out" : available <= 3 ? "low" : "ok" }; });
+    const q = (f.search || "").trim().toLowerCase();
+    const searched = rated.filter((r) => (!f.barcode || r.barcode === f.barcode) && (!q || r.name.toLowerCase().includes(q) || (r.barcode || "").includes(q)));
+    const inCat = searched.filter((r) => !f.category || (f.category === "none" ? !r.category_id : r.category_id === f.category));
+    const st = f.state || "all";
+    const rank = { out: 0, low: 1, ok: 2 };
+    const shown = inCat.filter((r) => st === "all" || (st === "reserved" ? r.reserved > 0 : r.state === st))
+      .sort((a, b) => (f.grouped ? (a.category || "\uffff").localeCompare(b.category || "\uffff") : 0) || rank[a.state] - rank[b.state] || a.name.localeCompare(b.name));
+    const group = (rows) => { const m = new Map(); for (const r of rows) { const g = m.get(r.category_id) || { id: r.category_id, name: r.category, total: 0, attention: 0 }; g.total++; if (r.state !== "ok") g.attention++; m.set(r.category_id, g); } return [...m.values()].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff")); };
+    const known = f.barcode ? catalog.find((c) => c.barcode === f.barcode) || (f.barcode === "4000000000001" ? { id: "px", name: "عطر الياسمين" } : null) : undefined;
+    return { schema: 1, page_size: 50, offset, low: 3, total: shown.length,
+      counts: { all: inCat.length, low: inCat.filter((r) => r.state === "low").length, out: inCat.filter((r) => r.state === "out").length, reserved: inCat.filter((r) => r.reserved > 0).length },
+      categories: group(rated).map(({ attention, ...c }) => c), groups: f.grouped ? group(shown) : null,
+      match: known === undefined ? undefined : known && { id: known.id, name: known.name }, rows: shown.slice(offset, offset + 50) };
+  };
+  const minutesAgo = (n) => new Date(Date.now() - n * 60000).toISOString();
+  const movementsOf = { p1: [
+    { id: "m0", kind: "sale", qty: -2, qty_before: 14, qty_after: 12, created_at: minutesAgo(30), order_no: 1235, note: "تحويل الحجز إلى تسليم" },
+    { id: "m1", kind: "invoice", qty: 10, qty_before: 4, qty_after: 14, created_at: minutesAgo(26 * 60), invoice_no: 81 },
+    { id: "m2", kind: "transfer_in", qty: 4, qty_before: 0, qty_after: 4, created_at: minutesAgo(3 * 1440), peer_no: 7, peer_name: "نور" },
+    ...Array.from({ length: 28 }, (_, i) => ({ id: "m" + (i + 3), kind: "adjust", qty: i % 2 ? -1 : 1, qty_before: null, qty_after: null, created_at: minutesAgo((5 + i) * 1440), note: "جرد دوري" })),
+  ] };
   const balance = {
     balance: 50000,
     delivered_count: 8,
@@ -352,7 +387,16 @@ const http = require("node:http");
     )
       result = {};
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
-    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", on_hand: 4, reserved: 2, image: null }] } : { schema: 1, rows: [] };
+    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", barcode: "6291041500213", on_hand: 4, reserved: 2, image: null }] } : { schema: 1, rows: [] };
+    else if (/\/rpc\/captain_stock_(page|movements)$/.test(p)) {
+      if (!stockServer) return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
+      if (p.endsWith("/captain_stock_page")) result = owner === "u1" ? stockPage(body.p_filters, body.p_offset)
+        : { schema: 1, page_size: 50, offset: 0, low: 3, total: 0, counts: { all: 0, low: 0, out: 0, reserved: 0 }, categories: [], groups: null, rows: [] };
+      else {
+        const all = movementsOf[body.p_product] || [];
+        result = { schema: 1, page_size: 30, offset: body.p_offset, total: all.length, on_hand: 12, rows: all.slice(body.p_offset, body.p_offset + 30) };
+      }
+    }
     else if (p.endsWith("/captain_withdrawals")) result = owner === "u1" ? withdrawals : { custody: 0, fees_total: 0, open: [], done: [] };
     else if (p.endsWith("/captain_handoff_decide")) {
       if (body.p_accept) orders = [...orders, handoffOrder];
@@ -579,6 +623,62 @@ const http = require("node:http");
     await page.getByRole("button",{name:"زيت منخفض، متاح 2",exact:true}).waitFor();
     await page.getByRole("switch",{name:"عرض المنتجات حسب التصنيف",exact:true}).click();
     await page.screenshot({ path: path.join(out, "stock.png") });
+    // Owner batch 6: the stock comes from the server. Filters and the search are asked of it, not of the phone.
+    const stockCalls = () => calls.filter((c) => c.path.endsWith("/captain_stock_page"));
+    assert.ok(stockCalls().some((c) => c.body.p_filters?.state === "low"), "the state filter goes to the server");
+    assert.ok(stockCalls().some((c) => c.body.p_filters?.category === "c-oil"), "the category goes to the server by id");
+    assert.ok(stockCalls().some((c) => c.body.p_filters?.grouped === true), "grouping goes to the server");
+    assert.ok(stockCalls().some((c) => c.body.p_filters?.search === "لا يوجد هذا"), "the search goes to the server");
+    // Each product's movements: newest first, the paper behind each, 30 at a time.
+    await page.getByRole("button",{name:"مجموعة العناية اليومية، متاح 9",exact:true}).click();
+    const moves=stockSheet.getByTestId("stock-movements");
+    await moves.getByText("تسليم طلب",{exact:true}).waitFor();
+    for (const ref of ["طلب #1235","فاتورة #81","مناقلة #7 · نور"]) await moves.getByText(ref,{exact:true}).waitFor();
+    for (const qty of ["−2","+10","+4"]) await moves.getByText(qty,{exact:true}).first().waitFor();
+    await moves.getByText(/الرصيد 14 ← 12/).waitFor();
+    await moves.getByText("31",{exact:true}).waitFor();
+    await stockSheet.getByTestId("stock-movements").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "stock-movements.png") });
+    await moves.getByRole("button",{name:"عرض حركات أقدم (1)",exact:true}).click();
+    await moves.getByRole("button",{name:/عرض حركات أقدم/}).waitFor({state:"detached"});
+    assert.equal(calls.filter((c)=>c.path.endsWith("/captain_stock_movements")).at(-1).body.p_offset,30,"older movements are the next page");
+    await stockSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await stockSheet.waitFor({state:"hidden"});
+    await page.getByRole("button",{name:"منتج نفد، متاح 0",exact:true}).click();
+    await stockSheet.getByText("لا حركة مسجّلة لهذا المنتج في مستودعك بعد.",{exact:true}).waitFor();
+    await stockSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await stockSheet.waitFor({state:"hidden"});
+    // More than one page: 50 first, then the rest on request.
+    stockFillers=true;
+    await page.getByRole("radio",{name:"منخفض 1",exact:true}).click();
+    await page.getByRole("radio",{name:"الكل 55",exact:true}).click();
+    await page.getByText("عرض 50 من 55 منتج",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"عرض المزيد (5)",exact:true}).click();
+    await page.getByText("55 منتج",{exact:true}).waitFor();
+    assert.equal(stockCalls().at(-1).body.p_offset,50,"the next page starts after the rows shown");
+    assert.equal(await page.getByRole("button",{name:/^منتج تجريبي \d+، متاح 20$/}).count(),52);
+    stockFillers=false;
+    await page.getByRole("radio",{name:"منخفض 1",exact:true}).click();
+    await page.getByRole("radio",{name:"الكل 3",exact:true}).click();
+    // Barcode scanning: the web build types the code (no camera); a code finds the product or says why not.
+    await page.getByTestId("stock-scan").click();
+    const scanner=page.getByTestId("barcode-scanner");
+    await scanner.getByText("المسح بالكاميرا متاح في تطبيق الهاتف",{exact:true}).waitFor();
+    const typeCode=async (code)=>{await scanner.getByLabel("رقم الباركود",{exact:true}).fill(code);await scanner.getByRole("button",{name:"بحث",exact:true}).click();};
+    await typeCode("12");
+    await scanner.getByRole("alert").getByText(/من 4 إلى 64/).waitFor();
+    await typeCode("4000000000001");
+    await scanner.getByText("«عطر الياسمين» ليس في مستودعك",{exact:true}).waitFor();
+    await typeCode("0000000000");
+    await scanner.getByText("لا منتج بهذا الباركود",{exact:true}).waitFor();
+    await page.screenshot({ path: path.join(out, "stock-scanner.png") });
+    await typeCode("٦٢٩١٠٤١٥٠٠٢١٣");
+    await scanner.waitFor({state:"detached"});
+    await stockSheet.getByText("الموجود 4 = المتاح 2 + المحجوز 2",{exact:true}).waitFor();
+    await stockSheet.getByText("6291041500213",{exact:true}).waitFor();
+    assert.equal(stockCalls().filter((c)=>c.body.p_filters?.barcode==="6291041500213").length,1,"the scan asks the server for the exact code");
+    await stockSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
+    await stockSheet.waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"فواتير المنتجات",exact:true}).click();
     const invoiceScreen=page.getByTestId("stock-invoice-screen"),invoiceForm=page.getByTestId("sheet-panel");
     await invoiceScreen.getByText("فاتورة #81",{exact:true}).waitFor();
@@ -604,6 +704,22 @@ const http = require("node:http");
     await invoiceForm.getByRole("radio",{name:"الزيوت",exact:true}).click();
     assert.equal(await gallery.getByRole("button",{name:"مجموعة العناية اليومية، المختار 2، أضف قطعة",exact:true}).count(),0);
     await invoiceForm.getByRole("radio",{name:"الكل",exact:true}).click();
+    // A scan in the invoice adds a piece of the product and waits for the next pack.
+    await invoiceForm.getByTestId("invoice-scan").click();
+    const invoiceScanner=page.getByTestId("barcode-scanner");
+    await invoiceScanner.getByLabel("رقم الباركود",{exact:true}).fill("٦٢٩١٠٤١٥٠٠٢١٣");
+    await invoiceScanner.getByRole("button",{name:"بحث",exact:true}).click();
+    await invoiceScanner.getByText("أُضيف زيت الأرغان",{exact:true}).waitFor();
+    await page.screenshot({ path: path.join(out, "invoice-scan.png") });
+    await page.getByTestId("sheet-panel").last().getByRole("button",{name:"إغلاق",exact:true}).click();
+    await invoiceScanner.waitFor({state:"detached"});
+    await invoiceForm.getByText("2 صنف · 3 قطعة",{exact:true}).waitFor();
+    await invoiceForm.getByRole("button",{name:"إنقاص زيت الأرغان",exact:true}).click();
+    await invoiceForm.getByText("1 صنف · 2 قطعة",{exact:true}).waitFor();
+    await invoiceForm.getByLabel("بحث عن منتج",{exact:true}).fill("6291041");
+    await invoiceForm.getByTestId("invoice-gallery").getByRole("button",{name:"إضافة زيت الأرغان",exact:true}).waitFor();
+    assert.equal(await invoiceForm.getByTestId("invoice-gallery").getByRole("button").count(),1,"a typed barcode narrows the gallery");
+    await invoiceForm.getByLabel("بحث عن منتج",{exact:true}).fill("");
     await page.screenshot({ path: path.join(out, "invoice-gallery.png") });
     await invoiceForm.getByRole("button",{name:"مسودة",exact:true}).click();
     await invoiceScreen.getByText("حُفظت مسودة الفاتورة.",{exact:true}).waitFor();
@@ -1744,6 +1860,21 @@ const http = require("node:http");
         "أحمد محمد",
       ),
     );
+    // Offline the stock is the saved list, read-only: search by code and the scanner still find a product.
+    await page.getByTestId("tab-stock").click();
+    await page.getByTestId("stock-source-notice").getByText("بلا اتصال: تعرض آخر جرد محفوظ للقراءة فقط.",{exact:true}).waitFor();
+    await page.getByLabel("بحث في الجرد",{exact:true}).fill("٦٢٩١٠٤");
+    await page.getByRole("button",{name:"زيت منخفض، متاح 2",exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:/مجموعة العناية اليومية، متاح/}).count(),0,"a typed code narrows the saved list");
+    await page.screenshot({ path: path.join(out, "stock-offline.png") });
+    await page.getByRole("button",{name:"مسح البحث",exact:true}).click();
+    await page.getByTestId("stock-scan").click();
+    await page.getByTestId("barcode-scanner").getByLabel("رقم الباركود",{exact:true}).fill("6291041500213");
+    await page.getByTestId("barcode-scanner").getByRole("button",{name:"بحث",exact:true}).click();
+    await page.getByTestId("barcode-scanner").waitFor({state:"detached"});
+    await page.getByTestId("sheet-panel").getByText("اتصل بالإنترنت لعرض حركة هذا المنتج.",{exact:true}).waitFor();
+    await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();
+    await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
     networkDown = false;
     // 3.7: a finished day fills the ring and pops its check once.
     const workingOrders = orders;
@@ -1754,6 +1885,16 @@ const http = require("node:http");
     await page.waitForTimeout(1600);
     await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-done.png") });
     orders = workingOrders;
+    // Online again and still the first captain (who holds stock): a server without captain_stock_page: the saved list, silently, and the movements say they are not there yet.
+    stockServer = false;
+    await page.getByTestId("tab-stock").click();
+    await page.getByRole("button",{name:/^زيت منخفض، متاح \d+$/}).waitFor();
+    assert.equal(await page.getByTestId("stock-source-notice").count(),0,"an older server falls back without a warning");
+    await page.getByRole("button",{name:/^زيت منخفض، متاح \d+$/}).click();
+    await page.getByTestId("sheet-panel").getByText("سجل الحركة غير متاح بعد على الخادم.",{exact:true}).waitFor();
+    await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();
+    await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
+    stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
     await page
@@ -1776,6 +1917,7 @@ const http = require("node:http");
     await page.waitForTimeout(1400);
     await page.screenshot({ path: path.join(out, "today-calm.png") });
     assert.equal(await page.getByTestId("order-" + id).count(), 0);
+    await page.getByTestId("tab-home").click();
     allowed = false;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
@@ -1789,7 +1931,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

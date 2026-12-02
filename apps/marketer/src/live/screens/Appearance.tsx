@@ -9,6 +9,8 @@ import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
 import { rtlRow, Sheet } from "../storefront/controls";
+import { ChangesBar, ChangesReview } from "../storefront/ChangesBar";
+import type { Change } from "../storefront/changes";
 
 export function Appearance({ current, preview, save, close }: {
   current: AppearanceOptions;
@@ -21,13 +23,14 @@ export function Appearance({ current, preview, save, close }: {
   const [draft, setDraft] = useState(current);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [sample, setSample] = useState("ناتشر كير");
   const [samplePressed, setSamplePressed] = useState(false);
   const saving = useRef(false);
-  const changes = [
-    { label: "الألوان", before: schemes[current.theme].label, after: schemes[draft.theme].label },
-    { label: "حجم النص", before: textSizes[current.textSize], after: textSizes[draft.textSize] },
-    { label: "الحواف", before: cornerStyles[current.corners], after: cornerStyles[draft.corners] },
+  const changes: Change[] = [
+    { key: "theme", label: "الألوان", before: schemes[current.theme].label, after: schemes[draft.theme].label },
+    { key: "textSize", label: "حجم النص", before: textSizes[current.textSize], after: textSizes[draft.textSize] },
+    { key: "corners", label: "الحواف", before: cornerStyles[current.corners], after: cornerStyles[draft.corners] },
   ].filter((change) => change.before !== change.after);
   const changed = changes.length > 0;
   function update(value: AppearanceOptions) {
@@ -35,20 +38,30 @@ export function Appearance({ current, preview, save, close }: {
     setFailed(false);
     preview(value);
   }
+  // Discarding returns the live preview to what is applied; the sheet stays open for another try.
+  function discard() {
+    setReviewing(false);
+    update(current);
+  }
+  function undo(key: string) {
+    const next = { ...draft, [key]: current[key as keyof AppearanceOptions] };
+    update(next);
+    if (!(["theme", "textSize", "corners"] as const).some((k) => next[k] !== current[k])) setReviewing(false);
+  }
   async function apply() {
-    if (!changed || saving.current) return;
+    if (!changed || saving.current) return false;
     saving.current = true;
     setBusy(true);
     setFailed(false);
-    try { await save(draft); }
-    catch { setFailed(true); }
+    try { await save(draft); return true; }
+    catch { setFailed(true); return false; }
     finally { saving.current = false; setBusy(false); }
   }
   return (
-    <Sheet title="مظهر التطبيق" busy={busy} onClose={close} footer={<>
-      {changed && <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite">{changes.map((change) => `${change.label}: ${change.after}`).join(" · ")}</Txt>}
-      <Button title="اعتماد المظهر" loading={busy} disabled={!changed} onPress={() => void apply()} />
-    </>}>
+    <>
+    <Sheet title="مظهر التطبيق" busy={busy} onClose={close} footer={changed
+      ? <ChangesBar count={changes.length} discard={discard} review={() => setReviewing(true)} disabled={busy} />
+      : <Txt kind="caption" tone="soft" style={styles.idle}>تظهر المعاينة فوراً، ولا يُعتمد شيء قبل مراجعة التغييرات.</Txt>}>
       <View style={styles.preview}>
         {draft.theme === "night" && <Animated.View pointerEvents="none" entering={ZoomIn.duration(360).reduceMotion(ReduceMotion.System)}
           style={styles.nightReveal} />}
@@ -93,12 +106,17 @@ export function Appearance({ current, preview, save, close }: {
           <Chip key={corners} title={cornerStyles[corners]} radio active={draft.corners === corners}
             disabled={busy} onPress={() => update({ ...draft, corners })} />)}
       </View>
-      {failed && <Banner tone="danger" message="تعذّر حفظ المظهر على هذا الهاتف. حاولي مجدداً." />}
       <View style={styles.options}>
-        <Button title="تجاهل التغييرات" variant="ghost" small disabled={busy} onPress={close} />
         <Button title="استعادة الافتراضي" variant="ghost" small disabled={busy} onPress={() => update(defaultAppearance)} />
       </View>
     </Sheet>
+    {reviewing && <ChangesReview changes={changes} undo={undo} apply={apply} discard={discard} close={() => setReviewing(false)}
+      applyTitle="اعتماد المظهر" busy={busy} error={failed ? "تعذّر حفظ المظهر على هذا الهاتف. حاولي مجدداً." : undefined}
+      note="المعاينة تعرض المظهر الجديد الآن، لكنه لا يُحفظ قبل الاعتماد."
+      visual={(change, side) => change.key === "theme" ? <View style={styles.mini} aria-hidden>
+        {schemes[side === "before" ? current.theme : draft.theme].swatches.map((hex, index) => <View key={hex} style={{ flex: [6, 3, 1][index], backgroundColor: hex }} />)}
+      </View> : null} />}
+    </>
   );
 }
 
@@ -115,4 +133,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   dabs: { height: 20, flexDirection: "row-reverse", borderRadius: radius.pill, overflow: "hidden", borderWidth: 1, borderColor: color.lineStrong },
   pressed: { opacity: 0.70 },
   swatchTitle: { ...rtlRow, gap: space.xs },
+  idle: { textAlign: "center", paddingVertical: space.xs },
+  mini: { width: 34, height: 14, flexDirection: "row-reverse", borderRadius: radius.pill, overflow: "hidden", borderWidth: 1, borderColor: color.lineStrong },
 }));

@@ -3,14 +3,15 @@ import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { CircleAlert, CircleCheck, Clock3, Package } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
-import { Badge, Txt } from "../design/kit";
+import { MeaningBadge } from "@naturecare/ui";
+import { Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
 import { CartMark } from "../design/CartMark";
 import { orderStatusLabel, type Product } from "./model";
+import { orderMeaning, type Meaning } from "./storefront/meaning";
 
 export const safeUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://");
 export const coverOf = (p: Product) =>
@@ -21,14 +22,13 @@ export function thumbOf(product: Product) {
   return safeUrl(cover?.thumb) ? cover.thumb : coverOf(product);
 }
 
-const statusTone: Record<string, "success" | "warning" | "danger" | "neutral"> = {
-  new: "warning", assigned: "neutral", in_delivery: "neutral", no_answer: "warning", closed: "warning", other: "warning",
-  delivered: "success", cancelled: "danger", returned: "danger",
-};
-const statusIcon = { success: CircleCheck, warning: Clock3, danger: CircleAlert, neutral: Package };
-export function StatusBadge({ status }: { status: string }) {
-  const tone = Object.hasOwn(statusTone, status) ? statusTone[status] : "neutral";
-  return <Badge title={orderStatusLabel(status)} tone={tone} icon={statusIcon[tone]} />;
+// Every status badge is one of the kit's four meanings, with its word and its state icon (design standard §3.6).
+export function StateBadge({ label, meaning, align = "end" }: { label: string; meaning: Meaning; align?: "start" | "end" | "auto" }) {
+  return <MeaningBadge label={label} meaning={meaning} icon
+    style={align === "auto" ? undefined : { alignSelf: align === "end" ? "flex-end" : "flex-start" }} />;
+}
+export function StatusBadge({ status, align = "auto" }: { status: string; align?: "start" | "end" | "auto" }) {
+  return <StateBadge label={orderStatusLabel(status)} meaning={orderMeaning(status)} align={align} />;
 }
 // Statuses that need the marketer's attention (the captain could not finish, or nobody picked the order up yet).
 export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);

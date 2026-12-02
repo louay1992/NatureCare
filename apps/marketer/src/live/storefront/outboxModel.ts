@@ -1,0 +1,116 @@
+// Orders created without a connection (owner batch, 2 December 2026; development plan §5.4). An order the marketer
+// confirms offline is kept on the phone with its request id and sent when the server is reachable again. The id never
+// changes between attempts, so a send whose answer was lost is answered by the server with the same order
+// (commerce_submit_order is idempotent per request id). Pure logic only; the hook lives in ../outbox.ts.
+import type { Catalog, Customer, Item, Quote } from "../model";
+import type { Meaning } from "./meaning";
+
+export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
+export type OutboxPacket = {
+  p_request: string;
+  /** Empty until the server priced the order; once set it is kept for every resend of the same id. */
+  p_revision: string;
+  p_province: string;
+  p_area: string;
+  p_customer: Customer;
+  p_items: Item[];
+};
+export type OutboxTotals = { items_total: number; delivery_fee: number | null; total: number | null; profit: number };
+export type OutboxEntry = {
+  id: string;
+  packet: OutboxPacket;
+  expected: OutboxTotals;
+  lines: { name: string; qty: number }[];
+  place: string;
+  state: OutboxState;
+  attempts: number;
+  createdAt: number;
+  updatedAt: number;
+  /** A submit with a fixed revision left the phone at least once: the order may already exist on the server. */
+  reached?: boolean;
+  error?: string;
+  review?: { revision: string; items_total: number; delivery_fee: number; total: number; reason: string };
+  orderId?: string;
+  sentAt?: number;
+};
+
+export type OfflineEstimate = OutboxTotals & { lines: { name: string; qty: number; unit_price: number }[]; missing: string[]; place: string };
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** What the order would cost from the catalogue saved on the phone (prices may have changed since). */
+export function offlineEstimate(catalog: Catalog, cart: Item[], province: string, area: string): OfflineEstimate {
+  const byId = new Map(catalog.products.map((p) => [p.id, p]));
+  const missing: string[] = [];
+  const lines: OfflineEstimate["lines"] = [];
+  let itemsTotal = 0;
+  let profit = 0;
+  for (const item of cart) {
+    const product = byId.get(item.product_id);
+    if (!product) { missing.push(item.product_id); continue; }
+    const unit = cents(Number(product.price) + Number(item.profit));
+    lines.push({ name: product.name, qty: item.qty, unit_price: unit });
+    itemsTotal += unit * item.qty;
+    profit += Number(item.profit) * item.qty;
+  }
+  const place = catalog.areas.find((a) => a.id === area);
+  const fee = place?.delivery_fee == null ? null : Number(place.delivery_fee);
+  const provinceName = catalog.provinces.find((p) => p.id === province)?.name;
+  return {
+    items_total: cents(itemsTotal), delivery_fee: fee, total: fee == null ? null : cents(itemsTotal + fee), profit: cents(profit),
+    lines, missing, place: [provinceName, place?.name].filter(Boolean).join(" · "),
+  };
+}
+
+/** Why a fresh server quote needs her decision before sending, or null when it matches what she confirmed. */
+export function quoteChange(expected: OutboxTotals, quote: Pick<Quote, "items_total" | "delivery_fee" | "total">): string | null {
+  const same = (a: number | null, b: number) => a != null && Math.abs(a - Number(b)) < 0.005;
+  const items = same(expected.items_total, quote.items_total);
+  const fee = expected.delivery_fee == null || same(expected.delivery_fee, quote.delivery_fee);
+  if (items && fee) return null;
+  if (!items && !fee) return "تغيّر سعر المنتجات وأجرة التوصيل منذ حفظ الطلب.";
+  return items ? "تغيّرت أجرة التوصيل منذ حفظ الطلب." : "تغيّر سعر المنتجات منذ حفظ الطلب.";
+}
+
+/** A refusal that means the price moved, not that the order is wrong: price it again and ask her. */
+export const priceMoved = (message: string) => /تغيّر السعر|أجرة التوصيل؛ راجع/.test(message);
+
+export function newEntry(packet: OutboxPacket, estimate: OfflineEstimate, now: number): OutboxEntry {
+  return {
+    id: packet.p_request, packet, expected: { items_total: estimate.items_total, delivery_fee: estimate.delivery_fee, total: estimate.total, profit: estimate.profit },
+    lines: estimate.lines.map(({ name, qty }) => ({ name, qty })), place: estimate.place,
+    state: "queued", attempts: 0, createdAt: now, updatedAt: now,
+  };
+}
+
+/** Read what was stored on the phone: unknown shapes are dropped, an interrupted send is queued again, and sent
+ *  entries are kept for a day so she can still see the confirmation. */
+export function readOutbox(value: unknown, now: number): OutboxEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((e): e is OutboxEntry => !!e && typeof e === "object" && typeof (e as OutboxEntry).id === "string"
+    && !!(e as OutboxEntry).packet && typeof (e as OutboxEntry).packet.p_request === "string")
+    .filter((e) => e.state !== "sent" || now - (e.sentAt ?? e.updatedAt) < 24 * 3600_000)
+    .map((e) => (e.state === "sending" ? { ...e, state: "queued" as const } : e));
+}
+
+export function outboxCounts(entries: OutboxEntry[]) {
+  const waiting = entries.filter((e) => e.state === "queued" || e.state === "sending").length;
+  const attention = entries.filter((e) => e.state === "failed" || e.state === "review").length;
+  return { waiting, attention, sent: entries.filter((e) => e.state === "sent").length, open: waiting + attention };
+}
+
+export const outboxStates: Record<OutboxState, { label: string; meaning: Meaning }> = {
+  queued: { label: "بانتظار الاتصال", meaning: "attention" },
+  sending: { label: "جارٍ الإرسال", meaning: "info" },
+  sent: { label: "تم الإرسال", meaning: "done" },
+  failed: { label: "تعذّر الإرسال", meaning: "problem" },
+  review: { label: "تحتاج مراجعتك", meaning: "attention" },
+};
+
+/** Arabic count of saved orders: «طلب واحد»، «طلبان»، «3 طلبات»، «11 طلباً». */
+export function ordersCount(n: number) {
+  if (n === 1) return "طلب واحد";
+  if (n === 2) return "طلبان";
+  if (n >= 3 && n <= 10) return `${n} طلبات`;
+  return `${n} طلباً`;
+}

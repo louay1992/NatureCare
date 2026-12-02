@@ -43,6 +43,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
   status: "delivered", delivered_at: new Date().toISOString(), status_at: new Date().toISOString(),
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
+const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -50,7 +51,20 @@ const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5
   tiers:[{id:1,title:"بداية",threshold:0,benefits:""},{id:2,title:"متألقة",threshold:500,benefits:"إنجازك محفوظ"},{id:3,title:"متميزة",threshold:1500,benefits:""}],
   rewards:[{id:"gift-kit",name:"مجموعة العناية",description:"هدية للعناية اليومية",kind:"product",category:"product",points:120,cash:0,quantity:3,image_url:img,terms:"هدية للاستعمال الشخصي",delivery_method:"توصيل مع الكابتن دون أجرة إضافية"},
     {id:"sales-kit",name:"حقيبة عرض",description:"لتنظيم العينات",kind:"gift",category:"sales",points:200,cash:0,quantity:2}],
-  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:"2026-12-12T08:00:00Z"}] };
+  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:"2026-12-12T08:00:00Z",voucher_kind:"percent",voucher_value:"10.00",voucher_cap:"20000.00",voucher_days:14},
+    {id:"goal-2",title:"تحدي سيروم الورد",progress:8,target:8,reward:"قسيمة 25,000 ل.س تُضاف إلى الرصيد",ends_at:"2026-12-20T08:00:00Z",voucher_kind:"fixed",voucher_value:"25000.00",voucher_days:10}] };
+// Goal vouchers (supabase/migrations/20261202070000_goal_vouchers.sql): one of each status.
+const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+Object.assign(club, { voucher_schema: 1, vouchers: [
+  { id: "voucher-fixed", code: "NC-7A2F-19C4", goal_id: "goal-2", title: "تحدي سيروم الورد", kind: "fixed", value: "25000.00", cap: null, issued_at: hoursAgo(20), expires_at: hoursAgo(-9 * 24), state: "active", status: "active" },
+  { id: "voucher-percent", code: "NC-0B3D-88E1", goal_id: "goal-old", title: "هدف تشرين", kind: "percent", value: "10.00", cap: "20000.00", issued_at: hoursAgo(5 * 24), expires_at: hoursAgo(-40), state: "active", status: "active" },
+  { id: "voucher-used", code: "NC-5C1E-0D7A", goal_id: "goal-old2", title: "أسبوع العناية", kind: "fixed", value: "15000.00", cap: null, issued_at: hoursAgo(20 * 24), expires_at: hoursAgo(6 * 24), state: "used", status: "used", used_at: hoursAgo(12 * 24), amount: "15000.00" },
+  { id: "voucher-expired", code: "NC-91AB-44F2", goal_id: "goal-old3", title: "تحدي الخريف", kind: "percent", value: "5.00", cap: "10000.00", issued_at: hoursAgo(40 * 24), expires_at: hoursAgo(26 * 24), state: "active", status: "expired" },
+], voucher_orders: [
+  { id: "voucher-order-1", order_no: 104, created_at: hoursAgo(72), delivered_at: hoursAgo(50), base: "86000.00" },
+  { id: "voucher-order-2", order_no: 105, created_at: hoursAgo(30), delivered_at: hoursAgo(10), base: "240000.00" },
+] });
+const voucherCalls = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
@@ -77,6 +91,7 @@ const server = http.createServer((q, r) => {
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (changesReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -144,6 +159,17 @@ const server = http.createServer((q, r) => {
       else if(p_action==="reminders") club.preferences.expiry_reminders=p_value==="true";
       else if(p_action==="account_target") club.preferences.account_target=p_value==="true";
       else if(p_action==="remind_days") club.preferences.remind_days=Number(p_value);
+      return j(club);
+    }
+    if (u.pathname.endsWith("/marketer_redeem_goal_voucher")) {
+      const { p_voucher, p_order } = JSON.parse(r.request().postData());
+      voucherCalls.push({ p_voucher, p_order });
+      const v = club.vouchers.find((x) => x.id === p_voucher);
+      if (v.state === "used") return j({ message: "استُخدمت هذه القسيمة من قبل", code: "P0001" }, 400);
+      const base = Number(club.voucher_orders.find((o) => o.id === p_order)?.base ?? 0);
+      Object.assign(v, { state: "used", status: "used", used_at: new Date().toISOString(), order_id: p_order,
+        amount: String(v.kind === "fixed" ? Number(v.value) : Math.min(Number(v.cap), Math.round(base * Number(v.value)) / 100)) });
+      club.voucher_orders = club.voucher_orders.filter((o) => o.id !== p_order);
       return j(club);
     }
     if (u.pathname.endsWith("/marketer_club_redeem")) {
@@ -252,6 +278,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_ORDERS === "1") {
     await require("./review-orders.cjs").runOrderReview({ page, shot, out, fixture: orderReview });
     assert.deepEqual(errors, [], "December order contracts have no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_CHANGES === "1") {
+    await require("./review-changes.cjs").runChangesReview({ page, shot, out, fixture: changesReview });
+    assert.deepEqual(errors, [], "December 2 marketer changes have no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {
@@ -642,7 +673,21 @@ const server = http.createServer((q, r) => {
   await page.getByRole("radio", { name: "أكبر", exact: true }).click();
   await page.getByRole("radio", { name: "حادة", exact: true }).click();
   await page.getByText("معاينة وردي وسماوي", { exact: true }).waitFor();
+  await page.getByTestId("changes-bar").getByText("3 تغييرات", { exact: true }).waitFor();
   await shot("08b-appearance");
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+  await page.getByRole("heading", { name: "مراجعة التغييرات", exact: true }).waitFor();
+  for (const name of ["الألوان: من ناتشر كير إلى وردي وسماوي", "حجم النص: من عادي إلى أكبر", "الحواف: من هادئة إلى حادة"])
+    await page.getByLabel(name, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "التراجع عن تغيير حجم النص", exact: true }).click();
+  await page.getByLabel("حجم النص: من عادي إلى أكبر", { exact: true }).waitFor({ state: "hidden" });
+  assert.ok(await page.getByRole("radio", { name: "عادي", exact: true }).isChecked(), "undoing one change returns that option");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+  await page.getByRole("heading", { name: "مراجعة التغييرات", exact: true }).waitFor({ state: "hidden" });
+  await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
+  await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+  await shot("08b2-appearance-review");
   await page.getByRole("button", { name: "اعتماد المظهر", exact: true }).click();
   await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
@@ -650,8 +695,9 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("radio", { name: "أكبر", exact: true }).isChecked());
   assert.ok(await page.getByRole("radio", { name: "حادة", exact: true }).isChecked());
   await page.getByRole("radio", { name: "ناتشر كير", exact: true }).click();
+  await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
-  await page.getByRole("button", { name: "مظهر التطبيق", exact: true }).click();
+  await page.getByTestId("changes-bar").waitFor({ state: "hidden" });
   assert.ok(await page.getByRole("radio", { name: "وردي وسماوي", exact: true }).isChecked());
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "الرصيد وكشف الحركات", exact: true }).click();
@@ -762,9 +808,36 @@ const server = http.createServer((q, r) => {
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
   await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
+  // Goal vouchers: the goal shows its voucher, «قسائمي» lists every status, a fixed voucher goes to the balance and a
+  // percent voucher asks for one of the eligible orders.
+  await page.getByRole("heading", { name: "قسائمي", exact: true }).waitFor();
+  await page.getByText("2 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
+  for (const label of ["فعّالة", "تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);
+  await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).waitFor();
+  await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "قسائمي", exact: true }).scrollIntoViewIfNeeded();
+  await shot("11d-goal-vouchers");
+  await page.getByRole("button", { name: "اختاري طلباً للقسيمة", exact: true }).click();
+  const best = page.getByRole("radio", { name: "طلب 105، تضيف القسيمة 20,000 ل.س", exact: true });
+  await best.waitFor();
+  assert.equal(await best.getAttribute("aria-checked"), "true", "the best order is preselected");
+  await page.getByRole("radio", { name: "طلب 104، تضيف القسيمة 8,600 ل.س", exact: true }).click();
+  await shot("11e-voucher-percent");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await best.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "أضيفي القسيمة إلى رصيدي", exact: true }).click();
+  await page.getByRole("button", { name: "تأكيد استخدام القسيمة", exact: true }).waitFor();
+  await shot("11f-voucher-fixed");
+  await page.getByRole("button", { name: "تأكيد استخدام القسيمة", exact: true }).click();
+  await page.getByText("أُضيفت قيمة القسيمة إلى رصيدك", { exact: true }).waitFor();
+  assert.deepEqual(voucherCalls, [{ p_voucher: "voucher-fixed", p_order: null }]);
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="مستخدمة"]').length === 2);
+  await shot("11g-voucher-used");
   await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();
   await page.getByRole("button",{name:"إخفاء الحديقة",exact:true}).click();
   await page.getByRole("button",{name:"إيقاف تنبيه انتهاء النقاط",exact:true}).click();
+  // Each choice is saved by its own request; wait for both to reach the fake server before checking them.
+  for (let i = 0; i < 50 && !(club.preferences.garden === "hide" && club.preferences.expiry_reminders === false); i++) await page.waitForTimeout(100);
   assert.equal(club.preferences.garden,"hide");assert.equal(club.preferences.expiry_reminders,false);
   await page.getByRole("button",{name:"تم",exact:true}).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();

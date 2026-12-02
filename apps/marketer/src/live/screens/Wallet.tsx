@@ -10,7 +10,9 @@ import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
 import { ChevronLeft } from "lucide-react-native";
-import { Badge, Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
+import { Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
+import { StateBadge } from "../parts";
+import { pickupMeaning } from "../storefront/meaning";
 import { Receipt } from "../../design/Receipt";
 import { cancelPickup } from "../pickupApi";
 import { confirmOnDevice } from "../authProtection";
@@ -263,7 +265,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         </> : selected.withdrawal ? <Card>
           {selected.withdrawal.request_no != null && <Row label="رقم الطلب" value={String(selected.withdrawal.request_no)} />}
           {!!selected.state && <View style={styles.statusRow}>
-            <Txt>الحالة</Txt><Badge title={selected.state} tone={selected.status === "pending" ? "warning" : "neutral"} />
+            <Txt>الحالة</Txt><StateBadge label={selected.state} meaning={pickupMeaning(selected.status, selected.withdrawal?.cancelled_by_owner)} align="auto" />
           </View>}
           {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
           {!!destination && <Row label="منطقة التسليم" value={destination} />}

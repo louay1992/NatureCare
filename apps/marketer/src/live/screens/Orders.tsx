@@ -93,7 +93,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   );
 }
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact" }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt }: {
   orders: Order[];
   open: (id: string) => void;
   refreshing: boolean;
@@ -104,10 +104,15 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   openCustomers: () => void;
   openWalletOrders?: () => void;
   density?: "compact" | "detailed";
+  /** Orders kept on the phone until the connection returns, shown above the list. */
+  outbox?: React.ReactNode;
+  offline?: boolean;
+  syncedAt?: number;
 }) {
   const color = usePalette();
   const orderStyles = useOrderStyles();
   const [group, setGroup] = useState("all");
+  const shownAt = syncedAt ?? updatedAt;
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(defaultOrderFilters);
   const [draft, setDraft] = useState<OrderFilters>();
@@ -165,7 +170,11 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         <FlashList data={list} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} />}
           contentContainerStyle={orderStyles.records}
-          ListHeaderComponent={updatedAt ? <Txt kind="caption" tone="faint" style={orderStyles.updated}>آخر تحديث {formatDate(new Date(updatedAt).toISOString())}</Txt> : null}
+          ListHeaderComponent={<>
+            {outbox}
+            {!!shownAt && <Txt kind="caption" tone={offline ? "warning" : "faint"} style={orderStyles.updated}>
+              {offline ? "نسخة محفوظة على الهاتف · " : ""}آخر تحديث {formatDate(new Date(shownAt).toISOString())}</Txt>}
+          </>}
           ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
           renderItem={({ item, target }) => <OrderCard order={item} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt}
             loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
@@ -224,12 +233,13 @@ function Timeline({ order }: { order: Order }) {
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  // Reloaded whenever the order's status changes (after a refresh or a notification).
+  // Reloaded whenever the order's status or contents change (after a refresh, a notification or her own edit).
+  const content = `${order.status}:${order.total}:${order.customer_name}:${order.customer_phone}:${order.customer_address}:${order.customer_note ?? ""}`;
   useEffect(() => {
     let active = true;
     service.orderEvents(order.id).then((e) => active && (setEvents(e), setFailed(false))).catch(() => active && setFailed(true));
     return () => { active = false; };
-  }, [order.id, order.status, retry]);
+  }, [order.id, content, retry]);
   return (
     <Card>
       <Txt kind="heading">مراحل الطلب</Txt>
@@ -250,7 +260,8 @@ function Timeline({ order }: { order: Order }) {
           </View>
           <View style={{ flex: 1 }}>
             <Txt style={{ fontFamily: n === (events?.length ?? 0) - 1 ? "ArabicBold" : "Arabic" }}>
-              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة" : orderStatusLabel(e.status)}
+              {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة"
+                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب" : orderStatusLabel(e.status)}
             </Txt>
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>
@@ -261,8 +272,10 @@ function Timeline({ order }: { order: Order }) {
   );
 }
 
-export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards }: {
+export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards, manage }: {
   order: Order; hideAmounts: boolean; onRefresh: () => void; busy: boolean; actionCards?: React.ReactNode;
+  /** Edit or cancel before delivery starts (rendered only while the order still allows it). */
+  manage?: React.ReactNode;
 }) {
   const orderStyles = useOrderStyles();
   const pr = orderProfit(o);
@@ -294,6 +307,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
+      {manage}
       <Timeline order={o} />
       <OrderRevisionsView order={o} hideAmounts={hideAmounts} />
       <Card>

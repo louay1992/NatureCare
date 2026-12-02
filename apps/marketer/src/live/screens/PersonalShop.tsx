@@ -25,7 +25,7 @@ import { formatDate, formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
-import { Photo, Stepper } from "../parts";
+import { Photo, StatusBadge, Stepper } from "../parts";
 import { confirmOnDevice } from "../authProtection";
 import { checkoutCustomer, type Customer } from "../model";
 import { client, ServerError } from "../api";
@@ -728,21 +728,7 @@ export function PersonalShop({
                 <Txt kind="small" tone="soft">
                   {formatDate(o.created_at)} · {personalOrderState(o.state)}
                 </Txt>
-                <Txt>
-                  {(
-                    {
-                      new: "بانتظار الإسناد",
-                      assigned: "أُسند للكابتن",
-                      in_delivery: "قيد التوصيل",
-                      delivered: "تم التسليم",
-                      cancelled: "ملغى",
-                      returned: "مرتجع",
-                      no_answer: "لم يتم الرد",
-                      closed: "مغلق",
-                      other: "ملاحظة من الكابتن",
-                    } as Record<string, string>
-                  )[o.status] ?? o.status}
-                </Txt>
+                <StatusBadge status={o.status} align="end" />
                 {(o.discount ?? 0) + (o.delivery_discount ?? 0) > 0 && (
                   <Row tone="success" label="وفّرتِ بعرض الإدارة" value={money((o.discount ?? 0) + (o.delivery_discount ?? 0))} />
                 )}

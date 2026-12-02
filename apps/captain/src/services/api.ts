@@ -24,6 +24,7 @@ import type {
   Stock,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
+import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
 import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPreferences, StockRequestContext, StockRequestPage, StockRequestDetails } from "../domain/peer-transfers";
@@ -70,12 +71,13 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
 }
 /** Features newer than the server answer "not found": the app keeps working without them. */
 // On hand comes from the stock table; reserved and the image from captain_stock when the server has it.
-function withLevels(stock: Stock[], levels?: { rows: { product_id: string; reserved: number; image: string | null; category?: string | null }[] }) {
+type Levels = { rows: { product_id: string; reserved: number; image: string | null; category?: string | null; barcode?: string | null }[] };
+function withLevels(stock: Stock[], levels?: Levels) {
   if (!levels?.rows) return stock;
   const by = new Map(levels.rows.map((r) => [r.product_id, r]));
   return stock.map((s) => {
     const l = s.product_id ? by.get(s.product_id) : undefined;
-    return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image, category: l.category ?? null } : { ...s, reserved: 0 };
+    return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image, category: l.category ?? null, barcode: l.barcode ?? null } : { ...s, reserved: 0 };
   });
 }
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
@@ -230,6 +232,16 @@ const methods = {
       p_id:id,p_request:request,p_revision:revision,p_action:"receive",p_payload:payload,
     }));
   },
+  /** One page of the captain's stock from the server; undefined when the server has no captain_stock_page yet. */
+  async stockPage(filters: StockFilters, offset = 0) {
+    const page = optional<StockPage>(await client.rpc("captain_stock_page", { p_filters: filters, p_offset: offset }));
+    return validStockPage(page) ? page : undefined;
+  },
+  /** One product's movements in the captain's warehouse, newest first; undefined on an older server. */
+  async stockMovements(product: string, offset = 0) {
+    const page = optional<MovementPage>(await client.rpc("captain_stock_movements", { p_product: product, p_offset: offset }));
+    return page && Array.isArray(page.rows) ? page : undefined;
+  },
   async inventoryInvoiceProducts(search: string) {
     return unwrap<InvoiceProduct[]>(await client.rpc("inventory_invoice_products", { p_search: search }));
   },
@@ -328,7 +340,7 @@ const methods = {
       captain,
       subscription,
       orders,
-      stock: withLevels(data[1] || [], optional<{ rows: { product_id: string; reserved: number; image: string | null; category?: string | null }[] }>(extras[2])),
+      stock: withLevels(data[1] || [], optional<Levels>(extras[2])),
       payments: data[2] || [],
       balance: data[3],
       settings: Object.fromEntries(

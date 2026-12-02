@@ -1,4 +1,5 @@
 import { ProtectionSettings, type Protection } from "./Protection";
+import { GoogleAccount } from "./GoogleAccount";
 import React, { useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -164,6 +165,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
           </View>
         </Pressable>
       ))}
+      <GoogleAccount />
       <ProtectionSettings protection={protection} />
       {!!message && <Banner tone="success" message={message} />}
       {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث الحساب", onPress: () => { setError(""); setTarget((count) => count + 1); } }} />}

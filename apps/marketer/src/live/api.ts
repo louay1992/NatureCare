@@ -4,7 +4,7 @@ import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
-import type { Catalog, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
+import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
 import { createOrderReadQueue } from "./storefront/orderReadQueue";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
@@ -21,6 +21,8 @@ export const client = createClient(server.url, server.key, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
+    // PKCE for the Google browser flow (google.ts); password sign-in is unaffected.
+    flowType: "pkce",
     lock: processLock,
     storage: authStorage,
   },
@@ -115,6 +117,9 @@ async function orderHistory(): Promise<Order[]> {
   }
 }
 const orderRead = createOrderReadQueue();
+export type OrderChangeResult = { order_id: string; status: string; changed?: boolean; summary?: string[]; total?: number; cancelled_by?: string };
+/** The order moved on (assigned, out for delivery, closed) after the screen was drawn. */
+export const isMovedOn = (error: unknown) => error instanceof ServerError && error.code === "NC409";
 export const service = {
   register,
   changePassword,
@@ -135,6 +140,12 @@ export const service = {
       p_area: area,
       p_items: items,
     }),
+  // Her own ordinary order before delivery starts. Each call carries a request id: a resend after a lost answer
+  // returns the first result. A stale status comes back as SQLSTATE NC409 (see isMovedOn).
+  editOrder: (request: string, order: string, expected: string, items: { product_id: string; qty: number }[], customer: Customer) =>
+    rpc<OrderChangeResult>("marketer_edit_order", { p_request: request, p_order: order, p_expected_status: expected, p_items: items, p_customer: customer }),
+  cancelOrder: (request: string, order: string, expected: string, reason: string) =>
+    rpc<OrderChangeResult>("marketer_cancel_order", { p_request: request, p_order: order, p_expected_status: expected, p_reason: reason }),
   submit: async (payload: Submission) => {
     try {
       return await rpc<string>("commerce_submit_order", payload);

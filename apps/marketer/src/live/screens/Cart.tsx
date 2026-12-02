@@ -24,6 +24,9 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
+import { StateGlyph } from "@naturecare/ui";
+import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
+import type { OutboxEntry } from "../storefront/outboxModel";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -191,9 +194,11 @@ function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
 
 // ---- Checkout: customer -> place -> review/confirm ---------------------------------------------------------
 type KnownCustomer = { name: string; phone: string; address?: string | null };
-export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void }) {
+export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
+  /** The order just kept on the phone without a connection, and how to keep one (see ../outbox.ts). */
+  queued?: OutboxEntry; keepOffline?: () => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void }) {
   const color = usePalette();
-  const [step, setStep] = useState(sales.pending ? 3 : sales.quote || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? 3 : 1);
+  const [step, setStep] = useState(sales.pending ? 3 : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? 3 : 1);
   const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
@@ -237,7 +242,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         if (!sales.province || !sales.area) throw Error("اختاري المحافظة والمنطقة.");
         if (c.address.trim().length < 3) throw Error("اكتبي عنواناً تفصيلياً.");
         checkoutCustomer(c);
-        void run(async () => { await sales.review(); setStep(3); });
+        void run(async () => { await sales.review(catalog); setStep(3); });
       }
     } catch (e) { setFieldError((e as Error).message); }
   }
@@ -254,6 +259,21 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
       ]} /> : <Banner tone="success" message="استلم النظام طلبك وحجز ثمنه من رصيدك. جارٍ تحميل رقمه وتفاصيله." />}
       <Button send completed title="أُرسل الطلب" onPress={() => {}} />
       {openWalletOrders && <Button title="سجل طلباتي من الرصيد" onPress={openWalletOrders} />}
+      {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
+    </ScrollView>;
+  }
+  if (queued && outboxActions) {
+    const sent = queued.state === "sent";
+    return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
+      <View style={{ alignItems: "center", gap: space.sm, paddingTop: space.md }} accessibilityLiveRegion="polite">
+        <StateGlyph key={queued.state} meaning={sent ? "done" : queued.state === "failed" ? "problem" : queued.state === "review" ? "attention" : "info"} size={52} />
+        <Txt kind="title" style={{ textAlign: "center" }} accessibilityRole="header">{sent ? "أُرسل الطلب المحفوظ" : "حُفظ الطلب على هذا الهاتف"}</Txt>
+        <Txt tone="soft" style={{ textAlign: "center" }}>{sent
+          ? "عاد الاتصال واستلم النظام الطلب."
+          : "يُرسل تلقائياً حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر. إن تغيّر السعر نطلب موافقتك أولاً."}</Txt>
+      </View>
+      <OutboxCard entry={queued} hideAmounts={hideAmounts} actions={outboxActions} receipt />
+      {newOrder && <Button title="طلب جديد" icon={Plus} onPress={newOrder} />}
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
     </ScrollView>;
   }
@@ -357,6 +377,18 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
                 {sales.balanceQuote.remaining < 0 && <Banner tone="danger" message={balanceShort} />}
               </>
             )
+          ) : sales.estimate && !q ? (
+            <>
+              <Txt kind="title">مراجعة الطلب دون اتصال</Txt>
+              <Banner tone="warning" message="لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على الهاتف، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال." />
+              <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
+              <Txt tone="soft">{[sales.estimate.place, c.address].filter(Boolean).join(" · ")}</Txt>
+              {sales.estimate.lines.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
+              <Row label="قيمة المنتجات" value={hide(sales.estimate.items_total)} />
+              <Row label="أجرة التوصيل" value={sales.estimate.delivery_fee == null ? "تُحسب عند الإرسال" : hide(sales.estimate.delivery_fee)} />
+              <Row label="ربحك المتوقع" value={hide(sales.estimate.profit)} tone="success" />
+              <Row label="المطلوب من الزبون (تقديري)" value={sales.estimate.total == null ? "—" : hide(sales.estimate.total)} strong tone="brand" />
+            </>
           ) : (
             q && (
               <>
@@ -377,8 +409,11 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
             {openOrder && <Button title="عرض الطلب السابق" small variant="ghost" onPress={() => openOrder(duplicate.id)} />}
             <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
           </Card>}
-          <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
-            disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void confirm()} />
+          {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
+            <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline()} />
+            <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog); })} />
+          </> : <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
+            disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void confirm()} />}
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStep(2); }} />}
         </Card>
       )}

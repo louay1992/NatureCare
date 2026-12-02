@@ -28,9 +28,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await form('campaign').getByLabel('البداية بتوقيت دمشق',{exact:true}).fill('2026-12-01T09:00');await form('campaign').getByLabel('النهاية بتوقيت دمشق',{exact:true}).fill('2026-12-05T21:00');await form('campaign').getByLabel('تفعيل الحملة',{exact:true}).check();
   await form('campaign').getByRole('button',{name:'حفظ الحملة',exact:true}).click();await page.waitForFunction(()=>window.clubCalls.some(x=>x[0]==='marketer_point_campaigns'));
   assert.equal((await call('marketer_point_campaigns')).collection_id,'collection-1');assert.equal((await call('marketer_point_campaigns')).starts_at,'2026-12-01T06:00:00.000Z');
-  await sheet.getByRole('button',{name:'الأهداف',exact:true}).click();await form('goal').getByLabel('معيار التحدي',{exact:true}).selectOption('repeat');
-  for(const input of await form('goal').locator('input[required]').all()){if(!await input.inputValue()){const type=await input.getAttribute('type');await input.fill(type==='number'?'3':type==='datetime-local'?'2026-12-01T09:00':'عودة عميل');}}
-  const end=form('goal').locator('input[name="ends_at"]');await end.fill('2026-12-15T21:00');await form('goal').locator('button[type="submit"]').click();await page.waitForFunction(()=>window.clubCalls.some(x=>x[0]==='marketer_sales_goals'));assert.equal((await call('marketer_sales_goals')).metric,'repeat');
+  // Goals open the creation wizard (covered step by step in tests/goal-wizard-browser.cjs); cancelling returns to the list.
+  await sheet.getByRole('button',{name:'الأهداف',exact:true}).click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).click();
+  await sheet.getByRole('list',{name:'خطوات إنشاء الهدف'}).waitFor();await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('repeat');
+  await sheet.getByRole('button',{name:'إلغاء',exact:true}).click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).waitFor();
   await sheet.getByRole('button',{name:'طلبات الجوائز',exact:true}).click();await c1.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');await c1.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_captain,'captain-1');
   await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).click();await c1.getByRole('button',{name:'إثبات استرجاع الهدية وإلغاء',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_revision,1);
   // A claim without a delivery address (older apps): the admin enters the recipient while preparing.
