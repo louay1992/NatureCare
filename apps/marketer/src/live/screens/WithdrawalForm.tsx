@@ -180,7 +180,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       disabled={!canSend} onPress={() => void send()} />;
   return (
     <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || success}
-      title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}>
+      title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}
+      revealEnd={step === "amount"}>
       {step === "delivery" && <>
         {modern && <Field label="اسم المستلم" error={name.length > 0 && name.trim().length < 2 ? "اكتبي اسم المستلم بحرفين على الأقل." : undefined}
           value={name} onChangeText={setName} maxLength={100} autoComplete="name" />}

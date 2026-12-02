@@ -20,8 +20,8 @@ export type Rect = { x: number; y: number; w: number; h: number; root?: { w: num
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
-export function ComposerFrame({ visible, origin, onExited, title, hero, steps, step, children, footer, onClose, busy, front }: {
-  visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
+export function ComposerFrame({ visible, origin, onExited, title, hero, steps, step, children, footer, onClose, busy, front, revealEnd = false }: {
+  revealEnd?: boolean; visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
   children: React.ReactNode; footer: React.ReactNode; onClose: () => void; busy: boolean; front: React.ReactNode;
 }) {
   const color = usePalette();
@@ -52,10 +52,13 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
     clearTimeout(revealTimer.current);
     revealTimer.current = setTimeout(() => {
       if (Platform.OS === "web" || !Keyboard.isVisible()) return;
+      // A step whose summary sits under its field (the amount and its net) scrolls to its end, so the field and what
+      // it changes are both in view above the keyboard; other steps bring the focused field into view.
+      if (revealEnd) { scroll.current?.scrollToEnd({ animated: true }); return; }
       const input = TextInput.State.currentlyFocusedInput();
       if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
     }, 160);
-  }, []);
+  }, [revealEnd]);
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", () => { setKeyboardOpen(true); reveal(); });
     const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
@@ -127,7 +130,8 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
             </View>
           </ScrollView>
           </KeyboardFocus.Provider>
-          <SafeAreaView edges={["bottom"]} style={styles.footer}>{footer}</SafeAreaView>
+          {/* The bottom safe area matters only without the keyboard; with it open the footer sits right on the keyboard. */}
+          <SafeAreaView edges={keyboardOpen ? [] : ["bottom"]} style={styles.footer}>{footer}</SafeAreaView>
         </KeyboardAvoidingView>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, veil]}>
           <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
