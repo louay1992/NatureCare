@@ -1,0 +1,217 @@
+// Door delivery and Sham Cash payments (owner batch, 2 December 2026; server 20261202150000), against synthetic
+// server answers only: order tags, the door choice and its fee confirmation, the home address, each payment method,
+// the review, the prepaid code with copy and WhatsApp, and «تم الدفع» after the captain confirms.
+// REVIEW_PAYMENT=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+function createPaymentFixture() {
+  const now = () => new Date().toISOString();
+  const line = (product_id, name, qty, unit_price, profit) => ({ product_id, name, qty, unit_price, profit });
+  const pay = (delivery_mode, method, status, door_fee = 0) => ({ delivery_mode, door_fee, area_fee: 5000, method, status,
+    method_label: { cash: "نقداً عند الاستلام", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً" }[method] });
+  const base = { customer_phone: "0933111222", customer_address: "المزة - شارع الجلاء", customer_note: null, assignment_reason: null,
+    province: "دمشق", area: "المزة", area_id: "a1", adjustments: [], created_at: now() };
+  const order = (o) => { o.items_total = o.items.reduce((a, i) => a + i.unit_price * i.qty, 0); o.total = o.items_total + o.delivery_fee; return o; };
+  const state = {
+    quotes: [], submits: [], codeReads: 0, paidAfterSubmit: false,
+    options: { door_enabled: true, door_fee: 1500, shamcash_enabled: true },
+    catalog: { categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }],
+      areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }, { id: "a2", name: "دمّر", province_id: "pr1", delivery_fee: 6000 }],
+      products: [{ id: "p1", name: "كريم مرطّب", category_id: "c1", description: "كريم يومي", price: 45000, max_profit: 5000, max_order_qty: 6, media: [] }] },
+    orders: [
+      order({ ...base, id: "d1", order_no: 301, status: "assigned", customer_name: "سلمى الحلبي", delivery_fee: 6500, items: [line("p1", "كريم مرطّب", 1, 50000, 5000)],
+        payment: pay("door", "shamcash_prepaid", "awaiting", 1500) }),
+      order({ ...base, id: "d2", order_no: 302, status: "in_delivery", customer_name: "ريم الخطيب", delivery_fee: 6500, items: [line("p1", "كريم مرطّب", 2, 50000, 5000)],
+        payment: pay("door", "shamcash_cod", "due", 1500) }),
+      order({ ...base, id: "d3", order_no: 303, status: "assigned", customer_name: "هبة يوسف", delivery_fee: 5000, items: [line("p1", "كريم مرطّب", 1, 45000, 0)],
+        payment: pay("street", "shamcash_prepaid", "paid") }),
+    ],
+  };
+  const find = (id) => state.orders.find((o) => o.id === id);
+  state.route = (r, u, j) => {
+    const name = u.pathname.split("/").pop();
+    const body = () => JSON.parse(r.request().postData() || "{}");
+    if (name === "commerce_catalog") { j(state.catalog); return true; }
+    if (name === "marketer_order_history" || name === "commerce_my_orders") { j(state.orders); return true; }
+    if (name === "commerce_my_order_events") { j([{ status: "assigned", at: now(), kind: "created" }]); return true; }
+    if (name === "commerce_checkout_options") {
+      const area = body().p_area;
+      j({ ...state.options, prepaid_ready: area ? area === "a1" : null });
+      return true;
+    }
+    if (name === "commerce_quote_order_v2") {
+      const input = body(); state.quotes.push(input);
+      const items = input.p_items.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 45000 + i.profit, profit: i.profit }));
+      const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
+      const door = input.p_options.delivery_mode === "door" ? 1500 : 0;
+      j({ revision: "v2-" + input.p_options.delivery_mode + "-" + input.p_options.payment_method, items_total: itemsTotal, area_fee: 5000, door_fee: door,
+        delivery_fee: 5000 + door, total: itemsTotal + 5000 + door, delivery_mode: input.p_options.delivery_mode, payment_method: input.p_options.payment_method, items });
+      return true;
+    }
+    if (name === "commerce_submit_order_v2") {
+      const packet = body(); state.submits.push(packet);
+      const id = "n-" + packet.p_request.slice(0, 8);
+      if (!find(id)) {
+        const door = packet.p_options.delivery_mode === "door" ? 1500 : 0;
+        state.orders.unshift(order({ ...base, id, order_no: 310, status: "assigned", customer_name: packet.p_customer.name, customer_phone: packet.p_customer.phone,
+          customer_address: packet.p_customer.address, delivery_fee: 5000 + door,
+          items: packet.p_items.map((i) => line(i.product_id, "كريم مرطّب", i.qty, 45000 + i.profit, i.profit)),
+          payment: pay(packet.p_options.delivery_mode, packet.p_options.payment_method, packet.p_options.payment_method === "shamcash_prepaid" ? "awaiting" : "due", door) }));
+      }
+      j(id);
+      return true;
+    }
+    if (name === "commerce_order_payment_code") {
+      state.codeReads++;
+      const o = find(body().p_order);
+      const open = o.payment.status === "awaiting";
+      j({ order_id: o.id, order_no: o.order_no, total: o.total, customer_name: o.customer_name, customer_phone: o.customer_phone, status: o.payment.status,
+        paid_at: o.payment.status === "paid" ? now() : null, order_status: o.status, available: open,
+        code: open ? "SC-7781-4410" : null, account_name: open ? "سامي الكابتن" : null });
+      return true;
+    }
+    return false;
+  };
+  return state;
+}
+
+async function runPaymentReview({ page, shot, out, fixture }) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
+  const visible = (text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  const report = { scope: "React Native Web; synthetic RPC responses; no production calls", viewport: page.viewportSize(),
+    reducedMotion: process.env.REDUCED_MOTION === "1", theme: process.env.DESIGN_THEME || "nature", checks: [] };
+  const mark = (check) => { report.checks.push(check); console.log("payment-review:", check); };
+
+  await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
+  await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
+  await button("تسجيل الدخول").click();
+  await heading("أهلاً ليلى").waitFor();
+  if (process.env.DESIGN_THEME === "night") {
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await button("مظهر التطبيق").click();
+    await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    await button("اعتماد المظهر").click().catch(async () => { await button("مراجعة التغييرات").click(); await button("اعتماد المظهر").click(); });
+    await heading("مظهر التطبيق").waitFor({ state: "hidden" }).catch(() => {});
+  }
+
+  // 1) Tags on the order cards: door delivery, Sham Cash on delivery, prepaid waiting and paid.
+  await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
+  await button("طلب 301، سلمى الحلبي، أُسند للكابتن").waitFor();
+  for (const id of ["payment-tag-door", "payment-tag-awaiting", "payment-tag-cod", "payment-tag-paid"]) await page.getByTestId(id).first().waitFor();
+  await shot("payment-01-order-tags");
+  mark("order cards carry door, Sham Cash on delivery, waiting and paid tags with their words and icons");
+
+  // 2) Order detail of a waiting prepaid order: the code with WhatsApp, copy and share.
+  await page.evaluate(() => {
+    window.__opened = []; window.__copied = [];
+    window.open = (url) => { window.__opened.push(String(url)); return null; };
+    if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { window.__copied.push(t); };
+    else Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied.push(t); } } });
+  });
+  await button("طلب 301، سلمى الحلبي، أُسند للكابتن").click();
+  await page.getByTestId("prepaid-code").waitFor();
+  assert.equal(await page.getByTestId("prepaid-code").innerText(), "SC-7781-4410");
+  await visible("توصيل لباب المنزل").waitFor();
+  await shot("payment-02-prepaid-detail");
+  await button("نسخ الرمز").click();
+  await button("نُسخ الرمز").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__copied), ["SC-7781-4410"]);
+  await button("إرسال الرمز للزبون عبر واتساب").click();
+  await page.waitForFunction(() => window.__opened.length > 0);
+  const wa = await page.evaluate(() => window.__opened[0]);
+  assert.ok(wa.startsWith("https://wa.me/963933111222?text="), wa);
+  const text = decodeURIComponent(wa.split("text=")[1]);
+  assert.match(text, /طلبك رقم 301/); assert.match(text, /SC-7781-4410/); assert.match(text, /56,500/);
+  await shot("payment-03-copied");
+  mark("prepaid detail: the captain's code, copied once, and a WhatsApp message with the amount, order and code");
+  await button("رجوع").click();
+
+  // 3) A new order: door delivery with the fee confirmation, the home address, then each payment method.
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await button("كل المنتجات").click();
+  await button("كريم مرطّب").first().click();
+  await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("2000");
+  await button("أضيفي إلى السلة").click();
+  await button("عرض السلة").click();
+  await button("إتمام الطلب").click();
+  await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
+  await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555666");
+  await button("التالي").click();
+  await button("اختاري المحافظة").click();
+  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
+  await button("اختاري المنطقة").click();
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByTestId("delivery-mode").waitFor();
+  await visible("عنوان نقطة الاستلام في الشارع").waitFor();
+  await shot("payment-04-delivery-choice");
+  await page.getByRole("radio", { name: /^التوصيل لباب المنزل/ }).click();
+  await page.getByTestId("door-confirm-message").waitFor();
+  assert.equal(await page.getByTestId("door-confirm-message").innerText(),
+    "سيتم إضافة أجور توصيل إضافية بقيمة 1,500 ل.س بسبب اختيارك التوصيل لباب المنزل، هل تريد المتابعة؟");
+  await shot("payment-05-door-confirm");
+  await button("إبقاء التوصيل إلى الشارع").click();
+  await page.getByTestId("door-confirm-message").waitFor({ state: "hidden" });
+  assert.equal(await page.getByTestId("door-fields").count(), 0, "keeping the street changes nothing");
+  await page.getByRole("radio", { name: /^التوصيل لباب المنزل/ }).click();
+  await button("متابعة وإضافة 1,500 ل.س").click();
+  await page.getByTestId("door-fields").waitFor();
+  await button("التالي: طريقة الدفع").click();
+  await visible("أكملي عنوان باب المنزل: الشارع والبناء والطابق.").waitFor();
+  await visible("اكتبي الحي والشارع").waitFor();
+  await shot("payment-06-door-errors");
+  await page.getByRole("textbox", { name: "الحي والشارع", exact: true }).fill("المزة، شارع الفيلات الغربية");
+  await page.getByRole("textbox", { name: "البناء", exact: true }).fill("12");
+  await page.getByRole("textbox", { name: "الطابق", exact: true }).fill("3");
+  await page.getByRole("textbox", { name: "علامة مميزة (اختياري)", exact: true }).fill("قرب الفرن");
+  await shot("payment-07-door-address");
+  await button("التالي: طريقة الدفع").click();
+  await page.getByTestId("payment-method").waitFor();
+  await shot("payment-08-payment-cash");
+  mark("door delivery: the exact fee sentence, «keep the street» changes nothing, the address is required before payment");
+
+  await page.getByRole("radio", { name: /^شام كاش/ }).click();
+  await page.getByTestId("shamcash-timing").waitFor();
+  await shot("payment-09-shamcash-cod");
+  await button("مراجعة السعر وأجرة التوصيل").click();
+  await visible("شام كاش عند الاستلام").waitFor();
+  assert.deepEqual(fixture.quotes.at(-1).p_options, { delivery_mode: "door", payment_method: "shamcash_cod",
+    door_address: { street: "المزة، شارع الفيلات الغربية", building: "12", floor: "3", landmark: "قرب الفرن" } });
+  await shot("payment-10-review-cod");
+  await button("تعديل البيانات").click();
+  await page.getByRole("radio", { name: /^دفع مسبق/ }).click();
+  await visible("بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيده الدفع.").waitFor();
+  await shot("payment-11-prepaid-choice");
+  await button("مراجعة السعر وأجرة التوصيل").click();
+  await visible("أجرة المنطقة").waitFor();
+  await visible("إضافة 1,500 ل.س").waitFor();
+  await visible("53,500 ل.س").waitFor();
+  await page.getByTestId("payment-tag-awaiting").filter({ visible: true }).first().waitFor();
+  await shot("payment-12-review-prepaid");
+  mark("payment: cash, Sham Cash on delivery and prepaid; the review shows the area fee, the door fee and the method");
+
+  await button("تأكيد وإرسال الطلب").click();
+  await page.getByTestId("prepaid-code").waitFor();
+  const packet = fixture.submits.at(-1);
+  assert.equal(fixture.submits.length, 1);
+  assert.equal(packet.p_revision, "v2-door-shamcash_prepaid");
+  assert.equal(packet.p_options.payment_method, "shamcash_prepaid");
+  assert.equal(packet.p_customer.address, "المزة، شارع الفيلات الغربية، بناء 12، الطابق 3 — قرب الفرن");
+  await shot("payment-13-sent-prepaid-code");
+  mark("submit v2 once with the same options; the receipt shows the captain's code to send");
+
+  // 4) The captain confirms: «تحديث حالة الدفع» turns the card into «تم الدفع».
+  fixture.orders[0].payment.status = "paid";
+  await button("تحديث حالة الدفع").click();
+  await visible("أكّد الكابتن استلام الدفع").waitFor();
+  await page.getByTestId("prepaid-status").getByText("تم الدفع").waitFor();
+  assert.equal(await page.getByTestId("prepaid-code").count(), 0, "the code is hidden once paid");
+  await shot("payment-14-paid");
+  mark("after the captain's confirmation the card shows «تم الدفع» and hides the code");
+
+  fs.writeFileSync(path.join(out, "payment-review.json"), JSON.stringify(report, null, 2));
+}
+
+module.exports = { createPaymentFixture, runPaymentReview };

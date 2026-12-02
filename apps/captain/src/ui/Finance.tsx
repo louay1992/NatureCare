@@ -32,6 +32,7 @@ import {
   type AccountOverview, type CustodyLog, type CustodyRow, type Round, type StatementDoc,
 } from "../domain/operations34";
 import type { PeerTransfer } from "../domain/peer-transfers";
+import type { PaymentBreakdown } from "../domain/types";
 
 type Period = "today" | "week" | "month" | "custom";
 function range(p: Period, custom: { from: string; to: string }, today: string) {
@@ -472,6 +473,42 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
 
 // ───────── The financial centre ─────────
 /** A block of the screen rising into place once, `order` steps after the first (reduced motion: at once). */
+/** The period by payment method: what reached the captain in cash and in his Sham Cash, and the door fees. Details
+ *  (company amount and wages per method) unfold under it. Nothing here changes the custody. */
+function PaymentBreakdownCard({ pay, m, open, onToggle }: { pay: PaymentBreakdown; m: (n: number) => string; open: boolean; onToggle: () => void }) {
+  const { colors, s } = useTheme();
+  const total = Math.max(1, Number(pay.totals.received));
+  const cashShare = Number(pay.totals.cash) / total;
+  return (
+    <Card style={{ gap: 10 }}>
+      <Pressable testID="payment-breakdown" accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`طرق الدفع: نقداً ${m(pay.totals.cash)}، شام كاش ${m(pay.totals.shamcash)}`} onPress={onToggle} style={[s.row, { gap: 10, minHeight: 44 }]}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}><Icon name="wallet" size={20} color={colors.primary} /></View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontWeight: "700" }}>طرق الدفع</Text>
+          <Text style={[s.muted, { fontSize: 12 }]}>نقداً {m(pay.totals.cash)} · شام كاش {m(pay.totals.shamcash)}</Text>
+        </View>
+        {pay.awaiting > 0 && <StatusBadge label={`${pay.awaiting} بانتظار الدفع`} tone="warning" />}
+        <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}><Icon name="chev" size={16} color={colors.primary} /></View>
+      </Pressable>
+      <View accessible accessibilityLabel={`نقداً ${Math.round(cashShare * 100)}٪`} style={{ height: 8, borderRadius: 4, backgroundColor: colors.infoFill, overflow: "hidden", flexDirection: "row-reverse" }}>
+        <View style={{ width: `${Math.round(cashShare * 100)}%`, backgroundColor: colors.green }} />
+      </View>
+      {pay.totals.door_orders > 0 && <Text style={[s.muted, { fontSize: 12 }]}>لباب المنزل: {pay.totals.door_orders} طلب · أجور إضافية {m(pay.totals.door_fees)} ضمن أجورك</Text>}
+      {open && pay.methods.filter((x) => x.orders > 0).map((x) => (
+        <View key={x.method} testID={"payment-method-" + x.method} style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: colors.border }}>
+          <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+            <Text style={{ fontWeight: "700" }}>{x.label} · {x.orders} طلب</Text>
+            <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{m(x.received)}</Text>
+          </View>
+          <Text style={[s.muted, { fontSize: 12 }]}>للإدارة {m(x.company)} · أجورك {m(x.wages)}{x.door_fees > 0 ? ` (منها لباب المنزل ${m(x.door_fees)})` : ""}</Text>
+        </View>
+      ))}
+      {open && <Text style={[s.muted, { fontSize: 12 }]}>ثمن المنتجات يبقى على عهدتك للإدارة أياً كانت طريقة الدفع؛ ما وصل إلى شام كاش يُسدَّد كالنقد.</Text>}
+    </Card>
+  );
+}
+
 function Rise({ order = 0, children }: { order?: number; children: React.ReactNode }) {
   const motion = useMotion();
   const a = useAnimatedValue(motion ? 0 : 1);
@@ -634,6 +671,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const [pending, setPending] = useState<PeerTransfer[]>([]), [round, setRound] = useState<Round | null>(null);
   const [kind, setKind] = useState<FeedKind>("all");
   const [how, setHow] = useState(false), [receipt, setReceipt] = useState<number | null>(null);
+  // Door delivery and Sham Cash (20261202150000): the period's delivered orders by payment method (optional).
+  const [pay, setPay] = useState<PaymentBreakdown | null>(null), [payOpen, setPayOpen] = useState(false);
   const r = useMemo(() => range(period, custom, today), [period, custom, today]);
   const read = useRef(0);
   const m = useCallback((n: number) => (hidden ? "••••" : money(n, currency)), [hidden, currency]);
@@ -651,6 +690,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     // whatever the transfer shortcut shows, so a reserved amount on the card always has its entries under «معلّقة».
     api.peerPage({ kind: "cash", direction: "outgoing", status: "pending" }).then((x) => { if (n === read.current) setPending(x.rows || []); }).catch(() => {});
     api.rounds().then((x) => { if (n === read.current) setRound(x?.[0] || null); }).catch(() => {});
+    api.paymentBreakdown(r.from, r.to).then((x) => { if (n === read.current) setPay(x ?? null); }).catch(() => {});
   }, [r]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
   const maxDay = Math.max(1, ...(o?.days || []).map((d) => d.delivered));
@@ -806,6 +846,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               </View>
               <Text style={{ fontWeight: "700", fontSize: 17, color: colors.green, fontVariant: ["tabular-nums"] }}>{m(wages)}</Text>
             </Pressable>
+          </Rise>
+        )}
+        {/* How customers paid in the period: cash in hand and Sham Cash received. The custody rules are the same. */}
+        {pay && (pay.totals.orders > 0 || pay.awaiting > 0) && (
+          <Rise order={4}>
+            <PaymentBreakdownCard pay={pay} m={m} open={payOpen} onToggle={() => setPayOpen(!payOpen)} />
           </Rise>
         )}
         {/* The ledger: pending first, then each day with its entries and the balance after each. */}

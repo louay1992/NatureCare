@@ -4,6 +4,7 @@
 // (commerce_submit_order is idempotent per request id). Pure logic only; the hook lives in ../outbox.ts.
 import type { Catalog, Customer, Item, Quote } from "../model";
 import type { Meaning } from "./meaning";
+import type { OptionsPacket } from "./checkoutOptions";
 
 export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
 export type OutboxPacket = {
@@ -14,6 +15,8 @@ export type OutboxPacket = {
   p_area: string;
   p_customer: Customer;
   p_items: Item[];
+  /** Door delivery and payment on delivery (a prepaid order is never queued); priced again by the v2 quote. */
+  p_options?: OptionsPacket;
 };
 export type OutboxTotals = { items_total: number; delivery_fee: number | null; total: number | null; profit: number };
 export type OutboxEntry = {
@@ -39,7 +42,7 @@ export type OfflineEstimate = OutboxTotals & { lines: { name: string; qty: numbe
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** What the order would cost from the catalogue saved on the phone (prices may have changed since). */
-export function offlineEstimate(catalog: Catalog, cart: Item[], province: string, area: string): OfflineEstimate {
+export function offlineEstimate(catalog: Catalog, cart: Item[], province: string, area: string, doorFee: number | null = 0): OfflineEstimate {
   const byId = new Map(catalog.products.map((p) => [p.id, p]));
   const missing: string[] = [];
   const lines: OfflineEstimate["lines"] = [];
@@ -54,7 +57,8 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
     profit += Number(item.profit) * item.qty;
   }
   const place = catalog.areas.find((a) => a.id === area);
-  const fee = place?.delivery_fee == null ? null : Number(place.delivery_fee);
+  // The door fee comes from the options read when the checkout opened; unknown (null) leaves the fee to the server.
+  const fee = place?.delivery_fee == null || doorFee == null ? null : Number(place.delivery_fee) + Number(doorFee);
   const provinceName = catalog.provinces.find((p) => p.id === province)?.name;
   return {
     items_total: cents(itemsTotal), delivery_fee: fee, total: fee == null ? null : cents(itemsTotal + fee), profit: cents(profit),
