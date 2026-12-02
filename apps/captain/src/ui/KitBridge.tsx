@@ -19,6 +19,8 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     scrim: "rgba(8,30,18,0.70)", font: { regular: family("Arabic"), bold: family("ArabicBold") },
     density: prefs.cardDensity === "comfortable" ? "comfortable" : "compact",
     textScale: prefs.font === "large" ? 1.15 : 1,
+    // «ليل عميق» keeps a light green for text and its deeper action green for filled surfaces under white text.
+    brandFill: colors.action, onGold: colors.onAccent,
   }), [colors, prefs.cardDensity, prefs.font]);
   return <NatureCareUIProvider theme={theme} reduceMotion={!motion}><ToastProvider topInset={topInset}>{children}</ToastProvider></NatureCareUIProvider>;
 }

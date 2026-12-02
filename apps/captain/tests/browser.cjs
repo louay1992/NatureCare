@@ -543,6 +543,11 @@ const http = require("node:http");
       await page.getByTestId("pref-sections").waitFor();
       if (section) await prefSection(section);
     };
+    // The way out of the preferences is «رجوع» (the bottom bar is not on them).
+    const leavePrefs = async () => {
+      await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
+      await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+    };
     const applyPrefs = async () => {
       await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: /^اعتماد التفضيلات/ })).click();
       await page.waitForFunction(() => /^(اعتُمدت التفضيلات|لا تغييرات بعد)$/.test(document.querySelector('[data-testid="prefs-apply"]')?.getAttribute("aria-label") || ""));
@@ -1037,9 +1042,11 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "preferences-leave.png") });
     await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
     await page.getByTestId("prefs-leave-apply").waitFor({ state: "detached" });
-    await page.getByTestId("tab-orders").click();
+    // The preferences are a task of their own: the bottom bar is not on them, so the apply button is the last thing.
+    assert.equal(await page.getByTestId("tab-orders").count(), 0, "no bottom bar under the preferences footer");
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("prefs-leave-discard").click();
-    await page.getByRole("heading", { name: "الطلبات", exact: true }).waitFor();
+    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1, "leaving without saving keeps the applied theme");
     await openPrefs();
     await page.waitForFunction(() => {
@@ -1052,28 +1059,34 @@ const http = require("node:http");
     await page.getByTestId("pref-section-nav").waitFor();
     await page.getByTestId("nav-orb").click();
     await page.getByTestId("nav-preview-orb").waitFor();
-    assert.equal(await page.getByTestId("nav-orb-indicator").count(), 0, "the bar changes only after applying");
     await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("nav-orb-indicator").waitFor();
     await page.screenshot({ path: path.join(out, "nav-orb.png") });
+    await openPrefs("التنقل");
     await page.getByTestId("nav-compact").click();
     await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("nav-orb-indicator").waitFor({ state: "detached" });
     await page.screenshot({ path: path.join(out, "nav-compact.png") });
+    await openPrefs("التنقل");
     await page.getByTestId("nav-classic").click();
     await applyPrefs();
     // 3.3.0 the captain's own bar: the «القبض» set puts withdrawals in the bar with its count; then back to default.
     await page.getByTestId("nav-preset-cash").click();
     await page.getByTestId("nav-editor-preview").getByText("القبض", { exact: true }).waitFor();
-    assert.equal(await page.getByTestId("tab-withdrawals").count(), 0, "the bar changes only after applying");
     await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-withdrawals").waitFor();
     assert.equal(await page.getByTestId("tab-stock").count(), 0);
     await page.getByTestId("tab-withdrawals").getByText("1", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "nav-custom.png") });
+    await openPrefs("التنقل");
     await page.getByTestId("nav-default").click();
     await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-stock").waitFor();
+    await openPrefs();
     // Card density: dense fits four cards a screen and compact three on a 844-high phone.
     // Height of a card with a one-line name: a longer name's extra lines are its own, not the density's.
     const cardHeight = async () => {
@@ -1095,6 +1108,7 @@ const http = require("node:http");
       await page.getByRole("radio", { name: density, exact: true }).click();
       await page.getByTestId("card-preview").waitFor();
       await applyPrefs();
+      await leavePrefs();
       await page.getByTestId("tab-orders").click();
       // A card with a one-line name; the long-name stress card is covered by the layout checks at every width.
       await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
@@ -1103,6 +1117,7 @@ const http = require("node:http");
       await page.screenshot({ path: path.join(out, "cards-" + (most === 160 ? "dense" : "compact") + ".png") });
       await openPrefs("البطاقات");
     }
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await openPrefs("البطاقات");
@@ -1118,6 +1133,7 @@ const http = require("node:http");
       await page.getByTestId("theme-" + theme).click();
       await applyPrefs();
       await page.getByTestId("captain-theme-" + theme).waitFor();
+      await leavePrefs();
       await page.getByTestId("tab-home").click();
       await home.waitFor();
       await layout("dashboard with " + theme);
@@ -1125,6 +1141,15 @@ const http = require("node:http");
         path: path.join(out, "dashboard-" + theme + ".png"),
       });
       if (theme === "night") {
+        // The preferences in the dark theme: selected tile and pill, gold count and the main button stay legible.
+        await page.getByTestId("tab-account").click();
+        await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+        await page.getByTestId("theme-cedar").click();
+        await page.screenshot({ path: path.join(out, "preferences-night-draft.png") });
+        await page.getByTestId("theme-night").click();
+        await leavePrefs();
+        await page.getByTestId("tab-home").click();
+        await home.waitFor();
         await page.setViewportSize({ width: 390, height: 2000 });
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(out, "today-night.png") });
@@ -1136,6 +1161,9 @@ const http = require("node:http");
     await prefSection("البطاقات");
     await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
     await applyPrefs();
+    await page.waitForTimeout(1600);
+    await page.screenshot({ path: path.join(out, "preferences-large-text.png") });
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await layout("large text detailed cards");
     const auditedCard = page.getByTestId("order-" + id);
@@ -1178,6 +1206,7 @@ const http = require("node:http");
     await prefSection("البطاقات");
     await page.getByRole("radio", { name: "مطوية", exact: true }).click();
     await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     orders = originalOrders;
     Object.assign(balance, originalBalance);
@@ -1366,6 +1395,7 @@ const http = require("node:http");
     ]) {
       await page.getByRole("radio", { name: label, exact: true }).click();
       await applyPrefs();
+      await leavePrefs();
       await page.getByTestId("tab-orders").click();
       await page.getByTestId("basket-button").click();
       const view = page.getByTestId("basket-view-" + mode);
@@ -1377,6 +1407,7 @@ const http = require("node:http");
       await page.getByRole("button", { name: "إغلاق", exact: true }).click();
       await openPrefs("التسليم");
     }
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page
       .getByTestId("order-" + id)
@@ -1438,6 +1469,7 @@ const http = require("node:http");
     await openPrefs("التسليم");
     await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
     await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("basket-button").waitFor();
     assert.match(
@@ -1499,7 +1531,13 @@ const http = require("node:http");
       await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(out, "preferences-" + key + ".png") });
     }
+    // Landscape: the section bar and the footer leave the section room to scroll.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await prefSection("المظهر");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "preferences-landscape.png") });
     await page.setViewportSize(prefsSize);
+    await prefSection("المال");
     // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
     await page.getByTestId("pref-private-profit").click();
     await page.evaluate(() => {
@@ -1517,6 +1555,7 @@ const http = require("node:http");
     await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
     await applyPrefs();
     assert.equal(await page.getByText(/^تعذّر حفظ التفضيلات/).count(), 0, "a successful retry clears the error");
+    await leavePrefs();
     await page.getByTestId("tab-sale").click();
     await page.getByTestId("sale-product-p1").waitFor();
     await page.screenshot({ path: path.join(out, "sale-gallery.png") });

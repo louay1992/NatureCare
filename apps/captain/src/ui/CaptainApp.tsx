@@ -2277,6 +2277,10 @@ function AppContent() {
                   <Motion identity={screen}>{page}</Motion>
                 </UiContext.Provider>
               </View>
+              {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
+                  screen, never under the raised «+» or the circular indicator; the way out is «رجوع» or Android back, both
+                  guarded while changes are not applied. */}
+              {screen !== "preferences" && (
               <View
                 onLayout={(e) =>
                   setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
@@ -2411,6 +2415,7 @@ function AppContent() {
                   ))}
                 </View>
               </View>
+              )}
               </View>
             </BlurTargetView>
             {motion && (

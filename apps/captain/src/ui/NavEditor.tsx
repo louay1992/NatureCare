@@ -166,7 +166,7 @@ export function NavEditor({
           onChange({ navTabs: serializeTabs(defaultTabs), navPlus: true });
           setPicking(null);
         }}
-        style={{ alignSelf: "center", minHeight: 40, justifyContent: "center", paddingHorizontal: 12, opacity: isDefault ? 0.4 : 1 }}
+        style={{ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 12, opacity: isDefault ? 0.4 : 1 }}
       >
         <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14, textDecorationLine: "underline" }}>القائمة الافتراضية</Text>
       </Pressable>

@@ -17,6 +17,11 @@ export type UITheme = {
   density: "comfortable" | "compact";
   /** The app's own text size (the captain's «كبير» is 1.15); shared text is sized by it. Defaults to 1. */
   textScale?: number;
+  /** Filled brand surfaces under on-brand text (selected tiles and pills, the main button). Defaults to `brand`; a dark
+   *  theme whose brand is a light tint for text passes its deeper action colour here. */
+  brandFill?: string;
+  /** Text on gold (counts, badges). Defaults to a deep green ink. */
+  onGold?: string;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */

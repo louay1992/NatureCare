@@ -33,11 +33,14 @@ function useType() {
   return { theme, px: (n: number) => Math.round(n * k) };
 }
 
-/** Kit text: right-aligned, the theme's fonts, sized by the app's text scale. */
-function T({ size = 15, bold, color, center, style, ...props }: TextProps & { size?: number; bold?: boolean; color?: string; center?: boolean }) {
-  const { theme, px } = useType();
+/** Kit text: right-aligned, the theme's fonts, sized by the app's text scale (`fixed` keeps navigation labels at
+ *  their size, like the bottom bar's). The system text size is capped as in both apps, so layouts hold. */
+function T({ size = 15, bold, color, center, fixed, style, ...props }: TextProps & { size?: number; bold?: boolean; color?: string; center?: boolean; fixed?: boolean }) {
+  const { theme, px: scaled } = useType();
+  const px = fixed ? (n: number) => n : scaled;
   return (
     <Text
+      maxFontSizeMultiplier={1.25}
       {...props}
       style={[{
         color: color ?? theme.ink, fontSize: px(size), lineHeight: Math.round(px(size) * 1.5), textAlign: center ? "center" : "right", writingDirection: "rtl",
@@ -82,16 +85,19 @@ export function PrefSections<K extends string>({ items, value, onChange, testID 
       style={[rtlRow, { gap, padding: pad, borderRadius: theme.radius.lg, backgroundColor: theme.surfaceAlt }]}>
       {tile > 0 && (
         <Animated.View pointerEvents="none" style={{
-          position: "absolute", top: pad, bottom: pad, right: pad, width: tile, borderRadius: theme.radius.md, backgroundColor: theme.brand,
+          position: "absolute", top: pad, bottom: pad, right: pad, width: tile, borderRadius: theme.radius.md, backgroundColor: theme.brandFill ?? theme.brand,
           transform: [{ translateX: at.interpolate({ inputRange: [0, Math.max(1, n - 1)], outputRange: [0, -Math.max(1, n - 1) * (tile + gap)] }) }],
         }} />
       )}
-      {items.map((item, i) => <SectionTile key={item.key} item={item} index={i} at={at} active={i === index} onPress={() => onChange(item.key)} />)}
+      {/* Narrow phones (about 360 and below) give each of six tiles under 52 points: the labels step down to 11. */}
+      {items.map((item, i) => <SectionTile key={item.key} item={item} index={i} at={at} active={i === index} compact={tile > 0 && tile < 52} onPress={() => onChange(item.key)} />)}
     </View>
   );
 }
 
-function SectionTile<K extends string>({ item, index, at, active, onPress }: { item: PrefSectionItem<K>; index: number; at: Animated.Value; active: boolean; onPress: () => void }) {
+function SectionTile<K extends string>({ item, index, at, active, compact, onPress }: {
+  item: PrefSectionItem<K>; index: number; at: Animated.Value; active: boolean; compact: boolean; onPress: () => void;
+}) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const pop = useRef(new Animated.Value(1)).current;
@@ -115,7 +121,8 @@ function SectionTile<K extends string>({ item, index, at, active, onPress }: { i
   const face = (color: string) => (
     <>
       {item.icon(color)}
-      <T size={12} bold center numberOfLines={1} color={color} style={{ lineHeight: 17 }}>{item.short ?? item.title}</T>
+      <T size={compact ? 11 : 12} bold center fixed numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.1} color={color}
+        style={{ lineHeight: 17, alignSelf: "stretch" }}>{item.short ?? item.title}</T>
     </>
   );
   return (
@@ -124,9 +131,9 @@ function SectionTile<K extends string>({ item, index, at, active, onPress }: { i
       onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.95, duration: duration.press, useNativeDriver: native }).start(); }}
       onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
       style={{ flex: 1, minWidth: 0, minHeight: touch + 16 }}>
-      <Animated.View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6, paddingHorizontal: 2, transform: [{ scale: press }] }}>
+      <Animated.View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6, transform: [{ scale: press }] }}>
         <Animated.View style={{ alignItems: "center", gap: 2, opacity: off, transform: [{ scale: pop }] }}>{face(theme.brand)}</Animated.View>
-        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 2, right: 2, top: 6, bottom: 6, alignItems: "center", justifyContent: "center", gap: 2, opacity: on, transform: [{ scale: pop }] }}>
+        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 6, bottom: 6, alignItems: "center", justifyContent: "center", gap: 2, opacity: on, transform: [{ scale: pop }] }}>
           {face(theme.onBrand)}
         </Animated.View>
         <Animated.View pointerEvents="none" style={{ position: "absolute", top: 5, left: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: theme.gold,
@@ -251,7 +258,7 @@ export function PrefChoice<K extends string>({ icon, title, detail, options, val
       <View accessibilityRole="radiogroup" accessibilityLabel={title} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={wrap ? [rtlRow, { flexWrap: "wrap", gap: 8 }] : [rtlRow, { padding: 4, borderRadius: 999, backgroundColor: theme.brandSoft }]}>
         {!wrap && width > 0 && (
-          <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, right: 4, width: segment, borderRadius: 999, backgroundColor: theme.brand,
+          <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, right: 4, width: segment, borderRadius: 999, backgroundColor: theme.brandFill ?? theme.brand,
             transform: [{ translateX: at.interpolate({ inputRange: [0, last], outputRange: [0, -last * segment] }) }] }} />
         )}
         {options.map((option, i) => (
@@ -278,14 +285,14 @@ function ChoiceOption<K extends string>({ option, index, at, wrap, count, active
       <Pressable {...common} style={({ pressed }) => ({
         // Four options sit two by two; otherwise three to a line.
         flexGrow: 1, minWidth: count === 4 ? "45%" : "30%", minHeight: touch, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, alignItems: "center", justifyContent: "center",
-        backgroundColor: active ? theme.brand : theme.brandSoft, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
+        backgroundColor: active ? theme.brandFill ?? theme.brand : theme.brandSoft, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
       })}>
         <T size={14} bold center numberOfLines={2} color={active ? theme.onBrand : theme.brand}>{option.label}</T>
       </Pressable>
     );
   }
   return (
-    <Pressable {...common} style={({ pressed }) => ({ flex: 1, minHeight: touch - 4, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
+    <Pressable {...common} style={({ pressed }) => ({ flex: 1, minHeight: touch, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
       opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}>
       <Animated.View style={{ opacity: off }}><T size={14} bold center numberOfLines={2} color={theme.brand}>{option.label}</T></Animated.View>
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: 6, right: 6, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", opacity: on }}>
@@ -365,7 +372,7 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
               <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event, true)} testID="prefs-leave-apply" />
               <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: 36, justifyContent: "center", paddingHorizontal: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12 }}>
               <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>متابعة التعديل</T>
             </Pressable>
           </>
@@ -391,7 +398,7 @@ function BarButton({ label, kind, busy, disabled, count = 0, onPress, testID }: 
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
-  const fill = kind === "primary" ? theme.brand : kind === "success" ? theme.success : "transparent";
+  const fill = kind === "primary" ? theme.brandFill ?? theme.brand : kind === "success" ? theme.success : "transparent";
   const ink = kind === "outline" ? theme.brand : theme.onBrand;
   const off = disabled && !busy;
   const style: StyleProp<ViewStyle> = [rtlRow, {
@@ -419,7 +426,7 @@ function BarButton({ label, kind, busy, disabled, count = 0, onPress, testID }: 
         <T size={16} bold center numberOfLines={2} color={off && kind === "primary" ? theme.inkSoft : ink} style={{ flexShrink: 1, lineHeight: 22 }}>{label}</T>
         {count > 0 && (
           <View style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center" }}>
-            <T size={12} bold center color={theme.ink} style={{ lineHeight: 18 }}>{digits(count)}</T>
+            <T size={12} bold center color={theme.onGold ?? "#14301f"} style={{ lineHeight: 18 }}>{digits(count)}</T>
           </View>
         )}
       </Animated.View>
