@@ -128,6 +128,7 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   const time = useSharedValue(SWING.end); // pendulum clock; at SWING.end it hangs still
   const hand = useSharedValue(0); // angle given by the finger, and the swing left after release
   const bob = useSharedValue(0);
+  const looping = useSharedValue(0);
   const rest = useSharedValue(180);
   const armedNow = useSharedValue(false);
   const [armed, setArmed] = useState(false);
@@ -144,9 +145,14 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   }, [active, reduced, drop, time, pull, hand]);
   useEffect(() => {
     if (reduced || !active) { bob.set(0); return; }
+    // About ten seconds of the arrow cycle on each arrival, then the arrow rests visible: no perpetual loop over a list
+    // the buyer is reading.
     bob.set(0);
-    bob.set(withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), -1, false));
-  }, [active, reduced, bob]);
+    looping.set(1);
+    bob.set(withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), 8, false, (finished) => {
+      if (finished) { bob.set(0.5); looping.set(0); }
+    }));
+  }, [active, reduced, bob, looping]);
   const responder = useMemo(() => {
     const release = (vy: number) => {
       const reached = !disabled && (pull.get() >= CATCH || (vy > 1.1 && pull.get() > CATCH * 0.45));
@@ -212,10 +218,10 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   // The arrow appears at the top of the weight, slides down and fades out, again and again; a soft halo breathes with it.
   const chevron = useAnimatedStyle(() => {
     const v = bob.get();
-    return reduced || armedNow.get() || disabled ? { opacity: 1, transform: [{ translateY: 0 }] }
+    return reduced || armedNow.get() || disabled || !looping.get() ? { opacity: 1, transform: [{ translateY: 0 }] }
       : { opacity: Math.sin(Math.PI * v), transform: [{ translateY: -8 + 16 * v }] };
   });
-  const halo = useAnimatedStyle(() => ({ opacity: reduced || disabled ? 0 : 0.35 * (1 - bob.get()), transform: [{ scale: 1 + bob.get() * 0.55 }] }));
+  const halo = useAnimatedStyle(() => ({ opacity: reduced || disabled ? 0 : 0.35 * (1 - bob.get()) * looping.get(), transform: [{ scale: 1 + bob.get() * 0.55 }] }));
   // On the web the pointer is captured only once a drag starts, so a plain tap still reaches the button.
   const holdDrag = (event: PointerEvent) => {
     if (event.nativeEvent.buttons) (event.currentTarget as unknown as Element).setPointerCapture?.(event.nativeEvent.pointerId);

@@ -90,7 +90,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const progress = useSharedValue(pickups ? 1 : 0);
   if (!mounted[pickups ? "pickups" : "statement"]) setMounted({ ...mounted, [pickups ? "pickups" : "statement"]: true });
   useEffect(() => {
-    progress.set(withTiming(pickups ? 1 : 0, { duration: 260, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: ReduceMotion.System }));
+    progress.set(withTiming(pickups ? 1 : 0, { duration: 200, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: ReduceMotion.System }));
   }, [pickups, progress]);
   const statementFade = useAnimatedStyle(() => ({ opacity: 1 - progress.get(), transform: [{ scale: 1 - progress.get() * 0.015 }] }));
   const pickupsFade = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ scale: 0.985 + progress.get() * 0.015 }] }));

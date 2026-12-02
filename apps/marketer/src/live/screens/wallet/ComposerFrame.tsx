@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeInLeft, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, FadeInLeft, FadeInRight, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, X } from "lucide-react-native";
@@ -22,10 +22,13 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
   const color = usePalette();
   const styles = useStyles();
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // The step shown before this render, to give the next step's entrance its direction.
+  const [moved, setMoved] = useState({ step, forward: true });
+  if (moved.step !== step) setMoved({ step, forward: step > moved.step });
   const p = useSharedValue(0);
   useEffect(() => {
     if (!size.w) return;
-    p.set(withTiming(visible ? 1 : 0, { duration: visible ? 620 : 460, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
+    p.set(withTiming(visible ? 1 : 0, { duration: visible ? 520 : 400, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
       if (finished && !visible) scheduleOnRN(onExited);
     }));
   }, [visible, size.w, p, onExited]);
@@ -74,7 +77,8 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
           </LinearGradient>
           {steps.length > 1 && <ComposerSteps labels={steps} current={step} />}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            <Animated.View key={step} entering={FadeInLeft.duration(240).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
+            {/* Forward steps arrive from the left (the reading direction runs right to left); going back arrives from the right. */}
+            <Animated.View key={step} entering={(moved.forward ? FadeInLeft : FadeInRight).duration(220).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
           </ScrollView>
           <View style={styles.footer}>{footer}</View>
         </KeyboardAvoidingView>

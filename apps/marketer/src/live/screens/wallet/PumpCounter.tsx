@@ -13,7 +13,7 @@ const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 function Wheel({ digit, place, height, size, color }: { digit: number; place: number; height: number; size: number; color: string }) {
   const y = useSharedValue(-digit * height);
   useEffect(() => {
-    y.set(withDelay(place * 35, withTiming(-digit * height, { duration: 420, easing: EASE_OUT, reduceMotion: ReduceMotion.System })));
+    y.set(withDelay(place * 30, withTiming(-digit * height, { duration: 320, easing: EASE_OUT, reduceMotion: ReduceMotion.System })));
   }, [digit, height, place, y]);
   const roll = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
   return (
