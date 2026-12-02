@@ -10,7 +10,7 @@ import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type Nat
 import * as Haptics from "expo-haptics";
 import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
   type PrefSectionItem } from "@naturecare/ui";
-import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
+import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useKeyboardHold, useMotion, useTheme } from "./primitives";
 import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
 import { prefFields, sectionOf } from "../domain/prefChanges";
@@ -89,6 +89,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
 }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
+  const keyboardHold = useKeyboardHold();
   const ui = useContext(UiContext);
   const [draft, setDraft] = useState(value);
   const [section, setSection] = useState<SectionKey>("look");
@@ -187,7 +188,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
       {/* The list shrinks over the same 200ms as the footer grows (the leave question), so no gap opens between them. */}
       <Reanimated.ScrollView
         ref={scroll}
-        layout={motion ? footerFrame : undefined}
+        layout={motion && !keyboardHold ? footerFrame : undefined}
         testID="preferences"
         contentContainerStyle={[s.content, { paddingBottom: 24 }]}
         stickyHeaderIndices={[1]}
@@ -304,7 +305,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         </Pressable>
       </Reanimated.ScrollView>
       {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
-      <Reanimated.View layout={motion ? footerFrame : undefined}>
+      <Reanimated.View layout={motion && !keyboardHold ? footerFrame : undefined}>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
         <PrefDraftFooter
           changes={changes}

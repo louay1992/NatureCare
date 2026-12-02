@@ -695,18 +695,10 @@ export function Sheet({
     a = useAnimatedValue(0);
   const [availableHeight, setAvailableHeight] = useState(height);
   // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
-  const [keyboardHold, setKeyboardHold] = useState(false);
+  const keyboardHold = useKeyboardHold();
   const [held, setHeld] = useState<number | null>(null);
   // The height is kept only while asked (the review step); leaving it lets the sheet size to its content again.
   if (!holdHeight && held != null) setHeld(null);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const hold = () => { clearTimeout(timer); setKeyboardHold(true); };
-    const release = () => { hold(); timer = setTimeout(() => setKeyboardHold(false), 400); };
-    const subs = [Keyboard.addListener("keyboardWillShow", hold), Keyboard.addListener("keyboardDidShow", hold),
-      Keyboard.addListener("keyboardWillHide", hold), Keyboard.addListener("keyboardDidHide", release)];
-    return () => { clearTimeout(timer); subs.forEach((sub) => sub.remove()); };
-  }, []);
   const motion = useMotion();
   const frame = motion && !keyboardHold ? sheetFrame : undefined;
   const panelWidth = Math.min(
@@ -888,7 +880,7 @@ export function Sheet({
               testID={testID ?? "sheet-panel"}
               layout={frame}
               onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
-              style={[s.sheet, { flexShrink: 1, maxHeight: panelHeight }, held != null && { minHeight: Math.min(held, panelHeight) }]}
+              style={[s.sheet, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
             >
               <View style={{ flexShrink: 1, flexGrow: held != null ? 1 : 0, backgroundColor: s.sheet.backgroundColor }}>
                 <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />
@@ -1031,3 +1023,19 @@ export const themes = {
   coast: { colors: palettes.coast, s: createStyles(palettes.coast) },
   night: { colors: palettes.night, s: createStyles(palettes.night) },
 };
+
+/** True while the keyboard opens, is open, or closed less than 400ms ago: layout eases are skipped so frames follow the
+ *  keyboard at once instead of gliding 200ms behind it. On iOS the review's held height is also released while typing,
+ *  because the padding-behaviour keyboard view does not shrink the sheet's available height. */
+export function useKeyboardHold() {
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const on = () => { clearTimeout(timer); setHold(true); };
+    const release = () => { on(); timer = setTimeout(() => setHold(false), 400); };
+    const subs = [Keyboard.addListener("keyboardWillShow", on), Keyboard.addListener("keyboardDidShow", on),
+      Keyboard.addListener("keyboardWillHide", on), Keyboard.addListener("keyboardDidHide", release)];
+    return () => { clearTimeout(timer); subs.forEach((sub) => sub.remove()); };
+  }, []);
+  return hold;
+}

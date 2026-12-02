@@ -1618,6 +1618,8 @@ const http = require("node:http");
     await page.getByTestId("edit-leave").waitFor();
     await page.screenshot({ path: path.join(out, "edit-items-leave.png") });
     await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+    // On the web the bar that faded out under the question lingers as a copy for its 150ms fade: wait for the one bar.
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="changes-bar"]').length === 1);
     await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
     await page.getByTestId("edit-review").waitFor();
     await page.screenshot({ path: path.join(out, "edit-items-review.png") });
@@ -2288,7 +2290,15 @@ const http = require("node:http");
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await heldCard.getByTestId("hold-" + heldOrder.id).click();
+    const confirmsBefore = calls.filter((c) => c.path.endsWith("/captain_confirm_stock")).length;
     await page.getByTestId("sheet-panel").getByTestId("hold-confirm").click();
+    // A background refresh lands while the check still reads (the order no longer held): the sheet keeps its result.
+    const callsOf = (name) => calls.filter((c) => c.path.endsWith("/" + name)).length;
+    for (let i = 0; i < 40 && callsOf("captain_confirm_stock") === confirmsBefore; i++) await page.waitForTimeout(25);
+    const holdsBefore = callsOf("captain_stock_holds");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    for (let i = 0; i < 40 && callsOf("captain_stock_holds") === holdsBefore; i++) await page.waitForTimeout(25);
+    assert.ok(callsOf("captain_stock_holds") > holdsBefore, "the refresh read the holds again");
     await page.getByTestId("sheet-panel").getByTestId("hold-cleared").waitFor();
     await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(out, "hold-cleared.png") });
