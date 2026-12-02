@@ -168,6 +168,8 @@ export interface Snapshot {
   peerAttention?: number;
   /** The server has the peer operations RPCs (absent until its migrations are applied). */
   peerAvailable?: boolean;
+  /** Waiting app orders the warehouse cannot serve yet (absent before the stock-hold server update). */
+  holds?: import("./supply").StockHold[];
   savedAt: number;
   tokenUntil: number;
 }

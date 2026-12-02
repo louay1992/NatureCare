@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "react-native";
 import { useAnimatedValue } from "./animation";
 import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
+import { HoldStrip } from "./StockHold";
 import {
   date,
   money,
@@ -275,9 +276,12 @@ export function OrderDetails({
   onWithdrawEdit,
   readonly,
   onError,
+  onHold,
 }: {
   order: Order;
   snapshot: Snapshot;
+  /** Opens the stock-hold actions when this order waits for stock. */
+  onHold?: () => void;
   onStatus: () => void;
   onPrice: (mode: "request" | "direct") => void;
   onEdit?: () => void;
@@ -330,6 +334,7 @@ export function OrderDetails({
         <Text style={s.muted}>آخر تغيير للحالة {date(o.status_at)}</Text>
       </View>
       <OrderStepper order={o} />
+      {(() => { const hold = snapshot.holds?.find((h) => h.order_id === o.id); return hold && onHold ? <HoldStrip hold={hold} onPress={onHold} /> : null; })()}
       <Card style={{ gap: 10 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={"اتصال " + o.customer_phone} onPress={() => link("tel:" + o.customer_phone)} style={{ minHeight: 44, justifyContent: "center", flex: 1 }}>

@@ -20,6 +20,8 @@ import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
 import { PlanBadge } from "./OrderLens";
+import { HoldStrip } from "./StockHold";
+import type { StockHold } from "../domain/supply";
 import { canEditItems, canHandOff } from "../domain/operations";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
@@ -107,6 +109,8 @@ export function OrderCard({
   shippingReminded = false,
   onReassign,
   onRemind,
+  hold,
+  onHold,
 }: {
   order: Order;
   currency: string;
@@ -140,6 +144,9 @@ export function OrderCard({
   onReassign?: (o: Order) => void;
   /** Shipping orders due for pickup: opens WhatsApp with the reminder message for this customer. */
   onRemind?: (o: Order) => void;
+  /** The order waits for stock (server stock holds): the strip opens the supply and confirm actions. */
+  hold?: StockHold;
+  onHold?: (o: Order) => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -245,6 +252,7 @@ export function OrderCard({
     ...(o.customer_phone ? [{ label: "نسخ الرقم", icon: "copy", onPress: () => copy(o.customer_phone, "الرقم") }] : []),
     ...(copyText ? [{ label: "نسخ العنوان", icon: "copy", onPress: copyAddress }] : []),
     { label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
+    ...(hold && onHold ? [{ label: "إجراء توفر المخزون", icon: "box", onPress: () => onHold(o) }] : []),
     ...(onOps && isOpen && !actionsDisabled
       ? [
           ...((o.status === "no_answer" || o.status === "closed") ? [
@@ -361,6 +369,7 @@ export function OrderCard({
         </View>
       </View>
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
+      {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {shipping ? (
