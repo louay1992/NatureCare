@@ -12,6 +12,24 @@
 
 ويكتب المعنى نفسه في وصف طلب الدمج.
 
+## 2026-12-02 · Claude · أدوات العمل: مهارات التصميم وحارس TDD
+
+لا طلب دمج مرتبطاً بتغيير في الكود. أُضيفت أدوات للوكيل فقط:
+- **مهارات جديدة في `.claude/skills`:**
+  - `frontend-design` و`skill-creator` (Anthropic).
+  - `expo-native-ui` و`expo-router` و`expo-ui` و`expo-animation` (Expo).
+  - `vercel-react-best-practices` و`react-native-skills` (Vercel).
+  - `dashboard-design` (Otabek Abdiraimov، MIT)، بعد حذف كتلة الإعلانات الترويجية من `SKILL.md`.
+  - كلها للاستئناس فقط؛ هوية NatureCare وRTL ومعيار الجودة وحزمة `@naturecare/ui` تغلبها (مكتوب في `CLAUDE.md`).
+- **Probity (`@nizos/probity`، خليفة TDD Guard):** حزمة تطوير جديدة، و`probity.config.ts`، وخطاف `PreToolUse` في `.claude/settings.json`.
+  - يفرض الاختبار أولاً على `netlify/**` و`tests/**` فقط، ويستثني `netlify/database/**`.
+  - قاعدته المعتمدة على الذكاء الاصطناعي تضيف دورات استدلال.
+- **ما مسّ الإنتاج:** لا شيء.
+- **ما بقي:**
+  - لم أجرّب منع الخطاف لحالة كتابة كود قبل اختبار فاشل؛ جُرّب مرور أمر عادي فقط.
+  - `npm audit` يعرض ثغرات بعد التثبيت ولم أفحص مصدرها.
+  - اقتراح: إن عطّل الخطاف أعمال الخادم الصغيرة، نقلّص نطاقه إلى `netlify/training/**`.
+
 ## 2 كانون الأول 2026، Claude: الشحن في تطبيق الكابتن (مسؤول الشحن)
 
 طلب المالك تجربة الشحن على تطبيقات المعاينة ولوحتها.

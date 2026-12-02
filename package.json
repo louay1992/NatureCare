@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",
+    "@nizos/probity": "^1.10.1",
     "pg": "8.16.3",
     "playwright": "1.65.1",
     "supabase": "3.4.0"
