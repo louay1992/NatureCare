@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 (async()=>{
  const root=path.resolve(__dirname,'..','dist'),shots=process.env.GOAL_WIZARD_SHOTS;
  if(shots)await fs.mkdir(shots,{recursive:true});
- const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;if(pathname==='/__goal_test'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/console.css"></head><body><dialog id="sheet"></dialog></body></html>');return;}const f=path.join(root,pathname);res.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':f.endsWith('.svg')?'image/svg+xml':'application/octet-stream');res.end(await fs.readFile(f));}catch{res.writeHead(404).end();}});
+ const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;if(pathname==='/__goal_test'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/console.css"></head><body><main id="club"></main></body></html>');return;}const f=path.join(root,pathname);res.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':f.endsWith('.svg')?'image/svg+xml':'application/octet-stream');res.end(await fs.readFile(f));}catch{res.writeHead(404).end();}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
  try{
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined});
@@ -17,12 +17,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());await page.goto(origin+'/__goal_test');
    await page.evaluate(async()=>{
-    const {manageSalesProgramme}=await import('/console-sales-programme.js');
-    const sheet=document.querySelector('#sheet');
+    const {createClubCentre}=await import('/console-club-centre.js');
+    const host=document.querySelector('#club');
     const goals=[{id:'goal-old',title:'هدف العيد',reward:'قسيمة',metric:'orders',target:12,starts_at:'2026-12-01T06:00:00.000Z',ends_at:'2026-12-20T19:00:00.000Z',active:true,team_id:null,product_id:null,collection_id:null,reward_id:null,minimum_contribution:1,voucher_kind:'percent',voucher_value:10,voucher_cap:20000,voucher_days:14,max_winners:20}];
     const tables={marketer_programme_settings:[{id:true,level_days:30}],marketer_rewards:[{id:'gift-1',name:'حقيبة عرض',kind:'gift',points:100,quantity:3,active:true}],marketer_sales_goals:goals,marketer_home_cards:[]};
     const programme={club_schema:1,claims:[],tiers:[],campaigns:[],collections:[{id:'collection-1',name:'العناية بالبشرة'}],metrics:{},goal_results:[],
-     voucher_schema:1,voucher_metrics:{issued:7,active:3,used:3,expired:1,credited:45000},
+     voucher_schema:1,voucher_metrics:{issued:2,active:1,used:1,expired:0,credited:15000},
      vouchers:[{id:'v1',code:'NC-7A2F-19C4',marketer:'ليلى',title:'هدف العيد',status:'used',amount:15000,order_no:412,expires_at:'2026-12-30T10:00:00Z'},{id:'v2',code:'NC-0B3D-88E1',marketer:'رنا',title:'هدف العيد',status:'active',expires_at:'2026-12-30T10:00:00Z'}]};
     window.goalCalls=[];window.simulationFailures=Number(window.simulationFailures||0);window.simulationDelay=1200;
     const backend={read:async name=>structuredClone(tables[name]??[]),rpc:async(name,args)=>{window.goalCalls.push([name,structuredClone(args)]);
@@ -31,14 +31,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
       return {window:{days:14},audience:24,reached,winners,capped:winners<reached,voucher_cost:winners*each,voucher_max:winners*(args.p_goal.voucher_cap||each),prize_cost:0,total_cost:winners*each,median:Math.round(t/2),
        distribution:[{key:'none',count:5},{key:'quarter',count:3},{key:'half',count:4},{key:'three',count:2},{key:'near',count:24-14-reached},{key:'reached',count:reached}],
        leaders:[{name:'ليلى',progress:t+3,reached:true},{name:'رنا',progress:t,reached:true},{name:'هدى',progress:Math.max(1,t-2),reached:false}]};}
+     // The goals tab reads goal vouchers from the same list as the Vouchers tab (admin_club_vouchers, source goal).
+     if(name==='admin_club_vouchers')return {total:programme.vouchers.length,metrics:programme.voucher_metrics,rows:structuredClone(programme.vouchers)};
      return structuredClone(programme);},
      client:{from:table=>({upsert:async row=>{window.goalCalls.push([table,structuredClone(row)]);const list=tables[table];const i=list.findIndex(x=>x.id===row.id);if(i>=0)list[i]=row;else list.push(row);return {error:null};}})}};
-    manageSalesProgramme({sheet,backend,data:{products:[{id:'product-1',name:'سيروم الورد',active:true}],teams:[{id:'team-1',name:'فريق دمشق',active:true}],captains:[]},start:'goal-wizard',
-     show:html=>{sheet.innerHTML=html;if(!sheet.open)sheet.showModal();},setDirty:()=>{},setBusy:()=>{}});
+    // The goals section of the club centre page, opened on the wizard (the console's «إنشاء هدف» entry).
+    createClubCentre({backend,data:()=>({products:[{id:'product-1',name:'سيروم الورد',active:true}],teams:[{id:'team-1',name:'فريق دمشق',active:true}],captains:[]}),section:'goal-wizard'}).mount(host);
    });
-   return {page,errors,sheet:page.locator('#sheet')};
+   return {page,errors,sheet:page.locator('#club')};
   };
-  const shot=async(page,name)=>{if(shots){await page.waitForTimeout(450);await page.locator('#sheet').screenshot({path:path.join(shots,name+'.png')});}};
+  const shot=async(page,name)=>{if(shots){await page.waitForTimeout(450);await page.locator('#club').screenshot({path:path.join(shots,name+'.png')});}};
   const calls=(page,name)=>page.evaluate(n=>window.goalCalls.filter(x=>x[0]===n).map(x=>x[1]),name);
 
   // 1. A new goal from the goals page entry: the wizard opens on the first step.
@@ -133,7 +135,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.equal(await sheet.locator('.goal-step.done').count(),5);
   await shot(page,'6-published');
   await sheet.getByRole('button',{name:'العودة إلى الأهداف',exact:true}).click();
-  await sheet.getByText('تم حفظ الهدف.',{exact:true}).waitFor();
+  await page.locator('.club-toast').getByText('تم حفظ الهدف.',{exact:true}).waitFor();
   await sheet.getByText('NC-7A2F-19C4 · ليلى',{exact:true}).waitFor();
   await shot(page,'7-goals-list');
   // Editing an existing goal opens on the review with every step reachable.
@@ -162,7 +164,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 
   // The goals page is the entry point: create a goal or manage goals and vouchers; without the Club it says so.
   ({page,errors}=await open());
-  const entry=await page.evaluate(async()=>{const {program}=await import('/console-views.js');document.querySelector('#sheet').close();
+  const entry=await page.evaluate(async()=>{const {program}=await import('/console-views.js');document.querySelector('#club').remove();document.querySelector('.club-overlays')?.remove();
    const main=document.createElement('main');main.id='main';document.body.append(main);main.innerHTML=program({route:'goals',catalogue:{programme:true}});
    const off=program({route:'goals',catalogue:{programme:false}});
    return {create:main.querySelector('[data-action="goal-wizard"]')?.textContent.trim(),manage:main.querySelector('[data-action="sales-programme"]')?.textContent.trim(),steps:main.querySelectorAll('.program-steps article').length,off:off.includes('data-action="goal-wizard"'),offNote:off.includes('يتطلب تفعيل نادي NatureCare')};});

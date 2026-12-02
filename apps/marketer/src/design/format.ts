@@ -43,5 +43,28 @@ export function formatDay(iso: string) {
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
 }
+/** Arabic count of points with Latin digits: «نقطة واحدة»، «نقطتان»، «3 نقاط»، «11 نقطة»، «1,200 نقطة». */
+export function pointsCount(n: number) {
+  const v = Math.abs(Math.round(Number(n) || 0));
+  if (v === 1) return "نقطة واحدة";
+  if (v === 2) return "نقطتان";
+  return `${formatQty(v)} ${pointsUnit(v)}`;
+}
+/** The unit alone, for layouts that draw the figure separately (a counter): «نقاط» for 3–10, otherwise «نقطة». */
+export function pointsUnit(n: number) {
+  const v = Math.abs(Math.round(Number(n) || 0));
+  return v >= 3 && v <= 10 ? "نقاط" : "نقطة";
+}
+/** Glues every figure to its unit with a no-break space («15,000 ل.س», «90 نقطة», «3 قطع»), so a line can never end on
+ * a bare number and start the next one with its unit. For display; spoken labels keep plain spaces. */
+export function keepUnit(text: string) {
+  return text.replace(/([0-9٠-٩%]) (ل\.س|نقطة|نقاط|قطع|قطعة|يوماً|أيام|يومين|طلب)/g, "$1\u00A0$2");
+}
+/** A signed figure isolated left to right (U+2066…U+2069) inside an RTL line, unit after it: «+36,000 ل.س». */
+export function signedMoney(n: number) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "—";
+  return `\u2066${v < 0 ? "-" : "+"}${formatAmount(Math.abs(v))}\u2069\u00A0ل.س`;
+}
 // Keeps a number group in left-to-right order when it sits inside an Arabic sentence (phones, codes, signed amounts).
 export function isolateLtr(s: string) { return "\u202A" + s + "\u202C"; }

@@ -4,20 +4,26 @@ import { Platform } from "react-native";
 import { requestRpc, rpc } from "./api";
 import { vault } from "./vault";
 
-export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean };
+export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean;
+  /** Store order and tag (20261202120000_club_admin_controls.sql); the server already sends rewards in sort_order. */
+  sort_order?: number; badge?: "featured" | "new" | "limited" | null };
 export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string; starts_at?: string; product_id?: string | null; metric?:string; contribution?:number; eligible?:boolean; minimum_contribution?:number; prize?:Reward|null; claim_id?:string|null;
   voucher_kind?: "fixed" | "percent" | null; voucher_value?: number | string | null; voucher_cap?: number | string | null; voucher_days?: number | null; max_winners?: number | null };
-/** A goal voucher (supabase/migrations/20261202070000_goal_vouchers.sql). Numeric columns may arrive as strings. */
-export type GoalVoucher = { id: string; code: string; goal_id: string; title: string; kind: "fixed" | "percent"; value: number | string; cap?: number | string | null;
-  issued_at: string; expires_at: string; state: "active" | "used"; status: "active" | "used" | "expired"; used_at?: string | null;
-  order_id?: string | null; order_no?: number | null; amount?: number | string | null };
+/** A voucher from a goal or issued by the admin (supabase/migrations/20261202070000_goal_vouchers.sql and
+ * 20261202120000_club_admin_controls.sql). Numeric columns may arrive as strings. */
+export type GoalVoucher = { id: string; code: string; goal_id: string | null; title: string; kind: "fixed" | "percent"; value: number | string; cap?: number | string | null;
+  issued_at: string; expires_at: string; state: "active" | "used" | "cancelled"; status: "active" | "used" | "expired" | "cancelled"; used_at?: string | null;
+  order_id?: string | null; order_no?: number | null; amount?: number | string | null;
+  source?: "goal" | "manual"; reason?: string | null; min_order?: number | string | null; cancelled_at?: string | null; cancel_reason?: string | null };
+/** A points addition (positive) or deduction (negative) made by the admin, with its reason. */
+export type PointAdjustment = { id: string; points: number; reason: string; created_at: string; expires_at?: string | null; remaining?: number | null; applied?: number; debt_added?: number };
 export type VoucherOrder = { id: string; order_no: number; created_at: string; delivered_at?: string | null; base: number | string };
 export type Programme = {
   club_schema?:number; level_days?:number; level_points?:number; expected?:number; reserved?:number; next_expiry?:string|null;
   preferences?:{target_reward:string|null;garden:"show"|"compact"|"hide";account_target?:boolean;expiry_reminders:boolean;remind_days:number};
   tiers?:{id:number;title:string;threshold:number;benefits:string}[];favourites?:string[];target?:Reward|null;
   available: number; expiring: number; debt: number; rewards: Reward[]; goals: Goal[];
-  voucher_schema?: number; vouchers?: GoalVoucher[]; voucher_orders?: VoucherOrder[];
+  voucher_schema?: number; vouchers?: GoalVoucher[]; voucher_orders?: VoucherOrder[]; point_adjustments?: PointAdjustment[];
   lots: { order_id: string; order_no: number; earned: number; remaining: number; earned_at: string; expires_at?: string | null; reversed_at?: string | null }[];
   claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string; decided_at?: string | null; kind?: Reward["kind"]; stage?:"pending"|"preparing"|"with_captain"|"fulfilled"|"rejected"; request_no?:number;revision?:number;recipient_name?:string;phone?:string;address?:string;events?:{stage:string;at:string}[] }[];
 };
