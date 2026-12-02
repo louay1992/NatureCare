@@ -59,6 +59,9 @@ For any work that changes how something looks, moves or is interacted with (mark
      - Do not run `init`, `document` or `live` without the owner's decision. `init` and `document` write
        `PRODUCT.md`/`DESIGN.md`, and live Apply can start an agent with permissions bypassed.
      - Its detector reads `.tsx` with pattern rules only, so a clean result is not a pass.
+   - **Frontend Design** (`.claude/skills/frontend-design`, Anthropic, Apache 2.0) guides aesthetic direction, typography
+     and avoiding templated looks. Use it as advice only: NatureCare's palette, fonts, logo, RTL and the quality bar
+     above always win over its suggestions (for example its "take aesthetic risk" advice).
    - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
      references from real products.
      - Its paid search must never receive project data.
