@@ -1,4 +1,5 @@
 import { diagnosticContext } from "../diagnostics";
+import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
@@ -384,9 +385,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     },
     openOrder: (id) => { setQueuedId(undefined); setTab("orders"); setLayers([{ k: "order", id }]); },
   };
-  async function keepOffline() {
+  async function keepOffline(options: CheckoutOptions | null) {
     await run(async () => {
-      const entry = await sales.queue(outbox.enqueue);
+      const entry = await sales.queue(outbox.enqueue, options);
       setConfirmationId(undefined);
       setQueuedId(entry.id);
     });

@@ -8,6 +8,7 @@ import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submis
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
 import { createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
+import type { CheckoutOptions, OptionsPacket, PaymentCode } from "./storefront/checkoutOptions";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -156,12 +157,29 @@ export const service = {
   orderRevisions: (order: string, signal?: AbortSignal) => orderRead(() => optionalOrderResult(
     () => requestRpc("marketer_order_revisions", { p_order: order }), readOrderRevisions,
   ), signal),
-  quote: (province: string, area: string, items: Item[]) =>
-    rpc<Quote>("commerce_quote_order", {
-      p_province: province,
-      p_area: area,
-      p_items: items,
-    }),
+  // With a delivery and payment choice the order goes through the v2 functions (20261202110000); without one, as before.
+  quote: (province: string, area: string, items: Item[], options?: OptionsPacket) =>
+    options
+      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: items, p_options: options })
+      : rpc<Quote>("commerce_quote_order", {
+        p_province: province,
+        p_area: area,
+        p_items: items,
+      }),
+  /** What the administration allows at checkout; null when the server does not offer door delivery and Sham Cash yet. */
+  checkoutOptions: async (area?: string): Promise<CheckoutOptions | null> => {
+    const { data, error, status } = await requestRpc("commerce_checkout_options", { p_area: area || null });
+    if (error) {
+      if (error.code === "PGRST202" || status === 404) return null;
+      throw new ServerError(!status || status >= 500 ? "تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة." : error.message, false, !status || status >= 500, status, error.code);
+    }
+    if (!data || typeof data !== "object") return null;
+    const o = data as CheckoutOptions;
+    return { door_enabled: o.door_enabled === true, door_fee: Number(o.door_fee) || 0, shamcash_enabled: o.shamcash_enabled === true,
+      prepaid_ready: typeof o.prepaid_ready === "boolean" ? o.prepaid_ready : null };
+  },
+  /** The captain's Sham Cash code for her own prepaid order, while it waits for the payment. */
+  paymentCode: (order: string) => rpc<PaymentCode>("commerce_order_payment_code", { p_order: order }),
   // Her own ordinary order before delivery starts. Each call carries a request id: a resend after a lost answer
   // returns the first result. A stale status comes back as SQLSTATE NC409 (see isMovedOn).
   editOrder: (request: string, order: string, expected: string, items: { product_id: string; qty: number }[], customer: Customer) =>
@@ -169,11 +187,12 @@ export const service = {
   cancelOrder: (request: string, order: string, expected: string, reason: string) =>
     rpc<OrderChangeResult>("marketer_cancel_order", { p_request: request, p_order: order, p_expected_status: expected, p_reason: reason }),
   submit: async (payload: Submission) => {
+    const name = payload.p_options ? "commerce_submit_order_v2" : "commerce_submit_order";
     try {
-      return await rpc<string>("commerce_submit_order", payload);
+      return await rpc<string>(name, payload);
     } catch (error) {
       if (!(error instanceof ServerError) || error.definitive) throw error;
-      return rpc<string>("commerce_submit_order", payload);
+      return rpc<string>(name, payload);
     }
   },
 };

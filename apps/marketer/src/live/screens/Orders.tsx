@@ -24,6 +24,7 @@ import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../stor
 import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
 import { OrderHoldCard, OrderHoldTag } from "../storefront/StockNotice";
 import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../storefront/stockAvailability";
+import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -81,6 +82,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
       </View>
       {shipping && <ShippingLine shipping={shipping} />}
       {hold && <OrderHoldTag hold={hold} />}
+      <PaymentTags payment={order.payment} closed={closed} />
       {followup.value && <OrderFollowupView followup={followup.value} compact />}
       {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
       {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <View style={[orderStyles.summary, { backgroundColor: shade }]}>
@@ -252,7 +254,7 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
   const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(false);
   // Reloaded whenever the order's status or contents change (after a refresh, a notification or her own edit).
-  const content = `${order.status}:${order.total}:${order.customer_name}:${order.customer_phone}:${order.customer_address}:${order.customer_note ?? ""}`;
+  const content = `${order.status}:${order.total}:${order.customer_name}:${order.customer_phone}:${order.customer_address}:${order.customer_note ?? ""}:${order.payment?.method ?? ""}:${order.payment?.status ?? ""}`;
   useEffect(() => {
     let active = true;
     service.orderEvents(order.id).then((e) => active && (setEvents(e), setFailed(false))).catch(() => active && setFailed(true));
@@ -279,8 +281,11 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
           <View style={{ flex: 1 }}>
             <Txt style={{ fontFamily: n === (events?.length ?? 0) - 1 ? "ArabicBold" : "Arabic" }}>
               {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة"
-                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب" : (shipping && shippingEventLabel(e.status, shipping)) || orderStatusLabel(e.status)}
+                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب"
+                : e.kind === "payment" ? "تم الدفع بشام كاش" : e.kind === "payment_method" ? "تغيّرت طريقة الدفع"
+                : (shipping && shippingEventLabel(e.status, shipping)) || orderStatusLabel(e.status)}
             </Txt>
+            {e.kind === "payment_method" && !!e.note && <Txt kind="small" tone="soft">{e.note}</Txt>}
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>
         </Animated.View>
@@ -315,6 +320,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           <Txt kind="title">طلب {o.order_no}</Txt>
           {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={o.status} />}
         </View>
+        <PaymentTags payment={o.payment} closed={["delivered", "cancelled", "returned"].includes(o.status)} />
         {actionCards}
         {!!o.assignment_reason && o.status === "new" && <Banner tone="warning" message={o.assignment_reason} />}
         <Row label={moment.label} value={moment.date ? formatDate(moment.date) : "غير متاح"} tone="soft" />
@@ -332,6 +338,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       </Card>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
+      {o.payment?.method === "shamcash_prepaid" && <PrepaidCodeCard orderId={o.id} hideAmounts={hideAmounts} refreshKey={`${o.status}:${o.payment.status}`} />}
       {manage}
       <Timeline order={o} shipping={shipping} />
       <OrderRevisionsView order={o} hideAmounts={hideAmounts} />
@@ -347,7 +354,8 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         ))}
         {o.items_total != null && <Row label="قيمة المنتجات" value={hide(o.items_total)} /> }
         <Row label="أجرة التوصيل" value={hide(o.delivery_fee)} tone="soft" />
-        <Row label="المطلوب من الزبون" value={hide(o.total)} strong tone="brand" />
+        <PaymentRows payment={o.payment} hide={hide} />
+        <Row label={o.payment?.method === "shamcash_prepaid" && o.payment.status === "paid" ? "دفعه الزبون مسبقاً" : "المطلوب من الزبون"} value={hide(o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>
