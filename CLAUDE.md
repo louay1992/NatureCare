@@ -66,6 +66,14 @@ For any work that changes how something looks, moves or is interacted with (mark
    - **Frontend Design** (`.claude/skills/frontend-design`, Anthropic, Apache 2.0) guides aesthetic direction, typography
      and avoiding templated looks. Use it as advice only: NatureCare's palette, fonts, logo, RTL and the quality bar
      above always win over its suggestions (for example its "take aesthetic risk" advice).
+   - **Expo Native UI** (`.claude/skills/expo-native-ui`, Expo, MIT) covers native-feeling Expo screens, for the apps
+     only. Its Apple HIG look and SF Symbols advice never override NatureCare's palette, fonts, logo, RTL and Android
+     behaviour. It points to the `expo-router`, `expo-ui` and `expo-animation` skills, which are not installed yet.
+   - **Vercel React Best Practices** (`.claude/skills/vercel-react-best-practices`, Vercel, MIT) is a React/Next.js
+     performance checklist. Use only the rules that fit a plain React or React Native codebase; the console and site
+     are not Next.js.
+   - **Skill Creator** (`.claude/skills/skill-creator`, Anthropic, Apache 2.0) is for building and testing new project
+     skills, not for UI work.
    - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
      references from real products.
      - Its paid search must never receive project data.
