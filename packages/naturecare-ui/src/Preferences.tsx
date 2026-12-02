@@ -178,7 +178,8 @@ export function PrefRow({ icon, title, detail, children, testID }: { icon?: Reac
   );
 }
 
-/** A row that opens or does something: the chevron points the way forward. */
+/** A row that opens or does something: the chevron points the way forward. Pressing highlights its background;
+ *  a full-width row never scales (that reads as the screen squishing). */
 export function PrefAction({ icon, title, detail, onPress, disabled, tone = "brand", badge = 0, value, testID }: {
   icon?: ReactNode; title: string; detail?: string; onPress: () => void; disabled?: boolean; tone?: "brand" | "danger";
   /** Something waiting behind the row (a count in red). */
@@ -188,15 +189,11 @@ export function PrefAction({ icon, title, detail, onPress, disabled, tone = "bra
   testID?: string;
 }) {
   const theme = useUITheme();
-  const reduced = useReduceMotion();
-  const press = useRef(new Animated.Value(1)).current;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title + (badge ? `، ${digits(badge)}` : "") + (value ? `، ${value}` : "")} accessibilityHint={detail}
       disabled={disabled} onPress={onPress}
-      onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.985, duration: duration.press, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
       style={({ pressed }) => ({ opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.surfaceAlt : "transparent" })}>
-      <Animated.View style={[rtlRow, rowPadding(theme), { gap: 12, minHeight: touch + 8, transform: [{ scale: press }] }]}>
+      <View style={[rtlRow, rowPadding(theme), { gap: 12, minHeight: touch + 8 }]}>
         <IconChip icon={icon} tone={tone} />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <T bold color={tone === "danger" ? theme.danger : theme.ink}>{title}</T>
@@ -209,7 +206,7 @@ export function PrefAction({ icon, title, detail, onPress, disabled, tone = "bra
           </View>
         )}
         {tone !== "danger" && <Chevron color={theme.inkSoft} />}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
