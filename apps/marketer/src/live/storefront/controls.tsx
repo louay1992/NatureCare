@@ -154,10 +154,10 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         <Animated.View layout={frame}
           onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
           style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }, held != null && { minHeight: held }]}>
-        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, (expanded || held != null) && styles.flex, panel]}>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded ? styles.flex : held != null && styles.grow, panel]}>
         <View pointerEvents="none" style={styles.tail} />
         {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
-        <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, (expanded || held != null) && styles.flex]}>
+        <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
@@ -168,7 +168,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
             <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
-              contentContainerStyle={styles.sheetContent} style={expanded || held != null ? styles.flex : styles.shrink}>
+              contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : held != null ? styles.grow : styles.shrink}>
               {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
             </Animated.ScrollView>
@@ -185,6 +185,11 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
 const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
+  // A held review fills its held height but still sizes from its content (basis auto, as in the captain's sheet). With
+  // flex: 1 (basis 0 in Yoga) the content stopped counting once held, so anything that arrived after the first layout
+  // (the navigation bar's inset on Android, an error above the buttons) took its room from the list and hid the last
+  // change under «اعتماد» (owner's screenshots, 2 December 2026).
+  grow: { flexGrow: 1, flexShrink: 1 },
   icon: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   iconLight: { backgroundColor: color.surface },
   iconSelected: { backgroundColor: color.brandSoft },
