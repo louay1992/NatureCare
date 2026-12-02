@@ -24,6 +24,8 @@ export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stri
 export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,result:null,loading:false,error:'',popover:null,leaders:null,details:null});
 
 // Calendar days in Damascus, the business clock.
+// 3.7: the captain's planned time for an order in delivery, read in Damascus time («٤:١٥ م»).
+const etaText=v=>v?new Date(v).toLocaleTimeString('ar-SY',{hour:'numeric',minute:'2-digit',hourCycle:'h12',timeZone:'Asia/Damascus'}):'';
 const day=(d=new Date())=>d.toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'});
 const shift=(n)=>{const d=new Date();d.setUTCDate(d.getUTCDate()+n);return day(d);};
 export const DATE_PRESETS=[['','كل التواريخ'],['today','اليوم'],['yesterday','أمس'],['week','آخر 7 أيام'],['month','هذا الشهر'],['last_month','الشهر الماضي'],['custom','فترة مخصصة']];
@@ -88,7 +90,7 @@ function productsCell(o){
 function notesCell(o){
  const parts=[];
  if(o.note)parts.push(`<span class="note-pill admin" title="${E('ملاحظة الطلب: '+o.note)}">${icon('note-pencil')}<span>${E(o.note)}</span></span>`);
- if(o.captain_note)parts.push(`<span class="note-pill captain" title="${E('ملاحظة الكابتن: '+o.captain_note)}">${icon('truck')}<span>${E(o.captain_note)}</span></span>`);
+ if(o.captain_note||o.captain_eta){const plan=[o.captain_note,etaText(o.captain_eta)].filter(Boolean).join(' · ');parts.push(`<span class="note-pill captain" title="${E('خطة الكابتن: '+plan)}">${icon('truck')}<span>${E(plan)}</span></span>`);}
  return parts.join('')||'<span class="muted">—</span>';
 }
 function statusCell(o){
@@ -182,7 +184,8 @@ export function orderSections(o,d,x){
  const money=personalReturnHistory(full?.returns)+`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div>${full?.offer&&(Number(full.offer.discount)||Number(full.offer.delivery_discount))?`<div class="line-item"><span>عرض الإدارة${full.offer.label?' · '+E(full.offer.label):''}${Number(full.offer.delivery_discount)?' (توصيل مجاني)':''}</span><b>-${M(Number(full.offer.discount)+Number(full.offer.delivery_discount))}</b></div>`:''}<div class="line-item total"><b>${o.order_source==='personal_wallet'?'التحصيل النقدي من المستلمة':'المبلغ المطلوب من الزبون'}</b><strong>${M(o.order_source==='personal_wallet'?0:(full||o).total)}</strong></div>
   ${o.order_source==='personal_wallet'?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M((full||o).total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}
   ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة',b.supervisor],['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة النائبة',b.deputy],['صافي الشركة من المنتجات',b.company_net]].concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
- const notes=(full||o).note||(full||o).captain_note?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الطلب:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}</section>`:'';
+ const eta=etaText((full||o).captain_eta);
+ const notes=(full||o).note||(full||o).captain_note||eta?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الطلب:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}${eta?`<p class="note-pill captain wide-note">${icon('calendar-blank')}<span><b>وقت الكابتن المخطط:</b> ${E(eta)}</span></p>`:''}</section>`:'';
  const requests=full?.price_requests?.length?`<section class="detail-block"><h3>طلبات تعديل السعر</h3>${full.price_requests.map(r=>`<div class="line-item"><div><b>${M(r.old_total)} ← ${M(r.new_total)}</b><small>${E(r.reason||'')} · ${date(r.at)}</small></div>${badge(r.status==='pending'?'بانتظار القرار':r.status==='approved'?'معتمد':'مرفوض',r.status==='pending'?'amber':r.status==='approved'?'green':'red')}</div>`).join('')}</section>`:'';
  const ledger=full?.ledger?.length?`<section class="detail-block"><h3>حركات الأرصدة من هذا الطلب</h3>${full.ledger.map(l=>`<div class="line-item"><div><b>${E(l.name)}</b><small>${E(ROLE[l.role]||l.role||'')} · ${E(KIND[l.kind]||l.kind)} · ${date(l.at)}</small></div><b class="amount" dir="ltr">${M(l.amount)}</b></div>`).join('')}</section>`:'';
  const trace=full?.trace;

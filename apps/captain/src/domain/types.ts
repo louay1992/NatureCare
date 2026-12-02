@@ -37,6 +37,8 @@ export interface Order {
   delivered_at?: string;
   captain_note?: string;
   captain_note_at?: string;
+  /** The captain's planned time for an order in delivery (captain_set_plan); cleared when it leaves delivery. */
+  captain_eta?: string | null;
   note?: string;
   restored_at?: string | null;
   list_total?: number;
@@ -85,7 +87,7 @@ export interface Stock {
   image?: string | null;
   /** The product's category name (captain_stock); absent when the server does not send it yet. */
   category?: string | null;
-  /** The product's barcode (20261202020000); absent before the server update. */
+  /** The product's barcode (20261202020050); absent before the server update. */
   barcode?: string | null;
 }
 export interface PriceRequest {
@@ -210,7 +212,7 @@ export interface CatalogProduct {
   name: string;
   category?: string | null;
   code?: string;
-  /** The barcode printed on the pack (20261202020000); absent before the server update. */
+  /** The barcode printed on the pack (20261202020050); absent before the server update. */
   barcode?: string | null;
   unit?: string | null;
   image?: string | null;
