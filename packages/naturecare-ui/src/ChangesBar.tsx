@@ -145,15 +145,18 @@ function UndoGlyph({ color }: { color: string }) {
 }
 
 /** One pending change in the review: the label, before (struck) ← after, and its own undo. */
-export function ChangeRow({ change, index = 0, onUndo, disabled = false, before, after }: {
+export function ChangeRow({ change, index = 0, onUndo, disabled = false, before, after, still = false }: {
   change: Change; index?: number; onUndo: (key: string) => void; disabled?: boolean;
+  /** No arrival of its own: the container it sits in already fades in (one entrance, not two). */
+  still?: boolean;
   /** Optional small visuals beside the values (a theme's swatch). */
   before?: ReactNode; after?: ReactNode;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const appear = useRef(new Animated.Value(0)).current;
+  const appear = useRef(new Animated.Value(still ? 1 : 0)).current;
   useEffect(() => {
+    if (still) return;
     const anim = Animated.timing(appear, { toValue: 1, duration: reduced ? FADE : 220, delay: reduced ? 0 : Math.min(index, 2) * duration.stagger,
       easing: ease.out, useNativeDriver: native });
     anim.start();

@@ -73,7 +73,15 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await button("مراجعة التغييرات").click();
   await page.getByLabel("شكل القائمة: من الحالي إلى مدمج", { exact: true }).waitFor();
   await shot("drafts-05-preferences-review");
+  // Taking a row back never moves the footer: the review keeps its height and only the rows glide (evidence mid-way).
+  const applyBefore = await button("اعتماد التفضيلات").boundingBox();
   await button("التراجع عن تغيير شكل القائمة").click();
+  await page.waitForTimeout(90);
+  await page.screenshot({ path: path.join(out, "drafts-05b-preferences-undo-mid.png") });
+  const applyMid = await button("اعتماد التفضيلات").boundingBox();
+  await page.waitForTimeout(400);
+  const applyAfter = await button("اعتماد التفضيلات").boundingBox();
+  assert.ok(Math.abs(applyMid.y - applyBefore.y) < 2 && Math.abs(applyAfter.y - applyBefore.y) < 2, "the footer stays put while a row is undone");
   await page.getByLabel("شكل القائمة: من الحالي إلى مدمج", { exact: true }).waitFor({ state: "hidden" });
   await closeReview();
   await bar().getByText("تغييران", { exact: true }).waitFor();

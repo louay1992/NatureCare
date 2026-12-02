@@ -11,7 +11,7 @@ import * as Haptics from "expo-haptics";
 import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
   type PrefSectionItem } from "@naturecare/ui";
 import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
-import Reanimated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
 import { prefFields, sectionOf } from "../domain/prefChanges";
 import { CircularReveal, NavShapePreview, ThemeList, ThemePreview } from "./ThemeStudio";
@@ -24,7 +24,8 @@ import type { Order } from "../domain/types";
 
 const footerFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 // An undone review row fades out in place while the rows under it glide up; the sheet's frame carries the height.
-const rowExit = FadeOut.duration(150).easing(EASE_OUT);
+// The fade is opacity only, so it plays under reduced motion too; only the glide is skipped then.
+const rowExit = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const rowMove = LinearTransition.duration(200).easing(EASE_IN_OUT);
 type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "shipping";
 const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
@@ -183,8 +184,10 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView
+      {/* The list shrinks over the same 200ms as the footer grows (the leave question), so no gap opens between them. */}
+      <Reanimated.ScrollView
         ref={scroll}
+        layout={motion ? footerFrame : undefined}
         testID="preferences"
         contentContainerStyle={[s.content, { paddingBottom: 24 }]}
         stickyHeaderIndices={[1]}
@@ -299,7 +302,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
           onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
         </Pressable>
-      </ScrollView>
+      </Reanimated.ScrollView>
       {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
       <Reanimated.View layout={motion ? footerFrame : undefined}>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
@@ -319,9 +322,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         />
       </Reanimated.View>
       {reviewing && (
-        <Sheet title="مراجعة التغييرات" testID="prefs-review" closeRef={closeReview} onClose={() => setReviewing(false)} footer={<View style={{ gap: 8 }}>
+        <Sheet title="مراجعة التغييرات" testID="prefs-review" holdHeight closeRef={closeReview} onClose={() => setReviewing(false)} footer={<View style={{ gap: 8 }}>
           {!!reviewError && <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{reviewError}</Text>}
           {/* No «done» morph: the review closes and the toast confirms. A new theme's reveal starts where she pressed. */}
+          {/* An error above the buttons pushes them down with a glide, not a jump. */}
+          <Reanimated.View layout={motion ? rowMove : undefined} style={{ gap: 8 }}>
           <Button testID="prefs-review-apply" label={applying ? "جارٍ الاعتماد…" : "اعتماد التفضيلات"} disabled={!changes || applying}
             onPress={(event) => {
               const count = changes;
@@ -338,10 +343,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
               });
             }} />
           <Button label="تجاهل التغييرات" outline disabled={applying} onPress={discard} />
+          </Reanimated.View>
         </View>}>
           <Text style={[s.muted, { fontSize: 14 }]}>لم يُعتمد شيء بعد. راجع كل تغيير قبل الاعتماد، أو تراجع عن أي واحد منها.</Text>
           {list.map((change, index) => (
-            <Reanimated.View key={change.key} exiting={motion ? rowExit : undefined} layout={motion ? rowMove : undefined}>
+            <Reanimated.View key={change.key} exiting={rowExit} layout={motion ? rowMove : undefined}>
               <ChangeRow change={change} index={index} onUndo={undo} disabled={applying} />
             </Reanimated.View>
           ))}

@@ -22,6 +22,8 @@ import { Sheet, useSheetClose } from "./controls";
 /** A fade of 150ms that still plays under reduced motion (opacity only). */
 const quietIn = FadeIn.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const quietOut = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+/** Something on screen moving to its new place (200ms, ease in-out); skipped under reduced motion. */
+const glide = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
 
 type Visual = (change: Change, side: "before" | "after") => React.ReactNode;
 
@@ -79,7 +81,7 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
         {leaving && draft.changed
           ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} stay={() => setLeftWith(null)} leave={onLeaving} />
           // On the way into the question the bar fades out (150ms) instead of vanishing.
-          : <Animated.View exiting={quietOut}>
+          : <Animated.View exiting={quietOut} layout={glide}>
             <ChangesBar count={draft.count} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
               idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />
           </Animated.View>}
@@ -101,7 +103,7 @@ export function LeavePrompt({ busy, count, apply, stay, leave, applyTitle = "ا�
   const closeNow = useSheetClose();
   const reduced = useReducedMotion();
   return (
-    <Animated.View entering={reduced ? quietIn : FadeInDown.duration(220).easing(EASE_OUT)} exiting={quietOut} style={styles.leaving} testID="changes-leave">
+    <Animated.View entering={reduced ? quietIn : FadeInDown.duration(220).easing(EASE_OUT)} exiting={quietOut} layout={glide} style={styles.leaving} testID="changes-leave">
       <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(count)}). ${question}`}</Txt>
       <Button title={applyTitle} loading={busy} onPress={() => void apply()} />
       <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={() => { leave?.(); closeNow(); }} />
@@ -122,14 +124,18 @@ export function ChangesReview<T>({ draft, applyTitle, note, visual, apply, close
   apply: () => Promise<boolean>;
   close: () => void;
 }) {
+  const styles = useStyles();
   const shut = useRef<(() => void) | null>(null);
   // Nothing left to review (the last change undone, all discarded or applied): the review closes itself.
   useEffect(() => { if (!draft.changed && !draft.busy) shut.current?.(); }, [draft.changed, draft.busy]);
   return (
-    <Sheet title="مراجعة التغييرات" busy={draft.busy} onClose={close} closeRef={shut} footer={<>
+    <Sheet title="مراجعة التغييرات" busy={draft.busy} onClose={close} closeRef={shut} holdHeight footer={<>
       {!!draft.error && <Banner tone="danger" message={draft.error} />}
-      <Button title={applyTitle} loading={draft.busy} disabled={!draft.changed} onPress={() => void apply()} />
-      <Button title="تجاهل التغييرات" variant="ghost" disabled={draft.busy} onPress={draft.discard} />
+      {/* An error above the buttons pushes them down with a glide, not a jump. */}
+      <Animated.View layout={glide} style={styles.buttons}>
+        <Button title={applyTitle} loading={draft.busy} disabled={!draft.changed} onPress={() => void apply()} />
+        <Button title="تجاهل التغييرات" variant="ghost" disabled={draft.busy} onPress={draft.discard} />
+      </Animated.View>
     </>}>
       <Txt kind="small" tone="soft">{note ?? "لم يُعتمد شيء بعد. راجعي كل تغيير قبل الاعتماد، أو تراجعي عن أي واحد منها."}</Txt>
       <ChangeList changes={draft.changes} undo={draft.undo} busy={draft.busy} visual={visual} />
@@ -143,7 +149,7 @@ export function ChangeList({ changes, undo, busy, visual }: { changes: Change[];
   return (
     <View style={styles.list}>
       {changes.map((change, index) => (
-        <Animated.View key={change.key} exiting={quietOut} layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)}>
+        <Animated.View key={change.key} exiting={quietOut} layout={glide}>
           <ChangeRow change={change} index={index} onUndo={undo} disabled={busy} before={visual?.(change, "before")} after={visual?.(change, "after")} />
         </Animated.View>
       ))}
@@ -155,6 +161,7 @@ const useStyles = themedStyles(() => StyleSheet.create({
   idle: { textAlign: "center", paddingVertical: space.xs },
   leaving: { gap: space.sm },
   list: { gap: space.md },
+  buttons: { gap: space.sm },
   stay: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
   stayText: { fontFamily: font.bold, textDecorationLine: "underline" },
 }));
