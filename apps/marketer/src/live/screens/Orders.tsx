@@ -19,7 +19,7 @@ import { SearchSelect } from "../storefront/SearchSelect";
 import { recentDays } from "../storefront/calendar";
 import { RtlRail } from "../storefront/RtlRail";
 import { ShippingBadge, ShippingBlock, ShippingLine, ShippingOutcome } from "../storefront/ShippingParts";
-import { isShippingOutcome, shippingOutcomeText, shippingStageLabel, type ShippingOrder } from "../storefront/shipping";
+import { isShippingOutcome, shippingEventLabel, shippingOutcomeText, shippingStageLabel, type ShippingOrder } from "../storefront/shipping";
 import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
 import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
 
@@ -269,7 +269,7 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
           <View style={{ flex: 1 }}>
             <Txt style={{ fontFamily: n === (events?.length ?? 0) - 1 ? "ArabicBold" : "Arabic" }}>
               {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة"
-                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب" : orderStatusLabel(e.status)}
+                : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب" : (shipping && shippingEventLabel(e.status, shipping)) || orderStatusLabel(e.status)}
             </Txt>
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>

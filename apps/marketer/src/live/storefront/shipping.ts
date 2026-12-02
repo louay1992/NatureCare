@@ -164,3 +164,20 @@ export async function signedReceiptUrl(storage: StorageLike, receipt: Pick<Shipp
 /** A link is renewed a little before it dies, so the share download never races its expiry. */
 export const receiptExpired = (signed: SignedReceipt, now = Date.now(), margin = 20_000) => now >= signed.expiresAt - margin;
 export const receiptFileName = (order: { order_no?: number }) => `naturecare-shipping-notice${order.order_no ? `-${order.order_no}` : ""}.jpg`;
+
+/** A status event in the timeline of a shipping order, worded for shipping (the delivery wording speaks of a captain
+ *  delivering to the door, which never happens here). Unknown statuses fall back to the delivery label. */
+export function shippingEventLabel(status: string, order?: Pick<ShippingOrder, "returned_unclaimed" | "reassigned">): string | null {
+  switch (status) {
+    case "new": return "بانتظار مسؤول الشحن";
+    case "assigned": return "عند مسؤول الشحن";
+    case "no_answer": return "لم يردّ الزبون على مسؤول الشحن";
+    case "closed": return "هاتف الزبون مغلق";
+    case "other": return "ملاحظة من مسؤول الشحن";
+    case "in_delivery": return "سُلّمت لشركة الشحن";
+    case "delivered": return "استلمها الزبون من الشركة";
+    case "returned": return order?.returned_unclaimed ? returnedUnclaimedText : "رجعت الشحنة";
+    case "cancelled": return order?.reassigned ? reassignedText : null;
+    default: return null;
+  }
+}

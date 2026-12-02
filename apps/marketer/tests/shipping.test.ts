@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shippingBadgeLabel, currentReceipt, isShippingOutcome, readShippingNotice, readShippingOrders, receiptExpired, ReceiptError, returnedUnclaimedText,
-  reassignedText, safeTrackingUrl, shippingById, shippingMeaning, shippingMessage, shippingStageLabel, signedReceiptUrl, stageLabels } from "../src/live/storefront/shipping.ts";
+  reassignedText, safeTrackingUrl, shippingEventLabel, shippingById, shippingMeaning, shippingMessage, shippingStageLabel, signedReceiptUrl, stageLabels } from "../src/live/storefront/shipping.ts";
 
 const id = "00112233-4455-4677-8899-aabbccddeeff", id2 = "10112233-4455-4677-8899-aabbccddeeff";
 const row = { order_id: id, stage: "in_transit", company: "الأمل", waybill_no: "AB123", has_notice: true, update_pending: false, returned_unclaimed: false, reassigned: false };
@@ -92,4 +92,13 @@ test("a returned or reassigned order keeps a short badge; the full sentence live
   assert.equal(shippingBadgeLabel({ stage: "return_received", returned_unclaimed: true, reassigned: false }), "تم الإرجاع · لم يُستلم");
   assert.equal(shippingBadgeLabel({ stage: "reassigned", returned_unclaimed: false, reassigned: true }), "حُوّلت لطلب آخر");
   assert.equal(shippingBadgeLabel({ stage: "in_transit", returned_unclaimed: false, reassigned: false }), "في الطريق");
+});
+
+test("the timeline of a shipping order speaks of the shipping officer and the company, not a captain at the door", () => {
+  assert.equal(shippingEventLabel("assigned"), "عند مسؤول الشحن");
+  assert.equal(shippingEventLabel("in_delivery"), "سُلّمت لشركة الشحن");
+  assert.equal(shippingEventLabel("delivered"), "استلمها الزبون من الشركة");
+  assert.equal(shippingEventLabel("returned", { returned_unclaimed: true, reassigned: false }), returnedUnclaimedText);
+  assert.equal(shippingEventLabel("cancelled", { returned_unclaimed: false, reassigned: true }), reassignedText);
+  assert.equal(shippingEventLabel("cancelled", { returned_unclaimed: false, reassigned: false }), null);
 });
