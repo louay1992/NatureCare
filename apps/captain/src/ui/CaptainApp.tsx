@@ -1549,6 +1549,9 @@ function AppContent() {
           onRound={() => navigate("round")}
           onPickups={() => navigate("withdrawals")}
           onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
+          pickupsOpen={badgeFor("withdrawals")}
+          onOrder={(id) => void openOrder(id)}
+          onPeerTransfer={(id) => openPeer("cash", id)}
         />
       );
     else if (screen === "finance-log")

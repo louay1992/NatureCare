@@ -77,7 +77,7 @@ const http = require("node:http");
   const appReports = [];
   // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
   let ops34 = null;
-  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_save_settings)$/;
+  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
   const base = {
@@ -484,6 +484,7 @@ const http = require("node:http");
       } else if (name === "captain_custody_entry") result = { ...o.ledger.find((r) => r.seq === body.p_seq), why: "انخفضت عهدتك 50,000 ل.س بعد تسليم طلب القبض رقم 4: صافي 48,000 للمسوّقة وأجرة 2,000 لك.", reference: "NC-C-" + body.p_seq, backfilled: false };
       else if (name === "captain_issue_statement") result = { reference: "NC-ST-12", statement_no: 12, kind: body.p_kind, captain: "محمد التجريبي", captain_code: "captain1", from: body.p_from, to: body.p_to, currency: "ل.س", issued_at: now(), opening: 500000, closing: 350000, total_in: 100000, total_out: 250000, rows: o.ledger };
       else if (name === "captain_round_preview") result = o.round;
+      else if (name === "captain_rounds") result = o.rounds || [];
       else if (name === "captain_close_round") { if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت الحركات منذ فتح المراجعة", { code: "round_changed" }); result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "submitted", snapshot: o.round, created_at: now() }; }
     }
     else {
@@ -1694,7 +1695,7 @@ const http = require("node:http");
       followups: [], decisions: [], settings: {}, areas: [{ id: "a1", name: "المزة", province: "دمشق" }],
       revisions: [{ order_id: t.id, revision: 2, seen: null, changes: [{ field: "total", before: 65000, after: 60000 }] }],
       ledger: ledgerRows,
-      overview: { currency: "ل.س", balance: 350000, as_of: now(), from: "2026-12-01", to: "2026-12-01", opening: 500000, closing: 350000,
+      overview: { currency: "ل.س", balance: 350000, peer_available: 250000, peer_reserved: 100000, as_of: now(), from: "2026-12-01", to: "2026-12-01", opening: 500000, closing: 350000,
         flow: { count: 3, in: 100000, out: 250000, net: -150000 }, orders: { count: 1, value: 100000, collected: 100000 },
         pickups: { count: 1, deducted: 50000, net: 48000, fees: 2000 }, payments: { count: 1, total: 200000 }, wages: { delivery: 5000, pickup: 2000, paid: null },
         adjustments: { count: 0, total: 0 }, days: [{ day: "2026-12-01", delivered: 1 }], recent: ledgerRows.slice().reverse(), backfilled_until: null },
@@ -1839,7 +1840,69 @@ const http = require("node:http");
     await financeBalance(350000, "اليوم");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.screenshot({ path: path.join(out, "ops-finance.png") });
-    await page.getByTestId("shortcut-سجل اليوم").click();
+    // 3.7 «حسابي» as a bank's home screen: the custody card split into available and reserved, quick actions, the
+    // period's money in and out, the wages apart from the custody, and the ledger grouped by day.
+    const account = page.getByTestId("account-screen");
+    await page.getByTestId("custody-split").waitFor();
+    await page.getByTestId("custody-split").getByLabel(/^متاح للتحويل والتسديد 250,000.ل\.س، محجوز لتحويل معلّق 100,000.ل\.س$/).waitFor();
+    await page.getByTestId("wages-card").waitFor();
+    assert.match(norm(await page.getByTestId("wages-card").getAttribute("aria-label")), /أجورك: 7,000 ل\.س/);
+    await page.locator('[data-testid^="day-"]').first().waitFor();
+    await page.getByTestId("feed-row-12").waitFor();
+    const accountSize = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 2000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "finance-full.png") });
+    // The same screen in «أزرق الساحل» (the owner's theme), at 390 and on a 320 phone.
+    // On a 3.4 server the preferences live behind «المزيد».
+    const themeFromHub = async (theme) => {
+      await page.getByTestId("open-hub").click();
+      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+      await page.getByTestId("theme-" + theme).click();
+      await applyPrefs();
+      await leavePrefs();
+      await page.getByTestId("tab-account").click();
+      await page.getByTestId("custody-card").waitFor();
+    };
+    await themeFromHub("coast");
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, "finance-full-coast.png") });
+    await page.setViewportSize({ width: 320, height: 1900 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "finance-320-coast.png") });
+    await page.setViewportSize(accountSize);
+    await themeFromHub("night");
+    // An entry opens its receipt: a ticket with the reason, the references and the balance before and after.
+    await page.getByTestId("feed-row-12").click();
+    await page.getByTestId("entry-receipt").getByText(/صافي 48,000 للمسوّقة وأجرة 2,000/).waitFor();
+    await page.screenshot({ path: path.join(out, "finance-receipt.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("entry-receipt").waitFor({ state: "detached" });
+    // «كيف تكوّن؟» builds the balance step by step and says it reconciles to the cent.
+    await page.getByTestId("how-formed").click();
+    await page.getByTestId("how-waterfall").waitFor();
+    await page.getByTestId("how-balanced").waitFor();
+    await page.screenshot({ path: path.join(out, "finance-how.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("how-waterfall").waitFor({ state: "detached" });
+    // A custom period on a real calendar: a quick range, applied, reaches the server; then back to today.
+    await account.getByRole("radio", { name: "فترة مخصصة", exact: true }).click();
+    await page.getByTestId("range-calendar").waitFor();
+    await page.getByRole("radio", { name: "آخر 30 يوماً", exact: true }).click();
+    await page.screenshot({ path: path.join(out, "finance-range.png") });
+    await page.getByTestId("range-apply").click();
+    await page.getByTestId("range-edit").waitFor();
+    const customRead = calls.filter((c) => c.path.endsWith("/captain_account_overview")).at(-1).body;
+    assert.notEqual(customRead.p_from, customRead.p_to, "the custom period reaches the server");
+    await account.getByRole("radio", { name: "اليوم", exact: true }).click();
+    await page.getByTestId("range-edit").waitFor({ state: "detached" });
+    // Hiding the amounts: the eye turns and the custody card reads ••••; showing them brings the balance back.
+    await page.getByTestId("toggle-amounts").click();
+    await page.getByTestId("custody-card").getByText("••••", { exact: true }).first().waitFor();
+    await page.screenshot({ path: path.join(out, "finance-hidden.png") });
+    await page.getByTestId("toggle-amounts").click();
+    await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
+    await page.getByTestId("ledger-all").click();
     await page.getByTestId("ledger-row-12").waitFor();
     assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /قبل 600,000 ل\.س/);
     assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /بعد 550,000 ل\.س/);

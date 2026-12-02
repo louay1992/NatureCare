@@ -14,46 +14,14 @@
 // Reduced motion: every change lands at once; nothing slides, pops or breathes.
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Pressable, Text, View, type GestureResponderEvent, type StyleProp, type TextProps, type ViewStyle } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import { Animated, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { StateGlyph } from "./StateGlyph";
 import { ScreenTransition } from "./ScreenTransition";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
-
-const touch = 44;
-const rtlRow: ViewStyle = { flexDirection: "row-reverse", alignItems: "center" };
-// Counts read in the same digits as the apps' tab badges on every engine (locale digits differ between Hermes and web).
-const digits = (n: number) => String(n);
-
-function useType() {
-  const theme = useUITheme();
-  const k = theme.textScale ?? 1;
-  return { theme, px: (n: number) => Math.round(n * k) };
-}
-
-/** Kit text: right-aligned, the theme's fonts, sized by the app's text scale (`fixed` keeps navigation labels at
- *  their size, like the bottom bar's). The system text size is capped as in both apps, so layouts hold. */
-function T({ size = 15, bold, color, center, fixed, style, ...props }: TextProps & { size?: number; bold?: boolean; color?: string; center?: boolean; fixed?: boolean }) {
-  const { theme, px: scaled } = useType();
-  const px = fixed ? (n: number) => n : scaled;
-  return (
-    <Text
-      maxFontSizeMultiplier={1.25}
-      {...props}
-      style={[{
-        color: color ?? theme.ink, fontSize: px(size), lineHeight: Math.round(px(size) * 1.5), textAlign: center ? "center" : "right", writingDirection: "rtl",
-        fontFamily: bold ? theme.font.bold : theme.font.regular, fontWeight: bold && !theme.font.bold ? "700" : undefined,
-      }, style]}
-    />
-  );
-}
-
-function Chevron({ color }: { color: string }) {
-  // Points to the left: in right-to-left, the way forward.
-  return <Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M15 5 L8 12 L15 19" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;
-}
+import { Chevron, digits, rtlRow, T, touch } from "./internal";
+import { Segmented, type SegmentOption } from "./Segmented";
 
 export type PrefSectionItem<K extends string> = {
   key: K;
@@ -228,79 +196,21 @@ export function PrefAction({ icon, title, detail, onPress, disabled, tone = "bra
   );
 }
 
-export type PrefOption<K extends string> = { key: K; label: string; accessibilityLabel?: string; testID?: string; disabled?: boolean };
+export type PrefOption<K extends string> = SegmentOption<K>;
 
-/**
- * A labelled segmented choice: up to three short options share one track and a pill slides to the chosen one. More
- * options, or long labels, wrap into chips instead of squeezing Arabic words.
- */
+/** A labelled segmented choice (see Segmented): the row's icon, title and detail above the options. */
 export function PrefChoice<K extends string>({ icon, title, detail, options, value, onChange, disabled, testID }: {
   icon?: ReactNode; title: string; detail?: string; options: PrefOption<K>[]; value: K; onChange: (key: K) => void; disabled?: boolean; testID?: string;
 }) {
   const theme = useUITheme();
-  const reduced = useReduceMotion();
-  const [width, setWidth] = useState(0);
-  const index = Math.max(0, options.findIndex((option) => option.key === value));
-  const wrap = options.length > 3 || options.some((option) => option.label.length > 15);
-  const segment = options.length ? (width - 8) / options.length : 0;
-  const at = useRef(new Animated.Value(index)).current;
-  useEffect(() => {
-    if (reduced) { at.setValue(index); return; }
-    const run = Animated.timing(at, { toValue: index, duration: 220, easing: ease.inOut, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
-  }, [index, reduced, at]);
-  const last = Math.max(1, options.length - 1);
   return (
     <View testID={testID} style={[rowPadding(theme), { gap: 10, minHeight: touch + 8 }]}>
       <View style={[rtlRow, { gap: 12 }]}>
         <IconChip icon={icon} />
         <RowText title={title} detail={detail} />
       </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel={title} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={wrap ? [rtlRow, { flexWrap: "wrap", gap: 8 }] : [rtlRow, { padding: 4, borderRadius: 999, backgroundColor: theme.brandSoft }]}>
-        {!wrap && width > 0 && (
-          <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, right: 4, width: segment, borderRadius: 999, backgroundColor: theme.brandFill ?? theme.brand,
-            transform: [{ translateX: at.interpolate({ inputRange: [0, last], outputRange: [0, -last * segment] }) }] }} />
-        )}
-        {options.map((option, i) => (
-          <ChoiceOption key={option.key} option={option} index={i} at={at} wrap={wrap} count={options.length} active={i === index} disabled={disabled || option.disabled}
-            onPress={() => { if (i !== index) onChange(option.key); }} />
-        ))}
-      </View>
+      <Segmented label={title} options={options} value={value} onChange={onChange} disabled={disabled} />
     </View>
-  );
-}
-
-function ChoiceOption<K extends string>({ option, index, at, wrap, count, active, disabled, onPress }: {
-  option: PrefOption<K>; index: number; at: Animated.Value; wrap: boolean; count: number; active: boolean; disabled?: boolean; onPress: () => void;
-}) {
-  const theme = useUITheme();
-  const on = at.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" });
-  const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const common = {
-    testID: option.testID, accessibilityRole: "radio" as const, accessibilityLabel: option.accessibilityLabel ?? option.label,
-    accessibilityState: { checked: active, disabled: !!disabled }, "aria-checked": active, disabled, onPress,
-  };
-  if (wrap) {
-    return (
-      <Pressable {...common} style={({ pressed }) => ({
-        // Four options sit two by two; otherwise three to a line.
-        flexGrow: 1, minWidth: count === 4 ? "45%" : "30%", minHeight: touch, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, alignItems: "center", justifyContent: "center",
-        backgroundColor: active ? theme.brandFill ?? theme.brand : theme.brandSoft, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}>
-        <T size={14} bold center numberOfLines={2} color={active ? theme.onBrand : theme.brand}>{option.label}</T>
-      </Pressable>
-    );
-  }
-  return (
-    <Pressable {...common} style={({ pressed }) => ({ flex: 1, minHeight: touch, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
-      opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}>
-      <Animated.View style={{ opacity: off }}><T size={14} bold center numberOfLines={2} color={theme.brand}>{option.label}</T></Animated.View>
-      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 6, right: 6, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", opacity: on }}>
-        <T size={14} bold center numberOfLines={2} color={theme.onBrand}>{option.label}</T>
-      </Animated.View>
-    </Pressable>
   );
 }
 
