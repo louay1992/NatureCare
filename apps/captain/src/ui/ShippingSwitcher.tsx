@@ -2,12 +2,14 @@
 // pieces the shipping screens share: DirectionalSwap (a screen or step that enters from the side it came from) and
 // Collapsible (a section that opens and closes by height). Right to left: the first segment sits on the right, going to the
 // second one slides the new screen in from the left. Reduced motion (app preference or system) swaps at once.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Animated, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { ease } from "@naturecare/ui";
 import { Icon, RollingNumber, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import RAnimated, { Easing as REasing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 const native = Platform.OS !== "web";
 export type OrdersMode = "delivery" | "shipping";
@@ -120,48 +122,35 @@ export const ModeStage = ({ mode, children }: { mode: OrdersMode; children: Reac
 );
 
 /**
- * A group that opens and closes by height (open 260ms, close 200ms, opacity with it). Closed groups are not mounted, so a
- * long finished list costs nothing. The first time it opens the content is measured while hidden, then it grows. When
- * settled it lays out freely (its content may change height). Reduced motion toggles at once.
+ * A group that opens and closes by height, on the UI thread (Reanimated): open 180 ms, close 150 ms, both with the strong
+ * ease-out, opacity with it. The content is measured where it lies (an absolutely placed inner view), so a later change
+ * of its height (a band added, text at 200 %) is followed at once, never cut. Closed groups are unmounted unless
+ * `keepMounted` (then they stay mounted, hidden, so an unapproved edit inside survives folding). Reduced motion (the
+ * system's or the app's own setting) toggles at once. The frequency is tens a day, hence the short durations.
  */
+const EASE_OUT = REasing.bezier(0.23, 1, 0.32, 1);
 export function Collapsible({ open, children, testID, keepMounted = false }: { open: boolean; children: React.ReactNode; testID?: string; keepMounted?: boolean }) {
   const motion = useMotion();
-  const [h, setH] = useState<number | null>(null);
-  const [phase, setPhase] = useState<"open" | "closed" | "measure" | "anim">(open ? "open" : "closed");
-  const v = useAnimatedValue(open ? 1 : 0);
-  const was = useRef(open);
-  const phaseRef = useRef(phase);
-  useEffect(() => { phaseRef.current = phase; }, [phase]);
-  // Only whether the content was measured matters to the animation, so a later height change never cuts it short.
-  const measured = h !== null;
+  const reduced = useReducedMotion();
+  const instant = !motion || reduced;
+  const [mounted, setMounted] = useState(open || keepMounted);
+  // Adjusted during render: it mounts as soon as it opens, and without motion it also leaves at once.
+  if ((open || keepMounted) && !mounted) setMounted(true);
+  if (!open && !keepMounted && mounted && instant) setMounted(false);
+  const height = useSharedValue(0);
+  const progress = useSharedValue(open ? 1 : 0);
   useEffect(() => {
-    const changed = was.current !== open;
-    was.current = open;
-    if (!motion) { v.setValue(open ? 1 : 0); queueMicrotask(() => setPhase(open ? "open" : "closed")); return; }
-    if (open) {
-      if (!measured) { if (phaseRef.current === "closed") queueMicrotask(() => setPhase("measure")); else if (phaseRef.current !== "measure") queueMicrotask(() => setPhase("open")); return; }
-      if (!changed && phaseRef.current !== "measure") return;
-      v.setValue(0);
-      queueMicrotask(() => setPhase("anim"));
-      const run = Animated.timing(v, { toValue: 1, duration: 260, easing: ease.out, useNativeDriver: false });
-      run.start(({ finished }) => { if (finished) setPhase("open"); });
-      return () => run.stop();
-    }
-    if (!changed) return;
-    if (!measured || phaseRef.current === "closed") { queueMicrotask(() => setPhase("closed")); return; }
-    queueMicrotask(() => setPhase("anim"));
-    const run = Animated.timing(v, { toValue: 0, duration: 200, easing: ease.in, useNativeDriver: false });
-    run.start(({ finished }) => { if (finished) setPhase("closed"); });
-    return () => run.stop();
-  }, [open, measured, motion, v]);
-  if (phase === "closed" && !keepMounted) return null;
-  // One structure in every phase (only the style changes), so the content is never remounted while it opens or closes;
-  // with `keepMounted` it also stays mounted, hidden, when closed (an unapproved edit inside survives folding).
-  const style = phase === "closed" ? { display: "none" as const } : phase === "measure" ? { opacity: 0 } : phase === "open" ? null
-    : { overflow: "hidden" as const, opacity: v, height: h === null ? undefined : v.interpolate({ inputRange: [0, 1], outputRange: [0, h] }) };
+    if (instant) { progress.set(open ? 1 : 0); return; }
+    progress.set(withTiming(open ? 1 : 0, { duration: open ? 180 : 150, easing: EASE_OUT }, (finished) => {
+      if (finished && !open && !keepMounted) scheduleOnRN(setMounted, false);
+    }));
+  }, [open, instant, keepMounted, progress]);
+  const style = useAnimatedStyle(() => ({ height: height.get() * progress.get(), opacity: progress.get() }));
+  if (!mounted) return null;
   return (
-    <Animated.View style={style} pointerEvents={phase === "measure" || phase === "closed" ? "none" : "auto"}>
-      <View testID={testID} onLayout={(e) => { const next = Math.ceil(e.nativeEvent.layout.height); if (next > 0) setH((was0) => (was0 === next ? was0 : next)); }}>{children}</View>
-    </Animated.View>
+    <RAnimated.View style={[{ overflow: "hidden" }, style]} pointerEvents={open ? "box-none" : "none"}
+      accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"}>
+      <View testID={testID} style={{ position: "absolute", top: 0, left: 0, right: 0 }} onLayout={(e) => height.set(e.nativeEvent.layout.height)}>{children}</View>
+    </RAnimated.View>
   );
 }

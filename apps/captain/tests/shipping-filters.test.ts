@@ -59,4 +59,5 @@ test("area groups: by province then area, the section's own order kept inside ea
   const g = sectionAreaGroups(list, ctx);
   assert.deepEqual(g.map((x) => [x.label, x.orders.map((y) => y.order_no)]), [["حلب · الشهباء", [2, 4]], ["حلب · الفرقان", [3]], ["دمشق · المزة", [1]]]);
   assert.equal(sectionAreaGroups([o(1, { area_id: "a1" })], ctx).length, 1);
+  assert.equal(sectionAreaGroups([o(1, { area_id: "unknown", governorate: "حمص" })], ctx)[0].label, "حمص", "an unknown area reads as its province");
 });

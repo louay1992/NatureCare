@@ -78,6 +78,7 @@ export function applySectionFilter(key: ShippingSectionKey, orders: Order[], f: 
 /** The section's orders under one heading per area, by province then area; each keeps the section's own order inside. */
 export function sectionAreaGroups(orders: Order[], ctx: Pick<FilterContext, "areas" | "provinces">) {
   return groupByArea(orders, ctx.areas, ctx.provinces).map((g) => ({
-    key: g.key, label: g.province ? `${g.province} · ${g.area}` : g.area, orders: g.orders,
+    // An area whose name is not known yet (the names arrive with captain_operations) reads as its province alone.
+    key: g.key, label: g.key === "none" ? g.province || g.area : g.province ? `${g.province} · ${g.area}` : g.area, orders: g.orders,
   }));
 }
