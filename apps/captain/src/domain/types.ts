@@ -16,6 +16,7 @@ export interface Item {
   list_price: number;
   products: { name: string };
 }
+export type ShippingStage = "awaiting_handoff" | "handed_to_carrier" | "in_transit" | "delivery_failed" | "delivered_by_carrier" | "return_started" | "return_received";
 export interface Order {
   id: string;
   order_no: number;
@@ -46,6 +47,15 @@ export interface Order {
   province_id?: string | null;
   /** Captain 3.4: raised by every material edit after dispatch; delivery confirms it. */
   content_revision?: number;
+  /** Shipping orders (a shipping company delivers and collects the cash): 20261202050000. */
+  fulfillment_type?: "delivery" | "shipping";
+  shipping_company_id?: string | null;
+  shipping_stage?: ShippingStage | null;
+  waybill_no?: string | null;
+  cod_amount?: number | null;
+  cod_state?: "not_due" | "due_from_carrier" | "settled" | "written_off";
+  return_loss_bearer?: "naturecare" | "captain" | null;
+  return_loss_amount?: number | null;
   order_items: Item[];
 }
 export interface Captain {

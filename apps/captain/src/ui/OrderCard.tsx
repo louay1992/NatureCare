@@ -1,3 +1,4 @@
+import { isShipping, shippingActionLabel, shippingStages } from "../domain/shipping";
 import React, { useContext, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
@@ -12,7 +13,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont, StatusBadge } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
@@ -145,8 +146,11 @@ export function OrderCard({
     pending = requests.find(
       (r) => r.order_id === o.id && r.status === "pending",
     );
+  const shippingLabel = isShipping(o) ? shippingActionLabel(o) ?? "تفاصيل الشحنة" : null;
   const actionLabel = changing
     ? "جارٍ الحفظ…"
+    : shippingLabel
+      ? shippingLabel
     : action === "in_delivery"
       ? o.status === "assigned"
         ? "ابدأ التوصيل"
@@ -311,16 +315,22 @@ export function OrderCard({
         </Pressable>
         <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%" }}>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(cashDue(o), currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
-            {money(cashDue(o), currency)}
+            {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {o.order_source === "personal_wallet" ? "مدفوع من الرصيد" : isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
+            {o.order_source === "personal_wallet" ? "مدفوع من الرصيد" : isShipping(o) ? "يدفعه الزبون للشركة" : isOpen ? "للتحصيل" : "إجمالي الطلب"} · {pieces} قطعة
           </Text>
         </View>
       </View>
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
+      {isShipping(o) && o.shipping_stage ? (
+        <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+          <StatusBadge icon="truck" label={"شحن · " + shippingStages[o.shipping_stage].label} tone={shippingStages[o.shipping_stage].tone} />
+          {o.waybill_no ? <Text style={s.muted}>{"بوليصة " + o.waybill_no}</Text> : null}
+        </View>
+      ) : null}
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
         const pills: { key: string; icon: string; text: string; tone: "warning" | "info" | "danger" | "neutral"; kind: OpsAction; label: string }[] = [];
@@ -436,7 +446,7 @@ export function OrderCard({
                 <Text style={s.muted}>
                   منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
                 </Text>
-                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(cashDue(o), currency)}</Text>
+                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{isShipping(o) ? "على الزبون للشركة" : "المطلوب"}: {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}</Text>
               </View>
             </View>
             {o.captain_note && o.status !== "delivered" && (

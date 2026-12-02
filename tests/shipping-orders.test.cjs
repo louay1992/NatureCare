@@ -231,5 +231,14 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const settled=await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({cod:'settled'})]);assert.equal(settled.total,2);
    await as('cap1');await assert.rejects(one('select admin_shipping_overview()'),/غير مسموح/);
   });
+
+  await t.test('the officer sees only the companies of his own shipping areas and orders',async()=>{
+   await as('cap1');
+   const mine=await one('select shipping_company_lookup()');
+   assert.deepEqual(mine.map(c=>[c.id,c.name,c.tracking_url,c.return_loss_bearer]),[[company,'Zajil','https://zajil.example/t/{waybill}','captain']]);
+   assert.ok(!('remit_days' in mine[0])&&!('cod_fee_percent' in mine[0]),'no commercial terms');
+   await as('cap2');assert.deepEqual(await one('select shipping_company_lookup()'),[],'another captain sees none');
+   await as('admin');assert.equal((await one('select shipping_company_lookup()')).length,1);
+  });
  }finally{await db.close();}
 });

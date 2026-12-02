@@ -84,6 +84,8 @@ import { PeerTransfers } from "./PeerTransfers";
 import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
+import { ShippingSheet, type ShippingPayload } from "./ShippingSheet";
+import { isShipping, shippingOpLabels, type ShippingOp } from "../domain/shipping";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
@@ -154,7 +156,20 @@ type Overlay =
   | { kind: "receipt"; order: Order; priceMode?: undefined }
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
-  | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined };
+  | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
+  // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
+  | { kind: "shipping"; order: Order; priceMode?: undefined };
+/** One shipping step on the server; the server decides whether the order may make it. */
+function shippingCall(id: string, op: ShippingOp, p: ShippingPayload) {
+  switch (op) {
+    case "handoff": return api.shippingHandoff(id, p.waybill || "", p.note);
+    case "in_transit": return api.shippingProgress(id, "in_transit", p.note);
+    case "delivery_failed": return api.shippingProgress(id, "delivery_failed", p.note);
+    case "deliver": return api.shippingDeliver(id, p.note);
+    case "start_return": return api.shippingStartReturn(id, p.note);
+    default: return api.shippingReceiveReturn(id, p.bearer || "naturecare", p.loss || 0, p.note);
+  }
+}
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
   title: string;
@@ -746,6 +761,11 @@ function AppContent() {
   }
   function changeStatus(o: Order, status: Status, note = "", planned = false) {
     if (model.busy || changingOrder) return;
+    // A shipping order never starts delivery or confirms cash: it has its own steps.
+    if (isShipping(o) && (status === "in_delivery" || status === "delivered")) {
+      setOverlay({ kind: "shipping", order: o });
+      return;
+    }
     if (!orderActionAllowed(o, status)) {
       show(
         status === "assigned"
@@ -1847,6 +1867,14 @@ function AppContent() {
           onSkip={overlay.start ? () => { setOverlay(null); changeStatus(overlay.order, "in_delivery", "", true); } : undefined}
           onSave={(note, eta) => (overlay.start ? startWithPlan(overlay.order, note, eta) : savePlan(o, note, eta))}
         />
+      );
+    }
+    if (overlay.kind === "shipping" || (overlay.kind === "status" && isShipping(overlay.order))) {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
+      return (
+        <Sheet title={`شحن الطلب #${o.order_no}`} onClose={() => setOverlay(null)}>
+          <ShippingSheet key={`${o.id}:${o.shipping_stage}`} order={o} currency={currency} readonly={model.readonly} onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${shippingOpLabels[op]}: تم`, true)} />
+        </Sheet>
       );
     }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {

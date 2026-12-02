@@ -204,6 +204,25 @@ const methods = {
       return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
     return unwrap(r);
   },
+  // Shipping orders (a shipping company delivers and collects the cash). The server decides every transition.
+  async shippingCompanies() {
+    return unwrap<{ id: string; name: string; tracking_url: string | null }[]>(await client.rpc("shipping_company_lookup"));
+  },
+  async shippingHandoff(order: string, waybill: string, note: string) {
+    return unwrap(await client.rpc("shipping_handoff", { p_order: order, p_waybill: waybill.trim(), p_note: note.trim() || null }));
+  },
+  async shippingProgress(order: string, stage: "in_transit" | "delivery_failed", note: string) {
+    return unwrap(await client.rpc("shipping_progress", { p_order: order, p_stage: stage, p_note: note.trim() || null }));
+  },
+  async shippingDeliver(order: string, note: string) {
+    return unwrap(await client.rpc("shipping_deliver", { p_order: order, p_note: note.trim() || null }));
+  },
+  async shippingStartReturn(order: string, note: string) {
+    return unwrap(await client.rpc("shipping_start_return", { p_order: order, p_note: note.trim() || null }));
+  },
+  async shippingReceiveReturn(order: string, bearer: "naturecare" | "captain", loss: number, note: string) {
+    return unwrap(await client.rpc("shipping_receive_return", { p_order: order, p_bearer: bearer, p_loss: loss, p_note: note.trim() || null }));
+  },
   async requestDecision(order: string, reason: DecisionReason, note: string, request: string) {
     return unwrap<Decision>(await client.rpc("captain_request_decision", { p_order: order, p_reason: reason, p_note: note, p_request: request }));
   },
