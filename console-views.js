@@ -60,7 +60,8 @@ function profitability(s){
 }
 function salesPoints(s){
  const rows=s.data.salesResults?.rewards||[];
- return `<section class="panel">${panelHead('نقاط بيع المنتجات','مجموع القطع في طلبات المسوّقات المسلّمة × جائزة القطعة وقت الطلب.')}${rows.length?`<div class="table-scroll"><table><thead><tr><th>المستفيدة</th><th>الدور</th><th>النقاط المكتسبة</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.name)}</td><td>${r.role==='marketer'?'مسوّقة':'مشرفة'}</td><td>${N(r.points)}</td></tr>`).join('')}</tbody></table></div>`:empty('لا توجد نقاط بيع مكتسبة','تظهر النقاط عند تسليم طلب يحتوي منتجاً له جائزة.')}</section>`;
+ const club=s.catalogue?.programme?`<section class="program-hero"><div><span class="eyebrow">NATURECARE / CLUB</span><h2>متجر النقاط والجوائز والقسائم.</h2><p>عروض الاستبدال، طلبات الجوائز، المستويات، حملات النقاط وقسائم الأهداف.</p><div class="button-row">${button('إدارة نادي NatureCare','sales-programme','','primary','star-four')}${button('إنشاء هدف بقسيمة','goal-wizard','','secondary','target')}</div></div><span class="program-symbol" aria-hidden="true">${icon('star-four')}</span></section>`:'';
+ return club+`<section class="panel">${panelHead('نقاط بيع المنتجات','مجموع القطع في طلبات المسوّقات المسلّمة × جائزة القطعة وقت الطلب.')}${rows.length?`<div class="table-scroll"><table><thead><tr><th>المستفيدة</th><th>الدور</th><th>النقاط المكتسبة</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.name)}</td><td>${r.role==='marketer'?'مسوّقة':'مشرفة'}</td><td>${N(r.points)}</td></tr>`).join('')}</tbody></table></div>`:empty('لا توجد نقاط بيع مكتسبة','تظهر النقاط عند تسليم طلب يحتوي منتجاً له جائزة.')}</section>`;
 }
 export function finance(s){
  const {balances,payments,captains}=s.data;
