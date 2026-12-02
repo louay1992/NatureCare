@@ -593,7 +593,8 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     const home = page.getByTestId("dashboard-screen");
-    // Preferences (2 December 2026): six sections, one draft, one «اعتماد التفضيلات» in the footer.
+    // Preferences (2 December 2026): six sections, one draft, and the shared «N تغييرات · تجاهل · مراجعة» bar in the
+    // footer; «مراجعة» lists the changes and «اعتماد التفضيلات» applies them.
     const prefSection = (title) => page.getByTestId("pref-sections").getByRole("radio", { name: new RegExp("^" + title) }).click();
     const openPrefs = async (section) => {
       await page.getByTestId("tab-account").click();
@@ -607,9 +608,10 @@ const http = require("node:http");
       await page.getByTestId("pref-sections").waitFor({ state: "detached" });
     };
     const applyPrefs = async () => {
-      await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: /^اعتماد التغيير/ })).click();
-      // After approving, the bar says so for a moment, then leaves (it shows only while something waits for approval).
-      await page.waitForFunction(() => { const b = document.querySelector('[data-testid="prefs-apply"]'); return !b || b.getAttribute("aria-label") === "اعتُمدت التغييرات"; });
+      if (!(await page.getByTestId("prefs-review").count())) await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+      await page.getByTestId("prefs-review-apply").click();
+      await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+      await page.getByTestId("changes-bar").waitFor({ state: "detached" });
     };
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
@@ -1087,15 +1089,61 @@ const http = require("node:http");
       .click();
     // One draft for every preference: choosing a theme changes only the preview; the footer counts the change and the
     // «المظهر» tile carries a dot. Leaving with it asks first, and «الخروج دون حفظ» drops it.
-    assert.equal(await page.getByTestId("prefs-apply-bar").count(), 0, "no change: no bar");
+    assert.equal(await page.getByTestId("prefs-footer").count(), 0, "no change: no footer (it shows only while something waits)");
     await page.getByTestId("theme-night").click();
     await page.getByTestId("theme-preview").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
     assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
-    await page.getByRole("button", { name: /^اعتماد التغيير، 1 تغيير$/ }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
     await page.getByTestId("pref-sections").getByRole("radio", { name: "المظهر، فيه تغييرات غير معتمدة", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "preferences-draft.png") });
+    // «مراجعة» lists the change before ← after; its undo takes it back and the review closes itself.
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByLabel("الثيم: من أخضر NatureCare إلى ليل عميق", { exact: true }).waitFor();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, "preferences-review.png") });
+    await page.getByRole("button", { name: "التراجع عن تغيير الثيم", exact: true }).click();
+    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+    await page.getByTestId("changes-bar").waitFor({ state: "detached" });
+    await page.getByTestId("theme-night").click();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
+    // Design evidence on two common phones: the bar, the review and the leave question.
+    const draftsSize = page.viewportSize();
+    for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(out, `drafts-bar-${viewport.width}.png`) });
+      await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(out, `drafts-review-${viewport.width}.png`) });
+      await page.getByTestId("prefs-review").getByRole("button", { name: "إغلاق", exact: true }).click();
+      await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+      await page.getByTestId("prefs-leave-apply").waitFor();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(out, `drafts-leave-${viewport.width}.png`) });
+      await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+      await page.getByTestId("changes-bar").waitFor();
+    }
+    await page.setViewportSize(draftsSize);
+    // Taking a row back in the review never moves its footer: the review keeps its height and only the rows glide.
+    await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
+    await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("prefs-review-apply").waitFor();
+    await page.waitForTimeout(500);
+    const prefsApplyBefore = await page.getByTestId("prefs-review-apply").boundingBox();
+    await page.getByRole("button", { name: "التراجع عن تغيير حجم النص", exact: true }).click();
+    await page.waitForTimeout(90);
+    await page.screenshot({ path: path.join(out, "drafts-undo-mid.png") });
+    const prefsApplyMid = await page.getByTestId("prefs-review-apply").boundingBox();
+    await page.waitForTimeout(400);
+    const prefsApplyAfter = await page.getByTestId("prefs-review-apply").boundingBox();
+    assert.ok(Math.abs(prefsApplyMid.y - prefsApplyBefore.y) < 2 && Math.abs(prefsApplyAfter.y - prefsApplyBefore.y) < 2, "the review footer stays put on undo");
+    await page.getByTestId("prefs-review").getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("prefs-leave-apply").waitFor();
     await page.screenshot({ path: path.join(out, "preferences-leave.png") });
@@ -1564,7 +1612,33 @@ const http = require("node:http");
     await page.getByTestId("edit-add").click();
     await page.getByTestId("add-p3").click();
     await page.getByText("بانتظار تسعير المسوّقة", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "edit-items.png") });
+    // Closing with the change asks first; «متابعة التعديل» keeps it, and «مراجعة» lists it before saving.
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("edit-leave").waitFor();
+    await page.screenshot({ path: path.join(out, "edit-items-leave.png") });
+    await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+    // On the web the bar that faded out under the question lingers as a copy for its 150ms fade: wait for the one bar.
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="changes-bar"]').length === 1);
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("edit-review").waitFor();
+    await page.screenshot({ path: path.join(out, "edit-items-review.png") });
+    // A second change, taken back in the review: the footer («حفظ التعديل») stays put while the row fades and the rest glide.
+    await page.getByRole("button", { name: "رجوع للتعديل", exact: true }).click();
+    await page.getByRole("button", { name: "زيادة مجموعة العناية اليومية", exact: true }).click();
+    await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("edit-review").waitFor();
+    await page.waitForTimeout(500);
+    const editSaveBefore = await page.getByTestId("edit-save").boundingBox();
+    await page.getByRole("button", { name: "التراجع عن تغيير مجموعة العناية اليومية", exact: true }).click();
+    await page.waitForTimeout(90);
+    await page.screenshot({ path: path.join(out, "edit-items-undo-mid.png") });
+    const editSaveMid = await page.getByTestId("edit-save").boundingBox();
+    await page.waitForTimeout(400);
+    const editSaveAfter = await page.getByTestId("edit-save").boundingBox();
+    assert.ok(Math.abs(editSaveMid.y - editSaveBefore.y) < 2 && Math.abs(editSaveAfter.y - editSaveBefore.y) < 2, "the edit footer stays put on undo");
     await page.getByTestId("edit-save").click();
     await page.getByText("حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة", { exact: true }).waitFor();
     const edit = calls.find((c) => c.path.endsWith("/captain_edit_order"));
@@ -1607,9 +1681,11 @@ const http = require("node:http");
         return window.__setItem.call(this, key, value);
       };
     });
-    await page.getByTestId("prefs-apply").click();
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("prefs-review-apply").click();
     await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: /^اعتماد التغيير، 1 تغيير$/ }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor({ state: "attached" });
+    await page.waitForTimeout(1700);
     await page.screenshot({ path: path.join(out, "preferences-error.png") });
     await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
     await applyPrefs();
@@ -2215,7 +2291,15 @@ const http = require("node:http");
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await heldCard.getByTestId("hold-" + heldOrder.id).click();
+    const confirmsBefore = calls.filter((c) => c.path.endsWith("/captain_confirm_stock")).length;
     await page.getByTestId("sheet-panel").getByTestId("hold-confirm").click();
+    // A background refresh lands while the check still reads (the order no longer held): the sheet keeps its result.
+    const callsOf = (name) => calls.filter((c) => c.path.endsWith("/" + name)).length;
+    for (let i = 0; i < 40 && callsOf("captain_confirm_stock") === confirmsBefore; i++) await page.waitForTimeout(25);
+    const holdsBefore = callsOf("captain_stock_holds");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    for (let i = 0; i < 40 && callsOf("captain_stock_holds") === holdsBefore; i++) await page.waitForTimeout(25);
+    assert.ok(callsOf("captain_stock_holds") > holdsBefore, "the refresh read the holds again");
     await page.getByTestId("sheet-panel").getByTestId("hold-cleared").waitFor();
     await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(out, "hold-cleared.png") });

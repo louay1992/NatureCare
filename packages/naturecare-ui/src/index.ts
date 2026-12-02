@@ -17,7 +17,7 @@ export type { OfferTagTone } from "./OfferTag";
 export { Arrival, arrivalTiming } from "./Arrival";
 export { StatePanel } from "./StatePanel";
 export type { StatePanelTone } from "./StatePanel";
-export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefApplyBar } from "./Preferences";
+export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefDraftFooter } from "./Preferences";
 export type { PrefSectionItem, PrefOption } from "./Preferences";
 export { Segmented } from "./Segmented";
 export type { SegmentOption } from "./Segmented";
@@ -25,3 +25,9 @@ export { SyncChip, SplitBar, QuickActions, DayHeader, FlowBars, Waterfall } from
 export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
 export { ChoiceCards } from "./Choice";
 export type { ChoiceOption } from "./Choice";
+export { changesCount, draftChanges, draftErrorMessage, draftProblem, undoChange, fieldChanged, sameSet, sameValue } from "./draft";
+export type { Change, DraftField } from "./draft";
+export { useDraft } from "./useDraft";
+export type { Draft } from "./useDraft";
+export { ChangesBar, ChangeRow } from "./ChangesBar";
+export { PendingDot } from "./PendingDot";

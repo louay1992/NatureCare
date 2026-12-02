@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { draftProblem, useDraft } from "@naturecare/ui";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, Target, Truck, Wallet } from "lucide-react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { MotionIcon } from "../../design/MotionIcon";
-import { Banner, Button, Field, Txt } from "../../design/kit";
+import { Button, Field, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -12,7 +13,10 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { loadWallet, saveHomePreferences } from "../account";
 import { digits, type Order } from "../model";
 import { StatusBadge } from "../parts";
-import { IconButton, rtlRow, Sheet } from "./controls";
+import { IconButton, rtlRow } from "./controls";
+import { DraftSheet } from "./DraftSheet";
+import { EASE_IN_OUT } from "../../design/motion";
+import { homeCardFields, type HomeCardsDraft } from "./draftFields";
 import { deliveredSales, homeCardTitles, personalCards, type HomeLayout, type PersonalCard } from "./personalHome";
 
 const icons = { tracking: Truck, orders: ClipboardList, sales: ChartNoAxesColumnIncreasing, goal: Target, balance: Wallet };
@@ -25,51 +29,39 @@ export function HomeCardSettings({ current, close, onSaved }: {
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const [cards, setCards] = useState(current.cards);
-  const [goal, setGoal] = useState(current.goal?.toString() ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const applied = useMemo<HomeCardsDraft>(() => ({ cards: current.cards, goal: current.goal?.toString() ?? "" }), [current]);
+  const layout = useDraft(applied, homeCardFields, {
+    fallbackError: "تعذّر حفظ بطاقاتك. تحقّقي من الاتصال وحاولي من جديد.",
+    save: async ({ cards, goal }) => {
+      const number = digits(goal.trim());
+      const target = number ? Number(number) : null;
+      if (target != null && (!/^\d+$/.test(number) || target < 1 || target > 10000)) throw draftProblem("الهدف الشهري عدد صحيح بين 1 و10,000 طلب.");
+      if (cards.includes("goal") && target == null) throw draftProblem("حدّدي عدد الطلبات المسلّمة المستهدف شهرياً.");
+      const next = { cards, goal: target };
+      await saveHomePreferences(next);
+      onSaved(next);
+    },
+  });
+  const { draft, busy } = layout;
+  const cards = draft.cards;
   const ordered = [...cards, ...personalCards.filter((card) => !cards.includes(card))];
-
   function move(index: number, by: number) {
     const next = [...cards];
     [next[index], next[index + by]] = [next[index + by], next[index]];
-    setCards(next);
-  }
-  async function save() {
-    const number = digits(goal.trim());
-    const target = number ? Number(number) : null;
-    if (target != null && (!/^\d+$/.test(number) || target < 1 || target > 10000)) {
-      setError("الهدف الشهري عدد صحيح بين 1 و10,000 طلب.");
-      return;
-    }
-    if (cards.includes("goal") && target == null) {
-      setError("حدّدي عدد الطلبات المسلّمة المستهدف شهرياً.");
-      return;
-    }
-    setError("");
-    setBusy(true);
-    const next = { cards, goal: target };
-    try {
-      await saveHomePreferences(next);
-      onSaved(next);
-    } catch {
-      setError("تعذّر حفظ بطاقاتك. تحقّقي من الاتصال وحاولي من جديد.");
-    } finally {
-      setBusy(false);
-    }
+    layout.set({ ...draft, cards: next });
   }
 
   return (
-    <Sheet title="تخصيص بطاقات الرئيسية" busy={busy} onClose={close}>
+    <DraftSheet title="تخصيص بطاقات الرئيسية" draft={layout} onClose={close} applyTitle="حفظ ترتيب البطاقات"
+      idle="اختاري البطاقات ورتّبيها؛ لا يُحفظ شيء قبل مراجعة التغييرات.">
       <Txt kind="small" tone="soft">اختاري ما يظهر مع إعلانات NatureCare ورتّبي بطاقاتك بالسهمين.</Txt>
       {ordered.map((key) => {
         const index = cards.indexOf(key);
         const title = homeCardTitles[key];
         return (
-          <View key={key} style={styles.setting}>
+          <Animated.View key={key} layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)} style={styles.setting}>
             <Switch accessibilityLabel={title} disabled={busy} value={index >= 0}
-              onValueChange={(enabled) => setCards((previous) => enabled ? [...previous, key] : previous.filter((card) => card !== key))}
+              onValueChange={(enabled) => layout.set((now) => ({ ...now, cards: enabled ? [...now.cards, key] : now.cards.filter((card) => card !== key) }))}
               trackColor={{ true: color.brand, false: color.lineStrong }} />
             <Txt kind="small" style={styles.settingText}>{title}</Txt>
             {index >= 0 && (
@@ -78,15 +70,14 @@ export function HomeCardSettings({ current, close, onSaved }: {
                 <IconButton icon={ArrowDown} label={`خفض بطاقة ${title}`} disabled={busy || index === cards.length - 1} onPress={() => move(index, 1)} />
               </View>
             )}
-          </View>
+          </Animated.View>
         );
       })}
-      {cards.includes("goal") && <Field label="عدد الطلبات المسلّمة المستهدف شهرياً" value={goal} onChangeText={setGoal} ltr maxLength={5} keyboardType="number-pad" />}
-      {!!error && <Banner tone="danger" message={error} />}
-      <Button title="حفظ ترتيب البطاقات" loading={busy} onPress={() => void save()} />
+      {cards.includes("goal") && <Field label="عدد الطلبات المسلّمة المستهدف شهرياً" value={draft.goal} editable={!busy}
+        onChangeText={(goal) => layout.set((now) => ({ ...now, goal }))} ltr maxLength={5} keyboardType="number-pad" />}
       <Button title="استعادة ترتيب البطاقات الافتراضي" variant="ghost" disabled={busy}
-        onPress={() => { setCards(["tracking"]); setGoal(""); setError(""); }} />
-    </Sheet>
+        onPress={() => layout.set({ cards: ["tracking"], goal: "" })} />
+    </DraftSheet>
   );
 }
 

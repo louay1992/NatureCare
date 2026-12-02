@@ -12,7 +12,10 @@ import { avatarUrl, marketerAccount } from "../account";
 import { ProfileCard } from "../storefront/ProfileCard";
 import type { AccountCardOptions } from "../storefront/accountCard";
 import type { Overview } from "../overview";
-import { rtlRow, Sheet } from "../storefront/controls";
+import { rtlRow } from "../storefront/controls";
+import { DraftSheet } from "../storefront/DraftSheet";
+import { accountCardFields, accountCardRows, accountCardStyles } from "../storefront/draftFields";
+import { useDraft } from "@naturecare/ui";
 import { priceDisplayLabels } from "../storefront/pricing";
 import type { StorefrontOptions } from "../storefront/preferences";
 import { notificationProblem } from "../notificationProblem";
@@ -67,9 +70,7 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
   const wallet = overview.wallet;
-  const [cardDraft, setCardDraft] = useState<AccountCardOptions>();
-  const [cardBusy, setCardBusy] = useState(false);
-  const [cardError, setCardError] = useState("");
+  const [cardOpen, setCardOpen] = useState(false);
   const [photo, setPhoto] = useState<string>();
   useEffect(() => {
     let active = true;
@@ -93,7 +94,7 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openProgramme}
-        customize={() => { setCardError(""); setCardDraft({ ...storefront.accountCard }); }} toggleHidden={() => setHideAmounts(!hideAmounts)} />
+        customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
       {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{overview.programme.target.name}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
@@ -115,32 +116,43 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
         <SettingsRow icon={LogOut} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
-      {cardDraft && <Sheet title="تخصيص بطاقتي" onClose={() => setCardDraft(undefined)} busy={cardBusy} footer={<>
-        {!!cardError && <Banner tone="danger" message={cardError} />}
-        <Button title="اعتماد البطاقة" loading={cardBusy} onPress={() => {
-          if (cardBusy) return;
-          setCardBusy(true); setCardError("");
-          void saveCard(cardDraft).then(() => setCardDraft(undefined)).catch(() => setCardError("تعذّر حفظ البطاقة. أعيدي المحاولة."))
-            .finally(() => setCardBusy(false));
-        }} />
-        <Button title="تجاهل التغييرات" variant="ghost" disabled={cardBusy} onPress={() => setCardDraft(undefined)} />
-      </>}>
-        <Txt kind="small" tone="soft">معاينة مباشرة؛ تُحفظ خيارات البطاقة لهذا الحساب فقط بعد الاعتماد.</Txt>
-        <ProfileCard preview profile={profile} photo={photo} overview={overview} options={cardDraft} hidden={hideAmounts} locked={amountsLocked}
-          expected={expected} wallet={() => {}} points={() => {}} />
-        <View style={{ ...rtlRow, flexWrap: "wrap", gap: space.sm }}>
-          {([['wallet', 'بطاقة الأرصدة'], ['classic', 'الملف والأرصدة'], ['minimal', 'مختصرة']] as const).map(([style, title]) =>
-            <Chip key={style} title={title} radio active={cardDraft.style === style} onPress={() => setCardDraft({ ...cardDraft, style })} />)}
-        </View>
-        {cardDraft.style !== "minimal" && ([['balance', 'الرصيد المالي'], ['points', 'رصيد النقاط'], ['held', 'المحجوز للقبض'], ['expected', 'ربح الطلبات الجارية']] as const).map(([key, title]) =>
-          <View key={key} style={styles.row}><Txt style={styles.rowText}>{title}</Txt><Switch value={cardDraft[key]} accessibilityLabel={`إظهار ${title} في بطاقتي`} disabled={cardBusy}
-            onValueChange={(value) => setCardDraft({ ...cardDraft, [key]: value })} /></View>)}
-      </Sheet>}
+      {cardOpen && <CardSettings current={storefront.accountCard} save={saveCard} close={() => setCardOpen(false)}
+        preview={(options) => <ProfileCard preview profile={profile} photo={photo} overview={overview} options={options} hidden={hideAmounts} locked={amountsLocked}
+          expected={expected} wallet={() => {}} points={() => {}} />} />}
     </ScrollView>
   );
 }
 
+/** «تخصيص بطاقتي»: the card previews every choice live; nothing is kept before she reviews and applies it. */
+function CardSettings({ current, save, close, preview }: {
+  current: AccountCardOptions; save: (card: AccountCardOptions) => Promise<void>; close: () => void; preview: (options: AccountCardOptions) => React.ReactNode;
+}) {
+  const styles = useStyles();
+  const card = useDraft(current, accountCardFields, { save, fallbackError: "تعذّر حفظ البطاقة. أعيدي المحاولة." });
+  const { draft, busy } = card;
+  return (
+    <DraftSheet title="تخصيص بطاقتي" draft={card} onClose={close} applyTitle="اعتماد البطاقة"
+      idle="معاينة مباشرة؛ تُحفظ خيارات البطاقة لهذا الحساب فقط بعد مراجعة التغييرات."
+      note="المعاينة تعرض البطاقة الجديدة الآن، لكنها لا تُحفظ قبل الاعتماد.">
+      {preview(draft)}
+      <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="شكل البطاقة">
+        {(Object.keys(accountCardStyles) as AccountCardOptions["style"][]).map((style) =>
+          <Chip key={style} title={accountCardStyles[style]} radio active={draft.style === style} disabled={busy} onPress={() => card.set({ ...draft, style })} />)}
+      </View>
+      {draft.style !== "minimal" && <View style={styles.groupBody}>
+        {accountCardRows.map(([key, title], index) =>
+          <View key={key} style={[styles.row, index > 0 && styles.separator]}>
+            <Txt style={styles.rowText}>{title}</Txt>
+            <Switch value={draft[key]} accessibilityLabel={`إظهار ${title} في بطاقتي`} disabled={busy}
+              onValueChange={(value) => card.set((now) => ({ ...now, [key]: value }))} />
+          </View>)}
+      </View>}
+    </DraftSheet>
+  );
+}
+
 const useStyles = themedStyles((color) => StyleSheet.create({
+  choices: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   page: { padding: space.md, gap: space.lg, paddingBottom: space.xl },
   profileRow: { ...rtlRow, gap: space.md },
   avatar: { height: 64, width: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft, overflow: "hidden" },

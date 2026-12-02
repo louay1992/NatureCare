@@ -42,6 +42,8 @@ export const claimClubReward=(id:string,reward:string,expected:number,recipient:
 export const claimClubGoal=(id:string,goal:string,recipient:RewardRecipient)=>rpc<Programme>("marketer_claim_goal",{p_claim:id,p_goal:goal,p_recipient:recipient});
 export const redeemGoalVoucher=(voucher:string,order:string|null=null)=>rpc<Programme>("marketer_redeem_goal_voucher",{p_voucher:voucher,p_order:order});
 export const saveClubPreference=(action:string,reward:string|null=null,value:string|null=null)=>rpc<Programme>("marketer_club_preference",{p_action:action,p_reward:reward,p_value:value});
+/** Every changed preference of «تفضيلات نادي NatureCare» in one transaction: all of them apply, or none. */
+export const saveClubPreferences=(changes:Record<string,string|boolean|number>)=>rpc<Programme>("marketer_club_preferences_save",{p:changes});
 let installation: Promise<string> | undefined;
 export async function reportInstallation() {
   const config = Constants.expoConfig;

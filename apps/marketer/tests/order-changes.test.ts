@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { newEntry, offlineEstimate, ordersCount, outboxCounts, outboxStates, priceMoved, quoteChange, readOutbox, type OutboxEntry } from "../src/live/storefront/outboxModel.ts";
 import { meaningWords, orderMeaning, pickupMeaning } from "../src/live/storefront/meaning.ts";
-import { canChangeOrder, editChanges, editDraft, editPayload, editTotals } from "../src/live/storefront/orderEdit.ts";
+import { canChangeOrder, editChanges, editDraft, editPayload, editTotals, undoEdit } from "../src/live/storefront/orderEdit.ts";
 import { changesCount, sinceLabel } from "../src/live/storefront/changes.ts";
 import type { Catalog, Order } from "../src/live/model.ts";
 
@@ -80,6 +80,17 @@ test("order edit: only before delivery, saved prices, live totals and a readable
     ["كريم", "× 2", "× 1"], ["شامبو", "× 1", "أُزيل"], ["العنوان", "المزة شارع 1", "المزة شارع 9"], ["الملاحظة", "—", "اتصلي قبل الوصول"],
   ]);
   assert.deepEqual(editPayload(draft).items, [{ product_id: "p1", qty: 1 }]);
+  // Each reviewed change can be taken back on its own; the others stay.
+  const restored = undoEdit(order, draft, "line:p2");
+  assert.equal(restored.lines[1].removed, false);
+  assert.equal(restored.lines[1].qty, 1);
+  assert.deepEqual(editChanges(order, restored).map((c) => c.key), ["line:p1", "address", "note"]);
+  const noted = undoEdit(order, restored, "note");
+  assert.equal(noted.customer.note, "");
+  assert.deepEqual(editChanges(order, noted).map((c) => c.key), ["line:p1", "address"]);
+  assert.equal(undoEdit(order, noted, "missing"), noted, "an unknown change leaves the draft");
+  const all = ["line:p1", "address"].reduce((d, key) => undoEdit(order, d, key), noted);
+  assert.deepEqual(editChanges(order, all), []);
 });
 
 test("Arabic counts and the age of the saved copy", () => {
