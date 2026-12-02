@@ -38,6 +38,8 @@ OPTIONAL_RESTORE |= {'shipping_companies','carrier_settlements','carrier_settlem
 
 # In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).
 OPTIONAL_RESTORE |= {'app_brand_logos'}
+# Stock holds and supply requests (20261202120000) rewind with the orders, stock and transfers they describe.
+OPTIONAL_RESTORE |= {'order_stock_holds','supply_requests'}
 # Keep the programme with its current private points and cash ledger during a
 # console restore. Rewinding offers alone could reset stock already redeemed.
 OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals', 'marketer_club_tiers', 'marketer_point_campaigns'}
@@ -422,6 +424,15 @@ def apply_data(production, stage, business, copies):
                 settlement_current, settlement_called = cur.fetchone()
                 cur.execute('select coalesce(max(settlement_no),0) from public.carrier_settlements')
                 cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(settlement_sequence), sql.Literal(max(settlement_current + settlement_called, cur.fetchone()[0] + 1))))
+        if 'supply_requests' in business:
+            # Supply request numbers already sent to the supply officer are never issued again.
+            cur.execute("select pg_get_serial_sequence('public.supply_requests','request_no')")
+            supply_sequence = cur.fetchone()[0]
+            if supply_sequence:
+                cur.execute(sql.SQL('select last_value,is_called from {}').format(sql.SQL(supply_sequence)))
+                supply_current, supply_called = cur.fetchone()
+                cur.execute('select coalesce(max(request_no),0) from public.supply_requests')
+                cur.execute(sql.SQL('alter sequence {} restart with {}').format(sql.SQL(supply_sequence), sql.Literal(max(supply_current + supply_called, cur.fetchone()[0] + 1))))
         for table, column in PEER_SEQUENCES:
             # Operation numbers already shown to captains (NC-CASH-12, NC-REQ-4) are never issued again.
             cur.execute("select pg_get_serial_sequence(%s,%s)", ('naturecare_private.'+table, column))
