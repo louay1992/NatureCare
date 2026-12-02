@@ -147,7 +147,8 @@ const http = require("node:http");
   // Stock holds (server 20261202140000): off (an older server answers 404) until their part of the journey.
   let stockHolds = null;
   const supplyRequests = [];
-  const tomorrow = new Date(Date.now() + 26 * 3600_000).toISOString();
+  // Noon tomorrow in Damascus: the app counts Damascus calendar days, so "now + 26 h" read «خلال يومين» late at night there.
+  const tomorrow = new Date(Math.floor((Date.now() + 3 * 3600_000) / 86400_000) * 86400_000 - 3 * 3600_000 + 36 * 3600_000).toISOString();
   const heldOrder = { ...base, id: "00000000-0000-0000-0000-000000000077", order_no: 1277, status: "assigned", order_source: "marketer_app",
     customer_name: "ريم سعيد", note: null, order_items: [{ ...base.order_items[0], id: "i77", product_id: "p2", qty: 2, products: { name: "منتج نفد" } }] };
   const heldLine = { product_id: "p2", name: "منتج نفد", needed: 2, short: 2, state: "out", eta: tomorrow, eta_basis: "transit", incoming: 5, since: new Date().toISOString(),
@@ -2186,7 +2187,7 @@ const http = require("node:http");
     await supply.getByTestId("supply-row-p2").waitFor();
     assert.equal(await supply.getByTestId("supply-row-p2").getByRole("checkbox").getAttribute("aria-checked"), "true", "the urgent row is picked");
     assert.equal(await supply.getByTestId("supply-row-p3").getByRole("checkbox").getAttribute("aria-checked"), "false", "a merely low row is not");
-    await supply.getByText("ينقص 2 لتغطية الطلبات · متوقع غداً", { exact: true }).waitFor().catch(() => supply.getByText(/ينقص 2 لتغطية الطلبات/).waitFor());
+    await supply.getByText("ينقص 2 لتغطية الطلبات · متوقع غداً", { exact: true }).waitFor();
     await page.getByTestId("supply-selection").getByText("المحدد 1 منتج · 5 قطعة", { exact: true }).waitFor();
     await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(out, "supply-report.png") });
