@@ -7,7 +7,7 @@ import { vault } from "./vault";
 export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean };
 export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string; starts_at?: string; product_id?: string | null; metric?:string; contribution?:number; eligible?:boolean; minimum_contribution?:number; prize?:Reward|null; claim_id?:string|null;
   voucher_kind?: "fixed" | "percent" | null; voucher_value?: number | string | null; voucher_cap?: number | string | null; voucher_days?: number | null; max_winners?: number | null };
-/** A goal voucher (supabase/migrations/20261202050000_goal_vouchers.sql). Numeric columns may arrive as strings. */
+/** A goal voucher (supabase/migrations/20261202070000_goal_vouchers.sql). Numeric columns may arrive as strings. */
 export type GoalVoucher = { id: string; code: string; goal_id: string; title: string; kind: "fixed" | "percent"; value: number | string; cap?: number | string | null;
   issued_at: string; expires_at: string; state: "active" | "used"; status: "active" | "used" | "expired"; used_at?: string | null;
   order_id?: string | null; order_no?: number | null; amount?: number | string | null };

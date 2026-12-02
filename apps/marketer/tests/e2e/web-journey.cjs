@@ -53,7 +53,7 @@ const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5
     {id:"sales-kit",name:"حقيبة عرض",description:"لتنظيم العينات",kind:"gift",category:"sales",points:200,cash:0,quantity:2}],
   lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:"2026-12-12T08:00:00Z",voucher_kind:"percent",voucher_value:"10.00",voucher_cap:"20000.00",voucher_days:14},
     {id:"goal-2",title:"تحدي سيروم الورد",progress:8,target:8,reward:"قسيمة 25,000 ل.س تُضاف إلى الرصيد",ends_at:"2026-12-20T08:00:00Z",voucher_kind:"fixed",voucher_value:"25000.00",voucher_days:10}] };
-// Goal vouchers (supabase/migrations/20261202050000_goal_vouchers.sql): one of each status.
+// Goal vouchers (supabase/migrations/20261202070000_goal_vouchers.sql): one of each status.
 const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 Object.assign(club, { voucher_schema: 1, vouchers: [
   { id: "voucher-fixed", code: "NC-7A2F-19C4", goal_id: "goal-2", title: "تحدي سيروم الورد", kind: "fixed", value: "25000.00", cap: null, issued_at: hoursAgo(20), expires_at: hoursAgo(-9 * 24), state: "active", status: "active" },
