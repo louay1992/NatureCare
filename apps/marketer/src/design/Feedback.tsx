@@ -25,3 +25,10 @@ export function useNotify() {
     if (enabled) void Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
   }, [enabled]);
 }
+/** A success notification for a rare milestone (a new club tier), still governed by the haptics preference. */
+export function useSuccessHaptic() {
+  const enabled = useContext(Feedback);
+  return useCallback(() => {
+    if (enabled) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }, [enabled]);
+}

@@ -647,6 +647,10 @@ export function ProgrammeScreen({
                         personalTarget={!!target?.available_now}
                         progress={gardenProgress}
                         compact={data.preferences?.garden !== "show"}
+                        tiers={data.tiers}
+                        levelPoints={data.level_points}
+                        levelDays={data.level_days}
+                        memoryKey={owner}
                       />
                     )}
                   </Card>
