@@ -658,3 +658,10 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 @media(prefers-reduced-motion:reduce){.supply-request,.supply-request.urgent .round-icon{animation:none}}
 :root[data-motion=reduced] .supply-request,:root[data-motion=reduced] .supply-request.urgent .round-icon{animation:none}
 @media(max-width:760px){.supply-panel .supply-tabs{margin:0 16px 12px}.supply-request{padding:16px}.supply-head{flex-wrap:wrap}.supply-badges{width:100%;justify-content:flex-start}.supply-settings{padding:0 16px 16px}.hold-row{flex-wrap:wrap}}
+/* Door delivery and Sham Cash (20261202110000): flags in the orders list, the details block and the finance panel. */
+.flag.pay-door{background:#e6f0fa;color:#1d5a8e;font-weight:700}.flag.pay-cod{background:#eaf3ec;color:#1f6b3a;font-weight:700}
+.flag.pay-awaiting{background:#fff1d6;color:#9a5b00;font-weight:700}.flag.pay-paid{background:#e3f4e8;color:#17663a;font-weight:700}
+.payment-block .caption{display:flex;align-items:center;gap:6px;margin:6px 0 0;color:var(--muted,#5f6a63);font-size:12px}
+.payment-stats .metrics{margin:12px 0}.payment-stats tfoot td{font-weight:700;border-top:1px solid var(--line,#e1e7d9)}
+.payment-stats td small{display:block;color:var(--muted,#5f6a63);font-size:11px}.payment-captains{margin-top:12px}.payment-captains summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
+.checkout-settings .detail-grid{margin:8px 0 12px}

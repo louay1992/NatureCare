@@ -165,6 +165,13 @@ export function editForm(kind,id,d){
   body=`<label class="field"><span>الكابتن</span><select name="captain_id" aria-label="الكابتن"><option value="">بدون كابتن (يُصرف من المكتب)</option>${(d.pickupDirectory?.captains||d.earnings?.captains||[]).map(c=>`<option value="${E(c.id)}" ${c.id===w.captain_id?'selected':''}>${E(c.name)}</option>`).join('')}</select></label>`;
   note='يصل إشعار للكابتن. يسلّم المبلغ فقط إن غطّت عهدته المبلغ الكامل، وتنقص عهدته بالمبلغ الكامل (المدفوع وأجرته).';
  }
+ if(kind==='checkout-settings'){r=d.settings||{};title='التوصيل لباب المنزل والدفع بشام كاش';
+  body=check('door_delivery_enabled','التوصيل لباب المنزل متاح للمسوّقات',r.door_delivery_enabled)+field('door_delivery_fee','أجرة التوصيل الإضافية لباب المنزل (ل.س)',r.door_delivery_fee??0,'number','required min="0" step="0.01"')
+   +check('shamcash_enabled','الدفع بشام كاش متاح (عند الاستلام أو مسبقاً)',r.shamcash_enabled);
+  note='تُضاف الأجرة الإضافية إلى أجرة المنطقة وإلى المطلوب من الزبون، وتُحسب ضمن أجور الكابتن. تغييرها يسري على الطلبات الجديدة فقط. الدفع المسبق يظهر للمناطق التي لكابتنها رمز شام كاش.';}
+ if(kind==='captain-shamcash'){const c=d.captains.find(x=>x.id===id)||{},acc=(d.paymentAccounts||[]).find(x=>x.captain_id===id)||{};title='حساب شام كاش · '+(c.name||'');
+  body=field('code','رمز الدفع في شام كاش',acc.code||'','text','dir="ltr" maxlength="160" placeholder="مثال: SC-1234-5678"')+field('account_name','اسم الحساب (اختياري)',acc.account_name||'','text','maxlength="120"');
+  note='يراه الكابتن في تطبيقه، وتراه المسوّقة فقط في طلباتها المدفوعة مسبقاً لهذا الكابتن حتى يُؤكَّد الدفع. اترك الرمز فارغاً لإزالته.';}
  if(kind==='limits'){r=d.settings||{};title='حدود ربح المشرفة';body=field('min','الحد الأدنى (%)',r.supervisor_min,'number','required min="0" max="1000" step="0.01"')+field('max','الحد الأعلى (%)',r.supervisor_max,'number','required min="0" max="1000" step="0.01"');note='لا تُعدل نسب الفرق تلقائياً. النسب التي تخرج عن الحدود الجديدة تحتاج مراجعة قبل طلب جديد. الطلبات السابقة ثابتة.';}
  if(kind==='team'){
   const directories=d.teamDirectories||{};

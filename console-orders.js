@@ -19,7 +19,7 @@ export const CANCELLED_BY={admin:'ألغته الإدارة',captain:'ألغاه
 
 const STORE='naturecare-console-orders-filters';
 export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:'',delivered_from:'',delivered_to:'',source:'',province:'',area:'',captain:'',warehouse:'',
- product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',stale:false,sort:'newest'});
+ product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',stale:false,sort:'newest'});
 export function savedOrderFilters(){try{const v=JSON.parse(localStorage.getItem(STORE)||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
 export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stringify(f));}catch{}}
 export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,result:null,loading:false,error:'',popover:null,leaders:null,details:null});
@@ -43,7 +43,7 @@ export function dateRange(f){
 // What the server receives: only the filters in use.
 export function serverFilters(f){
  const out={},[from,to]=dateRange(f);
- for(const k of ['search','delivered_from','delivered_to','source','province','area','captain','warehouse','product','team','supervisor','manager','deputy','marketer','min_total','max_total','note','cancelled_by'])
+ for(const k of ['search','delivered_from','delivered_to','source','province','area','captain','warehouse','product','team','supervisor','manager','deputy','marketer','min_total','max_total','note','cancelled_by','payment_method','payment_status','delivery_mode'])
   if(String(f[k]??'').trim())out[k]=String(f[k]).trim();
  if(f.statuses?.length)out.statuses=[...f.statuses];
  if(from)out.from=from;if(to)out.to=to;
@@ -57,11 +57,14 @@ const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['a
 const OPTIONS={
  source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة'],['personal_wallet','طلب شخصي من الرصيد']],
  note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
+ payment_method:[['','كل طرق الدفع'],['cash','نقداً عند الاستلام'],['shamcash_cod','شام كاش عند الاستلام'],['shamcash_prepaid','شام كاش مسبقاً']],
+ payment_status:[['','أي حالة دفع'],['due','للتحصيل عند الباب'],['awaiting','بانتظار الدفع المسبق'],['paid','تم الدفع']],
+ delivery_mode:[['','كل طرق التوصيل'],['street','إلى الشارع'],['door','لباب المنزل']],
  cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['marketer','ألغتها المسوّقة'],['system','إلغاء تلقائي']],
  sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
 };
 const LABELS={search:'بحث',source:'المصدر',province:'المحافظة',area:'المنطقة',captain:'الكابتن',warehouse:'المستودع',product:'المنتج',team:'الفريق',supervisor:'المشرفة',manager:'مديرة المبيعات',
- deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة'};
+ deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة'};
 
 function select(key,label,options,value){
  return `<label class="field compact"><span>${E(label)}</span><select data-order-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
@@ -69,7 +72,7 @@ function select(key,label,options,value){
 const input=(key,label,value,type='text',attrs='')=>`<label class="field compact"><span>${E(label)}</span><input data-order-filter="${key}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
 function valueLabel(key,v,d,leaders){
  const people=k=>(leaders?.[k]||[]).find(x=>x.id===v)?.name;
- if(key==='source'||key==='note'||key==='cancelled_by')return (OPTIONS[key].find(o=>o[0]===v)||[,v])[1];
+ if(key==='source'||key==='note'||key==='cancelled_by'||key==='payment_method'||key==='payment_status'||key==='delivery_mode')return (OPTIONS[key].find(o=>o[0]===v)||[,v])[1];
  if(key==='province')return lookup(d.provinces,v,v);if(key==='area')return lookup(d.areas,v,v);if(key==='warehouse')return lookup(d.warehouses,v,v);
  if(key==='product')return lookup(d.products,v,v);if(key==='captain')return v==='none'?'بلا كابتن':lookup(d.captains,v,v);
  if(key==='supervisor')return people('supervisors')||v;if(key==='manager')return people('managers')||v;if(key==='deputy')return people('deputies')||v;
@@ -94,6 +97,28 @@ function notesCell(o){
  if(o.captain_note||o.captain_eta){const plan=[o.captain_note,etaText(o.captain_eta)].filter(Boolean).join(' · ');parts.push(`<span class="note-pill captain" title="${E('خطة الكابتن: '+plan)}">${icon('truck')}<span>${E(plan)}</span></span>`);}
  return parts.join('')||'<span class="muted">—</span>';
 }
+// Door delivery and Sham Cash (20261202110000): short flags in the list, a block in the order's details.
+export const PAYMENT_LABELS={cash:'نقداً عند الاستلام',shamcash_cod:'شام كاش عند الاستلام',shamcash_prepaid:'شام كاش مسبقاً'};
+export function paymentFlags(p){
+ if(!p)return [];
+ const out=[];
+ if(p.delivery_mode==='door')out.push(`<span class="flag pay-door" title="${E('توصيل لباب المنزل · أجرة إضافية '+M(p.door_fee||0))}">لباب المنزل</span>`);
+ if(p.method==='shamcash_prepaid')out.push(p.status==='paid'?'<span class="flag pay-paid" title="دفع الزبون مسبقاً بشام كاش وأكّد الكابتن الاستلام">مدفوع · شام كاش</span>':'<span class="flag pay-awaiting" title="بانتظار تأكيد الكابتن للدفع المسبق">بانتظار الدفع</span>');
+ else if(p.method==='shamcash_cod')out.push('<span class="flag pay-cod" title="يُحصّل بشام كاش عند الاستلام">شام كاش</span>');
+ return out;
+}
+export function paymentBlock(p){
+ if(!p)return '';
+ const status={due:'للتحصيل عند الباب',awaiting:'بانتظار الدفع المسبق',paid:'تم الدفع'}[p.status]||p.status;
+ const door=p.door_address?[p.door_address.street,p.door_address.building&&'بناء '+p.door_address.building,p.door_address.floor&&'الطابق '+p.door_address.floor,p.door_address.apartment&&'شقة '+p.door_address.apartment].filter(Boolean).join('، ')+(p.door_address.landmark?' — '+p.door_address.landmark:''):'';
+ return `<section class="detail-block payment-block" data-testid="order-payment"><h3>التوصيل والدفع</h3>
+  <div class="line-item"><span>طريقة التوصيل</span><b>${p.delivery_mode==='door'?'لباب المنزل':'إلى الشارع'}</b></div>
+  ${p.delivery_mode==='door'?`<div class="line-item"><span>أجرة المنطقة</span><b>${M(p.area_fee||0)}</b></div><div class="line-item"><span>أجرة التوصيل لباب المنزل</span><b>${M(p.door_fee||0)}</b></div>${door?`<p class="caption">${E(door)}</p>`:''}`:''}
+  <div class="line-item"><span>طريقة الدفع</span><b>${E(PAYMENT_LABELS[p.method]||p.method)}</b></div>
+  <div class="line-item"><span>حالة الدفع</span><b>${E(status)}${p.paid_at&&p.status==='paid'?' · '+date(p.paid_at):''}</b></div>
+  ${p.changed_at?`<p class="caption">${icon('warning-circle')} غيّر الكابتن طريقة الدفع ${date(p.changed_at)}. التفاصيل في سجل الطلب.</p>`:''}
+  ${p.method!=='cash'?'<p class="caption">ثمن المنتجات يبقى على عهدة الكابتن للإدارة أياً كانت طريقة الدفع؛ أجرته تشمل أجرة باب المنزل.</p>':''}</section>`;
+}
 function statusCell(o,hold){
  const flags=[];
  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));
@@ -101,6 +126,7 @@ function statusCell(o,hold){
  if(o.status==='cancelled'&&o.cancelled_by==='admin')flags.push('<span class="flag admin-cancel sr-only">ألغته الإدارة</span>');
  if(o.pricing)flags.push('<span class="flag pricing" title="طلب تعديل سعر بانتظار القرار">سعر</span>');
  if(o.stale)flags.push('<span class="flag stale">متأخر</span>');
+ flags.push(...paymentFlags(o.payment));
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
 export function orderRow(o,hold){
@@ -137,6 +163,7 @@ export function ordersPage(s){
   ${select('deputy','النائبة',people('deputies','كل النائبات'),f.deputy)}${select('note','الملاحظات',OPTIONS.note,f.note)}
   ${input('min_total','المبلغ من',f.min_total,'number','min="0" step="0.01" inputmode="decimal"')}${input('max_total','المبلغ حتى',f.max_total,'number','min="0" step="0.01" inputmode="decimal"')}
   ${select('cancelled_by','جهة الإلغاء',OPTIONS.cancelled_by,f.cancelled_by)}
+  ${select('payment_method','طريقة الدفع',OPTIONS.payment_method,f.payment_method)}${select('payment_status','حالة الدفع',OPTIONS.payment_status,f.payment_status)}${select('delivery_mode','طريقة التوصيل',OPTIONS.delivery_mode,f.delivery_mode)}
   ${input('from','أُنشئ من',f.date==='custom'?f.from:'','date')}${input('to','أُنشئ حتى',f.date==='custom'?f.to:'','date')}
   ${input('delivered_from','سُلّم من',f.delivered_from,'date')}${input('delivered_to','سُلّم حتى',f.delivered_to,'date')}
   <div class="popover-foot">${active.length?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}</div>`;
@@ -187,6 +214,8 @@ export function orderSections(o,d,x){
  const money=personalReturnHistory(full?.returns)+`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div>${full?.offer&&(Number(full.offer.discount)||Number(full.offer.delivery_discount))?`<div class="line-item"><span>عرض الإدارة${full.offer.label?' · '+E(full.offer.label):''}${Number(full.offer.delivery_discount)?' (توصيل مجاني)':''}</span><b>-${M(Number(full.offer.discount)+Number(full.offer.delivery_discount))}</b></div>`:''}<div class="line-item total"><b>${o.order_source==='personal_wallet'?'التحصيل النقدي من المستلمة':'المبلغ المطلوب من الزبون'}</b><strong>${M(o.order_source==='personal_wallet'?0:(full||o).total)}</strong></div>
   ${o.order_source==='personal_wallet'?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M((full||o).total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}
   ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة',b.supervisor],['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة النائبة',b.deputy],['صافي الشركة من المنتجات',b.company_net]].concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
+ const pay=(full||o).payment||(o.payment_method?{delivery_mode:o.delivery_mode,door_fee:o.door_fee,area_fee:Number(o.delivery_fee||0)-Number(o.door_fee||0),door_address:o.door_address,method:o.payment_method,status:o.payment_status,paid_at:o.paid_at,changed_at:o.payment_changed_at}:null);
+ const payment=pay&&(pay.method!=='cash'||pay.delivery_mode==='door')?paymentBlock(pay):'';
  const eta=etaText((full||o).captain_eta);
  const notes=(full||o).note||(full||o).captain_note||eta?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الطلب:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}${eta?`<p class="note-pill captain wide-note">${icon('calendar-blank')}<span><b>وقت الكابتن المخطط:</b> ${E(eta)}</span></p>`:''}</section>`:'';
  const requests=full?.price_requests?.length?`<section class="detail-block"><h3>طلبات تعديل السعر</h3>${full.price_requests.map(r=>`<div class="line-item"><div><b>${M(r.old_total)} ← ${M(r.new_total)}</b><small>${E(r.reason||'')} · ${date(r.at)}</small></div>${badge(r.status==='pending'?'بانتظار القرار':r.status==='approved'?'معتمد':'مرفوض',r.status==='pending'?'amber':r.status==='approved'?'green':'red')}</div>`).join('')}</section>`:'';
@@ -204,11 +233,11 @@ export function orderSections(o,d,x){
   const facts=`<div class="trace-facts"><span>${icon('warehouse')} ${trace.reserved?.length?'محجوز الآن: '+E(trace.reserved.map(r=>r.product+' × '+r.qty+' في '+r.warehouse).join('، ')):'لا مخزون محجوز الآن'}</span>
    <span>${icon('credit-card')} ${c.counted?'محتسب على الكابتن '+E(c.captain||'')+' بمبلغ '+M(c.owed||0)+' · مستحقه الكلي '+M(c.captain_due||0):'لم يُحتسب على الكابتن بعد (غير مسلّم)'}</span></div>`;
   const log=`<section class="detail-block trace-block"><h3>تتبع الأثر</h3><p class="muted">كل إجراء على الطلب وأثره على المخزون والأرصدة، بالترتيب الزمني. التحصيل من الكابتن مستقل عن التسليم.</p>${facts}<ol class="trace-list">${trace.entries.map(e=>{const [title,sub]=line(e);return `<li class="trace-${e.type}"><span class="activity-dot">${icon(icons[e.type]||'check')}</span><div><b>${E(title)}</b>${e.type==='ledger'?` <b class="amount" dir="ltr">${M(e.amount)}</b>`:''}${sub?`<small>${E(sub)}</small>`:''}${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at)}${e.by?' · '+E(e.by):''}</small></div></li>`;}).join('')}</ol></section>`;
-  return {customer,exec,team:team+personal,money,notes,requests,ledger:'',log};
+  return {customer,exec,team:team+personal,money:payment+money,notes,requests,ledger:'',log};
  }
  const events=(full?full.events:x?.events);
  const log=`<section class="detail-block"><h3>سجل الطلب</h3>${events?events.map(e=>`<div class="event-row"><span class="activity-dot">${icon('check')}</span><div><b>${E((STATUS_META[e.status]||[e.status])[0]||'تحديث')}</b>${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at||e.created_at)}${e.by?' · '+E(e.by):''}</small></div></div>`).join('')||'<p>لا توجد أحداث مسجلة.</p>':'<p>جارٍ قراءة السجل…</p>'}</section>`;
- return {customer,exec,team:team+personal,money,notes,requests,ledger,log};
+ return {customer,exec,team:team+personal,money:payment+money,notes,requests,ledger,log};
 }
 
 // ---- Spreadsheet export ----
