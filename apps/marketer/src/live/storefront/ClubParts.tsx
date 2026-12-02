@@ -6,7 +6,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { cancelAnimation, cubicBezier, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { BadgeMinus, BadgePlus, ChevronDown, ChevronLeft, Gift, Heart, Hourglass, RotateCcw, ShoppingBag, Sparkles, Star, Undo2, type LucideIcon } from "lucide-react-native";
+import { BadgeMinus, BadgePlus, ChevronDown, ChevronLeft, Gift, Heart, Hourglass, RotateCcw, ShoppingBag, Sprout, Star, Undo2, type LucideIcon } from "lucide-react-native";
 import { OfferTag, SkeletonBlock, useUITheme } from "@naturecare/ui";
 import { Button, Card, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -46,7 +46,7 @@ export function PopOnChange({ value, children, style }: { value: string | number
 
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 /** A filter rail whose selection is one pill sliding behind outline chips (expo-animation "tab indicator" recipe):
- * chips are measured once with onLayout and the absolutely positioned pill animates translateX and width in 200 ms,
+ * chips are measured once with onLayout and the absolutely positioned pill animates translateX and width in 150 ms (a tens-a-day action),
  * retargeting from the current frame on rapid taps. The selected state is set at once; the pill only follows it. */
 export function FilterRail<T extends string>({ options, value, onChange }: { options: readonly (readonly [T, string])[]; value: T; onChange: (id: T) => void }) {
   const c = usePalette();
@@ -58,8 +58,8 @@ export function FilterRail<T extends string>({ options, value, onChange }: { opt
   useEffect(() => {
     if (!target) return;
     if (!placed.current) { placed.current = true; x.set(target.x); w.set(target.width); shown.set(1); return; }
-    x.set(withTiming(target.x, { duration: 200, easing: EASE_IN_OUT, reduceMotion: reduce }));
-    w.set(withTiming(target.width, { duration: 200, easing: EASE_IN_OUT, reduceMotion: reduce }));
+    x.set(withTiming(target.x, { duration: 150, easing: EASE_IN_OUT, reduceMotion: reduce }));
+    w.set(withTiming(target.width, { duration: 150, easing: EASE_IN_OUT, reduceMotion: reduce }));
   }, [target, x, w, shown]);
   const pill = useAnimatedStyle(() => ({ opacity: shown.get(), width: w.get(), transform: [{ translateX: x.get() }] }));
   return (
@@ -109,7 +109,7 @@ export function RewardArt({ reward, compact = false, featured = false }: { rewar
   );
 }
 
-const tagIcons: Record<OfferBadge, LucideIcon> = { featured: Star, new: Sparkles, limited: Hourglass };
+const tagIcons: Record<OfferBadge, LucideIcon> = { featured: Star, new: Sprout, limited: Hourglass };
 export function RewardTag({ badge }: { badge: OfferBadge }) {
   const theme = useUITheme();
   const tag = offerBadges[badge];

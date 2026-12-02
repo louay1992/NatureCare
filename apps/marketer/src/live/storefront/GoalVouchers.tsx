@@ -5,7 +5,7 @@
 // A voucher she has not seen yet carries «جديدة» and arrives once with the kit's Arrival (rare event).
 import React, { memo, useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { CalendarX, Check, MessageSquareQuote, Sparkles, TicketCheck, TicketPercent, TicketX } from "lucide-react-native";
+import { CalendarX, Check, MessageSquareQuote, Sprout, TicketCheck, TicketPercent, TicketX } from "lucide-react-native";
 import { Arrival, MeaningBadge, OfferTag, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
 import { StateReveal } from "../../design/StateReveal";
@@ -82,7 +82,7 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
           </View>
           <View style={{ alignItems: "flex-end", gap: space.xs, flexShrink: 0, maxWidth: "40%" }}>
             <MeaningBadge label={badge.label} meaning={badge.meaning} icon style={{ alignSelf: "flex-end" }} />
-            {fresh && usable && <OfferTag label="جديدة" tone="brand" accessibilityLabel="قسيمة جديدة" icon={<Sparkles size={12} color={c.brand} strokeWidth={2} aria-hidden />} />}
+            {fresh && usable && <OfferTag label="جديدة" tone="brand" accessibilityLabel="قسيمة جديدة" icon={<Sprout size={12} color={c.brand} strokeWidth={2} aria-hidden />} />}
           </View>
         </View>
         {!!voucher.reason && <ReasonLine label="السبب" text={voucher.reason} />}

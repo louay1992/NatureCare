@@ -118,7 +118,7 @@ function ClubTabs({ value, onChange }: { value: keyof typeof tabs; onChange: (va
   const position = useSharedValue(0);
   const ids = Object.keys(tabs) as (keyof typeof tabs)[];
   const index = ids.indexOf(value);
-  useEffect(() => { position.set(withTiming(index * width / ids.length, { duration: 200, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: ReduceMotion.System })); }, [index, width, position, ids.length]);
+  useEffect(() => { position.set(withTiming(index * width / ids.length, { duration: 150, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: ReduceMotion.System })); }, [index, width, position, ids.length]);
   const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: -position.value }] }));
   return <View accessibilityRole="tablist" onLayout={(event) => setWidth(Math.max(0, event.nativeEvent.layout.width - space.sm))}
     style={{ flexDirection: "row-reverse", padding: space.xs, borderRadius: corners.md, backgroundColor: c.surfaceAlt, position: "relative" }}>
