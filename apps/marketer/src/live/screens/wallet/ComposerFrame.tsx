@@ -42,6 +42,10 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
   // Same keyboard behaviour as the app's sheets: the focused field is scrolled above the keyboard, and the keyboard can
   // be put away from the header.
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // The composer sits under the app header, not at the top of the window. KeyboardAvoidingView measures the keyboard
+  // against its own frame, so it is told how far down the window the composer starts.
+  const frame = useRef<React.ComponentRef<typeof View>>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reveal = useCallback(() => {
@@ -87,11 +91,14 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
     };
   });
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(event) => setSize({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })}>
+    <View ref={frame} collapsable={false} style={StyleSheet.absoluteFill} onLayout={(event) => {
+      setSize({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height });
+      frame.current?.measureInWindow((_x, y) => setKeyboardOffset(Math.max(0, Math.round(y))));
+    }}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
       {!!size.w && <Animated.View pointerEvents="none" style={[styles.front, { left: from.x, top: from.y, width: from.w, height: from.h }, frontFace]}>{front}</Animated.View>}
       {!!size.w && <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, backFace]}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={keyboardOffset} style={styles.flex}>
           {/* Only the title bar (with close) and the footer stay fixed. The counter, the amounts and the steps scroll with
               the fields, so on a short screen or with large text the fields never get squeezed out. */}
           <LinearGradient colors={[color.heroFrom, color.heroFrom]} style={styles.bar}>
