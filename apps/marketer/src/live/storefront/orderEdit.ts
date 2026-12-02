@@ -51,6 +51,19 @@ export function editChanges(o: Order, d: EditDraft): Change[] {
   return out;
 }
 
+/** Her draft with one reviewed change taken back (a product's quantity or removal, or one customer field). */
+export function undoEdit(o: Order, d: EditDraft, key: string): EditDraft {
+  if (key.startsWith("line:")) {
+    const id = key.slice(5);
+    const before = o.items.find((i) => i.product_id === id);
+    if (!before) return d;
+    return { ...d, lines: d.lines.map((l) => (l.product_id === id ? { ...l, qty: before.qty, removed: false } : l)) };
+  }
+  const original = editDraft(o).customer;
+  if (!(key in original)) return d;
+  return { ...d, customer: { ...d.customer, [key]: original[key as keyof Customer] } };
+}
+
 export function editPayload(d: EditDraft) {
   return {
     items: d.lines.filter((l) => !l.removed).map((l) => ({ product_id: l.product_id, qty: l.qty })),

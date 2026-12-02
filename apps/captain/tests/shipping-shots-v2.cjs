@@ -114,6 +114,12 @@ const http = require("node:http");
   page.on("pageerror", (e) => errors.push(e.message));
   const shot = async (name, full = false) => { await page.waitForTimeout(600); await page.screenshot({ path: path.join(out, name + ".png"), fullPage: full }); console.log("shot", name); };
   const tap = async (loc) => { await loc.first().scrollIntoViewIfNeeded().catch(() => {}); await loc.first().click(); await page.waitForTimeout(450); };
+  // The screen's «N تغييرات» bar: «مراجعة» lists the changes, «اعتماد التفضيلات» applies them all (cards included).
+  const applyAll = async () => {
+    await tap(page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }));
+    await tap(page.getByTestId("prefs-review-apply"));
+    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+  };
   const card = (n) => page.getByTestId("order-" + uid(n));
   const reveal = async (n) => { for (let i = 0; i < 14 && !(await card(n).count()); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 420); await page.waitForTimeout(220); } await card(n).scrollIntoViewIfNeeded(); };
   const openSheet = async (n, label) => { await reveal(n); await tap(card(n).getByRole("button", { name: label, exact: true })); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }); await page.waitForTimeout(400); };
@@ -127,7 +133,7 @@ const http = require("node:http");
     await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     if (process.env.THEME) { // THEME=night|coast: pick the theme through the app's own preferences, then come back
       await page.getByRole("button", { name: "تخصيص عرض الطلبات" }).first().click();
-      await tap(page.getByTestId("theme-" + process.env.THEME)); await tap(page.getByTestId("prefs-apply")); await page.waitForTimeout(1200);
+      await tap(page.getByTestId("theme-" + process.env.THEME)); await applyAll(); await page.waitForTimeout(1200);
       await page.getByRole("button", { name: /^رجوع إلى / }).first().click(); await page.waitForTimeout(600);
       await page.getByText("الطلبات", { exact: true }).last().click(); await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     }
@@ -212,7 +218,7 @@ const http = require("node:http");
       await page.waitForTimeout(400); await page.getByTestId("fees-co1-company-band-2").scrollIntoViewIfNeeded(); await shot("7-05-fees-end-before-start");
       await page.getByTestId("fees-co1-company-band-2-to").fill("400000"); await page.keyboard.press("Tab"); await page.waitForTimeout(300);
       await shot("7-05b-fees-bar-counts"); // the screen's bar appears with the change count
-      await tap(page.getByTestId("prefs-apply")); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
+      await applyAll(); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
       await tap(page.getByTestId("fees-exception-a2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-exception-a2").scrollIntoViewIfNeeded(); await shot("7-07-fees-exception-open");
       await tap(page.getByTestId("fees-co1-add-exception")); await page.waitForTimeout(500); await page.getByTestId("fees-co1-add-exception").or(page.getByTestId("fees-pick-a1")).first().scrollIntoViewIfNeeded(); await shot("7-08-fees-pick-area");
       await tap(page.getByTestId("fees-pick-a3")); await page.waitForTimeout(600); await page.getByTestId("fees-co1-new-exception").scrollIntoViewIfNeeded(); await shot("7-09-fees-new-exception");

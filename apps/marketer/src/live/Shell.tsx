@@ -693,16 +693,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           }} />
       )}
       {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
-        onSaved={(settings: HomeLayout) => { setPersonal(settings); setPersonalOpen(false); }} />}
+        onSaved={(settings: HomeLayout) => setPersonal(settings)} />}
       {appearanceOpen && <Appearance current={appearance} preview={previewAppearance}
         close={() => { previewAppearance(undefined); setAppearanceOpen(false); }}
-        save={async (name) => { await saveAppearance(name); setAppearanceOpen(false); }} />}
+        save={saveAppearance} />}
       {storefrontOpen && <StorefrontSettings current={prefs.storefront} areas={catalog.areas} close={() => setStorefrontOpen(false)}
         save={async (storefront) => {
           const next = { ...prefs, storefront };
           await persistPreferences(next);
           setPrefs(next);
-          setStorefrontOpen(false);
         }} />}
       {repeat && <Sheet title="إعادة الطلب للزبون" busy={busy} onClose={() => setRepeat(undefined)}>
         <Txt>{repeat.customer_name} · طلب {repeat.order_no}</Txt>

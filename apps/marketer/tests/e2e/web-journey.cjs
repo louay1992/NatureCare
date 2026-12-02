@@ -23,6 +23,7 @@ const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name:
   captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
 let savedProfit = {};
+const clubSaves = [];
 let trackingFeed = [];
 let homeLayout = { cards: [], goal: null };
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "" }, entries: [
@@ -45,6 +46,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
+const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-drafts.cjs").createDraftsFixture() : null;
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-payment.cjs").createPaymentFixture() : null;
@@ -130,6 +132,7 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
     if (u.pathname.endsWith("/marketer_save_home_preferences")) {
+      if (draftsReview?.failHome) { draftsReview.failHome--; return j({ message: "unavailable" }, 503); }
       const {p_cards, p_goal} = JSON.parse(r.request().postData());
       homeLayout = { cards: p_cards, goal: p_goal };
       return j(null);
@@ -159,6 +162,13 @@ const server = http.createServer((q, r) => {
       items: [{ product_id: "p1", qty: 2, profit: 1000 }],
     });
     if (u.pathname.endsWith("/marketer_club_refresh") || u.pathname.endsWith("/marketer_programme")) return j(club);
+    if (u.pathname.endsWith("/marketer_club_preferences_save")) {
+      if (draftsReview?.failClub) { draftsReview.failClub--; return j({ message: "unavailable" }, 503); }
+      const { p } = JSON.parse(r.request().postData());
+      clubSaves.push(p);
+      club.preferences = { ...club.preferences, ...p };
+      return j(club);
+    }
     if (u.pathname.endsWith("/marketer_club_preference")) {
       const {p_action,p_reward,p_value}=JSON.parse(r.request().postData());
       if(p_action==="target") {club.preferences.target_reward=p_reward;club.target=p_reward?{...club.rewards.find(x=>x.id===p_reward),available_now:true}:null;}
@@ -318,6 +328,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "composer keyboard review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_DRAFTS === "1") {
+    await require("./review-drafts.cjs").runDraftsReview({ page, shot, out, fixture: draftsReview, club, homeLayout: () => homeLayout });
+    assert.deepEqual(errors, [], "the changes bar review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_UI === "1") {
     await require("./review-ui.cjs").runUIReview({ page, shot, out });
     assert.deepEqual(errors, [], "December UI review has no browser runtime errors");
@@ -435,6 +450,8 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
     await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"مراجعة التغييرات",exact:true}).click();
     await page.getByRole("button",{name:"حفظ ترتيب البطاقات",exact:true}).click();
     await page.getByRole("heading",{name:"تخصيص بطاقات الرئيسية",exact:true}).waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
@@ -454,7 +471,12 @@ const server = http.createServer((q, r) => {
   await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).click();
   await page.getByRole("button", { name: "رفع بطاقة آخر طلباتي", exact: true }).click();
   await page.getByRole("textbox", { name: "عدد الطلبات المسلّمة المستهدف شهرياً" }).fill("5");
+  // Shown cards, their order and the goal collect in the bar; the review reads each one before → after.
+  await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+  await page.getByLabel("الهدف الشهري: من بلا هدف إلى 5 طلبات", { exact: true }).waitFor();
   await page.getByRole("button", { name: "حفظ ترتيب البطاقات", exact: true }).click();
+  await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "تخصيص بطاقات الرئيسية", exact: true }).waitFor({ state: "hidden" });
   assert.deepEqual(homeLayout, { cards: ["orders", "goal"], goal: 5 });
   await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
@@ -466,11 +488,18 @@ const server = http.createServer((q, r) => {
   await account.click();
   await page.getByRole("button", { name: "تخصيص بطاقتي", exact: true }).click();
   await page.getByRole("switch", { name: "إظهار ربح الطلبات الجارية في بطاقتي", exact: true }).click();
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
   await page.getByRole("button", { name: "اعتماد البطاقة", exact: true }).click();
+  await page.getByRole("heading", { name: "تخصيص بطاقتي", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "تخصيص بطاقتي", exact: true }).click();
   assert.equal(await page.getByRole("switch", { name: "إظهار ربح الطلبات الجارية في بطاقتي", exact: true }).getAttribute("aria-checked"), "true");
   await page.getByRole("switch", { name: "إظهار رصيد النقاط في بطاقتي", exact: true }).click();
+  // «تجاهل» in the bar takes the change back and keeps the sheet open; closing then asks nothing.
   await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
+  await page.getByTestId("changes-bar").waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("switch", { name: "إظهار رصيد النقاط في بطاقتي", exact: true }).isChecked(), true);
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "تخصيص بطاقتي", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "رصيد النقاط والمكافآت", exact: true }).waitFor();
   await shot("02c-account-card");
   await page.reload();
@@ -478,7 +507,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "تخصيص بطاقتي", exact: true }).click();
   assert.equal(await page.getByRole("switch", { name: "إظهار ربح الطلبات الجارية في بطاقتي", exact: true }).isChecked(), true,
     "account card options survive a fresh app load");
-  await page.getByRole("button", { name: "تجاهل التغييرات", exact: true }).click();
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "تخصيص بطاقتي", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "إخفاء المبالغ", exact: true }).click();
   await page.getByRole("button", { name: "إظهار المبالغ", exact: true }).waitFor();
   const cardWallet = page.getByRole("button", { name: "فتح كشف الرصيد من بطاقتي", exact: true });
@@ -532,7 +562,12 @@ const server = http.createServer((q, r) => {
     await option.click();
     assert.equal(await option.isChecked(), false);
   }
+  // One pattern everywhere: the choices collect in the «N تغييرات» bar, then the review applies them.
+  await page.getByTestId("changes-bar").waitFor();
+  await page.getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+  await page.getByLabel("الاهتزاز عند التفاعل: من مفعّل إلى متوقف", { exact: true }).waitFor();
   await page.getByRole("button", { name: "اعتماد التفضيلات", exact: true }).click();
+  await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
   await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
@@ -690,7 +725,7 @@ const server = http.createServer((q, r) => {
   // Closing with a choice not applied asks first; leaving without saving keeps what was applied.
   await page.getByRole("switch", { name: "الاهتزاز عند التفاعل", exact: true }).click();
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-  await page.getByText("لم تُعتمد تغييراتك بعد. اعتماديها قبل الخروج؟", { exact: true }).waitFor();
+  await page.getByText("لم تُعتمد تغييراتك بعد (تغيير واحد). اعتماديها قبل الخروج؟", { exact: true }).waitFor();
   await page.waitForTimeout(300); await shot("08a-preferences-leaving");
   await page.getByRole("button", { name: "الخروج دون حفظ", exact: true }).click();
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
@@ -883,12 +918,17 @@ const server = http.createServer((q, r) => {
   await page.waitForFunction(() => document.querySelectorAll('[aria-label="مستخدمة"]').length === 2);
   await shot("11g-voucher-used");
   await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();
-  await page.getByRole("button",{name:"إخفاء الحديقة",exact:true}).click();
-  await page.getByRole("button",{name:"إيقاف تنبيه انتهاء النقاط",exact:true}).click();
-  // Each choice is saved by its own request; wait for both to reach the fake server before checking them.
-  for (let i = 0; i < 50 && !(club.preferences.garden === "hide" && club.preferences.expiry_reminders === false); i++) await page.waitForTimeout(100);
+  await page.getByRole("radio",{name:"إخفاء الحديقة",exact:true}).click();
+  await page.getByRole("switch",{name:"تنبيه انتهاء النقاط",exact:true}).click();
+  // Nothing reaches the server before she reviews and applies.
+  await page.getByTestId("changes-bar").getByText("تغييران",{exact:true}).waitFor();
+  assert.equal(club.preferences.garden,"compact");assert.equal(club.preferences.expiry_reminders,true);
+  await page.getByRole("button",{name:"مراجعة التغييرات",exact:true}).click();
+  await page.getByRole("button",{name:"اعتماد تفضيلات النادي",exact:true}).click();
+  await page.getByRole("heading",{name:"تفضيلات نادي NatureCare",exact:true}).waitFor({state:"hidden"});
+  // Both changes travel together in one request.
+  assert.deepEqual(clubSaves.at(-1),{garden:"hide",expiry_reminders:false});
   assert.equal(club.preferences.garden,"hide");assert.equal(club.preferences.expiry_reminders,false);
-  await page.getByRole("button",{name:"تم",exact:true}).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   // The account entry and the wallet shortcut both expose history while new requests are paused.
   statement.settings.enabled = false;

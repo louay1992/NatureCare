@@ -35,7 +35,6 @@ import {
   Banner,
   Button,
   Card,
-  Chip,
   Field,
   Row,
   Txt,
@@ -63,6 +62,7 @@ import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
 import { VoucherList, VoucherSheet } from "../storefront/GoalVouchers";
+import { ClubSettings } from "../storefront/ClubSettings";
 import { AnimatedChevron, ClubSkeleton, Collapsible, FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, RewardTag, tabular } from "../storefront/ClubParts";
 import { PumpCounter } from "./wallet/PumpCounter";
 import { freshVoucherIds, goalVoucher, voucherCredit, voucherValue } from "../storefront/vouchers";
@@ -1015,73 +1015,8 @@ export function ProgrammeScreen({
           onClose={() => setVoucher(undefined)} onConfirm={(order) => void applyVoucher(order)} />
       )}
       {settings && data && (
-        <Sheet
-          title="تفضيلات نادي NatureCare"
-          busy={busy}
-          onClose={() => setSettings(false)}
-        >
-          <Txt kind="heading">حديقة إنجازك</Txt>
-          {(
-            [
-              ["show", "عرض كامل"],
-              ["compact", "عرض مختصر"],
-              ["hide", "إخفاء الحديقة"],
-            ] as const
-          ).map(([id, title]) => (
-            <Chip
-              key={id}
-              title={title}
-              active={data.preferences?.garden === id}
-              disabled={busy}
-              onPress={() => void preference("garden", null, id)}
-            />
-          ))}
-          <Button
-            title={
-              data.preferences?.expiry_reminders
-                ? "إيقاف تنبيه انتهاء النقاط"
-                : "تفعيل تنبيه انتهاء النقاط"
-            }
-            variant="secondary"
-            loading={busy}
-            onPress={() =>
-              void preference(
-                "reminders",
-                null,
-                String(!data.preferences?.expiry_reminders),
-              )
-            }
-          />
-          <Button
-            title={
-              data.preferences?.account_target
-                ? "إخفاء هدفي من حسابي"
-                : "إظهار هدفي في حسابي"
-            }
-            variant="secondary"
-            loading={busy}
-            onPress={() =>
-              void preference(
-                "account_target",
-                null,
-                String(!data.preferences?.account_target),
-              )
-            }
-          />
-          <Txt kind="caption" tone="soft">
-            تنبيه مجمّع واحد يومياً، وفق إشعارات الحساب.
-          </Txt>
-          {[3, 7, 14, 30].map((days) => (
-            <Chip
-              key={days}
-              title={`قبل ${days} أيام`}
-              active={data.preferences?.remind_days === days}
-              disabled={busy}
-              onPress={() => void preference("remind_days", null, String(days))}
-            />
-          ))}
-          <Button title="تم" onPress={() => setSettings(false)} />
-        </Sheet>
+        <ClubSettings preferences={data.preferences} close={() => setSettings(false)}
+          accept={(next) => { ++generation.current; accept(next); }} />
       )}
     </ScrollView>
   );

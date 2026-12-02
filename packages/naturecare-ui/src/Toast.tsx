@@ -45,7 +45,7 @@ function ToastCard({ item, onDone }: { item: Item; onDone: () => void }) {
     if (leaving.current) return;
     leaving.current = true;
     if (reduced) { onDone(); return; }
-    Animated.timing(enter, { toValue: 0, duration: duration.exit, easing: ease.in, useNativeDriver: native }).start(() => onDone());
+    Animated.timing(enter, { toValue: 0, duration: duration.exit, easing: ease.out, useNativeDriver: native }).start(() => onDone());
   }, [enter, onDone, reduced]);
   useEffect(() => {
     if (!reduced) Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();

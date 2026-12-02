@@ -2,10 +2,17 @@
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { AnimatedLogo, ChoiceCards, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useToast, type TransitionKind } from "@naturecare/ui";
+import { AnimatedLogo, ChangeRow, ChangesBar, ChoiceCards, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
+  type DraftField, type TransitionKind } from "@naturecare/ui";
 
 const steps = ["المستلم", "المبلغ", "المراجعة", "الإرسال"];
 const kinds: TransitionKind[] = ["forward", "back", "fade", "expand", "rise", "pop"];
+type Prefs = { sound: boolean; map: "light" | "dark"; zones: string[] };
+const prefsFields: DraftField<Prefs>[] = [
+  { key: "sound", label: "صوت الطلب الجديد", show: (v) => (v.sound ? "مفعّل" : "متوقف") },
+  { key: "map", label: "الخريطة", show: (v) => (v.map === "light" ? "فاتحة" : "داكنة") },
+  { key: "zones", label: "المناطق", compare: "set", show: (v) => v.zones.join("، ") || "لا شيء" },
+];
 
 function Gallery() {
   const toast = useToast();
@@ -14,6 +21,8 @@ function Gallery() {
   const [kind, setKind] = useState<TransitionKind>("forward");
   const [key, setKey] = useState(0);
   const [logoKey, setLogoKey] = useState(0);
+  const [applied, setApplied] = useState<Prefs>({ sound: true, map: "light", zones: ["المزة", "كفرسوسة"] });
+  const prefs = useDraft(applied, prefsFields, { save: async (next) => setApplied(next) });
   const button = (label: string, onPress: () => void, testID?: string) => (
     <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 14, borderRadius: 12, justifyContent: "center",
       backgroundColor: pressed ? "#0b3a21" : "#0f4a2b", transform: [{ scale: pressed ? 0.97 : 1 }] })}>
@@ -74,6 +83,15 @@ function Gallery() {
         { key: "shamcash", title: "شام كاش", detail: "عند الاستلام أو دفع مسبق.", note: "إضافة 1,500 ل.س" },
         { key: "off", title: "خيار غير متاح", disabled: true, reason: "غير متاح حالياً" },
       ]} />
+      {title("شريط التغييرات")}
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+        {button("الصوت", () => prefs.set((v) => ({ ...v, sound: !v.sound })), "kit-draft-sound")}
+        {button("الخريطة", () => prefs.set((v) => ({ ...v, map: v.map === "light" ? "dark" : "light" })), "kit-draft-map")}
+        {button("ترتيب المناطق", () => prefs.set((v) => ({ ...v, zones: [...v.zones].reverse() })), "kit-draft-zones")}
+      </View>
+      {prefs.changes.map((change, index) => <ChangeRow key={change.key} change={change} index={index} onUndo={prefs.undo} />)}
+      <ChangesBar count={prefs.count} onDiscard={prefs.discard} onReview={() => void prefs.apply()}
+        idle={<Text style={{ color: "#4a6253", textAlign: "center" }}>لا تغييرات بعد (ترتيب المناطق وحده ليس تغييراً)</Text>} />
       {title("هياكل التحميل")}
       <SkeletonList count={2} />
     </ScrollView>

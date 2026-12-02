@@ -24,6 +24,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
    await page.evaluate(async({fixture,section})=>{
     const {createClubCentre}=await import('/console-club-centre.js');
     const day=864e5,now=Date.now(),iso=d=>new Date(now+d*day).toISOString();
+    // The points history is grouped by Damascus day, so its times hang from yesterday's noon in Damascus: relative to
+    // now, a pair meant for one day split across midnight between 00:00 and 07:12 Damascus and made a fourth group.
+    const dam=new Date(now+3*36e5),noon=Date.UTC(dam.getUTCFullYear(),dam.getUTCMonth(),dam.getUTCDate()-1,9),hist=d=>new Date(noon+d*day).toISOString();
     const full=fixture!=='empty';
     const rewards=full?[
      {id:'r1',name:'مجموعة العناية بالبشرة',kind:'product',category:'product',points:1200,quantity:8,active:true,sort_order:1,badge:'featured',product_id:'product-1',ends_at:iso(30),delivery_method:'مع الكابتن',company_cost:45000},
@@ -53,9 +56,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      {id:'v2',code:'NC-0B3D-88E1',marketer:'رنا خوري',member_id:'m2',source:'goal',goal:'هدف العيد',kind:'percent',value:10,cap:20000,title:'هدف العيد',status:'active',expires_at:iso(3)},
      {id:'v3',code:'NC-91AA-3C0D',marketer:'هدى سليمان',member_id:'m3',source:'manual',kind:'fixed',value:10000,title:'شكراً لجهدك',reason:'تعويض تأخير',status:'active',expires_at:iso(20)},
      {id:'v4',code:'NC-55E0-AB12',marketer:'ليلى حداد',member_id:'m1',source:'manual',kind:'percent',value:20,cap:null,min_order:100000,title:'قسيمة من NatureCare',reason:'عيد ميلاد',status:'expired',expires_at:iso(-2)}]:[];
-    // The history is grouped by day in Damascus (UTC+3): each group stays inside its own Damascus day at any hour the test runs.
-    const dayStart=Math.floor((now+3*36e5)/day)*day-3*36e5,today=f=>new Date(dayStart+(now-dayStart)*f).toISOString(),ago=(n,h)=>new Date(dayStart-n*day+h*36e5).toISOString();
-    const history=[{at:today(0.5),kind:'earned',points:120,title:'طلب #1204',reason:'4 قطع'},{at:today(0.25),kind:'adjustment',points:-50,title:'تعديل إداري',reason:'تصحيح طلب مكرر'},{at:ago(2,14),kind:'redeemed',points:-1200,title:'مجموعة العناية بالبشرة',ref:'#900'},{at:ago(2,9),kind:'campaign',points:36,title:'أسبوع العناية'},{at:iso(-40),kind:'expired',points:-80,title:'انتهاء دفعة'}];
+    const history=[{at:hist(-0.2),kind:'earned',points:120,title:'طلب #1204',reason:'4 قطع'},{at:hist(-0.3),kind:'adjustment',points:-50,title:'تعديل إداري',reason:'تصحيح طلب مكرر'},{at:hist(-2),kind:'redeemed',points:-1200,title:'مجموعة العناية بالبشرة',ref:'#900'},{at:hist(-2.2),kind:'campaign',points:36,title:'أسبوع العناية'},{at:hist(-40),kind:'expired',points:-80,title:'انتهاء دفعة'}];
     const tables={marketer_programme_settings:[{id:true,level_days:30,validity_days:365}],marketer_rewards:rewards,marketer_sales_goals:[],marketer_home_cards:[]};
     if(fixture==='stress'){
      const long='مجموعة العناية الفاخرة بالبشرة والشعر من NatureCare بإصدار الشتاء الخاص للمسوّقات المتميزات في كل المحافظات';

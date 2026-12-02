@@ -1,9 +1,10 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, FadeInUp, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
+import { useDraft } from "@naturecare/ui";
 import { BellRing, ChevronLeft, CircleDollarSign, ClipboardList, Coins, Hand, HandCoins, House, LayoutGrid, LayoutList, MapPin, Megaphone,
   Navigation, PanelBottom, Rows3, ShoppingBag, Smartphone, Sparkles, StickyNote, Tag, Target, Truck, UserRound, Vibrate, Wallet, WalletCards, type LucideIcon } from "lucide-react-native";
-import { Banner, Button, Txt } from "../../design/kit";
+import { Banner, Txt } from "../../design/kit";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { font, radius, space, touch } from "../../design/tokens";
 import { PrefChoice, PrefGroup, PrefSections, PrefSwitch, type PrefSectionItem } from "./PrefRows";
@@ -16,7 +17,9 @@ import { tracking, trackingSupported } from "../tracking";
 import { notificationProblem } from "../notificationProblem";
 import { BottomNav, type Tab } from "./BottomNav";
 import { SearchSelect } from "./SearchSelect";
-import { rtlRow, Sheet, useSheetClose } from "./controls";
+import { rtlRow } from "./controls";
+import { DraftSheet } from "./DraftSheet";
+import { storefrontFields } from "./draftFields";
 
 type SectionKey = "display" | "home" | "navigation" | "tracking" | "pickup";
 const sections: PrefSectionItem<SectionKey>[] = [
@@ -26,9 +29,15 @@ const sections: PrefSectionItem<SectionKey>[] = [
   { key: "tracking", title: "متابعة التوصيل", short: "التوصيل", icon: Truck },
   { key: "pickup", title: "القبض", icon: Wallet },
 ];
+/** The preferences each section edits: a section holding any of them pending carries a gold dot on its tile. */
+const sectionFields: Record<SectionKey, (keyof StorefrontOptions)[]> = {
+  display: ["priceDisplay", "orderDensity", "accountLayout", "pausePromotions", "autofillFromBalance"],
+  home: ["homeTaskKinds", "homePickupShortcut"],
+  navigation: ["haptics", "navSwipe", "tabMode", "transition", "cartIcon"],
+  tracking: ["liveTracking", "trackingProfit", "trackingNotes"],
+  pickup: ["pickup"],
+};
 const taskIcons: Record<HomeTaskKind, LucideIcon> = { pricing: Coins, followup: ClipboardList, pickup: HandCoins, points: Target };
-// The home tasks are a set: turning one off and on again changes their order, not the choice.
-const comparable = (value: StorefrontOptions) => JSON.stringify({ ...value, homeTaskKinds: homeTaskKinds.filter((kind) => value.homeTaskKinds.includes(kind)) });
 
 export function StorefrontSettings({ current, areas, save, close }: {
   current: StorefrontOptions;
@@ -37,39 +46,23 @@ export function StorefrontSettings({ current, areas, save, close }: {
   close: () => void;
 }) {
   const styles = useStyles();
-  const [draft, setDraft] = useState(current);
   const [section, setSection] = useState<SectionKey>("display");
   const [actionError, setActionError] = useState("");
   const [tab, setTab] = useState<Tab>("home");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // Closing with choices not applied asks first instead of dropping them silently.
-  const [leaving, setLeaving] = useState(false);
-  const saving = useRef(false);
-  const edit = (next: StorefrontOptions) => { setDraft(next); setLeaving(false); };
+  const fields = useMemo(() => storefrontFields(areas), [areas]);
+  const prefs = useDraft(current, fields, { save, fallbackError: "تعذّر حفظ التفضيلات على الجهاز. حاولي مجدداً." });
+  const { draft, busy } = prefs;
+  const edit = prefs.set;
   function pickup(mode: PickupPreference["mode"]) {
     edit({ ...draft, pickup: { mode, area: mode === "fixed" ? (draft.pickup.area ?? areas[0]?.id) : undefined } });
   }
-  async function apply() {
-    if (saving.current) return false;
-    saving.current = true;
-    setBusy(true);
-    setError("");
-    try { await save(draft); return true; }
-    catch { setError("تعذّر حفظ التفضيلات على الجهاز. حاولي مجدداً."); return false; }
-    finally { saving.current = false; setBusy(false); }
-  }
   const pickSection = (key: SectionKey) => { setSection(key); setActionError(""); };
   const set = (patch: Partial<StorefrontOptions>) => edit({ ...draft, ...patch });
-  const changed = comparable(draft) !== comparable(current);
-  const holdClose = () => { if (!changed) return false; setLeaving(true); return true; };
   return (
-    <Sheet expanded title="تفضيلات العرض" busy={busy} onClose={close} holdClose={holdClose} footer={<>
-      {!!error && <Banner tone="danger" message={error} />}
-      {leaving && changed ? <LeaveChoices busy={busy} apply={apply} />
-        : <Button title={changed ? "اعتماد التفضيلات" : "لا تغييرات بعد"} loading={busy} disabled={!changed} onPress={() => void apply()} />}
-    </>}>
-      <PrefSections items={sections} value={section} onChange={pickSection} />
+    <DraftSheet expanded title="تفضيلات العرض" draft={prefs} onClose={close} applyTitle="اعتماد التفضيلات"
+      idle="تُجمع اختياراتك هنا، ولا يُعتمد شيء قبل مراجعة التغييرات.">
+      <PrefSections value={section} onChange={pickSection}
+        items={sections.map((item) => ({ ...item, dot: prefs.changes.some((change) => (sectionFields[item.key] as string[]).includes(change.key)) }))} />
       <Animated.View key={section} entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)} style={styles.sectionBody}>
       {section === "display" && <>
         <PrefGroup title="الكتالوج والطلبات">
@@ -142,23 +135,10 @@ export function StorefrontSettings({ current, areas, save, close }: {
       </PrefGroup>}
       </Animated.View>
       <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمديها" disabled={busy}
-        onPress={() => edit(readStorefrontOptions())} style={({ pressed }) => [styles.reset, pressed && { opacity: 0.6 }]}>
+        onPress={() => edit({ ...readStorefrontOptions(), accountCard: draft.accountCard, categoryLayout: draft.categoryLayout })} style={({ pressed }) => [styles.reset, pressed && { opacity: 0.6 }]}>
         <Txt kind="small" tone="brand" style={styles.resetText}>استعادة الافتراضي</Txt>
       </Pressable>
-    </Sheet>
-  );
-}
-
-/** Asked when she closes with choices not applied: apply them on the way out, or leave them. */
-function LeaveChoices({ busy, apply }: { busy: boolean; apply: () => Promise<boolean> }) {
-  const styles = useStyles();
-  const closeNow = useSheetClose();
-  return (
-    <Animated.View entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)} style={styles.leaving}>
-      <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">لم تُعتمد تغييراتك بعد. اعتماديها قبل الخروج؟</Txt>
-      <Button title="اعتماد والخروج" loading={busy} onPress={() => void apply().then((ok) => { if (ok) closeNow(); })} />
-      <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={closeNow} />
-    </Animated.View>
+    </DraftSheet>
   );
 }
 
@@ -175,7 +155,6 @@ function PrefAction({ icon: Icon, title, disabled, onPress }: { icon: LucideIcon
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   sectionBody: { gap: space.lg },
-  leaving: { gap: space.sm },
   reset: { alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: space.md },
   resetText: { fontFamily: font.bold, textDecorationLine: "underline" },
   preview: { paddingHorizontal: space.sm, paddingBottom: space.sm },

@@ -8,12 +8,14 @@ import React, {
 } from "react";
 import {
   Animated,
+  Easing,
   Pressable,
   Text as NativeText,
   View,
   StyleSheet,
   Platform,
   KeyboardAvoidingView,
+  Keyboard,
   ScrollView,
   useWindowDimensions,
   AccessibilityInfo,
@@ -21,8 +23,11 @@ import {
   type ViewStyle,
   type StyleProp,
   type ScrollViewProps,
+  type GestureResponderEvent,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import Reanimated, { LinearTransition } from "react-native-reanimated";
+import { EASE_IN_OUT } from "./easing";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -213,7 +218,7 @@ export function Button({
   testID,
 }: {
   label: string;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
   icon?: string;
   color?: string;
   outline?: boolean;
@@ -657,6 +662,7 @@ export interface Anchor {
   width: number;
   height: number;
 }
+const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 export function Sheet({
   title,
   children,
@@ -664,12 +670,24 @@ export function Sheet({
   closeDisabled = false,
   anchor,
   footer,
+  closeRef,
+  holdClose,
+  testID,
+  holdHeight = false,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   closeDisabled?: boolean;
   anchor?: Anchor;
+  /** Receives the sheet's animated close (skipping `holdClose`), for a parent that closes it after a save. */
+  closeRef?: React.MutableRefObject<(() => void) | null>;
+  /** Asked before the scrim, the close button or escape closes the sheet; true keeps it open (changes not applied). */
+  holdClose?: () => boolean;
+  testID?: string;
+  /** Keeps the height the sheet had when this turned on (a review): taking a row back never shrinks it, so the footer
+   *  stays put and only the rows glide. It can still grow. */
+  holdHeight?: boolean;
   /** Actions that stay in view under the scrolling content, so a long sheet never hides its main button. */
   footer?: React.ReactNode;
 }) {
@@ -679,7 +697,13 @@ export function Sheet({
     { blurTarget } = useContext(UiContext),
     a = useAnimatedValue(0);
   const [availableHeight, setAvailableHeight] = useState(height);
+  // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
+  const keyboardHold = useKeyboardHold();
+  const [held, setHeld] = useState<number | null>(null);
+  // The height is kept only while asked (the review step); leaving it lets the sheet size to its content again.
+  if (!holdHeight && held != null) setHeld(null);
   const motion = useMotion();
+  const frame = motion && !keyboardHold ? sheetFrame : undefined;
   const panelWidth = Math.min(
     width - insets.left - insets.right - 24,
     anchor ? 480 : 760,
@@ -706,14 +730,26 @@ export function Sheet({
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, [a]);
-  const close = () => {
+  const closeNow = () => {
     if (closeDisabled) return;
     Animated.timing(a, {
       toValue: 0,
       duration: motion ? 160 : 0,
+      easing: Easing.bezier(0.23, 1, 0.32, 1),
       useNativeDriver: Platform.OS !== "web",
     }).start(onClose);
   };
+  const close = () => {
+    if (holdClose?.()) return;
+    closeNow();
+  };
+  const latestClose = useRef(closeNow);
+  useEffect(() => { latestClose.current = closeNow; });
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = () => latestClose.current();
+    return () => { closeRef.current = null; };
+  }, [closeRef]);
   const left = anchor
     ? Math.min(
         width - insets.right - 12 - panelWidth,
@@ -723,6 +759,39 @@ export function Sheet({
         ),
       )
     : (width - panelWidth) / 2;
+  const body = (
+    <>
+          <View style={s.sheetHeading}>
+              <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
+                {title}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+                accessibilityState={{ disabled: closeDisabled }}
+                disabled={closeDisabled}
+                onPress={close}
+                style={s.iconButton}
+              >
+                <Icon name="x" />
+              </Pressable>
+            </View>
+            {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
+                height only its top edge glides: the footer never lurches and the list's foot never clips. */}
+            <Reanimated.ScrollView
+              layout={frame}
+              style={{ flexGrow: held != null ? 1 : 0, flexShrink: 1 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={{ padding: 16, paddingBottom: 30, gap: 12 }}
+            >
+              {children}
+            </Reanimated.ScrollView>
+            {footer && <Reanimated.View layout={frame} style={s.sheetFooter}>{footer}</Reanimated.View>}
+      </>
+  );
+  // The entrance rises 80 points without scaling: the wrapper fills the space, so a scale would pull a short sheet
+  // towards the middle of the screen.
   const dx = anchor ? anchor.x + anchor.width / 2 - (left + panelWidth / 2) : 0;
   const dy = anchor ? anchor.y + anchor.height / 2 - top - panelHeight / 2 : 80;
   return (
@@ -771,70 +840,58 @@ export function Sheet({
         ]}
         pointerEvents="box-none"
       >
-        <Animated.View
-          testID="sheet-panel"
-          style={[
-            s.sheet,
-            {
-              flexShrink: 1,
+        {anchor ? (
+          <Animated.View
+            testID={testID ?? "sheet-panel"}
+            style={[
+              s.sheet,
+              {
+                flexShrink: 1,
+                width: panelWidth,
+                maxHeight: panelHeight,
+                height: panelHeight,
+                marginLeft: left - 12,
+                opacity: motion ? a : 1,
+                transform: [
+                  { translateX: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) : 0 },
+                  { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) : 0 },
+                  { scale: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [0.12, 1] }) : 1 },
+                ],
+              },
+            ]}
+          >
+            {body}
+          </Animated.View>
+        ) : (
+          // A bottom sheet changes height (a review row undone, the footer swapping to a question): its frame carries
+          // the change over 200ms (ease in-out), so the top edge glides instead of jumping. The entrance plays on a
+          // wrapper that fills the space and never resizes; the panel's colour runs on below its content, clipped by the
+          // rounded frame, so no gap opens while the frame shrinks. The frame follows the keyboard at once.
+          <Animated.View
+            pointerEvents="box-none"
+            style={{
+              flex: 1,
               width: panelWidth,
-              maxHeight: panelHeight,
-              ...(anchor ? { height: panelHeight, marginLeft: left - 12 } : {}),
+              justifyContent: "flex-end",
               opacity: motion ? a : 1,
               transform: [
-                {
-                  translateX: motion
-                    ? a.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [dx, 0],
-                      })
-                    : 0,
-                },
-                {
-                  translateY: motion
-                    ? a.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [dy, 0],
-                      })
-                    : 0,
-                },
-                {
-                  scale: motion
-                    ? a.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [anchor ? 0.12 : 0.96, 1],
-                      })
-                    : 1,
-                },
+                { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) : 0 },
               ],
-            },
-          ]}
-        >
-          <View style={s.sheetHeading}>
-            <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
-              {title}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="إغلاق"
-              accessibilityState={{ disabled: closeDisabled }}
-              disabled={closeDisabled}
-              onPress={close}
-              style={s.iconButton}
-            >
-              <Icon name="x" />
-            </Pressable>
-          </View>
-          <ScrollView
-            style={{ flexGrow: 0, flexShrink: 1 }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            contentContainerStyle={{ padding: 16, paddingBottom: 30, gap: 12 }}
+            }}
           >
-            {children}
-          </ScrollView>
-          {footer && <View style={s.sheetFooter}>{footer}</View>}
-        </Animated.View>
+            <Reanimated.View
+              testID={testID ?? "sheet-panel"}
+              layout={frame}
+              onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
+              style={[s.sheet, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
+            >
+              <View style={{ flexShrink: 1, flexGrow: held != null ? 1 : 0, backgroundColor: s.sheet.backgroundColor }}>
+                <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />
+                {body}
+              </View>
+            </Reanimated.View>
+          </Animated.View>
+        )}
       </KeyboardAvoidingView>
     </View>
   );
@@ -969,3 +1026,19 @@ export const themes = {
   coast: { colors: palettes.coast, s: createStyles(palettes.coast) },
   night: { colors: palettes.night, s: createStyles(palettes.night) },
 };
+
+/** True while the keyboard opens, is open, or closed less than 400ms ago: layout eases are skipped so frames follow the
+ *  keyboard at once instead of gliding 200ms behind it. On iOS the review's held height is also released while typing,
+ *  because the padding-behaviour keyboard view does not shrink the sheet's available height. */
+export function useKeyboardHold() {
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const on = () => { clearTimeout(timer); setHold(true); };
+    const release = () => { on(); timer = setTimeout(() => setHold(false), 400); };
+    const subs = [Keyboard.addListener("keyboardWillShow", on), Keyboard.addListener("keyboardDidShow", on),
+      Keyboard.addListener("keyboardWillHide", on), Keyboard.addListener("keyboardDidHide", release)];
+    return () => { clearTimeout(timer); subs.forEach((sub) => sub.remove()); };
+  }, []);
+  return hold;
+}

@@ -1,15 +1,21 @@
 // «تفضيلات الكابتن», arranged like the marketer's (owner, 2 December 2026): six section tiles, grouped cards of divided
-// rows, segmented choices and switches from the shared kit, and one draft for everything. Nothing changes in the app
-// until «اعتماد التفضيلات» in the footer, which counts the changes; each tile with changes not applied carries a gold
-// dot. Leaving with changes (the back button, Android back, a tab) asks first: apply and leave, leave without saving,
-// or keep editing. A new theme lands with a circular reveal from the point that was pressed.
-// Follow-up and WhatsApp settings save at once on the server (they are not device preferences), in «الطلبات».
-import React, { useContext, useEffect, useRef, useState } from "react";
+// rows, segmented choices and switches from the shared kit, and one draft for everything. Since 2 December 2026 the foot
+// is the same «N تغييرات · تجاهل · مراجعة» bar as every marketer setting (owner): nothing changes in the app until
+// «مراجعة» lists each change as before ← after with its own undo and «اعتماد التفضيلات» applies them; each tile with
+// changes not applied carries a gold dot. Leaving with changes (the back button, Android back, a tab) asks first: apply
+// and leave, leave without saving, or keep editing. A new theme lands with a circular reveal.
+// The foot shows only while something waits. The cards kept on the server (follow-up and WhatsApp in «الطلبات», the
+// shipping settings) report their changes to the same bar and are applied with the same press (PendingChanges).
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
+import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
+  type PrefSectionItem } from "@naturecare/ui";
+import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useKeyboardHold, useMotion, useTheme } from "./primitives";
+import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { EASE_IN_OUT, EASE_OUT } from "./easing";
+import { prefFields, sectionOf } from "../domain/prefChanges";
 import { PendingProvider, usePendingRegistry } from "./PendingChanges";
-import { PrefAction, PrefApplyBar, PrefChoice, PrefGroup, PrefRow, PrefSectionBody, PrefSections, type PrefSectionItem } from "@naturecare/ui";
-import { BackBar, FlexSwitch, Icon, RtlStrip, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { CircularReveal, NavShapePreview, ThemeList, ThemePreview } from "./ThemeStudio";
 import { NavEditor } from "./NavEditor";
 import { OrderCard } from "./OrderCard";
@@ -18,6 +24,11 @@ import { defaultLenses, lensKeys, lensLabels, parseLenses, serializeLenses, sort
 import { defaults, normalizePreferences, type Preferences } from "../domain/preferences";
 import type { Order } from "../domain/types";
 
+const footerFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
+// An undone review row fades out in place while the rows under it glide up; the sheet's frame carries the height.
+// The fade is opacity only, so it plays under reduced motion too; only the glide is skipped then.
+const rowExit = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const rowMove = LinearTransition.duration(200).easing(EASE_IN_OUT);
 type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "shipping";
 const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
   { key: "look", title: "المظهر", icon: "palette" },
@@ -29,7 +40,7 @@ const sections: { key: SectionKey; title: string; short?: string; icon: string }
   // Only for a shipping officer: days per area, collection fees per company and the pickup reminder, each saved on its own.
   { key: "shipping", title: "الشحن", icon: "pin" },
 ];
-/** The preferences each section edits: they light its dot, count in the footer and come back with «استعادة الافتراضي». */
+/** The preferences each section edits: they come back with «استعادة الافتراضي» (the dots and the count read prefFields). */
 const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
   look: ["theme", "font", "motion", "haptics"],
   nav: ["home", "navStyle", "navTabs", "navPlus"],
@@ -80,6 +91,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
 }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
+  const keyboardHold = useKeyboardHold();
   const ui = useContext(UiContext);
   const [draft, setDraft] = useState(value);
   const [section, setSection] = useState<SectionKey>("look");
@@ -95,15 +107,27 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     setBase(value);
     if (!saving && !differs(draft, base, edited)) setDraft(value);
   }
+  const list = useMemo(() => draftChanges(value, draft, prefFields), [value, draft]);
   // The cards that save their own settings (follow-up messages, shipping days, fees and reminder) report here too: one bar,
-  // one count, one approval for the whole screen.
+  // one count, one approval for the whole screen. The review lists the preferences; the cards' changes go with them.
   const cards = usePendingRegistry();
-  const own = differs(draft, value, edited);
+  const own = list.length;
   const changes = own + cards.count;
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const closeReview = useRef<(() => void) | null>(null);
+  const toast = useToast();
+  const [applying, setApplying] = useState(false);
+  // Leaving another way while the review is open closes the review and asks the same question.
   useEffect(() => {
-    onGuard(changes ? (proceed) => { setLeaving(() => proceed); return true; } : null);
+    onGuard(changes ? (proceed) => { closeReview.current?.(); setLeaving(() => proceed); return true; } : null);
     return () => onGuard(null);
   }, [changes, onGuard]);
+  // Nothing left to review (the last change undone, all discarded or applied): the review closes itself. While saving,
+  // the preferences pass through the draft (and back on a failure), so that moment is not an empty review.
+  useEffect(() => { if (!changes && !saving) closeReview.current?.(); }, [changes, saving]);
+  const discard = () => { tick(); setDraft(value); cards.discardAll(); setLeaving(null); };
+  const undo = (key: string) => { tick(); setDraft((d) => undoChange(d, value, prefFields, key)); };
 
   const tick = () => {
     if (value.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
@@ -167,7 +191,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     <PrefChoice key={key} icon={icon(iconName)} title={title} detail={detail} value={draft[key] as K} options={options} onChange={(v) => set({ [key]: v })} />
   );
   const tiles: PrefSectionItem<SectionKey>[] = sections.filter((x) => x.key !== "shipping" || shipping).map((x) => ({
-    key: x.key, title: x.title, short: x.short, dot: differs(draft, value, sectionPrefs[x.key]) > 0 || cards.sections.has(x.key),
+    key: x.key, title: x.title, short: x.short, dot: list.some((c) => sectionOf(c.key) === x.key) || cards.sections.has(x.key),
     icon: (color) => <Icon name={x.icon} size={20} color={color} />,
   }));
   const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
@@ -175,8 +199,10 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   return (
     <PendingProvider registry={cards.registry}>
     <View style={{ flex: 1 }}>
-      <ScrollView
+      {/* The list shrinks over the same 200ms as the footer grows (the leave question), so no gap opens between them. */}
+      <Reanimated.ScrollView
         ref={scroll}
+        layout={motion && !keyboardHold ? footerFrame : undefined}
         testID="preferences"
         contentContainerStyle={[s.content, { paddingBottom: 24 }]}
         stickyHeaderIndices={[1]}
@@ -293,22 +319,64 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
           onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
         </Pressable>
-      </ScrollView>
-      <PrefApplyBar
-        changes={changes}
-        // «N تغييرات» and where: the sections holding changes, in the bar's order.
-        summary={sections.filter((x) => differs(draft, value, sectionPrefs[x.key]) > 0 || cards.sections.has(x.key)).map((x) => x.title).join("، ")}
-        onDiscard={() => { tick(); setDraft(value); cards.discardAll(); setLeaving(null); }}
-        apply={apply}
-        leaving={!!leaving}
-        onStay={() => setLeaving(null)}
-        onLeft={(applied) => {
-          const go = leaving;
-          if (!applied) cards.discardAll();
-          setLeaving(null);
-          go?.();
-        }}
-      />
+      </Reanimated.ScrollView>
+      {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
+      <Reanimated.View layout={motion && !keyboardHold ? footerFrame : undefined}>
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
+        <PrefDraftFooter
+          changes={changes}
+          apply={apply}
+          onDiscard={discard}
+          onReview={() => { tick(); setReviewError(""); setReviewing(true); }}
+          leaving={!!leaving}
+          onStay={() => setLeaving(null)}
+          onLeft={(applied) => {
+            const go = leaving;
+            if (!applied) cards.discardAll();
+            setLeaving(null);
+            go?.();
+          }}
+        />
+      </Reanimated.View>
+      {reviewing && (
+        <Sheet title="مراجعة التغييرات" testID="prefs-review" holdHeight closeRef={closeReview} onClose={() => setReviewing(false)} footer={<View style={{ gap: 8 }}>
+          {!!reviewError && <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{reviewError}</Text>}
+          {/* No «done» morph: the review closes and the toast confirms. A new theme's reveal starts where she pressed. */}
+          {/* An error above the buttons pushes them down with a glide, not a jump. */}
+          <Reanimated.View layout={motion ? rowMove : undefined} style={{ gap: 8 }}>
+          <Button testID="prefs-review-apply" label={applying ? "جارٍ الاعتماد…" : "اعتماد التفضيلات"} disabled={!changes || applying}
+            onPress={(event) => {
+              const count = changes;
+              const at = { x: event?.nativeEvent?.pageX ?? 0, y: event?.nativeEvent?.pageY ?? 0 };
+              setReviewError("");
+              setApplying(true);
+              void apply(at).then(() => {
+                setApplying(false);
+                toast.show({ title: "اعتُمدت التغييرات", message: changesCount(count), meaning: "done", durationMs: 2600 });
+                closeReview.current?.();
+              }, (problem: Error) => {
+                setApplying(false);
+                setReviewError(problem.message);
+              });
+            }} />
+          <Button label="تجاهل التغييرات" outline disabled={applying} onPress={discard} />
+          </Reanimated.View>
+        </View>}>
+          <Text style={[s.muted, { fontSize: 14 }]}>لم يُعتمد شيء بعد. راجع كل تغيير قبل الاعتماد، أو تراجع عن أي واحد منها.</Text>
+          {list.map((change, index) => (
+            <Reanimated.View key={change.key} exiting={rowExit} layout={motion ? rowMove : undefined}>
+              <ChangeRow change={change} index={index} onUndo={undo} disabled={applying} />
+            </Reanimated.View>
+          ))}
+          {cards.count > 0 && (
+            <Reanimated.View layout={motion ? rowMove : undefined}>
+              <Text testID="prefs-review-cards" style={[s.muted, { fontSize: 14 }]}>
+                {`ومعها ${changesCount(cards.count)} في بطاقات المتابعة والشحن، تُعتمد بالضغطة نفسها، ويُتراجع عنها من بطاقتها.`}
+              </Text>
+            </Reanimated.View>
+          )}
+        </Sheet>
+      )}
       <CircularReveal
         at={reveal}
         onCovered={() => {
