@@ -52,3 +52,29 @@ test("other notes are bounded and only text is accepted, with a truthful missing
   assert.match(trackingPresentation(missing).detail,/ملاحظة/);
   assert.equal(readStorefrontOptions().trackingNotes,false);
 });
+
+test("a shipping order shows from its creation and follows its own stages, never the delivery steps", () => {
+  const ship = { ...row, status: "assigned" as const, started: false, shipping_stage: "awaiting_confirmation" as const };
+  assert.deepEqual(readOrderTracking([ship])[0].shipping_stage, "awaiting_confirmation");
+  assert.equal(readOrderTracking([{ ...ship, shipping_stage: "teleported" }])[0].shipping_stage, undefined, "an unknown stage is dropped");
+  assert.equal(visibleTracking([ship], now).length, 1, "the marketer sees it before any delivery starts");
+  const route = trackingRoute(ship.status, ship.shipping_stage);
+  assert.deepEqual(route.stops.map((s) => s.label), ["تأكيد الزبون", "مع شركة الشحن", "في الطريق", "وصلت للفرع", "تم التسليم"]);
+  assert.equal(route.current, 0);
+  assert.equal(trackingPresentation(ship).title, "بانتظار تأكيد الزبون");
+  const at = (stage: string) => trackingRoute("in_delivery", stage as never);
+  assert.equal(at("arrived").stops[at("arrived").current].label, "وصلت للفرع");
+  assert.ok(at("delivery_failed").stops.some((s) => s.label === "تعذّر التسليم" && s.active), "a failed attempt is a real stop");
+  assert.equal(at("delivery_failed").stops.find((s) => s.label === "تم التسليم")?.complete, false);
+  const back = trackingRoute("cancelled", "return_received");
+  assert.deepEqual(back.stops.map((s) => s.label), ["تأكيد الزبون", "مع شركة الشحن", "تم الإرجاع"]);
+  assert.equal(trackingPresentation({ ...row, status: "cancelled", shipping_stage: "return_received" }).title, "تم إرجاعه · الزبون لم يستلم");
+  for (const stage of ["awaiting_confirmation","awaiting_handoff","handed_to_carrier","in_transit","arrived","delivery_failed","delivered_by_carrier","return_started","return_received","reassigned"] as const) {
+    const r = trackingRoute(stage === "delivered_by_carrier" ? "delivered" : "in_delivery", stage);
+    assert.equal(r.stops.filter((s) => s.active).length, 1, stage + " has one active stop");
+    assert.ok(!r.stops.some((s) => ["مع الكابتن", "قيد التوصيل"].includes(s.label)), stage + " uses no delivery step");
+  }
+  const delivered = trackingPresentation({ ...row, status: "delivered", shipping_stage: "delivered_by_carrier", profit_recorded: false });
+  assert.equal(delivered.success, true);
+  assert.equal(delivered.detail, "يُقيَّد ربحك عند وصول مال شركة الشحن");
+});

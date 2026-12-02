@@ -14,12 +14,20 @@ function createShippingFixture(orders) {
     { order_id: "00000000-0000-4000-8000-000000000230", stage: "awaiting_confirmation", company: "زاجل للشحن", waybill_no: null, has_notice: false, update_pending: false, returned_unclaimed: false, reassigned: false },
     { order_id: "00000000-0000-4000-8000-000000000240", stage: "in_transit", company: "زاجل للشحن", waybill_no: "ZJ-5530099", has_notice: false, update_pending: true, returned_unclaimed: false, reassigned: false },
   ];
+  const live = [
+    { id: "00000000-0000-4000-8000-000000000230", order_no: 203, status: "assigned", revision: 3, updated_at: new Date().toISOString(), started: false, profit: 2000, profit_recorded: false, shipping_stage: "awaiting_confirmation" },
+    { id: "00000000-0000-4000-8000-000000000210", order_no: 201, status: "in_delivery", revision: 6, updated_at: new Date(Date.now() - 60000).toISOString(), started: true, profit: 2500, profit_recorded: false, shipping_stage: "in_transit" },
+    { id: "00000000-0000-4000-8000-000000000220", order_no: 202, status: "cancelled", revision: 9, updated_at: new Date(Date.now() - 120000).toISOString(), started: true, profit: 0, profit_recorded: false, shipping_stage: "return_received" },
+  ];
   const notice = (id) => { const r = rows.find((x) => x.order_id === id); return { order_id: id, stage: r.stage, company: r.company, waybill_no: r.waybill_no,
     tracking_url: r.waybill_no ? "https://zajil.example/t/" + r.waybill_no : null, update_pending: r.update_pending, reassigned_from: false, returned_unclaimed: r.returned_unclaimed,
     receipts: r.has_notice ? [{ id: "rc-" + id, kind: "handoff", bucket: "shipping-receipts", path: id + "/rc.jpg", created_at: new Date().toISOString() }] : [] }; };
   return {
     route(r, u, j) {
       if (u.pathname.endsWith("/marketer_shipping_orders")) { j(rows); return true; }
+      // The home card «متابعة طلبك» follows the shipping orders by their stages (server 20261202120000).
+      if (u.pathname.endsWith("/marketer_live_orders")) { j({ as_of: new Date().toISOString(), orders: live }); return true; }
+      if (u.pathname.endsWith("/marketer_home_preferences")) { j({ cards: ["tracking"], goal: null }); return true; }
       if (u.pathname.endsWith("/marketer_shipping_notice")) { j(notice(JSON.parse(r.request().postData() || "{}").p_order)); return true; }
       if (u.pathname.includes("/storage/v1/object/sign/shipping-receipts/") && r.request().method() === "POST") { j({ signedURL: "/object/sign/shipping-receipts/x.jpg?token=t" }); return true; }
             if (u.pathname.includes("/storage/v1/object/") && u.pathname.includes("shipping-receipts")) {
@@ -35,6 +43,15 @@ async function runShippingReview({ page, shot }) {
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
   await button("تسجيل الدخول").click();
   await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  // The home card: a new shipping order is followed from the confirmation with the customer, by shipping stops.
+  await page.getByTestId("order-tracking-card").first().waitFor({ timeout: 15000 }).catch(() => {});
+  await page.getByTestId("order-tracking-card").first().scrollIntoViewIfNeeded().catch(() => {});
+  await page.waitForTimeout(700); await shot("m-00a-home-card-shipping-confirm");
+  for (const label of ["متابعة الطلب 201", "متابعة الطلب 202"]) {
+    await page.getByRole("button", { name: "اختيار طلب للمتابعة" }).first().click().catch(() => {});
+    await page.getByRole("button", { name: label }).first().click().catch(() => {});
+    await page.waitForTimeout(700); await shot(label === "متابعة الطلب 201" ? "m-00b-home-card-shipping-road" : "m-00c-home-card-shipping-returned");
+  }
   await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
   await page.waitForTimeout(900);
   await shot("m-01-orders-with-shipping");

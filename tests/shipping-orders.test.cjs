@@ -304,5 +304,17 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await assert.rejects(one('select admin_shipping_fees()'),/غير مسموح/);
    await assert.rejects(one('select admin_save_shipping_fees($1,$2,null,$3::jsonb)',[id(2),company,'[]']),/غير مسموح/);
   });
+
+  await t.test('the marketer home card follows a shipping order from its creation, by its stage',async()=>{
+   const o=await place(id(64),[{product_id:id(4),qty:1,profit:0}],shipArea);
+   await as('Mira');
+   let live=await one('select marketer_live_orders()');
+   assert.equal(live.orders.find(r=>r.id===o).shipping_stage,'awaiting_confirmation','a new shipping order carries its stage');
+   await as('cap1');await one('select shipping_contact($1,$2,null,true,true)',[o,'confirmed']);
+   await as('Mira');live=await one('select marketer_live_orders()');
+   assert.equal(live.orders.find(r=>r.id===o).shipping_stage,'awaiting_handoff','the stage follows the officer');
+   const delivery=(await raw("select id from orders where fulfillment_type='delivery' and membership_id=$1 and status not in ('delivered','cancelled','returned') limit 1",[member]))[0];
+   if(delivery){await as('Mira');assert.equal((await one('select marketer_live_orders()')).orders.find(r=>r.id===delivery.id)?.shipping_stage??null,null,'a delivery order has no stage');}
+  });
  }finally{await db.close();}
 });
