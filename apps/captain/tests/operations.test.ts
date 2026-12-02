@@ -11,6 +11,8 @@ import {
   editLines,
   editProblem,
   editSummary,
+  editChangeList,
+  undoEditLine,
   isRestored,
   privateMaxProfit,
   privateOpen,
@@ -87,6 +89,14 @@ test("line edits: unit price of an added product and the summary", () => {
   assert.equal(s.pending, 1);
   assert.equal(s.total, 3 * 120 + 7);
   assert.deepEqual(editSummary(m, []).changes, ["− Rose ×2"]);
+  // The review rows: before ← after, one per product, each undone on its own.
+  assert.deepEqual(editChangeList(m, draft).map((c) => [c.key, c.before, c.after]), [["line:" + editLines(m)[0].product_id, "× 2", "× 3"], ["line:oil", "غير موجود", "جديد × 1"]]);
+  assert.deepEqual(editChangeList(m, []).map((c) => c.after), ["أُزيل"]);
+  assert.deepEqual(editChangeList(m, editLines(m)), []);
+  const lessOil = undoEditLine(m, draft, "line:oil");
+  assert.deepEqual(lessOil.map((l) => l.product_id), [editLines(m)[0].product_id]);
+  assert.deepEqual(editChangeList(m, undoEditLine(m, lessOil, "line:" + editLines(m)[0].product_id)), []);
+  assert.deepEqual(editChangeList(m, undoEditLine(m, [], "line:" + editLines(m)[0].product_id)), [], "a removed product comes back");
   assert.match(editProblem([]) || "", /إلغاء الطلب/);
 });
 

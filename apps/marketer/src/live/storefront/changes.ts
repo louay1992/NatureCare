@@ -1,12 +1,7 @@
 // Small Arabic wording shared by the pending-changes bar, the offline banner and the order edit review.
 
-/** «تغيير واحد»، «تغييران»، «3 تغييرات»، «11 تغييراً». */
-export function changesCount(n: number) {
-  if (n === 1) return "تغيير واحد";
-  if (n === 2) return "تغييران";
-  if (n >= 3 && n <= 10) return `${n} تغييرات`;
-  return `${n} تغييراً`;
-}
+// The count wording and the change shape are shared with the captain app (packages/naturecare-ui/src/draft.ts).
+export { changesCount, type Change } from "../../../../../packages/naturecare-ui/src/draft.ts";
 
 /** How long ago the saved copy was taken: «الآن»، «قبل دقيقة»، «قبل 5 دقائق»، «قبل ساعتين»، «أمس»، «قبل 4 أيام». */
 export function sinceLabel(at: number, now: number) {
@@ -25,4 +20,3 @@ export function sinceLabel(at: number, now: number) {
   return days <= 10 ? `قبل ${days} أيام` : `قبل ${days} يوماً`;
 }
 
-export type Change = { key: string; label: string; before: string; after: string };

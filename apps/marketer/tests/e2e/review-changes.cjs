@@ -135,17 +135,29 @@ async function runChangesReview({ page, shot, out, fixture }) {
   await shot("changes-02-order-manage");
   await button("تعديل الطلب").click();
   await heading("تعديل الطلب 201").waitFor();
-  assert.ok(await button("لا تغييرات بعد").isDisabled(), "nothing to save before a change");
+  assert.equal(await page.getByTestId("changes-bar").count(), 0, "no bar before a change");
   await button("زيادة كمية كريم مرطّب").click();
   await button("إزالة شامبو بالأعشاب").click();
   assert.ok(await button("إزالة كريم مرطّب").isDisabled(), "the last product cannot be removed");
   await page.getByRole("textbox", { name: "العنوان التفصيلي", exact: true }).fill("المزة - شارع الجلاء - بناء 12");
-  await button("مراجعة 3 تغييرات").waitFor();
+  await page.getByTestId("changes-bar").getByText("3 تغييرات", { exact: true }).waitFor();
   await shot("changes-03-edit-sheet");
-  await button("مراجعة 3 تغييرات").click();
+  // Closing with changes asks first; «متابعة التعديل» keeps them.
+  await button("إغلاق").click();
+  await page.getByTestId("changes-leave").getByText("لم تُعتمد تغييراتك بعد (3 تغييرات). مراجعتها وحفظها قبل الخروج؟", { exact: true }).waitFor();
+  await shot("changes-03b-edit-leave");
+  await button("متابعة التعديل").click();
+  await button("مراجعة التغييرات").click();
   await heading("مراجعة التعديل").waitFor();
   await visible("أُزيل").waitFor();
   await shot("changes-04-edit-review");
+  // Each reviewed change has its own undo; taking one back leaves the others.
+  await button("التراجع عن تغيير العنوان").click();
+  await page.getByLabel(/^العنوان: من/).waitFor({ state: "hidden" });
+  await button("رجوع للتعديل").click();
+  await page.getByRole("textbox", { name: "العنوان التفصيلي", exact: true }).fill("المزة - شارع الجلاء - بناء 12");
+  await button("مراجعة التغييرات").click();
+  await heading("مراجعة التعديل").waitFor();
   await button("حفظ التعديل").click();
   await visible("حُفظ تعديل الطلب 201").waitFor();
   const edit = fixture.edits.at(-1);

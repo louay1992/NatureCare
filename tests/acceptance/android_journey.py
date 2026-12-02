@@ -597,8 +597,11 @@ def _():
     scroll_to("بطاقة مباشرة على شاشة القفل")
     desired = tap_switch("بطاقة مباشرة على شاشة القفل")
     assert_switch("بطاقة مباشرة على شاشة القفل", desired)
+    # Preferences collect in the «N تغييرات» bar like every other setting; the review applies them.
+    tap("مراجعة التغييرات", exact=True)
     scroll_to("اعتماد التفضيلات")
     tap("اعتماد التفضيلات", exact=True)
+    wait_gone("اعتماد التفضيلات")
     find("حسابي", timeout=30)
     scroll_to("تفضيلات العرض")
     tap("تفضيلات العرض", exact=True)

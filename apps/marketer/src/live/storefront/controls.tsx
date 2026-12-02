@@ -8,10 +8,11 @@ import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { timing, ease, ReduceMotion } from "../../design/motion";
+import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
+const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
 
 export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual }: {
   icon: LucideIcon;
@@ -49,7 +50,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
 const SheetClose = createContext<() => void>(() => undefined);
 export const useSheetClose = () => useContext(SheetClose);
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose }: {
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
@@ -59,10 +60,20 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   /** Asked before the scrim, the close button or Back closes the sheet; returning true keeps it open (unsaved changes).
    *  The sheet's content can still close it with `useSheetClose()`. */
   holdClose?: () => boolean;
+  /** Receives the sheet's own animated close (skipping `holdClose`), for a parent that closes it after a save. */
+  closeRef?: React.MutableRefObject<(() => void) | null>;
+  /** Keeps the height the sheet opened at (a review): taking a row back never shrinks it, so the footer stays put and
+   *  only the rows glide. It can still grow (an error above the buttons). */
+  holdHeight?: boolean;
 }) {
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  // While the keyboard opens, is open or has just closed, the frame follows the keyboard at once instead of easing its
+  // height over 200ms behind it.
+  const [keyboardHold, setKeyboardHold] = useState(false);
+  const [held, setHeld] = useState<number | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [isClosing, setIsClosing] = useState(false);
   const [closed, setClosed] = useState(false);
   const progress = useSharedValue(0);
@@ -94,9 +105,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     }, 160);
   }, []);
   useEffect(() => {
-    const listener = Keyboard.addListener("keyboardDidShow", () => { setKeyboardOpen(true); reveal(); });
-    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
-    return () => { listener.remove(); hidden.remove(); clearTimeout(timer.current); };
+    const hold = () => { clearTimeout(holdTimer.current); setKeyboardHold(true); };
+    const release = () => { clearTimeout(holdTimer.current); holdTimer.current = setTimeout(() => setKeyboardHold(false), 400); };
+    const willShow = Keyboard.addListener("keyboardWillShow", hold);
+    const willHide = Keyboard.addListener("keyboardWillHide", hold);
+    const listener = Keyboard.addListener("keyboardDidShow", () => { hold(); setKeyboardOpen(true); reveal(); });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => { hold(); release(); setKeyboardOpen(false); });
+    return () => { willShow.remove(); willHide.remove(); listener.remove(); hidden.remove(); clearTimeout(timer.current); clearTimeout(holdTimer.current); };
   }, [reveal]);
   const finishClose = useCallback(() => {
     if (!mounted.current || !closing.current || closeFinished.current) return;
@@ -114,22 +129,35 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     Keyboard.dismiss();
     // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
     closeTimer.current = setTimeout(finishClose, 300);
-    progress.set(withTiming(0, { duration: 180, easing: ease, reduceMotion: ReduceMotion.System }, () => {
+    progress.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }, () => {
       runOnJS(finishClose)();
     }));
   }, [busy, finishClose, progress]);
   const requestClose = useCallback(() => close(false), [close]);
   const closeNow = useCallback(() => close(true), [close]);
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = closeNow;
+    return () => { closeRef.current = null; };
+  }, [closeRef, closeNow]);
   if (closed) return null;
+  const frame = keyboardOpen || keyboardHold ? undefined : frameTransition;
   return (
     <Modal animationType="none" transparent onRequestClose={requestClose} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={requestClose} /></Animated.View>
-        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded && { height: "92%", maxHeight: "94%" }, panel]}>
+        {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
+            200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
+            bottom never opens while the frame shrinks. */}
+        <Animated.View layout={frame}
+          onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
+          style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }, held != null && { minHeight: held }]}>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, (expanded || held != null) && styles.flex, panel]}>
+        <View pointerEvents="none" style={styles.tail} />
         {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
-        <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded && styles.flex]}>
+        <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, (expanded || held != null) && styles.flex]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
             <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
@@ -137,14 +165,17 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
             <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
           </View>
           <KeyboardFocus.Provider value={reveal}>
-            <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
-              contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : styles.shrink}>
+            {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
+                height only its top edge glides: the footer never lurches and the list's foot never clips. */}
+            <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
+              contentContainerStyle={styles.sheetContent} style={expanded || held != null ? styles.flex : styles.shrink}>
               {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
-            </ScrollView>
+            </Animated.ScrollView>
           </KeyboardFocus.Provider>
-          {footer && <View style={styles.sheetFooter}><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></View>}
+          {footer && <Animated.View layout={frame} style={styles.sheetFooter}><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
         </SafeAreaView>
+        </Animated.View>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -164,7 +195,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   sheetBody: { flexShrink: 1 },
   handle: { width: 34, height: 4, marginTop: space.sm, borderRadius: radius.pill, alignSelf: "center", backgroundColor: color.lineStrong },
   sheetFooter: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm, borderTopWidth: 1, borderColor: color.line },
-  sheet: { width: "100%", maxWidth: 580, maxHeight: "90%", backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  frame: { width: "100%", maxWidth: 580, maxHeight: "90%" },
+  sheet: { flexShrink: 1, backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  tail: { position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: color.surface },
   sheetHeader: { ...rtlRow, padding: space.lg, paddingBottom: space.sm, gap: space.md },
   sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
 }));

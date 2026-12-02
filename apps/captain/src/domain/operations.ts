@@ -118,6 +118,25 @@ export function editSummary(order: Order, draft: EditLine[]) {
   const known = draft.reduce((sum, l) => sum + (l.unit_price == null ? 0 : l.unit_price * l.qty), 0);
   return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) };
 }
+/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own. */
+export function editChangeList(order: Order, draft: EditLine[]): { key: string; label: string; before: string; after: string }[] {
+  const before = editLines(order);
+  const out: { key: string; label: string; before: string; after: string }[] = [];
+  for (const b of before) {
+    const now = draft.find((l) => l.product_id === b.product_id);
+    if (!now) out.push({ key: "line:" + b.product_id, label: b.name, before: `× ${b.qty}`, after: "أُزيل" });
+    else if (now.qty !== b.qty) out.push({ key: "line:" + b.product_id, label: b.name, before: `× ${b.qty}`, after: `× ${now.qty}` });
+  }
+  for (const l of draft) if (!before.some((b) => b.product_id === l.product_id)) out.push({ key: "line:" + l.product_id, label: l.name, before: "غير موجود", after: `جديد × ${l.qty}` });
+  return out;
+}
+/** The draft with one reviewed change taken back: a product's quantity restored, a removed one returned, an added one dropped. */
+export function undoEditLine(order: Order, draft: EditLine[], key: string): EditLine[] {
+  const id = key.replace(/^line:/, "");
+  const original = editLines(order).find((l) => l.product_id === id);
+  if (!original) return draft.filter((l) => l.product_id !== id);
+  return draft.some((l) => l.product_id === id) ? draft.map((l) => (l.product_id === id ? { ...l, qty: original.qty } : l)) : [...draft, original];
+}
 export function editProblem(draft: EditLine[]): string | null {
   if (!draft.length) return "لإزالة كل المنتجات استخدم إلغاء الطلب";
   if (draft.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 10000)) return "الكمية يجب أن تكون عددًا صحيحًا";

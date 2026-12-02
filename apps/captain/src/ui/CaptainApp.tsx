@@ -100,7 +100,7 @@ import { HandoffForm, IncomingHandoffs } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
 import { StockHoldPanel } from "./StockHold";
 import { SupplyScreen } from "./Supply";
-import { holdsByOrder } from "../domain/supply";
+import { holdsByOrder, type StockHold } from "../domain/supply";
 import {ClubRewards} from "./ClubRewards";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
@@ -168,7 +168,8 @@ type Overlay =
   | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined }
   | { kind: "cart" }
   | { kind: "receipt"; order: Order; priceMode?: undefined }
-  | { kind: "hold"; order: Order; priceMode?: undefined }
+  // `hold` is the one the sheet opened with: a background refresh that clears it mid-check does not swap the sheet away.
+  | { kind: "hold"; order: Order; priceMode?: undefined; hold?: StockHold }
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
@@ -1574,7 +1575,7 @@ function AppContent() {
               onOps={ops ? (kind, o) => (kind === "resume" ? void resume(o) : setOverlay({ kind, order: o })) : undefined}
               onPlan={model.readonly ? undefined : (o) => setOverlay({ kind: "plan", order: o, start: false })}
               hold={holdByOrder.get(item.id)}
-              onHold={(o) => setOverlay({ kind: "hold", order: o })}
+              onHold={(o) => setOverlay({ kind: "hold", order: o, hold: holdByOrder.get(o.id) })}
               onPayment={model.readonly ? undefined : (kind, o) => setOverlay(kind === "confirm" ? { kind: "payment", order: o } : { kind: "payment-method", order: o })}
             />
             </FlashFrame>
@@ -2046,7 +2047,7 @@ function AppContent() {
       );
     }
     if (overlay.kind === "hold") {
-      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, hold = holdByOrder.get(o.id);
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, hold = holdByOrder.get(o.id) ?? overlay.hold;
       return (
         <Sheet title="توفر المخزون" onClose={() => setOverlay(null)}>
           {hold ? (
@@ -2108,6 +2109,19 @@ function AppContent() {
           }} />;
       }
     }
+    // The product edit owns its sheet: its bar, review buttons and leave question sit in the sheet's footer.
+    if (overlay.kind === "edit")
+      return (
+        <EditItemsForm
+          key={overlay.order.id}
+          title={`تعديل منتجات الطلب #${overlay.order.order_no}`}
+          order={overlay.order}
+          currency={currency}
+          readonly={model.readonly}
+          onSave={(items, note) => saveEdit(overlay.order, items, note)}
+          onClose={() => setOverlay(null)}
+        />
+      );
     return (
       <Sheet
         title={
@@ -2119,9 +2133,7 @@ function AppContent() {
                 ? "تفاصيل الطلب"
                 : overlay.kind === "handoff"
                   ? "إسناد الطلب لكابتن آخر"
-                  : overlay.kind === "edit"
-                    ? `تعديل منتجات الطلب #${overlay.order.order_no}`
-                    : overlay.kind === "cart"
+                  : overlay.kind === "cart"
                       ? "سلة البيع الخاص"
                       : overlay.kind === "receipt"
                         ? "إيصال التسليم"
@@ -2177,7 +2189,7 @@ function AppContent() {
               })
             }
             onEdit={() => setOverlay({ kind: "edit", order: overlay.order })}
-            onHold={() => setOverlay({ kind: "hold", order: overlay.order })}
+            onHold={() => setOverlay({ kind: "hold", order: overlay.order, hold: holdByOrder.get(overlay.order.id) })}
             onPayment={model.readonly ? undefined : (kind) => setOverlay(kind === "confirm" ? { kind: "payment", order: overlay.order } : { kind: "payment-method", order: overlay.order })}
             onHandoff={() => setOverlay({ kind: "handoff", order: overlay.order })}
             onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
@@ -2193,14 +2205,7 @@ function AppContent() {
               await run(() => api.offerHandoff(id, overlay.order.id, to.id, note), `أُرسل الطلب إلى ${to.name} بانتظار قبوله`).catch(() => {});
             }}
           />
-        ) : overlay.kind === "edit" ? (
-          <EditItemsForm
-            key={overlay.order.id}
-            order={overlay.order}
-            currency={currency}
-            readonly={model.readonly}
-            onSave={(items, note) => saveEdit(overlay.order, items, note)}
-          />
+
         ) : overlay.kind === "receipt" ? (
           <DeliveryReceipt
             order={overlay.order}

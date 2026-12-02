@@ -1,6 +1,6 @@
 // The preferences vocabulary, one for both apps (owner, 2 December 2026: «رتّب ونسّق وقسّم تفضيلات الكابتن بنفس طريقة
 // تفضيلات المسوّقة»). A bar of section tiles, grouped cards with divided rows, a row with a trailing control, a segmented
-// choice, an action row, and the footer that applies a draft and guards leaving with changes not applied.
+// choice, an action row, and the footer that holds the «N تغييرات» bar and guards leaving with changes not applied.
 //
 // Motion map (development plan §8; durations from ./motion):
 //   - Section bar: one highlight slides under the tiles (220ms ease-in-out, as the choice pill); each tile's icon and label cross-fade to the
@@ -9,8 +9,8 @@
 //   - Section body: enters from the side of the tile that was chosen (right-to-left: a later section from the left),
 //     and its groups fade in one after another.
 //   - Segmented choice: the pill slides to the chosen option; labels cross-fade under it like the tiles.
-//   - Footer: the button counts the changes; while saving it carries the breathing NatureCare logo, then a drawn check
-//     («اعتُمدت») for a moment. Leaving with changes raises a short question in the same place.
+//   - Footer: the shared «N تغييرات» bar (ChangesBar: rises once, the count pops). Leaving with changes raises a short
+//     question in the same place; while «اعتماد والخروج» saves, it carries the breathing NatureCare logo.
 // Reduced motion: every change lands at once; nothing slides, pops or breathes.
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
@@ -22,6 +22,9 @@ import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { Chevron, digits, rtlRow, T, touch } from "./internal";
 import { Segmented, type SegmentOption } from "./Segmented";
+import { ChangesBar } from "./ChangesBar";
+import { PendingDot } from "./PendingDot";
+import { changesCount } from "./draft";
 
 export type PrefSectionItem<K extends string> = {
   key: K;
@@ -70,7 +73,6 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const pop = useRef(new Animated.Value(1)).current;
-  const dot = useRef(new Animated.Value(item.dot ? 1 : 0)).current;
   const press = useRef(new Animated.Value(1)).current;
   const was = useRef(active);
   useEffect(() => {
@@ -81,10 +83,6 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
     }
     was.current = active;
   }, [active, reduced, pop]);
-  useEffect(() => {
-    if (reduced) { dot.setValue(item.dot ? 1 : 0); return; }
-    Animated.timing(dot, { toValue: item.dot ? 1 : 0, duration: item.dot ? duration.enter : duration.exit, easing: item.dot ? ease.pop : ease.out, useNativeDriver: native }).start();
-  }, [item.dot, reduced, dot]);
   // The on-brand layer shows exactly where the sliding highlight is.
   const on = at.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" });
   const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
@@ -106,8 +104,7 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 6, bottom: 6, alignItems: "center", justifyContent: "center", gap: 2, opacity: on, transform: [{ scale: pop }] }}>
           {face(theme.onBrand)}
         </Animated.View>
-        <Animated.View pointerEvents="none" style={{ position: "absolute", top: 5, left: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: theme.gold,
-          borderWidth: 1.5, borderColor: theme.surface, opacity: dot, transform: [{ scale: dot }] }} />
+        <PendingDot on={!!item.dot} testID={"pref-dot-" + item.key} />
       </Animated.View>
     </Pressable>
   );
@@ -214,14 +211,19 @@ export function PrefChoice<K extends string>({ icon, title, detail, options, val
   );
 }
 
-type BarState = "idle" | "busy" | "done";
+type BarState = "idle" | "busy";
 
 /**
- * The footer under the preferences: it applies the draft and guards leaving with changes not applied. `apply` saves
- * (and rejects with a message on failure); it receives the point that was pressed, for a reveal that starts there.
+ * The foot of a preferences screen, the same pattern as every setting that waits for a confirmation (owner,
+ * 2 December 2026): while the draft differs from what is applied, the «N تغييرات · تجاهل · مراجعة» bar (ChangesBar);
+ * otherwise nothing: the foot slides away. Leaving with changes raises a short question in the same place:
+ * apply and leave, leave without saving, or keep editing. `apply` saves (and rejects with a message on failure); it
+ * receives the point that was pressed, for a reveal that starts there.
  */
-export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID = "prefs-apply-bar" }: {
+export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, onLeft, onStay, testID = "prefs-footer" }: {
   changes: number;
+  onReview: () => void;
+  onDiscard: () => void;
   apply: (at: { x: number; y: number }) => Promise<void>;
   /** The user tried to leave with changes not applied. */
   leaving: boolean;
@@ -235,50 +237,51 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
   const [state, setState] = useState<BarState>("idle");
   const [error, setError] = useState("");
   const flight = useRef(false);
-  const rise = useRef(new Animated.Value(1)).current;
-  // The content rises when the way-out question replaces the button (and back); the bar's own arrival is the slide below,
-  // so a first change is one motion, not two.
-  const wasLeaving = useRef(leaving);
+  const rise = useRef(new Animated.Value(0)).current;
+  const asking = leaving && changes > 0;
+  // The question stays on screen while it fades out (150ms), then the bar fades back in its place.
+  const [question, setQuestion] = useState(asking);
+  if (asking && !question) setQuestion(true);
   useEffect(() => {
-    if (wasLeaving.current === leaving) return;
-    wasLeaving.current = leaving;
-    if (reduced) { rise.setValue(1); return; }
-    rise.setValue(0);
-    Animated.timing(rise, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
-  }, [leaving, reduced, rise]);
-  useEffect(() => {
-    if (state !== "done") return;
-    const t = setTimeout(() => setState("idle"), 1400);
-    return () => clearTimeout(t);
-  }, [state]);
-  // Shown only while something waits for approval (owner, 2 December 2026): a change, a way out to confirm, the moment of
-  // success after approving, or a failure to read. It slides up from the bottom edge when needed and back down when not,
-  // so the screen never jumps by the bar's height in one frame (occasional; purpose: preventing a jarring change).
-  const wanted = changes > 0 || leaving || state !== "idle" || !!error;
+    if (asking) {
+      rise.setValue(0);
+      // Under reduced motion the question only fades in.
+      Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : 220, easing: ease.out, useNativeDriver: native }).start();
+      return;
+    }
+    Animated.timing(rise, { toValue: 0, duration: 150, easing: ease.out, useNativeDriver: native }).start(({ finished }) => { if (finished) setQuestion(false); });
+  }, [asking, reduced, rise]);
+  // Shown only while something waits for approval (owner, 2 December 2026): a change, the way-out question or a save in
+  // flight. It slides up from the bottom edge when needed and back down when not, so the screen never jumps by its height
+  // in one frame. Mounted fresh with changes, the bar inside only fades: a first change is one motion, not two.
+  const wanted = changes > 0 || asking || question || state !== "idle";
   const [present, setPresent] = useState(wanted);
   // Adjusted during render: it appears at once, and with reduced motion it also leaves at once (no slide to wait for).
   if (wanted && !present) setPresent(true);
   if (!wanted && present && reduced) setPresent(false);
   const [height, setHeight] = useState(0);
+  // While the foot slides away, the bar keeps the last count, so it leaves with the foot as one piece instead of fading
+  // on its own.
+  const [lastCount, setLastCount] = useState(changes);
+  if (changes > 0 && changes !== lastCount) setLastCount(changes);
   const slide = useRef(new Animated.Value(wanted ? 1 : 0)).current;
   useEffect(() => {
     if (reduced) { slide.setValue(wanted ? 1 : 0); return; }
-    const run = Animated.timing(slide, { toValue: wanted ? 1 : 0, duration: wanted ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
-    run.start(({ finished }) => { if (finished && !wanted) setPresent(false); });
-    return () => run.stop();
+    const move = Animated.timing(slide, { toValue: wanted ? 1 : 0, duration: wanted ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
+    move.start(({ finished }) => { if (finished && !wanted) setPresent(false); });
+    return () => move.stop();
   }, [wanted, reduced, slide]);
-  const run = async (event: GestureResponderEvent | null, leave: boolean) => {
+  const run = async (event: GestureResponderEvent | null) => {
     if (flight.current) return;
     flight.current = true;
     setError("");
-    // A save on the phone takes a few milliseconds: the waiting logo shows only when it is slower than that, so a
-    // quick save goes straight to the check instead of flashing the logo for one frame.
+    // A save on the phone takes a few milliseconds: the waiting logo shows only when it is slower than that.
     const slow = setTimeout(() => setState("busy"), 160);
     try {
       await apply({ x: event?.nativeEvent.pageX ?? 0, y: event?.nativeEvent.pageY ?? 0 });
       clearTimeout(slow);
-      setState("done");
-      if (leave) onLeft(true);
+      setState("idle");
+      onLeft(true);
     } catch (problem) {
       clearTimeout(slow);
       setState("idle");
@@ -294,58 +297,48 @@ export function PrefApplyBar({ changes, apply, leaving, onLeft, onStay, testID =
       style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
         shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6,
         opacity: slide, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [height || 80, 0] }) }] }}>
-      {!!error && (
+      {!!error && asking && (
         <View accessibilityRole="alert" style={[rtlRow, { gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.dangerSoft }]}>
           <StateGlyph meaning="problem" size={20} />
           <T size={13} bold color={theme.danger} style={{ flex: 1 }}>{error}</T>
         </View>
       )}
-      <Animated.View style={{ gap: 10, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
-        {leaving && changes > 0 ? (
-          <>
-            <T size={14} color={theme.inkSoft} accessibilityLiveRegion="polite">لم تُعتمد تغييراتك بعد. اعتمادها قبل الخروج؟</T>
-            <View style={[rtlRow, { gap: 8 }]}>
-              <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event, true)} testID="prefs-leave-apply" />
-              <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12 }}>
-              <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>متابعة التعديل</T>
-            </Pressable>
-          </>
-        ) : (
-          <BarButton
-            testID="prefs-apply"
-            kind={state === "done" ? "success" : "primary"}
-            busy={busy}
-            disabled={!changes && state !== "done"}
-            label={state === "done" ? "اعتُمدت التغييرات" : busy ? "جارٍ الاعتماد…" : changes === 1 ? "اعتماد التغيير" : "اعتماد التغييرات"}
-            count={state === "idle" && changes > 0 ? changes : 0}
-            onPress={(event) => void run(event, false)}
-          />
-        )}
-      </Animated.View>
+      {question ? (
+        <Animated.View testID="prefs-leave" pointerEvents={asking ? "auto" : "none"}
+          style={{ gap: 10, opacity: rise, transform: [{ translateY: reduced || !asking ? 0 : rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+          <T size={14} color={theme.inkSoft} accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(Math.max(1, changes))}). اعتمادها قبل الخروج؟`}</T>
+          <View style={[rtlRow, { gap: 8 }]}>
+            <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event)} testID="prefs-leave-apply" />
+            <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12 }}>
+            <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>متابعة التعديل</T>
+          </Pressable>
+        </Animated.View>
+      ) : (
+        <ChangesBar count={wanted ? changes : lastCount} onDiscard={onDiscard} onReview={onReview} disabled={busy} />
+      )}
     </Animated.View>
   );
 }
 
-function BarButton({ label, kind, busy, disabled, count = 0, onPress, testID }: {
-  label: string; kind: "primary" | "outline" | "success"; busy?: boolean; disabled?: boolean; count?: number; onPress: (event: GestureResponderEvent) => void; testID?: string;
+function BarButton({ label, kind, busy, disabled, onPress, testID }: {
+  label: string; kind: "primary" | "outline"; busy?: boolean; disabled?: boolean; onPress: (event: GestureResponderEvent) => void; testID?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
-  const fill = kind === "primary" ? theme.brandFill ?? theme.brand : kind === "success" ? theme.success : "transparent";
+  const fill = kind === "primary" ? theme.brandFill ?? theme.brand : "transparent";
   const ink = kind === "outline" ? theme.brand : theme.onBrand;
-  const off = disabled && !busy;
   const style: StyleProp<ViewStyle> = [rtlRow, {
     flex: 1, minHeight: 52, borderRadius: 26, justifyContent: "center", gap: 8, paddingHorizontal: kind === "outline" ? 10 : 14, paddingVertical: 4,
-    backgroundColor: off && kind === "primary" ? theme.line : fill, borderWidth: kind === "outline" ? 1.5 : 0, borderColor: theme.brand,
+    backgroundColor: fill, borderWidth: kind === "outline" ? 1.5 : 0, borderColor: theme.brand, opacity: disabled && !busy ? 0.5 : 1,
   }];
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label + (count ? `، ${digits(count)} تغيير` : "")} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
       disabled={disabled || busy} onPress={onPress}
-      onPressIn={() => { if (!reduced) Animated.timing(scale, { toValue: 0.97, duration: duration.press, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(scale, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressIn={() => { if (!reduced) Animated.timing(scale, { toValue: 0.97, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressOut={() => { Animated.timing(scale, { toValue: 1, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
       style={{ flex: 1 }}>
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {busy && (
@@ -354,17 +347,7 @@ function BarButton({ label, kind, busy, disabled, count = 0, onPress, testID }: 
             <AnimatedLogo size={26} mode="wait" label="جارٍ الاعتماد" />
           </View>
         )}
-        {kind === "success" && (
-          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" }}>
-            <StateGlyph meaning="done" size={24} />
-          </View>
-        )}
-        <T size={16} bold center numberOfLines={2} color={off && kind === "primary" ? theme.inkSoft : ink} style={{ flexShrink: 1, lineHeight: 22 }}>{label}</T>
-        {count > 0 && (
-          <View style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center" }}>
-            <T size={12} bold center color={theme.onGold ?? "#14301f"} style={{ lineHeight: 18 }}>{digits(count)}</T>
-          </View>
-        )}
+        <T size={16} bold center numberOfLines={2} color={ink} style={{ flexShrink: 1, lineHeight: 22 }}>{label}</T>
       </Animated.View>
     </Pressable>
   );
