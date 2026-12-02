@@ -19,7 +19,7 @@ export function voucherStatus(v: GoalVoucher, now = Date.now()): VoucherStatus {
 export const voucherBadges: Record<VoucherStatus, { label: string; meaning: VoucherMeaning }> = {
   active: { label: "فعّالة", meaning: "done" },
   soon: { label: "تنتهي قريباً", meaning: "attention" },
-  used: { label: "مستخدمة", meaning: "info" },
+  used: { label: "مستخدمة", meaning: "done" },
   expired: { label: "منتهية", meaning: "problem" },
   cancelled: { label: "ملغاة", meaning: "problem" },
 };

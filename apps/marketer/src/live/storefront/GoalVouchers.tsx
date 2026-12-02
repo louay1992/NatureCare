@@ -4,12 +4,12 @@
 // Usable vouchers lead; used, expired and cancelled ones are retired under «القسائم السابقة» and can never be used.
 // A voucher she has not seen yet carries «جديدة» and arrives once with the kit's Arrival (rare event).
 import React, { memo, useCallback, useMemo, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { CalendarX, Check, MessageSquareQuote, Sprout, TicketCheck, TicketPercent, TicketX } from "lucide-react-native";
 import { Arrival, MeaningBadge, OfferTag, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
-import { usePalette, useCorners } from "../../design/Theme";
-import { formatMoney, isolateLtr } from "../../design/format";
+import { usePalette, useCorners, useTextScale } from "../../design/Theme";
+import { formatMoney, isolateLtr, keepUnit, signedMoney } from "../../design/format";
 import { space, touch } from "../../design/tokens";
 import { rtlRow, Sheet } from "./controls";
 import { AnimatedChevron, Collapsible } from "./ClubParts";
@@ -18,7 +18,7 @@ import type { GoalVoucher, Programme, VoucherOrder } from "../programme";
 import { expiryPhrase, sortedVouchers, usableStatus, validityLeft, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus,
   type VoucherStatus } from "./vouchers";
 
-const masked = (hidden: boolean, amount: number) => (hidden ? "••••" : formatMoney(amount));
+const masked = (hidden: boolean, amount: number) => (hidden ? "••••" : keepUnit(formatMoney(amount)));
 // The code is read out or typed by staff: a fixed-width face keeps its letters and digits distinct.
 const codeFace = { fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" }), letterSpacing: 1 };
 const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -199,6 +199,8 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
   const percent = live.kind === "percent";
   const credit = voucherCredit(live, order);
   const minimum = Number(live.min_order);
+  // From about 1.2× text (the app's «أكبر» or the system scale) two columns squeeze figures: stack them instead.
+  const large = useTextScale() * useWindowDimensions().fontScale >= 1.2;
   return (
     <Sheet title="استخدام القسيمة" busy={busy} onClose={onClose}
       footer={<Button send title={!usable ? "القسيمة غير متاحة" : percent && !orders.length ? "لا طلب مناسب بعد" : "تأكيد استخدام القسيمة"} loading={busy}
@@ -207,7 +209,7 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
         <TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} aria-hidden />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt kind="heading" style={tabular}>{voucherHeadline(live)}</Txt>
-          <Txt kind="small" tone="soft">{voucherDetail(live)}</Txt>
+          <Txt kind="small" tone="soft">{keepUnit(voucherDetail(live))}</Txt>
           <Txt kind="caption" tone="soft">{live.title} · <Txt kind="caption" tone="soft" style={codeFace}>{isolateLtr(live.code)}</Txt></Txt>
         </View>
       </View>
@@ -222,7 +224,7 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
               const active = o.id === selected;
               return (
                 <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: active, disabled: busy }} aria-checked={active}
-                  accessibilityLabel={`طلب ${o.order_no}، تضيف القسيمة ${masked(hidden, voucherCredit(live, o))}`} disabled={busy} onPress={() => setSelected(o.id)}
+                  accessibilityLabel={`طلب ${o.order_no}، تضيف القسيمة ${hidden ? "مبلغاً مخفياً" : formatMoney(voucherCredit(live, o))}`} disabled={busy} onPress={() => setSelected(o.id)}
                   style={({ pressed }) => ({ ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: corners.md,
                     borderWidth: active ? 2 : 1, borderColor: active ? c.brand : c.line, backgroundColor: active ? c.brandSoft : c.surface, opacity: pressed ? 0.8 : 1 })}>
                   <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: active ? c.brand : c.lineStrong, backgroundColor: active ? c.brand : "transparent",
@@ -230,20 +232,21 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>طلب {o.order_no}</Txt>
                     <Txt kind="caption" tone="soft">{o.delivered_at ? `سُلّم ${programmeDate(o.delivered_at)}` : programmeDate(o.created_at)}</Txt>
+                    {large && <Txt kind="small" tone="brand" numberOfLines={1} style={[tabular, { fontFamily: "ArabicBold" }]}>يُضاف {hidden ? "••••" : signedMoney(voucherCredit(live, o))}</Txt>}
                   </View>
-                  <View style={{ alignItems: "flex-start" }}>
+                  {!large && <View style={{ alignItems: "flex-start", flexShrink: 0 }}>
                     <Txt kind="caption" tone="soft">يُضاف</Txt>
-                    <Txt kind="small" tone="brand" style={[tabular, { fontFamily: "ArabicBold" }]}>{hidden ? "••••" : isolateLtr("+" + formatMoney(voucherCredit(live, o)).replace(" ل.س", NBSP + "ل.س"))}</Txt>
-                  </View>
+                    <Txt kind="small" tone="brand" numberOfLines={1} style={[tabular, { fontFamily: "ArabicBold" }]}>{hidden ? "••••" : signedMoney(voucherCredit(live, o))}</Txt>
+                  </View>}
                 </Pressable>
               );
             })}
           </View>
         </>
       )}
-      <Row label="يُضاف إلى رصيدك" value={!usable || (percent && !order) ? "—" : masked(hidden, credit)} strong tone="brand" />
-      {percent && minimum > 0 && <Row label="الحد الأدنى للطلب" value={formatMoney(minimum)} />}
-      <Row label="الصلاحية" value={`حتى ${programmeDateOnly(live.expires_at, now)}`} />
+      <Row label="يُضاف إلى رصيدك" value={!usable || (percent && !order) ? "—" : masked(hidden, credit)} strong tone="brand" stacked={large} />
+      {percent && minimum > 0 && <Row label="الحد الأدنى للطلب" value={keepUnit(formatMoney(minimum))} stacked={large} />}
+      <Row label="الصلاحية" value={`حتى ${programmeDateOnly(live.expires_at, now)}`} stacked={large} />
       <Txt kind="caption" tone="soft">تُستخدم القسيمة مرة واحدة، ويظهر أثرها في كشف حسابك باسم «{live.source === "manual" ? "قسيمة" : "قسيمة هدف"}». {percent ? "لا يتغير سعر الطلب نفسه." : ""}</Txt>
       {!!error && <Banner tone="warning" message={error} />}
     </Sheet>

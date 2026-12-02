@@ -31,9 +31,9 @@ test("closest reward ignores depleted stock and programme progress clamps suppor
   assert.equal(goalProgress(-1, 5), 0);
   assert.equal(goalProgress(6, 5), 100);
   assert.equal(goalProgress(2, 5), 40);
-  assert.equal(programmeDate("2026-11-30T22:30:00Z", now).replace(/\u00A0/g, " "), "1 كانون الأول · 01:30", "Damascus is UTC+3");
+  assert.equal(programmeDate("2026-11-30T22:30:00Z", now).replace(/\u00A0/g, " ").replace(/\u2060/g, ""), "1 كانون الأول · 01:30", "Damascus is UTC+3");
   assert.ok(!programmeDate("2025-06-01T09:05:00Z", now).includes(" "), "date and time never break apart");
-  assert.equal(programmeDate("2025-06-01T09:05:00Z", now).replace(/\u00A0/g, " "), "1 حزيران 2025 · 12:05");
+  assert.equal(programmeDate("2025-06-01T09:05:00Z", now).replace(/\u00A0/g, " ").replace(/\u2060/g, ""), "1 حزيران 2025 · 12:05");
 });
 
 test("admin adjustments appear with their sign and reason, and unused added points expire like any lot", () => {
@@ -56,7 +56,7 @@ test("history groups consecutive records by Damascus day in one pass, with today
   ] }, at);
   const days = historyDays(records, at);
   assert.deepEqual(days.map((d) => [d.label, d.records.length]), [["اليوم", 1], ["أمس", 1], ["الاثنين 23 تشرين الثاني", 1], ["الخميس 20 تشرين الثاني 2025", 1]]);
-  assert.equal(programmeTime("2026-12-01T22:30:00Z"), "01:30");
+  assert.equal(programmeTime("2026-12-01T22:30:00Z").replace(/\u2060/g, ""), "01:30", "word joiners keep the time from breaking at its colon");
   assert.equal(programmeDay("invalid", at), "—");
 });
 

@@ -13,7 +13,7 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { useFeedback } from "../../design/Feedback";
 import { RtlRail } from "./RtlRail";
 import { usePalette, useCorners } from "../../design/Theme";
-import { formatQty, isolateLtr, pointsCount, pointsUnit } from "../../design/format";
+import { formatQty, isolateLtr, keepUnit, pointsCount, pointsUnit } from "../../design/format";
 import { radius, shadow, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
@@ -194,10 +194,10 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
             {soldOut ? <OfferTag label="نفدت" tone="attention" accessibilityLabel="نفدت الكمية" />
               : !!badge && <RewardTag badge={badge} />}
             <Txt kind="small" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{r.name}</Txt>
-            <Txt kind="caption" tone="soft" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={tabular}>
-              <Txt kind="caption" tone={soldOut ? "soft" : "brand"} style={{ fontFamily: "ArabicBold" }}>{pointsCount(r.points)}</Txt>
+            <Txt kind="caption" tone="soft" numberOfLines={2} style={tabular}>
+              <Txt kind="caption" tone={soldOut ? "soft" : "brand"} style={{ fontFamily: "ArabicBold" }}>{keepUnit(pointsCount(r.points))}</Txt>
               {"  ·  "}
-              <Txt kind="caption" tone={standing.tone}>{standing.text}</Txt>
+              <Txt kind="caption" tone={standing.tone}>{keepUnit(standing.text)}</Txt>
             </Txt>
           </View>
           {club && (
@@ -263,9 +263,9 @@ const HistoryRow = memo(function HistoryRow({ record, first, onClaim }: { record
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>{record.title}</Txt>
         {!!record.detail && <Txt kind="caption" tone="soft" selectable={record.kind === "adjusted"}>{record.kind === "adjusted" ? `السبب: ${record.detail}` : record.detail}</Txt>}
-        <Txt kind="caption" tone="soft" style={tabular}>{programmeTime(record.at)}</Txt>
+        <Txt kind="caption" tone="soft" numberOfLines={1} style={[tabular, { alignSelf: "flex-end", flexShrink: 0 }]}>{programmeTime(record.at)}</Txt>
       </View>
-      <View style={{ alignItems: "flex-start", flexShrink: 0, gap: 0 }} accessible accessibilityLabel={recordAmountLabel(record)}>
+      <View style={{ alignItems: "flex-start", flexShrink: 0, minWidth: 48, gap: 0 }} accessible accessibilityLabel={recordAmountLabel(record)}>
         <Txt kind="body" tone={tone} style={[tabular, { fontFamily: "ArabicBold", textAlign: "left" }]}>{isolateLtr(`${record.gain ? "+" : "−"}${formatQty(record.points)}`)}</Txt>
         <Txt kind="caption" tone="soft" style={{ textAlign: "left" }}>{pointsUnit(record.points)}</Txt>
       </View>

@@ -63,7 +63,7 @@ const weekdays = ["الأحد", "الاثنين", "الثلاثاء", "الأر�
 function damascusParts(at: number) {
   const parts: Record<string, string> = {};
   for (const p of damascusDate.formatToParts(new Date(at))) parts[p.type] = p.value;
-  return { y: Number(parts.year), m: Number(parts.month), d: Number(parts.day), time: `${parts.hour === "24" ? "00" : parts.hour}:${parts.minute}` };
+  return { y: Number(parts.year), m: Number(parts.month), d: Number(parts.day), time: `${parts.hour === "24" ? "00" : parts.hour}\u2060:\u2060${parts.minute}` };
 }
 /** The time of a record on the Damascus clock (its day is the group header). */
 export const programmeTime = (iso: string) => Number.isNaN(Date.parse(iso)) ? "—" : damascusParts(Date.parse(iso)).time;

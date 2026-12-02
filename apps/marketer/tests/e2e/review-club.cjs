@@ -123,8 +123,9 @@ async function runClubReview({ page, shot, fixture, out }) {
   // Compact rows: at least three rewards on the first screen.
   const visible = await page.evaluate(() => [...document.querySelectorAll('[role="button"][aria-label*="، "]')]
     .filter((e) => /نقطة|نقاط/.test(e.getAttribute("aria-label") || "")).filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight - 110; }).length);
-  // Three at 390 with normal text (the owner's target); 360 and the larger app text keep at least two.
-  const need = w >= 390 && process.env.DESIGN_TEXT_SIZE !== "larger" ? 3 : 2;
+  // Three at 390 with normal text (the owner's target), two at 360. With the larger app text the meta line wraps to two
+  // lines on purpose (never truncated), so one whole row plus the next one partly is enough there.
+  const need = process.env.DESIGN_TEXT_SIZE === "larger" ? 1 : w >= 390 ? 3 : 2;
   assert.ok(visible >= need, `at least ${need} rewards fit the first screen (saw ${visible})`);
   await page.getByLabel("رصيدك 130 نقطة متاحة", { exact: true }).waitFor();
   await snap("02-store");
@@ -141,8 +142,11 @@ async function runClubReview({ page, shot, fixture, out }) {
   await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });
   // Sold out: the tag, a dimmed row and a disabled action with its reason.
   await page.getByRole("button", { name: /^قناع الطين المغربي،/ }).click();
-  await page.getByText("نفدت الكمية حالياً. تعود المكافأة", { exact: false }).waitFor();
-  assert.ok(await button("نفدت الكمية").isDisabled(), "a sold-out reward cannot be redeemed");
+  await page.getByText("نفدت الكمية حالياً، فلا يمكن استبدالها الآن", { exact: false }).waitFor();
+  // The main action is to aim for it; there is no redeem action and no repeated subtitle.
+  await button("هذه مكافأتي القادمة").waitFor();
+  assert.equal(await button("تأكيد الاستبدال").count(), 0, "a sold-out reward cannot be redeemed");
+  assert.equal(await page.getByText("نفد", { exact: true }).count(), 0, "the status is not repeated as a subtitle");
   await snap("05b-offer-soldout");
   await button("إغلاق").click();
   await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });

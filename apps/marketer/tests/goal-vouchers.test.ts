@@ -16,7 +16,8 @@ test("status follows the server and the clock: active, soon in the last three da
   assert.equal(voucherStatus(voucher({ status: "expired" }), now), "expired");
   assert.equal(voucherStatus(voucher({ state: "used", status: "used", expires_at: iso(-day) }), now), "used", "a used voucher stays used after expiry");
   assert.equal(voucherStatus(voucher({ expires_at: "invalid" }), now), "expired");
-  assert.deepEqual([...new Set(Object.values(voucherBadges).map((b) => b.meaning))].sort(), ["attention", "done", "info", "problem"], "the four shared meanings only");
+  assert.ok(Object.values(voucherBadges).every((b) => ["attention", "done", "info", "problem"].includes(b.meaning)), "the four shared meanings only");
+  assert.equal(voucherBadges.used.meaning, "done", "a used voucher is done (palette green), not information");
   assert.equal(voucherStatus(voucher({ state: "cancelled", status: "cancelled" }), now), "cancelled", "a cancelled voucher is never usable");
   assert.equal(voucherStatus(voucher({ status: "cancelled" }), now), "cancelled");
   assert.equal(daysLeft(voucher({ expires_at: iso(2.5 * day) }), now), 3);

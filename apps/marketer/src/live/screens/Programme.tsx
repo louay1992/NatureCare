@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from "react-native";
 import {
   CloudOff,
@@ -43,7 +44,7 @@ import { SuccessCheck } from "../../design/SuccessCheck";
 import { timing } from "../../design/motion";
 import { useCorners, usePalette, themedStyles, useTextScale, useThemeName } from "../../design/Theme";
 import { useFeedback, useNotify } from "../../design/Feedback";
-import { formatMoney, formatQty, pointsCount, pointsUnit } from "../../design/format";
+import { formatMoney, formatQty, keepUnit, pointsCount, pointsUnit } from "../../design/format";
 import { radius, space, touch } from "../../design/tokens";
 import {
   claimClubGoal,
@@ -196,6 +197,8 @@ export function ProgrammeScreen({
     s = useStyles(),
     // Gold on the dark hero band: the light gold tone in every theme (night's goldSoft is dark).
     heroAccent = useThemeName() === "night" ? c.gold : c.goldSoft,
+    // From about 1.2× text, label/value rows stack so figures keep a whole line.
+    largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2,
     notify = useNotify();
   const [data, setData] = useState<Programme | null>(),
     [tab, setTab] = useState<keyof typeof tabs>("store"),
@@ -811,7 +814,14 @@ export function ProgrammeScreen({
           title="مكافأتك"
           busy={busy}
           onClose={() => setOffer(undefined)}
-          footer={<Button
+          footer={offer.quantity <= 0 && !pending && hasClub && !goalOffer ? (
+            // Sold out: the useful action is to aim for it; the unavailable state is said once, in the banner.
+            <Button
+              title={data?.preferences?.target_reward === offer.id ? "إزالة من هدفي" : "هذه مكافأتي القادمة"}
+              loading={busy}
+              onPress={() => void preference("target", data?.preferences?.target_reward === offer.id ? null : offer.id)}
+            />
+          ) : <Button
             title={
               pending
                 ? "التحقق من الاستبدال السابق"
@@ -842,21 +852,23 @@ export function ProgrammeScreen({
           {offer.quantity <= 0 ? <OfferTag label="نفدت" tone="attention" accessibilityLabel="نفدت الكمية" />
             : !!offerBadge(offer) && <RewardTag badge={offerBadge(offer)!} />}
           <Txt kind="title">{offer.name}</Txt>
-          <Txt kind="small" tone="soft">
-            {offer.description}
-          </Txt>
-          {offer.quantity <= 0 && !pending && (
-            <Banner tone="warning" animate={false} message="نفدت الكمية حالياً. تعود المكافأة إلى المتجر حين تتوفر، ويمكنكِ إضافتها إلى مفضّلتكِ لتجديها بسرعة." />
+          {/* The subtitle would repeat the status of a sold-out or limited reward; the tag and the stock line say it. */}
+          {offer.quantity > 0 && offerBadge(offer) !== "limited" && !!offer.description && (
+            <Txt kind="small" tone="soft">{offer.description}</Txt>
           )}
-          <Row label="النقاط المطلوبة" value={pointsCount(offer.points)} strong />
+          {offer.quantity <= 0 && !pending && (
+            <Banner tone="warning" animate={false} message="نفدت الكمية حالياً، فلا يمكن استبدالها الآن. اجعليها مكافأتكِ القادمة لتجديها أولاً حين تعود." />
+          )}
+          <Row label="النقاط المطلوبة" value={keepUnit(pointsCount(offer.points))} strong stacked={largeText} />
           {offer.quantity > 0 && <Row
             label="رصيدكِ بعد الاستبدال"
-            value={pointsCount(Math.max(0, (data?.available ?? 0) - offer.points))}
+            value={keepUnit(pointsCount(Math.max(0, (data?.available ?? 0) - offer.points)))}
+            stacked={largeText}
           />}
           {offerBadge(offer) === "limited" && offer.quantity > 0 && (
             <View style={[s.row, { alignItems: "center", gap: space.xs }]}>
               <Hourglass size={16} color={c.warning} strokeWidth={1.8} aria-hidden />
-              <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{stockLine(offer.quantity)}</Txt>
+              <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{keepUnit(stockLine(offer.quantity))}</Txt>
             </View>
           )}
           {offer.kind === "cash" && (
@@ -911,7 +923,7 @@ export function ProgrammeScreen({
           )}
           {!!error && <Banner tone="warning" message={error} />}
 
-          {hasClub && !goalOffer && (
+          {hasClub && !goalOffer && offer.quantity > 0 && (
             <Button
               title={
                 data?.preferences?.target_reward === offer.id

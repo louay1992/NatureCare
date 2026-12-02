@@ -467,7 +467,15 @@ export function Empty({ title, body, action }: { title: string; body?: string; a
 }
 
 // A label and a value on one row, value on the left: used for prices, totals, order lines.
-export function Row({ label, value, strong = false, tone = "ink", ltr = false }: { label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft" }) {
+export function Row({ label, value, strong = false, tone = "ink", ltr = false, stacked = false }: { label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft";
+  /** Label above value (large text): the value keeps its whole line instead of wrapping into a squeezed column. */
+  stacked?: boolean }) {
+  if (stacked) return (
+    <View style={{ gap: 2 }}>
+      <Txt kind={strong ? "small" : "caption"} tone="soft">{label}</Txt>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
+    </View>
+  );
   return (
     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.md }}>
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
