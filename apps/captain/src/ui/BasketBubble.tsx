@@ -51,6 +51,9 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
   const homeX = side === "left" ? leftX : rightX, homeY = minY + (maxY - minY) * Math.max(0, Math.min(1, y));
   const x = useSharedValue(homeX), top = useSharedValue(homeY);
   const startX = useSharedValue(0), startY = useSharedValue(0);
+  // Where the finger first touched, on the screen. The drag is measured from there, not from where it was recognised
+  // (a gesture's own translation restarts at its activation), so the bubble stays under the finger it was picked with.
+  const downX = useSharedValue(0), downY = useSharedValue(0);
   const lift = useSharedValue(0), press = useSharedValue(1), tilt = useSharedValue(0), hop = useSharedValue(0);
   const appear = useSharedValue(motion ? 0 : 1);
   const fill = useSharedValue(progress), items = useSharedValue(ready ? 0 : 1);
@@ -139,64 +142,67 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
     setEvent((e) => ({ n: (e?.n || 0) + 1, kind, left, at }));
   }, []);
   const select = useCallback(() => tick("select"), [tick]);
-  // One gesture for both: it owns the touch at once (no competition with the list under it); a release that hardly
-  // moved is a tap that opens the basket, anything else is a drag.
-  const moved = useSharedValue(0);
-  const gesture = useMemo(() => Gesture.Pan()
-    .manualActivation(true)
-    .onTouchesDown((_e, manager) => { manager.activate(); })
-    .onBegin(() => {
-      held.set(1);
-      cancelAnimation(tilt);
-      tilt.set(motion ? withTiming(0, { duration: 80 }) : 0);
-      press.set(motion ? withTiming(0.92, { duration: 90 }) : 1);
-    })
-    .onStart(() => {
-      startX.set(x.get());
-      startY.set(top.get());
-      moved.set(0);
-    })
-    .onUpdate((e) => {
-      const far = Math.abs(e.translationX) + Math.abs(e.translationY);
-      if (!moved.get() && far > 8) {
-        moved.set(1);
-        // Caught while still landing (it moved since the touch): stop the landing and drag from where it is now, not
-        // from where the finger first touched. Otherwise it catches up with the finger as usual.
+  // Two gestures race for the touch, and neither is activated by hand: a release that hardly moved is a tap that opens the
+  // basket; a finger that travels a few points is a drag. (On Android a gesture cannot be activated from its own
+  // touch-down: the touch reaches it before it has begun and the activation is dropped. The earlier single hand-activated
+  // drag therefore never started there, and a tap never opened the basket.)
+  const gesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .minDistance(10)
+      .onBegin((e) => {
+        downX.set(e.absoluteX);
+        downY.set(e.absoluteY);
+        held.set(1);
+        cancelAnimation(tilt);
+        tilt.set(motion ? withTiming(0, { duration: 80 }) : 0);
+        press.set(motion ? withTiming(0.92, { duration: 90 }) : 1);
+        startX.set(x.get());
+        startY.set(top.get());
+      })
+      .onStart((e) => {
+        // Caught while still landing (it moved since the touch): stop the landing and drag from where it is now, not from
+        // where the finger first touched. Otherwise it catches up with the finger as usual.
         if (Math.abs(x.get() - startX.get()) > 1 || Math.abs(top.get() - startY.get()) > 1) {
           cancelAnimation(x);
           cancelAnimation(top);
-          startX.set(x.get() - e.translationX);
-          startY.set(top.get() - e.translationY);
+          startX.set(x.get() - (e.absoluteX - downX.get()));
+          startY.set(top.get() - (e.absoluteY - downY.get()));
         }
         press.set(motion ? withTiming(1, { duration: 120 }) : 1);
         lift.set(motion ? withTiming(1, { duration: 140 }) : 1);
         runOnJS(select)();
-      }
-      if (!moved.get()) return;
-      x.set(startX.get() + e.translationX);
-      top.set(Math.max(minY - 40, Math.min(maxY + 40, startY.get() + e.translationY)));
-    })
-    .onEnd((e, success) => {
-      if (!moved.get()) {
+      })
+      .onUpdate((e) => {
+        x.set(startX.get() + e.absoluteX - downX.get());
+        top.set(Math.max(minY - 40, Math.min(maxY + 40, startY.get() + e.absoluteY - downY.get())));
+      })
+      .onEnd((e) => {
+        // The nearest side wins, unless the finger threw it across. A cancelled drag lands the same way, never mid-screen.
+        const toLeft = x.get() + e.velocityX * 0.15 + SIZE / 2 < width / 2;
+        const toX = toLeft ? leftX : rightX;
+        const toY = Math.max(minY, Math.min(maxY, top.get() + e.velocityY * 0.08));
+        // The screen edge is a wall: a hard throw lands with the finger's speed but never past it.
+        x.set(motion ? withSpring(toX, { duration: 450, dampingRatio: 0.75, velocity: e.velocityX, overshootClamping: true }) : toX);
+        top.set(motion ? withSpring(toY, { duration: 450, dampingRatio: 0.8, velocity: e.velocityY, overshootClamping: true }) : toY);
+        lift.set(motion ? withTiming(0, { duration: 180 }) : 0);
+        droppedX.set(toX);
+        droppedY.set(toY);
+        runOnJS(report)("place", toLeft, toY);
+      })
+      .onFinalize(() => {
+        held.set(0);
+        press.set(motion ? withTiming(1, { duration: 140 }) : 1);
+      });
+    // A tap may rest on the bubble a little (a captain in a hurry presses, not taps), but it fails as soon as the finger
+    // travels further than the drag needs to start.
+    const tap = Gesture.Tap()
+      .maxDistance(12)
+      .maxDuration(900)
+      .onEnd((_e, success) => {
         if (success) runOnJS(report)("open");
-        return;
-      }
-      // The nearest side wins, unless the finger threw it across.
-      const toLeft = x.get() + e.velocityX * 0.15 + SIZE / 2 < width / 2;
-      const toX = toLeft ? leftX : rightX;
-      const toY = Math.max(minY, Math.min(maxY, top.get() + e.velocityY * 0.08));
-      // The screen edge is a wall: a hard throw lands with the finger's speed but never past it.
-      x.set(motion ? withSpring(toX, { duration: 450, dampingRatio: 0.75, velocity: e.velocityX, overshootClamping: true }) : toX);
-      top.set(motion ? withSpring(toY, { duration: 450, dampingRatio: 0.8, velocity: e.velocityY, overshootClamping: true }) : toY);
-      lift.set(motion ? withTiming(0, { duration: 180 }) : 0);
-      droppedX.set(toX);
-      droppedY.set(toY);
-      runOnJS(report)("place", toLeft, toY);
-    })
-    .onFinalize(() => {
-      held.set(0);
-      press.set(motion ? withTiming(1, { duration: 140 }) : 1);
-    }), [motion, width, minY, maxY, leftX, rightX, x, top, startX, startY, lift, press, tilt, held, moved, droppedX, droppedY, report, select]);
+      });
+    return Gesture.Race(pan, tap);
+  }, [motion, width, minY, maxY, leftX, rightX, x, top, startX, startY, downX, downY, lift, press, tilt, held, droppedX, droppedY, report, select]);
 
   const bubble = useAnimatedStyle(() => ({
     transform: [

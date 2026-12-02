@@ -77,7 +77,7 @@ const http = require("node:http");
   const appReports = [];
   // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
   let ops34 = null;
-  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_save_settings)$/;
+  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
   const base = {
@@ -487,6 +487,7 @@ const http = require("node:http");
       } else if (name === "captain_custody_entry") result = { ...o.ledger.find((r) => r.seq === body.p_seq), why: "انخفضت عهدتك 50,000 ل.س بعد تسليم طلب القبض رقم 4: صافي 48,000 للمسوّقة وأجرة 2,000 لك.", reference: "NC-C-" + body.p_seq, backfilled: false };
       else if (name === "captain_issue_statement") result = { reference: "NC-ST-12", statement_no: 12, kind: body.p_kind, captain: "محمد التجريبي", captain_code: "captain1", from: body.p_from, to: body.p_to, currency: "ل.س", issued_at: now(), opening: 500000, closing: 350000, total_in: 100000, total_out: 250000, rows: o.ledger };
       else if (name === "captain_round_preview") result = o.round;
+      else if (name === "captain_rounds") result = o.rounds || [];
       else if (name === "captain_close_round") { if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت الحركات منذ فتح المراجعة", { code: "round_changed" }); result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "submitted", snapshot: o.round, created_at: now() }; }
     }
     else {
@@ -538,6 +539,23 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     const home = page.getByTestId("dashboard-screen");
+    // Preferences (2 December 2026): six sections, one draft, one «اعتماد التفضيلات» in the footer.
+    const prefSection = (title) => page.getByTestId("pref-sections").getByRole("radio", { name: new RegExp("^" + title) }).click();
+    const openPrefs = async (section) => {
+      await page.getByTestId("tab-account").click();
+      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+      await page.getByTestId("pref-sections").waitFor();
+      if (section) await prefSection(section);
+    };
+    // The way out of the preferences is «رجوع» (the bottom bar is not on them).
+    const leavePrefs = async () => {
+      await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
+      await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+    };
+    const applyPrefs = async () => {
+      await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: /^اعتماد التفضيلات/ })).click();
+      await page.waitForFunction(() => /^(اعتُمدت التفضيلات|لا تغييرات بعد)$/.test(document.querySelector('[data-testid="prefs-apply"]')?.getAttribute("aria-label") || ""));
+    };
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
     // 3.7: Today answers in order: the day pulse, the next order (products folded), then what needs action.
@@ -1012,45 +1030,67 @@ const http = require("node:http");
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    // Live preview: choosing a theme changes only the preview until «اعتماد»; «تجاهل» drops it.
+    // One draft for every preference: choosing a theme changes only the preview; the footer counts the change and the
+    // «المظهر» tile carries a dot. Leaving with it asks first, and «الخروج دون حفظ» drops it.
+    await page.getByTestId("prefs-apply").and(page.getByRole("button", { name: "لا تغييرات بعد", exact: true })).waitFor();
     await page.getByTestId("theme-night").click();
     await page.getByTestId("theme-preview").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
     assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
-    await page.getByTestId("theme-discard").click();
+    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.getByTestId("pref-sections").getByRole("radio", { name: "المظهر، فيه تغييرات غير معتمدة", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "preferences-draft.png") });
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await page.getByTestId("prefs-leave-apply").waitFor();
+    await page.screenshot({ path: path.join(out, "preferences-leave.png") });
+    await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+    await page.getByTestId("prefs-leave-apply").waitFor({ state: "detached" });
+    // The preferences are a task of their own: the bottom bar is not on them, so the apply button is the last thing.
+    assert.equal(await page.getByTestId("tab-orders").count(), 0, "no bottom bar under the preferences footer");
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await page.getByTestId("prefs-leave-discard").click();
+    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).waitFor();
+    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1, "leaving without saving keeps the applied theme");
+    await openPrefs();
     await page.waitForFunction(() => {
       const c = (id) => getComputedStyle(document.querySelector('[data-testid="' + id + '"]')).backgroundColor;
       return c("theme-preview") === c("captain-theme-cedar");
     });
-    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     await page.screenshot({ path: path.join(out, "theme-preview.png") });
-    // Bottom bar shape: previewed, then applied; the circular indicator rides the active tab.
+    // Bottom bar shape («التنقل»): previewed, then applied; the circular indicator rides the active tab.
+    await prefSection("التنقل");
+    await page.getByTestId("pref-section-nav").waitFor();
     await page.getByTestId("nav-orb").click();
     await page.getByTestId("nav-preview-orb").waitFor();
-    assert.equal(await page.getByTestId("nav-orb-indicator").count(), 0, "the bar changes only after applying");
-    await page.getByTestId("theme-apply").click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("nav-orb-indicator").waitFor();
     await page.screenshot({ path: path.join(out, "nav-orb.png") });
+    await openPrefs("التنقل");
     await page.getByTestId("nav-compact").click();
-    await page.getByTestId("theme-apply").click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("nav-orb-indicator").waitFor({ state: "detached" });
     await page.screenshot({ path: path.join(out, "nav-compact.png") });
+    await openPrefs("التنقل");
     await page.getByTestId("nav-classic").click();
-    await page.getByTestId("theme-apply").click();
-    await page.getByTestId("theme-default").waitFor();
+    await applyPrefs();
     // 3.3.0 the captain's own bar: the «القبض» set puts withdrawals in the bar with its count; then back to default.
     await page.getByTestId("nav-preset-cash").click();
     await page.getByTestId("nav-editor-preview").getByText("القبض", { exact: true }).waitFor();
-    assert.equal(await page.getByTestId("tab-withdrawals").count(), 0, "the bar changes only after applying");
-    await page.getByTestId("nav-apply").click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-withdrawals").waitFor();
     assert.equal(await page.getByTestId("tab-stock").count(), 0);
     await page.getByTestId("tab-withdrawals").getByText("1", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "nav-custom.png") });
+    await openPrefs("التنقل");
     await page.getByTestId("nav-default").click();
-    await page.getByTestId("nav-apply").click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-stock").waitFor();
+    await openPrefs();
     // Card density: dense fits four cards a screen and compact three on a 844-high phone.
     // Height of a card with a one-line name: a longer name's extra lines are its own, not the density's.
     const cardHeight = async () => {
@@ -1062,38 +1102,42 @@ const http = require("node:http");
     };
     const sizeBefore = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    const largeText = await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).evaluate((e) => getComputedStyle(e).borderWidth === "2px");
-    if (largeText) {
-      await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
-      await page.getByTestId("theme-apply").click();
-    }
-    const openBefore = await page.getByRole("radio", { name: "مفتوحة", exact: true }).evaluate((e) => getComputedStyle(e).borderWidth === "2px");
+    await prefSection("المظهر");
+    const largeText = (await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).getAttribute("aria-checked")) === "true";
+    if (largeText) await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
+    await prefSection("البطاقات");
+    const openBefore = (await page.getByRole("radio", { name: "مفتوحة", exact: true }).getAttribute("aria-checked")) === "true";
     await page.getByRole("radio", { name: "مطوية", exact: true }).click();
     for (const [density, most] of [["مكثّفة (4 طلبات)", 160], ["متوسطة (3 طلبات)", 215]]) {
       await page.getByRole("radio", { name: density, exact: true }).click();
+      await page.getByTestId("card-preview").waitFor();
+      await applyPrefs();
+      await leavePrefs();
       await page.getByTestId("tab-orders").click();
       // A card with a one-line name; the long-name stress card is covered by the layout checks at every width.
       await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
       const h = await cardHeight();
       assert.ok(h <= most, density + " card is " + Math.round(h) + " high");
       await page.screenshot({ path: path.join(out, "cards-" + (most === 160 ? "dense" : "compact") + ".png") });
-      await page.getByTestId("tab-account").click();
-      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+      await openPrefs("البطاقات");
     }
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
-    await page.getByTestId("tab-account").click();
-    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+    await openPrefs("البطاقات");
     if (openBefore) await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
     if (largeText) {
+      await prefSection("المظهر");
       await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-      await page.getByTestId("theme-apply").click();
     }
+    if (openBefore || largeText) await applyPrefs();
     await page.setViewportSize(sizeBefore);
+    await prefSection("المظهر");
     for (const theme of ["coast", "night", "cedar"]) {
       await page.getByTestId("theme-" + theme).click();
-      await page.getByTestId("theme-apply").click();
+      await applyPrefs();
       await page.getByTestId("captain-theme-" + theme).waitFor();
+      await leavePrefs();
       await page.getByTestId("tab-home").click();
       await home.waitFor();
       await layout("dashboard with " + theme);
@@ -1101,19 +1145,29 @@ const http = require("node:http");
         path: path.join(out, "dashboard-" + theme + ".png"),
       });
       if (theme === "night") {
+        // The preferences in the dark theme: selected tile and pill, gold count and the main button stay legible.
+        await page.getByTestId("tab-account").click();
+        await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+        await page.getByTestId("theme-cedar").click();
+        await page.screenshot({ path: path.join(out, "preferences-night-draft.png") });
+        await page.getByTestId("theme-night").click();
+        await leavePrefs();
+        await page.getByTestId("tab-home").click();
+        await home.waitFor();
         await page.setViewportSize({ width: 390, height: 2000 });
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(out, "today-night.png") });
         await page.setViewportSize(sizeBefore);
       }
-      await page.getByTestId("tab-account").click();
-      await page
-        .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-        .click();
+      await openPrefs();
     }
     await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-    await page.getByTestId("theme-apply").click();
+    await prefSection("البطاقات");
     await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
+    await applyPrefs();
+    await page.waitForTimeout(1600);
+    await page.screenshot({ path: path.join(out, "preferences-large-text.png") });
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await layout("large text detailed cards");
     const auditedCard = page.getByTestId("order-" + id);
@@ -1151,15 +1205,12 @@ const http = require("node:http");
       path: path.join(out, "audit-details-large-text.png"),
     });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await openPrefs();
     await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
-    await page.getByTestId("theme-apply").click();
-    await page
-      .getByRole("radio", { name: "مطوية", exact: true })
-      .click();
+    await prefSection("البطاقات");
+    await page.getByRole("radio", { name: "مطوية", exact: true }).click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     orders = originalOrders;
     Object.assign(balance, originalBalance);
@@ -1341,15 +1392,14 @@ const http = require("node:http");
     );
     await page.screenshot({ path: path.join(out, "basket-ready.png") });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await openPrefs("التسليم");
     for (const [label, mode] of [
       ["بطاقات", "tiles"],
       ["حسب الجاهزية", "progress"],
     ]) {
       await page.getByRole("radio", { name: label, exact: true }).click();
+      await applyPrefs();
+      await leavePrefs();
       await page.getByTestId("tab-orders").click();
       await page.getByTestId("basket-button").click();
       const view = page.getByTestId("basket-view-" + mode);
@@ -1359,11 +1409,9 @@ const http = require("node:http");
         "true",
       );
       await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-      await page.getByTestId("tab-account").click();
-      await page
-        .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-        .click();
+      await openPrefs("التسليم");
     }
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page
       .getByTestId("order-" + id)
@@ -1422,11 +1470,10 @@ const http = require("node:http");
       .click();
     await page.getByText("#1234 — أحمد محمد").waitFor();
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
-    await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await openPrefs("التسليم");
     await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("basket-button").waitFor();
     assert.match(
@@ -1476,10 +1523,43 @@ const http = require("node:http");
     await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor();
     assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_offer") && c.body.p_to === "c2"));
     // Private sale: + opens the gallery, products fly to the cart, the order lands in "my private orders".
-    await page.getByTestId("tab-account").click();
-    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+    await openPrefs();
+    await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor({ state: "detached" });
     await page.screenshot({ path: path.join(out, "preferences.png") });
+    // Every section whole, on a tall phone, for the design review.
+    const prefsSize = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 1800 });
+    for (const [title, key] of [["المظهر", "look"], ["التنقل", "nav"], ["البطاقات", "cards"], ["الطلبات", "orders"], ["التسليم", "delivery"], ["المال", "money"]]) {
+      await prefSection(title);
+      await page.getByTestId("pref-section-" + key).waitFor();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(out, "preferences-" + key + ".png") });
+    }
+    // Landscape: the section bar and the footer leave the section room to scroll.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await prefSection("المظهر");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "preferences-landscape.png") });
+    await page.setViewportSize(prefsSize);
+    await prefSection("المال");
+    // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
     await page.getByTestId("pref-private-profit").click();
+    await page.evaluate(() => {
+      window.__setItem = Storage.prototype.setItem;
+      // Only the preferences fail to write; the rest of the app keeps its storage.
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).includes("preferences:")) throw new Error("QuotaExceededError");
+        return window.__setItem.call(this, key, value);
+      };
+    });
+    await page.getByTestId("prefs-apply").click();
+    await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^اعتماد التفضيلات، 1 تغيير$/ }).waitFor();
+    await page.screenshot({ path: path.join(out, "preferences-error.png") });
+    await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
+    await applyPrefs();
+    assert.equal(await page.getByText(/^تعذّر حفظ التفضيلات/).count(), 0, "a successful retry clears the error");
+    await leavePrefs();
     await page.getByTestId("tab-sale").click();
     await page.getByTestId("sale-product-p1").waitFor();
     await page.screenshot({ path: path.join(out, "sale-gallery.png") });
@@ -1561,12 +1641,9 @@ const http = require("node:http");
       0,
       "the list settles back after the refresh",
     );
-    await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await openPrefs();
     await page.getByTestId("theme-night").click();
-    await page.getByTestId("theme-apply").click();
+    await applyPrefs();
     await page.getByTestId("captain-theme-night").waitFor();
     // React Native Web AppState binds to document visibility, just like native uses its lifecycle.
     sessionCutoff = true;
@@ -1594,9 +1671,8 @@ const http = require("node:http");
     assert.equal(await page.getByTestId("login-phone").count(), 0);
     await renewing;
     finishRenewal();
-    await page
-      .getByRole("heading", { name: "المظهر", exact: true })
-      .waitFor();
+    // Still on the preferences after the renewal, on their first section.
+    await page.getByTestId("pref-section-look").getByRole("heading", { name: "الثيم", exact: true }).waitFor();
     await page.reload();
     await home.waitFor();
     await page.getByTestId("captain-theme-night").waitFor();
@@ -1622,7 +1698,7 @@ const http = require("node:http");
       followups: [], decisions: [], settings: {}, areas: [{ id: "a1", name: "المزة", province: "دمشق" }],
       revisions: [{ order_id: t.id, revision: 2, seen: null, changes: [{ field: "total", before: 65000, after: 60000 }] }],
       ledger: ledgerRows,
-      overview: { currency: "ل.س", balance: 350000, as_of: now(), from: "2026-12-01", to: "2026-12-01", opening: 500000, closing: 350000,
+      overview: { currency: "ل.س", balance: 350000, peer_available: 250000, peer_reserved: 100000, as_of: now(), from: "2026-12-01", to: "2026-12-01", opening: 500000, closing: 350000,
         flow: { count: 3, in: 100000, out: 250000, net: -150000 }, orders: { count: 1, value: 100000, collected: 100000 },
         pickups: { count: 1, deducted: 50000, net: 48000, fees: 2000 }, payments: { count: 1, total: 200000 }, wages: { delivery: 5000, pickup: 2000, paid: null },
         adjustments: { count: 0, total: 0 }, days: [{ day: "2026-12-01", delivered: 1 }], recent: ledgerRows.slice().reverse(), backfilled_until: null },
@@ -1767,7 +1843,69 @@ const http = require("node:http");
     await financeBalance(350000, "اليوم");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.screenshot({ path: path.join(out, "ops-finance.png") });
-    await page.getByTestId("shortcut-سجل اليوم").click();
+    // 3.7 «حسابي» as a bank's home screen: the custody card split into available and reserved, quick actions, the
+    // period's money in and out, the wages apart from the custody, and the ledger grouped by day.
+    const account = page.getByTestId("account-screen");
+    await page.getByTestId("custody-split").waitFor();
+    await page.getByTestId("custody-split").getByLabel(/^متاح للتحويل والتسديد 250,000.ل\.س، محجوز لتحويل معلّق 100,000.ل\.س$/).waitFor();
+    await page.getByTestId("wages-card").waitFor();
+    assert.match(norm(await page.getByTestId("wages-card").getAttribute("aria-label")), /أجورك: 7,000 ل\.س/);
+    await page.locator('[data-testid^="day-"]').first().waitFor();
+    await page.getByTestId("feed-row-12").waitFor();
+    const accountSize = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 2000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "finance-full.png") });
+    // The same screen in «أزرق الساحل» (the owner's theme), at 390 and on a 320 phone.
+    // On a 3.4 server the preferences live behind «المزيد».
+    const themeFromHub = async (theme) => {
+      await page.getByTestId("open-hub").click();
+      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+      await page.getByTestId("theme-" + theme).click();
+      await applyPrefs();
+      await leavePrefs();
+      await page.getByTestId("tab-account").click();
+      await page.getByTestId("custody-card").waitFor();
+    };
+    await themeFromHub("coast");
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, "finance-full-coast.png") });
+    await page.setViewportSize({ width: 320, height: 1900 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, "finance-320-coast.png") });
+    await page.setViewportSize(accountSize);
+    await themeFromHub("night");
+    // An entry opens its receipt: a ticket with the reason, the references and the balance before and after.
+    await page.getByTestId("feed-row-12").click();
+    await page.getByTestId("entry-receipt").getByText(/صافي 48,000 للمسوّقة وأجرة 2,000/).waitFor();
+    await page.screenshot({ path: path.join(out, "finance-receipt.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("entry-receipt").waitFor({ state: "detached" });
+    // «كيف تكوّن؟» builds the balance step by step and says it reconciles to the cent.
+    await page.getByTestId("how-formed").click();
+    await page.getByTestId("how-waterfall").waitFor();
+    await page.getByTestId("how-balanced").waitFor();
+    await page.screenshot({ path: path.join(out, "finance-how.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("how-waterfall").waitFor({ state: "detached" });
+    // A custom period on a real calendar: a quick range, applied, reaches the server; then back to today.
+    await account.getByRole("radio", { name: "فترة مخصصة", exact: true }).click();
+    await page.getByTestId("range-calendar").waitFor();
+    await page.getByRole("radio", { name: "آخر 30 يوماً", exact: true }).click();
+    await page.screenshot({ path: path.join(out, "finance-range.png") });
+    await page.getByTestId("range-apply").click();
+    await page.getByTestId("range-edit").waitFor();
+    const customRead = calls.filter((c) => c.path.endsWith("/captain_account_overview")).at(-1).body;
+    assert.notEqual(customRead.p_from, customRead.p_to, "the custom period reaches the server");
+    await account.getByRole("radio", { name: "اليوم", exact: true }).click();
+    await page.getByTestId("range-edit").waitFor({ state: "detached" });
+    // Hiding the amounts: the eye turns and the custody card reads ••••; showing them brings the balance back.
+    await page.getByTestId("toggle-amounts").click();
+    await page.getByTestId("custody-card").getByText("••••", { exact: true }).first().waitFor();
+    await page.screenshot({ path: path.join(out, "finance-hidden.png") });
+    await page.getByTestId("toggle-amounts").click();
+    await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
+    await page.getByTestId("ledger-all").click();
     await page.getByTestId("ledger-row-12").waitFor();
     assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /قبل 600,000 ل\.س/);
     assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /بعد 550,000 ل\.س/);
@@ -1934,7 +2072,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and live theme preview with discard/apply, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

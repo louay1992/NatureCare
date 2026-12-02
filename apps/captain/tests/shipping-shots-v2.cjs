@@ -177,7 +177,7 @@ const http = require("node:http");
     }
     if (batch === 6) {
       await page.getByText("حسابي", { exact: true }).last().click(); await page.waitForTimeout(800);
-      await page.getByText("تفضيلات الكابتن").first().click(); await page.waitForTimeout(800);
+      await page.getByText("تفضيلات الكابتن").first().click(); await page.waitForTimeout(800); await page.getByTestId("pref-sections").getByText("الشحن", { exact: true }).first().click(); await page.waitForTimeout(600);
       const st = page.getByTestId("shipping-settings");
       for (let i = 0; i < 25 && !(await st.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
       await st.scrollIntoViewIfNeeded(); await shot("6-01-settings-days");
@@ -188,7 +188,7 @@ const http = require("node:http");
     }
     if (batch === 7) { // collection fees per company, in the shipping settings
       await page.getByText("حسابي", { exact: true }).last().click(); await page.waitForTimeout(800);
-      await page.getByText("تفضيلات الكابتن").first().click(); await page.waitForTimeout(800);
+      await page.getByText("تفضيلات الكابتن").first().click(); await page.waitForTimeout(800); await page.getByTestId("pref-sections").getByText("الشحن", { exact: true }).first().click(); await page.waitForTimeout(600);
       const card7 = page.getByTestId("shipping-fees");
       for (let i = 0; i < 30 && !(await card7.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
       await card7.scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await shot("7-01-fees-companies");

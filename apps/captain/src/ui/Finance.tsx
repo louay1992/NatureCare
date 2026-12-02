@@ -1,13 +1,27 @@
 // «حسابي» as the captain's financial centre (3.4): what he owes now and how it formed, the day's ledger with the
 // balance before and after every entry, receipts, and statements (PDF and Excel) — all from the one custody ledger.
+// Since 2 December 2026 it reads like a bank's home screen (owner's request, direction A «بطاقة العهدة»), without a
+// bank's language of ownership: the hero card says what is owed to the administration and splits it into available and
+// reserved; four quick actions; the period's money in and out; the captain's own wages apart from the custody; and the
+// ledger grouped by day with the balance after every entry. Colour follows the kind of an entry, never its direction
+// (paying the administration is good news, not red).
+//
+// Motion map: the screen's blocks rise in turn on first sight (40–60ms apart); the NatureCare logo breathes in the hero
+// while the very first numbers load and rests as a faint watermark after; the balance rolls to new values; the split bar
+// grows from the right; the eye turns as it hides the amounts; the period pill slides and the summary dims while new
+// numbers load (keeping its context); day groups fade in one after another; «كيف تكوّن؟» builds its waterfall step by
+// step; the receipt's stamp draws itself. Reduced motion lands everything at once.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, Share, TextInput, View } from "react-native";
+import { Animated, Easing, FlatList, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { AnimatedLogo as KitLogo, DayHeader, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+import * as Clipboard from "expo-clipboard";
 import * as FileSystem from "expo-file-system/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pull, type Refresh } from "./motion";
-import { Card, Empty, Icon, Sheet, StatusBadge, Text, useTheme, RollingNumber } from "./primitives";
+import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
+import { useAnimatedValue } from "./animation";
 import { SkeletonBlock } from "./Loading";
 import { StateButton } from "./StateButton";
 import { api } from "../services/api";
@@ -15,8 +29,9 @@ import { base64, statementHtml, statementName, statementXlsx } from "../services
 import { money } from "../domain/model";
 import {
   balanced, clock, damascusDay, ledgerIcon, ledgerKinds, shiftDay, statementKinds, when,
-  type AccountOverview, type CustodyLog, type CustodyRow, type StatementDoc,
+  type AccountOverview, type CustodyLog, type CustodyRow, type Round, type StatementDoc,
 } from "../domain/operations34";
+import type { PeerTransfer } from "../domain/peer-transfers";
 
 type Period = "today" | "week" | "month" | "custom";
 function range(p: Period, custom: { from: string; to: string }, today: string) {
@@ -33,11 +48,39 @@ function Skeleton({ h, w = "100%" }: { h: number; w?: number | `${number}%` }) {
   return <SkeletonBlock height={h} width={w} radius={14} />;
 }
 
-// ───────── One ledger row: direction, amount, time, references, balance before → after, status ─────────
+// Digits and references keep their own direction inside an Arabic line («#1043» never turns into «1043#»).
+const iso = (text: string) => "⁨" + text + "⁩";
+const weekdays = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const dayDate = (day: string) => { const [, m, d] = day.split("-").map(Number); return `${d}/${m}`; };
+const weekday = (day: string) => weekdays[new Date(day + "T12:00:00Z").getUTCDay()];
+/** «اليوم · الأربعاء 2/12», «أمس · …», or the weekday and date. */
+function dayTitle(day: string, today: string) {
+  const name = day === today ? "اليوم" : day === shiftDay(today, -1) ? "أمس" : "";
+  return (name ? name + " · " : "") + weekday(day) + " " + dayDate(day);
+}
+function refOf(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no">) {
+  return r.peer_reference ? iso(r.peer_reference) : r.order_no ? "طلب " + iso("#" + r.order_no) : r.request_no ? "قبض " + iso("#" + r.request_no) : "";
+}
+/** The colour of an entry follows its kind, never its direction: settling with the administration is good news. */
+function kindTone(kind: string, colors: ReturnType<typeof useTheme>["colors"]) {
+  if (kind === "collection") return { ink: colors.info, fill: colors.infoFill };
+  if (kind === "admin_payment") return { ink: colors.green, fill: colors.successFill };
+  if (kind === "adjustment") return { ink: colors.warning, fill: colors.warningFill };
+  return { ink: colors.primary, fill: colors.soft };
+}
+/** «+100,000 ل.س»: a left-to-right mark first, so a signed amount reads in the same order as the balance above it
+ *  (sign, digits, currency), never with the sign drifting after the number. */
+function signedText(sign: string, text: string) {
+  return "\u200e" + sign + text;
+}
+const signed = (n: number, m: (n: number) => string) => signedText(Number(n) > 0 ? "+" : "−", m(Math.abs(Number(n))));
+
+// ───────── One ledger row: kind, amount, time, references, balance before → after ─────────
 export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency: string; m: (n: number) => string; onPress: () => void }) {
   const { colors, s } = useTheme();
   const up = Number(r.amount) > 0;
-  const ref = r.peer_reference || (r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : "");
+  const tone = kindTone(r.kind, colors);
+  const ref = refOf(r);
   return (
     <Pressable
       testID={"ledger-row-" + r.seq}
@@ -47,75 +90,135 @@ export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency
       style={({ pressed }) => [{ paddingVertical: 10, paddingHorizontal: 4, gap: 4, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.soft : "transparent" }]}
     >
       <View style={[s.row, { gap: 10 }]}>
-        <View style={{ width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: up ? colors.successFill || colors.soft : colors.dangerFill }}>
-          <Icon name={ledgerIcon(r.kind)} size={17} color={up ? colors.green : colors.red} />
+        <View style={{ width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}>
+          <Icon name={ledgerIcon(r.kind)} size={17} color={tone.ink} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ fontWeight: "700" }}>{r.title}{r.party ? <Text style={[s.muted, { fontWeight: "400" }]}> · {r.party}</Text> : null}</Text>
-          <Text numberOfLines={1} style={[s.muted, { fontSize: 12 }]}>{clock(r.at)} · #{r.seq}{ref ? " · " + ref : ""} · {up ? "زيادة العهدة" : "نقص العهدة"}</Text>
+          <Text numberOfLines={1} style={[s.muted, { fontSize: 12 }]}>{clock(r.at)} · {iso("#" + r.seq)}{ref ? " · " + ref : ""} · {up ? "زيادة العهدة" : "نقص العهدة"}</Text>
         </View>
-        <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"], color: up ? colors.green : colors.red }}>{up ? "+" : "−"}{m(Math.abs(r.amount))}</Text>
+        <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{signed(r.amount, m)}</Text>
       </View>
       <View style={[s.row, { gap: 6, paddingStart: 44 }]}>
         <Text style={[s.muted, { fontSize: 12, fontVariant: ["tabular-nums"] }]}>قبل {m(r.before)}</Text>
         <Icon name="back" size={12} color={colors.muted} />
         <Text style={{ fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>بعد {m(r.after)}</Text>
         <View style={{ flex: 1 }} />
-        <StatusBadge label={r.source === "backfill" ? "مُرحّل" : "معتمدة"} tone={r.source === "backfill" ? "neutral" : "success"} />
+        {/* Only the exception carries a badge; every live entry is approved. */}
+        {r.source === "backfill" && <StatusBadge label="مُرحّل" tone="neutral" />}
       </View>
     </Pressable>
   );
 }
 
-// ───────── Receipt of one entry ─────────
+/** A ledger entry in the financial centre: kind, who, when, the amount and the balance after it. */
+function FeedRow({ r, m, onPress }: { r: CustodyRow; m: (n: number) => string; onPress: () => void }) {
+  const { colors, s } = useTheme();
+  const tone = kindTone(r.kind, colors);
+  const ref = refOf(r);
+  return (
+    <Pressable testID={"feed-row-" + r.seq} accessibilityRole="button"
+      accessibilityLabel={`${r.title}${r.party ? "، " + r.party : ""}، ${Number(r.amount) > 0 ? "زيادة" : "نقص"} ${m(Math.abs(r.amount))}، ${clock(r.at)}، الرصيد بعدها ${m(r.after)}`}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, { gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: pressed ? colors.soft : "transparent" }]}>
+      <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}>
+        <Icon name={ledgerIcon(r.kind)} size={18} color={tone.ink} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={[s.row, { gap: 8 }]}>
+          <Text numberOfLines={2} style={{ fontWeight: "700", flex: 1 }}>{r.title}</Text>
+          <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{signed(r.amount, m)}</Text>
+        </View>
+        <View style={[s.row, { gap: 8 }]}>
+          <Text numberOfLines={1} style={[s.muted, { fontSize: 12, flex: 1 }]}>{clock(r.at)}{ref ? " · " + ref : ""}{r.party ? " · " + r.party : ""}</Text>
+          {r.source === "backfill" ? <StatusBadge label="مُرحّل" tone="neutral" /> : <Text style={[s.muted, { fontSize: 11, fontVariant: ["tabular-nums"] }]}>الرصيد {m(r.after)}</Text>}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+// ───────── Receipt of one entry: a ticket with a drawn approval stamp ─────────
 function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: number; currency: string; m: (n: number) => string; onClose: () => void; onOrder?: (id: string) => void; onPeer?: (id: string) => void }) {
   const { colors, s } = useTheme();
   const [e, setE] = useState<CustodyRow | null>(null), [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     api.custodyEntry(seq).then((x) => alive && setE(x)).catch((x) => alive && setError((x as Error).message));
     return () => { alive = false; };
-  }, [seq]);
+  }, [seq, attempt]);
   const row = (label: string, value: string, strong = false) => (
     <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>{label}</Text><Text style={{ fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"] }}>{value}</Text></View>
   );
+  const tone = e ? kindTone(e.kind, colors) : null;
+  const [copied, setCopied] = useState(false);
+  const copy = async (text: string) => { await Clipboard.setStringAsync(text); setCopied(true); setTimeout(() => setCopied(false), 1600); };
+  // The ticket's actions stay pinned under it: open what the entry belongs to, or share the receipt.
+  const actions = e && (
+    <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+      {!!e.order_id && onOrder && <View style={{ flex: 1, minWidth: 120 }}><StateButton testID="receipt-open-order" outline label="فتح الطلب" icon="eye" onPress={async () => { onClose(); onOrder(e.order_id!); }} /></View>}
+      {!!e.peer_transfer_id && onPeer && <View style={{ flex: 1, minWidth: 120 }}><StateButton testID="receipt-open-peer" outline label="فتح التحويل" icon="cash" onPress={async () => { onClose(); onPeer(e.peer_transfer_id!); }} /></View>}
+      <View style={{ flex: 1, minWidth: 120 }}>
+        <StateButton label="مشاركة الإيصال" icon="share" doneLabel="تمت المشاركة" onPress={async () => {
+          await Share.share({ message: `NatureCare · ${e.reference}\n${e.title}: ${Number(e.amount) > 0 ? "+" : "−"}${money(Math.abs(e.amount), currency)}\n${when(e.at)}\nقبل ${money(e.before, currency)} · بعد ${money(e.after, currency)}\n${e.why}` });
+        }} />
+      </View>
+    </View>
+  );
   return (
-    <Sheet title="إيصال الحركة" onClose={onClose}>
-      {!e && !error && <View style={{ gap: 10 }}><Skeleton h={28} w="60%" /><Skeleton h={90} /></View>}
-      {!!error && <Text style={{ color: colors.red }}>{error}</Text>}
-      {e && (
-        <View testID="entry-receipt" style={[s.card, { gap: 8, borderStyle: "dashed", borderWidth: 1, borderColor: colors.border }]}>
-          <View style={s.row}>
-            <Icon name="receipt" size={24} color={colors.primary} />
-            <Text style={{ fontWeight: "700", flex: 1 }}>{e.title}</Text>
-            <Text style={{ fontWeight: "700", fontSize: 20, color: Number(e.amount) > 0 ? colors.green : colors.red, fontVariant: ["tabular-nums"] }}>
-              {Number(e.amount) > 0 ? "+" : "−"}{m(Math.abs(e.amount))}
-            </Text>
-          </View>
-          <View style={[s.notice, { backgroundColor: colors.soft }]}>
-            <Text style={{ fontWeight: "700", fontSize: 13 }}>لماذا تغيّر رصيدي؟</Text>
-            <Text>{e.why}</Text>
-          </View>
-          {row("الوقت", when(e.at))}
-          {row("رقم الحركة", e.reference || "#" + e.seq)}
-          {!!e.order_no && row("الطلب", "#" + e.order_no)}
-          {!!e.request_no && row("طلب القبض", "#" + e.request_no)}
-          {!!e.peer_reference && row("التحويل بين الكباتن", e.peer_reference)}
-          {!!e.party && row("الطرف", e.party)}
-          {e.net != null && row("الصافي للمسوّقة", m(Number(e.net)))}
-          {e.fee != null && row("الأجرة", m(Number(e.fee)))}
-          <View style={s.hr} />
-          {row("الرصيد قبل", m(e.before))}
-          {row("الرصيد بعد", m(e.after), true)}
-          {row("الحالة", e.backfilled ? "مُرحّلة من السجل السابق" : "معتمدة")}
-          <View style={[s.row, { gap: 8 }]}>
-            {!!e.order_id && onOrder && <View style={{ flex: 1 }}><StateButton outline label="فتح الطلب" icon="eye" onPress={async () => { onClose(); onOrder(e.order_id!); }} /></View>}
-            {!!e.peer_transfer_id && onPeer && <View style={{ flex: 1 }}><StateButton outline label="فتح التحويل" icon="cash" onPress={async () => { onClose(); onPeer(e.peer_transfer_id!); }} /></View>}
-            <View style={{ flex: 1 }}>
-              <StateButton outline label="مشاركة" icon="msg" doneLabel="تمت المشاركة" onPress={async () => {
-                await Share.share({ message: `NatureCare · ${e.reference}\n${e.title}: ${Number(e.amount) > 0 ? "+" : "−"}${money(Math.abs(e.amount), currency)}\n${when(e.at)}\nقبل ${money(e.before, currency)} · بعد ${money(e.after, currency)}\n${e.why}` });
-              }} />
+    <Sheet title="إيصال الحركة" onClose={onClose} footer={actions || undefined}>
+      {!e && !error && <View style={{ gap: 10 }}><Skeleton h={120} /><Skeleton h={28} w="60%" /><Skeleton h={90} /></View>}
+      {!!error && (
+        <View style={{ gap: 8 }}>
+          <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>
+          <StateButton outline label="إعادة المحاولة" onPress={async () => { setError(""); setAttempt((n) => n + 1); }} />
+        </View>
+      )}
+      {e && tone && (
+        <View testID="entry-receipt" style={{ gap: 0 }}>
+          {/* The ticket's head: what moved, how much, and the approval stamp drawing itself. */}
+          <View style={[s.card, { alignItems: "center", gap: 6, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingVertical: 18 }]}>
+            <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}>
+              <Icon name={ledgerIcon(e.kind)} size={24} color={tone.ink} />
             </View>
+            <Text style={{ fontWeight: "700" }}>{e.title}{e.order_no ? " " + iso("#" + e.order_no) : ""}</Text>
+            <Text style={{ fontWeight: "700", fontSize: 30, lineHeight: 44, fontVariant: ["tabular-nums"] }}>{signed(e.amount, m)}</Text>
+            <Text style={[s.muted, { fontSize: 13 }]}>{when(e.at)}</Text>
+            <View style={[s.row, { gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, backgroundColor: e.backfilled ? colors.soft : colors.successFill }]}>
+              {e.backfilled ? <Icon name="undo" size={14} color={colors.muted} /> : <StateGlyph meaning="done" size={18} />}
+              <Text style={{ fontSize: 12, fontWeight: "700", color: e.backfilled ? colors.muted : colors.green }}>{e.backfilled ? "مُرحّلة من السجل السابق" : "معتمدة"}</Text>
+            </View>
+          </View>
+          {/* The tear line: two notches and a dashed rule. */}
+          <View style={{ height: 18, justifyContent: "center", backgroundColor: colors.card, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.border }}>
+            {/* Notches the colour of the sheet, outlined like the ticket, so they read as cuts. */}
+            <View style={{ position: "absolute", right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }} />
+            <View style={{ position: "absolute", left: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }} />
+            <View style={{ marginHorizontal: 16, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border }} />
+          </View>
+          <View style={[s.card, { gap: 8, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0 }]}>
+            <View style={[s.notice, { backgroundColor: colors.soft }]}>
+              <Text style={{ fontWeight: "700", fontSize: 13 }}>لماذا تغيّر رصيدي؟</Text>
+              <Text>{e.why}</Text>
+            </View>
+            <View style={s.row}>
+              <Text style={[s.muted, { flex: 1 }]}>رقم الحركة</Text>
+              <Pressable testID="receipt-copy" accessibilityRole="button" accessibilityLabel={copied ? "نُسخ رقم الحركة" : "نسخ رقم الحركة " + (e.reference || "#" + e.seq)}
+                onPress={() => void copy(e.reference || "#" + e.seq)} style={[s.row, { gap: 6, minHeight: 36, paddingHorizontal: 8, borderRadius: 12, backgroundColor: colors.soft }]}>
+                <Icon name={copied ? "check" : "copy"} size={14} color={colors.primary} />
+                <Text style={{ fontVariant: ["tabular-nums"] }}>{e.reference || "#" + e.seq}</Text>
+              </Pressable>
+            </View>
+            {!!e.order_no && row("الطلب", "#" + e.order_no)}
+            {!!e.request_no && row("طلب القبض", "#" + e.request_no)}
+            {!!e.peer_reference && row("التحويل بين الكباتن", e.peer_reference)}
+            {!!e.party && row("الطرف", e.party)}
+            {e.net != null && row("الصافي للمسوّقة", m(Number(e.net)))}
+            {e.fee != null && row("الأجرة", m(Number(e.fee)))}
+            <View style={s.hr} />
+            {row("الرصيد قبل", m(e.before))}
+            {row("الرصيد بعد", m(e.after), true)}
           </View>
         </View>
       )}
@@ -368,8 +471,155 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
 }
 
 // ───────── The financial centre ─────────
-export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer }: {
-  captain: string; currency: string; hidden: boolean; refresh?: Refresh;
+/** A block of the screen rising into place once, `order` steps after the first (reduced motion: at once). */
+function Rise({ order = 0, children }: { order?: number; children: React.ReactNode }) {
+  const motion = useMotion();
+  const a = useAnimatedValue(motion ? 0 : 1);
+  useEffect(() => {
+    if (!motion) return;
+    Animated.timing(a, { toValue: 1, duration: 300, delay: order * 50, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+  }, [a, motion, order]);
+  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+}
+
+/** The eye that hides the amounts: it turns and swaps between open and struck as the amounts hide or show. */
+function EyeToggle({ hidden, onPress }: { hidden: boolean; onPress: () => void }) {
+  const { s } = useTheme();
+  const motion = useMotion();
+  const turn = useAnimatedValue(1);
+  const was = useRef(hidden);
+  useEffect(() => {
+    if (was.current === hidden) return;
+    was.current = hidden;
+    if (!motion) return;
+    turn.setValue(0);
+    Animated.timing(turn, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+  }, [hidden, motion, turn]);
+  return (
+    <Pressable testID="toggle-amounts" accessibilityRole="switch" accessibilityState={{ checked: hidden }} accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"}
+      onPress={onPress} style={s.iconButton}>
+      <Animated.View style={{ opacity: turn, transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["-35deg", "0deg"] }) },
+        { scale: turn.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}>
+        <Icon name={hidden ? "eyeoff" : "eye"} size={20} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** A summary line: icon, title, detail, the amount, and a chevron to the entries behind it. */
+function MoneyLine({ icon, title, detail, value, onPress, testID }: { icon: string; title: string; detail: string; value: string; onPress: () => void; testID?: string }) {
+  const { colors, s } = useTheme();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${title}: ${value}. ${detail}`} onPress={onPress}
+      style={({ pressed }) => [s.row, { gap: 12, minHeight: 58, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: pressed ? colors.soft : "transparent" }]}>
+      <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}><Icon name={icon} size={18} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <View style={[s.row, { gap: 8 }]}>
+          <Text numberOfLines={2} style={{ fontWeight: "700", flex: 1 }}>{title}</Text>
+          <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
+        </View>
+        <Text numberOfLines={3} style={[s.muted, { fontSize: 12 }]}>{detail}</Text>
+      </View>
+      <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={16} color={colors.muted} /></View>
+    </Pressable>
+  );
+}
+
+// ───────── Custom period: two dates on a month calendar (weeks start on Saturday) ─────────
+const weekHead = ["س", "ح", "ن", "ث", "ر", "خ", "ج"];
+const monthNames = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86_400_000) + 1;
+function RangeSheet({ today, initial, onApply, onClose }: { today: string; initial: { from: string; to: string }; onApply: (r: { from: string; to: string }) => void; onClose: () => void }) {
+  const { colors, s } = useTheme();
+  const [month, setMonth] = useState(initial.to.slice(0, 7));
+  const [from, setFrom] = useState<string | null>(initial.from), [to, setTo] = useState<string | null>(initial.to);
+  const [y, mo] = month.split("-").map(Number);
+  const first = `${month}-01`;
+  const offset = (new Date(first + "T12:00:00Z").getUTCDay() + 1) % 7;
+  const count = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const cells: (string | null)[] = [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)];
+  while (cells.length % 7) cells.push(null);
+  const shiftMonth = (by: number) => { const d = new Date(Date.UTC(y, mo - 1 + by, 1)); setMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`); };
+  const pick = (d: string) => {
+    if (!from || to) { setFrom(d); setTo(null); }
+    else if (d < from) setFrom(d);
+    else setTo(daysBetween(from, d) > 366 ? shiftDay(from, 365) : d);
+  };
+  const end = to || from;
+  const weekStart = shiftDay(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 1) % 7));
+  const lastMonthEnd = shiftDay(today.slice(0, 8) + "01", -1);
+  const quick: [string, string, string][] = [
+    ["أمس", shiftDay(today, -1), shiftDay(today, -1)], ["هذا الأسبوع", weekStart, today],
+    ["الشهر الماضي", lastMonthEnd.slice(0, 8) + "01", lastMonthEnd], ["آخر 30 يوماً", shiftDay(today, -29), today],
+  ];
+  return (
+    <Sheet title="اختر الفترة" onClose={onClose} footer={
+      <View style={{ gap: 8 }}>
+        <View style={[s.row, { gap: 8 }]}>
+          {[["من", from], ["إلى", end]].map(([k, v]) => (
+            <View key={k as string} style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Text style={[s.muted, { fontSize: 11 }]}>{k}</Text>
+              <Text style={{ fontWeight: "700" }}>{v ? `${weekday(v as string)} ${dayDate(v as string)}${v === today ? " (اليوم)" : ""}` : "—"}</Text>
+            </View>
+          ))}
+        </View>
+        <Button testID="range-apply" label={from && end ? `اعتماد الفترة · ${daysBetween(from, end)} ${daysBetween(from, end) === 1 ? "يوم" : daysBetween(from, end) === 2 ? "يومان" : "أيام"}` : "اختر يوم البداية"}
+          icon="check" disabled={!from} onPress={() => from && onApply({ from, to: end! })} />
+      </View>
+    }>
+      <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { gap: 8 }]}>
+        {quick.map(([label, a, b]) => {
+          const on = from === a && end === b;
+          return (
+            <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => { setFrom(a); setTo(b); setMonth(b.slice(0, 7)); }}
+              style={({ pressed }) => [s.chip, { minHeight: 40, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+              <Text style={{ fontSize: 13, fontWeight: on ? "700" : "400" }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </RtlStrip>
+      <View style={[s.row, { gap: 8 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="الشهر السابق" onPress={() => shiftMonth(-1)} style={s.iconButton}>
+          <View style={{ transform: [{ rotate: "-90deg" }] }}><Icon name="chev" size={18} /></View>
+        </Pressable>
+        <Text accessibilityRole="header" style={{ flex: 1, textAlign: "center", fontWeight: "700" }}>{monthNames[mo - 1]} {y}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="الشهر التالي" disabled={month >= today.slice(0, 7)} onPress={() => shiftMonth(1)}
+          style={[s.iconButton, { opacity: month >= today.slice(0, 7) ? 0.35 : 1 }]}>
+          <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={18} /></View>
+        </Pressable>
+      </View>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        {weekHead.map((d) => <Text key={d} style={[s.muted, { width: `${100 / 7}%`, textAlign: "center", fontSize: 12 }]}>{d}</Text>)}
+      </View>
+      <View testID="range-calendar" style={{ flexDirection: "row-reverse", flexWrap: "wrap" }}>
+        {cells.map((d, i) => {
+          if (!d) return <View key={"x" + i} style={{ width: `${100 / 7}%`, height: 44 }} />;
+          const future = d > today, edge = d === from || d === end, inside = !!from && !!end && d > from && d < end;
+          return (
+            <Pressable key={d} testID={"range-day-" + d} accessibilityRole="button" accessibilityLabel={`${weekday(d)} ${dayDate(d)}`} accessibilityState={{ selected: edge || inside, disabled: future }}
+              disabled={future} onPress={() => pick(d)} style={{ width: `${100 / 7}%`, height: 44, alignItems: "center", justifyContent: "center" }}>
+              {(inside || (edge && from !== end)) && <View style={{ position: "absolute", top: 6, bottom: 6, left: d === end && from !== end ? "50%" : 0, right: d === from && from !== end ? "50%" : 0, backgroundColor: colors.soft }} />}
+              <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: edge ? colors.action : "transparent",
+                borderWidth: d === today && !edge ? 1 : 0, borderColor: colors.primary }}>
+                <Text style={{ fontWeight: edge ? "700" : "400", color: edge ? "#fff" : future ? colors.muted : colors.text, opacity: future ? 0.45 : 1, fontVariant: ["tabular-nums"] }}>{Number(d.slice(8))}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[s.muted, { fontSize: 12 }]}>لا تواريخ بعد اليوم. أطول فترة سنة.</Text>
+    </Sheet>
+  );
+}
+
+type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer";
+const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد"], ["peer", "تحويلات"]];
+const FEED_LIMIT = 30;
+
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer }: {
+  captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
+  /** From a receipt: the order or the peer transfer the entry belongs to. */
+  onOrder?: (id: string) => void; onPeerTransfer?: (id: string) => void;
   onToggleHidden: () => void; onHub: () => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
   onStatement: (kind?: StatementDoc["kind"]) => void; onRound: () => void; onPickups: () => void;
   onPeer?: () => void;
@@ -377,8 +627,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
   const [period, setPeriod] = useState<Period>("today");
-  const [custom] = useState({ from: shiftDay(today, -6), to: today });
+  const [custom, setCustom] = useState({ from: shiftDay(today, -6), to: today });
+  const [picking, setPicking] = useState(false);
   const [o, setO] = useState<AccountOverview | null>(null), [error, setError] = useState(""), [loading, setLoading] = useState(true);
+  const [log, setLog] = useState<CustodyLog | null>(null), [logError, setLogError] = useState("");
+  const [pending, setPending] = useState<PeerTransfer[]>([]), [round, setRound] = useState<Round | null>(null);
+  const [kind, setKind] = useState<FeedKind>("all");
   const [how, setHow] = useState(false), [receipt, setReceipt] = useState<number | null>(null);
   const r = useMemo(() => range(period, custom, today), [period, custom, today]);
   const read = useRef(0);
@@ -387,150 +641,310 @@ export function FinanceCenter({ captain, currency, hidden, refresh, onToggleHidd
     const n = ++read.current;
     setLoading(true);
     setError("");
+    setLogError("");
     try { const x = await api.accountOverview(r.from, r.to); if (n === read.current) setO(x); }
     catch (e) { if (n === read.current) setError((e as Error).message); }
     finally { if (n === read.current) setLoading(false); }
+    api.custodyLog({ from: r.from, to: r.to, desc: true, limit: FEED_LIMIT }).then((x) => { if (n === read.current) setLog(x); })
+      .catch((e) => { if (n === read.current) setLogError((e as Error).message); });
+    // Optional on older servers: pending transfers and the last round only add context. Pending transfers are read
+    // whatever the transfer shortcut shows, so a reserved amount on the card always has its entries under «معلّقة».
+    api.peerPage({ kind: "cash", direction: "outgoing", status: "pending" }).then((x) => { if (n === read.current) setPending(x.rows || []); }).catch(() => {});
+    api.rounds().then((x) => { if (n === read.current) setRound(x?.[0] || null); }).catch(() => {});
   }, [r]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
   const maxDay = Math.max(1, ...(o?.days || []).map((d) => d.delivered));
-  const tile = (key: string, icon: string, title: string, main: string, sub: string, onPress: () => void) => (
-    <Pressable key={key} testID={"summary-" + key} accessibilityRole="button" accessibilityLabel={`${title}: ${main}. ${sub}`} onPress={onPress}
-      style={({ pressed }) => [s.card, { flexBasis: "47%", flexGrow: 1, gap: 4, padding: 12, opacity: pressed ? 0.8 : 1 }]}>
-      <View style={[s.row, { gap: 6 }]}><Icon name={icon} size={16} color={colors.primary} /><Text style={[s.muted, { fontSize: 12, flex: 1 }]} numberOfLines={1}>{title}</Text></View>
-      <Text style={{ fontWeight: "700", fontSize: 17, fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>{main}</Text>
-      <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={2}>{sub}</Text>
-    </Pressable>
-  );
+  const rangeText = r.from === r.to ? dayTitle(r.from, today) : `${dayDate(r.from)} ← ${dayDate(r.to)}`;
+  const syncState: "fresh" | "refreshing" | "stale" = loading ? "refreshing" : error && o ? "stale" : "fresh";
+  const syncLabel = !o ? "جارٍ التحميل" : syncState === "refreshing" ? "جارٍ التحديث" : syncState === "stale" ? "آخر قيم محفوظة · " + clock(o.as_of) : "محدّث " + clock(o.as_of);
+  // The ledger, grouped by Damascus day; a day's net only when all its entries are on screen.
+  const groups = useMemo(() => {
+    const rows = (log?.rows || []).filter((x) => kind === "all" || (kind === "peer" ? x.kind.startsWith("peer_") : x.kind === kind));
+    const out: { day: string; rows: CustodyRow[] }[] = [];
+    for (const x of rows) {
+      const d = damascusDay(x.at);
+      if (out.at(-1)?.day !== d) out.push({ day: d, rows: [] });
+      out.at(-1)!.rows.push(x);
+    }
+    return out;
+  }, [log, kind]);
+  const truncated = (log?.rows.length || 0) >= FEED_LIMIT;
+  const lastRound = round ? (round.status === "acknowledged" ? "روجعت ✓" : "بانتظار المراجعة") : undefined;
+  const actions: QuickActionItem[] = [
+    { key: "round", testID: "close-round", label: "إقفال الجولة", accent: true, caption: lastRound, icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
+    ...(onPeer ? [{ key: "peer", testID: "finance-peer-transfer", label: "تحويل لكابتن", icon: (c: string) => <Icon name="swap" size={22} color={c} />, onPress: onPeer,
+      disabled: !!o && Number(o.peer_available ?? o.balance) <= 0, hint: "لا مبلغ متاح للتحويل الآن" }] : []),
+    { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="cash" size={22} color={c} />, onPress: onPickups },
+    { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
+  ];
+  const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;
+  // The balance stays on one line on a 320 phone: the size follows the room for its digits, never wrapping «ل.س».
+  const { width } = useWindowDimensions();
+  const digitsLong = o ? money(o.balance, currency).length : 10;
+  const amountSize = Math.max(26, Math.min(40, Math.floor((Math.min(width, 760) - 80) / (digitsLong * 0.62))));
   return (
     <View style={{ flex: 1 }}>
     <Pull refresh={refresh ? { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(); } } : undefined}>
       <ScrollView contentContainerStyle={s.content} testID="account-screen">
-        {/* Header: «حسابي — مركزك المالي», the captain, the last update; settings live behind the gear. */}
-        <View style={[s.row, { gap: 8 }]}>
-          <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={s.pageTitle}>حسابي</Text>
-            <Text style={[s.muted, { fontSize: 13 }]}>مركزك المالي · {captain}{o ? " · آخر تحديث " + clock(o.as_of) : ""}</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} onPress={onToggleHidden} style={s.iconButton}>
-            <Icon name={hidden ? "eye" : "lock"} size={20} />
-          </Pressable>
-          <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الإعدادات والمزيد" onPress={onHub} style={s.iconButton}>
-            <Icon name="sliders" size={20} />
-          </Pressable>
-        </View>
-        {/* The main card: what is owed now (custody), and how it formed. */}
-        <LinearGradient colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 8 }}>
-          <Text style={{ color: "rgba(255,255,255,.8)", fontSize: 13 }}>المتبقي لتسليمه للإدارة (عهدتك الآن)</Text>
-          {o ? (
-            hidden ? <Text style={{ color: "#fff", fontSize: 32, fontWeight: "700" }}>••••</Text>
-              : <RollingNumber value={Number(o.balance)} format={(n) => money(n, currency)} style={{ color: "#fff", fontSize: 32, lineHeight: 50, fontWeight: "700" }} />
-          ) : <Skeleton h={44} w="70%" />}
+        <Rise>
           <View style={[s.row, { gap: 8 }]}>
-            <Pressable testID="how-formed" accessibilityRole="button" onPress={() => setHow(true)} style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: "rgba(255,255,255,.16)", justifyContent: "center" }}>
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>كيف تكوّن هذا المبلغ؟</Text>
+            <View style={{ flex: 1 }}>
+              <Text accessibilityRole="header" style={s.pageTitle}>حسابي</Text>
+              <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي · {captain}</Text>
+            </View>
+            <EyeToggle hidden={hidden} onPress={onToggleHidden} />
+            <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الإعدادات والمزيد" onPress={onHub}
+              style={[s.iconButton, { backgroundColor: colors.soft }]}>
+              <Text style={{ fontWeight: "700", color: colors.primary, fontSize: 17 }}>{(captain.trim()[0] || "ك").toUpperCase()}</Text>
             </Pressable>
-            <Text style={{ color: "rgba(255,255,255,.7)", fontSize: 12, flex: 1 }}>عهدة نقدية وليست أرباحك</Text>
           </View>
-        </LinearGradient>
-        {o?.peer_reserved != null && <Card style={{ gap: 4 }}>
-          <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>محجوز لتحويلات معلّقة</Text><Text>{m(Number(o.peer_reserved))}</Text></View>
-          <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>متاح للتحويل والتسديد</Text><Text style={{ fontWeight: "700" }}>{m(Number(o.peer_available))}</Text></View>
-        </Card>}
-        {/* Shortcuts: today's ledger is one tap from the first screen. */}
-        <View style={[s.row, { gap: 8 }]}>
-          {[["سجل اليوم", "receipt", () => onLedger({ from: today, to: today })], ["كشف حساب", "chart", () => onStatement("all")],
-            ["التسديدات", "wallet", () => onLedger({ from: r.from, to: r.to, kind: "admin_payment" })], ["الأجور", "cash", () => onStatement("wages")]].map(([label, icon, go]) => (
-            <Pressable key={label as string} testID={"shortcut-" + label} accessibilityRole="button" accessibilityLabel={label as string} onPress={go as () => void}
-              style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 4, paddingVertical: 10, borderRadius: 16, backgroundColor: pressed ? colors.soft : colors.card, borderWidth: 1, borderColor: colors.border })}>
-              <Icon name={icon as string} size={20} color={colors.primary} />
-              <Text style={{ fontSize: 12, fontWeight: "700" }} numberOfLines={1}>{label as string}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {/* The period of the summaries, written out. */}
-        <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-          {(["today", "week", "month"] as Period[]).map((p) => (
-            <Pressable key={p} accessibilityRole="radio" accessibilityState={{ checked: period === p }} onPress={() => setPeriod(p)}
-              style={[s.chip, { backgroundColor: period === p ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }]}>
-              <Text style={{ color: period === p ? "#fff" : colors.text, fontWeight: "700", fontSize: 13 }}>{periodLabel[p]}</Text>
-            </Pressable>
-          ))}
-          <Pressable accessibilityRole="button" onPress={() => onLedger({ from: custom.from, to: custom.to })} style={[s.chip, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
-            <Text style={{ fontWeight: "700", fontSize: 13 }}>فترة مخصصة</Text>
-          </Pressable>
-        </View>
+        </Rise>
+        {/* The custody card: what is owed to the administration now, split into available and reserved. */}
+        <Rise order={1}>
+          <LinearGradient testID="custody-card" colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
+            style={{ borderRadius: 24, padding: 18, gap: 10, overflow: "hidden" }}>
+            {/* The NatureCare emblem rests as a faint watermark; it breathes in the middle while the first numbers load. */}
+            {o && <View pointerEvents="none" style={{ position: "absolute", left: -24, bottom: -28, opacity: 0.1 }}><KitLogo size={150} active={false} label="" /></View>}
+            <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+              <View style={[s.row, { gap: 6, paddingHorizontal: 10, minHeight: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,.14)" }]}>
+                <Icon name="wallet" size={14} color="#fff" />
+                <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>عهدة نقدية للإدارة</Text>
+              </View>
+              <View style={{ flex: 1 }} />
+              <SyncChip testID="sync-chip" onDark state={syncState} label={syncLabel} />
+            </View>
+            <Text style={{ color: "rgba(255,255,255,.82)", fontSize: 13 }}>المتبقي لتسليمه للإدارة</Text>
+            {o ? (
+              hidden ? <Text accessibilityLabel="المبلغ مخفي" style={{ color: "#fff", fontSize: 40, lineHeight: 56, fontWeight: "700" }}>••••</Text>
+                : <RollingNumber testID="custody-amount" lines={1} value={Number(o.balance)} format={(n) => money(n, currency)}
+                    style={{ color: "#fff", fontSize: amountSize, lineHeight: Math.round(amountSize * 1.4), fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+            ) : (
+              <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><KitLogo size={44} mode="wait" label="جارٍ تحميل المركز المالي" /></View>
+            )}
+            {/* The split is an exception: only when part of the custody is actually held by a pending transfer. */}
+            {!!o && Number(o.peer_reserved ?? 0) > 0 && (
+              <SplitBar testID="custody-split" parts={[
+                { key: "available", label: "متاح للتحويل والتسديد", value: Number(o.peer_available), text: m(Number(o.peer_available)), tone: "light" },
+                { key: "reserved", label: "محجوز لتحويل معلّق", value: Number(o.peer_reserved), text: m(Number(o.peer_reserved)), tone: "accent" },
+              ]} />
+            )}
+            <View style={[s.row, { gap: 10, marginTop: 2 }]}>
+              <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={() => setHow(true)}
+                style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: pressed ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.18)" }]}>
+                <Icon name="chart" size={16} color="#fff" />
+                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>كيف تكوّن؟</Text>
+              </Pressable>
+              <Text style={{ color: "rgba(255,255,255,.78)", fontSize: 12, flex: 1 }}>نقد الشركة بعهدتك، وليس أرباحك</Text>
+            </View>
+          </LinearGradient>
+        </Rise>
+        <Rise order={2}><QuickActions items={actions} /></Rise>
         {!!error && (
-          <View style={{ gap: 6 }}>
-            <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>
+          <View style={[s.notice, { backgroundColor: colors.dangerFill, gap: 6 }]}>
+            <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{o ? "تعذّر تحديث المركز المالي. تبقى آخر قيم محفوظة ظاهرة." : error}</Text>
             <StateButton outline label="إعادة المحاولة" onPress={load} />
           </View>
         )}
-        {loading && !o ? (
-          <View style={{ gap: 10 }}><View style={[s.row, { gap: 10 }]}><Skeleton h={96} w="48%" /><Skeleton h={96} w="48%" /></View><Skeleton h={120} /></View>
-        ) : o && (
-          <>
-            <View style={[s.row, { flexWrap: "wrap", gap: 10 }]}>
-              {tile("orders", "box", "الطلبات المسلّمة", `${o.orders.count} · ${m(o.orders.value)}`,
-                Number(o.orders.collected) !== Number(o.orders.value) ? `المحصّل فعلياً ${m(o.orders.collected)}` : "المحصّل مطابق لقيمتها",
-                () => onLedger({ from: r.from, to: r.to, kind: "collection" }))}
-              {tile("pickups", "cash", "طلبات القبض المسلّمة", `${o.pickups.count} · ${m(o.pickups.deducted)}`, `خُصم من العهدة · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`, onPickups)}
-              {tile("payments", "wallet", "المسلّم للإدارة", m(o.payments.total), `${o.payments.count} تسديد معتمد`, () => onLedger({ from: r.from, to: r.to, kind: "admin_payment" }))}
-              {tile("wages", "chart", "أجورك", m(Number(o.wages.delivery) + Number(o.wages.pickup)), `توصيل ${m(o.wages.delivery)} · قبض ${m(o.wages.pickup)}`, () => onStatement("wages"))}
-              {Number(o.adjustments.count) > 0 && tile("adjust", "undo", "تسويات ومرتجعات", m(o.adjustments.total), `${o.adjustments.count} قيد`, () => onLedger({ from: r.from, to: r.to, kind: "adjustment" }))}
+        {/* The period: what came in and went out of the custody, and where from. */}
+        <Rise order={3}>
+          <Card style={{ gap: 12, padding: 0, paddingTop: 14, overflow: "hidden" }}>
+            <View style={[s.row, { gap: 8, paddingHorizontal: 14 }]}>
+              <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>ملخّص الفترة</Text>
+              {period === "custom" && (
+                <Pressable testID="range-edit" accessibilityRole="button" accessibilityLabel="تعديل الفترة" onPress={() => setPicking(true)} style={[s.row, { gap: 4, minHeight: 36, paddingHorizontal: 8 }]}>
+                  <Icon name="calendar" size={14} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>تعديل</Text>
+                </Pressable>
+              )}
+              <Text style={[s.muted, { fontSize: 12 }]}>{rangeText}</Text>
             </View>
-            <Card style={{ gap: 8 }}>
-              <View style={s.row}>
-                <Text style={{ fontWeight: "700", flex: 1 }}>ملخص {periodLabel[period]} المالي</Text>
-                <Text style={[s.muted, { fontSize: 12 }]}>{o.from === o.to ? o.from : `${o.from} ← ${o.to}`}</Text>
+            <View style={{ paddingHorizontal: 14 }}>
+              <Segmented label="فترة الملخّص" maxInTrack={4} value={period} onChange={(p) => { if (p === "custom") setPicking(true); else setPeriod(p); }} options={[
+                { key: "today", label: "اليوم" }, { key: "week", label: "7 أيام", accessibilityLabel: "آخر 7 أيام" },
+                { key: "month", label: "الشهر", accessibilityLabel: "هذا الشهر" }, { key: "custom", label: "فترة", accessibilityLabel: "فترة مخصصة" },
+              ]} />
+            </View>
+            {loading && !o ? (
+              <View style={{ gap: 10, padding: 14 }}><Skeleton h={22} /><Skeleton h={22} w="80%" /><Skeleton h={58} /><Skeleton h={58} /></View>
+            ) : o && (
+              <View style={{ gap: 4, opacity: loading ? 0.55 : 1 }}>
+                <View style={{ paddingHorizontal: 14 }}>
+                  <FlowBars rows={[
+                    { key: "in", label: "دخل العهدة", value: Number(o.flow.in), text: signedText("+", m(o.flow.in)) },
+                    { key: "out", label: "خرج منها", value: Number(o.flow.out), text: signedText("−", m(o.flow.out)) },
+                  ]} footer={
+                    <View style={[s.row, { gap: 8 }]}>
+                      <Text style={[s.muted, { fontSize: 12, flex: 1 }]}>رصيد البداية {m(o.opening)}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>صافي التغيّر {signedText(Number(o.flow.net) >= 0 ? "+" : "−", m(Math.abs(o.flow.net)))}</Text>
+                    </View>
+                  } />
+                </View>
+                <View style={{ borderTopWidth: 1, borderColor: colors.border, marginTop: 8 }}>
+                  <MoneyLine testID="summary-orders" icon="box" title="الطلبات المسلّمة" value={m(o.orders.collected)}
+                    detail={`${o.orders.count} طلب${Number(o.orders.collected) !== Number(o.orders.value) ? " · قيمتها " + m(o.orders.value) : ""}`}
+                    onPress={() => onLedger({ from: r.from, to: r.to, kind: "collection" })} />
+                  <MoneyLine testID="summary-pickups" icon="cash" title="طلبات القبض" value={m(o.pickups.deducted)}
+                    detail={`${o.pickups.count} مسلّم · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`} onPress={onPickups} />
+                  <MoneyLine testID="summary-payments" icon="wallet" title="المسلّم للإدارة" value={m(o.payments.total)}
+                    detail={`${o.payments.count} تسديد معتمد`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "admin_payment" })} />
+                  {Number(o.adjustments.count) > 0 && <MoneyLine testID="summary-adjust" icon="undo" title="تسويات ومرتجعات" value={m(o.adjustments.total)}
+                    detail={`${o.adjustments.count} قيد`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "adjustment" })} />}
+                </View>
               </View>
-              <View style={[s.row, { flexWrap: "wrap", gap: 10 }]}>
-                {[["العمليات", String(o.flow.count)], ["الزيادة", "+" + m(o.flow.in)], ["النقص", "−" + m(o.flow.out)], ["الصافي", (Number(o.flow.net) >= 0 ? "+" : "−") + m(Math.abs(o.flow.net))]].map(([k, v]) => (
-                  <View key={k} style={{ minWidth: "22%", flexGrow: 1 }}><Text style={[s.muted, { fontSize: 12 }]}>{k}</Text><Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v}</Text></View>
+            )}
+          </Card>
+        </Rise>
+        {/* The captain's own money, apart from the custody. */}
+        {o && (
+          <Rise order={4}>
+            <Pressable testID="wages-card" accessibilityRole="button" accessibilityLabel={`أجورك: ${m(wages)}. ليست جزءاً من العهدة`} onPress={() => onStatement("wages")}
+              style={({ pressed }) => [s.row, { gap: 12, padding: 14, borderRadius: 20, backgroundColor: colors.successFill, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}>
+              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="star" size={20} color={colors.green} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontWeight: "700" }}>أجورك</Text>
+                <Text numberOfLines={3} style={[s.muted, { fontSize: 12 }]}>توصيل {m(o.wages.delivery)} · قبض {m(o.wages.pickup)} · ليست من العهدة</Text>
+              </View>
+              <Text style={{ fontWeight: "700", fontSize: 17, color: colors.green, fontVariant: ["tabular-nums"] }}>{m(wages)}</Text>
+            </Pressable>
+          </Rise>
+        )}
+        {/* The ledger: pending first, then each day with its entries and the balance after each. */}
+        <Rise order={5}>
+          <View style={{ gap: 8 }}>
+            <View style={[s.row, { gap: 8 }]}>
+              <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>الحركات</Text>
+              <Pressable testID="ledger-all" accessibilityRole="button" accessibilityLabel="عرض كل الحركات" onPress={() => onLedger({ from: r.from, to: r.to })}
+                style={[s.row, { gap: 4, minHeight: 40, paddingHorizontal: 6 }]}>
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>عرض الكل</Text>
+                <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color={colors.primary} /></View>
+              </Pressable>
+            </View>
+            <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { gap: 8 }]}>
+              {feedKinds.map(([k, label]) => {
+                const on = kind === k;
+                return (
+                  <Pressable key={k} testID={"feed-kind-" + k} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => setKind(k)}
+                    style={({ pressed }) => [s.chip, { minHeight: 40, backgroundColor: on ? colors.action : colors.card, borderWidth: 1, borderColor: on ? colors.action : colors.border, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: on ? "#fff" : colors.text }}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </RtlStrip>
+            {pending.length > 0 && (kind === "all" || kind === "peer") && (
+              <View style={{ gap: 6 }}>
+                <DayHeader title="معلّقة" trailing="لا تدخل في الرصيد الجاري" />
+                {pending.map((t) => (
+                  <Pressable key={t.id} testID={"pending-" + t.id} accessibilityRole="button" onPress={() => (onPeerTransfer ? onPeerTransfer(t.id) : onPeer?.())}
+                    accessibilityLabel={`تحويل عهدة إلى ${t.receiver_name}، ${m(Number(t.amount || 0))}، بانتظار استلامه`}
+                    style={[s.row, { gap: 12, padding: 12, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: colors.accent, backgroundColor: colors.warningFill }]}>
+                    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="hourglass" size={18} color={colors.warning} /></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={{ fontWeight: "700" }}>تحويل عهدة لكابتن</Text>
+                      <Text numberOfLines={1} style={[s.muted, { fontSize: 12 }]}>إلى {t.receiver_name} · بانتظار استلامه منذ {clock(t.created_at)}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-start", gap: 2 }}>
+                      <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{m(Number(t.amount || 0))}</Text>
+                      <StatusBadge label="محجوز" tone="warning" />
+                    </View>
+                  </Pressable>
                 ))}
               </View>
-              {o.recent.map((x) => <LedgerRow key={x.seq} r={x} currency={currency} m={m} onPress={() => setReceipt(x.seq)} />)}
-              {!o.recent.length && <Text style={s.muted}>لا حركات بعد.</Text>}
-              <StateButton outline label="عرض السجل كاملاً" icon="receipt" onPress={async () => onLedger({ from: r.from, to: r.to })} />
-            </Card>
-            {onPeer && <StateButton testID="finance-peer-transfer" label="تحويل لكابتن" icon="cash" outline onPress={async () => onPeer()} />}
-            <Pressable testID="close-round" accessibilityRole="button" onPress={onRound}
-              style={({ pressed }) => [s.card, s.row, { gap: 10, opacity: pressed ? 0.85 : 1 }]}>
-              <Icon name="lock" size={22} color={colors.primary} />
-              <View style={{ flex: 1 }}><Text style={{ fontWeight: "700" }}>إقفال جولة اليوم</Text><Text style={[s.muted, { fontSize: 12 }]}>مراجعة المسلّم والمؤجل والمرتجع والمطلوب للإدارة</Text></View>
-              <Icon name="chev" size={16} color={colors.muted} />
-            </Pressable>
-            {/* Delivery count is secondary and separate from money. */}
-            {!!o.days.length && (
-              <Card style={{ gap: 8 }}>
-                <Text style={{ fontWeight: "700" }}>تسليماتك</Text>
-                <View style={[s.row, { alignItems: "flex-end", gap: 6, height: 70 }]}>
-                  {o.days.map((d) => (
-                    <View key={d.day} style={{ flex: 1, alignItems: "center", gap: 2 }} accessible accessibilityLabel={`${d.day}: ${d.delivered} طلب`}>
-                      <Text style={[s.muted, { fontSize: 11 }]}>{d.delivered}</Text>
-                      <View style={{ width: "70%", height: 6 + (d.delivered / maxDay) * 44, borderRadius: 6, backgroundColor: d.day === today ? colors.accent : colors.soft }} />
-                      <Text style={[s.muted, { fontSize: 10 }]}>{d.day === today ? "اليوم" : d.day.slice(8)}</Text>
-                    </View>
-                  ))}
-                </View>
-              </Card>
             )}
-            {o.backfilled_until && <Text style={[s.muted, { fontSize: 12 }]}>الحركات حتى {when(o.backfilled_until)} مُرحّلة من السجل السابق بقيمها الحالية.</Text>}
-          </>
+            {!log && !logError ? (
+              <View style={{ gap: 8 }}><Skeleton h={18} w="40%" /><Skeleton h={60} /><Skeleton h={60} /></View>
+            ) : logError && !log ? (
+              <View style={[s.notice, { backgroundColor: colors.dangerFill, gap: 6 }]}>
+                <Text accessibilityRole="alert" style={{ color: colors.red }}>تعذّر تحميل الحركات. {logError}</Text>
+                <StateButton outline label="إعادة المحاولة" onPress={load} />
+              </View>
+            ) : groups.length ? (
+              groups.map((g, i) => {
+                const net = g.rows.reduce((n, x) => n + Number(x.amount), 0);
+                const whole = !(truncated && i === groups.length - 1) && kind === "all";
+                return (
+                  <Rise key={g.day} order={i}>
+                    <View style={{ gap: 4 }}>
+                      <DayHeader testID={"day-" + g.day} title={dayTitle(g.day, today)} trailing={whole && !hidden ? "صافي " + signedText(net >= 0 ? "+" : "−", money(Math.abs(net), currency)) : undefined} />
+                      <View style={[s.card, { padding: 0, overflow: "hidden" }]}>
+                        {g.rows.map((x, j) => (
+                          <View key={x.seq} style={j ? { borderTopWidth: 1, borderColor: colors.border } : undefined}>
+                            <FeedRow r={x} m={m} onPress={() => setReceipt(x.seq)} />
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  </Rise>
+                );
+              })
+            ) : (
+              <View testID="feed-empty" style={[s.card, { alignItems: "center", gap: 8, paddingVertical: 22 }]}>
+                <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}><Icon name="receipt" size={24} /></View>
+                <Text style={{ fontWeight: "700" }}>{kind === "all" ? "لا حركات في هذه الفترة" : "لا حركات من هذا النوع في الفترة"}</Text>
+                <Text style={[s.muted, { fontSize: 13, textAlign: "center" }]}>الرصيد المرحّل من قبلها {m(log?.opening ?? o?.opening ?? 0)}</Text>
+                {period === "today" && kind === "all" && <Button outline label="عرض آخر 7 أيام" icon="calendar" onPress={() => setPeriod("week")} />}
+              </View>
+            )}
+            {truncated && <Button outline label="عرض كل حركات الفترة" icon="receipt" onPress={() => onLedger({ from: r.from, to: r.to })} />}
+          </View>
+        </Rise>
+        {/* Deliveries are secondary and separate from money. One day says nothing as a chart (its count is in the
+            summary), so the chart shows only over several days: a fixed column per day, today in gold, the total. */}
+        {(o?.days.length || 0) > 1 && (
+          <Card style={{ gap: 10 }} testID="deliveries-card">
+            <View style={[s.row, { gap: 8 }]}>
+              <Text style={{ fontWeight: "700", flex: 1 }}>تسليماتك · آخر {o!.days.length} أيام</Text>
+              <Text style={[s.muted, { fontSize: 13, fontVariant: ["tabular-nums"] }]}>{o!.days.reduce((n, d) => n + d.delivered, 0)} طلب</Text>
+            </View>
+            <View style={[s.row, { alignItems: "flex-end", justifyContent: "space-around", height: 84 }]}>
+              {o!.days.map((d) => (
+                <View key={d.day} style={{ width: 34, alignItems: "center", gap: 3 }} accessible accessibilityLabel={`${weekday(d.day)} ${dayDate(d.day)}: ${d.delivered} طلب`}>
+                  <Text style={[s.muted, { fontSize: 11, fontVariant: ["tabular-nums"] }]}>{d.delivered}</Text>
+                  <View style={{ width: 18, height: 4 + (d.delivered / maxDay) * 46, borderRadius: 6, backgroundColor: d.day === today ? colors.accent : colors.soft }} />
+                  <Text style={{ fontSize: 10, fontWeight: d.day === today ? "700" : "400", color: d.day === today ? colors.text : colors.muted }}>
+                    {d.day === today ? "اليوم" : weekday(d.day).replace("ال", "").slice(0, 3)}
+                  </Text>
+                  <Text style={[s.muted, { fontSize: 9, fontVariant: ["tabular-nums"] }]}>{dayDate(d.day)}</Text>
+                </View>
+              ))}
+            </View>
+          </Card>
         )}
+        {o?.backfilled_until && <Text style={[s.muted, { fontSize: 12 }]}>الحركات حتى {when(o.backfilled_until)} مُرحّلة من السجل السابق بقيمها الحالية.</Text>}
       </ScrollView>
     </Pull>
       {how && o && (
-        <Sheet title="كيف تكوّن هذا المبلغ؟" onClose={() => setHow(false)}>
-          <Text style={s.muted}>{periodLabel[period]}: {o.from === o.to ? o.from : `${o.from} ← ${o.to}`}</Text>
-          {[["رصيدك في بداية الفترة", m(o.opening)], ["+ تحصيل الطلبات المسلّمة", m(o.orders.collected)], ["− صرف طلبات القبض (الصافي + الأجرة)", m(o.pickups.deducted)],
-            ["− ما سلّمته للإدارة", m(o.payments.total)], ["− أجور طلبات مدفوعة من الرصيد", m(o.wallet_fees ?? 0)], ["± تسويات ومرتجعات", m(o.adjustments.total)]].map(([k, v]) => (
-            <View key={k} style={[s.row, { paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border }]}><Text style={{ flex: 1 }}>{k}</Text><Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v}</Text></View>
-          ))}
-          <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>= {o.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة"}</Text><Text style={{ fontWeight: "700", fontSize: 18 }}>{m(o.closing)}</Text></View>
+        <Sheet title="كيف تكوّن هذا المبلغ؟" onClose={() => setHow(false)} footer={
+          <Button outline label="عرض الحركات التي كوّنته" icon="receipt" onPress={() => { setHow(false); onLedger({ from: r.from, to: r.to }); }} />
+        }>
+          <Text style={s.muted}>{periodLabel[period]}: {rangeText}</Text>
+          <Waterfall testID="how-waterfall" steps={[
+            { key: "opening", label: "رصيدك في بداية الفترة", value: Number(o.opening), text: m(o.opening), kind: "start" },
+            { key: "orders", label: "+ تحصيل الطلبات المسلّمة", value: Number(o.orders.collected), text: signedText("+", m(o.orders.collected)), kind: "plus" },
+            { key: "pickups", label: "− صرف طلبات القبض (الصافي + الأجرة)", value: Number(o.pickups.deducted), text: signedText("−", m(o.pickups.deducted)), kind: "minus" },
+            { key: "payments", label: "− ما سلّمته للإدارة", value: Number(o.payments.total), text: signedText("−", m(o.payments.total)), kind: "minus" },
+            ...(Number(o.wallet_fees ?? 0) ? [{ key: "fees", label: "− أجور طلبات مدفوعة من الرصيد", value: Number(o.wallet_fees), text: signedText("−", m(Number(o.wallet_fees))), kind: "minus" as const }] : []),
+            ...(Number(o.adjustments.total) ? [{ key: "adjust", label: "± تسويات ومرتجعات", value: Number(o.adjustments.total), text: m(o.adjustments.total), kind: "plus" as const }] : []),
+            { key: "closing", label: "= " + (r.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة"), value: Number(o.closing), text: m(o.closing), kind: "total" },
+          ]} />
+          {balanced({ opening: o.opening, closing: o.closing, day: o.flow }) ? (
+            <View testID="how-balanced" style={[s.row, s.notice, { gap: 8, backgroundColor: colors.successFill }]}>
+              <StateGlyph meaning="done" size={22} />
+              <Text style={{ flex: 1, fontSize: 13 }}><Text style={{ fontWeight: "700", color: colors.green }}>مطابق · </Text>البداية + الزيادة − النقص = النهاية، حتى آخر قرش.</Text>
+            </View>
+          ) : (
+            <View style={[s.row, s.notice, { gap: 8, backgroundColor: colors.warningFill }]}>
+              <StateGlyph meaning="attention" size={22} />
+              <Text style={{ flex: 1, fontSize: 13 }}>الحركات لم تكتمل بعد لهذه الفترة. افتحها لترى كل قيد.</Text>
+            </View>
+          )}
           <Text style={[s.muted, { fontSize: 12 }]}>طلب القبض يخصم قيمته كاملة مرة واحدة. أجورك ليست جزءاً من العهدة.</Text>
         </Sheet>
       )}
-      {receipt !== null && <EntryReceipt seq={receipt} currency={currency} m={m} onClose={() => setReceipt(null)} />}
+      {picking && (
+        <RangeSheet today={today} initial={period === "custom" ? custom : { from: r.from, to: r.to }} onClose={() => setPicking(false)}
+          onApply={(x) => { setCustom(x); setPeriod("custom"); setPicking(false); }} />
+      )}
+      {receipt !== null && <EntryReceipt seq={receipt} currency={currency} m={m} onClose={() => setReceipt(null)} onOrder={onOrder} onPeer={onPeerTransfer} />}
     </View>
   );
 }
