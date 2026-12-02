@@ -12,8 +12,11 @@ import { rtlRow } from "../../storefront/controls";
 // The balance card turns over and grows into the pickup composer: the front (the card as it was) rotates away to 90°,
 // the composer arrives from 90° while scaling from the card's frame to the full screen. Closing plays it backwards and
 // lands on the card again. Reduced motion: the composer simply appears and disappears.
-export type Rect = { x: number; y: number; w: number; h: number };
+// root: the screen's size, measured with the card, so the first frame is drawn at once; turned: the live card already
+// turned to edge-on under the finger, so the composer starts at the hand-off instead of turning a copy first.
+export type Rect = { x: number; y: number; w: number; h: number; root?: { w: number; h: number }; turned?: boolean };
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 export function ComposerFrame({ visible, origin, onExited, title, hero, steps, step, children, footer, onClose, busy, front }: {
   visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
@@ -21,26 +24,32 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [size, setSize] = useState(origin?.root ?? { w: 0, h: 0 });
   // The step shown before this render, to give the next step's entrance its direction.
   const [moved, setMoved] = useState({ step, forward: true });
   if (moved.step !== step) setMoved({ step, forward: step > moved.step });
-  const p = useSharedValue(0);
+  const p = useSharedValue(origin?.turned ? 0.5 : 0);
   useEffect(() => {
     if (!size.w) return;
-    p.set(withTiming(visible ? 1 : 0, { duration: visible ? 520 : 400, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
+    // From a hand-off the turn is already moving: the second half starts fast (ease-out) to carry it on.
+    const handOff = visible && !!origin?.turned;
+    p.set(withTiming(visible ? 1 : 0, { duration: handOff ? 360 : visible ? 480 : 360, easing: handOff ? EASE_OUT : EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
       if (finished && !visible) scheduleOnRN(onExited);
     }));
-  }, [visible, size.w, p, onExited]);
+  }, [visible, size.w, p, onExited, origin?.turned]);
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => { if (!busy) onClose(); return true; });
     return () => handler.remove();
   }, [busy, onClose]);
   const from = origin ?? { x: size.w * 0.08, y: size.h * 0.25, w: size.w * 0.84, h: 190 };
   const backdrop = useAnimatedStyle(() => ({ opacity: p.get() * 0.45 }));
+  // While the face is still squashed into the card's proportions it reads as the green card; the content shows once it
+  // is nearly full size.
+  const veil = useAnimatedStyle(() => ({ opacity: 1 - interpolate(p.get(), [0.75, 0.95], [0, 1], "clamp") }));
   const frontFace = useAnimatedStyle(() => {
     const a = Math.min(1, p.get() * 2);
-    return { opacity: p.get() < 0.5 ? 1 : 0, transform: [{ perspective: 1200 }, { rotateY: `${a * 90}deg` }, { scale: 1 + a * 0.05 }] };
+    // Turns the same way the finger turns the live card (towards −90°).
+    return { opacity: p.get() < 0.5 ? 1 : 0, transform: [{ perspective: 1200 }, { rotateY: `${-a * 90}deg` }, { scale: 1 + a * 0.05 }] };
   });
   const backFace = useAnimatedStyle(() => {
     const q = Math.max(0, Math.min(1, (p.get() - 0.5) * 2));
@@ -48,10 +57,10 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
     return {
       opacity: p.get() >= 0.5 ? 1 : 0,
       transform: [
+        { perspective: 1200 },
         { translateX: interpolate(q, [0, 1], [from.x + from.w / 2 - w / 2, 0]) },
         { translateY: interpolate(q, [0, 1], [from.y + from.h / 2 - h / 2, 0]) },
-        { perspective: 1200 },
-        { rotateY: `${interpolate(q, [0, 1], [-90, 0])}deg` },
+        { rotateY: `${interpolate(q, [0, 1], [90, 0])}deg` },
         { scaleX: interpolate(q, [0, 1], [from.w / w, 1]) },
         { scaleY: interpolate(q, [0, 1], [from.h / h, 1]) },
       ],
@@ -77,10 +86,13 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, steps, s
           {steps.length > 1 && <ComposerSteps labels={steps} current={step} />}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
             {/* Forward steps arrive from the left (the reading direction runs right to left); going back arrives from the right. */}
-            <Animated.View key={step} entering={(moved.forward ? FadeInLeft : FadeInRight).duration(220).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
+            <Animated.View key={step} entering={(moved.forward ? FadeInLeft : FadeInRight).duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
           </ScrollView>
           <View style={styles.footer}>{footer}</View>
         </KeyboardAvoidingView>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, veil]}>
+          <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+        </Animated.View>
       </Animated.View>}
     </View>
   );

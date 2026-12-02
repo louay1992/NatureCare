@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { ChevronDown } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
@@ -51,8 +51,8 @@ function PlaceField({ label, value, expanded, disabled, onPress }: {
   </View>;
 }
 
-export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing, origin, front: frontFace }: {
-  front?: React.ReactNode; origin?: Rect | null; editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
+export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing, origin, front: frontFace, registerClose }: {
+  registerClose?: (close: (() => void) | null) => void; front?: React.ReactNode; origin?: Rect | null; editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
   onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined) => void; onReview: (statement: WalletStatement) => void;
 }) {
   const styles = useStyles();
@@ -148,6 +148,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const stepIndex = Math.max(0, steps.indexOf(step === "delivery" ? "بيانات التسليم" : step === "amount" ? "المبلغ" : "التأكيد"));
   const remaining = statement.balance + (editing?.amount ?? 0) - (amount ?? 0);
   const requestClose = useCallback(() => { if (!busy) { exit.current = "close"; setVisible(false); } }, [busy]);
+  // The app header's back arrow closes the composer the same way its own close does (and is refused while sending).
+  useEffect(() => { registerClose?.(requestClose); return () => registerClose?.(null); }, [registerClose, requestClose]);
   const exited = useCallback(() => {
     if (exit.current === "done" && finished.current) done(finished.current.next, finished.current.item);
     else close();

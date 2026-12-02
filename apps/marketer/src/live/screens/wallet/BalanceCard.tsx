@@ -1,11 +1,12 @@
-import React, { forwardRef, useEffect, useMemo, useState } from "react";
+import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, View, type PointerEvent } from "react-native";
 import Animated, {
   Easing, FadeIn, ReduceMotion, cancelAnimation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue,
   withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
-import { ChevronDown, CircleCheck, HandCoins, LockKeyhole, TrendingUp, Wallet as WalletIcon } from "lucide-react-native";
+import { ChevronDown, CircleCheck, HandCoins, LockKeyhole, RotateCcw, TrendingUp, Wallet as WalletIcon } from "lucide-react-native";
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space } from "../../../design/tokens";
@@ -35,7 +36,10 @@ const CORD_MAX = 800; // the cord's drawn length; its visible length is a scale 
 const BOB = 46; // the round weight on the cord
 const GAP = 30; // room under the card; the weight hangs half over the card's edge
 // Pendulum: amplitude (deg), decay (s), period (s). Settles in about four seconds.
-const SWING = { amplitude: 17, decay: 1.25, period: 1.18, end: 4.4 };
+// The clock stops on a zero crossing (7 half periods), so the swing never snaps to rest.
+const SWING = { amplitude: 17, decay: 1.25, period: 1.18, end: 4.13 };
+// The swing after a release rings at the same period as the entrance pendulum.
+const PENDULUM = { mass: 1, stiffness: 28.4, damping: 1.7 };
 
 function swingAt(t: number) {
   "worklet";
@@ -53,35 +57,53 @@ function ropeGeometry(pullValue: number, dropValue: number, restValue: number, t
 
 export const BalanceCard = forwardRef<React.ComponentRef<typeof View>, {
   statement: WalletStatement | null; loading: boolean; hidden: boolean; pickups: boolean; active: boolean; pending: boolean; disabledReason: string;
-  open: () => void; away?: boolean; grab?: () => void;
+  open: (turned: boolean) => void; away?: boolean; grab?: () => void;
 }>(function BalanceCard({ statement, loading, hidden, pickups, active, away, pending, disabledReason, open, grab }, ref) {
   const styles = useStyles();
   const ready = !!statement && !disabledReason;
   const showTag = pickups && !!statement;
   const pull = useSharedValue(0);
-  // The card is held by the pin: it dips and leans with the pull, and past the catch it begins to turn over.
+  const turn = useSharedValue(0); // 0 → 1: past the catch the live card turns on to edge-on (−90°), where the composer takes over
+  // The card is held by the pin: it dips and leans with the pull, past the catch it begins to turn over, and on release
+  // it carries on turning in the same direction. Perspective matches the composer's so the hand-off does not jump.
   const tilt = useAnimatedStyle(() => {
     const p = Math.max(0, Math.min(pull.get(), 190));
-    return { transform: [{ perspective: 900 }, { translateY: p * 0.05 }, { rotateZ: `${-(p / 190) * 1.4}deg` },
-      { rotateY: `${interpolate(p, [CATCH * 0.75, CATCH + 60], [0, -13], "clamp")}deg` }] };
+    const lean = interpolate(p, [CATCH * 0.75, CATCH + 60], [0, -13], "clamp");
+    return { transform: [{ perspective: 1200 }, { translateY: p * 0.05 }, { rotateZ: `${-(p / 190) * 1.4}deg` },
+      { rotateY: `${lean + (-90 - lean) * turn.get()}deg` }] };
   });
+  // Once the composer covers the card (edge-on by then), lay it flat again and the cord at rest for when it closes.
+  useEffect(() => {
+    if (!away) return;
+    const reset = setTimeout(() => { turn.set(0); pull.set(0); }, 120);
+    return () => clearTimeout(reset);
+  }, [away, turn, pull]);
+  // Same layout in both views (the cord's gutter and the room under the card), so the tab bars of the two views sit at
+  // the same height and cross-fade as one.
   return (
-    <View style={[styles.wrap, showTag && styles.wrapWithTag, away && styles.away]}>
-      <Animated.View entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)}>
+    <View style={[styles.wrap, styles.wrapWithTag, away && styles.away]}>
+      {/* Measured outside the tilt: the composer needs the card's resting frame, not its turned silhouette. */}
+      <Animated.View ref={ref} collapsable={false} entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)}>
         <Animated.View style={tilt}>
-          <View ref={ref} collapsable={false}>
-            <BalanceFace statement={statement} loading={loading} hidden={hidden} ready={ready} withCord={showTag} />
+          <View>
+            <BalanceFace statement={statement} loading={loading} hidden={hidden} ready={ready} pending={pending} withCord />
           </View>
-          {showTag && <View pointerEvents="none" style={styles.pin}><View style={styles.pinHead} /></View>}
+          {showTag && <CardPin />}
         </Animated.View>
       </Animated.View>
-      {showTag && <RopeTag grab={grab} active={active} pull={pull} disabled={!pending && !!disabledReason} pending={pending} open={open} />}
+      {showTag && <RopeTag grab={grab} active={active} pull={pull} turn={turn} disabled={!pending && !!disabledReason} pending={pending} open={open} />}
     </View>
   );
 });
 
+/** The brass pin the cord hangs from; the copy that turns over carries it too, so nothing pops in when it lands. */
+export function CardPin() {
+  const styles = useStyles();
+  return <View pointerEvents="none" style={styles.pin}><View style={styles.pinHead} /></View>;
+}
+
 /** The card's face, shared by the live card and the copy that turns over into the pickup composer. */
-export function BalanceFace({ statement, loading, hidden, ready, withCord }: { statement: WalletStatement | null; loading: boolean; hidden: boolean; ready: boolean; withCord: boolean }) {
+export function BalanceFace({ statement, loading, hidden, ready, pending = false, withCord }: { statement: WalletStatement | null; loading: boolean; hidden: boolean; ready: boolean; pending?: boolean; withCord: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const earned = useMemo(() => earnedLastMonth(statement), [statement]);
@@ -94,7 +116,8 @@ export function BalanceFace({ statement, loading, hidden, ready, withCord }: { s
               <View style={styles.headRow}>
                 <View style={styles.iconChip}><WalletIcon size={18} color={color.heroFrom} aria-hidden /></View>
                 <Txt kind="small" tone="onHero" style={styles.flex}>رصيدك المتاح</Txt>
-                {ready && <View style={styles.readyBadge}><CircleCheck size={13} color={color.heroFrom} aria-hidden /><Txt kind="caption" style={styles.readyText}>جاهز للقبض</Txt></View>}
+                {pending ? <View style={[styles.readyBadge, styles.pendingBadge]}><RotateCcw size={13} color={color.warning} aria-hidden /><Txt kind="caption" style={[styles.readyText, { color: color.warning }]}>بانتظار التحقق</Txt></View>
+                  : ready && <View style={styles.readyBadge}><CircleCheck size={13} color={color.heroFrom} aria-hidden /><Txt kind="caption" style={styles.readyText}>جاهز للقبض</Txt></View>}
               </View>
               {statement ? <View style={styles.amount}><PumpCounter value={statement.balance} hidden={hidden} color={color.onHero} size={38} /></View>
                 : loading ? <BrandLoading compact size={32} onHero label="نحمّل رصيدك وحركاتك…" />
@@ -102,7 +125,7 @@ export function BalanceFace({ statement, loading, hidden, ready, withCord }: { s
               {statement && <View style={styles.motivation}>
                 <TrendingUp size={15} color={color.gold} aria-hidden />
                 <Txt kind="caption" style={styles.motivationText} numberOfLines={1}>
-                  {earned > 0 ? (hidden ? "أضفتِ أرباحاً خلال ٣٠ يوماً" : `+${formatMoney(earned)} خلال ٣٠ يوماً`) : "كل طلب مسلّم يضيف إلى رصيدك"}
+                  {earned > 0 ? (hidden ? "أضفتِ أرباحاً خلال 30 يوماً" : `+${formatMoney(earned)} خلال 30 يوماً`) : "كل طلب مسلّم يضيف إلى رصيدك"}
                 </Txt>
               </View>}
               {statement && <View style={styles.stats}>
@@ -119,7 +142,9 @@ export function BalanceFace({ statement, loading, hidden, ready, withCord }: { s
   );
 }
 
-function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () => void; active: boolean; pull: SharedValue<number>; disabled: boolean; pending: boolean; open: () => void }) {
+function RopeTag({ grab, active, pull, turn, disabled, pending, open }: {
+  grab?: () => void; active: boolean; pull: SharedValue<number>; turn: SharedValue<number>; disabled: boolean; pending: boolean; open: (turned: boolean) => void;
+}) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
@@ -133,44 +158,49 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   const rest = useSharedValue(180);
   const armedNow = useSharedValue(false);
   const [armed, setArmed] = useState(false);
-  // Every arrival on «طلبات القبض»: fall from the pin (gravity, then a bounce on the cord), swing, settle, one tug.
+  // Every arrival on «طلبات القبض»: fall from the pin (gravity, then a bounce on the cord), swing, settle, one tug, and
+  // only then three cycles of the arrow. Returning from the composer does not replay it: the weight is simply there.
   useEffect(() => {
-    if (!active) { cancelAnimation(time); time.set(SWING.end); drop.set(reduced ? 1 : 0); pull.set(0); hand.set(0); return; }
+    if (!active) { cancelAnimation(time); time.set(SWING.end); drop.set(reduced ? 1 : 0); pull.set(0); hand.set(0); bob.set(0); looping.set(0); return; }
     if (reduced) { drop.set(1); return; }
+    const settle = 330 + SWING.end * 1000;
     drop.set(0);
     hand.set(0);
     drop.set(withSequence(withTiming(1.07, { duration: 380, easing: Easing.in(Easing.quad) }), withSpring(1, { duration: 700, dampingRatio: 0.3 })));
     time.set(0);
     time.set(withDelay(330, withTiming(SWING.end, { duration: SWING.end * 1000, easing: Easing.linear })));
-    pull.set(withDelay(330 + SWING.end * 1000 + 300, withSequence(withTiming(18, { duration: 220, easing: Easing.out(Easing.quad) }), withSpring(0, { duration: 900, dampingRatio: 0.3 }))));
-  }, [active, reduced, drop, time, pull, hand]);
-  useEffect(() => {
-    if (reduced || !active) { bob.set(0); return; }
-    // About ten seconds of the arrow cycle on each arrival, then the arrow rests visible: no perpetual loop over a list
-    // the buyer is reading.
+    pull.set(withDelay(settle + 200, withSequence(withTiming(18, { duration: 220, easing: Easing.out(Easing.quad) }), withSpring(0, { duration: 900, dampingRatio: 0.3 }))));
     bob.set(0);
-    looping.set(1);
-    bob.set(withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), 8, false, (finished) => {
+    looping.set(withDelay(settle, withTiming(1, { duration: 0 })));
+    bob.set(withDelay(settle, withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), 3, false, (finished) => {
       if (finished) { bob.set(0.5); looping.set(0); }
-    }));
-  }, [active, reduced, bob, looping]);
-  const responder = useMemo(() => {
-    const release = (vy: number) => {
-      const reached = !disabled && (pull.get() >= CATCH || (vy > 1.1 && pull.get() > CATCH * 0.45));
+    })));
+  }, [active, reduced, drop, time, pull, hand, bob, looping]);
+  // The responder is created once: re-creating it mid-drag would restart the gesture from zero and snap the weight
+  // under the finger. Its handlers read the latest props from here.
+  const latest = useRef({ open, disabled, grab, tick, impact });
+  useLayoutEffect(() => { latest.current = { open, disabled, grab, tick, impact }; });
+  // The initializer only builds closures; `latest` is read inside gesture events, never during render.
+  // eslint-disable-next-line react-hooks/refs
+  const [responder] = useState(() => {
+    const fire = () => latest.current.open(true);
+    const release = (vy: number, vx: number) => {
+      const reached = !latest.current.disabled && (pull.get() >= CATCH || (vy > 0.6 && pull.get() > CATCH * 0.45));
       armedNow.set(false);
       setArmed(false);
       if (reached) {
-        impact(true);
-        hand.set(withTiming(0, { duration: 160 }));
-        pull.set(withTiming(CATCH + 48, { duration: 150, easing: Easing.out(Easing.quad) }));
-        setTimeout(() => {
-          open();
-          setTimeout(() => pull.set(withTiming(0, { duration: 200 })), 420);
-        }, 130);
+        latest.current.impact(true);
+        hand.set(withSpring(0, { duration: 220, dampingRatio: 1 }));
+        // The card carries on turning the way the finger turned it; at edge-on the composer arrives from the other side.
+        turn.set(withTiming(1, { duration: 200, easing: Easing.linear, reduceMotion: ReduceMotion.System }, (finished) => {
+          if (finished) scheduleOnRN(fire);
+        }));
       } else {
-        // The cord recoils with the release velocity, and the tag swings a few times on the way back.
-        pull.set(withSpring(0, { duration: 560, dampingRatio: 0.38, velocity: -vy * 1000, reduceMotion: ReduceMotion.System }));
-        hand.set(withSpring(0, { duration: 2200, dampingRatio: 0.16, reduceMotion: ReduceMotion.System }));
+        // The cord recoils carrying the release velocity (softened past the catch by the same rubber band), and the
+        // weight swings back at the pendulum's own period, carrying the sideways speed it was let go with.
+        const length = rest.get() + Math.max(0, pull.get());
+        pull.set(withSpring(0, { duration: 560, dampingRatio: 0.38, velocity: vy * 1000 * (pull.get() > CATCH ? 0.35 : 1), reduceMotion: ReduceMotion.System }));
+        hand.set(withSpring(0, { ...PENDULUM, velocity: ((vx * 1000) / length) * 57.3, reduceMotion: ReduceMotion.System }));
       }
     };
     return PanResponder.create({
@@ -178,11 +208,11 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
       onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 4 || Math.abs(g.dx) > 6,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
-        grab?.();
+        latest.current.grab?.();
         // Caught mid-swing: keep the angle it had and stop the clock.
         const now = swingAt(time.get()) + hand.get();
         cancelAnimation(time); time.set(SWING.end);
-        cancelAnimation(pull);
+        cancelAnimation(pull); cancelAnimation(hand);
         hand.set(now);
       },
       onPanResponderMove: (_, g) => {
@@ -191,28 +221,29 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
         pull.set(Math.max(-12, value));
         const length = rest.get() + Math.max(0, value);
         hand.set(Math.max(-28, Math.min(28, (Math.atan2(g.dx, length) * 180) / Math.PI)));
-        const nowArmed = value >= CATCH && !disabled;
+        const nowArmed = value >= CATCH && !latest.current.disabled;
         if (nowArmed !== armedNow.get()) {
           armedNow.set(nowArmed);
           setArmed(nowArmed);
-          if (nowArmed) tick();
+          if (nowArmed) latest.current.tick();
         }
       },
-      onPanResponderRelease: (_, g) => release(g.vy),
-      onPanResponderTerminate: () => release(0),
+      onPanResponderRelease: (_, g) => release(g.vy, g.vx),
+      onPanResponderTerminate: () => release(0, 0),
     });
-  }, [disabled, open, tick, impact, pull, hand, time, rest, armedNow, grab]);
+  });
   const cord = useAnimatedStyle(() => {
     const { p, dip, length, angle } = ropeGeometry(pull.get(), drop.get(), rest.get(), time.get(), hand.get());
-    // A fixed-height cord stretched from its top with scaleY: composite-only, no layout pass per frame.
-    return { opacity: drop.get() > 0.02 ? 1 : 0,
+    // A fixed-height cord stretched from its top with scaleY: composite-only, no layout pass per frame. It leaves with
+    // the card as the card turns over.
+    return { opacity: drop.get() > 0.02 ? 1 - Math.min(1, turn.get() * 1.6) : 0,
       transform: [{ translateY: dip }, { rotate: `${-angle}deg` }, { scaleX: 1 - Math.min(0.45, Math.max(0, p) / 330) }, { scaleY: length / CORD_MAX }] };
   });
   const tag = useAnimatedStyle(() => {
     const { p, dip, length, angle } = ropeGeometry(pull.get(), drop.get(), rest.get(), time.get(), hand.get());
     const radians = (angle * Math.PI) / 180;
     return {
-      opacity: Math.min(1, drop.get() * 2.2),
+      opacity: Math.min(1, drop.get() * 2.2) * (1 - Math.min(1, turn.get() * 1.6)),
       transform: [{ translateX: length * Math.sin(radians) }, { translateY: dip + length * Math.cos(radians) }, { rotate: `${-angle * 0.85}deg` },
         { scale: 1 + Math.min(0.05, Math.max(0, p) / 2000) }],
     };
@@ -220,10 +251,10 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
   // The arrow appears at the top of the weight, slides down and fades out, again and again; a soft halo breathes with it.
   const chevron = useAnimatedStyle(() => {
     const v = bob.get();
-    return reduced || armedNow.get() || disabled || !looping.get() ? { opacity: 1, transform: [{ translateY: 0 }] }
+    return reduced || armedNow.get() || disabled || looping.get() < 1 ? { opacity: 1, transform: [{ translateY: 0 }] }
       : { opacity: Math.sin(Math.PI * v), transform: [{ translateY: -8 + 16 * v }] };
   });
-  const halo = useAnimatedStyle(() => ({ opacity: reduced || disabled ? 0 : 0.35 * (1 - bob.get()) * looping.get(), transform: [{ scale: 1 + bob.get() * 0.55 }] }));
+  const halo = useAnimatedStyle(() => ({ opacity: reduced || disabled ? 0 : 0.35 * Math.sin(Math.PI * bob.get()) * looping.get(), transform: [{ scale: 1 + bob.get() * 0.55 }] }));
   // On the web the pointer is captured only once a drag starts, so a plain tap still reaches the button.
   const holdDrag = (event: PointerEvent) => {
     if (event.nativeEvent.buttons) (event.currentTarget as unknown as Element).setPointerCapture?.(event.nativeEvent.pointerId);
@@ -236,11 +267,11 @@ function RopeTag({ grab, active, pull, disabled, pending, open }: { grab?: () =>
         <Animated.View pointerEvents="none" style={[styles.halo, halo]} />
         <Pressable accessibilityRole="button" accessibilityLabel={pending ? "التحقق من طلب القبض" : "طلب قبض جديد"}
           accessibilityHint="اسحبي الزر الذهبي للأسفل أو اضغطي مرتين لإنشاء طلب قبض" accessibilityState={{ disabled }}
-          disabled={disabled} onPress={() => { grab?.(); impact(); open(); }} hitSlop={6} pressRetentionOffset={16}
-          style={({ pressed }) => [styles.bob, armed && styles.bobArmed, disabled && styles.bobDisabled, pressed && { transform: [{ scale: 0.94 }] }]}>
+          disabled={disabled} onPress={() => { grab?.(); impact(); open(false); }} hitSlop={6} pressRetentionOffset={16}
+          style={({ pressed }) => [styles.bob, armed && styles.bobArmed, disabled && styles.bobDisabled, pressed && { transform: [{ scale: 0.96 }] }]}>
           <View pointerEvents="none" style={styles.bobShine} />
           <Animated.View style={chevron}>
-            {disabled ? <LockKeyhole size={18} color={color.heroFrom} aria-hidden /> : <ChevronDown size={24} strokeWidth={2.6} color={armed ? color.onBrand : color.heroFrom} aria-hidden />}
+            {disabled ? <LockKeyhole size={18} color={color.heroFrom} aria-hidden /> : pending ? <RotateCcw size={20} strokeWidth={2.4} color={armed ? color.onBrand : color.heroFrom} aria-hidden /> : <ChevronDown size={24} strokeWidth={2.6} color={armed ? color.onBrand : color.heroFrom} aria-hidden />}
           </Animated.View>
         </Pressable>
       </Animated.View>
@@ -262,6 +293,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   readyBadge: { ...rtlRow, gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: color.goldSoft },
   readyText: { color: color.heroFrom, fontFamily: font.bold },
+  pendingBadge: { backgroundColor: color.warningSoft },
   amount: { alignItems: "flex-end", paddingVertical: 2 },
   motivation: { ...rtlRow, gap: 6, alignSelf: "flex-end", paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: "rgba(212,170,92,0.16)" },
   motivationText: { color: color.goldSoft, fontFamily: font.bold },
@@ -280,7 +312,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   eyelet: { position: "absolute", top: -5, left: BOB / 2 - 5, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: color.goldInk, zIndex: 1 },
   halo: { position: "absolute", top: 0, left: 0, width: BOB, height: BOB, borderRadius: BOB / 2, backgroundColor: color.gold },
   bob: { width: BOB, height: BOB, borderRadius: BOB / 2, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: color.gold,
-    borderWidth: 2, borderColor: color.goldSoft, shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+    borderWidth: 1.5, borderColor: color.goldInk, shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   bobShine: { position: "absolute", top: 4, left: 9, width: 16, height: 9, borderRadius: 8, backgroundColor: "#fff", opacity: 0.35, transform: [{ rotate: "-25deg" }] },
   bobArmed: { backgroundColor: color.brand, borderColor: color.gold },
   bobDisabled: { opacity: 0.6 },

@@ -19,12 +19,12 @@ import { SearchSelect } from "./SearchSelect";
 import { rtlRow, Sheet } from "./controls";
 
 type SectionKey = "display" | "home" | "navigation" | "tracking" | "pickup";
-const sections: (PrefSectionItem<SectionKey> & { description: string })[] = [
-  { key: "display", title: "العرض", icon: LayoutList, description: "كيف تظهر الأسعار والطلبات وحسابك." },
-  { key: "home", title: "الرئيسية", icon: House, description: "ما يظهر لك أولاً عند فتح التطبيق." },
-  { key: "navigation", title: "التنقل والحركة", short: "التنقل", icon: Navigation, description: "القائمة السفلية والاهتزاز وحركة الانتقال." },
-  { key: "tracking", title: "متابعة التوصيل", short: "التوصيل", icon: Truck, description: "متابعة الطلب قيد التوصيل خارج التطبيق." },
-  { key: "pickup", title: "القبض", icon: Wallet, description: "اقتراح منطقة التسليم في طلبات القبض." },
+const sections: PrefSectionItem<SectionKey>[] = [
+  { key: "display", title: "العرض", icon: LayoutList },
+  { key: "home", title: "الرئيسية", icon: House },
+  { key: "navigation", title: "التنقل والحركة", short: "التنقل", icon: Navigation },
+  { key: "tracking", title: "متابعة التوصيل", short: "التوصيل", icon: Truck },
+  { key: "pickup", title: "القبض", icon: Wallet },
 ];
 const taskIcons: Record<HomeTaskKind, LucideIcon> = { pricing: Coins, followup: ClipboardList, pickup: HandCoins, points: Target };
 
@@ -56,14 +56,13 @@ export function StorefrontSettings({ current, areas, save, close }: {
   }
   const pickSection = (key: SectionKey) => { setSection(key); setActionError(""); };
   const set = (patch: Partial<StorefrontOptions>) => setDraft({ ...draft, ...patch });
-  const about = sections.find((item) => item.key === section)!;
+  const changed = JSON.stringify(draft) !== JSON.stringify(current);
   return (
     <Sheet expanded title="تفضيلات العرض" busy={busy} onClose={close} footer={<>
       {!!error && <Banner tone="danger" message={error} />}
-      <Button title="اعتماد التفضيلات" loading={busy} onPress={() => void apply()} />
+      <Button title={changed ? "اعتماد التفضيلات" : "لا تغييرات بعد"} loading={busy} disabled={!changed} onPress={() => void apply()} />
     </>}>
       <PrefSections items={sections} value={section} onChange={pickSection} />
-      <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{about.description}</Txt>
       <Animated.View key={section} entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)} style={styles.sectionBody}>
       {section === "display" && <>
         <PrefGroup title="الكتالوج والطلبات">
@@ -135,7 +134,10 @@ export function StorefrontSettings({ current, areas, save, close }: {
           onChange={(area) => set({ pickup: { mode: "fixed", area } })} /></View>}
       </PrefGroup>}
       </Animated.View>
-      <Button title="استعادة الافتراضي" variant="ghost" small disabled={busy} onPress={() => setDraft(readStorefrontOptions())} />
+      <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمديها" disabled={busy}
+        onPress={() => setDraft(readStorefrontOptions())} style={({ pressed }) => [styles.reset, pressed && { opacity: 0.6 }]}>
+        <Txt kind="small" tone="brand" style={styles.resetText}>استعادة الافتراضي</Txt>
+      </Pressable>
     </Sheet>
   );
 }
@@ -153,6 +155,8 @@ function PrefAction({ icon: Icon, title, disabled, onPress }: { icon: LucideIcon
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   sectionBody: { gap: space.lg },
+  reset: { alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: space.md },
+  resetText: { fontFamily: font.bold, textDecorationLine: "underline" },
   preview: { paddingHorizontal: space.sm, paddingBottom: space.sm },
   inset: { paddingHorizontal: space.md, paddingBottom: space.md },
   action: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.md, paddingVertical: space.sm },
