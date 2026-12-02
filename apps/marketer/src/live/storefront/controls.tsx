@@ -45,7 +45,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   );
 }
 
-// Closes the sheet it is used in, with its animation, skipping `holdClose` (e.g. «الخروج دون حفظ» in its footer).
+// Closes the sheet it is used in (body or footer), with its animation, skipping `holdClose` (e.g. «الخروج دون حفظ» in its footer).
 const SheetClose = createContext<() => void>(() => undefined);
 export const useSheetClose = () => useContext(SheetClose);
 
@@ -139,7 +139,8 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
           <KeyboardFocus.Provider value={reveal}>
             <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
               contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : styles.shrink}>
-              {children}
+              {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
+              <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
             </ScrollView>
           </KeyboardFocus.Provider>
           {footer && <View style={styles.sheetFooter}><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></View>}

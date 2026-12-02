@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, RotateCcw, Truck, UsersRound, XCircle } from "lucide-react-native";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, UsersRound, XCircle } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -22,6 +22,8 @@ import { ShippingBadge, ShippingBlock, ShippingLine, ShippingOutcome } from "../
 import { isShippingOutcome, shippingEventLabel, shippingOutcomeText, shippingStageLabel, type ShippingOrder } from "../storefront/shipping";
 import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
 import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
+import { OrderHoldCard, OrderHoldTag } from "../storefront/StockNotice";
+import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../storefront/stockAvailability";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -32,10 +34,12 @@ const groups = [
   { key: "returned", title: "مرتجعة", matches: (s: string) => s === "returned", Icon: RotateCcw },
 ];
 
-export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true, shipping }: {
+export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true, shipping, hold }: {
   order: Order;
   /** Set when this is a shipping order (merged from marketer_shipping_orders). */
   shipping?: ShippingOrder;
+  /** The order waits for stock in the area's warehouse (server stock holds). */
+  hold?: OrderHold;
   hideAmounts: boolean;
   open: () => void;
   density?: "compact" | "detailed";
@@ -53,7 +57,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
   const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${followupLabel}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${hold ? "، " + waitingTag : ""}${followupLabel}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -76,6 +80,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
         <Txt kind="caption" tone="soft" style={orderStyles.destination} numberOfLines={2}>{[order.province, order.area].filter(Boolean).join(" · ") || "المنطقة غير مسجلة"}</Txt>
       </View>
       {shipping && <ShippingLine shipping={shipping} />}
+      {hold && <OrderHoldTag hold={hold} />}
       {followup.value && <OrderFollowupView followup={followup.value} compact />}
       {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
       {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <View style={[orderStyles.summary, { backgroundColor: shade }]}>
@@ -120,6 +125,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const color = usePalette();
   const orderStyles = useOrderStyles();
   const [group, setGroup] = useState("all");
+  const holds = useOrderHolds(updatedAt);
   const shownAt = syncedAt ?? updatedAt;
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(defaultOrderFilters);
@@ -128,11 +134,15 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const regions = useMemo(() => [...new Map(orders.flatMap((order) =>
     order.area_id && order.area ? [[order.area_id, order.area] as const] : [])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ar")), [orders]);
   const filtered = useMemo(() => filteredOrders(orders.filter((order) => matchesOrder(order, query)), filters), [orders, query, filters]);
-  const counts = useMemo(() => Object.fromEntries(groups.map(({ key, matches }) => [key, filtered.filter((o) => matches(o.status)).length])), [filtered]);
+  const counts = useMemo(() => ({ ...Object.fromEntries(groups.map(({ key, matches }) => [key, filtered.filter((o) => matches(o.status)).length])),
+    stock: filtered.filter((o) => holds[o.id]).length }) as Record<string, number>, [filtered, holds]);
   const list = useMemo(() => {
+    if (group === "stock") return filtered.filter((order) => holds[order.id]);
     const selected = groups.find(({ key }) => key === group) ?? groups[0];
     return filtered.filter((order) => selected.matches(order.status));
-  }, [filtered, group]);
+  }, [filtered, group, holds]);
+  // «بانتظار المخزون» joins the filters only while an order waits.
+  const shownGroups = counts.stock || group === "stock" ? [...groups.slice(0, 2), { key: "stock", title: "بانتظار المخزون", matches: () => false, Icon: Hourglass }, ...groups.slice(2)] : groups;
   function applyFilters() {
     if (!draft) return;
     try {
@@ -164,7 +174,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
       </View>
       <View>
         <RtlRail fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
-          {groups.map(({ key, title, Icon }) => (
+          {shownGroups.map(({ key, title, Icon }) => (
             <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${title} (${counts[key]})`}
               accessibilityState={{ selected: key === group }} onPress={() => setGroup(key)}
               style={[orderStyles.filter, key === group && orderStyles.selected]}>
@@ -175,7 +185,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         </RtlRail>
       </View>
       <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
-        <FlashList data={list} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
+        <FlashList data={list} extraData={holds} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} />}
           contentContainerStyle={orderStyles.records}
           ListHeaderComponent={<>
@@ -184,7 +194,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
               {offline ? "نسخة محفوظة على الهاتف · " : ""}آخر تحديث {formatDate(new Date(shownAt).toISOString())}</Txt>}
           </>}
           ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
-          renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt}
+          renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]}
             loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
       </Animated.View>
       {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}>
@@ -297,6 +307,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const reversed = !outcome && (o.status === "cancelled" || o.status === "returned");
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const followup = useOrderFollowup(o);
+  const hold = useHeldOrders()[o.id];
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card>
@@ -320,6 +331,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
+      {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
       {manage}
       <Timeline order={o} shipping={shipping} />
       <OrderRevisionsView order={o} hideAmounts={hideAmounts} />

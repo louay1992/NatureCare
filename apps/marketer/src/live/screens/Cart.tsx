@@ -27,6 +27,7 @@ import { personalOrders, personalOrderState, type PersonalContext, type Personal
 import { StateGlyph } from "@naturecare/ui";
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
 import type { OutboxEntry } from "../storefront/outboxModel";
+import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -55,6 +56,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [undoError, setUndoError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
+  const stock = useCartStock(sales);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const lines = sales.cart.map((i) => {
     const p = catalog.products.find((product) => product.id === i.product_id);
@@ -96,6 +99,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       )}
       {!!undoError && <Banner tone="warning" message={undoError} />}
       {stale > 0 && <Banner tone="danger" message="بعض المنتجات لم تعد في الكتالوج. أزيليها قبل المتابعة." />}
+      {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
       {lines.map(({ i, p, preview }) => (
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
@@ -126,6 +130,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
                   </>}
                 </Pressable>
+              {stock.byProduct.get(i.product_id) && <StockLineNote item={{ ...stock.byProduct.get(i.product_id)!, name: p.name }} onReplace={() => stock.setReplacing(i)} />}
             </>
           )}
           </Card>
@@ -135,6 +140,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
         <Txt kind="caption" tone="faint">أجرة التوصيل والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
+        {!!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
         <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
       </Card>
     </ScrollView>
@@ -149,6 +155,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Button icon={ArrowLeft} title="إتمام الطلب" disabled={!!stale || needsReview || editing != null || !lines.length} onPress={checkout} />
       </View>
     </View>
+    {stock.replacing && <AlternativesGallery area={sales.area} line={stock.replacing} catalog={catalog} profits={profits} hideAmounts={hideAmounts}
+      close={() => stock.setReplacing(null)} replaced={stock.replace} />}
     {lines.map(({ i, p }) => p && editing === i.product_id ? <ProfitEdit key={i.product_id} item={i} product={p} remembered={profits[p.id]} hidden={hideAmounts} close={() => setEditing(null)} onSave={sales.upsert} /> : null)}
     </View>
   );
@@ -311,6 +319,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         ))}
       </View>
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
+      {step === 3 && !wallet && !sales.pending && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog); })} />}
       {step === 1 && (
         <Card style={{ gap: space.md }}>
           {(canPayFromBalance || sales.fromBalance) && <View style={{ gap: space.sm }}>

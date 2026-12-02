@@ -45,6 +45,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
+const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -94,6 +95,7 @@ const server = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (changesReview?.route(r, u, j)) return;
     if (shippingReview?.route(r, u, j)) return;
+    if (stockReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -290,6 +292,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_CHANGES === "1") {
     await require("./review-changes.cjs").runChangesReview({ page, shot, out, fixture: changesReview });
     assert.deepEqual(errors, [], "December 2 marketer changes have no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_STOCK === "1") {
+    await require("./review-stock.cjs").runStockReview({ page, shot, out, fixture: stockReview });
+    assert.deepEqual(errors, [], "stock-hold journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {
