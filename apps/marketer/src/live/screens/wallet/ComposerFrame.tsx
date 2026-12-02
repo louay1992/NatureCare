@@ -1,0 +1,136 @@
+import React, { useEffect, useState } from "react";
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { Easing, FadeInLeft, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { LinearGradient } from "expo-linear-gradient";
+import { Check, X } from "lucide-react-native";
+import { Txt } from "../../../design/kit";
+import { font, radius, space, touch } from "../../../design/tokens";
+import { themedStyles, usePalette } from "../../../design/Theme";
+import { rtlRow } from "../../storefront/controls";
+
+// The balance card turns over and grows into the pickup composer: the front (the card as it was) rotates away to 90°,
+// the composer arrives from 90° while scaling from the card's frame to the full screen. Closing plays it backwards and
+// lands on the card again. Reduced motion: the composer simply appears and disappears.
+export type Rect = { x: number; y: number; w: number; h: number };
+const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+
+export function ComposerFrame({ visible, origin, onExited, title, hero, steps, step, children, footer, onClose, busy, front }: {
+  visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
+  children: React.ReactNode; footer: React.ReactNode; onClose: () => void; busy: boolean; front: React.ReactNode;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (!size.w) return;
+    p.set(withTiming(visible ? 1 : 0, { duration: visible ? 620 : 460, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
+      if (finished && !visible) scheduleOnRN(onExited);
+    }));
+  }, [visible, size.w, p, onExited]);
+  useEffect(() => {
+    const handler = BackHandler.addEventListener("hardwareBackPress", () => { if (!busy) onClose(); return true; });
+    return () => handler.remove();
+  }, [busy, onClose]);
+  const from = origin ?? { x: size.w * 0.08, y: size.h * 0.25, w: size.w * 0.84, h: 190 };
+  const backdrop = useAnimatedStyle(() => ({ opacity: p.get() * 0.45 }));
+  const frontFace = useAnimatedStyle(() => {
+    const a = Math.min(1, p.get() * 2);
+    return { opacity: p.get() < 0.5 ? 1 : 0, transform: [{ perspective: 1200 }, { rotateY: `${a * 90}deg` }, { scale: 1 + a * 0.05 }] };
+  });
+  const backFace = useAnimatedStyle(() => {
+    const q = Math.max(0, Math.min(1, (p.get() - 0.5) * 2));
+    const w = Math.max(1, size.w), h = Math.max(1, size.h);
+    return {
+      opacity: p.get() >= 0.5 ? 1 : 0,
+      borderRadius: interpolate(q, [0, 1], [radius.xl * (w / from.w), 0]),
+      transform: [
+        { translateX: interpolate(q, [0, 1], [from.x + from.w / 2 - w / 2, 0]) },
+        { translateY: interpolate(q, [0, 1], [from.y + from.h / 2 - h / 2, 0]) },
+        { perspective: 1200 },
+        { rotateY: `${interpolate(q, [0, 1], [-90, 0])}deg` },
+        { scaleX: interpolate(q, [0, 1], [from.w / w, 1]) },
+        { scaleY: interpolate(q, [0, 1], [from.h / h, 1]) },
+      ],
+    };
+  });
+  return (
+    <View style={StyleSheet.absoluteFill} onLayout={(event) => setSize({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
+      {!!size.w && <Animated.View pointerEvents="none" style={[styles.front, { left: from.x, top: from.y, width: from.w, height: from.h }, frontFace]}>{front}</Animated.View>}
+      {!!size.w && <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, backFace]}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
+          <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
+            <View pointerEvents="none" style={styles.glow} />
+            <View style={styles.titleRow}>
+              <Txt kind="heading" tone="onHero" accessibilityRole="header" style={styles.flex}>{title}</Txt>
+              <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" disabled={busy} onPress={onClose} hitSlop={8}
+                style={({ pressed }) => [styles.close, (pressed || busy) && { opacity: 0.6 }]}>
+                <X size={20} color={color.onHero} aria-hidden />
+              </Pressable>
+            </View>
+            {hero}
+          </LinearGradient>
+          {steps.length > 1 && <ComposerSteps labels={steps} current={step} />}
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+            <Animated.View key={step} entering={FadeInLeft.duration(240).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
+          </ScrollView>
+          <View style={styles.footer}>{footer}</View>
+        </KeyboardAvoidingView>
+      </Animated.View>}
+    </View>
+  );
+}
+
+/** Numbered steps joined by a line that fills as the buyer moves forward; finished steps carry a check. */
+function ComposerSteps({ labels, current }: { labels: string[]; current: number }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const [width, setWidth] = useState(0);
+  const fill = useSharedValue(0);
+  useEffect(() => { fill.set(withTiming(labels.length > 1 ? current / (labels.length - 1) : 0, { duration: 320, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System })); }, [current, labels.length, fill]);
+  const span = Math.max(0, width - width / labels.length);
+  const line = useAnimatedStyle(() => ({ width: span * fill.get() }));
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={`الخطوة ${current + 1} من ${labels.length}، ${labels[current]}`}
+      accessibilityValue={{ min: 1, max: labels.length, now: current + 1 }} style={styles.steps} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <View style={[styles.track, { right: width / labels.length / 2, left: width / labels.length / 2 }]} />
+      <Animated.View style={[styles.trackFill, { right: width / labels.length / 2 }, line]} />
+      {labels.map((label, index) => {
+        const done = index < current, active = index === current;
+        return (
+          <View key={label} style={styles.stepItem}>
+            <View style={[styles.dot, (done || active) && styles.dotOn, active && styles.dotActive]}>
+              {done ? <Check size={14} color={color.onBrand} aria-hidden /> : <Txt kind="caption" style={[styles.dotText, (done || active) && { color: color.onBrand }]}>{index + 1}</Txt>}
+            </View>
+            <Txt kind="caption" tone={active ? "brand" : "soft"} numberOfLines={1} style={active ? styles.bold : undefined}>{label}</Txt>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const useStyles = themedStyles((color) => StyleSheet.create({
+  flex: { flex: 1 },
+  backdrop: { backgroundColor: "#000" },
+  front: { position: "absolute" },
+  back: { backgroundColor: color.ivory, overflow: "hidden" },
+  hero: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.lg, gap: space.sm, overflow: "hidden" },
+  glow: { position: "absolute", width: 260, height: 260, borderRadius: 130, top: -150, left: -80, backgroundColor: color.gold, opacity: 0.16 },
+  titleRow: { ...rtlRow, gap: space.sm },
+  close: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,250,240,0.12)" },
+  steps: { ...rtlRow, paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xs },
+  track: { position: "absolute", top: space.md + 13, height: 2, backgroundColor: color.line },
+  trackFill: { position: "absolute", top: space.md + 13, height: 2, backgroundColor: color.brand },
+  stepItem: { flex: 1, alignItems: "center", gap: 4 },
+  dot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: color.surface, borderWidth: 2, borderColor: color.line },
+  dotOn: { backgroundColor: color.brand, borderColor: color.brand },
+  dotActive: { transform: [{ scale: 1.08 }] },
+  dotText: { fontFamily: font.bold, color: color.inkSoft },
+  bold: { fontFamily: font.bold },
+  body: { padding: space.lg, paddingTop: space.md, paddingBottom: space.xl },
+  stepBody: { gap: space.md },
+  footer: { padding: space.md, paddingHorizontal: space.lg, gap: space.sm, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+}));

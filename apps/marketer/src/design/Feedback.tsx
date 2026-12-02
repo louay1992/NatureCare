@@ -11,3 +11,10 @@ export function useFeedback() {
     if (enabled) void Haptics.selectionAsync().catch(() => {});
   }, [enabled]);
 }
+/** A heavier tap for a commit (a rope pulled past its catch, a sheet opening), still governed by the haptics preference. */
+export function useImpact() {
+  const enabled = useContext(Feedback);
+  return useCallback((strong = false) => {
+    if (enabled) void Haptics.impactAsync(strong ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  }, [enabled]);
+}

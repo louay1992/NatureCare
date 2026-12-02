@@ -1,19 +1,20 @@
 import { damascusDay, recentDays } from "../storefront/calendar";
 import { fold } from "../storefront/catalogue";
 import { RtlRail } from "../storefront/RtlRail";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { BalanceCard, BalanceFace } from "./wallet/BalanceCard";
+import { PullToast } from "./wallet/PullToast";
+import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
-import { ArrowUpRight, ChevronLeft, LockKeyhole, Wallet as WalletIcon } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { ChevronLeft } from "lucide-react-native";
 import { Badge, Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
-import { BrandLoading } from "../../design/BrandLoading";
-import { ValuePulse } from "../../design/ValuePulse";
 import { cancelPickup } from "../pickupApi";
 import { confirmOnDevice } from "../authProtection";
-import { MotionIcon } from "../../design/MotionIcon";
+import { useFeedback } from "../../design/Feedback";
 import { MoneyFlowIcon } from "../storefront/MoneyFlowIcon";
 import { walletFlow } from "../storefront/walletFlow";
 import { formatDate, formatMoney, formatDay } from "../../design/format";
@@ -37,8 +38,8 @@ type PickupFilter = keyof typeof pickupFilters;
 const pickupFilterKeys = Object.keys(pickupFilters) as PickupFilter[];
 const filterKeys = Object.keys(walletFilters) as WalletFilter[];
 
-export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement }: {
-  pickups: boolean; openPickups: () => void; openStatement: () => void;
+export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement, composing }: {
+  composing?: (open: boolean) => void; pickups: boolean; openPickups: () => void; openStatement: () => void;
   owner: string; hidden: boolean; catalog: Catalog; preference: PickupPreference; onChange: () => void; receiptId?: string; requirePayout: boolean;
 }) {
   const color = usePalette();
@@ -76,18 +77,42 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [key, retries, receiptId]);
-  const records = useMemo(() => {
-    if (!statement) return [];
-    const rows = !pickups ? walletRecords(statement, filter) : pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
-      (pickupFilter === "cancelled" ? row.withdrawal?.cancelled_by_owner : row.status === pickupFilter && !row.withdrawal?.cancelled_by_owner));
+  const inRange = useMemo(() => {
     const from = period === "all" ? "" : recentDays(period === "week" ? 7 : 30).from;
-    return rows.filter((row) => (!query || fold([row.reference, row.label, row.state].filter(Boolean).join(" ")).includes(fold(query))) &&
-      (!from || (Number.isFinite(Date.parse(row.at)) && damascusDay(new Date(row.at)) >= from)));
-  }, [statement, pickups, filter, pickupFilter, query, period]);
+    return (row: WalletRecord) => (!query || fold([row.reference, row.label, row.state].filter(Boolean).join(" ")).includes(fold(query))) &&
+      (!from || (Number.isFinite(Date.parse(row.at)) && damascusDay(new Date(row.at)) >= from));
+  }, [query, period]);
+  const statementRows = useMemo(() => statement ? walletRecords(statement, filter).filter(inRange) : [], [statement, filter, inRange]);
+  const pickupRows = useMemo(() => statement ? pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
+    (pickupFilter === "cancelled" ? row.withdrawal?.cancelled_by_owner : row.status === pickupFilter && !row.withdrawal?.cancelled_by_owner)).filter(inRange) : [], [statement, pickupFilter, inRange]);
+  // Both views stay mounted once visited, so switching never reloads or loses scroll; they cross-fade on one progress.
+  const [mounted, setMounted] = useState({ statement: !pickups, pickups });
+  const progress = useSharedValue(pickups ? 1 : 0);
+  if (!mounted[pickups ? "pickups" : "statement"]) setMounted({ ...mounted, [pickups ? "pickups" : "statement"]: true });
+  useEffect(() => {
+    progress.set(withTiming(pickups ? 1 : 0, { duration: 260, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: ReduceMotion.System }));
+  }, [pickups, progress]);
+  const statementFade = useAnimatedStyle(() => ({ opacity: 1 - progress.get(), transform: [{ scale: 1 - progress.get() * 0.015 }] }));
+  const pickupsFade = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ scale: 0.985 + progress.get() * 0.015 }] }));
+  const rootRef = useRef<React.ComponentRef<typeof View>>(null);
+  const statementCard = useRef<React.ComponentRef<typeof View>>(null);
+  const pickupCard = useRef<React.ComponentRef<typeof View>>(null);
+  const [origin, setOrigin] = useState<Rect | null>(null);
+  useEffect(() => { composing?.(withdraw); return () => composing?.(false); }, [withdraw, composing]);
   const disabledReason = !statement || !statement.settings?.enabled ? "إنشاء طلبات القبض غير مفعّل من الإدارة حالياً."
     : statement.balance <= 0 ? "تحتاجين إلى رصيد متاح لإنشاء طلب قبض."
     : statement.balance < statement.settings.min || statement.balance <= (statement.settings.fee ?? 0)
       ? "الرصيد المتاح لا يكفي لتغطية الأجرة والحد الأدنى لطلب القبض." : "";
+  // When the cord lands on «طلبات القبض», a toast says what the gold weight does; grabbing it dismisses the toast.
+  const [toast, setToast] = useState(false);
+  const canPull = pickups && !!statement && !withdraw && (!!pending || !disabledReason);
+  useEffect(() => {
+    if (!canPull) return;
+    const show = setTimeout(() => setToast(true), 650);
+    const hide = setTimeout(() => setToast(false), 4600);
+    return () => { clearTimeout(show); clearTimeout(hide); setToast(false); };
+  }, [canPull]);
+  const grab = useCallback(() => setToast(false), []);
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
   const reload = () => { setLoading(true); setRetries((value) => value + 1); };
 
@@ -129,99 +154,95 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     ...(selected.withdrawal?.captain ? [{ label: "الكابتن", value: selected.withdrawal.captain }] : []),
   ] : [];
 
-  return (
-    <View testID="wallet-screen" style={styles.screen}>
-      <View style={styles.screen}>
-        <FlashList data={records} keyExtractor={(row) => row.family + ":" + row.id}
-          refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
-          contentContainerStyle={styles.page}
-          ListHeaderComponent={
-            <View style={styles.header}>
-              <LinearGradient colors={[color.heroFrom, color.heroTo]} style={styles.hero}>
-                <View style={styles.titleRow}>
-                  <MotionIcon icon={WalletIcon} size={23} color={color.goldSoft} />
-                  <Txt kind="small" tone="onHero">الرصيد المتاح</Txt>
-                </View>
-                <ValuePulse value={hidden ? "hidden" : statement?.balance ?? "unavailable"}>
-                <Txt kind="title" tone="onHero" accessibilityRole="header">
-                  {statement ? money(statement.balance) : loading ? "جارٍ التحميل…" : "الرصيد غير متاح"}
-                </Txt>
-                </ValuePulse>
-                {!statement && loading && <BrandLoading compact size={32} onHero label="نحمّل رصيدك وحركاتك…" />}
-                {statement && <View style={styles.held}><LockKeyhole size={16} color={color.heroMuted} /><Txt kind="small" tone="onHero">محجوز لطلبات القبض {money(statement.held)}</Txt></View>}
-                {statement && <Pressable accessibilityRole="button" accessibilityLabel={pending ? "التحقق من طلب القبض" : pickups ? "إنشاء طلب قبض" : "طلب قبض جديد"}
-                  accessibilityState={{ disabled: !pending && (failed || !!disabledReason) }} disabled={!pending && (failed || !!disabledReason)}
-                  onPress={() => { setEditing(undefined); setWithdraw(true); }} style={({ pressed }) => [styles.create, pressed && styles.pressed, !pending && (failed || !!disabledReason) && { opacity: 0.5 }]}>
-                  <Txt kind="small" style={{ color: color.heroFrom, fontFamily: font.bold }}>{pending ? "التحقق من طلب القبض" : pickups ? "إنشاء طلب قبض" : "طلب قبض جديد"}</Txt>
-                  <MotionIcon icon={ArrowUpRight} color={color.heroFrom} size={22} />
-                </Pressable>}
-              </LinearGradient>
-              {failed && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
-              {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
-                <Skeleton height={48} />
-                <Skeleton height={76} />
-                <Skeleton height={76} />
-              </View>}
-              {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
-              {!!notice && <Banner tone="success" message={notice} animate={false} />}
-              <View style={styles.tabs}>
-                <Pressable accessibilityRole="button" accessibilityLabel="كشف الحركات" accessibilityState={{ selected: !pickups }} onPress={() => { if (pickups) openStatement(); }} style={[styles.tab, !pickups && styles.tabSelected]}>
-                  <Txt kind="small" tone={!pickups ? "onBrand" : "brand"}>كشف الحركات</Txt>
-                </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="سجل طلبات القبض" accessibilityState={{ selected: pickups }} onPress={() => { if (!pickups) openPickups(); }} style={[styles.tab, pickups && styles.tabSelected]}>
-                  <Txt kind="small" tone={pickups ? "onBrand" : "brand"}>طلبات القبض</Txt>
-                </Pressable>
-              </View>
-              {statement && !pending && !!disabledReason && <Txt kind="small" tone="soft">{disabledReason}</Txt>}
-              {statement && <>
-                <Field label="بحث في السجل" value={query} onChangeText={setQuery} placeholder="رقم العملية أو نوع الحركة" />
-                <View style={styles.titleRow}>
-                  {([['all', 'كل الفترات'], ['week', '٧ أيام'], ['month', '٣٠ يوماً']] as const).map(([key, title]) => <Chip key={key} title={title} active={period === key} onPress={() => setPeriod(key)} />)}
-                </View>
-              </>}
-              {pickups && statement && <>
-                <Txt kind="title" accessibilityRole="header">سجل طلبات القبض</Txt>
-                {statement.withdrawals.length >= 50 && <Txt kind="caption" tone="soft">يعرض السجل أحدث ٥٠ طلب قبض.</Txt>}
-                <RtlRail contentContainerStyle={styles.filters} testID="pickup-filter-strip">
-                  {pickupFilterKeys.map((status) => <Chip key={status} title={pickupFilters[status]}
-                    active={pickupFilter === status} onPress={() => setPickupFilter(status)} />)}
-                </RtlRail>
-              </>}
-              {!pickups && statement && <>
-                <Txt kind="title" accessibilityRole="header">كشف الحركات</Txt>
-                <RtlRail contentContainerStyle={styles.filters}>
-                  {filterKeys.map((category) => (
-                    <Pressable key={category} accessibilityRole="button" accessibilityLabel={walletFilters[category]}
-                      accessibilityState={{ selected: category === filter }} onPress={() => setFilter(category)}
-                      style={[styles.filter, filter === category && styles.filterSelected]}>
-                      <Txt kind="small" tone={filter === category ? "onBrand" : "brand"}>{walletFilters[category]}</Txt>
-                    </Pressable>
-                  ))}
-                </RtlRail>
-              </>}
-            </View>
-          }
-          ListEmptyComponent={statement && !loading && !failed ? <Empty title={pickups ? "لا توجد طلبات قبض" : "لا توجد حركات"} body={pickups ? (pickupFilter === "all" ? "بعد إرسال أول طلب، يمكنك متابعة حالته هنا." : "لا توجد طلبات بهذه الحالة.") : "ستظهر الحركات المسجّلة في هذه الفئة هنا."} /> : undefined}
-          renderItem={({ item }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.reference ? `${item.label}، ${item.reference}` : item.label} onPress={() => { setSelected(item); setCancelConfirm(false); setActionError(""); }}
-              style={({ pressed }) => [styles.record, pressed && styles.pressed]}>
-              {({ pressed }) => <>
-                <MoneyFlowIcon row={item} pressed={pressed} />
-                <View style={styles.recordText}>
-                  <Txt kind="small" style={styles.bold} numberOfLines={1}>{pickups ? item.reference ?? item.label : item.label}</Txt>
-                  <Txt kind="caption" tone="soft" numberOfLines={1}>{pickups ? [item.state, formatDay(item.at)].join(" · ") : [item.reference, item.state ?? (item.reference ? formatDay(item.at) : formatDate(item.at))].filter(Boolean).join(" · ")}</Txt>
-                  {pickups && item.withdrawal?.net != null && <Txt kind="caption" tone="soft">الصافي {money(item.withdrawal.net)}</Txt>}
-                </View>
-                <View style={styles.amountColumn}>
-                  <Txt kind="small" tone={walletFlow(item).tone} style={[styles.bold, styles.amount]}>{hidden ? "••••" : walletFlow(item).prefix + formatMoney(Math.abs(item.amount))}</Txt>
-                  <Txt kind="caption" tone={walletFlow(item).tone} style={styles.amount}>{walletFlow(item).label}</Txt>
-                </View>
-                <ChevronLeft size={17} color={color.inkSoft} />
-              </>}
-            </Pressable>
-          )}
-        />
+  function openComposer() {
+    setEditing(undefined);
+    const card = (pickups ? pickupCard : statementCard).current;
+    const root = rootRef.current;
+    if (!card || !root) { setOrigin(null); setWithdraw(true); return; }
+    root.measureInWindow((rx, ry) => card.measureInWindow((x, y, w, h) => {
+      setOrigin(w > 0 ? { x: x - rx, y: y - ry, w, h } : null);
+      setWithdraw(true);
+    }));
+  }
+  const header = (view: "statement" | "pickups") => {
+    const forPickups = view === "pickups";
+    return (
+      <View style={styles.header}>
+        <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups && !withdraw} away={withdraw}
+          pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={grab} />
+        {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
+        {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
+          <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />
+        </View>}
+        {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
+        {!!notice && forPickups === pickups && <Banner tone="success" message={notice} animate={false} />}
+        <WalletTabs progress={progress} pickups={pickups} openStatement={openStatement} openPickups={openPickups} />
+        {forPickups && statement && !pending && !!disabledReason && <Txt kind="small" tone="soft">{disabledReason}</Txt>}
+        {statement && <>
+          <Field label="بحث في السجل" value={query} onChangeText={setQuery} placeholder="رقم العملية أو نوع الحركة" />
+          <View style={styles.titleRow}>
+            {([['all', 'كل الفترات'], ['week', '٧ أيام'], ['month', '٣٠ يوماً']] as const).map(([key, title]) => <Chip key={key} title={title} active={period === key} onPress={() => setPeriod(key)} />)}
+          </View>
+        </>}
+        {forPickups && statement && <>
+          <Txt kind="title" accessibilityRole="header">سجل طلبات القبض</Txt>
+          {statement.withdrawals.length >= 50 && <Txt kind="caption" tone="soft">يعرض السجل أحدث ٥٠ طلب قبض.</Txt>}
+          <RtlRail contentContainerStyle={styles.filters} testID="pickup-filter-strip">
+            {pickupFilterKeys.map((status) => <Chip key={status} title={pickupFilters[status]} active={pickupFilter === status} onPress={() => setPickupFilter(status)} />)}
+          </RtlRail>
+        </>}
+        {!forPickups && statement && <>
+          <Txt kind="title" accessibilityRole="header">كشف الحركات</Txt>
+          <RtlRail contentContainerStyle={styles.filters}>
+            {filterKeys.map((category) => (
+              <Pressable key={category} accessibilityRole="button" accessibilityLabel={walletFilters[category]}
+                accessibilityState={{ selected: category === filter }} onPress={() => setFilter(category)}
+                style={[styles.filter, filter === category && styles.filterSelected]}>
+                <Txt kind="small" tone={filter === category ? "onBrand" : "brand"}>{walletFilters[category]}</Txt>
+              </Pressable>
+            ))}
+          </RtlRail>
+        </>}
       </View>
+    );
+  };
+  const list = (view: "statement" | "pickups") => {
+    const forPickups = view === "pickups";
+    const rows = forPickups ? pickupRows : statementRows;
+    return <FlashList data={rows} keyExtractor={(row) => row.family + ":" + row.id}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
+      contentContainerStyle={styles.page} ListHeaderComponent={header(view)}
+      ListEmptyComponent={statement && !loading && !failed ? <Empty title={forPickups ? "لا توجد طلبات قبض" : "لا توجد حركات"} body={forPickups ? (pickupFilter === "all" ? "اسحبي البطاقة الذهبية للأسفل لإنشاء أول طلب قبض." : "لا توجد طلبات بهذه الحالة.") : "ستظهر الحركات المسجّلة في هذه الفئة هنا."} /> : undefined}
+      renderItem={({ item }) => (
+        <Pressable accessibilityRole="button" accessibilityLabel={item.reference ? `${item.label}، ${item.reference}` : item.label} onPress={() => { setSelected(item); setCancelConfirm(false); setActionError(""); }}
+          style={({ pressed }) => [styles.record, pressed && styles.pressed]}>
+          {({ pressed }) => <>
+            <MoneyFlowIcon row={item} pressed={pressed} />
+            <View style={styles.recordText}>
+              <Txt kind="small" style={styles.bold} numberOfLines={1}>{forPickups ? item.reference ?? item.label : item.label}</Txt>
+              <Txt kind="caption" tone="soft" numberOfLines={1}>{forPickups ? [item.state, formatDay(item.at)].join(" · ") : [item.reference, item.state ?? (item.reference ? formatDay(item.at) : formatDate(item.at))].filter(Boolean).join(" · ")}</Txt>
+              {forPickups && item.withdrawal?.net != null && <Txt kind="caption" tone="soft">الصافي {money(item.withdrawal.net)}</Txt>}
+            </View>
+            <View style={styles.amountColumn}>
+              <Txt kind="small" tone={walletFlow(item).tone} style={[styles.bold, styles.amount]}>{hidden ? "••••" : walletFlow(item).prefix + formatMoney(Math.abs(item.amount))}</Txt>
+              <Txt kind="caption" tone={walletFlow(item).tone} style={styles.amount}>{walletFlow(item).label}</Txt>
+            </View>
+            <ChevronLeft size={17} color={color.inkSoft} />
+          </>}
+        </Pressable>
+      )}
+    />;
+  };
+
+  return (
+    <View testID="wallet-screen" style={styles.screen} ref={rootRef} collapsable={false}>
+      <View style={styles.screen}>
+        {mounted.statement && <Animated.View pointerEvents={pickups ? "none" : "auto"} accessibilityElementsHidden={pickups} aria-hidden={pickups}
+          importantForAccessibility={pickups ? "no-hide-descendants" : "auto"} style={[StyleSheet.absoluteFill, statementFade]}>{list("statement")}</Animated.View>}
+        {mounted.pickups && <Animated.View pointerEvents={pickups ? "auto" : "none"} accessibilityElementsHidden={!pickups} aria-hidden={!pickups}
+          importantForAccessibility={pickups ? "auto" : "no-hide-descendants"} style={[StyleSheet.absoluteFill, pickupsFade]}>{list("pickups")}</Animated.View>}
+      </View>
+      {toast && canPull && <PullToast message={pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد"} />}
       {selected && <Sheet title={selected.withdrawal ? "تفاصيل طلب القبض" : selected.label} onClose={closeDetails} busy={cancelling}>
         {submitted && <Banner tone="success" message="تم إرسال طلب القبض" animate={false} />}
         {selected.status === "paid" ? <>
@@ -271,7 +292,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         </View>}
         {selected.status === "pending" && !selected.withdrawal?.stage && (statement?.settings.pickup_version ?? 0) >= 2 && <>
           {!selected.withdrawal?.stage && <Button title="تعديل طلب القبض" variant="secondary" disabled={!!pending || cancelling}
-            onPress={() => { setEditing(selected.withdrawal); closeDetails(); setWithdraw(true); }} />}
+            onPress={() => { setEditing(selected.withdrawal); closeDetails(); setOrigin(null); setWithdraw(true); }} />}
           {cancelConfirm ? <>
             <Txt tone="soft">سيُعاد كامل المبلغ المحجوز إلى رصيدك إذا كان الطلب لم يُصرف بعد.</Txt>
             <Button title="تأكيد إلغاء طلب القبض" variant="danger" loading={cancelling} onPress={() => void cancelSelected()} />
@@ -282,7 +303,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         <Button title="تم" variant="ghost" disabled={cancelling} onPress={closeDetails} />
         </>}
       </Sheet>}
-      {withdraw && statement && <WithdrawalForm editing={editing} statement={statement} existing={pending} hidden={hidden} storageKey={key}
+      {withdraw && statement && <WithdrawalForm front={<BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} withCord={pickups} />} origin={editing || pending ? null : origin} editing={editing} statement={statement} existing={pending} hidden={hidden} storageKey={key}
         catalog={catalog} preference={preference} requirePayout={requirePayout} onReview={setStatement}
         close={() => setWithdraw(false)} onPending={setPending}
         done={(next, request) => {
@@ -302,16 +323,35 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   );
 }
 
+// Statement and pickups share one control. Both mounted views drive the same pill from one progress value, so during
+// the cross-fade the pill reads as a single object sliding between the two halves.
+function WalletTabs({ progress, pickups, openStatement, openPickups }: { progress: SharedValue<number>; pickups: boolean; openStatement: () => void; openPickups: () => void }) {
+  const styles = useStyles();
+  const tick = useFeedback();
+  const [width, setWidth] = useState(0);
+  const half = Math.max(0, (width - 8) / 2);
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: -progress.get() * half }] }));
+  return (
+    <View style={styles.tabs} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 && <Animated.View pointerEvents="none" style={[styles.tabPill, { width: half }, pill]} />}
+      <Pressable accessibilityRole="button" accessibilityLabel="كشف الحركات" accessibilityState={{ selected: !pickups }} onPress={() => { if (pickups) { tick(); openStatement(); } }} style={styles.tab}>
+        <Txt kind="small" tone={!pickups ? "onBrand" : "brand"} style={styles.tabLabel}>كشف الحركات</Txt>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="سجل طلبات القبض" accessibilityState={{ selected: pickups }} onPress={() => { if (!pickups) { tick(); openPickups(); } }} style={styles.tab}>
+        <Txt kind="small" tone={pickups ? "onBrand" : "brand"} style={styles.tabLabel}>طلبات القبض</Txt>
+      </Pressable>
+    </View>
+  );
+}
+
 const useStyles = themedStyles((color) => StyleSheet.create({
   screen: { flex: 1, minHeight: 0 },
   page: { paddingHorizontal: space.lg, paddingBottom: space.xl },
   header: { gap: space.md, paddingBottom: space.md },
-  hero: { padding: space.lg, gap: space.sm, borderRadius: radius.xl, minHeight: touch * 4 },
-  held: { ...rtlRow, gap: space.xs, flexWrap: "wrap" },
-  create: { ...rtlRow, justifyContent: "center", gap: space.sm, marginTop: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.onHero },
-  tabs: { ...rtlRow, gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: color.brandSoft },
+  tabs: { ...rtlRow, padding: 4, borderRadius: radius.pill, backgroundColor: color.brandSoft },
   tab: { flex: 1, minHeight: touch, paddingHorizontal: space.sm, paddingVertical: space.xs, justifyContent: "center", alignItems: "center", borderRadius: radius.pill },
-  tabSelected: { backgroundColor: color.brand },
+  tabPill: { position: "absolute", top: 4, bottom: 4, right: 4, borderRadius: radius.pill, backgroundColor: color.brand },
+  tabLabel: { fontFamily: font.bold, zIndex: 1 },
   titleRow: { ...rtlRow, gap: space.sm },
   filters: { gap: space.sm, alignItems: "center" },
   rtlScroll: { direction: "rtl" },
