@@ -119,7 +119,7 @@ async function refresh(){
  if(state.loading||!state.user)return;const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
  const directory=state.route==='shipping'?shippingWork.load():PEER_ROUTES.includes(state.route)?peerWork.load(state.route):state.route==='diagnostics'?diagnosticWork.load():state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():state.route==='pickups'?loadPickups():OPS_ROUTES.includes(state.route)?captainWork.load(state.route):null;
  void loadPendingCaptainInvoices({force:true});void captainWork.loadSummary();if(state.route==='home'){void peerWork.loadSummary();void loadTrends();}
- try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attention=await backend.attention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();if(inventoryRoute())await loadInventory({overview:true});}
+ try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attention=await backend.attention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();void checkProgramme();if(inventoryRoute())await loadInventory({overview:true});}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
  finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
 }
@@ -278,13 +278,20 @@ async function loadAudit(){
 }
 // ---- Catalogue centre ----
 let catalogueRead=0,studioTimer,studioFiles=new Map(),studioMode='card';
+// Whether NatureCare Club is available. Checked on every data load (not only from the catalogue), so the club's
+// entry points on «الأهداف» and «النقاط والاستبدال» show however the console was opened.
+let programmeRead=0;
+async function checkProgramme(){
+ const read=++programmeRead,snapshot=generation,c=state.catalogue;
+ const available=await backend.read('marketer_programme_settings','id').then(()=>true,()=>false);
+ if(read!==programmeRead||snapshot!==generation||c.programme===available)return;
+ c.programme=available;
+ if(state.route==='catalogue'&&!c.loading)paintCatalogue();
+ else if(['goals','points'].includes(state.route))render();
+}
 async function loadCatalogue(){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';if(state.route==='catalogue')render();
- void backend.read('marketer_programme_settings','id').then(()=>true,()=>false).then(available=>{
-  if(read!==catalogueRead||snapshot!==generation||c.programme===available)return;
-  c.programme=available;
-  if(state.route==='catalogue'&&!c.loading)paintCatalogue();
- });
+ void checkProgramme();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation)c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=e.message||'تعذر تحميل الكتالوج.';}
  finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();}}
