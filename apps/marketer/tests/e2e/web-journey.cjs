@@ -313,6 +313,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "club review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_COMPOSER_KEYBOARD === "1") {
+    await require("./review-composer-keyboard.cjs").runComposerKeyboardReview({ page, shot, out });
+    assert.deepEqual(errors, [], "composer keyboard review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_UI === "1") {
     await require("./review-ui.cjs").runUIReview({ page, shot, out });
     assert.deepEqual(errors, [], "December UI review has no browser runtime errors");
