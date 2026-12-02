@@ -12,8 +12,10 @@ import { useReduceMotion } from "./theme";
 
 export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop";
 
-export function ScreenTransition({ kind = "fade", transitionKey, children, style, fill = true }: {
+export function ScreenTransition({ kind = "fade", transitionKey, children, style, fill = true, duration: length }: {
   kind?: TransitionKind; transitionKey?: string | number; children: ReactNode; style?: StyleProp<ViewStyle>;
+  /** A quicker entrance for a part of a screen (a section switch) than for a whole screen. */
+  duration?: number;
   /** Fill the parent (a screen). Off for a part of a scrolling page, which keeps the height of its content. */
   fill?: boolean;
 }) {
@@ -22,10 +24,10 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
   useEffect(() => {
     if (reduced) { t.setValue(1); return; }
     t.setValue(0);
-    const run = Animated.timing(t, { toValue: 1, duration: kind === "pop" ? duration.enter : duration.screen, easing: kind === "pop" ? ease.pop : ease.out, useNativeDriver: native });
+    const run = Animated.timing(t, { toValue: 1, duration: length ?? (kind === "pop" ? duration.enter : duration.screen), easing: kind === "pop" ? ease.pop : ease.out, useNativeDriver: native });
     run.start();
     return () => run.stop();
-  }, [transitionKey, kind, reduced, t]);
+  }, [transitionKey, kind, reduced, t, length]);
   const transform = kind === "forward" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] }) }]
     : kind === "back" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }]
     : kind === "expand" ? [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }]

@@ -3,7 +3,7 @@
 // Since 2 December 2026 they sit in the «الطلبات» section of the preferences as two shared-kit groups: these choices save
 // at once on the server (they are not part of the device draft), and each message opens only when the captain edits it.
 import React, { useEffect, useState } from "react";
-import { Animated, Pressable, TextInput, View } from "react-native";
+import { Animated, Easing, Pressable, TextInput, View } from "react-native";
 import { PrefGroup, PrefRow } from "@naturecare/ui";
 import { Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
@@ -65,7 +65,7 @@ function TemplateRow({ kind, saved, captain, onSaved }: { kind: MessageKind; sav
   const [open, setOpen] = useState(false);
   const turn = useAnimatedValue(0);
   useEffect(() => {
-    Animated.timing(turn, { toValue: open ? 1 : 0, duration: motion ? 200 : 0, useNativeDriver: true }).start();
+    Animated.timing(turn, { toValue: open ? 1 : 0, duration: motion ? 200 : 0, easing: Easing.bezier(0.77, 0, 0.175, 1), useNativeDriver: true }).start();
   }, [open, motion, turn]);
   const title = kind === "no_answer" ? "رسالة عدم الرد" : "رسالة الهاتف المغلق";
   const current = fill(saved || defaultTemplates[kind], { customer: "سارة", captain, orderNo: 1042 });
@@ -93,7 +93,7 @@ function TemplateRow({ kind, saved, captain, onSaved }: { kind: MessageKind; sav
 function Rise({ motion, children }: { motion: boolean; children: React.ReactNode }) {
   const a = useAnimatedValue(motion ? 0 : 1);
   useEffect(() => {
-    if (motion) Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: true }).start();
+    if (motion) Animated.timing(a, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
   }, [a, motion]);
   return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] }}>{children}</Animated.View>;
 }

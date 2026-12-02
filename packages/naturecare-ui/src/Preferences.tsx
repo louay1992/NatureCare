@@ -3,7 +3,7 @@
 // choice, an action row, and the footer that applies a draft and guards leaving with changes not applied.
 //
 // Motion map (development plan §8; durations from ./motion):
-//   - Section bar: one highlight slides under the tiles with a spring; each tile's icon and label cross-fade to the
+//   - Section bar: one highlight slides under the tiles (220ms ease-in-out, as the choice pill); each tile's icon and label cross-fade to the
 //     on-brand colour exactly as the highlight passes under them, and the newly chosen icon pops once. A gold dot pops
 //     on a section that holds changes not applied yet.
 //   - Section body: enters from the side of the tile that was chosen (right-to-left: a later section from the left),
@@ -76,7 +76,8 @@ export function PrefSections<K extends string>({ items, value, onChange, testID 
   const at = useRef(new Animated.Value(index)).current;
   useEffect(() => {
     if (reduced) { at.setValue(index); return; }
-    const run = Animated.spring(at, { toValue: index, damping: 24, stiffness: 280, mass: 0.9, useNativeDriver: native });
+    // A tap, not a fling: no momentum to carry, so it moves without overshoot, like the segmented pill.
+    const run = Animated.timing(at, { toValue: index, duration: 220, easing: ease.inOut, useNativeDriver: native });
     run.start();
     return () => run.stop();
   }, [index, reduced, at]);
@@ -106,14 +107,15 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
   const was = useRef(active);
   useEffect(() => {
     if (active && !was.current && !reduced) {
-      pop.setValue(0.82);
-      Animated.timing(pop, { toValue: 1, duration: duration.enter, easing: ease.pop, useNativeDriver: native }).start();
+      // Seen on every switch: a quiet settle, no bounce.
+      pop.setValue(0.92);
+      Animated.timing(pop, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start();
     }
     was.current = active;
   }, [active, reduced, pop]);
   useEffect(() => {
     if (reduced) { dot.setValue(item.dot ? 1 : 0); return; }
-    Animated.timing(dot, { toValue: item.dot ? 1 : 0, duration: item.dot ? duration.enter : duration.exit, easing: item.dot ? ease.pop : ease.in, useNativeDriver: native }).start();
+    Animated.timing(dot, { toValue: item.dot ? 1 : 0, duration: item.dot ? duration.enter : duration.exit, easing: item.dot ? ease.pop : ease.out, useNativeDriver: native }).start();
   }, [item.dot, reduced, dot]);
   // The on-brand layer shows exactly where the sliding highlight is.
   const on = at.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" });
@@ -146,7 +148,7 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
 /** The content of one section. It enters from the side of the chosen tile: a later section from the left (RTL). */
 export function PrefSectionBody({ sectionKey, direction, children, testID }: { sectionKey: string; direction: "forward" | "back"; children: ReactNode; testID?: string }) {
   return (
-    <ScreenTransition kind={direction} transitionKey={sectionKey} fill={false}>
+    <ScreenTransition kind={direction} transitionKey={sectionKey} fill={false} duration={240}>
       <View testID={testID} style={{ gap: 20 }}>{children}</View>
     </ScreenTransition>
   );
