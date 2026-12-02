@@ -22,6 +22,8 @@ import type {
   CatalogProduct,
   SalesSummary,
   Stock,
+  PaymentBreakdown,
+  PaymentMethod,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
 import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
@@ -36,11 +38,13 @@ import * as FileSystem from "expo-file-system/legacy";
 import { Buffer } from "buffer";
 import { randomUUID } from "expo-crypto";
 import { Platform } from "react-native";
+import type { ConfirmResult, StockHold, SupplyReport, SupplyRequestRecord } from "../domain/supply";
 import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 
+export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null };
 /** A refusal that carries what changed (an order revision, a round), so the screen can show the difference. */
 export { expectedFailure };
 export class ConflictError extends Error {
@@ -144,6 +148,19 @@ const methods = {
     }));
   },
   /** null when the server has no Club yet (older acceptance or preview stacks). */
+  // Door delivery and Sham Cash (20261202150000). A server without them answers "not found": null / undefined.
+  async confirmPayment(order: string, request: string) {
+    return unwrap<PaymentResult>(await client.rpc("captain_confirm_payment", { p_order: order, p_request: request }));
+  },
+  async changePaymentMethod(order: string, method: PaymentMethod, note: string, request: string) {
+    return unwrap<PaymentResult>(await client.rpc("captain_change_payment_method", { p_order: order, p_method: method, p_note: note.trim() || null, p_request: request }));
+  },
+  async paymentAccount() {
+    return optional<{ code: string; account_name: string | null } | null>(await client.rpc("captain_payment_account")) ?? null;
+  },
+  async paymentBreakdown(from: string, to: string) {
+    return optional<PaymentBreakdown>(await client.rpc("captain_payment_breakdown", { p_from: from || null, p_to: to || from || null }));
+  },
   async clubRewards(){const rows=optional<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));return rows===undefined?null:rows;},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
   // ───── Captain 3.4 ─────
@@ -320,6 +337,18 @@ const methods = {
       p_id:id,p_request:request,p_revision:revision,p_action:"receive",p_payload:payload,
     }));
   },
+  /** Stock holds: the supply report of his warehouse, a recorded request, and a re-check of one held order. */
+  async supplyReport() {
+    const r = unwrap<SupplyReport>(await client.rpc("captain_supply_report"));
+    if (!r || r.schema !== 1 || !Array.isArray(r.rows)) throw Error("تعذّر قراءة تقرير التوريد من الخادم");
+    return r;
+  },
+  async supplyRequest(request: string, items: { product_id: string; qty: number }[], note: string) {
+    return unwrap<SupplyRequestRecord>(await client.rpc("captain_supply_request", { p_request: request, p_items: items, p_note: note.trim() || null }));
+  },
+  async confirmStock(order: string) {
+    return unwrap<ConfirmResult>(await client.rpc("captain_confirm_stock", { p_order: order }));
+  },
   /** One page of the captain's stock from the server; undefined when the server has no captain_stock_page yet. */
   async stockPage(filters: StockFilters, offset = 0) {
     const page = optional<StockPage>(await client.rpc("captain_stock_page", { p_filters: filters, p_offset: offset }));
@@ -414,6 +443,7 @@ const methods = {
       client.rpc("captain_operations"),
       client.rpc("peer_transfer_page", { p_filters: { direction: "incoming", status: "open" }, p_offset: 0 }),
       client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
+      client.rpc("captain_stock_holds"),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -441,6 +471,8 @@ const methods = {
       operations: validOps(optional<Operations>(extras[3])),
       peerAttention: Number(optional<PeerPage>(extras[4])?.attention || 0) + Number(optional<StockRequestPage>(extras[5])?.total || 0),
       peerAvailable: optional<PeerPage>(extras[4]) !== undefined,
+      // Orders waiting for stock; absent on a server without stock holds.
+      holds: (() => { try { const h = optional<StockHold[]>(extras[6]); return Array.isArray(h) ? h : undefined; } catch { return undefined; } })(),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

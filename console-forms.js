@@ -3,6 +3,7 @@ import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {orderSections,statusPill,CANCELLED_BY} from './console-orders.js';
 import {revisionsBlock} from './console-captain-ops.js';
+import {holdBlock} from './console-supply.js';
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
 const choice=(name,label,rows,value='',hint='اختر')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
 const check=(name,label,value=false)=>`<label class="check-field"><input type="checkbox" name="${name}" ${value?'checked':''}><span>${label}</span></label>`;
@@ -107,6 +108,19 @@ export function editForm(kind,id,d){
    +field('amount','المبلغ (ل.س)','','number','required min="0.01" step="0.01"')+text('reason','السبب (يظهر لصاحبة الحساب)','');
   note='تُسجَّل الحركة في كشف حسابها مع السبب ولا تتكرر. الحسم قد يجعل الرصيد سالباً، وتغطيه أرباحها اللاحقة.';
  }
+ if(kind==='stock-hold-settings'){
+  const r=d.stockAttention?.settings||{lead_days:3,transit_hours:24};
+  title='تقدير وقت توفر المخزون';
+  body=field('lead_days','مدة التوريد حين لا شيء في الطريق (أيام)',r.lead_days,'number','required min="1" max="60" step="1" inputmode="numeric"')
+   +field('transit_hours','مدة شحن المناقلة بعد إرسالها (ساعات)',r.transit_hours,'number','required min="1" max="336" step="1" inputmode="numeric"');
+  note='يظهر الوقت المتوقع للمسوّقة قبل الإرسال وعلى الطلب، وللكابتن في طلبات التوريد. يُعاد حساب الطلبات المنتظرة فور الحفظ.';
+ }
+ if(kind==='supply-cancel'){
+  const q=(d.stockAttention?.requests||[]).find(x=>x.id===id)||{};
+  title='إلغاء طلب التوريد #'+(q.request_no??'');
+  body=`<p class="wide">${E((q.captain_name||'')+' · '+(q.warehouse_name||''))}</p>`+text('reason','سبب الإلغاء (يصل للكابتن)','');
+  note='يبقى الطلب في السجل مغلقاً، ويُخطر الكابتن بالسبب. الطلبات المنتظرة تبقى بوسمها حتى يتوفر مخزونها.';
+ }
  if(kind==='earn-settings'){
   const r=d.earnings?.settings||{};
   title='إعدادات الأرصدة والسحب';
@@ -151,6 +165,13 @@ export function editForm(kind,id,d){
   body=`<label class="field"><span>الكابتن</span><select name="captain_id" aria-label="الكابتن"><option value="">بدون كابتن (يُصرف من المكتب)</option>${(d.pickupDirectory?.captains||d.earnings?.captains||[]).map(c=>`<option value="${E(c.id)}" ${c.id===w.captain_id?'selected':''}>${E(c.name)}</option>`).join('')}</select></label>`;
   note='يصل إشعار للكابتن. يسلّم المبلغ فقط إن غطّت عهدته المبلغ الكامل، وتنقص عهدته بالمبلغ الكامل (المدفوع وأجرته).';
  }
+ if(kind==='checkout-settings'){r=d.settings||{};title='التوصيل لباب المنزل والدفع بشام كاش';
+  body=check('door_delivery_enabled','التوصيل لباب المنزل متاح للمسوّقات',r.door_delivery_enabled)+field('door_delivery_fee','أجرة التوصيل الإضافية لباب المنزل (ل.س)',r.door_delivery_fee??0,'number','required min="0" step="0.01"')
+   +check('shamcash_enabled','الدفع بشام كاش متاح (عند الاستلام أو مسبقاً)',r.shamcash_enabled);
+  note='تُضاف الأجرة الإضافية إلى أجرة المنطقة وإلى المطلوب من الزبون، وتُحسب ضمن أجور الكابتن. تغييرها يسري على الطلبات الجديدة فقط. الدفع المسبق يظهر للمناطق التي لكابتنها رمز شام كاش.';}
+ if(kind==='captain-shamcash'){const c=d.captains.find(x=>x.id===id)||{},acc=(d.paymentAccounts||[]).find(x=>x.captain_id===id)||{};title='حساب شام كاش · '+(c.name||'');
+  body=field('code','رمز الدفع في شام كاش',acc.code||'','text','dir="ltr" maxlength="160" placeholder="مثال: SC-1234-5678"')+field('account_name','اسم الحساب (اختياري)',acc.account_name||'','text','maxlength="120"');
+  note='يراه الكابتن في تطبيقه، وتراه المسوّقة فقط في طلباتها المدفوعة مسبقاً لهذا الكابتن حتى يُؤكَّد الدفع. اترك الرمز فارغاً لإزالته.';}
  if(kind==='limits'){r=d.settings||{};title='حدود ربح المشرفة';body=field('min','الحد الأدنى (%)',r.supervisor_min,'number','required min="0" max="1000" step="0.01"')+field('max','الحد الأعلى (%)',r.supervisor_max,'number','required min="0" max="1000" step="0.01"');note='لا تُعدل نسب الفرق تلقائياً. النسب التي تخرج عن الحدود الجديدة تحتاج مراجعة قبل طلب جديد. الطلبات السابقة ثابتة.';}
  if(kind==='team'){
   const directories=d.teamDirectories||{};
@@ -207,7 +228,7 @@ export function orderSheet(o,d,detail){
  const area=d.areas.find(a=>a.id===cur.area_id),canAssign=['marketer_app','personal_wallet'].includes(cur.order_source)&&cur.status==='new'&&!cur.captain_id&&area&&areaReady(area,d);
  const s=orderSections(cur,d,detail),open=!['delivered','cancelled','returned'].includes(cur.status);
  const manage=open?`<div class="button-row wrap order-manage">${cur.order_source==='personal_wallet'?'':button('تعديل الطلب','edit','order-edit:'+cur.id,'secondary','pencil-simple')}${button('إسناد لكابتن آخر','edit','order-captain:'+cur.id,'secondary','truck')}${cur.order_source==='marketer_app'?button('تغيير المسوّقة','edit','order-marketer:'+cur.id,'secondary','users-three'):''}</div>`:'';
- return sheetHead('الطلب #'+cur.order_no,'كل ما يخص الطلب: الزبون والتنفيذ والفريق والأسعار والنسب والسجل.')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<small>${date(cur.created_at)}</small></div>${manage}${s.customer}${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p></div>`;
+ return sheetHead('الطلب #'+cur.order_no,'كل ما يخص الطلب: الزبون والتنفيذ والفريق والأسعار والنسب والسجل.')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<small>${date(cur.created_at)}</small></div>${manage}${holdBlock(cur,d)}${s.customer}${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p></div>`;
 }
 const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
 export function orderEditLine(d,item){

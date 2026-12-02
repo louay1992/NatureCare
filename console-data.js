@@ -32,6 +32,10 @@ export class ConsoleBackend {
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
   catalogue(){return this.rpc('admin_catalogue');}
   attention(){return this.rpc('admin_attention');}
+  // Stock holds and supply requests; null on a server without them.
+  async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
+  supplyAction(id,action,note){return this.rpc('admin_supply_request_action',{p_id:id,p_action:action,p_note:note||null});}
+  stockHoldSettings(lead,transit){return this.rpc('admin_save_stock_hold_settings',{p_lead_days:lead,p_transit_hours:transit});}
   homeTrends(days=14){return this.rpc('admin_home_trends',{p_days:days});}
   lowStockDraft(warehouse){return this.rpc('admin_low_stock_draft',{p_warehouse:warehouse});}
   pendingCaptainInvoices(offset){return this.rpc('admin_pending_inventory_invoices',{p_offset:offset});}

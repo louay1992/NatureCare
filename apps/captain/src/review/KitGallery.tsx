@@ -2,7 +2,7 @@
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { AnimatedLogo, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useToast, type TransitionKind } from "@naturecare/ui";
+import { AnimatedLogo, ChoiceCards, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useToast, type TransitionKind } from "@naturecare/ui";
 
 const steps = ["المستلم", "المبلغ", "المراجعة", "الإرسال"];
 const kinds: TransitionKind[] = ["forward", "back", "fade", "expand", "rise", "pop"];
@@ -10,6 +10,7 @@ const kinds: TransitionKind[] = ["forward", "back", "fade", "expand", "rise", "p
 function Gallery() {
   const toast = useToast();
   const [step, setStep] = useState(1);
+  const [pay, setPay] = useState<"cash" | "shamcash" | "off">("cash");
   const [kind, setKind] = useState<TransitionKind>("forward");
   const [key, setKey] = useState(0);
   const [logoKey, setLogoKey] = useState(0);
@@ -67,6 +68,12 @@ function Gallery() {
           </View>
         </ScreenTransition>
       </View>
+      {title("اختيار من بطاقات")}
+      <ChoiceCards label="طريقة الدفع" value={pay} onChange={setPay} testID="kit-choice" options={[
+        { key: "cash", title: "نقداً عند الاستلام", detail: "يدفع الزبون للكابتن عند التسليم." },
+        { key: "shamcash", title: "شام كاش", detail: "عند الاستلام أو دفع مسبق.", note: "إضافة 1,500 ل.س" },
+        { key: "off", title: "خيار غير متاح", disabled: true, reason: "غير متاح حالياً" },
+      ]} />
       {title("هياكل التحميل")}
       <SkeletonList count={2} />
     </ScrollView>

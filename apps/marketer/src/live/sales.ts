@@ -6,9 +6,10 @@ import { service, ServerError } from "./api";
 import { vault } from "./vault";
 import { personalOrders, type PersonalPacket, type PersonalQuote } from "./personalOrders";
 import { balanceShort } from "./balance";
+import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
-type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string };
+type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice };
 
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
 // is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
@@ -27,6 +28,8 @@ export function useSales(owner: string) {
   const [fromBalance, setFromBalanceState] = useState(false);
   const [balanceQuote, setBalanceQuote] = useState<PersonalQuote | null>(null);
   const [balanceTeam, setBalanceTeam] = useState("");
+  // Door delivery and the payment method (20261202150000), kept with the draft.
+  const [choice, setChoiceState] = useState<CheckoutChoice>(blankChoice);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
   const mounted = useRef(true);
@@ -48,6 +51,7 @@ export function useSales(owner: string) {
           setFromBalanceState(d.fromBalance === true);
           setBalanceQuote(d.balanceQuote ?? null);
           setBalanceTeam(d.balanceTeam ?? "");
+          if (d.choice) setChoiceState({ ...blankChoice(), ...d.choice, door: { ...blankChoice().door, ...d.choice.door } });
         }
         if (p) setPending(p);
         setReady(true);
@@ -65,19 +69,19 @@ export function useSales(owner: string) {
   }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam }).then(() => {
+    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice }).then(() => {
       if (mounted.current) setStorageError("");
     }).catch(() => {
       if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
     });
-  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, saveDraft]);
+  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, saveDraft]);
 
   async function flushDraft() {
     if (!ready || pending) {
       await saves.current;
       return;
     }
-    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam });
+    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice });
   }
 
   const forget = useCallback(() => {
@@ -112,13 +116,24 @@ export function useSales(owner: string) {
     setFromBalanceState(on);
     forget();
   };
+  const setChoice = (next: CheckoutChoice) => {
+    setChoiceState(next);
+    forget();
+  };
+  /** The customer as the server receives her: a door order carries the home address as one sentence. */
+  const orderCustomer = (c: Customer = customer) => (choice.mode === "door" ? { ...c, address: doorSentence(choice.door) || c.address } : c);
+  const choiceProblem = (options: CheckoutOptions | null | undefined) => {
+    if (!hasChoices(options) || fromBalance) return "";
+    if (choice.mode === "door" && Object.keys(doorProblems(choice.door)).length) return "أكملي عنوان باب المنزل: الشارع والبناء والطابق.";
+    return "";
+  };
   const clearQuote = (q: Quote | null) => {
     setQuote(q);
     if (!q) { setBalanceQuote(null); setEstimate(null); }
   };
 
-  async function review(catalog?: Catalog) {
-    checkoutCustomer(customer);
+  async function review(catalog?: Catalog, options?: CheckoutOptions | null) {
+    checkoutCustomer(orderCustomer());
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
     if (fromBalance) {
       const context = await personalOrders.context();
@@ -131,14 +146,18 @@ export function useSales(owner: string) {
       return q;
     }
     setEstimate(null);
+    const problem = choiceProblem(options);
+    if (problem) throw Error(problem);
+    const chosen = hasChoices(options) ? allowedChoice(choice, options) : null;
+    if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
-      const q = await service.quote(province, area, cart);
+      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined);
       setQuote(q);
       return q;
     } catch (problem) {
       // No connection: price it from the catalogue saved on the phone, to be confirmed by the server when it is back.
       if (!catalog || !(problem instanceof ServerError) || !problem.connection) throw problem;
-      const offline = offlineEstimate(catalog, cart, province, area);
+      const offline = offlineEstimate(catalog, cart, province, area, chosen?.mode === "door" ? options?.door_fee ?? null : 0);
       if (offline.missing.length) throw Error("بعض منتجات السلة غير موجودة في النسخة المحفوظة. اتصلي بالإنترنت لمراجعة الطلب.");
       setQuote(null);
       setEstimate(offline);
@@ -147,16 +166,19 @@ export function useSales(owner: string) {
   }
 
   /** Keep the reviewed offline order on the phone (through `keep`), then start a fresh draft. */
-  async function queue(keep: (entry: OutboxEntry) => Promise<void>): Promise<OutboxEntry> {
+  async function queue(keep: (entry: OutboxEntry) => Promise<void>, options?: CheckoutOptions | null): Promise<OutboxEntry> {
     if (!estimate || fromBalance || pending) throw Error("راجعي تفاصيل الطلب أولاً.");
+    // The prepaid code comes from the server: a prepaid order cannot wait on the phone.
+    if (options && choice.payment === "shamcash_prepaid") throw Error("الدفع المسبق بشام كاش يحتاج اتصالاً لعرض رمز الدفع. اختاري الدفع عند الاستلام أو أعيدي المحاولة بالاتصال.");
     const entry = newEntry({ p_request: randomUUID(), p_revision: "", p_province: province, p_area: area,
-      p_customer: checkoutCustomer(customer), p_items: cart }, estimate, Date.now());
+      p_customer: checkoutCustomer(orderCustomer()), p_items: cart, ...(options ? { p_options: optionsPacket(choice) } : {}) }, estimate, Date.now());
     await keep(entry);
     await saves.current;
     await vault.remove(draftKey).catch(() => {});
     setEstimate(null);
     changeCart([]);
     setCustomer(blankCustomer());
+    setChoiceState(blankChoice());
     return entry;
   }
 
@@ -169,6 +191,8 @@ export function useSales(owner: string) {
     setProvince(entry.packet.p_province);
     setArea(entry.packet.p_area);
     setFromBalanceState(false);
+    const o = entry.packet.p_options;
+    setChoiceState(o ? { mode: o.delivery_mode, payment: o.payment_method, door: { ...blankChoice().door, ...(o.door_address ?? {}) } } : blankChoice());
     forget();
   }
 
@@ -194,8 +218,10 @@ export function useSales(owner: string) {
           p_revision: quote.revision,
           p_province: province,
           p_area: area,
-          p_customer: checkoutCustomer(customer),
+          p_customer: checkoutCustomer(orderCustomer()),
           p_items: cart,
+          // A v2 quote names its payment method: the same choice goes with the order.
+          ...(quote.payment_method ? { p_options: optionsPacket(choice) } : {}),
         };
       }
       await vault.set(sendKey, packet);
@@ -227,9 +253,11 @@ export function useSales(owner: string) {
     setFromBalanceState(false);
     changeCart([]);
     setCustomer(blankCustomer());
+    setChoiceState(blankChoice());
     return id;
   }
 
-  return { cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft };
+  return { cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+    choice, setChoice, orderCustomer };
 }
 export type Sales = ReturnType<typeof useSales>;

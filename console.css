@@ -619,6 +619,52 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
  .ship-table td[data-label=""]::before{display:none}.ship-table td[data-label=""]{justify-content:flex-end}
  .ship-journey li{font-size:.7rem}.ship-facts{grid-template-columns:1fr}}
 
+/* Stock holds and supply requests (console-supply.js): urgent requests lead with a red edge, held orders list their
+   short lines, and the same signal sits on the order row and inside the order. Motion: rows arrive once, an urgent
+   icon pops once; nothing loops, and reduced motion removes both. */
+.supply-panel .supply-tabs{margin:0 24px 16px;display:flex;flex-wrap:wrap;gap:4px}
+.supply-tabs .tab-count{display:inline-block;min-width:20px;padding:0 6px;margin-inline-start:4px;border-radius:10px;background:#f8efdd;color:#8b6522;font:11px/18px Arial,NCArabic,sans-serif}
+.supply-tabs .selected .tab-count{background:#ffffff33;color:inherit}
+.supply-request{display:grid;gap:8px;padding:16px 24px;border-top:1px solid var(--line);animation:supply-in .32s var(--curve,ease-out) both}
+.supply-request:nth-child(2){animation-delay:40ms}.supply-request:nth-child(3){animation-delay:80ms}.supply-request:nth-child(n+4){animation-delay:120ms}
+.supply-request.urgent{border-inline-start:4px solid #b4442f;background:#fffaf8}
+.supply-request.urgent .round-icon{animation:supply-pop .5s var(--curve,ease-out) .2s 1 both}
+.supply-head{display:flex;align-items:center;gap:12px;min-width:0}.supply-head .grow{min-width:0;flex:1}
+.supply-head h3{font-size:13px}.supply-head p{font-size:11px;color:var(--muted);margin-top:2px}
+.supply-head .round-icon{width:36px;height:36px;border-radius:8px;flex:none}.supply-head .round-icon>.icon{width:18px;height:18px}
+.supply-badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.supply-summary{font-size:12px;color:var(--ink);margin:0}
+.supply-note{display:flex;align-items:center;gap:6px;font-size:11px;color:#8b6522;margin:0}.supply-note.admin{color:#3a657b}
+.supply-note>.icon{width:14px;height:14px}
+.supply-details summary{cursor:pointer;font-size:12px;color:var(--brand);width:max-content;padding:4px 0}
+.supply-details table{font-size:12px}.supply-details tr.urgent td{background:#fdf1ed}.supply-details .badge{margin-inline-start:6px}
+.supply-details .short{color:#9b4b3c}
+.supply-request .row-actions{display:flex;flex-wrap:wrap;gap:8px}
+.supply-closed>summary{cursor:pointer;padding:12px 24px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.hold-row .grow{min-width:0;flex:1}.hold-lines-inline{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.hold-lines-inline .flag{margin:0}.hold-lines-inline .flag.out,.flag.stock-hold{background:#f8efdd;color:#8b6522}.hold-lines-inline .flag.out{background:#f7eae5;color:#9b4b3c}
+.hold-eta{flex:none}
+.supply-settings{padding:0 24px 24px}.settings-values{display:flex;flex-wrap:wrap;gap:24px;margin-bottom:8px}
+.settings-values>span{font-size:13px;color:var(--muted)}.settings-values b{font:28px Arial,NCArabic,sans-serif;color:var(--forest);margin-inline-end:4px}
+.settings-values small{display:block;font-size:11px}
+.stock-hold-chip{display:inline-flex;align-items:center;gap:6px}.stock-hold-chip .attn{background:#f8efdd;color:#8b6522}
+.stock-hold-block h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.stock-hold-block h3>.icon{width:18px;height:18px;color:#936c2c}
+.stock-hold-block .hold-lines{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+.stock-hold-block .hold-lines li{display:grid;gap:2px;padding:8px 12px;border-radius:8px;background:#fbf6ec}
+.stock-hold-block .hold-lines span{font-size:12px}.stock-hold-block .hold-lines small{display:flex;align-items:center;gap:4px;font-size:11px}
+.stock-hold-block .hold-lines small>.icon{width:14px;height:14px}
+@keyframes supply-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes supply-pop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.supply-request,.supply-request.urgent .round-icon{animation:none}}
+:root[data-motion=reduced] .supply-request,:root[data-motion=reduced] .supply-request.urgent .round-icon{animation:none}
+@media(max-width:760px){.supply-panel .supply-tabs{margin:0 16px 12px}.supply-request{padding:16px}.supply-head{flex-wrap:wrap}.supply-badges{width:100%;justify-content:flex-start}.supply-settings{padding:0 16px 16px}.hold-row{flex-wrap:wrap}}
+/* Door delivery and Sham Cash (20261202150000): flags in the orders list, the details block and the finance panel. */
+.flag.pay-door{background:#e6f0fa;color:#1d5a8e;font-weight:700}.flag.pay-cod{background:#eaf3ec;color:#1f6b3a;font-weight:700}
+.flag.pay-awaiting{background:#fff1d6;color:#9a5b00;font-weight:700}.flag.pay-paid{background:#e3f4e8;color:#17663a;font-weight:700}
+.payment-block .caption{display:flex;align-items:center;gap:6px;margin:6px 0 0;color:var(--muted,#5f6a63);font-size:12px}
+.payment-stats .metrics{margin:12px 0}.payment-stats tfoot td{font-weight:700;border-top:1px solid var(--line,#e1e7d9)}
+.payment-stats td small{display:block;color:var(--muted,#5f6a63);font-size:11px}.payment-captains{margin-top:12px}.payment-captains summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
+.checkout-settings .detail-grid{margin:8px 0 12px}
 /* مركز نادي NatureCare (console-club-centre.js). Console tokens only: paper and white carry the page (60), forest and
    mint the structure and actions (30), gold marks the one accent per view (10). Motion: quiet for frequent actions
    (filters, tabs: 150-220ms), expressive only for issuing vouchers and adjusting points; exits are shorter than entries;

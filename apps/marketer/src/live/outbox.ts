@@ -51,7 +51,7 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
         try {
           let packet = entry.packet;
           if (!packet.p_revision) {
-            const quote = await service.quote(packet.p_province, packet.p_area, packet.p_items);
+            const quote = await service.quote(packet.p_province, packet.p_area, packet.p_items, packet.p_options);
             const reason = quoteChange(entry.expected, quote);
             if (reason) {
               await patch(entry.id, { state: "review", review: { revision: quote.revision, items_total: quote.items_total,
