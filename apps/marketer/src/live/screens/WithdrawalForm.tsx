@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { ChevronDown } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
@@ -16,7 +16,8 @@ import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
 import { SuccessCheck } from "../../design/SuccessCheck";
-import { ComposerFrame, type Rect } from "./wallet/ComposerFrame";
+import { ComposerFrame, UndockedAccessory, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
+import { composerStrip, deliveryGap, nextDeliveryField } from "./wallet/composerKeyboard";
 import { PumpCounter } from "./wallet/PumpCounter";
 import { netPickup, pickupAmount, suggestedArea, type PickupPreference } from "../storefront/fulfilment";
 import { SlideConfirm } from "../storefront/SlideConfirm";
@@ -94,6 +95,48 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const destination = [provinceName, place?.name ?? editing?.area].filter(Boolean).join(" · ");
   const regions = catalog.areas.filter((region) => (!province || region.province_id === province) && region.name.includes(search.trim()));
   const canSend = amount != null && (!!existing || (recipientValid && (!needsArea || !!place)));
+  // Keyboard mode: the composer folds its hero while typing; the fields chain with the keyboard's next and done keys.
+  const composer = useRef<ComposerHandle>(null);
+  const places = useRef<React.ComponentRef<typeof View>>(null);
+  const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const phoneInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const noteInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const amountInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const focusPhone = useRef(false);
+  // A select puts the keyboard away and opens its choices, brought into view once the hero has unfolded.
+  const openPicker = (kind: "province" | "region" | null) => {
+    if (kind) composer.current?.hideKeyboard();
+    setPicker(kind);
+    if (kind) composer.current?.reveal(places.current);
+  };
+  const switchToAlternatePhone = () => { focusPhone.current = true; setAlternatePhone(true); };
+  useEffect(() => {
+    if (!alternatePhone || !focusPhone.current) return;
+    focusPhone.current = false;
+    phoneInput.current?.focus();
+  }, [alternatePhone]);
+  // The note's «تم»: on to the amount when the step is complete, otherwise to the first field that still needs her.
+  const finishDelivery = () => {
+    const gap = deliveryGap({ needsName: modern, nameValid: name.trim().length >= 2 && name.trim().length <= 100,
+      needsProvince: !!catalog.provinces.length, provinceChosen: !!province, placeChosen: !!place,
+      needsPhone: modern, phoneValid, noteValid: note.length <= 300 });
+    if (gap === "ready") { setError(""); setPicker(null); setStep("amount"); return; }
+    if (gap === "name") nameInput.current?.focus();
+    else if (gap === "phone") { if (alternatePhone) phoneInput.current?.focus(); else switchToAlternatePhone(); }
+    else if (gap === "note") noteInput.current?.focus();
+    else openPicker(gap);
+  };
+  // The amount step opens with its field focused: right away when the keyboard is already up (no flicker), otherwise
+  // after the step has arrived (or, when the composer opens on it, after the card has turned).
+  const opening = useRef(true);
+  useEffect(() => { const timer = setTimeout(() => { opening.current = false; }, 520); return () => clearTimeout(timer); }, []);
+  useEffect(() => {
+    if (step !== "amount" || existing) return;
+    const state = TextInput.State as typeof TextInput.State & { currentlyFocusedField?: () => unknown };
+    const typing = !!(state.currentlyFocusedInput?.() ?? state.currentlyFocusedField?.());
+    const timer = setTimeout(() => amountInput.current?.focus(), typing ? 0 : opening.current ? 560 : 260);
+    return () => clearTimeout(timer);
+  }, [step, existing]);
   const retry = !!existing && (retryAtOpen || !busy);
   const useSlide = !retry && !editing && needsArea;
 
@@ -170,7 +213,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   </LinearGradient>;
   const footer = success ? <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={styles.doneNote}>حُجز المبلغ من رصيدك. نعرض لك الإيصال الآن…</Txt>
     : step === "delivery" ? <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
-      Keyboard.dismiss(); setError(""); setPicker(null); setStep("amount");
+      // The keyboard stays as it is: the amount field takes the focus on arrival.
+      setError(""); setPicker(null); setStep("amount");
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
     : useSlide ? <>
@@ -178,18 +222,28 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       <View style={styles.confirm}><PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} /></View>
     </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
       disabled={!canSend} onPress={() => void send()} />;
+  const quick = <View style={styles.quick}>
+    {[0.25, 0.5].map((share) => {
+      const preset = Math.floor((editableBalance * share) / 1000) * 1000;
+      return preset >= Math.max(minimum, fee + 1) ? <Chip key={share} title={share === 0.25 ? "ربع الرصيد" : "نصف الرصيد"} active={value === String(preset)} disabled={busy || !!existing} onPress={() => setValue(String(preset))} /> : null;
+    })}
+    <Chip title="كامل المتاح" active={value === String(editableBalance)} disabled={busy || !!existing} onPress={() => setValue(String(editableBalance))} />
+  </View>;
   return (
     <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || success}
       title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}
-      revealEnd={step === "amount"}>
+      handle={composer} strip={{ ...composerStrip(step, { remaining, net: amount == null ? null : netPickup(amount, fee) }), hidden }}
+      accessory={step === "amount" && !success ? quick : undefined}>
       {step === "delivery" && <>
         {modern && <Field label="اسم المستلم" error={name.length > 0 && name.trim().length < 2 ? "اكتبي اسم المستلم بحرفين على الأقل." : undefined}
-          value={name} onChangeText={setName} maxLength={100} autoComplete="name" />}
-        <View style={styles.places}>
+          value={name} onChangeText={setName} maxLength={100} autoComplete="name" inputRef={nameInput}
+          returnKeyType="next" submitBehavior="submit"
+          onSubmitEditing={() => (nextDeliveryField("name", { alternatePhone }) === "phone" ? phoneInput : noteInput).current?.focus()} />}
+        <View ref={places} collapsable={false} style={styles.places}>
           {!!catalog.provinces.length && <PlaceField label="المحافظة" value={provinceName} expanded={picker === "province"}
-            onPress={() => setPicker(picker === "province" ? null : "province")} />}
+            onPress={() => openPicker(picker === "province" ? null : "province")} />}
           <PlaceField label="منطقة التسليم" value={place?.name} expanded={picker === "region"} disabled={!!catalog.provinces.length && !province}
-            onPress={() => setPicker(picker === "region" ? null : "region")} />
+            onPress={() => openPicker(picker === "region" ? null : "region")} />
         </View>
         {picker === "province" && <View style={styles.choices}>
           {catalog.provinces.map((region) => <Chip key={region.id} active={province === region.id} title={region.name}
@@ -219,17 +273,19 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           {alternatePhone
             ? <>
               <Field label="رقم التواصل" error={phone.length > 0 && !phoneValid ? "اكتبي رقم موبايل سورياً صالحاً." : undefined}
-                value={phone} onChangeText={setPhone} maxLength={22} keyboardType="phone-pad" ltr autoComplete="tel" />
+                value={phone} onChangeText={setPhone} maxLength={22} keyboardType="phone-pad" ltr autoComplete="tel" inputRef={phoneInput}
+                returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => noteInput.current?.focus()} />
               {/^09[0-9]{8}$/.test(localPhone(accountPhone)) && <PickupAction title="استخدام رقم الحساب" onPress={() => { setPhone(accountPhone); setAlternatePhone(false); }} />}
             </>
             : <View style={styles.fieldGroup}>
               <Txt kind="small" tone="soft">رقم التواصل</Txt>
               <View style={styles.fieldBox}>
                 <Txt kind="small" style={styles.flexText}>{isolateLtr(formatPhone(localPhone(phone)))}</Txt>
-                <PickupAction title="استخدام رقم بديل" onPress={() => setAlternatePhone(true)} />
+                <PickupAction title="استخدام رقم بديل" onPress={switchToAlternatePhone} />
               </View>
             </View>}
-          <Field label="ملاحظة التسليم" placeholder="أضيفي ملاحظة للكابتن (اختيارية)" value={note} onChangeText={setNote} maxLength={300} multiline />
+          <Field label="ملاحظة التسليم" placeholder="أضيفي ملاحظة للكابتن (اختيارية)" value={note} onChangeText={setNote} maxLength={300} multiline
+            inputRef={noteInput} returnKeyType="done" submitBehavior="submit" onSubmitEditing={finishDelivery} />
         </>}
       </>}
       {step === "amount" && <>
@@ -238,18 +294,14 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
             <Txt kind="small" tone="soft">منطقة التسليم</Txt>
             <Txt kind="body" style={styles.bold}>{destination}</Txt>
           </View>
-          {needsArea && <PickupAction title="تعديل" disabled={busy} onPress={() => setStep("delivery")} />}
+          {needsArea && <PickupAction title="تعديل" disabled={busy} onPress={() => { Keyboard.dismiss(); setStep("delivery"); }} />}
         </View>}
-        <Field label="المبلغ بالليرة السورية" ltr value={value} onChangeText={setValue} keyboardType="decimal-pad"
+        <Field label="المبلغ بالليرة السورية" ltr value={value} onChangeText={setValue} keyboardType="decimal-pad" inputRef={amountInput}
+          returnKeyType="done" submitBehavior="submit" onSubmitEditing={() => { if (amount != null) { Keyboard.dismiss(); setError(""); setStep("confirm"); } }}
           maxLength={24} editable={!existing && !busy} style={{ fontSize: Math.round(24 * textScale), fontWeight: "700", textAlign: "right" }}
           error={value.trim() && !existing && amount == null ? "راجعي الرصيد والحد الأدنى. يجب أن يغطي المبلغ أجرة التوصيل." : undefined} />
-        <View style={styles.quick}>
-          {[0.25, 0.5].map((share) => {
-            const preset = Math.floor((editableBalance * share) / 1000) * 1000;
-            return preset >= Math.max(minimum, fee + 1) ? <Chip key={share} title={share === 0.25 ? "ربع الرصيد" : "نصف الرصيد"} active={value === String(preset)} onPress={() => setValue(String(preset))} /> : null;
-          })}
-          <Chip title="كامل المتاح" active={value === String(editableBalance)} disabled={busy} onPress={() => setValue(String(editableBalance))} />
-        </View>
+        {/* While typing, the quick picks ride on the footer above the keyboard when there is room for them there. */}
+        <UndockedAccessory>{quick}</UndockedAccessory>
         {!hidden && minimum > 0 && <Txt kind="small" tone="soft">الحد الأدنى {formatMoney(minimum)} · تُخصم أجرة التوصيل من المبلغ.</Txt>}
         {/* The net stays beside the field while typing (the counter above scrolls away on a short screen). */}
         <View style={styles.net}>
