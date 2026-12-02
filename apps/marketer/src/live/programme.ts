@@ -5,12 +5,19 @@ import { requestRpc, rpc } from "./api";
 import { vault } from "./vault";
 
 export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean };
-export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string; starts_at?: string; product_id?: string | null; metric?:string; contribution?:number; eligible?:boolean; minimum_contribution?:number; prize?:Reward|null; claim_id?:string|null };
+export type Goal = { id: string; title: string; reward: string; target: number; progress: number; ends_at: string; starts_at?: string; product_id?: string | null; metric?:string; contribution?:number; eligible?:boolean; minimum_contribution?:number; prize?:Reward|null; claim_id?:string|null;
+  voucher_kind?: "fixed" | "percent" | null; voucher_value?: number | string | null; voucher_cap?: number | string | null; voucher_days?: number | null; max_winners?: number | null };
+/** A goal voucher (supabase/migrations/20261202070000_goal_vouchers.sql). Numeric columns may arrive as strings. */
+export type GoalVoucher = { id: string; code: string; goal_id: string; title: string; kind: "fixed" | "percent"; value: number | string; cap?: number | string | null;
+  issued_at: string; expires_at: string; state: "active" | "used"; status: "active" | "used" | "expired"; used_at?: string | null;
+  order_id?: string | null; order_no?: number | null; amount?: number | string | null };
+export type VoucherOrder = { id: string; order_no: number; created_at: string; delivered_at?: string | null; base: number | string };
 export type Programme = {
   club_schema?:number; level_days?:number; level_points?:number; expected?:number; reserved?:number; next_expiry?:string|null;
   preferences?:{target_reward:string|null;garden:"show"|"compact"|"hide";account_target?:boolean;expiry_reminders:boolean;remind_days:number};
   tiers?:{id:number;title:string;threshold:number;benefits:string}[];favourites?:string[];target?:Reward|null;
   available: number; expiring: number; debt: number; rewards: Reward[]; goals: Goal[];
+  voucher_schema?: number; vouchers?: GoalVoucher[]; voucher_orders?: VoucherOrder[];
   lots: { order_id: string; order_no: number; earned: number; remaining: number; earned_at: string; expires_at?: string | null; reversed_at?: string | null }[];
   claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string; decided_at?: string | null; kind?: Reward["kind"]; stage?:"pending"|"preparing"|"with_captain"|"fulfilled"|"rejected"; request_no?:number;revision?:number;recipient_name?:string;phone?:string;address?:string;events?:{stage:string;at:string}[] }[];
 };
@@ -27,6 +34,7 @@ export const claimReward = (id: string, reward: string, expected: number) =>
 export type RewardRecipient={name:string;phone:string;address:string;expected_cash?:number;expected_terms?:string;expected_delivery?:string};
 export const claimClubReward=(id:string,reward:string,expected:number,recipient:RewardRecipient)=>rpc<Programme>("marketer_club_redeem",{p_claim:id,p_reward:reward,p_expected:expected,p_recipient:recipient});
 export const claimClubGoal=(id:string,goal:string,recipient:RewardRecipient)=>rpc<Programme>("marketer_claim_goal",{p_claim:id,p_goal:goal,p_recipient:recipient});
+export const redeemGoalVoucher=(voucher:string,order:string|null=null)=>rpc<Programme>("marketer_redeem_goal_voucher",{p_voucher:voucher,p_order:order});
 export const saveClubPreference=(action:string,reward:string|null=null,value:string|null=null)=>rpc<Programme>("marketer_club_preference",{p_action:action,p_reward:reward,p_value:value});
 let installation: Promise<string> | undefined;
 export async function reportInstallation() {

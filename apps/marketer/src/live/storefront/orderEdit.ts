@@ -1,0 +1,62 @@
+// Editing or cancelling her own ordinary order before delivery starts (owner batch, 2 December 2026). The server
+// decides (marketer_edit_order / marketer_cancel_order); this module only prepares the draft, the totals she sees
+// before saving and the list of changes in her review. Pure, so it is tested without React Native.
+import type { Customer, Order } from "../model";
+import type { Change } from "./changes";
+
+/** Statuses in which she may still change the order: waiting for a captain, or assigned but not out for delivery. */
+export const editableStatuses = ["new", "assigned"] as const;
+export const canChangeOrder = (o: Pick<Order, "status">) => (editableStatuses as readonly string[]).includes(o.status);
+
+export type EditLine = { product_id: string; name: string; qty: number; unit_price: number; profit: number; max: number; removed: boolean };
+export type EditDraft = { lines: EditLine[]; customer: Customer };
+
+export function editDraft(o: Order, maxOf: (productId: string) => number | null | undefined = () => null): EditDraft {
+  return {
+    lines: o.items.filter((i) => !!i.product_id).map((i) => ({
+      product_id: i.product_id as string, name: i.name, qty: i.qty, unit_price: Number(i.unit_price), profit: Number(i.profit),
+      // The server allows keeping a quantity above a lowered maximum, never raising past it.
+      max: Math.max(i.qty, maxOf(i.product_id as string) ?? 10000), removed: false,
+    })),
+    customer: { name: o.customer_name, phone: o.customer_phone, address: o.customer_address, note: o.customer_note ?? "" },
+  };
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+export function editTotals(o: Pick<Order, "delivery_fee">, d: EditDraft) {
+  const kept = d.lines.filter((l) => !l.removed);
+  const items = cents(kept.reduce((a, l) => a + l.unit_price * l.qty, 0));
+  return { items_total: items, total: cents(items + Number(o.delivery_fee)), profit: cents(kept.reduce((a, l) => a + l.profit * l.qty, 0)),
+    pieces: kept.reduce((a, l) => a + l.qty, 0) };
+}
+
+const clean = (s: string) => s.trim().replace(/\s+/g, " ");
+/** Every difference between the order and her draft, in reading order, for the review step and the save button. */
+export function editChanges(o: Order, d: EditDraft): Change[] {
+  const out: Change[] = [];
+  for (const line of d.lines) {
+    const before = o.items.find((i) => i.product_id === line.product_id);
+    if (!before) continue;
+    if (line.removed) out.push({ key: "line:" + line.product_id, label: line.name, before: `× ${before.qty}`, after: "أُزيل" });
+    else if (line.qty !== before.qty) out.push({ key: "line:" + line.product_id, label: line.name, before: `× ${before.qty}`, after: `× ${line.qty}` });
+  }
+  const fields: [keyof Customer, string, string][] = [
+    ["name", "اسم الزبون", o.customer_name], ["phone", "رقم الزبون", o.customer_phone],
+    ["address", "العنوان", o.customer_address], ["note", "الملاحظة", o.customer_note ?? ""],
+  ];
+  for (const [key, label, before] of fields) {
+    const after = clean(d.customer[key]);
+    if (after !== clean(before)) out.push({ key, label, before: clean(before) || "—", after: after || "—" });
+  }
+  return out;
+}
+
+export function editPayload(d: EditDraft) {
+  return {
+    items: d.lines.filter((l) => !l.removed).map((l) => ({ product_id: l.product_id, qty: l.qty })),
+    customer: { name: clean(d.customer.name), phone: d.customer.phone.trim(), address: d.customer.address.trim(), note: d.customer.note.trim() },
+  };
+}
+
+export const cancelReasons = ["الزبون ألغى الطلب", "خطأ في المنتجات أو الكميات", "خطأ في العنوان أو الرقم", "طلب مكرر"] as const;
+export const otherReason = "سبب آخر";

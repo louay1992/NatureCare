@@ -47,6 +47,7 @@ async function runOrderReview({ page, shot, out, fixture }) {
     await button("مظهر التطبيق").click();
     if (report.theme === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
     if (report.text === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
   }
@@ -139,6 +140,8 @@ async function runOrderReview({ page, shot, out, fixture }) {
       await otherReady.waitFor();
       assert.ok(fixture.requests.some((request) => request.name === rpc && request.order === "o1" && request.mode === "failure"));
       const start = fixture.requests.length;
+      // A refresh can briefly keep the leaving detail on screen beside the new one; click once the transition settles.
+      for (let i = 0; i < 50 && await page.getByRole("button", { name: retryLabel, exact: true }).count() !== 1; i++) await page.waitForTimeout(200);
       await retry.click();
       await ready.waitFor();
       await retry.waitFor({ state: "hidden" });

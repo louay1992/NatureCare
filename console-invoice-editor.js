@@ -1,4 +1,5 @@
 import { escapeHTML as E, number as N } from './console-model.js';
+import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
@@ -24,7 +25,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
         <label class="field"><span>مرجع الفاتورة</span><input name="reference" maxlength="60" required placeholder="رقم الفاتورة أو مستند الاستلام"></label>
         <label class="field"><span>مصدر البضاعة</span><input name="source" maxlength="100" value="${correcting?'تصحيح فاتورة':''}" required placeholder="المورد أو مصدر الإدخال"></label>
         <label class="field"><span>تاريخ الاستلام</span><input name="received_on" type="date" value="${localDate()}" max="${localDate()}" required></label>
-        <label class="field"><span>مرفق اختياري</span><input name="attachment" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>
+        <div class="field"><span>مرفق اختياري</span>${dropZone({name:'attachment',label:'مرفق اختياري',accept:'application/pdf,image/jpeg,image/png,image/webp',title:'اسحب صورة الفاتورة أو ملف PDF',hint:'PDF أو JPG أو PNG أو WebP',compact:true,icon:'file-text'})}</div>
         <label class="field full"><span>${correcting?'سبب التصحيح':'الملاحظة'}</span><textarea name="note" maxlength="500" ${correcting?'required':''}></textarea></label>
       </div>
       <h3>بنود الفاتورة</h3><div class="invoice-lines" data-invoice-lines></div>

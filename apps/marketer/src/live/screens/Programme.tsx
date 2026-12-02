@@ -16,8 +16,10 @@ import {
   Settings2,
   Star,
   Target,
+  TicketPercent,
   Trophy,
 } from "lucide-react-native";
+import { SkeletonList, useToast } from "@naturecare/ui";
 import { Image } from "expo-image";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
@@ -36,7 +38,6 @@ import {
   Empty,
   Field,
   Row,
-  Skeleton,
   Txt,
 } from "../../design/kit";
 import { ValuePulse } from "../../design/ValuePulse";
@@ -52,7 +53,9 @@ import {
   claimClubReward,
   claimReward,
   loadProgramme,
+  redeemGoalVoucher,
   saveClubPreference,
+  type GoalVoucher,
   type Programme,
   type Reward,
   type RewardRecipient,
@@ -61,6 +64,8 @@ import { ServerError } from "../api";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
+import { VoucherList, VoucherSheet } from "../storefront/GoalVouchers";
+import { goalVoucher, voucherCredit, voucherValue } from "../storefront/vouchers";
 import {
   clubLevel,
   clubRewards,
@@ -224,7 +229,10 @@ export function ProgrammeScreen({
     [offer, setOffer] = useState<Reward>(),
     [goalOffer, setGoalOffer] = useState<string>(),
     [selected, setSelected] = useState<Claim>(),
-    [pending, setPending] = useState<Pending>();
+    [pending, setPending] = useState<Pending>(),
+    [voucher, setVoucher] = useState<GoalVoucher>(),
+    [voucherError, setVoucherError] = useState("");
+  const toast = useToast();
   const [recipient, setRecipient] = useState<RewardRecipient>({
       name,
       phone: "",
@@ -385,6 +393,32 @@ export function ProgrammeScreen({
       }
     }
   }
+  async function applyVoucher(order: string | null) {
+    if (running.current || !voucher) return;
+    running.current = true;
+    ++generation.current;
+    setBusy(true);
+    setVoucherError("");
+    const used = voucher;
+    let definitive = false;
+    try {
+      const next = await redeemGoalVoucher(used.id, order);
+      if (!mounted.current) return;
+      accept(next);
+      setVoucher(undefined);
+      const done = next.vouchers?.find((v) => v.id === used.id);
+      const amount = Number(done?.amount ?? voucherCredit(used, next.voucher_orders?.find((o) => o.id === order)));
+      toast.show({ title: "أُضيفت قيمة القسيمة إلى رصيدك", message: hidden ? used.code : `${formatMoney(amount)} · ${used.code}`, meaning: "done" });
+    } catch (e) {
+      definitive = e instanceof ServerError && e.definitive;
+      if (mounted.current) setVoucherError((e as Error).message);
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+    // A refusal (used elsewhere, expired, goal changed after returns) refreshes the cards to the server's truth.
+    if (definitive && mounted.current) void refresh();
+  }
   const review = (r: Reward) => {
     setError("");
     setGoalOffer(undefined);
@@ -421,12 +455,7 @@ export function ProgrammeScreen({
           <Txt kind="caption" tone="onHero">محجوزة {data?.reserved ?? "—"}</Txt>
         </View>}
       </LinearGradient>
-      {loading && !data && (
-        <Card>
-          <Skeleton height={24} />
-          <Skeleton height={90} />
-        </Card>
-      )}
+      {loading && !data && <SkeletonList count={3} lines={2} />}
       {!!error && (
         <Banner
           tone="warning"
@@ -674,6 +703,8 @@ export function ProgrammeScreen({
                     )}
                   </Card>
                 )}
+                <VoucherList data={data} now={now} hidden={hidden} busy={busy}
+                  onUse={(v) => { setVoucherError(""); setVoucher(v); }} />
                 <Txt kind="heading" accessibilityRole="header">
                   تحديات تصنع فرقاً
                 </Txt>
@@ -699,6 +730,19 @@ export function ProgrammeScreen({
                       label={`تقدم ${g.title}`}
                     />
                     <Txt kind="small">{g.reward}</Txt>
+                    {!!goalVoucher(g) && (() => {
+                      const earned = data.vouchers?.find((v) => v.goal_id === g.id);
+                      return (
+                        <View style={s.voucherLine}>
+                          <TicketPercent size={18} color={c.goldInk} strokeWidth={1.7} aria-hidden />
+                          <Txt kind="caption" tone={earned ? "success" : "gold"} style={s.flex}>
+                            {earned
+                              ? `حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي`
+                              : `قسيمة عند الإنجاز: ${voucherValue(goalVoucher(g))} · صالحة ${goalVoucher(g)!.days} يوماً`}
+                          </Txt>
+                        </View>
+                      );
+                    })()}
                     {g.metric === "team_orders" && (
                       <Txt kind="caption" tone="soft">
                         مساهمتكِ {g.contribution ?? 0} طلب · الحد الأدنى{" "}
@@ -1012,6 +1056,10 @@ export function ProgrammeScreen({
           <Button title="تم" onPress={() => setSelected(undefined)} />
         </Sheet>
       )}
+      {voucher && data && (
+        <VoucherSheet voucher={voucher} data={data} hidden={hidden} busy={busy} error={voucherError}
+          onClose={() => setVoucher(undefined)} onConfirm={(order) => void applyVoucher(order)} />
+      )}
       {settings && data && (
         <Sheet
           title="تفضيلات نادي NatureCare"
@@ -1131,5 +1179,6 @@ const useStyles = themedStyles((c, corners) =>
       borderRadius: radius.pill,
     },
     step: { width: 12, height: 12, borderRadius: 6 },
+    voucherLine: { ...rtlRow, gap: space.sm, paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: corners.sm, backgroundColor: c.goldSoft },
   }),
 );

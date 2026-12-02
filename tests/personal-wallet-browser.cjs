@@ -59,7 +59,7 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
    if(role==='marketer'){
     await page.getByRole('tab',{name:'حسابي',exact:true}).click();
     if(process.env.PERSONAL_DARK==='1'){
-     await page.getByRole('button',{name:'مظهر التطبيق',exact:true}).click();await page.getByRole('radio',{name:'ليلي',exact:true}).click();await page.getByRole('radio',{name:'أكبر',exact:true}).click();await page.getByRole('button',{name:'اعتماد المظهر',exact:true}).click();await page.getByRole('button',{name:'تأكيد حفظ المظهر',exact:true}).click();
+     await page.getByRole('button',{name:'مظهر التطبيق',exact:true}).click();await page.getByRole('radio',{name:'ليلي',exact:true}).click();await page.getByRole('radio',{name:'أكبر',exact:true}).click();await page.getByRole('button',{name:'مراجعة التغييرات',exact:true}).click();await page.getByRole('button',{name:'اعتماد المظهر',exact:true}).click();
     }
     await page.getByRole('button',{name:'طلب لنفسي',exact:true}).click();
    }

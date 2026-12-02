@@ -32,6 +32,8 @@ export class ConsoleBackend {
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
   catalogue(){return this.rpc('admin_catalogue');}
   attention(){return this.rpc('admin_attention');}
+  homeTrends(days=14){return this.rpc('admin_home_trends',{p_days:days});}
+  lowStockDraft(warehouse){return this.rpc('admin_low_stock_draft',{p_warehouse:warehouse});}
   pendingCaptainInvoices(offset){return this.rpc('admin_pending_inventory_invoices',{p_offset:offset});}
   audit(filters,offset){return this.rpc('admin_audit',{p_filters:filters,p_limit:50,p_offset:offset});}
   search(q){return this.rpc('admin_search',{p_query:q});}
@@ -87,8 +89,12 @@ export class ConsoleBackend {
   ackRound(id,note){return this.rpc('admin_ack_round',{p_id:id,p_note:note?.trim()||null});}
   orderRevisions(id){return this.rpc('admin_order_revisions',{p_order:id});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
-  async pickups(){
-    const r=await this.client.rpc('earnings_admin_pickups');
+  // Filters run on the server. A database without the filtered signature (code PGRST202) still answers the call
+  // without arguments; the console then filters what it loaded. Without either, only pending requests are shown.
+  async pickups(filters={}){
+    const args={p_captain:filters.captain||null,p_province:filters.province||null,p_status:filters.status||null};
+    let r=await this.client.rpc('earnings_admin_pickups',args);
+    if(r.error?.code==='PGRST202')r=await this.client.rpc('earnings_admin_pickups');
     if(r.error?.code==='PGRST202'){
       const pending=await this.rpc('earnings_admin_overview');
       return {requests:(pending?.withdrawals||[]).map(w=>({...w,status:'pending'})),captains:pending?.captains||[],provinces:[],settings:pending?.settings,history_unavailable:true};

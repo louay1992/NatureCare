@@ -28,10 +28,11 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run check && npm test && npm run build
-      - name: Verify the admin rewards workspace with synthetic records
+      - name: Verify the admin rewards workspace and the goal wizard with synthetic records
         run: |
           npx playwright install --with-deps chromium
           node tests/club-console-browser.cjs
+          node tests/goal-wizard-browser.cjs
       - name: Exercise real concurrent transactions in an empty test database
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/commerce_concurrency

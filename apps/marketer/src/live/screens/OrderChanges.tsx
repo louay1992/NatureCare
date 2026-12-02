@@ -1,0 +1,271 @@
+import React, { useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Ban, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { randomUUID } from "expo-crypto";
+import { StateGlyph, useToast } from "@naturecare/ui";
+import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
+import { formatMoney } from "../../design/format";
+import { font, space, touch } from "../../design/tokens";
+import { themedStyles, usePalette } from "../../design/Theme";
+import { isMovedOn, service, ServerError } from "../api";
+import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
+import { Stepper } from "../parts";
+import { rtlRow, Sheet } from "../storefront/controls";
+import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, otherReason, type EditDraft } from "../storefront/orderEdit";
+import { changesCount } from "../storefront/changes";
+
+// Edit or cancel her own ordinary order while it waits for a captain or is assigned but not yet out for delivery
+// (owner batch, 2 December 2026). The server re-checks everything; a stale screen gets the order's real status back.
+// A resend after a lost answer reuses the same request id, so an edit or a cancel is never applied twice.
+
+/** One request id per payload: the same data resent after a lost answer keeps its id; changed data gets a new one. */
+function useRequestId() {
+  const last = useRef<{ key: string; id: string }>(undefined);
+  return (payload: unknown) => {
+    const key = JSON.stringify(payload);
+    if (last.current?.key !== key) last.current = { key, id: randomUUID() };
+    return last.current.id;
+  };
+}
+
+export function OrderChangesCard({ order, catalog, offline, hideAmounts, onChanged }: {
+  order: Order; catalog: Catalog; offline: boolean; hideAmounts: boolean; onChanged: () => Promise<void> | void;
+}) {
+  const styles = useStyles();
+  const [open, setOpen] = useState<"edit" | "cancel">();
+  if (!canChangeOrder(order)) return null;
+  const editable = order.items.every((i) => !!i.product_id);
+  return (
+    <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} testID="order-changes"><Card>
+      <Txt kind="heading" accessibilityRole="header">تعديل الطلب أو إلغاؤه</Txt>
+      <Txt kind="small" tone="soft">{order.status === "assigned"
+        ? "متاح حتى يبدأ الكابتن التوصيل. يصله إشعار بأي تعديل أو إلغاء."
+        : "متاح حتى يبدأ التوصيل. لم يُسند الطلب إلى كابتن بعد."}</Txt>
+      {offline && <Txt kind="caption" tone="warning">التعديل والإلغاء يحتاجان اتصالاً بالنظام.</Txt>}
+      <View style={styles.actions}>
+        <Button small variant="secondary" icon={PencilLine} title="تعديل الطلب" disabled={offline || !editable} onPress={() => setOpen("edit")} style={styles.flex} />
+        <Button small variant="danger" icon={Ban} title="إلغاء الطلب" disabled={offline} onPress={() => setOpen("cancel")} style={styles.flex} />
+      </View>
+      {!editable && <Txt kind="caption" tone="soft">تعذّر قراءة منتجات هذا الطلب للتعديل. حدّثي الطلبات ثم أعيدي المحاولة؛ الإلغاء متاح.</Txt>}
+      {open === "edit" && <EditOrderSheet order={order} catalog={catalog} hideAmounts={hideAmounts} close={() => setOpen(undefined)} onChanged={onChanged} />}
+      {open === "cancel" && <CancelOrderSheet order={order} close={() => setOpen(undefined)} onChanged={onChanged} />}
+    </Card></Animated.View>
+  );
+}
+
+type Outcome = { kind: "moved"; message: string } | { kind: "error"; message: string; retry: boolean } | undefined;
+function outcomeOf(problem: unknown): Outcome {
+  if (isMovedOn(problem)) return { kind: "moved", message: (problem as Error).message };
+  const retry = problem instanceof ServerError ? !problem.definitive : false;
+  return { kind: "error", message: retry ? "تعذّر الاتصال بالنظام ولم يُحفظ شيء بعد. أعيدي المحاولة؛ لن يُطبّق الإجراء مرتين." : (problem as Error).message, retry };
+}
+
+function MovedOn({ message, refresh }: { message: string; refresh: () => void }) {
+  const styles = useStyles();
+  return <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)} style={styles.moved} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+    <StateGlyph meaning="problem" size={40} />
+    <Txt kind="heading" accessibilityRole="header" style={styles.center}>تغيّر الطلب قبل الحفظ</Txt>
+    <Txt tone="soft" style={styles.center}>{message}</Txt>
+    <Button title="تحديث الطلب" onPress={refresh} style={styles.stretch} />
+  </Animated.View>;
+}
+
+/** A total before and after the edit: the new value leads, the previous one stays readable under it. */
+function CompareRow({ label, before, after, strong = false, tone }: { label: string; before: string; after: string; strong?: boolean; tone?: "brand" | "success" }) {
+  const styles = useStyles();
+  if (before === after) return <Row label={label} value={after} strong={strong} tone={tone} />;
+  return <View style={styles.compare} accessible accessibilityLabel={`${label}: ${after}، كان ${before}`}>
+    <Txt kind={strong ? "heading" : "body"} style={styles.flexShrink}>{label}</Txt>
+    <View style={styles.compareValues}>
+      <Txt kind={strong ? "heading" : "body"} tone={tone ?? "ink"} style={styles.left}>{after}</Txt>
+      <Txt kind="caption" tone="soft" style={[styles.left, styles.before]}>{before}</Txt>
+    </View>
+  </View>;
+}
+
+function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
+  order: Order; catalog: Catalog; hideAmounts: boolean; close: () => void; onChanged: () => Promise<void> | void;
+}) {
+  const styles = useStyles();
+  const color = usePalette();
+  const toast = useToast();
+  const maxOf = (id: string) => catalog.products.find((p) => p.id === id)?.max_order_qty;
+  const [draft, setDraft] = useState<EditDraft>(() => editDraft(order, maxOf));
+  const [step, setStep] = useState<"edit" | "review">("edit");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const [fieldError, setFieldError] = useState("");
+  const requestId = useRequestId();
+  const address = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const changes = useMemo(() => editChanges(order, draft), [order, draft]);
+  const before = editTotals(order, editDraft(order));
+  const after = editTotals(order, draft);
+  const kept = draft.lines.filter((l) => !l.removed).length;
+  const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  const setLine = (id: string, change: Partial<EditDraft["lines"][number]>) =>
+    setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.product_id === id ? { ...l, ...change } : l)) }));
+  const setCustomer = (key: keyof EditDraft["customer"], value: string) => { setFieldError(""); setDraft((d) => ({ ...d, customer: { ...d.customer, [key]: value } })); };
+  function review() {
+    try { checkoutCustomer(draft.customer); setFieldError(""); setOutcome(undefined); setStep("review"); }
+    catch (e) { setFieldError((e as Error).message); }
+  }
+  async function save() {
+    setBusy(true); setOutcome(undefined);
+    const payload = editPayload(draft);
+    const customer = checkoutCustomer(draft.customer);
+    try {
+      await service.editOrder(requestId({ order: order.id, status: order.status, ...payload, customer }), order.id, order.status, payload.items, customer);
+      toast.show({ title: `حُفظ تعديل الطلب ${order.order_no}`, message: order.status === "assigned" ? "وصل الكابتن إشعار بالتعديل." : undefined, meaning: "done" });
+      setBusy(false);
+      close();
+      void Promise.resolve(onChanged()).catch(() => {});
+    } catch (problem) {
+      setBusy(false);
+      setOutcome(outcomeOf(problem));
+    }
+  }
+  const refresh = () => { close(); void Promise.resolve(onChanged()).catch(() => {}); };
+  return (
+    <Sheet title={step === "edit" ? `تعديل الطلب ${order.order_no}` : "مراجعة التعديل"} expanded busy={busy} onClose={close} footer={outcome?.kind === "moved" ? undefined : step === "edit" ? <>
+      <View style={styles.totals} accessibilityLiveRegion="polite">
+        <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong />
+      </View>
+      <Button title={changes.length ? `مراجعة ${changesCount(changes.length)}` : "لا تغييرات بعد"} disabled={!changes.length} onPress={review} />
+    </> : <>
+      {outcome?.kind === "error" && <Banner tone={outcome.retry ? "warning" : "danger"} message={outcome.message} />}
+      <Button send title={outcome?.kind === "error" && outcome.retry ? "إعادة المحاولة" : "حفظ التعديل"} loading={busy} onPress={() => void save()} />
+      <Button variant="ghost" title="رجوع للتعديل" disabled={busy} onPress={() => { setOutcome(undefined); setStep("edit"); }} />
+    </>}>
+      {outcome?.kind === "moved" ? <MovedOn message={outcome.message} refresh={refresh} /> : step === "edit" ? <>
+        <Txt kind="small" tone="soft">غيّري الكميات أو أزيلي منتجاً بسعره المسجّل، وصحّحي بيانات الزبون. لإضافة منتج جديد أنشئي طلباً آخر.</Txt>
+        <Txt kind="heading" accessibilityRole="header">المنتجات</Txt>
+        {draft.lines.map((line) => (
+          <Animated.View key={line.product_id} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
+            style={[styles.line, line.removed && styles.removed]}>
+            <View style={styles.lineHead}>
+              <View style={styles.flex}>
+                <Txt style={[styles.bold, line.removed && styles.struck]} numberOfLines={2}>{line.name}</Txt>
+                <Txt kind="caption" tone="soft">{money(line.unit_price)} للقطعة{line.removed ? " · سيُزال" : ` · ${money(line.unit_price * line.qty)}`}</Txt>
+              </View>
+              {line.removed
+                ? <Pressable accessibilityRole="button" accessibilityLabel={`إعادة ${line.name}`} onPress={() => setLine(line.product_id, { removed: false })}
+                  style={({ pressed }) => [styles.icon, { backgroundColor: color.brandSoft }, pressed && styles.pressed]}>
+                  <View style={styles.mirror}><RotateCcw size={19} color={color.brand} /></View></Pressable>
+                : <Pressable accessibilityRole="button" accessibilityLabel={`إزالة ${line.name}`} accessibilityState={{ disabled: kept <= 1 }} disabled={kept <= 1}
+                  onPress={() => setLine(line.product_id, { removed: true })}
+                  style={({ pressed }) => [styles.icon, { backgroundColor: pressed ? color.dangerSoft : color.surface, opacity: kept <= 1 ? 0.4 : 1 }]}>
+                  <Trash2 size={19} color={color.danger} strokeWidth={1.8} /></Pressable>}
+            </View>
+            {!line.removed && <Stepper label={`كمية ${line.name}`} value={line.qty} min={1} max={line.max} onChange={(qty) => setLine(line.product_id, { qty })} />}
+          </Animated.View>
+        ))}
+        {kept <= 1 && <Txt kind="caption" tone="soft">يبقى منتج واحد على الأقل. لإزالة كل المنتجات ألغي الطلب.</Txt>}
+        <Txt kind="heading" accessibilityRole="header">بيانات الزبون</Txt>
+        <Field label="اسم الزبون" value={draft.customer.name} maxLength={120} onChangeText={(v) => setCustomer("name", v)} />
+        <Field label="رقم موبايل الزبون" ltr keyboardType="phone-pad" maxLength={24} value={draft.customer.phone} onChangeText={(v) => setCustomer("phone", v)}
+          returnKeyType="next" onSubmitEditing={() => address.current?.focus()} />
+        <Field inputRef={address} label="العنوان التفصيلي" multiline maxLength={1000} value={draft.customer.address} onChangeText={(v) => setCustomer("address", v)} />
+        <Field label="ملاحظة للكابتن (اختياري)" multiline maxLength={1000} value={draft.customer.note} onChangeText={(v) => setCustomer("note", v)} />
+        {!!fieldError && <Banner tone="danger" message={fieldError} />}
+        <Txt kind="caption" tone="soft">المنطقة وأجرة التوصيل ثابتتان. لتغيير المنطقة ألغي الطلب وأنشئي طلباً جديداً.</Txt>
+      </> : <>
+        <Txt kind="small" tone="soft">{order.status === "assigned" ? "بعد الحفظ يصل الكابتن إشعار بالتعديل." : "بعد الحفظ يظهر التعديل في سجل الطلب."}</Txt>
+        {changes.map((c, index) => (
+          <Animated.View key={c.key} entering={FadeInDown.delay(index * 45).duration(220).reduceMotion(ReduceMotion.System)} style={styles.change}>
+            <Txt kind="small" tone="soft">{c.label}</Txt>
+            <View style={styles.changeRow}>
+              <Txt style={[styles.before, styles.flexShrink]} numberOfLines={3}>{c.before}</Txt>
+              <Txt tone="brand" aria-hidden>←</Txt>
+              <Txt style={[styles.bold, styles.flexShrink]} numberOfLines={3}>{c.after}</Txt>
+            </View>
+          </Animated.View>
+        ))}
+        <View style={styles.summary}>
+          <CompareRow label="قيمة المنتجات" before={money(before.items_total)} after={money(after.items_total)} />
+          <Row label="أجرة التوصيل" value={money(Number(order.delivery_fee))} />
+          <CompareRow label="ربحك المتوقع" before={money(before.profit)} after={money(after.profit)} tone="success" />
+          <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong tone="brand" />
+        </View>
+      </>}
+    </Sheet>
+  );
+}
+
+function CancelOrderSheet({ order, close, onChanged }: { order: Order; close: () => void; onChanged: () => Promise<void> | void }) {
+  const styles = useStyles();
+  const toast = useToast();
+  const [choice, setChoice] = useState("");
+  const [other, setOther] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const requestId = useRequestId();
+  const reason = choice === otherReason ? other.trim() : choice;
+  const valid = reason.length >= 3;
+  async function cancel() {
+    setBusy(true); setOutcome(undefined);
+    try {
+      await service.cancelOrder(requestId({ order: order.id, status: order.status, reason }), order.id, order.status, reason);
+      toast.show({ title: `أُلغي الطلب ${order.order_no}`, message: order.status === "assigned" ? "وصل الكابتن إشعار بالإلغاء." : undefined, meaning: "done" });
+      setBusy(false);
+      close();
+      void Promise.resolve(onChanged()).catch(() => {});
+    } catch (problem) {
+      setBusy(false);
+      setOutcome(outcomeOf(problem));
+    }
+  }
+  const refresh = () => { close(); void Promise.resolve(onChanged()).catch(() => {}); };
+  return (
+    <Sheet title={`إلغاء الطلب ${order.order_no}`} busy={busy} onClose={close} footer={outcome?.kind === "moved" ? undefined : <>
+      {outcome?.kind === "error" && <Banner tone={outcome.retry ? "warning" : "danger"} message={outcome.message} />}
+      <Button variant="danger" icon={Ban} title={outcome?.kind === "error" && outcome.retry ? "إعادة محاولة الإلغاء" : `تأكيد إلغاء الطلب ${order.order_no}`}
+        disabled={!valid} loading={busy} onPress={() => void cancel()} hint="لا يمكن التراجع عن الإلغاء" />
+      <Button variant="ghost" title="الإبقاء على الطلب" disabled={busy} onPress={close} />
+    </>}>
+      {outcome?.kind === "moved" ? <MovedOn message={outcome.message} refresh={refresh} /> : <>
+        <View style={styles.warning}>
+          <StateGlyph meaning="attention" size={28} />
+          <View style={styles.flex}>
+            <Txt style={styles.bold}>{order.customer_name} · {orderStatusLabel(order.status)}</Txt>
+            <Txt kind="small" tone="soft">الإلغاء نهائي. لإعادة الطلب لاحقاً أنشئي طلباً جديداً.{order.status === "assigned" ? " يصل الكابتن إشعار بالإلغاء." : ""}</Txt>
+          </View>
+        </View>
+        <Txt kind="heading" accessibilityRole="header">سبب الإلغاء</Txt>
+        <View style={styles.reasons} accessibilityRole="radiogroup" accessibilityLabel="سبب الإلغاء">
+          {[...cancelReasons, otherReason].map((r) => <Chip key={r} title={r} radio active={choice === r} disabled={busy} onPress={() => { setChoice(r); setOutcome(undefined); }} />)}
+        </View>
+        {choice === otherReason && <Animated.View entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(140).reduceMotion(ReduceMotion.System)}>
+          <Field label="اكتبي السبب" value={other} maxLength={300} multiline onChangeText={setOther} hint="من 3 أحرف على الأقل" />
+        </Animated.View>}
+      </>}
+    </Sheet>
+  );
+}
+
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
+  actions: { ...rtlRow, gap: space.sm },
+  flex: { flex: 1, minWidth: 0 },
+  flexShrink: { flexShrink: 1 },
+  bold: { fontFamily: font.bold },
+  center: { textAlign: "center" },
+  stretch: { alignSelf: "stretch" },
+  line: { borderWidth: 1, borderColor: color.line, borderRadius: corners.md, padding: space.md, gap: space.sm, backgroundColor: color.surface },
+  removed: { backgroundColor: color.surfaceAlt, borderStyle: "dashed" },
+  struck: { textDecorationLine: "line-through", color: color.inkSoft },
+  lineHead: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
+  icon: { width: touch, height: touch, borderRadius: touch / 2, alignItems: "center", justifyContent: "center" },
+  pressed: { opacity: 0.7 },
+  mirror: { transform: [{ scaleX: -1 }] },
+  totals: { paddingVertical: 2 },
+  change: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: 2 },
+  changeRow: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
+  before: { color: color.inkSoft, textDecorationLine: "line-through" },
+  compare: { ...rtlRow, justifyContent: "space-between", alignItems: "flex-start", gap: space.md },
+  compareValues: { alignItems: "flex-start", flexShrink: 1 },
+  left: { textAlign: "left" },
+  summary: { backgroundColor: color.surfaceAlt, borderRadius: corners.md, padding: space.md, gap: space.xs },
+  moved: { alignItems: "center", gap: space.sm, paddingVertical: space.xl },
+  warning: { ...rtlRow, gap: space.sm, alignItems: "flex-start", backgroundColor: color.warningSoft, borderRadius: corners.md, padding: space.md },
+  reasons: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
+}));

@@ -14,13 +14,15 @@ export const panelHead=(title,caption='',action='')=>`<div class="panel-head"><d
 const metric=(label,value,detail,i,tone='')=>`<article class="metric ${tone}"><div class="metric-top"><span>${E(label)}</span><span class="metric-icon">${icon(i)}</span></div><strong>${E(value)}</strong><small>${E(detail)}</small></article>`;
 const control=(label,name,options,selected='')=>`<label class="filter-control"><span class="sr-only">${label}</span><select name="${name}" data-filter="${name}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===selected?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
 const search=(value,placeholder='ابحث في هذه الصفحة…')=>`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-page-search aria-label="${E(placeholder)}" placeholder="${E(placeholder)}" value="${E(value)}"></label>`;
+// The desktop sidebar folds into an icon rail; the choice is kept per browser (see console-app.js).
+export const sidebarToggle=rail=>`<button type="button" class="sidebar-toggle" data-action="sidebar-toggle" aria-controls="sidebar" aria-expanded="${!rail}" data-tip="${rail?'توسيع القائمة':'طي القائمة'}">${icon('sidebar-simple')}<span>${rail?'توسيع القائمة':'طي القائمة'}</span></button>`;
 export function shell(s){
   const active=ROUTES.find(r=>r[0]===s.route)||ROUTES[0],alerts=attentionItems(s).length;
   let group='';
-  return `<div class="workspace ${s.compact?'compact':''}"><aside class="sidebar" id="sidebar"><a class="brand" href="/console#home" aria-label="NatureCare الرئيسية"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a>
+  return `<div class="workspace ${s.compact?'compact':''} ${s.rail?'rail':''}"><aside class="sidebar" id="sidebar"><a class="brand" href="/console#home" aria-label="NatureCare الرئيسية"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a>
     <div class="workspace-label"><span class="workspace-initial">NC</span><div>مساحة الشركة<small>لوحة الإدارة المركزية</small></div><span class="live-dot" aria-label="جلسة متصلة"></span></div>
-    <nav aria-label="القائمة الرئيسية">${(s.routes || ROUTES).map(([id,title,i,g])=>{const h=g!==group?`<p class="nav-group">${g}</p>`:'';group=g;return h+`<a href="/console#${id}" class="nav-item ${id===s.route?'selected':''}" ${id===s.route?'aria-current="page"':''}>${icon(i)}<span>${title}</span>${id==='home'&&alerts?`<b>${N(alerts)}</b>`:''}</a>`;}).join('')}</nav>
-    <div class="sidebar-foot"><div class="version-pill">مركز إدارة NatureCare</div><button type="button" class="profile" data-action="profile"><span class="avatar">${E((s.name||'إ')[0])}</span><span>${E(s.name||'إدارة NatureCare')}<small>إدارة الشركة</small></span>${icon('gear-six')}</button></div></aside>
+    <nav aria-label="القائمة الرئيسية">${(s.routes || ROUTES).map(([id,title,i,g])=>{const h=g!==group?`<p class="nav-group">${g}</p>`:'';group=g;return h+`<a href="/console#${id}" class="nav-item ${id===s.route?'selected':''}" data-tip="${E(title)}" ${id===s.route?'aria-current="page"':''}>${icon(i)}<span>${title}</span>${id==='home'&&alerts?`<b>${N(alerts)}</b>`:''}</a>`;}).join('')}</nav>
+    <div class="sidebar-foot"><div class="version-pill">مركز إدارة NatureCare</div>${sidebarToggle(s.rail)}<button type="button" class="profile" data-action="profile" data-tip="${E(s.name||'إدارة NatureCare')} · إدارة الشركة"><span class="avatar">${E((s.name||'إ')[0])}</span><span>${E(s.name||'إدارة NatureCare')}<small>إدارة الشركة</small></span>${icon('gear-six')}</button></div></aside>
     <button class="mobile-shade" type="button" data-action="menu" aria-label="إغلاق القائمة"></button>
     <div class="workspace-body"><header class="topbar"><div class="breadcrumbs">${button('القائمة','menu','','icon-button','list')}<span>مساحة الشركة</span>${icon('caret-left')}<b>${active[1]}</b></div><div class="topbar-actions"><button type="button" class="command-trigger" data-action="search" aria-label="البحث السريع">${icon('magnifying-glass')}<span>ابحث عن أي شيء…</span><kbd>Ctrl K</kbd></button>${button('تحديث البيانات','refresh','','icon-button','arrows-clockwise')}${button('الإشعارات','notifications','','icon-button','bell')}<span class="avatar small">${E((s.name||'إ')[0])}</span></div></header>
     <main id="main" tabindex="-1"><div id="page"></div></main><footer class="workspace-footer"><span dir="ltr">NatureCare · Made for your everyday.</span><span id="sync-label">${s.synced?'آخر تحديث '+date(s.synced):'التحقق من البيانات'}</span></footer></div></div>`;
@@ -104,34 +106,54 @@ function pickupActions(request, disabled) {
   + button('صرف من المكتب', 'earn-wd', request.id + ':paid', 'secondary')
   + button('رفض الطلب', 'earn-wd', request.id + ':reject', 'secondary');
 }
+const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'],
+ ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']];
+function pickupMatches(request, filters) {
+ let statusMatches = !filters.status || request.status === filters.status && !request.cancelled_by_owner;
+ if (filters.status === 'unassigned') statusMatches = request.status === 'pending' && !request.captain_id;
+ if (filters.status === 'cancelled') statusMatches = request.cancelled_by_owner;
+ return statusMatches && (!filters.captain || request.captain_id === filters.captain)
+  && (!filters.province || request.province_id === filters.province);
+}
 export function pickupPage(state) {
  const pickup = state.pickups || {}, result = pickup.result, all = result?.requests || [];
  const filters = state.filters || {};
- const rows = all.filter(request => {
-  let statusMatches = !filters.status || request.status === filters.status && !request.cancelled_by_owner;
-  if (filters.status === 'unassigned') statusMatches = request.status === 'pending' && !request.captain_id;
-  if (filters.status === 'cancelled') statusMatches = request.cancelled_by_owner;
-  return statusMatches && (!filters.captain || request.captain_id === filters.captain)
-   && (!filters.province || request.province_id === filters.province)
-   && matches(state.query, request.request_no, request.name, request.recipient_name,
-    request.recipient_phone, request.phone, request.area, request.captain);
- });
- const waiting = all.filter(request => request.status === 'pending');
+ // The server filters by captain, province and status; the same rule runs here so an older database (without the
+ // filtered function) and a list still loading after a filter change show only what matches.
+ const rows = all.filter(request => pickupMatches(request, filters)
+  && matches(state.query, request.request_no, request.name, request.recipient_name,
+   request.recipient_phone, request.phone, request.area, request.captain));
+ const counts = result?.counts;
+ const waiting = all.filter(request => request.status === 'pending' && pickupMatches(request, {...filters, status: ''}));
  const sum = key => waiting.reduce((total, request) => total + numeric(request[key]), 0);
- const controls = `<div class="toolbar pickup-toolbar">
+ const pendingCount = counts ? counts.pending : waiting.length, held = counts ? counts.pending_amount : sum('amount');
+ const net = counts ? counts.pending_net : sum('net');
+ const captains = result?.filter_captains || result?.captains || [], provinces = result?.provinces || [];
+ const scope = [filters.captain && 'الكابتن ' + (captains.find(c => c.id === filters.captain)?.name || ''),
+  filters.province && 'محافظة ' + (provinces.find(p => p.id === filters.province)?.name || '')].filter(Boolean).join(' · ');
+ const tabs = `<div class="segmented pickup-status-tabs" role="tablist" aria-label="حالة طلب القبض">${PICKUP_FILTERS.map(([key, label]) => {
+  const n = counts ? counts[key || 'all'] : null, on = (filters.status || '') === key;
+  return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${N(n)}</b>`}</button>`;
+ }).join('')}</div>`;
+ const active = filters.status || filters.captain || filters.province || state.query;
+ const controls = `<div class="pickup-filters">${tabs}<div class="toolbar pickup-toolbar">
   ${search(state.query, 'ابحث برقم القبض أو المستلم أو الموبايل…')}
-  ${control('حالة طلب القبض', 'status', [
-   ['', 'كل الحالات'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'],
-   ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']
-  ], filters.status)}
-  ${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...(result?.captains || []).map(c => [c.id, c.name])], filters.captain)}
-  ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...(result?.provinces || []).map(p => [p.id, p.name])], filters.province)}
- </div>`;
+  ${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...captains.map(c => [c.id, c.name + (c.active === false ? ' · غير فعال' : '')])], filters.captain)}
+  ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...provinces.map(p => [p.id, p.name])], filters.province)}
+  ${active ? button('مسح الفلاتر', 'pickups-clear', '', 'text', 'x') : ''}
+ </div></div>`;
  const error = pickup.error ? `<div class="form-error" role="alert">${E(pickup.error)}
   ${button('إعادة تحميل القبض', 'pickups-refresh', '', 'secondary')}</div>` : '';
  const legacy = result?.history_unavailable ? `<p class="info-note" role="status">
   تظهر الطلبات المعلّقة المتاحة. يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض.</p>` : '';
- const loading = pickup.loading ? '<p role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : '';
+ const loading = pickup.loading ? '<p class="pickup-loading" role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : '';
+ // The server total counts only when the answer was filtered the way the page is now (an older database ignores them).
+ const echo = result?.filters, sameFilters = echo && (echo.captain || '') === (filters.captain || '')
+  && (echo.province || '') === (filters.province || '') && (echo.status || '') === (filters.status || '');
+ const total = sameFilters ? Number(result.total) : NaN;
+ const shown = result && !pickup.loading ? `<p class="pickup-count" role="status">${Number.isFinite(total) && total > rows.length && !state.query
+  ? `يعرض أحدث ${N(rows.length)} من ${N(total)} طلباً مطابقاً`
+  : `${N(rows.length)} طلب مطابق`}${scope ? ' · ' + E(scope) : ''}</p>` : '';
  const list = rows.length ? `<div class="list">${rows.map(request => `
   <article class="list-row pickup-row">
    <span class="round-icon ${pickupState(request)[1]}">${icon('wallet')}</span>
@@ -143,14 +165,14 @@ export function pickupPage(state) {
    <strong class="amount">${M(request.amount)}</strong>
    ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
   </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
-   ? empty('لا توجد طلبات قبض مطابقة', 'غيّر البحث أو فلاتر الحالة والكابتن والمحافظة.', '', '', 'wallet') : '';
+   ? empty('لا توجد طلبات قبض مطابقة', active ? 'غيّر البحث أو فلاتر الحالة والكابتن والمحافظة، أو امسحها.' : 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', '', '', 'wallet') : '';
  return `<section class="metrics three">
-  ${metric('طلبات قيد المتابعة', N(waiting.length), 'من السجل المحمّل', 'wallet')}
-  ${metric('كامل المبلغ المحجوز', M(sum('amount')), 'للطلبات قيد المتابعة', 'wallet')}
-  ${metric('صافي التسليم', M(sum('net')), 'بعد أجرة القبض المحفوظة', 'credit-card')}
+  ${metric('طلبات قيد المتابعة', N(pendingCount), scope || 'كل الكباتن والمحافظات', 'wallet')}
+  ${metric('كامل المبلغ المحجوز', M(held), 'للطلبات قيد المتابعة', 'wallet')}
+  ${metric('صافي التسليم', M(net), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section><section class="panel" aria-busy="${!!pickup.loading}">
-  ${panelHead('سجل طلبات القبض', 'أحدث 300 طلب، مع الحالات السابقة وإيصالات الصرف.', button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
-  ${controls}${error}${legacy}${loading}${list}
+  ${panelHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
+  ${controls}${error}${legacy}${loading}${shown}${list}
  </section>`;
 }
 export function pickupSheet(request, {disabled = false} = {}) {
@@ -214,7 +236,8 @@ const programs={
  goals:{icon:'target',title:'هدف يفهمه الفريق.',description:'يُبنى برنامج الهدف على منتجات محددة، عرض مكافأة، وفترة زمنية واضحة.',steps:[['حدد المنتجات','المنتجات والكميات المطلوبة للوصول إلى الهدف.'],['اربط المكافأة','العرض أو المكافأة التي تحصل عليها المسوّقة.'],['اضبط الفترة','بداية ونهاية الهدف وإظهار التقدم للفريق.']],questions:['هل الإنجاز يحتسب عند تسليم الطلب أم عند توريد قيمته؟','هل يمكن للمسوّقة الانضمام لأكثر من هدف بنفس المبيعات؟','كيف يؤثر المرتجع أو الإلغاء على الهدف والمكافأة؟']},
  investments:{icon:'plant',title:'استثمار مرتبط بمنتج.',description:'المرجع القديم يربط الاستثمار بعدد من القطع، ويعرض مبيعاتها وحركات المستثمر.',steps:[['المنتج والقطع','سعر القطعة، سعر الزبون، عدد القطع، وحدود المشاركة.'],['المستثمر والمشاركة','مبلغ المشاركة والقطع المخصصة للمستثمر.'],['الحركة والعائد','مبيعات القطع وحساب الربح والتسوية حسب القاعدة المعتمدة.']],questions:['متى يستحق المستثمر الربح: التسليم أم توريد المال للشركة؟','هل يُعاد رأس المال مع كل قطعة أم في نهاية الاستثمار؟','كيف توزع المبيعات بين المستثمرين وتعالج المرتجعات؟']}
 };
-export function program(s){const p=programs[s.route];return `<section class="program-hero"><div><span class="eyebrow">NATURECARE / GROWTH</span><h2>${p.title}</h2><p>${p.description}</p>${badge('مساحة متطلبات · لم تُفعّل الحسابات','amber')}</div><span class="program-symbol" aria-hidden="true">${icon(p.icon)}</span></section><div class="program-steps">${p.steps.map(([t,c],i)=>`<article class="panel"><span class="step-number">0${i+1}</span><h2>${t}</h2><p>${c}</p></article>`).join('')}</div><section class="panel decision-panel">${panelHead('قواعد نحتاج تثبيتها','هذه الأسئلة ناتجة عن دراسة النظام القديم، ولا تمثل قواعد معتمدة.')}<ol>${p.questions.map(q=>`<li>${q}</li>`).join('')}</ol><div class="info-note">${icon('shield-check')} لا توجد أرصدة أو عوائد افتراضية. يبدأ التنفيذ المالي بعد اعتماد قواعد هذا القسم.</div></section>`;}
+function goalsPage(s){const ready=!!s.catalogue?.programme;const steps=[['الأساس','اسم الهدف ومعياره، ومنتج أو مجموعة إن لزم.'],['الرقم والفترة','العدد المطلوب، والبداية والنهاية بتوقيت دمشق.'],['الجمهور','كل الفرق أو فريق محدد، مع حد للفائزات.'],['الجائزة','قسيمة بمبلغ ثابت أو نسبة من طلب قادم، أو جائزة عينية.'],['المراجعة','محاكاة من الطلبات المسلّمة الأخيرة: من يبلغه، والتكلفة، والتوزيع.']];const rules=['يُحتسب الإنجاز عند تسليم الطلب، ويُنقصه المرتجع والإلغاء.','تُصدر القسيمة تلقائياً عند بلوغ الهدف، مرة واحدة لكل مسوّقة.','تُستخدم القسيمة مرة واحدة خلال صلاحيتها، ويُضاف أثرها إلى رصيد المسوّقة في كشف حسابها.','كل إصدار واستخدام مسجّل في سجل النشاط.'];return `<section class="program-hero"><div><span class="eyebrow">NATURECARE / GROWTH</span><h2>هدف يفهمه الفريق، بتكلفة معروفة قبل نشره.</h2><p>معالج من خمس خطوات يربط الهدف بقسيمة أو جائزة، ويحاكي نتيجته على الطلبات المسلّمة الأخيرة قبل أن تراه المسوّقات.</p>${ready?`<div class="button-row">${button('إنشاء هدف','goal-wizard','','primary','target')}${button('إدارة الأهداف والقسائم','sales-programme','','secondary','star-four')}</div>`:badge('يتطلب تفعيل نادي NatureCare','amber')}</div><span class="program-symbol" aria-hidden="true">${icon('target')}</span></section><div class="program-steps goal-program-steps">${steps.map(([t,c],i)=>`<article class="panel"><span class="step-number">0${i+1}</span><h2>${t}</h2><p>${c}</p></article>`).join('')}</div><section class="panel decision-panel">${panelHead('قواعد الأهداف المعتمدة','ما يطبّقه الخادم على كل هدف وقسيمة.')}<ol>${rules.map(q=>`<li>${q}</li>`).join('')}</ol></section>`;}
+export function program(s){if(s.route==='goals')return goalsPage(s);const p=programs[s.route];return `<section class="program-hero"><div><span class="eyebrow">NATURECARE / GROWTH</span><h2>${p.title}</h2><p>${p.description}</p>${badge('مساحة متطلبات · لم تُفعّل الحسابات','amber')}</div><span class="program-symbol" aria-hidden="true">${icon(p.icon)}</span></section><div class="program-steps">${p.steps.map(([t,c],i)=>`<article class="panel"><span class="step-number">0${i+1}</span><h2>${t}</h2><p>${c}</p></article>`).join('')}</div><section class="panel decision-panel">${panelHead('قواعد نحتاج تثبيتها','هذه الأسئلة ناتجة عن دراسة النظام القديم، ولا تمثل قواعد معتمدة.')}<ol>${p.questions.map(q=>`<li>${q}</li>`).join('')}</ol><div class="info-note">${icon('shield-check')} لا توجد أرصدة أو عوائد افتراضية. يبدأ التنفيذ المالي بعد اعتماد قواعد هذا القسم.</div></section>`;}
 export function activity(s){const types={delivery_provinces:'المحافظات',delivery_areas:'المناطق',product_categories:'الأصناف',product_media:'وسائط منتج',products:'المنتجات',commerce_settings:'حدود الأرباح',sales_teams:'الفرق',team_product_margins:'نسب المشرفة',marketer_memberships:'العضويات',app_brand_logos:'شعارات التطبيقات',user_captain:'كابتن توصيل',user_marketer:'مسوّقة',user_supervisor:'مشرفة',user_manager:'مديرة مبيعات',user_deputy:'نائبة'},verbs={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'إزالة'},rows=s.data.audit.filter(a=>matches(s.query,a.entity_name,a.actor_name,types[a.entity_kind]));return `<section class="panel">${panelHead('أثر كل تغيير','آخر 100 حركة في بيانات التجارة. أحداث الطلب داخل تفاصيله.')}<div class="toolbar">${search(s.query,'اسم السجل، المنفذ، أو نوع التغيير…')}</div><div class="activity-list">${rows.map(a=>`<article class="activity-row"><span class="activity-dot">${icon('check')}</span><div class="grow"><h3>${E(verbs[a.action]||a.action)} ${E(types[a.entity_kind]||a.entity_kind)} <b>${E(a.entity_name)}</b></h3><p>${E(a.actor_name)} · ${date(a.created_at)}</p></div></article>`).join('')||empty('سجل واضح منذ البداية','تظهر التغييرات بعد أول عملية محفوظة.','','','clock-counter-clockwise')}</div></section>`;}
 function captainSettings(d){
  return `<section class="panel">${panelHead('إعدادات الكباتن','اختر الكابتن لتعديل مناطق التوصيل التي يغطيها.')}<div class="list">${d.captains.map(c=>
