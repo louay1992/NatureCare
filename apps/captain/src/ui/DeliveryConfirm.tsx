@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
+import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { Button, Card, Icon, Text, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, money, prepaidPaid, walletPaid } from "../domain/model";
@@ -132,6 +133,18 @@ export function HoldToConfirm({
     holdSeconds === 2
       ? "اضغط مطوّلًا لثانيتين ثم ارفع إصبعك"
       : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ ثم ارفع إصبعك";
+  if (prefs.deliveryHold === "swipe")
+    return (
+      <SwipeConfirm
+        testID={testID}
+        label={"اسحب ل" + action}
+        pendingLabel={pendingLabel}
+        pending={pending}
+        disabled={disabled}
+        haptics={prefs.haptics}
+        onConfirm={onConfirm}
+      />
+    );
   if (!holdSeconds)
     return (
       <Button

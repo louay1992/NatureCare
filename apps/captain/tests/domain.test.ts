@@ -207,6 +207,11 @@ test("preferences reject invalid types and preserve old compact defaults", () =>
   assert.equal(normalizePreferences({ haptics: false }).haptics, false);
   assert.deepEqual(normalizePreferences(null), defaults);
 });
+test("delivery confirmation can be a swipe, a hold or a tap", () => {
+  assert.equal(normalizePreferences({ deliveryHold: "swipe" }).deliveryHold, "swipe");
+  assert.equal(normalizePreferences({ deliveryHold: "tap" }).deliveryHold, "tap");
+  assert.equal(normalizePreferences({ deliveryHold: "fling" }).deliveryHold, defaults.deliveryHold);
+});
 test("external map links only allow web URLs", () => {
   assert.equal(mapLink(order({ map_url: "javascript:alert(1)" })), null);
   assert.equal(mapLink(order({ map_url: "file:///secret" })), null);

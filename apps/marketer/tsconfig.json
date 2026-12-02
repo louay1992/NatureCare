@@ -34,5 +34,8 @@
     "tests/**/*.ts",
     "../../packages/naturecare-ui/src/**/*.ts",
     "../../packages/naturecare-ui/src/**/*.tsx"
+  ],
+  "exclude": [
+    "../../packages/naturecare-ui/src/SwipeConfirm.tsx"
   ]
 }

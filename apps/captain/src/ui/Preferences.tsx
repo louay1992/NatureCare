@@ -290,8 +290,9 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
                 { key: "2", label: "ثانيتان" },
                 { key: "3", label: "3 ثوانٍ" },
                 { key: "5", label: "5 ثوانٍ" },
+                { key: "swipe", label: "اسحب للتأكيد" },
                 { key: "tap", label: "زر تأكيد" },
-              ], "الضغط المطوّل يمنع التسليم بالخطأ. «زر تأكيد» يناسب قارئ الشاشة.")}
+              ], "لتسليم الطلبات ودفع طلبات القبض. الضغط المطوّل والسحب يمنعان التأكيد بالخطأ، و«زر تأكيد» يناسب قارئ الشاشة.")}
             </PrefGroup>
             <PrefGroup order={1} title="سلة التجهيز" caption="فقاعة السلة في الطلبات تُسحب إلى أي مكان، وتبدأ من الجانب الذي تختاره هنا.">
               {choice("basketView", "شكل السلة", "cart", [{ key: "list", label: "قائمة" }, { key: "tiles", label: "بطاقات" }, { key: "progress", label: "حسب الجاهزية" }])}

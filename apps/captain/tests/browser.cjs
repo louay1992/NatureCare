@@ -613,6 +613,18 @@ const http = require("node:http");
       await page.getByTestId("prefs-review").waitFor({ state: "detached" });
       await page.getByTestId("changes-bar").waitFor({ state: "detached" });
     };
+    // «اسحب للتأكيد»: drag the thumb toward the left (forward in Arabic) by a share of the track.
+    const swipe = async (testID, share) => {
+      const track = await page.getByTestId(testID).boundingBox();
+      const thumb = await page.getByTestId(testID + "-thumb").boundingBox();
+      const y = thumb.y + thumb.height / 2;
+      let x = thumb.x + thumb.width / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      const to = x - (track.width - thumb.width) * share;
+      for (let i = 1; i <= 12; i++) await page.mouse.move(x + ((to - x) * i) / 12, y);
+      await page.mouse.up();
+    };
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
     // 3.7: Today answers in order: the day pulse, the next order (products folded), then what needs action.
@@ -1575,6 +1587,8 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
     await openPrefs("التسليم");
     await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
+    // The next pickup payment and private sale confirm with a swipe.
+    await page.getByRole("radio", { name: "اسحب للتأكيد", exact: true }).click();
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
@@ -1597,7 +1611,16 @@ const http = require("node:http");
     await page.getByText("95,000 ل.س", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "withdrawal.png") });
     await page.getByTestId("withdrawal-deliver-7").click();
-    await page.getByTestId("withdrawal-hold-7").click({ delay: 3200 });
+    await page.getByTestId("withdrawal-hold-7").getByText("اسحب لتأكيد تسليم المبلغ", { exact: true }).waitFor();
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(out, "swipe-confirm.png") });
+    // A short swipe springs home without confirming; a tap teaches the gesture instead.
+    await swipe("withdrawal-hold-7", 0.4);
+    await page.waitForTimeout(600);
+    await page.getByTestId("withdrawal-hold-7").click();
+    await page.getByText("اسحب الدائرة إلى اليسار", { exact: true }).waitFor();
+    assert.equal(calls.filter((c) => /captain_(deliver_withdrawal|confirm_pickup)$/.test(c.path)).length, 0, "a short swipe or a tap does not confirm");
+    await swipe("withdrawal-hold-7", 1);
     await page.getByTestId("withdrawal-receipt").waitFor();
     // With a revision the delivery confirms the recipient the captain saw (#51); without one it keeps the original call.
     const legacyPickup = process.env.CAPTAIN_LEGACY_PICKUP === "1";
@@ -1709,10 +1732,16 @@ const http = require("node:http");
     assert.deepEqual(sale.body.p_items, [{ product_id: "p1", qty: 2, profit: 2500 }]);
     await page.screenshot({ path: path.join(out, "private-section.png") });
     await page.getByTestId("private-deliver-1300").click();
-    await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
+    await page.getByTestId("confirm-delivery-hold").getByText("اسحب لتأكيد التسليم", { exact: true }).waitFor();
+    await swipe("confirm-delivery-hold", 1);
     await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
     await page.getByTestId("delivery-receipt").waitFor();
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    // Back to a three-second hold for the rest of the journey.
+    await openPrefs("التسليم");
+    await page.getByRole("radio", { name: "3 ثوانٍ", exact: true }).click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
     await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
@@ -2384,7 +2413,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);
