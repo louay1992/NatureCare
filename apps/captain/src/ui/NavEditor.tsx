@@ -1,8 +1,9 @@
 // The captain arranges his own bottom bar (3.3.0): ready sets, a picker for each slot, moves, and the «+» on or off.
-// Nothing changes in the app until «اعتماد»; «تجاهل» drops the draft and «الافتراضي» brings back the delivery set.
+// It edits the preferences draft (2 December 2026): nothing changes in the app until «اعتماد التفضيلات», and
+// «الافتراضي» brings back the delivery set in the draft.
 import React, { useState } from "react";
 import { Pressable, View } from "react-native";
-import { Button, FlexSwitch, Icon, Text, useTheme } from "./primitives";
+import { FlexSwitch, Icon, Text, useTheme } from "./primitives";
 import {
   barTabs,
   defaultTabs,
@@ -20,31 +21,24 @@ export function NavEditor({
   navTabs,
   navPlus,
   privateProfit,
-  onApply,
+  onChange,
 }: {
   navTabs: string;
   navPlus: boolean;
   privateProfit: boolean;
-  onApply: (next: { navTabs: string; navPlus: boolean }) => void;
+  onChange: (next: { navTabs: string; navPlus: boolean }) => void;
 }) {
   const { colors, s } = useTheme();
-  const saved = parseTabs(navTabs, privateProfit);
-  const [tabs, setTabs] = useState<TabId[]>(saved);
-  const [plus, setPlus] = useState(navPlus);
+  const tabs = parseTabs(navTabs, privateProfit);
+  const plus = navPlus;
+  const setTabs = (next: TabId[]) => onChange({ navTabs: serializeTabs(next), navPlus: plus });
+  const setPlus = (next: boolean) => onChange({ navTabs: serializeTabs(tabs), navPlus: next });
   const [picking, setPicking] = useState<number | null>(null);
-  // A change saved elsewhere (reset, private profit turned off) replaces an untouched draft.
-  const [base, setBase] = useState(navTabs + navPlus + privateProfit);
-  if (base !== navTabs + navPlus + privateProfit) {
-    setBase(navTabs + navPlus + privateProfit);
-    setTabs(saved);
-    setPlus(navPlus);
-  }
-  const dirty = serializeTabs(tabs) !== serializeTabs(saved) || plus !== navPlus;
   const isDefault = serializeTabs(tabs) === serializeTabs(defaultTabs) && plus;
   const available = tabIds.filter((id) => id !== "profits" || privateProfit);
   const row = barTabs(tabs, plus);
   return (
-    <View style={{ gap: 14 }} testID="nav-editor">
+    <View style={{ gap: 14, padding: 14 }} testID="nav-editor">
       {/* Live bar: what the captain will see at the bottom, in reading order. */}
       <View testID="nav-editor-preview" accessible accessibilityLabel={"معاينة القائمة: " + row.map((t) => t[1]).join("، ")} style={[s.row, { justifyContent: "space-around", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingVertical: 8 }]}>
         {row.map(([id, label, icon]) =>
@@ -162,34 +156,20 @@ export function NavEditor({
         <FlexSwitch testID="nav-plus" label="زر + للبيع الخاص" value={plus} onChange={setPlus} />
       </View>
 
-      <View style={[s.row, { gap: 8 }]}>
-        <Button style={{ flex: 1 }} label="اعتماد" icon="check" disabled={!dirty} testID="nav-apply" onPress={() => onApply({ navTabs: serializeTabs(tabs), navPlus: plus })} />
-        <Button
-          style={{ flex: 1 }}
-          outline
-          label="تجاهل"
-          icon="x"
-          disabled={!dirty}
-          testID="nav-discard"
-          onPress={() => {
-            setTabs(saved);
-            setPlus(navPlus);
-            setPicking(null);
-          }}
-        />
-      </View>
-      <Button
-        outline
-        label="الافتراضي"
-        icon="undo"
-        disabled={isDefault}
+      <Pressable
         testID="nav-default"
+        accessibilityRole="button"
+        accessibilityLabel="القائمة الافتراضية"
+        accessibilityState={{ disabled: isDefault }}
+        disabled={isDefault}
         onPress={() => {
-          setTabs(defaultTabs);
-          setPlus(true);
+          onChange({ navTabs: serializeTabs(defaultTabs), navPlus: true });
           setPicking(null);
         }}
-      />
+        style={{ alignSelf: "center", minHeight: 40, justifyContent: "center", paddingHorizontal: 12, opacity: isDefault ? 0.4 : 1 }}
+      >
+        <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14, textDecorationLine: "underline" }}>القائمة الافتراضية</Text>
+      </Pressable>
     </View>
   );
 }

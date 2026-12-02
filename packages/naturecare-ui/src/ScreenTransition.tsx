@@ -12,7 +12,11 @@ import { useReduceMotion } from "./theme";
 
 export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop";
 
-export function ScreenTransition({ kind = "fade", transitionKey, children, style }: { kind?: TransitionKind; transitionKey?: string | number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function ScreenTransition({ kind = "fade", transitionKey, children, style, fill = true }: {
+  kind?: TransitionKind; transitionKey?: string | number; children: ReactNode; style?: StyleProp<ViewStyle>;
+  /** Fill the parent (a screen). Off for a part of a scrolling page, which keeps the height of its content. */
+  fill?: boolean;
+}) {
   const reduced = useReduceMotion();
   const t = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   useEffect(() => {
@@ -28,5 +32,5 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     : kind === "rise" ? [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [32, 0] }) }]
     : kind === "pop" ? [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }]
     : [];
-  return <Animated.View style={[{ flex: 1, opacity: t, transform }, style]}>{children}</Animated.View>;
+  return <Animated.View style={[fill && { flex: 1 }, { opacity: t, transform }, style]}>{children}</Animated.View>;
 }

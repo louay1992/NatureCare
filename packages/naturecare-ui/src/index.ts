@@ -12,3 +12,5 @@ export { SkeletonBlock, SkeletonCard, SkeletonList } from "./Skeleton";
 export { MeaningBadge } from "./Badge";
 export { ScreenTransition } from "./ScreenTransition";
 export type { TransitionKind } from "./ScreenTransition";
+export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefApplyBar } from "./Preferences";
+export type { PrefSectionItem, PrefOption } from "./Preferences";

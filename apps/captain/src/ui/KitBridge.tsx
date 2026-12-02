@@ -18,6 +18,7 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     danger: colors.red, dangerSoft: colors.dangerFill, info: colors.info, infoSoft: colors.infoFill,
     scrim: "rgba(8,30,18,0.70)", font: { regular: family("Arabic"), bold: family("ArabicBold") },
     density: prefs.cardDensity === "comfortable" ? "comfortable" : "compact",
-  }), [colors, prefs.cardDensity]);
+    textScale: prefs.font === "large" ? 1.15 : 1,
+  }), [colors, prefs.cardDensity, prefs.font]);
   return <NatureCareUIProvider theme={theme} reduceMotion={!motion}><ToastProvider topInset={topInset}>{children}</ToastProvider></NatureCareUIProvider>;
 }

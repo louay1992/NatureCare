@@ -15,6 +15,8 @@ export type UITheme = {
   font: { regular?: string; bold?: string };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
+  /** The app's own text size (the captain's «كبير» is 1.15); shared text is sized by it. Defaults to 1. */
+  textScale?: number;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */

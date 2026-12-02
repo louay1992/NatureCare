@@ -1,8 +1,12 @@
 // «تفضيلات متابعة الطلبات» and «رسائل واتساب» (3.4): saved per captain account on the server and restored at sign-in.
 // The template editor has a live preview, variable buttons, save, discard and «استعادة الرسالة الافتراضية».
-import React, { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import { Card, Icon, Text, useTheme } from "./primitives";
+// Since 2 December 2026 they sit in the «الطلبات» section of the preferences as two shared-kit groups: these choices save
+// at once on the server (they are not part of the device draft), and each message opens only when the captain edits it.
+import React, { useEffect, useState } from "react";
+import { Animated, Pressable, TextInput, View } from "react-native";
+import { PrefGroup, PrefRow } from "@naturecare/ui";
+import { Icon, Text, useMotion, useTheme } from "./primitives";
+import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
 import { api } from "../services/api";
 import type { CaptainSettings } from "../domain/operations34";
@@ -23,7 +27,6 @@ function Template({ kind, saved, captain, onSaved }: { kind: MessageKind; saved?
   const key = kind === "no_answer" ? "wa_no_answer" : "wa_phone_off";
   return (
     <View style={{ gap: 8 }} testID={"template-" + kind}>
-      <Text style={{ fontWeight: "700" }}>{kind === "no_answer" ? "رسالة عدم الرد" : "رسالة الهاتف المغلق"}</Text>
       <TextInput accessibilityLabel={kind === "no_answer" ? "نص رسالة عدم الرد" : "نص رسالة الهاتف المغلق"} multiline value={text} maxLength={1000}
         onChangeText={setText} onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
         style={[s.input, { minHeight: 150, textAlignVertical: "top", lineHeight: 24, paddingTop: 10 }]} />
@@ -55,7 +58,47 @@ function Template({ kind, saved, captain, onSaved }: { kind: MessageKind; saved?
   );
 }
 
-export function FollowupPreferences({ settings, captain, onSaved }: { settings: CaptainSettings; captain: string; onSaved: (s: CaptainSettings) => void }) {
+/** One message as a row that opens its editor: the preview of the current text, a chevron that turns when open. */
+function TemplateRow({ kind, saved, captain, onSaved }: { kind: MessageKind; saved?: string; captain: string; onSaved: (s: CaptainSettings) => void }) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const [open, setOpen] = useState(false);
+  const turn = useAnimatedValue(0);
+  useEffect(() => {
+    Animated.timing(turn, { toValue: open ? 1 : 0, duration: motion ? 200 : 0, useNativeDriver: true }).start();
+  }, [open, motion, turn]);
+  const title = kind === "no_answer" ? "رسالة عدم الرد" : "رسالة الهاتف المغلق";
+  const current = fill(saved || defaultTemplates[kind], { customer: "سارة", captain, orderNo: 1042 });
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} accessibilityHint={open ? "يطوي المحرر" : "يفتح محرر الرسالة"}
+        onPress={() => setOpen(!open)} testID={"template-row-" + kind}
+        style={({ pressed }) => [s.row, { gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: pressed ? colors.soft : "transparent" }]}>
+        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={kind === "no_answer" ? "wa" : "phoneoff"} size={18} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontWeight: "700" }}>{title}{saved ? "" : " · الافتراضية"}</Text>
+          {!open && <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>{current}</Text>}
+        </View>
+        <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["90deg", "180deg"] }) }] }}>
+          <Icon name="chev" size={18} color={colors.muted} />
+        </Animated.View>
+      </Pressable>
+      {open && <Rise motion={motion}><View style={{ paddingHorizontal: 14, paddingBottom: 14 }}><Template kind={kind} saved={saved} captain={captain} onSaved={onSaved} /></View></Rise>}
+    </View>
+  );
+}
+
+function Rise({ motion, children }: { motion: boolean; children: React.ReactNode }) {
+  const a = useAnimatedValue(motion ? 0 : 1);
+  useEffect(() => {
+    if (motion) Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: true }).start();
+  }, [a, motion]);
+  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] }}>{children}</Animated.View>;
+}
+
+export function FollowupPreferences({ settings, captain, onSaved, order = 0 }: { settings: CaptainSettings; captain: string; onSaved: (s: CaptainSettings) => void; order?: number }) {
   const { colors, s } = useTheme();
   const [error, setError] = useState("");
   const save = async (patch: Record<string, unknown>) => {
@@ -70,32 +113,34 @@ export function FollowupPreferences({ settings, captain, onSaved }: { settings: 
     void save({ [key]: `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}` });
   };
   return (
-    <View style={{ gap: 12 }} testID="followup-prefs">
-      <Card style={{ gap: 10 }}>
-        <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17 }}>متابعة الطلبات المؤجلة</Text>
-        {modes.map(([k, label, hint]) => (
-          <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: mode === k }} onPress={() => void save({ followup_mode: k })}
-            style={[s.row, { gap: 10, minHeight: 56, borderRadius: 14, paddingHorizontal: 12, borderWidth: mode === k ? 2 : 1, borderColor: mode === k ? colors.primary : colors.border, backgroundColor: mode === k ? colors.soft : colors.card }]}>
-            <Icon name={mode === k ? "checkc" : "hourglass"} size={18} color={mode === k ? colors.primary : colors.muted} />
-            <View style={{ flex: 1 }}><Text style={{ fontWeight: "700" }}>{label}{k === "balanced" ? " · الافتراضي" : ""}</Text><Text style={[s.muted, { fontSize: 12 }]}>{hint}</Text></View>
-          </Pressable>
-        ))}
+    <View style={{ gap: 20 }} testID="followup-prefs">
+      <PrefGroup order={order} title="متابعة الطلبات المؤجلة" caption="تُحفظ في حسابك فور اختيارها، وتعود عند تسجيل الدخول.">
+        <View accessibilityRole="radiogroup" accessibilityLabel="شدة المتابعة" style={{ gap: 8, padding: 12 }}>
+          {modes.map(([k, label, hint]) => (
+            <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: mode === k }} onPress={() => void save({ followup_mode: k })}
+              style={({ pressed }) => [s.row, { gap: 10, minHeight: 56, borderRadius: 14, paddingHorizontal: 12, borderWidth: mode === k ? 2 : 1, borderColor: mode === k ? colors.primary : colors.border,
+                backgroundColor: mode === k ? colors.soft : colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+              <Icon name={mode === k ? "checkc" : "hourglass"} size={18} color={mode === k ? colors.primary : colors.muted} />
+              <View style={{ flex: 1 }}><Text style={{ fontWeight: "700" }}>{label}{k === "balanced" ? " · الافتراضي" : ""}</Text><Text style={[s.muted, { fontSize: 12 }]}>{hint}</Text></View>
+            </Pressable>
+          ))}
+        </View>
         {([["work_start", "بداية العمل", "09:00"], ["work_end", "نهاية العمل", "21:00"], ["summary_time", "وقت الملخص اليومي", "08:30"]] as const).map(([k, label, d]) => (
-          <View key={k} style={[s.row, { gap: 8 }]}>
-            <Text style={{ flex: 1 }}>{label}</Text>
+          <PrefRow key={k} icon={<Icon name="hourglass" size={18} />} title={label} detail={k === "summary_time" ? undefined : "تضبط الخيارات السريعة للتأجيل"}>
             <Pressable accessibilityRole="button" accessibilityLabel={label + " أبكر"} onPress={() => step(k, -30, d)} style={s.iconButton}><Icon name="minus" size={16} /></Pressable>
-            <Text style={{ fontWeight: "700", minWidth: 56, textAlign: "center", fontVariant: ["tabular-nums"] }}>{hours(settings[k], d)}</Text>
+            <Text style={{ fontWeight: "700", minWidth: 52, textAlign: "center", fontVariant: ["tabular-nums"] }}>{hours(settings[k], d)}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={label + " أبعد"} onPress={() => step(k, 30, d)} style={s.iconButton}><Icon name="plus" size={16} /></Pressable>
-          </View>
+          </PrefRow>
         ))}
-        <Text style={[s.muted, { fontSize: 12 }]}>ساعات العمل تضبط الخيارات السريعة للتأجيل. الطلبات المستحقة تبقى ظاهرة في التطبيق ولوحة الإدارة مهما كانت إعدادات الهاتف.</Text>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-      </Card>
-      <Card style={{ gap: 14 }}>
-        <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17 }}>رسائل واتساب</Text>
-        <Template kind="no_answer" saved={settings.wa_no_answer} captain={captain} onSaved={onSaved} />
-        <Template kind="phone_off" saved={settings.wa_phone_off} captain={captain} onSaved={onSaved} />
-      </Card>
+        <View style={{ padding: 14, gap: 6 }}>
+          <Text style={[s.muted, { fontSize: 12 }]}>الطلبات المستحقة تبقى ظاهرة في التطبيق ولوحة الإدارة مهما كانت إعدادات الهاتف.</Text>
+          {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+        </View>
+      </PrefGroup>
+      <PrefGroup order={order + 1} title="رسائل واتساب" caption="تُرسل عند عدم الرد أو إغلاق الهاتف. افتح الرسالة لتعديلها ومعاينتها.">
+        <TemplateRow kind="no_answer" saved={settings.wa_no_answer} captain={captain} onSaved={onSaved} />
+        <TemplateRow kind="phone_off" saved={settings.wa_phone_off} captain={captain} onSaved={onSaved} />
+      </PrefGroup>
     </View>
   );
 }
