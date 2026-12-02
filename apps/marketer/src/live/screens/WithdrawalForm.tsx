@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { ChevronDown } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
@@ -13,7 +13,11 @@ import { localPhone, type Catalog } from "../model";
 import { confirmOnDevice } from "../authProtection";
 import { submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
-import { rtlRow, Sheet } from "../storefront/controls";
+import { rtlRow } from "../storefront/controls";
+import { LinearGradient } from "expo-linear-gradient";
+import { SuccessCheck } from "../../design/SuccessCheck";
+import { ComposerFrame, type Rect } from "./wallet/ComposerFrame";
+import { PumpCounter } from "./wallet/PumpCounter";
 import { netPickup, pickupAmount, suggestedArea, type PickupPreference } from "../storefront/fulfilment";
 import { SlideConfirm } from "../storefront/SlideConfirm";
 import type { WalletStatement, Withdrawal } from "../storefront/walletRecords";
@@ -47,8 +51,8 @@ function PlaceField({ label, value, expanded, disabled, onPress }: {
   </View>;
 }
 
-export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing }: {
-  editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
+export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing, origin, front: frontFace, registerClose }: {
+  registerClose?: (close: (() => void) | null) => void; front?: React.ReactNode; origin?: Rect | null; editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
   onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined) => void; onReview: (statement: WalletStatement) => void;
 }) {
   const styles = useStyles();
@@ -61,7 +65,12 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const [province, setProvince] = useState(catalog.areas.find((place) => place.id === initialArea)?.province_id ?? "");
   const [search, setSearch] = useState("");
   const [picker, setPicker] = useState<"province" | "region" | null>(null);
-  const [step, setStep] = useState<"delivery" | "amount">(existing || statement.settings?.fee == null ? "amount" : "delivery");
+  const [step, setStep] = useState<"delivery" | "amount" | "confirm">(existing ? "confirm" : statement.settings?.fee == null ? "amount" : "delivery");
+  const [visible, setVisible] = useState(true);
+  const [success, setSuccess] = useState(false);
+  const exit = useRef<"close" | "done">("close");
+  const finished = useRef<{ next: WalletStatement; item: Withdrawal | undefined } | null>(null);
+  const palette = usePalette();
   const modern = (statement.settings?.pickup_version ?? 0) >= 2;
   const accountPhone = statement.recipient?.phone ?? "";
   const [name, setName] = useState(existing?.recipient?.name ?? editing?.recipient_name ?? statement.recipient?.name ?? "");
@@ -119,7 +128,10 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       const next = draft.recipient ? await submitPickup(draft) : await askForWithdrawal(draft.id, draft.amount, draft.area, draft.fee);
       await vault.remove(storageKey).catch(() => {});
       onPending(null);
-      done(next, next.withdrawals.find(({ id }) => id === draft?.id));
+      finished.current = { next, item: next.withdrawals.find(({ id }) => id === draft?.id) };
+      exit.current = "done";
+      setSuccess(true);
+      setTimeout(() => setVisible(false), 900);
     } catch (problem) {
       if (draft && problem instanceof ServerError && problem.definitive) {
         await vault.remove(storageKey).catch(() => {});
@@ -132,23 +144,45 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     }
   }
 
+  const steps = needsArea && !retry ? ["بيانات التسليم", "المبلغ", "التأكيد"] : retry ? ["التأكيد"] : ["المبلغ", "التأكيد"];
+  const stepIndex = Math.max(0, steps.indexOf(step === "delivery" ? "بيانات التسليم" : step === "amount" ? "المبلغ" : "التأكيد"));
+  const remaining = statement.balance + (editing?.amount ?? 0) - (amount ?? 0);
+  const requestClose = useCallback(() => { if (!busy) { exit.current = "close"; setVisible(false); } }, [busy]);
+  // The app header's back arrow closes the composer the same way its own close does (and is refused while sending).
+  useEffect(() => { registerClose?.(requestClose); return () => registerClose?.(null); }, [registerClose, requestClose]);
+  const exited = useCallback(() => {
+    if (exit.current === "done" && finished.current) done(finished.current.next, finished.current.item);
+    else close();
+  }, [close, done]);
+  const hero = <View style={styles.hero}>
+    {success ? <View style={styles.successRow}><SuccessCheck size={34} ink={palette.onHero} /><Txt kind="heading" tone="onHero">أُرسل طلب القبض</Txt></View>
+      : <Txt kind="caption" tone="onHero" style={styles.heroCaption}>{retry ? "طلب سابق بانتظار التحقق" : "رصيدك بعد الطلب"}</Txt>}
+    <PumpCounter value={Math.max(0, remaining)} hidden={hidden} color={palette.onHero} size={44} />
+    <View style={styles.heroChips}>
+      <HeroChip label="المبلغ" value={amount == null ? "—" : money(amount)} />
+      <HeroChip label="الأجرة" value={money(fee)} />
+      <HeroChip label="الصافي" value={amount == null ? "—" : money(netPickup(amount, fee))} strong />
+    </View>
+  </View>;
+  const front = frontFace ?? <LinearGradient colors={[palette.heroFrom, palette.heroTo]} style={styles.front}>
+    <Txt kind="small" tone="onHero">رصيدك المتاح</Txt>
+    <PumpCounter value={statement.balance} hidden={hidden} color={palette.onHero} size={38} />
+  </LinearGradient>;
+  const footer = success ? <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={styles.doneNote}>حُجز المبلغ من رصيدك. نعرض لك الإيصال الآن…</Txt>
+    : step === "delivery" ? <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
+      Keyboard.dismiss(); setError(""); setPicker(null); setStep("amount");
+    }} />
+    : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
+    : useSlide ? <>
+      <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || !canSend} busy={busy} confirm={() => void send()} />
+      <View style={styles.confirm}><PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} /></View>
+    </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
+      disabled={!canSend} onPress={() => void send()} />;
   return (
-    <Sheet expanded title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} onClose={close} busy={busy} footer={step === "amount" ? <>
-        {useSlide ? <>
-          <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || !canSend} busy={busy} confirm={() => void send()} />
-          <View style={styles.confirm}>
-            <PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} />
-          </View>
-        </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
-          disabled={!canSend} onPress={() => void send()} />}
-      </> : undefined}>
-      {needsArea && !retry && <View style={styles.steps} accessible
-        accessibilityLabel={step === "delivery" ? "الخطوة الأولى، بيانات التسليم" : "الخطوة الثانية، المبلغ والتأكيد"}>
-        {(["delivery", "amount"] as const).map((part) => <View key={part} style={[styles.step, step === part && styles.activeStep]}>
-          <Txt kind="small" tone={step === part ? "brand" : "soft"} style={styles.stepText}>{part === "delivery" ? "بيانات التسليم" : "المبلغ والتأكيد"}</Txt>
-        </View>)}
-      </View>}
-      {step === "delivery" ? <View style={styles.form}>
+    <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || success}
+      title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}
+      revealEnd={step === "amount"}>
+      {step === "delivery" && <>
         {modern && <Field label="اسم المستلم" error={name.length > 0 && name.trim().length < 2 ? "اكتبي اسم المستلم بحرفين على الأقل." : undefined}
           value={name} onChangeText={setName} maxLength={100} autoComplete="name" />}
         <View style={styles.places}>
@@ -197,39 +231,41 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
             </View>}
           <Field label="ملاحظة التسليم" placeholder="أضيفي ملاحظة للكابتن (اختيارية)" value={note} onChangeText={setNote} maxLength={300} multiline />
         </>}
-        <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
-          Keyboard.dismiss();
-          setError("");
-          setPicker(null);
-          setStep("amount");
-        }} />
-      </View> : <View style={styles.form}>
+      </>}
+      {step === "amount" && <>
         {!!destination && <View style={styles.destination}>
           <View style={styles.flexText}>
             <Txt kind="small" tone="soft">منطقة التسليم</Txt>
             <Txt kind="body" style={styles.bold}>{destination}</Txt>
           </View>
-          {!retry && needsArea && <PickupAction title="تعديل" disabled={busy} onPress={() => setStep("delivery")} />}
+          {needsArea && <PickupAction title="تعديل" disabled={busy} onPress={() => setStep("delivery")} />}
         </View>}
-        <View style={styles.places}>
-          <View style={styles.balance}>
-            <Txt kind="small" tone="soft">الرصيد المتاح</Txt>
-            <Txt kind="small" style={styles.bold}>{money(statement.balance)}</Txt>
-          </View>
-          <View style={styles.balance}>
-            <Txt kind="small" tone="soft">المحجوز حالياً</Txt>
-            <Txt kind="small" style={styles.bold}>{money(statement.held)}</Txt>
-          </View>
-        </View>
-        {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
         <Field label="المبلغ بالليرة السورية" ltr value={value} onChangeText={setValue} keyboardType="decimal-pad"
           maxLength={24} editable={!existing && !busy} style={{ fontSize: Math.round(24 * textScale), fontWeight: "700", textAlign: "right" }}
           error={value.trim() && !existing && amount == null ? "راجعي الرصيد والحد الأدنى. يجب أن يغطي المبلغ أجرة التوصيل." : undefined} />
-        <View style={styles.amountOptions}>
-          {!hidden && minimum > 0 && <Txt kind="small" tone="soft" style={styles.flexText}>الحد الأدنى {formatMoney(minimum)}</Txt>}
-          {!retry && <PickupAction title="كامل المتاح" disabled={busy} onPress={() => setValue(String(editableBalance))} />}
+        <View style={styles.quick}>
+          {[0.25, 0.5].map((share) => {
+            const preset = Math.floor((editableBalance * share) / 1000) * 1000;
+            return preset >= Math.max(minimum, fee + 1) ? <Chip key={share} title={share === 0.25 ? "ربع الرصيد" : "نصف الرصيد"} active={value === String(preset)} onPress={() => setValue(String(preset))} /> : null;
+          })}
+          <Chip title="كامل المتاح" active={value === String(editableBalance)} disabled={busy} onPress={() => setValue(String(editableBalance))} />
         </View>
+        {!hidden && minimum > 0 && <Txt kind="small" tone="soft">الحد الأدنى {formatMoney(minimum)} · تُخصم أجرة التوصيل من المبلغ.</Txt>}
+        {/* The net stays beside the field while typing (the counter above scrolls away on a short screen). */}
+        <View style={styles.net}>
+          <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
+          {amount == null ? <Txt kind="heading" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} kind="heading" />}
+        </View>
+        {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} tone="soft" />}
+        {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
+      </>}
+      {step === "confirm" && <>
         <Card style={styles.summary}>
+          {modern && !!name.trim() && <Row label="المستلم" value={name.trim()} />}
+          {modern && phoneValid && <Row label="رقم التواصل" value={formatPhone(localPhone(phone))} ltr />}
+          {!!destination && <Row label="منطقة التسليم" value={destination} />}
+          {modern && !!note.trim() && <Row label="ملاحظة التسليم" value={note.trim()} />}
+          <View style={styles.divider} />
           <Row label="المبلغ المطلوب" value={amount == null ? "—" : money(amount)} />
           <Row label="أجرة توصيل القبض" value={money(fee)} tone="soft" />
           <View style={styles.net}>
@@ -238,11 +274,23 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           </View>
           {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
         </Card>
-        {!!error && <Banner tone="warning" message={error} animate={false} />}
-
-      </View>}
-    </Sheet>
+        {!retry && <View style={styles.edits}>
+          {needsArea && <PickupAction title="تعديل بيانات التسليم" disabled={busy} onPress={() => setStep("delivery")} />}
+          <PickupAction title="تعديل المبلغ" disabled={busy || !!existing} onPress={() => setStep("amount")} />
+        </View>}
+        <Txt kind="small" tone="soft">يُحجز المبلغ من رصيدك حتى التسليم، ويمكنك إلغاء الطلب قبل أن يبدأ الكابتن.</Txt>
+      </>}
+      {!!error && <Banner tone="warning" message={error} animate={false} />}
+    </ComposerFrame>
   );
+}
+
+function HeroChip({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  const styles = useStyles();
+  return <View style={[styles.heroChip, strong && styles.heroChipStrong]}>
+    <Txt kind="caption" tone="onHero" style={styles.heroChipLabel}>{label}</Txt>
+    <Txt kind="small" tone="onHero" style={styles.bold} numberOfLines={1}>{value}</Txt>
+  </View>;
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
@@ -270,5 +318,17 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   summary: { backgroundColor: color.surfaceAlt, padding: space.md },
   net: { ...rtlRow, justifyContent: "space-between", flexWrap: "wrap", gap: space.sm, padding: space.sm,
     borderRadius: radius.sm, backgroundColor: color.brandSoft },
-  confirm: { alignItems: "center", marginTop: -space.md },
+  confirm: { alignItems: "center", marginTop: -space.sm },
+  hero: { alignItems: "center", gap: space.xs },
+  heroCaption: { opacity: 0.85 },
+  successRow: { ...rtlRow, gap: space.sm },
+  heroChips: { ...rtlRow, gap: space.xs, marginTop: space.xs, alignSelf: "stretch" },
+  heroChip: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: space.xs, paddingHorizontal: 4, borderRadius: radius.md, backgroundColor: "rgba(255,250,240,0.1)" },
+  heroChipStrong: { backgroundColor: "rgba(212,170,92,0.28)" },
+  heroChipLabel: { opacity: 0.8 },
+  front: { flex: 1, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: "flex-end", justifyContent: "center" },
+  doneNote: { textAlign: "center", fontFamily: font.bold, paddingVertical: space.sm },
+  quick: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
+  divider: { height: 1, backgroundColor: color.line, marginVertical: space.xs },
+  edits: { ...rtlRow, justifyContent: "space-between", gap: space.sm, flexWrap: "wrap" },
 }));

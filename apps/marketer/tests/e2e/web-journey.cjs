@@ -708,15 +708,20 @@ const server = http.createServer((q, r) => {
   assert.equal(await page.getByRole("button", { name: "ربح طلب مسلّم، طلب 103", exact: true }).count(), 0);
   await page.getByRole("textbox", { name: "بحث في السجل", exact: true }).fill("");
 
+  // The statement view has no create button any more; the pickups view carries the hanging tag.
+  assert.equal(await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).count(), 0, "no create button on the statement");
+  await page.getByRole("button", { name: "سجل طلبات القبض", exact: true }).click();
   await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).click();
   const amount = page.getByRole("textbox", { name: "المبلغ بالليرة السورية", exact: true });
   await amount.fill("130000");
-  assert.ok(await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).isDisabled());
+  assert.ok(await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).isDisabled());
   assert.equal(withdrawalIds.size, 0);
   await amount.fill("5000");
+  await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).click();
   await page.getByRole("button", { name: "إرسال طلب القبض", exact: true }).click();
   await page.getByText("استُلم طلب القبض وحُجز المبلغ.", { exact: true }).waitFor();
   assert.equal(withdrawalIds.size, 1);
+  await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByText("تم الصرف", { exact: true }).waitFor();
   await page.getByText("قيد المراجعة", { exact: true }).first().waitFor();
@@ -842,7 +847,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "سجل طلبات القبض", exact: true }).click();
   await page.getByRole("heading", { name: "سجل طلبات القبض", exact: true }).waitFor();
   await page.getByText("إنشاء طلبات القبض غير مفعّل من الإدارة حالياً.", { exact: true }).waitFor();
-  const createPickup = page.getByRole("button", { name: "إنشاء طلب قبض", exact: true });
+  const createPickup = page.getByRole("button", { name: "طلب قبض جديد", exact: true });
   assert.ok(await createPickup.isDisabled());
   await page.getByRole("button", { name: "المصروفة", exact: true }).click();
   await page.getByText(/تم الصرف ·/).waitFor();
@@ -889,8 +894,9 @@ const server = http.createServer((q, r) => {
   assert.equal(await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).inputValue(), "عند المدخل");
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
   assert.equal(await amount.inputValue(), "٥٠٠٠٠");
-  await page.getByText("48,000 ل.س", { exact: true }).filter({ visible: true }).waitFor();
-  await page.getByText("20,425 ل.س", { exact: true }).filter({ visible: true }).waitFor();
+  await page.getByText("48,000 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).click();
+  await page.getByText("20,425 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   await shot("12-pickup-preview");
   const confirmPickup = page.getByRole("button", { name: "تأكيد بالضغط", exact: true });
   await confirmPickup.focus();
@@ -906,6 +912,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).fill("الباب الثاني");
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
   await amount.fill("٥٥٠٠٠");
+  await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).click();
   await page.getByRole("button", { name: "حفظ تعديل طلب القبض", exact: true }).click();
   await page.getByText("حُفظ تعديل طلب القبض وسُوّي الحجز.", { exact: true }).waitFor();
   assert.equal(statement.withdrawals[0].amount, 55000);
@@ -922,6 +929,7 @@ const server = http.createServer((q, r) => {
   await chooseMazza();
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
   await amount.fill("٥٠٠٠٠");
+  await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).click();
   const thumb = page.getByTestId("pickup-slide-thumb");
   await thumb.scrollIntoViewIfNeeded();
   const knob = await thumb.boundingBox();

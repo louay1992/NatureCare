@@ -764,6 +764,10 @@ def _():
     wait_keyboard_hidden()
     scroll_to("صافي ما تستلمينه")
     shot("18-pickup-net")
+    # The composer has a separate confirmation step (delivery, amount, confirmation).
+    scroll_to("مراجعة وتأكيد")
+    tap("مراجعة وتأكيد", exact=True)
+    find("صافي ما تستلمينه")
     scroll_to("تأكيد بالضغط")
     tap("تأكيد بالضغط", exact=True)
     find("تم إرسال طلب القبض", exact=True)

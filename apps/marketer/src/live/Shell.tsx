@@ -164,6 +164,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [personalMarketer, setPersonalMarketer] = useState(false);
   // «عروض التسوق من الرصيد»: shown to every account that can buy from its balance, while the administration has it on.
   const [personalOffers, setPersonalOffers] = useState<Offer[]>([]);
+  // The pickup composer takes the whole screen; the bottom navigation steps aside while it is open.
+  const [walletComposing, setWalletComposing] = useState(false);
+  const walletBack = useRef<(() => void) | null>(null);
+  const registerWalletBack = useCallback((close: (() => void) | null) => { walletBack.current = close; }, []);
   useEffect(() => {
     let current = true;
     void personalOrders.context().then((context) => { if (current) { setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); setPersonalOffers(context?.enabled === true ? context.offers ?? [] : []); } })
@@ -195,6 +199,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return last?.k !== "wallet" || last.view === view ? current : [...current.slice(0, -1), { ...last, view }];
   }), []);
   const pop = useCallback(() => {
+    if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
     if (confirmationId || queuedId) { setConfirmationId(undefined); setQueuedId(undefined); setLayers([]); setTab("orders"); }
     else setLayers((ls) => ls.slice(0, -1));
@@ -624,7 +629,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} />}
 
-            {top.k === "wallet" && <WalletScreen pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
+            {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
             {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
@@ -662,7 +667,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
-      {top?.k !== "product" && top?.k !== "checkout" && (
+      {top?.k !== "product" && top?.k !== "checkout" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
