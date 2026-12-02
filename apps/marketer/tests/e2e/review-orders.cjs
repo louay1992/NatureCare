@@ -140,6 +140,8 @@ async function runOrderReview({ page, shot, out, fixture }) {
       await otherReady.waitFor();
       assert.ok(fixture.requests.some((request) => request.name === rpc && request.order === "o1" && request.mode === "failure"));
       const start = fixture.requests.length;
+      // A refresh can briefly keep the leaving detail on screen beside the new one; click once the transition settles.
+      for (let i = 0; i < 50 && await page.getByRole("button", { name: retryLabel, exact: true }).count() !== 1; i++) await page.waitForTimeout(200);
       await retry.click();
       await ready.waitFor();
       await retry.waitFor({ state: "hidden" });
