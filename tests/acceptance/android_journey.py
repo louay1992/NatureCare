@@ -610,6 +610,8 @@ def _():
     tap("مظهر التطبيق", exact=True)
     scroll_to("أزرق وغرافيت")
     tap("أزرق وغرافيت", exact=True)
+    # Appearance changes collect in the «N تغييرات» bar; nothing applies until they are reviewed and confirmed.
+    tap("مراجعة التغييرات", exact=True)
     scroll_to("اعتماد المظهر")
     tap("اعتماد المظهر", exact=True)
     wait_gone("اعتماد المظهر")
