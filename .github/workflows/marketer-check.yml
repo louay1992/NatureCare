@@ -81,6 +81,10 @@ jobs:
         run: |
           REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
           REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
+      - name: Icon style (classic unchanged, preference journey, animated gear, bell and bag states, reduced motion, hidden amounts)
+        run: |
+          REVIEW_ICONS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-icons
+          REVIEW_ICONS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-icons-night
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

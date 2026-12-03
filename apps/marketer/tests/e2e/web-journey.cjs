@@ -52,6 +52,7 @@ const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-draft
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-payment.cjs").createPaymentFixture() : null;
+const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -113,6 +114,7 @@ const server = http.createServer((q, r) => {
     if (stockReview?.route(r, u, j)) return;
     if (paymentReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
+    if (iconsReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -360,6 +362,11 @@ const server = http.createServer((q, r) => {
     // RANK_TOUR=account|club: a paced tour for the motion video instead of the assertions.
     await (process.env.RANK_TOUR ? rank.runRankTour : rank.runRankReview)({ page, shot, out, fixture: rankReview });
     assert.deepEqual(errors, [], "living rank review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_ICONS === "1") {
+    await require("./review-icons.cjs").runIconsReview({ page, shot, out, fixture: iconsReview });
+    assert.deepEqual(errors, [], "icon style review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {
