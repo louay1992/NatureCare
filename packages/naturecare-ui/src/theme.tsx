@@ -13,7 +13,8 @@ export type UITheme = {
   danger: string; dangerSoft: string; info: string; infoSoft: string;
   /** Behind every window: 70% of the darkest brand tone (owner reference). */
   scrim: string;
-  radius: { sm: number; md: number; lg: number };
+  /** xl: sheets (the app's own sheet corners); falls back to lg. */
+  radius: { sm: number; md: number; lg: number; xl?: number };
   font: { regular?: string; bold?: string };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";

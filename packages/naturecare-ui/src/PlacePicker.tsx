@@ -8,8 +8,8 @@
 // under 300 ms because the choice is made many times a day; reduced motion keeps crossfades and the ✓ only. Nothing is
 // chosen for her: an empty order shows «اختاري المحافظة» and «اختاري المنطقة». The sheet follows the finger from its
 // header and closes when pulled down.
-import React, { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions,
+import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
   type LayoutRectangle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { isLight, withAlpha } from "./color";
@@ -167,11 +167,12 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const { fill } = usePinColors();
   const flat = !provinces.length;
   const sorted = useMemo(() => sortPlaces(provinces), [provinces]);
-  const counts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const a of areas) if (a.province_id) map.set(a.province_id, (map.get(a.province_id) ?? 0) + 1);
+  const byProvince = useMemo(() => {
+    const map = new Map<string, PlaceArea[]>();
+    for (const a of areas) if (a.province_id) map.set(a.province_id, [...(map.get(a.province_id) ?? []), a]);
     return map;
   }, [areas]);
+  const counts = useMemo(() => new Map([...byProvince].map(([id, list]) => [id, list.length])), [byProvince]);
   const offered = useMemo(() => placeSuggestions(suggestions, areas), [suggestions, areas]);
   const [mode, setMode] = useState<Pane>(start && !flat ? { kind: "province", id: start } : { kind: "home" });
   const [query, setQuery] = useState("");
@@ -273,13 +274,24 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     later(() => onHaptic?.("light"), reduced ? 0 : 160);
     later(() => close(() => onPick(chosen.province_id ?? "", chosen.id)), reduced ? 240 : placeTiming.plant);
   };
+  // One callback for every row, so a row re-renders only when its own state changes (rows are memoised).
+  const pickNow = useRef(pick);
+  pickNow.current = pick;
+  const choose = useCallback((chosen: PlaceArea) => pickNow.current(chosen), []);
+  // «تصفّح المحافظات» from an empty result: back to the governorates, from inside one too.
+  const browse = () => {
+    if (flat || mode.kind !== "province") { type(""); return; }
+    startSwap(pane, "back");
+    setQuery("");
+    setMode({ kind: "home" });
+  };
 
   const renderPane = (shown: Pane, live: boolean) => {
     if (shown.kind === "search") return <SearchPane query={shown.query} scope={shown.scope} provinces={provinces} areas={areas} area={area} planting={live ? planting : null}
-      bottomInset={bottomInset} onArea={pick} onProvince={openProvince} onClear={() => type("")} canBrowse={!flat} />;
+      bottomInset={bottomInset} onArea={choose} onProvince={openProvince} onClear={browse} canBrowse={!flat} />;
     if (shown.kind === "province") {
       const name = provinces.find((p) => p.id === shown.id)?.name ?? "";
-      const list = areas.filter((a) => a.province_id === shown.id);
+      const list = byProvince.get(shown.id) ?? [];
       return (
         <View style={{ flex: 1 }}>
           <View style={{ ...rtlRow, justifyContent: "space-between", paddingHorizontal: 16, minHeight: 48 }}>
@@ -292,20 +304,20 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
             </Pressable>
             <T size={13} color={theme.inkSoft}>{areaCountLabel(list.length)}</T>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 + bottomInset }}>
-            <AreaList list={list} area={area} planting={live ? planting : null} onPick={pick} />
-            {!list.length && <T size={15} color={theme.inkSoft} center style={{ paddingVertical: 24 }}>لا توجد مناطق في هذه المحافظة بعد.</T>}
-          </ScrollView>
+          <AreaList list={list} area={area} planting={live ? planting : null} onPick={choose} bottomInset={bottomInset}
+            empty={<T size={15} color={theme.inkSoft} center style={{ paddingVertical: 24 }}>لا توجد مناطق في هذه المحافظة بعد.</T>} />
         </View>
       );
     }
+    const ideas = !!offered.length && <View style={{ gap: 8 }}>
+      <Caption>{words.suggestions}</Caption>
+      <Suggestions list={offered} areas={areas} provinces={provinces} planting={live ? planting : null} onPick={choose} />
+    </View>;
+    if (flat) return <AreaList list={areas} area={area} planting={live ? planting : null} onPick={choose} bottomInset={bottomInset} header={ideas || undefined} />;
     return (
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 + bottomInset, gap: 8 }}>
-        {!!offered.length && <>
-          <Caption>{words.suggestions}</Caption>
-          <Suggestions list={offered} areas={areas} provinces={provinces} planting={live ? planting : null} onPick={pick} />
-        </>}
-        {flat ? <View style={{ paddingHorizontal: 16 }}><AreaList list={areas} area={area} planting={live ? planting : null} onPick={pick} /></View> : <>
+        {ideas}
+        <>
           <Caption end={provinceCountLabel(sorted.length)}>{words.provinces}</Caption>
           <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, paddingHorizontal: 16 }}>
             {sorted.map((p) => {
@@ -326,7 +338,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
               );
             })}
           </View>
-        </>}
+        </>
       </ScrollView>
     );
   };
@@ -351,7 +363,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           <Pressable style={{ flex: 1, backgroundColor: theme.scrim }} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" onPress={() => close()} />
         </Animated.View>
         <Animated.View ref={panel} accessibilityViewIsModal aria-modal
-          style={{ width: "100%", maxWidth: 580, height: "92%", backgroundColor: theme.surface, borderTopLeftRadius: theme.radius.lg + 4, borderTopRightRadius: theme.radius.lg + 4,
+          style={{ width: "100%", maxWidth: 580, height: "92%", backgroundColor: theme.surface, borderTopLeftRadius: theme.radius.xl ?? theme.radius.lg, borderTopRightRadius: theme.radius.xl ?? theme.radius.lg,
             opacity: reduced ? show : 1, transform: [{ translateY: Animated.add(drag, lift) }] }}>
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: theme.surface }} />
           <View {...pan.panHandlers}>
@@ -427,20 +439,52 @@ function Caption({ children, end, live }: { children: ReactNode; end?: string; l
   );
 }
 
-function AreaList({ list, area, planting, onPick }: { list: readonly PlaceArea[]; area: string; planting: string | null; onPick: (a: PlaceArea) => void }) {
+type LetterSection = { key: string; letter: string; data: readonly PlaceArea[] };
+// Virtualised: a governorate may hold fifty areas or more, and a catalogue without governorates lists all of them.
+function AreaList({ list, area, planting, onPick, bottomInset, header, empty }: {
+  list: readonly PlaceArea[]; area: string; planting: string | null; onPick: (a: PlaceArea) => void; bottomInset: number; header?: ReactElement; empty?: ReactElement;
+}) {
+  const sections = useMemo<LetterSection[]>(() => !list.length ? []
+    : groupByLetter(list)?.map((s) => ({ key: s.letter, letter: s.letter, data: s.items })) ?? [{ key: "all", letter: "", data: sortPlaces(list) }], [list]);
+  // Reopened on her governorate, the list starts at her area, not at «أ»: the checked row is the answer to «what did I
+  // choose?» and it may sit two hundred rows down. Once, when the list first lays out; rows not measured yet are reached
+  // by an estimate and a second try.
+  const listRef = useRef<SectionList<PlaceArea, LetterSection>>(null);
+  const aimed = useRef(false);
+  const target = useMemo(() => {
+    for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+      const at = sections[sectionIndex].data.findIndex((a) => a.id === area);
+      // A section's own header is its item 0, so its first area is item 1.
+      if (at >= 0) return { sectionIndex, itemIndex: at + 1 };
+    }
+    return null;
+  }, [sections, area]);
+  const tries = useRef(0);
+  const aim = () => { if (target) listRef.current?.scrollToLocation({ ...target, viewPosition: 0.35, animated: false }); };
+  return (
+    <SectionList ref={listRef} sections={sections} keyExtractor={(a) => a.id} stickySectionHeadersEnabled={false} initialNumToRender={14} windowSize={7}
+      onLayout={() => { if (aimed.current || !target) return; aimed.current = true; requestAnimationFrame(aim); }}
+      onScrollToIndexFailed={({ index, averageItemLength }) => {
+        if (tries.current++ > 3) return;
+        listRef.current?.getScrollResponder()?.scrollTo({ y: Math.max(0, index * averageItemLength - 120), animated: false });
+        setTimeout(aim, 60);
+      }}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" extraData={`${area}|${planting ?? ""}`}
+      contentContainerStyle={{ paddingTop: 4, paddingBottom: 24 + bottomInset }} ListHeaderComponent={header} ListEmptyComponent={empty}
+      renderSectionHeader={({ section }) => section.letter ? <LetterHeader letter={section.letter} /> : null}
+      renderItem={({ item }) => <View style={{ paddingHorizontal: 16 }}>
+        <AreaRow area={item} label={item.name} chosen={item.id === area} planting={planting === item.id} onPick={onPick} />
+      </View>} />
+  );
+}
+function LetterHeader({ letter }: { letter: string }) {
   const theme = useUITheme();
-  const sections = groupByLetter(list);
-  const row = (a: PlaceArea) => <AreaRow key={a.id} name={a.name} label={a.name} chosen={a.id === area} planting={planting === a.id} onPress={() => onPick(a)} />;
-  if (!sections) return <>{sortPlaces(list).map(row)}</>;
-  return <>{sections.map((s) => (
-    <View key={s.letter}>
-      <View style={{ ...rtlRow, gap: 10, minHeight: 28, paddingHorizontal: 6 }} accessibilityRole="header">
-        <T size={13} bold color={theme.brand}>{s.letter}</T>
-        <View style={{ flex: 1, height: 1, backgroundColor: theme.line, marginTop: 3 }} />
-      </View>
-      {s.items.map(row)}
+  return (
+    <View style={{ ...rtlRow, gap: 10, minHeight: 28, paddingHorizontal: 22 }} accessibilityRole="header">
+      <T size={13} bold color={theme.brand}>{letter}</T>
+      <View style={{ flex: 1, height: 1, backgroundColor: theme.line, marginTop: 3 }} />
     </View>
-  ))}</>;
+  );
 }
 
 function SearchPane({ query, scope, provinces, areas, area, planting, bottomInset, onArea, onProvince, onClear, canBrowse }: {
@@ -448,11 +492,19 @@ function SearchPane({ query, scope, provinces, areas, area, planting, bottomInse
   onArea: (a: PlaceArea) => void; onProvince: (id: string, name: string) => void; onClear: () => void; canBrowse: boolean;
 }) {
   const theme = useUITheme();
-  const found = useMemo(() => searchPlaces(query, provinces, areas, { province: scope }), [query, scope, provinces, areas]);
+  const inScope = useMemo(() => searchPlaces(query, provinces, areas, { province: scope }), [query, scope, provinces, areas]);
+  // Nothing inside the chosen governorate (Damascus and its countryside are easily mixed up): the other governorates'
+  // areas are shown, each under its governorate, rather than a dead end.
+  const wider = useMemo(() => scope && !inScope.total ? searchPlaces(query, provinces, areas) : null, [scope, inScope.total, query, provinces, areas]);
+  const outside = !!wider && (wider.total > 0 || wider.provinces.length > 0);
+  const found = outside ? wider : inScope;
+  const scoped = !!scope && !outside;
+  const scopeName = scope ? provinces.find((p) => p.id === scope)?.name ?? "" : "";
   const empty = !found.total && !found.provinces.length;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 + bottomInset }}>
-      <Caption live>{empty ? "" : resultsLabel(found.total, scope ? 0 : found.provinceCount)}</Caption>
+      {outside && <T size={15} bold style={{ paddingHorizontal: 20, paddingTop: 2 }}>{`لا نتائج في مناطق ${scopeName}`}</T>}
+      <Caption live>{empty ? "" : `${outside ? "في محافظات أخرى · " : ""}${resultsLabel(found.total, scoped ? 0 : found.provinceCount)}`}</Caption>
       <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>
         {found.provinces.map(({ province, range }) => (
           <Pressable key={province.id} accessibilityRole="button" accessibilityLabel={`محافظة ${province.name}`} onPress={() => onProvince(province.id, province.name)}
@@ -466,12 +518,12 @@ function SearchPane({ query, scope, provinces, areas, area, planting, bottomInse
           </Pressable>
         ))}
         {found.areas.map((m) => (
-          <AreaRow key={m.area.id} name={m.area.name} range={m.range} sub={scope ? undefined : m.province?.name}
-            label={scope || !m.province ? m.area.name : `${m.area.name}، ${m.province.name}`} chosen={m.area.id === area} planting={planting === m.area.id} onPress={() => onArea(m.area)} />
+          <AreaRow key={m.area.id} area={m.area} range={m.range} sub={scoped ? undefined : m.province?.name}
+            label={scoped || !m.province ? m.area.name : `${m.area.name}، ${m.province.name}`} chosen={m.area.id === area} planting={planting === m.area.id} onPick={onArea} />
         ))}
         {found.total > found.areas.length && <T size={13} color={theme.inkSoft} center style={{ paddingVertical: 12 }}>اكتبي حروفاً أكثر لعرض البقية.</T>}
         {empty && <View style={{ alignItems: "center", gap: 6, paddingVertical: 28 }}>
-          <T size={17} bold center>لا نتائج مطابقة</T>
+          <T size={17} bold center>{scope ? `لا نتائج في مناطق ${scopeName} ولا في غيرها` : "لا نتائج مطابقة"}</T>
           <T size={14} color={theme.inkSoft} center>{canBrowse ? "جرّبي اسماً آخر أو تصفّحي المحافظات." : "جرّبي اسماً آخر."}</T>
           <Pressable accessibilityRole="button" accessibilityLabel={canBrowse ? "تصفّح المحافظات" : "مسح البحث"} onPress={onClear}
             style={({ pressed }) => ({ marginTop: 6, minHeight: 44, paddingHorizontal: 18, borderRadius: 22, borderWidth: 1, borderColor: theme.line, justifyContent: "center",
@@ -494,9 +546,10 @@ const ms = (n: number) => n / placeTiming.plant;
 // One row of a list or of the results. While it is being chosen it plays «غرس الدبوس» from a single clock: the press,
 // the pin's fall and dig, the ring on the ground, the fill spreading from the pin (a mask that slides while its content
 // slides back, so the words stay still and only the colour moves), then the ✓.
-function AreaRow({ name, label, sub, range, chosen, planting, onPress }: {
-  name: string; label: string; sub?: string; range?: [number, number] | null; chosen: boolean; planting: boolean; onPress: () => void;
+const AreaRow = memo(function AreaRow({ area, label, sub, range, chosen, planting, onPick }: {
+  area: PlaceArea; label: string; sub?: string; range?: [number, number] | null; chosen: boolean; planting: boolean; onPick: (a: PlaceArea) => void;
 }) {
+  const name = area.name;
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const { fill, pin, dot } = usePinColors();
@@ -532,7 +585,7 @@ function AreaRow({ name, label, sub, range, chosen, planting, onPress }: {
   );
   return (
     <Animated.View style={{ transform: [{ scale: planting && !reduced ? at([0, 50, 100], [1, 0.985, 1]) : 1 }] }}>
-      <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: chosen }} aria-checked={chosen} onPress={onPress}
+      <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: chosen }} aria-checked={chosen} onPress={() => onPick(area)}
         onLayout={(e) => width.setValue(e.nativeEvent.layout.width)}
         style={({ pressed }) => ({ borderRadius: radius, overflow: "hidden", backgroundColor: chosen && !planting ? theme.brandSoft : pressed ? theme.surfaceAlt : "transparent" })}>
         {planting && !reduced && <Animated.View pointerEvents="none" style={[abs, { backgroundColor: theme.surfaceAlt, opacity: at([0, 20, 160, 200], [0, 1, 1, 0]) }]} />}
@@ -553,7 +606,7 @@ function AreaRow({ name, label, sub, range, chosen, planting, onPress }: {
       </Pressable>
     </Animated.View>
   );
-}
+});
 
 // The ✓ is drawn from its first stroke to its last: a mask opens left to right while the mark inside stays put.
 function CheckReveal({ clock, reduced, color }: { clock: Animated.Value; reduced: boolean; color: string }) {

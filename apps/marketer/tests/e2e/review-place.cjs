@@ -73,6 +73,18 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   const radio = (name) => page.getByRole("radio", { name, exact: true });
   const heading = (name) => page.getByRole("heading", { name, exact: true });
   const visible = (text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  // The lists are virtualised: a row far down exists only once the list is scrolled to it, as under her finger.
+  const reach = async (row, over) => {
+    const box = await over.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 24 && !(await row.isVisible()); i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(80); }
+    await row.waitFor();
+  };
+  // On screen and below the sheet's search field, not merely somewhere in the page.
+  const onScreen = async (row, field) => {
+    const box = await row.boundingBox(), top = await field.boundingBox();
+    return !!box && box.y >= top.y + top.height && box.y + box.height <= page.viewportSize().height;
+  };
   const sheet = heading("أين يصل الطلب؟");
   const search = page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true });
   const reduced = process.env.REDUCED_MOTION === "1";
@@ -173,10 +185,12 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   if (!reduced) { await page.waitForTimeout(120); await frame("place-05a-flight"); }
   await button("رجوع إلى المحافظات").waitFor();
   await page.waitForTimeout(400);
-  await radio("المزة").waitFor();
-  for (const letter of ["أ", "ب", "م"]) await page.getByRole("heading", { name: letter, exact: true }).first().waitFor();
+  await radio("أبو رمانة").waitFor();
+  for (const letter of ["أ", "ب"]) await page.getByRole("heading", { name: letter, exact: true }).first().waitFor();
   assert.equal(await page.getByRole("radio").filter({ visible: true }).count() > 6, true, "the areas are listed");
   await shot("place-05-province");
+  await reach(radio("المزة"), radio("أبو رمانة"));
+  await page.getByRole("heading", { name: "م", exact: true }).first().waitFor();
   await button("رجوع إلى المحافظات").click();
   await button("حمص").click();
   await radio("باب السباع").waitFor();
@@ -185,10 +199,25 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   await button("رجوع إلى المحافظات").click();
   await button("دمشق").click();
   await button("رجوع إلى المحافظات").waitFor();
-  await page.getByRole("textbox", { name: "ابحثي في مناطق دمشق", exact: true }).fill("كفر");
+  const inDamascus = page.getByRole("textbox", { name: "ابحثي في مناطق دمشق", exact: true });
+  // Damascus and its countryside are easily mixed up: nothing here, so the other governorates answer, each named.
+  await inDamascus.fill("جرمانا");
+  await visible("لا نتائج في مناطق دمشق").waitFor();
+  await radio("جرمانا، ريف دمشق").waitFor();
+  await visible("في محافظات أخرى · نتيجة واحدة في محافظة واحدة").waitFor();
+  await shot("place-05c-other-governorate");
+  // Nothing anywhere: «تصفّح المحافظات» goes back to the governorates, not to Damascus's list.
+  await inDamascus.fill("زززز");
+  await visible("لا نتائج في مناطق دمشق ولا في غيرها").waitFor();
+  await button("تصفّح المحافظات").click();
+  await button("ريف دمشق").waitFor();
+  await button("رجوع إلى المحافظات").waitFor({ state: "detached" });
+  await button("دمشق").click();
+  await button("رجوع إلى المحافظات").waitFor();
+  await inDamascus.fill("كفر");
   await radio("كفرسوسة").waitFor();
-  assert.equal(await radio("قدسيا، ريف دمشق").count(), 0, "inside a governorate the search keeps to its areas");
-  mark("a governorate: its header pill, letter headers for eighteen areas and none for five; the search inside keeps to its areas");
+  assert.equal(await radio("قدسيا، ريف دمشق").count(), 0, "inside a governorate the search keeps to its areas while they match");
+  mark("a governorate: its header pill, letter headers for eighteen areas and none for five; its search keeps to its areas, answers from the other governorates when it finds none, and an empty result leads back to the governorates");
 
   // 5) «غرس الدبوس»: the row plants the pin, the sheet goes down, both fields fill.
   await radio("كفرسوسة").click();
@@ -206,10 +235,13 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   await button("اختاري المنطقة").click();
   await radio("كفرسوسة").waitFor();
   assert.equal(await radio("كفرسوسة").getAttribute("aria-checked"), "true", "the area field opens on the chosen governorate, its area checked");
+  await page.waitForTimeout(500);
+  assert.equal(await onScreen(radio("كفرسوسة"), inDamascus), true, "the list opens at her area (thirteenth of eighteen), not at «أ»");
+  await shot("place-07b-reopened");
   await button("إغلاق").click();
   await sheet.waitFor({ state: "detached" });
   assert.deepEqual(await fields(), ["دمشق", "كفرسوسة"]);
-  mark("the area field opens inside the chosen governorate with its area checked; closing keeps the choice");
+  mark("the area field opens inside the chosen governorate at its checked area, in view; closing keeps the choice");
 
   // 7) The order goes out with that area; the next order starts empty again.
   await button("مراجعة السعر وأجرة التوصيل").click();
