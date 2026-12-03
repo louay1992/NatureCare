@@ -11,8 +11,8 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    # 50: the NatureCare Plus journeys (two runs with frame probes) brought the job past 30 minutes.
-    timeout-minutes: 50
+    # 60: the NatureCare Plus, Plus portal and icon style journeys together run close to 45 minutes.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: apps/marketer
