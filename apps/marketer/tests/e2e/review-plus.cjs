@@ -2,7 +2,10 @@
 // notification centre and from the tier push link; the three tabs and the four sections of «مكافآتي»; a reward and a
 // reward request opened and closed with her context kept; the introduction pages of «أهدافي» and «استثماري»; the
 // celebration landing on «أهدافي» once; the remembered place per account and an explicit destination winning over it;
-// hidden amounts in the sheets; a failed first read that keeps the rest of Plus usable, then a working retry.
+// hidden amounts everywhere (names, sheets, labels); a failed first read that keeps the rest of Plus usable, then a working
+// retry; rapid taps across the tabs; a redeem whose answer is slow and then lost (success only after the reply, checked
+// with the same id) with the form completed through «أكملي بيانات الاستلام» and a simulated keyboard; and a celebration
+// that waits while the notification centre covers Plus.
 // REVIEW_PLUS=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1,
 // RECORD_MOTION=1 with PLUS_TOUR=1 for a paced motion video.
@@ -59,7 +62,7 @@ function plusClub() {
 }
 
 function createPlusFixture() {
-  const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [] };
+  const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [], delay: 0, redeemMode: "ok", redeems: [] };
   state.notices = [
     { id: "n-claim", kind: "points", title: "تحديث جائزتك #42", body: "سيروم فيتامين سي · قيد التجهيز", created_at: hoursAgo(1), read_at: null },
     { id: "n-voucher", kind: "points", title: "حصلتِ على قسيمة", body: "قسيمة جديدة في حسابك", created_at: hoursAgo(2), read_at: null },
@@ -69,6 +72,26 @@ function createPlusFixture() {
     if (name === "marketer_club_refresh" || name === "marketer_programme") {
       state.reads++;
       if (state.mode === "error") { j({ message: "boom" }, 500); return true; }
+      if (state.delay) setTimeout(() => void j(state.club).catch(() => {}), state.delay);
+      else j(state.club);
+      return true;
+    }
+    if (name === "marketer_club_redeem") {
+      const input = JSON.parse(r.request().postData() || "{}");
+      state.redeems.push(input);
+      if (state.redeemMode === "slow-fail") {
+        // The answer is slow, then lost: nothing is recorded, and the app must not claim success.
+        setTimeout(() => void j({ message: "unavailable" }, 503).catch(() => {}), 2500);
+        return true;
+      }
+      const reward = state.club.rewards.find((x) => x.id === input.p_reward);
+      if (!state.club.claims.some((x) => x.id === input.p_claim)) {
+        state.club.available -= reward.points;
+        state.club.reserved += reward.points;
+        state.club.claims.unshift({ id: input.p_claim, request_no: 44, reward_name: reward.name, cost: reward.points, state: "pending", stage: "pending", kind: reward.kind,
+          created_at: new Date().toISOString(), recipient_name: input.p_recipient.name, phone: input.p_recipient.phone, address: input.p_recipient.address,
+          events: [{ stage: "pending", at: new Date().toISOString() }] });
+      }
       j(state.club);
       return true;
     }
@@ -109,6 +132,35 @@ async function runPlusReview({ page, shot, fixture }) {
     });
     assert.deepEqual(offenders, [], `${where}: nothing runs past the ${w}px screen edge`);
   };
+  // Every animation frame, what the page shows (motion checks read frames, never a single still).
+  const reduced = process.env.REDUCED_MOTION === "1";
+  const startFrames = () => page.evaluate(() => {
+    window.__frames = [];
+    window.__framesStop = false;
+    const own = (e) => Number(getComputedStyle(e).opacity);
+    const scroller = () => {
+      for (let e = document.querySelector('[data-testid^="plus-tab-"]'); e; e = e.parentElement) {
+        const o = getComputedStyle(e).overflowY;
+        if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight) return e;
+      }
+      return null;
+    };
+    const tick = () => {
+      const offer = document.querySelector('[role="button"][aria-label^="مجموعة العناية الفاخرة"]');
+      window.__frames.push({
+        t: performance.now(),
+        word: [...document.querySelectorAll('[data-testid="plus-word"]')].map(own),
+        tabs: [...document.querySelectorAll('[data-testid^="plus-tab-"]')].map(own),
+        mark: !!document.querySelector('[data-testid="plus-mark"]'),
+        skeleton: !!document.querySelector('[aria-label="جارٍ تحميل NatureCare Plus"]'),
+        scroll: scroller()?.scrollTop ?? null,
+        offerY: offer ? Math.round(offer.getBoundingClientRect().top) : null,
+      });
+      if (!window.__framesStop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const stopFrames = () => page.evaluate(() => { window.__framesStop = true; return window.__frames; });
   const login = async () => {
     await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
     await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -140,6 +192,8 @@ async function runPlusReview({ page, shot, fixture }) {
     await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
+    // The «اعتُمدت التغييرات» toast leaves before any evidence is taken.
+    await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
   }
 
   // 1. The entry in «حسابي» is NatureCare Plus. The server is unreachable from the start (nothing cached in this session):
@@ -147,44 +201,82 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("حسابي").click();
   await button("NatureCare Plus").waitFor();
   assert.equal(await page.getByText("نادي NatureCare", { exact: false }).count(), 0, "no «نادي NatureCare» left in «حسابي»");
+  await startFrames();
   await button("NatureCare Plus").click();
   await page.getByTestId("plus-mark").waitFor();
+  await page.waitForTimeout(900);
+  const wordFrames = (await stopFrames()).filter((f) => f.word.length);
+  const partial = wordFrames.filter((f) => f.word[0] > 0.05 && f.word[0] < 0.95).length;
+  if (reduced) assert.ok(wordFrames.every((f) => f.word[0] >= 0.99), "reduced motion: «Plus» is there at once");
+  else assert.ok(partial >= 3, `«Plus» fades in over several frames (${partial} partial of ${wordFrames.length})`);
+  console.log(`plus-review: «Plus» entrance ${partial} partial frames of ${wordFrames.length}`);
   assert.equal(await page.getByRole("heading", { name: "NatureCare Plus", exact: true }).count(), 1, "the Plus mark is the screen's one title");
-  await heading("تعذّر تحميل NatureCare Plus").waitFor({ timeout: 15000 });
+  await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").waitFor({ timeout: 15000 });
   await page.getByText("ليلى حسن", { exact: true }).filter({ visible: true }).waitFor();
   assert.ok(await selected("مكافآتي"), "a first visit opens «مكافآتي»");
   await snap("01-error-rewards");
   await tab("استثماري").click();
   await page.getByTestId("invest-intro").waitFor();
-  assert.equal(await heading("تعذّر تحميل NatureCare Plus").count(), 0, "«استثماري» needs no programme: no error there");
+  assert.equal(await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").count(), 0, "«استثماري» needs no programme: no error there");
   await tab("أهدافي").click();
-  await heading("أهدافكِ الشخصية").waitFor();
-  await heading("تعذّر تحميل NatureCare Plus").waitFor();
+  await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").waitFor();
+  // The goals introduction stays (after the state, never claiming the garden works while it cannot be read).
+  await button("أهدافكِ الشخصية، قريباً").waitFor();
+  assert.equal(await page.getByText(/تعمل كما هي/).count(), 0, "no claim that the rest works");
   await snap("02-error-goals");
   fixture.mode = "ok";
   await button("إعادة المحاولة").click();
   await page.getByTestId("rank-badge-level").waitFor({ timeout: 15000 });
   await back();
 
-  // 2. Back in «حسابي», a new visit: the place she chose last («أهدافي», tapped above) is remembered.
-  await openFromAccount();
+  // 2. Back in «حسابي», a new visit: the place she chose last («أهدافي», tapped above) is remembered, and the copy read in
+  //    this session is shown from the first frame (no skeleton) while Plus reads again.
+  await tab("حسابي").click();
+  await startFrames();
+  await button("NatureCare Plus").click();
+  await page.getByTestId("plus-mark").waitFor();
+  await page.waitForTimeout(700);
+  const entry = (await stopFrames()).filter((f) => f.mark);
+  assert.ok(entry.length && entry.every((f) => !f.skeleton), "a return visit never shows the skeleton");
+  assert.ok(entry.every((f) => f.tabs.length > 0), "the tab's content is there from the first frame of Plus");
   await page.getByTestId("rank-badge-level").waitFor({ timeout: 15000 });
   assert.ok(await selected("أهدافي"), "the remembered tab opens");
-  // «أهدافي»: the introduction on top (no action, honest «قريباً»), then everything built there, unchanged.
+  // «أهدافي»: working content leads (the level card and the garden), then the compact «قريباً» introduction, one row to
+  // her vouchers and the challenges.
+  const levelTop = await page.getByTestId("rank-badge-level").evaluate((e) => e.getBoundingClientRect().top);
+  const introTop = await button("أهدافكِ الشخصية، قريباً").evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok(levelTop < introTop, "the level card comes before the goals introduction");
+  await snap("03-goals-level-garden");
+  for (const what of ["كيف يُحسب مستواي؟", "تحديات تصنع فرقاً"]) await page.getByText(what, { exact: true }).waitFor();
+  await page.getByText("640 نقطة إنجاز", { exact: true }).waitFor(); // the second chip: never read as spendable points
+  await page.getByText("130 نقطة", { exact: true }).waitFor();
+  await page.getByText(/^قسيمة عند الإنجاز: 10%/).waitFor();
   await page.getByLabel("قريباً، قسم قيد الإعداد", { exact: true }).first().waitFor();
-  await button("ماذا ستقدّم أهدافي؟").click();
+  await button("أهدافكِ الشخصية، قريباً").click();
+  await page.getByText("قريباً تختارين هدفكِ بنفسكِ وتتابعين أقرب خطوة إليه.", { exact: true }).waitFor();
   await page.getByText("خطوتكِ الأقرب", { exact: true }).waitFor();
   await pause(500);
-  await snap("03-goals-intro");
-  for (const what of ["كيف يُحسب مستواي؟", "تحديات تصنع فرقاً"]) await page.getByText(what, { exact: true }).waitFor();
-  await heading("قسائمي").waitFor();
-  await page.getByText(/^قسيمة عند الإنجاز: 10%/).waitFor();
-  await page.getByTestId("rank-badge-level").scrollIntoViewIfNeeded();
-  await snap("04-goals-level-garden");
+  await page.getByText(/^لا يُنشأ لكِ هدف أو عدّاد تلقائياً/).scrollIntoViewIfNeeded();
+  await snap("04-goals-intro");
+  // One place to act on vouchers: «أهدافي» says how many are ready and opens «مكافآتي» › «قسائمي».
+  const vouchersRow = page.getByTestId("goals-vouchers-row");
+  await vouchersRow.getByText("قسيمتان جاهزتان · الأقرب تنتهي خلال 9 أيام", { exact: true }).waitFor();
+  assert.equal(await heading("قسائمي").count(), 0, "no voucher list in «أهدافي»");
   await noHorizontalOverflow("goals");
 
-  // 3. «استثماري»: its introduction only. No figure, no money, no action that moves anything.
+  // 3. «استثماري»: its introduction only. No figure, no money, no action that moves anything. The switch never shows an
+  //    empty frame: the arriving tab starts at 40% and settles.
+  await startFrames();
   await tab("استثماري").click();
+  await page.waitForTimeout(450);
+  const fade = await stopFrames();
+  const dimmest = Math.min(...fade.map((f) => Math.max(0, ...f.tabs)));
+  if (!reduced) {
+    assert.ok(dimmest >= 0.3, `no empty frame when the tab changes (dimmest ${dimmest.toFixed(2)})`);
+    assert.ok(fade.some((f) => f.tabs.some((o) => o > 0.35 && o < 0.95)), "the arriving tab settles in over a few frames");
+    assert.ok(fade.every((f) => f.tabs.length <= 1), "no leaving copy lingers to take a tap");
+  } else assert.ok(fade.every((f) => f.tabs.length === 1 && f.tabs[0] >= 0.99), "reduced motion: the tab changes at once");
+  console.log(`plus-review: tab cross-fade dimmest frame ${dimmest.toFixed(2)} over ${fade.length} frames`);
   const invest = page.getByTestId("invest-intro");
   await invest.waitFor();
   await page.getByText("القسم قيد الإعداد", { exact: false }).waitFor();
@@ -208,22 +300,29 @@ async function runPlusReview({ page, shot, fixture }) {
   await noHorizontalOverflow("rewards");
   // A reward opened and closed: the filter she chose is still there.
   await button("برصيدي الآن").click();
+  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await startFrames();
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).click();
-  await page.getByText("مكافأتك", { exact: true }).waitFor();
+  await page.waitForTimeout(400);
+  const tap = (await stopFrames()).map((f) => f.offerY).filter((y) => y != null);
+  const drift = Math.max(...tap) - Math.min(...tap);
+  assert.ok(drift <= 2, `opening a reward does not move the list (${drift} px)`);
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor();
   await pause(400);
   await snap("07-reward-sheet");
   await button("إغلاق").click();
-  await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor({ state: "hidden" });
   // The filter she chose is kept after the sheet: still only what her balance covers.
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).count(), 0, "the filter is kept after the sheet");
   assert.equal(await page.getByRole("button", { name: /^رصيد 25,000/ }).count(), 0, "and still filters the store");
   await button("الكل").click();
 
-  // «قسائمي».
+  // «قسائمي» (also reached from «أهدافي»): the list leads with its summary, no second heading; Arabic dual.
   await tab("قسائمي").click();
-  await heading("قسائمي").waitFor();
-  await page.getByText("2 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
+  await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
+  assert.equal(await heading("قسائمي").count(), 0, "no «قسائمي» heading under the tab of that name");
   await pause(300);
   await snap("08-rewards-vouchers");
   // «استبدالاتي»: the journey of a request in preparation, numbered, then back to the same list.
@@ -231,13 +330,13 @@ async function runPlusReview({ page, shot, fixture }) {
   await page.getByRole("button", { name: "تفاصيل الجائزة سيروم فيتامين سي", exact: true }).waitFor();
   await snap("09-rewards-claims");
   await page.getByRole("button", { name: "تفاصيل الجائزة سيروم فيتامين سي", exact: true }).click();
-  await page.getByText("رحلة جائزتك #42", { exact: true }).waitFor();
+  await page.getByText("رحلة جائزتكِ #42", { exact: true }).waitFor();
   await page.getByLabel(/^2\. قيد التجهيز، تمّت/).waitFor();
   await page.getByLabel(/^3\. مع الكابتن$/).waitFor();
   await pause(400);
   await snap("10-claim-journey");
   await button("تم").click();
-  await page.getByText("رحلة جائزتك #42", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("رحلة جائزتكِ #42", { exact: true }).waitFor({ state: "hidden" });
   assert.ok(await selected("استبدالاتي"), "closing the journey keeps «استبدالاتي»");
   // The history, by Damascus day; a redeemed row opens its journey and closes back to the history.
   await tab("السجل").click();
@@ -245,9 +344,9 @@ async function runPlusReview({ page, shot, fixture }) {
   await page.getByRole("heading", { name: "اليوم", exact: true }).waitFor();
   await snap("11-rewards-history");
   await page.getByRole("button", { name: /حقيبة عرض المنتجات/ }).first().click();
-  await page.getByText("رحلة جائزتك #43", { exact: true }).waitFor();
+  await page.getByText("رحلة جائزتكِ #43", { exact: true }).waitFor();
   await button("تم").click();
-  await page.getByText("رحلة جائزتك #43", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("رحلة جائزتكِ #43", { exact: true }).waitFor({ state: "hidden" });
   assert.ok(await selected("السجل"), "back on the history");
   await noHorizontalOverflow("history");
 
@@ -263,7 +362,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("الرئيسية").click();
   await page.getByRole("button", { name: /^الإشعارات/ }).click();
   await page.getByRole("button", { name: /تحديث جائزتك #42.*فتح التفاصيل/ }).click();
-  await page.getByText("رحلة جائزتك #42", { exact: true }).waitFor({ timeout: 15000 });
+  await page.getByText("رحلة جائزتكِ #42", { exact: true }).waitFor({ timeout: 15000 });
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "استبدالاتي"], "the notice opens «استبدالاتي»");
   await pause(400);
   await snap("12-notice-claim");
@@ -273,7 +372,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await page.getByRole("button", { name: /حصلتِ على قسيمة.*فتح التفاصيل/ }).waitFor();
   // A voucher notice: «قسائمي».
   await page.getByRole("button", { name: /حصلتِ على قسيمة.*فتح التفاصيل/ }).click();
-  await heading("قسائمي").waitFor({ timeout: 15000 });
+  await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor({ timeout: 15000 });
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "قسائمي"]);
   await back();
   await button("إغلاق مركز الإشعارات").click();
@@ -293,6 +392,10 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.ok(await selected("أهدافي"), "the celebration lands on «أهدافي»");
   await celebration.getByRole("heading", { name: "محترفة", exact: true }).waitFor();
   await celebration.getByText("أزهر مستوى جديد", { exact: true }).waitFor();
+  // The membership card stays quiet while the page scrolls to the level card: the upgrade (or the session's scene) plays
+  // in the level card, never in a badge that is scrolling away.
+  const plays = (id) => page.evaluate((s) => Number(document.querySelector(`[data-testid="${s}"]`)?.getAttribute("data-rank-plays") ?? -1), id);
+  assert.equal(await plays("rank-badge-hero"), 0, "the membership card's badge did not play during the celebration's scroll");
   await snap("13-celebration");
   await celebration.getByRole("button", { name: "متابعة", exact: true }).click();
   await celebration.waitFor({ state: "detached", timeout: 5000 });
@@ -304,19 +407,125 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "السجل"], "and the push did not replace her own choice");
   await back();
 
-  // 8. Hidden amounts: masked in the sheets of Plus.
+  // 8. Hidden amounts: no amount anywhere in Plus, in what is shown or read out (a cash reward's own name included).
+  const amountsShown = () => page.evaluate(() => {
+    const visible = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length) && getComputedStyle(e).visibility !== "hidden";
+    const labels = [...document.querySelectorAll("[aria-label]")].filter(visible).map((e) => e.getAttribute("aria-label"));
+    return [document.body.innerText, ...labels].filter((t) => /25,000|10,000|٢٥٬٠٠٠/.test(t)).map((t) => t.slice(0, 80));
+  });
   await tab("حسابي").click();
   await page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }).click();
   await button("NatureCare Plus").click();
   await tab("المتجر").click();
-  await page.getByRole("button", { name: /^رصيد 25,000 ل\.س،/ }).click();
-  await page.getByText("المبلغ المضاف للمحفظة", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^رصيد للمحفظة،/ }).click();
+  await page.getByText("المبلغ المضاف لمحفظتكِ", { exact: true }).waitFor();
   assert.equal(await page.getByText("••••", { exact: true }).count() >= 1, true, "the cash amount is masked");
-  assert.equal(await page.getByText("25,000 ل.س", { exact: true }).count(), 0, "never shown in full");
+  assert.deepEqual(await amountsShown(), [], "no amount in the sheet, the store or their labels");
   await snap("14-hidden-amounts");
   await button("إغلاق").click();
+  for (const name of ["استبدالاتي", "السجل"]) {
+    await tab(name).click();
+    await page.waitForTimeout(250);
+    assert.deepEqual(await amountsShown(), [], `no amount in «${name}» (a cash request's name included)`);
+  }
   await back();
   await page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }).click();
+
+  // 9. Rapid taps across the three tabs (interruption): the last tap wins, one tab's content only, nothing left behind.
+  await button("NatureCare Plus").click();
+  await page.getByTestId("plus-mark").waitFor();
+  for (const name of ["استثماري", "أهدافي", "مكافآتي", "استثماري", "أهدافي", "مكافآتي", "أهدافي"]) await tab(name).click({ delay: 0 });
+  await page.waitForTimeout(500);
+  assert.equal((await selectedTabs())[0], "أهدافي", "the last tap wins");
+  await page.getByTestId("rank-badge-level").waitFor();
+  assert.equal(await page.getByTestId("invest-intro").count(), 0, "no tab left behind");
+  assert.equal(await page.getByLabel(/^نقاطكِ المتاحة للاستبدال/).count(), 0, "one tab's content at a time");
+  await snap("15-rapid-taps-settled");
+
+  // 10. Redeem: the form says what is missing; the answer is slow (no success before it), then lost (checked again with
+  //     the same id, never charged twice); a keyboard covering half the screen leaves the field and the action in view.
+  await tab("مكافآتي").click();
+  await tab("المتجر").click();
+  fixture.redeemMode = "slow-fail";
+  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).click();
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector('input[aria-label="رقم التواصل"]')?.value === "0912345678", null, { timeout: 5000 })
+    .catch(() => assert.fail("her own number is prefilled, like her name"));
+  await button("أكملي بيانات الاستلام").click();
+  await page.getByText("اكتبي عنواناً واضحاً للاستلام (5 أحرف على الأقل).", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "عنوان استلام الجائزة", "the first field to complete takes the focus");
+  await snap("16-redeem-incomplete");
+  // The browser has no soft keyboard: the window shrinks as Android does (adjustResize) with the field focused. (A phone
+  // in landscape has no room for both with the keyboard up; that check needs a portrait screen.)
+  const full = page.viewportSize();
+  if (full.height >= 600) {
+    const shortH = Math.round(full.height * 0.55);
+    await page.setViewportSize({ width: full.width, height: shortH });
+    await page.waitForTimeout(500);
+    // A phone's browser (and the native sheet's own reveal on Android) brings the focused field into view over the keyboard.
+    await page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true }).evaluate((e) => { e.focus(); e.scrollIntoView({ block: "nearest" }); });
+    await page.waitForTimeout(300);
+    const fieldBox = await page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true }).boundingBox();
+    const actionBox = await button("أكملي بيانات الاستلام").boundingBox();
+    assert.ok(fieldBox && fieldBox.y >= 0 && fieldBox.y + fieldBox.height <= shortH + 1, `the focused field stays in view over the keyboard (${JSON.stringify(fieldBox)})`);
+    assert.ok(actionBox && actionBox.y + actionBox.height <= shortH + 1, `the action stays in view over the keyboard (${JSON.stringify(actionBox)})`);
+    assert.ok(fieldBox.y + fieldBox.height <= actionBox.y + 1, "the pinned action never covers the field");
+    await snap("17-redeem-keyboard");
+  }
+  await page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true }).fill("المزة، بجانب الحديقة، بناء 5");
+  await page.setViewportSize(full);
+  await page.waitForTimeout(300);
+  const before = fixture.club.available;
+  await button("تأكيد الاستبدال").click();
+  await page.waitForTimeout(1000);
+  assert.equal(await page.getByText(/سُجّل الاستبدال بنجاح/).count(), 0, "no success before the server's reply");
+  assert.equal(await page.getByText("مكافأتكِ", { exact: true }).count(), 1, "the sheet waits with her draft");
+  await snap("18-redeem-waiting");
+  await button("التحقق من الاستبدال السابق").waitFor({ timeout: 8000 });
+  assert.equal(await page.getByText(/سُجّل الاستبدال بنجاح/).count(), 0, "a lost answer is not a success");
+  assert.equal(fixture.club.available, before, "nothing was charged");
+  await snap("19-redeem-lost");
+  fixture.redeemMode = "ok";
+  await button("التحقق من الاستبدال السابق").click();
+  await page.getByText("رحلة جائزتكِ #44", { exact: true }).waitFor({ timeout: 10000 });
+  assert.equal(fixture.redeems.length, 2);
+  assert.equal(fixture.redeems[0].p_claim, fixture.redeems[1].p_claim, "the check asks about the same redeem id");
+  assert.equal(fixture.club.available, before - 120, "charged once");
+  await snap("20-redeem-confirmed");
+  await button("تم").click();
+  assert.deepEqual(await selectedTabs(), ["مكافآتي", "استبدالاتي"], "the confirmed redeem lands on «استبدالاتي»");
+  await back();
+
+  // 11. A tier up while the notification centre covers Plus: nothing celebrates under it; once it closes, the celebration
+  //     comes on «أهدافي».
+  fixture.club.level_points = 3100;
+  fixture.club.tier_up = { id: 9, tier_id: 4, at: new Date().toISOString() };
+  fixture.delay = 1500;
+  await startFrames();
+  await button("NatureCare Plus").click();
+  await page.getByTestId("plus-mark").waitFor();
+  // A notification tap opening the notification centre over Plus (the browser stand-in for a phone's tap, push.ts).
+  await page.evaluate(() => dispatchEvent(new CustomEvent("naturecare:notification-tap", { detail: { url: "/marketer.html?notification=1" } })));
+  await page.getByRole("heading", { name: "الإشعارات", exact: true }).waitFor();
+  await page.waitForTimeout(4500);
+  assert.equal(await celebration.count(), 0, "no celebration under the notification centre");
+  await snap("21-celebration-waits-under-centre");
+  fixture.delay = 0;
+  await button("إغلاق مركز الإشعارات").click();
+  await page.getByRole("heading", { name: "الإشعارات", exact: true }).waitFor({ state: "hidden" });
+  await celebration.waitFor({ timeout: 15000 });
+  const scrolls = (await stopFrames()).map((f) => f.scroll).filter((y) => y != null);
+  // The scroll positions in order, each kept for one or more frames: a smooth scroll passes through many, a jump through
+  // a few (the new tab's top, then the level card).
+  const positions = scrolls.filter((y, i) => i === 0 || Math.abs(y - scrolls[i - 1]) > 1);
+  if (reduced) assert.ok(positions.length <= 4, `reduced motion jumps to the level card (${positions.join(" → ")})`);
+  console.log(`plus-review: scroll to the level card through ${positions.length} positions (reduced: ${reduced})`);
+  assert.ok(await selected("أهدافي"), "it comes on «أهدافي» once the centre closed");
+  await celebration.getByRole("heading", { name: "سفيرة NatureCare", exact: true }).waitFor();
+  await snap("22-celebration-after-centre");
+  await celebration.getByRole("button", { name: "متابعة", exact: true }).click();
+  await celebration.waitFor({ state: "detached", timeout: 5000 });
+  await back();
   console.log("plus-review: passed at", tag, `(${w}×${h})`);
 }
 

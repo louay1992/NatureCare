@@ -913,23 +913,22 @@ const server = http.createServer((q, r) => {
   await page.getByRole("textbox",{name:"عنوان استلام الجائزة",exact:true}).fill("المزة، بجانب الحديقة، بناء 5");
   await shot("11b-club-confirmation");
   await page.getByRole("button",{name:"تأكيد الاستبدال",exact:true}).click();
-  await page.getByText("رحلة جائزتك #900",{exact:true}).waitFor();
+  await page.getByText("رحلة جائزتكِ #900",{exact:true}).waitFor();
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
   await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
-  // Goal vouchers: the goal shows its voucher, «قسائمي» lists every status, a fixed voucher goes to the balance and a
-  // percent voucher asks for one of the eligible orders.
-  await page.getByRole("heading", { name: "قسائمي", exact: true }).waitFor();
-  await page.getByText("2 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
+  // Goal vouchers: the goal shows its voucher and leads to «قسائمي» (in «مكافآتي»), which lists every status; a fixed voucher
+  // goes to the balance and a percent voucher asks for one of the eligible orders.
+  await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
+  await page.getByTestId("goals-vouchers-row").getByText("قسيمتان جاهزتان · الأقرب تنتهي خلال يومين", { exact: true }).waitFor();
+  await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).click();
+  await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
   // The active list shows exception pills only («فعّالة» is implied there).
   assert.equal(await page.getByLabel("فعّالة", { exact: true }).count(), 0, "no pill for a plain active voucher");
   for (const label of ["تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);
-  await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).waitFor();
-  await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
-  await page.getByRole("heading", { name: "قسائمي", exact: true }).scrollIntoViewIfNeeded();
   await shot("11d-goal-vouchers");
   await page.getByRole("button", { name: "اختاري طلباً", exact: true }).click();
   const best = page.getByRole("radio", { name: "طلب 105، تضيف القسيمة 20,000 ل.س", exact: true });
@@ -948,6 +947,7 @@ const server = http.createServer((q, r) => {
   // The used voucher joins the past list (still open), so two vouchers now read «مستخدمة».
   await page.waitForFunction(() => document.querySelectorAll('[aria-label="مستخدمة"]').length === 2);
   await shot("11g-voucher-used");
+  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
   await page.getByRole("button",{name:"تفضيلات NatureCare Plus",exact:true}).click();
   await page.getByRole("radio",{name:"إخفاء الحديقة",exact:true}).click();
   await page.getByRole("switch",{name:"تنبيه انتهاء النقاط",exact:true}).click();

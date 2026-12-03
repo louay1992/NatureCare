@@ -74,3 +74,24 @@ test("every notice title Plus recognises is one the server really writes", () =>
     assert.ok(sql.includes(`'points','${title}'`), `a migration writes «${title}»`);
   assert.ok(sql.includes("'points','تحديث جائزتك #'||"), "the reward request notice carries its number");
 });
+
+test("hidden amounts never leak through a reward's name, a goal's prize or a history line", async () => {
+  const { maskMoney, rewardLabel } = await import("../src/live/storefront/club.ts");
+  assert.equal(rewardLabel("رصيد 25,000 ل.س", "cash", true), "رصيد للمحفظة");
+  assert.equal(rewardLabel("رصيد 25,000 ل.س", "cash", false), "رصيد 25,000 ل.س");
+  assert.equal(rewardLabel("قسيمة شراء بقيمة 10,000 ل.س", "gift", true), "قسيمة شراء بقيمة •••• ل.س");
+  assert.equal(rewardLabel("مجموعة العناية", "product", true), "مجموعة العناية");
+  assert.equal(maskMoney("قسيمة 25,000 ل.س تُضاف إلى الرصيد", true), "قسيمة •••• ل.س تُضاف إلى الرصيد");
+  assert.equal(maskMoney("جائزة ٢٥٬٠٠٠ ل.س", true), "جائزة •••• ل.س");
+  assert.equal(maskMoney("نقاط طلب 103", true), "نقاط طلب 103", "numbers that are not money stay");
+});
+
+test("ready vouchers are counted in Arabic, with the dual", async () => {
+  const { readyVouchersLine } = await import("../src/live/storefront/vouchers.ts");
+  assert.equal(readyVouchersLine(0), "");
+  assert.equal(readyVouchersLine(1), "قسيمة جاهزة للاستخدام");
+  assert.equal(readyVouchersLine(2), "قسيمتان جاهزتان للاستخدام");
+  assert.equal(readyVouchersLine(3), "3 قسائم جاهزة للاستخدام");
+  assert.equal(readyVouchersLine(11), "11 قسيمة جاهزة للاستخدام");
+  assert.equal(readyVouchersLine(2, ""), "قسيمتان جاهزتان");
+});
