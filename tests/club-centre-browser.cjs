@@ -1,4 +1,4 @@
-// مركز نادي NatureCare in the console, against synthetic records and a stubbed backend (no production network). Covers
+// مركز NatureCare Plus (formerly مركز نادي NatureCare) in the console, against synthetic records and a stubbed backend (no production network). Covers
 // each section's main journey: overview, the store (create in the side panel with a live preview, activate, archive with
 // a confirmation, duplicate, reorder), the redemption queue, vouchers (manual issue with a summary, cancel and extend),
 // members (detail drawer, history, points adjustment with confirmation), the setup sections, loading/empty/error states,
@@ -96,11 +96,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const shot=async(page,name,{full=true}={})=>{if(!shots)return;if(full)await page.evaluate(()=>window.scrollTo(0,0));// a sticky bar would otherwise sit mid-page in a full capture
   await page.waitForTimeout(450);await page.screenshot({path:path.join(shots,name+'.png'),fullPage:full});};
   const calls=(page,name)=>page.evaluate(n=>window.clubCalls.filter(x=>x[0]===n).map(x=>x[1]),name);
-  const tab=(club,name)=>club.getByRole('navigation',{name:'أقسام النادي'}).getByRole('button',{name,exact:true});
+  const tab=(club,name)=>club.getByRole('navigation',{name:'أقسام NatureCare Plus'}).getByRole('button',{name,exact:true});
 
   // 1. Overview: KPIs with a qualifying line, one warning tile, the claims bar, attention items.
   let {page,errors,club,drawer,confirm,toast}=await open();
-  await club.getByRole('heading',{name:'مركز نادي NatureCare',level:1}).waitFor();
+  await club.getByRole('heading',{name:'مركز NatureCare Plus',level:1}).waitFor();
+  // The NatureCare Plus mark: the console's leaf mark and wordmark with «Plus» above, hidden from screen readers (the
+  // heading carries the name). Its entrance plays on the first attachment only; a repaint shows it settled.
+  const mark=club.locator('[data-plus-mark]');
+  assert.equal(await mark.getAttribute('aria-hidden'),'true');
+  assert.deepEqual(await mark.evaluate(m=>[m.querySelector('small').textContent,m.querySelector('b').textContent,!!m.querySelector('.brand-mark svg'),getComputedStyle(m.querySelector('.plus-word')).direction]),['Plus','NatureCare',true,'ltr']);
+  assert.ok(await mark.evaluate(m=>{const r=n=>m.querySelector(n).getBoundingClientRect();return r('small').bottom<=r('b').top+1&&Math.abs(r('small').right-r('b').right)<2&&r('.brand-mark').left>=r('b').right;}),
+   'the leaf mark leads as in the sidebar logo, and «Plus» sits above the wordmark at its end beside the mark');
+  assert.equal(await mark.evaluate(m=>m.classList.contains('is-entering')),true);
+  await page.evaluate(()=>window.club.mount(document.querySelector('#club')));
+  assert.equal(await mark.evaluate(m=>m.classList.contains('is-entering')),false,'a repaint does not replay the entrance');
   // Known totals for this fixture, worked out by hand: available 9,320 of 18,450 earned; redeemed in 30 days 900 from the
   // server's redeemed_30d, no previous window (the club started 1 December: redeemed_prev_30d is null, shown as «—»); 2 claims waiting, 3 open, 1 late (#900, 4 days); 2 active vouchers, 10,000 ل.س
   // outstanding, 1 expiring within 7 days (NC-0B3D-88E1); 3 live offers, 1 with 3 or fewer left (رصيد 50,000), 1 active
@@ -356,12 +366,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   // 7. Empty club: every list offers its first action.
   ({page,errors,club}=await open({fixture:'empty',section:'store'}));
   await club.getByRole('button',{name:'إنشاء أول عرض',exact:true}).waitFor();await shot(page,'15-store-empty-1440');
-  await tab(club,'نظرة عامة').click();await club.getByText('النادي جاهز لأول عرض',{exact:true}).waitFor();
+  await tab(club,'نظرة عامة').click();await club.getByText('كل شيء جاهز لأول عرض في NatureCare Plus',{exact:true}).waitFor();
   assert.match((await club.locator('.club-kpi',{hasText:'مستبدلة'}).innerText()).replace(/\s+/g,' '),/30 يوماً — —$/,'missing server metrics read «—»');
   assert.match((await club.locator('.club-kpi',{hasText:'طلبات بانتظار'}).innerText()).replace(/\s+/g,' '),/التجهيز — —$/);
   await tab(club,'طلبات الاستبدال').click();await club.getByText('لا طلبات استبدال بعد',{exact:true}).waitFor();
   await tab(club,'القسائم').click();await club.getByRole('button',{name:'إصدار أول قسيمة',exact:true}).waitFor();
-  await tab(club,'المسوّقات').click();await club.getByText('لا مسوّقات في النادي بعد',{exact:true}).waitFor();
+  await tab(club,'المسوّقات').click();await club.getByText('لا مسوّقات في NatureCare Plus بعد',{exact:true}).waitFor();
   await tab(club,'حملات النقاط').click();await club.getByRole('button',{name:'إطلاق أول حملة',exact:true}).waitFor();
   assert.deepEqual(errors,[]);await page.close();
 
@@ -378,7 +388,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 
   // 9. Loading skeletons shaped like the section.
   ({page,errors,club}=await open({section:'store'}));
-  await page.evaluate(()=>{window.delay=900;});await club.getByRole('button',{name:'تحديث بيانات النادي'}).click();
+  await page.evaluate(()=>{window.delay=900;});await club.getByRole('button',{name:'تحديث بيانات NatureCare Plus'}).click();
   await club.locator('[data-club-line]:not([hidden])').waitFor();assert.ok(await club.locator('.club-offer').count(),'content stays visible during a refresh');
   await page.close();
 

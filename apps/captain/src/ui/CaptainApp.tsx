@@ -1780,7 +1780,7 @@ function AppContent() {
             </PrefGroup>
           )}
           <PrefGroup order={1} title="مع الفريق">
-            <PrefAction icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز المسوّقات" detail="الجوائز المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
+            <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {data.peerAvailable && <PrefAction icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
           </PrefGroup>
           <PrefGroup order={2} title="الحساب والتطبيق">

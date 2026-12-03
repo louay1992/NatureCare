@@ -1,4 +1,4 @@
-// Exercises the actual admin club workspace (the «نادي NatureCare» page, console-club-centre.js) with synthetic records
+// Exercises the actual admin club workspace (the «NatureCare Plus» page, console-club-centre.js) with synthetic records
 // and no production network.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
@@ -19,7 +19,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   });
   // Offers and campaigns are edited in the page's side panel (a dialog next to the page); claims sit in the page.
   const sheet=page.locator('#club'),panel=page.locator('dialog.club-drawer'),form=kind=>panel.locator(`[data-programme-form="${kind}"]`),call=name=>page.evaluate(n=>window.clubCalls.filter(x=>x[0]===n).at(-1)?.[1],name),c1=sheet.locator('article[data-claim="claim-1"]'),c2=sheet.locator('article[data-claim="claim-2"]');
-  const tab=name=>sheet.getByRole('navigation',{name:'أقسام النادي'}).getByRole('button',{name,exact:true});
+  const tab=name=>sheet.getByRole('navigation',{name:'أقسام NatureCare Plus'}).getByRole('button',{name,exact:true});
   await sheet.getByRole('button',{name:'عرض جديد',exact:true}).click();await form('reward').waitFor();
   await form('reward').getByLabel('اسم العرض',{exact:true}).fill('مجموعة العناية');await form('reward').getByLabel('نوع الجائزة',{exact:true}).selectOption('product');
   await form('reward').getByLabel('قسم المتجر',{exact:true}).selectOption('sales');
@@ -45,7 +45,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await c2.getByLabel('رقم المستلمة',{exact:true}).fill('0933 000-222');await c2.getByLabel('عنوان الاستلام',{exact:true}).fill('دمشق، المزة، شارع الجلاء');await c2.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');
   await c2.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();await c2.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();
   assert.deepEqual((await call('club_reward_action')).p_recipient,{name:'رنا',phone:'0933000222',address:'دمشق، المزة، شارع الجلاء'});assert.equal((await call('club_reward_action')).p_claim,'claim-2');
-  await tab('نظرة عامة').click();await sheet.getByRole('region',{name:'حال النادي'}).getByText('النقاط المتاحة',{exact:true}).waitFor();assert.deepEqual(errors,[]);
+  await tab('نظرة عامة').click();await sheet.getByRole('region',{name:'حال NatureCare Plus'}).getByText('النقاط المتاحة',{exact:true}).waitFor();assert.deepEqual(errors,[]);
   if(process.env.CLUB_SCREENSHOT)await page.screenshot({path:process.env.CLUB_SCREENSHOT});console.log('Club admin: reward metadata, collection campaign, repeat challenge, captain preparation and dispatch, recipient entry for an address-less claim passed.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

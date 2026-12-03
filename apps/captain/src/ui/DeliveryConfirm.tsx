@@ -9,7 +9,8 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
-import { Button, Card, Icon, Text, useTheme } from "./primitives";
+import { ease } from "@naturecare/ui";
+import { Button, Card, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, money, prepaidPaid, walletPaid } from "../domain/model";
 import { WalletPaidNote } from "./WalletNote";
@@ -88,6 +89,7 @@ export function HoldToConfirm({
   onConfirm,
   action,
   pendingLabel,
+  label,
   disabled = false,
   testID,
 }: {
@@ -96,6 +98,8 @@ export function HoldToConfirm({
   onConfirm: () => void;
   action: string;
   pendingLabel: string;
+  /** What the hold button says it does; «اضغط مطوّلًا ل» + action when omitted. */
+  label?: string;
   disabled?: boolean;
   testID?: string;
 }) {
@@ -103,8 +107,19 @@ export function HoldToConfirm({
   const progress = useAnimatedValue(0);
   const holding = useRef(false);
   const ready = useRef(false);
+  const motion = useMotion();
   const holdSeconds =
     prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
+  // A confirmation that ends without leaving this screen (refused, or no answer) drains the fill quickly, so a full bar
+  // never suggests it went through.
+  const wasPending = useRef(pending);
+  useEffect(() => {
+    if (wasPending.current && !pending) {
+      if (motion) Animated.timing(progress, { toValue: 0, duration: 180, easing: ease.out, useNativeDriver: Platform.OS !== "web" }).start();
+      else progress.setValue(0);
+    }
+    wasPending.current = pending;
+  }, [pending, motion, progress]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
@@ -133,6 +148,9 @@ export function HoldToConfirm({
     holdSeconds === 2
       ? "اضغط مطوّلًا لثانيتين ثم ارفع إصبعك"
       : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ ثم ارفع إصبعك";
+  // The button names what is confirmed; how long to hold is its quieter second line (it stays while the answer comes,
+  // so the button never changes height).
+  const holdCaption = pending ? "انتظر ردّ الخادم" : holdSeconds === 2 ? "ثانيتان ثم ارفع إصبعك" : String(holdSeconds) + " ثوانٍ ثم ارفع إصبعك";
   if (prefs.deliveryHold === "swipe")
     // An extra 8 points below keep a slipping thumb clear of «إلغاء» under it (16 in all with the parent's gap).
     return (
@@ -230,9 +248,12 @@ export function HoldToConfirm({
         }}
       />
       <Icon name="checkc" color="#fff" size={20} />
-      <Text style={[s.buttonText, { color: "#fff" }]}>
-        {pending ? pendingLabel : holdLabel}
-      </Text>
+      <View style={{ flexShrink: 1, alignItems: "center" }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.buttonText, { color: "#fff", fontSize: 16 }]}>
+          {pending ? pendingLabel : label ?? "اضغط مطوّلًا ل" + action}
+        </Text>
+        <Text numberOfLines={1} style={{ color: "rgba(255,255,255,.84)", fontSize: 12, lineHeight: 20, textAlign: "center" }}>{holdCaption}</Text>
+      </View>
     </Pressable>
   );
 }

@@ -167,7 +167,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const entry=await page.evaluate(async()=>{const {program}=await import('/console-views.js');document.querySelector('#club').remove();document.querySelector('.club-overlays')?.remove();
    const main=document.createElement('main');main.id='main';document.body.append(main);main.innerHTML=program({route:'goals',catalogue:{programme:true}});
    const off=program({route:'goals',catalogue:{programme:false}});
-   return {create:main.querySelector('[data-action="goal-wizard"]')?.textContent.trim(),manage:main.querySelector('[data-action="sales-programme"]')?.textContent.trim(),steps:main.querySelectorAll('.program-steps article').length,off:off.includes('data-action="goal-wizard"'),offNote:off.includes('يتطلب تفعيل نادي NatureCare')};});
+   return {create:main.querySelector('[data-action="goal-wizard"]')?.textContent.trim(),manage:main.querySelector('[data-action="sales-programme"]')?.textContent.trim(),steps:main.querySelectorAll('.program-steps article').length,off:off.includes('data-action="goal-wizard"'),offNote:off.includes('يتطلب تفعيل NatureCare Plus')};});
   assert.deepEqual(entry,{create:'إنشاء هدف',manage:'إدارة الأهداف والقسائم',steps:5,off:false,offNote:true});
   if(shots){await page.waitForTimeout(300);await page.locator('#main').screenshot({path:path.join(shots,'0-goals-page.png')});}
   assert.deepEqual(errors,[]);
