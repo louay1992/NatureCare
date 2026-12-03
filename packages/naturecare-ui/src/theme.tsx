@@ -26,6 +26,8 @@ export type UITheme = {
   onGold?: string;
   /** The hero band (balance cards, the pump meter): a dark gradient with light text in every theme. */
   heroFrom: string; heroTo: string; onHero: string;
+  /** A 1px edge around hero panels on a dark page (the night theme), where the band would otherwise melt into it. */
+  heroEdge?: string;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */

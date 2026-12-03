@@ -3,16 +3,16 @@
 // text being replaced. A wheel that wraps (9→0 going up, 0→9 going down) rolls through instead of rewinding, a roll
 // caught mid-flight carries on from where it is, and when the number of digits changes the leading digit collapses
 // or grows in place. `drum` sets each digit in a faint recessed slot with a soft shade at its top and foot, like a
-// fuel pump's drum. Reduced motion (or `still`): the figures change at once. The rules live in drum.ts.
+// fuel pump's drum (the comma stays a narrow bare cell between them). Reduced motion (or `still`): the figures change at once. The rules live in drum.ts.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { withAlpha } from "./color";
-import { drumRoll, drumSlots, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection } from "./drum";
+import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection } from "./drum";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
-const FIGURES = Array.from({ length: 20 }, (_, index) => String(index % 10));
+const FIGURES = drumStrip();
 const outCurve = (t: number) => ease.out(t);
 
 type Widths = { digit: number; separator: number };
@@ -50,7 +50,9 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   const text = pumpFigure(value);
   const [shown, setShown] = useState(() => ({ text, value, direction: 0 as RollDirection | 0, slots: drumSlots("", text) }));
   if (shown.text !== text) {
-    setShown({ text, value, direction: rollDirection(shown.value, value), slots: drumSlots(moving ? shown.text : "", text) });
+    // A change landing while a wheel is still collapsing keeps that wheel until it has gone, so it never pops out.
+    const slots = moving ? carryLeaving(shown.slots, drumSlots(shown.text, text)) : drumSlots("", text);
+    setShown({ text, value, direction: rollDirection(shown.value, value), slots });
   }
   const widths = useRef<Widths>({ digit: 0, separator: 0 });
   const gone = useCallback((key: string) => {
@@ -116,7 +118,7 @@ function Slot({ slot, direction, moving, look, widths, onGone }: {
       {isDigit
         ? <Wheel digit={slot.digit as number} place={slot.place} direction={slot.state === "enter" ? 1 : direction} entering={slot.state === "enter" && moving} moving={moving} look={look} onWidth={measure} />
         : <Text allowFontScaling={false} onLayout={measure ? (event) => measure(event.nativeEvent.layout.width) : undefined}
-          style={[look.figure, { height: look.height, lineHeight: look.height }, look.drum && styles.separator]}>{slot.char}</Text>}
+          style={[look.figure, { height: look.height, lineHeight: look.height }, look.drum && [styles.separator, { width: Math.round(look.fontSize * 0.3) }]]}>{slot.char}</Text>}
     </Animated.View>
   );
 }

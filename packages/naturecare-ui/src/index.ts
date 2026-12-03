@@ -40,6 +40,6 @@ export type { SlideToConfirmProps } from "./SlideToConfirm";
 export type { HapticKind, HapticHandler } from "./haptics";
 export { withAlpha } from "./color";
 export { pumpMeterModel, meterCrossing } from "./meter";
-export type { PumpMeterModel } from "./meter";
+export type { MeterMark, PumpMeterModel } from "./meter";
 export { pumpFigure } from "./drum";
 export { slideRules } from "./slide";

@@ -48,11 +48,26 @@ export function pickupAmount(text: string, balance: number, minimum: number, fee
 }
 
 /** The quarter and half quick picks: rounded down to the thousand, offered only when they make a valid pickup. The
- *  pump meter marks where each leaves the gauge. */
+ *  pump meter marks where each leaves the gauge, labelled with `mark`. */
 export function pickupPresets(balance: number, minimum: number, fee: number) {
-  return ([[0.25, "ربع الرصيد"], [0.5, "نصف الرصيد"]] as const)
-    .map(([share, label]) => ({ share, label, amount: Math.floor((balance * share) / 1000) * 1000 }))
+  return ([[0.25, "ربع المتاح", "¼"], [0.5, "نصف المتاح", "½"]] as const)
+    .map(([share, label, mark]) => ({ share, label, mark, amount: Math.floor((balance * share) / 1000) * 1000 }))
     .filter(({ amount }) => amount >= Math.max(minimum, fee + 1));
+}
+
+export type PickupAmountProblem =
+  | { kind: "over"; by: number } | { kind: "minimum"; minimum: number } | { kind: "fee"; fee: number } | { kind: "unreadable" };
+
+/** Why a typed amount cannot be taken, one cause at a time (null when it can, or when nothing is typed yet). Over the
+ *  balance comes first: it is what the pump meter shows. */
+export function pickupAmountProblem(text: string, balance: number, minimum: number, fee: number): PickupAmountProblem | null {
+  if (!text.trim()) return null;
+  const amount = typedAmount(text);
+  if (amount == null) return { kind: "unreadable" };
+  if (amount > balance) return { kind: "over", by: (Math.round(amount * 100) - Math.round(balance * 100)) / 100 };
+  if (amount < minimum) return { kind: "minimum", minimum };
+  if (amount <= fee) return { kind: "fee", fee };
+  return null;
 }
 
 export function netPickup(amount: number, fee: number) {

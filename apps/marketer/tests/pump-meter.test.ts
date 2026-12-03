@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { meterCrossing, pumpMeterModel } from "../../../packages/naturecare-ui/src/meter.ts";
-import { drumRoll, drumSlots, flightPosition, pumpFigure, rollDirection, rollTiming } from "../../../packages/naturecare-ui/src/drum.ts";
+import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming } from "../../../packages/naturecare-ui/src/drum.ts";
 import { withAlpha } from "../../../packages/naturecare-ui/src/color.ts";
 
 // ---- The pump meter (المتاح للقبض) -------------------------------------------------------------------------------
@@ -52,6 +52,14 @@ test("the quarter and half picks mark where the gauge will stop (share of the ba
   // A pick that would take everything, nothing, or more than the balance has no tick; duplicates collapse.
   assert.deepEqual(pumpMeterModel({ available: 1000, requested: 0, marks: [0, 1000, 1500, 500, 500] }).ticks, [0.5]);
   assert.deepEqual(pumpMeterModel({ available: 0, requested: 0, marks: [500] }).ticks, []);
+});
+
+test("a labelled pick carries its label to its tick («¼», «½»)", () => {
+  const model = pumpMeterModel({ available: 70425, requested: 0, marks: [{ amount: 17000, label: "¼" }, { amount: 35000, label: "½" }] });
+  assert.deepEqual(model.tickMarks.map(({ label }) => label), ["¼", "½"]);
+  assert.deepEqual(model.tickMarks.map(({ at }) => at), model.ticks);
+  // Plain amounts still work, without a label; a duplicate keeps the first label.
+  assert.deepEqual(pumpMeterModel({ available: 1000, requested: 0, marks: [500, { amount: 500, label: "½" }] }).tickMarks, [{ at: 0.5, label: undefined }]);
 });
 
 test("the warning plays only at the moment the request crosses the available amount", () => {
@@ -146,6 +154,28 @@ test("a leading digit that goes away collapses in place rather than jumping", ()
   // The thousands separator goes with the digits it grouped.
   assert.deepEqual(drumSlots("1,000", "999").map(({ key, state }) => `${key}:${state}`),
     ["d4:leave", "s3:leave", "d2:stay", "d1:stay", "d0:stay"]);
+});
+
+test("a wheel's strip has a spare 0 at its foot, so a down roll caught between 9 and 10 never shows an empty half", () => {
+  const strip = drumStrip();
+  assert.equal(strip.length, 21);
+  assert.equal(strip[20], "0");
+  assert.deepEqual(strip.slice(0, 10), ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+  // Caught at 9.5 while rolling, a down roll starts at 19.5: the half below shows position 20.
+  const roll = drumRoll(9.5, 3, -1);
+  assert.equal(roll.start, 19.5);
+  assert.ok(Math.ceil(roll.start) < strip.length);
+});
+
+test("wheels still collapsing from an earlier change keep collapsing when the figure changes again", () => {
+  // 10,000 → 9,500 starts the leading 1 collapsing; before it is gone the figure becomes 9,400.
+  const first = drumSlots("10,000", "9,500");
+  const next = carryLeaving(first, drumSlots("9,500", "9,400"));
+  assert.deepEqual(next.map(({ key, state }) => `${key}:${state}`), ["d5:leave", "d4:stay", "s3:stay", "d2:stay", "d1:stay", "d0:stay"]);
+  // A key that is back in the new figure is not doubled: it simply stays.
+  const back = carryLeaving(first, drumSlots("9,500", "19,500"));
+  assert.equal(back.filter(({ key }) => key === "d5").length, 1);
+  assert.equal(back.find(({ key }) => key === "d5")?.state, "enter");
 });
 
 test("a first render has nothing entering or leaving", () => {

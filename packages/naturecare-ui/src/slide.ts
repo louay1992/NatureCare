@@ -15,17 +15,23 @@ export const slideRules = {
   morph: 0.7,
   /** Light haptic ticks. */
   ticks: [1 / 3, 2 / 3] as readonly number[],
-  /** The most the thumb gives past either end, in dp. */
+  /** The most the thumb gives past the end, in dp. */
   stretch: 12,
+  /** Pulled back past the start it gives no more than the track's inset, so it never meets the wall. */
+  startStretch: 4,
+  /** Without dragging: a tap arms, a second tap within this many ms sends. */
+  tapWindow: 3000,
+  /** A touch that moves less than this (dp) is a tap. */
+  tapSlop: 8,
 };
 
 // Rubber band: the further past the edge, the less it gives, approaching the stretch but never reaching it.
 const give = (over: number, stretch: number) => stretch * (1 - 1 / (1 + over / (stretch * 3)));
 
 /** The thumb's translateX for a finger moved by dx (≤ 0 is towards the end), with resistance past either end. */
-export function slideOffset(dx: number, travel: number, stretch: number = slideRules.stretch): number {
+export function slideOffset(dx: number, travel: number, stretch: number = slideRules.stretch, startStretch: number = slideRules.startStretch): number {
   const end = -Math.max(0, travel);
-  if (dx > 0) return give(dx, stretch);
+  if (dx > 0) return give(dx, startStretch);
   if (dx < end) return end - give(end - dx, stretch);
   return dx === 0 ? 0 : dx;
 }
@@ -46,6 +52,19 @@ export function slideRelease({ progress, velocity }: { progress: number; velocit
   if (progress >= slideRules.arm) return "send";
   if (progress >= slideRules.fling && velocity >= slideRules.flingVelocity) return "send";
   return "return";
+}
+
+/** The light ticks to play as the thumb reaches `progress`: only those above the highest already played, so a wobble
+ *  back and forth is silent. `highest` starts at 0 and is reset when she lets go. */
+export function firedTicks(highest: number, progress: number, ticks: readonly number[] = slideRules.ticks): { play: number[]; highest: number } {
+  const play = ticks.filter((tick) => tick > highest && tick <= progress);
+  return { play, highest: play.length ? play[play.length - 1] : highest };
+}
+
+/** A tap on the thumb: the first arms the slide (it glides to the end and waits), a second one before `armedUntil`
+ *  sends. */
+export function slideTap(armedUntil: number | null, now: number): "arm" | "send" {
+  return armedUntil != null && now <= armedUntil ? "send" : "arm";
 }
 
 /** The ticks crossed moving from one progress to the next, in the order they were crossed. */

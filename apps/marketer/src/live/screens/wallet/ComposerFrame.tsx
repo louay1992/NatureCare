@@ -26,11 +26,14 @@ const HAND_OFF = Easing.bezier(0.25, 0.5, 0.25, 1);
 // Keyboard (compact) mode: the hero folds away quickly as the keyboard comes up, and returns a little slower.
 const FOLD_MS = 200;
 const UNFOLD_MS = 240;
-// The hero hands over to the amount step's pump meter: it folds away in the exit time while the meter rises in.
+// The hero belongs to the delivery step: it folds away in the exit time as the amount step arrives (its pump meter
+// rises once the hero has gone).
 const HERO_AWAY_MS = 200;
 const HERO_BACK_MS = 280;
 // The footer's surface (and its top line) fades away when the confirm step's slide floats over the content.
 const SURFACE_MS = 200;
+// A block that is re-measured while open (a meter switching form, a hint appearing) eases to its new height.
+const REMEASURE_MS = 200;
 // A focus that is not followed by a keyboard (a hardware keyboard) leaves compact mode after this long.
 const KEYBOARD_GRACE_MS = 900;
 // The keyboard briefly hides while focus moves between steps (the note's «تم» opening the amount): wait this long
@@ -61,25 +64,25 @@ type Measurable = { measureLayout?: (relative: unknown, done: (x: number, y: num
 // and the focused field together; otherwise it stays in the form, under the field.
 const ComposerDock = createContext<{ docked: boolean; measure: (height: number) => void }>({ docked: false, measure: () => {} });
 /** The accessory's place in the form: empty while it is docked on the footer. */
+// While typing without room to dock it, the accessory steps aside (the field comes first); it returns with the keyboard.
 export function UndockedAccessory({ children }: { children: React.ReactNode }) {
   const { docked, measure } = useContext(ComposerDock);
-  return docked ? null : <View onLayout={(event) => measure(event.nativeEvent.layout.height)}>{children}</View>;
+  const compact = useContext(ComposerMode).compact;
+  return docked || compact ? null : <View onLayout={(event) => measure(event.nativeEvent.layout.height)}>{children}</View>;
 }
 
-// Whether the composer is in keyboard (compact) mode, for content that condenses with it (the amount's pump meter).
-const ComposerMode = createContext(false);
-export const useComposerCompact = () => useContext(ComposerMode);
+// Whether the composer is in keyboard (compact) mode, for content that changes with it (a counter out of sight stops
+// rolling), and the fold that drives the expanded-only blocks.
+const ComposerMode = createContext<{ compact: boolean; expanded: SharedValue<number> | null }>({ compact: false, expanded: null });
+export const useComposerCompact = () => useContext(ComposerMode).compact;
 
-// A block that belongs above the field under it while typing (the amount's pump meter): the focus scroll keeps it in
-// view with the field when the view can hold both.
-const ComposerLeadSlot = createContext<(node: unknown) => void>(() => {});
-export function ComposerLead({ children }: { children: React.ReactNode }) {
-  const register = useContext(ComposerLeadSlot);
-  const compact = useContext(ComposerMode);
-  const node = useRef<React.ComponentRef<typeof View>>(null);
-  useEffect(() => { register(node.current); return () => register(null); }, [register]);
-  // While typing it sits closer to its field (the step's gap less 8dp), so the two read as one block and fit together.
-  return <View ref={node} collapsable={false} style={compact ? stylesStatic.leadCompact : undefined}>{children}</View>;
+/** A block of the step shown only while the keyboard is closed (the amount's pump meter, whose place the strip takes
+ *  while typing): it folds away with the hero and takes the step's gap with it. `bleed`: room around it for its shadow,
+ *  which the fold would otherwise clip. */
+export function ExpandedOnly({ children, gap = 0, bleed = 0, testID }: { children: React.ReactNode; gap?: number; bleed?: number; testID?: string }) {
+  const { compact, expanded } = useContext(ComposerMode);
+  if (!expanded) return <>{children}</>;
+  return <Fold shown={expanded} open={!compact} gap={gap} bleed={bleed} testID={testID}>{children}</Fold>;
 }
 
 function focusedInput(): unknown {
@@ -90,10 +93,11 @@ function focusedInput(): unknown {
 
 export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway = false, strip, steps, step, children, footer, floatFooter = false, accessory, onClose, busy, front, handle }: {
   visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
-  /** The step shows its own summary (the amount's pump meter): the hero folds away while it is on screen. */
+  /** The step has no use for the hero (the amount step shows its own meter, the confirm step its summary): it folds away. */
   heroAway?: boolean;
-  /** What the slim strip under the title bar shows while the keyboard is open (the hero folds away). */
-  strip?: ComposerStripModel & { hidden: boolean };
+  /** What the slim strip under the title bar shows while the keyboard is open (the hero folds away). `over`: the
+   *  request is more than is available (the strip's gauge turns to the attention meaning). */
+  strip?: ComposerStripModel & { hidden: boolean; over?: boolean };
   /** A row attached to the top of the footer while the keyboard is open (the amount's quick picks). */
   accessory?: React.ReactNode;
   children: React.ReactNode; footer: React.ReactNode; onClose: () => void; busy: boolean; front: React.ReactNode;
@@ -150,14 +154,12 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   useEffect(() => { compactRef.current = compact; }, [compact]);
   // The label above a field's box (one small line and the gap) plus the box's padding above its text.
   const labelSpace = Math.round(21 * textScale) + space.xs + 10;
-  // The amount's pump meter, kept in view above its field while typing (see ComposerLead).
-  const lead = useRef<unknown>(null);
-  const registerLead = useCallback((node: unknown) => { lead.current = node; }, []);
   // The floating footer covers the foot of the scroll view: what the view really shows is that much shorter.
   const covered = useRef(0);
 
-  // Brings the target into place: a focused field just under the strip while typing (with its lead above it when there
-  // is room for both); after the keyboard closes, the smallest scroll that keeps it in view; an opened picker to the top.
+  // Brings the target into place: a focused field just under the strip while typing (on the amount step the strip is the
+  // meter, so the field sits right under what it changes); after the keyboard closes, the smallest scroll that keeps it
+  // in view; an opened picker to the top.
   const place = useCallback((after: "focus" | "hide" | "node", delay: number) => {
     clearTimeout(placeTimer.current);
     placeTimer.current = setTimeout(() => {
@@ -175,20 +177,12 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
       node?.measureLayout?.(host, (_x, y, _w, h) => {
         const { height, content: total, y: at } = viewport.current;
         const maxScroll = total - height;
-        const go = (leadTop?: number) => {
-          const next = aim.align === "top"
-            ? focusScrollTarget({ fieldTop: y, labelSpace: 0, margin: space.sm, maxScroll })
-            : after === "hide"
-              ? keepVisibleTarget({ top: y - labelSpace, bottom: y + h, scroll: at, viewport: height - covered.current, margin: space.md, maxScroll })
-              // The box reaches 6dp below its text. With the meter above, a 2dp margin each way leaves the pair room
-              // on a 360×640 phone (the meter right under the strip, the box right above the footer).
-              : focusScrollTarget({ fieldTop: y, labelSpace, margin: leadTop == null ? space.sm : 2, maxScroll, leadTop, fieldBottom: y + h + 6, viewport: height });
-          if (Math.abs(next - at) > 2) scroll.current?.scrollTo({ y: next, animated: true });
-        };
-        const above = lead.current as Measurable | null;
-        if (aim.align !== "field" || after === "hide" || !above?.measureLayout) { go(); return; }
-        // Only a lead right above the focused field counts (the amount's meter, not a block elsewhere in the step).
-        above.measureLayout(host, (_lx, leadY, _lw, leadH) => go(leadY + leadH <= y && y - (leadY + leadH) < 120 ? leadY : undefined), () => go());
+        const next = aim.align === "top"
+          ? focusScrollTarget({ fieldTop: y, labelSpace: 0, margin: space.sm, maxScroll })
+          : after === "hide"
+            ? keepVisibleTarget({ top: y - labelSpace, bottom: y + h, scroll: at, viewport: height - covered.current, margin: space.md, maxScroll })
+            : focusScrollTarget({ fieldTop: y, labelSpace, margin: space.sm, maxScroll });
+        if (Math.abs(next - at) > 2) scroll.current?.scrollTo({ y: next, animated: true });
       }, () => {});
     }, delay);
   }, [labelSpace]);
@@ -279,6 +273,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   }, [heroAway, away]);
   const heroShown = useDerivedValue(() => (1 - fold.get()) * (1 - away.get()));
   const railShown = useDerivedValue(() => 1 - fold.get());
+  const mode = React.useMemo(() => ({ compact, expanded: railShown }), [compact, railShown]);
 
   // The floating footer (the confirm step's slide): no surface or top line of its own, a fade of the composer's
   // background under it, and room at the foot of the content so its last line is never hidden. The surface of the
@@ -364,11 +359,10 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
             </View>
           </LinearGradient>
           {!!strip && <Fold shown={fold} open={compact} testID="composer-strip">
-            <ComposerStrip strip={strip} labels={steps} current={step} />
+            <ComposerStrip strip={strip} labels={steps} current={step} still={!compact} />
           </Fold>}
           <KeyboardFocus.Provider value={reveal}>
-          <ComposerMode.Provider value={compact}>
-          <ComposerLeadSlot.Provider value={registerLead}>
+          <ComposerMode.Provider value={mode}>
           <ComposerDock.Provider value={dock}>
           <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" style={styles.flex} scrollEventThrottle={64}
             onLayout={(event) => {
@@ -395,10 +389,11 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
             </View>
           </ScrollView>
           </ComposerDock.Provider>
-          </ComposerLeadSlot.Provider>
           </ComposerMode.Provider>
           </KeyboardFocus.Provider>
-          <View testID="composer-footer" onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setFooterHeight((current) => (current === height ? current : height)); }}
+          {/* Floating, only the footer's own controls take touches: the fade above them lets the content be scrolled. */}
+          <View testID="composer-footer" pointerEvents={floating ? "box-none" : "auto"}
+            onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setFooterHeight((current) => (current === height ? current : height)); }}
             style={[styles.footer, compact && styles.footerCompact, floating && styles.footerFloating]}>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.footerSurface, surfaceFace]} />
             <Animated.View pointerEvents="none" style={[styles.footerFade, fadeFace]}>
@@ -424,13 +419,20 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
  * The content is measured in an absolute layer inside the shell, so its height is known whatever the shell's height is
  * (a shut shell no longer measures its content as 0), a 0 measurement never replaces a real one, and the shell always
  * gets an explicit height: Reanimated keeps a style key it wrote earlier when a later frame leaves it out, so returning
- * no height once a 0 had been written kept the block shut on Android. */
-function Fold({ shown, open, lift = false, testID, children }: {
+ * no height once a 0 had been written kept the block shut on Android. A new height measured while open eases in
+ * (REMEASURE_MS) instead of jumping. `gap`: the space the parent puts after it, taken back as it folds. */
+function Fold({ shown, open, lift = false, gap = 0, bleed = 0, testID, children }: {
   /** 0 folded away, 1 shown. */
-  shown: SharedValue<number>; open: boolean; lift?: boolean; testID?: string; children: React.ReactNode;
+  shown: SharedValue<number>; open: boolean; lift?: boolean; gap?: number; bleed?: number; testID?: string; children: React.ReactNode;
 }) {
   const height = useSharedValue(0);
-  const shell = useAnimatedStyle(() => ({ height: height.get() * shown.get() }));
+  // The bleed is padding inside the clip, given back by negative margins in proportion, so the block takes its own
+  // height when shown and nothing when folded.
+  const shell = useAnimatedStyle(() => ({
+    height: height.get() * shown.get(),
+    marginTop: -bleed * shown.get(),
+    marginBottom: -bleed * shown.get() - gap * (1 - shown.get()),
+  }));
   const inner = useAnimatedStyle(() => {
     const t = shown.get();
     const h = height.get();
@@ -443,16 +445,23 @@ function Fold({ shown, open, lift = false, testID, children }: {
   });
   return (
     <Animated.View testID={testID} pointerEvents={open ? "box-none" : "none"} aria-hidden={!open} accessibilityElementsHidden={!open}
-      importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={[stylesStatic.fold, shell]}>
-      <Animated.View onLayout={(event) => { const h = event.nativeEvent.layout.height; if (h > 0) height.set(h); }}
-        pointerEvents={open ? "auto" : "none"} style={[stylesStatic.foldInner, inner]}>{children}</Animated.View>
+      importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={[stylesStatic.fold, bleed ? { marginHorizontal: -bleed } : null, shell]}>
+      <Animated.View onLayout={(event) => {
+        const h = event.nativeEvent.layout.height;
+        if (!(h > 0)) return;
+        const was = height.get();
+        if (open && was > 0 && Math.abs(was - h) > 1) height.set(withTiming(h, { duration: REMEASURE_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+        else height.set(h);
+      }}
+        pointerEvents={open ? "auto" : "none"} style={[stylesStatic.foldInner, bleed ? { padding: bleed } : null, inner]}>{children}</Animated.View>
     </Animated.View>
   );
 }
 
-/** The slim summary under the title bar while typing: the leading figure keeps its pump counter, small, and the step
- * rail has become the thin line along its foot. */
-function ComposerStrip({ strip, labels, current }: { strip: ComposerStripModel & { hidden: boolean }; labels: string[]; current: number }) {
+/** The slim summary under the title bar while typing. The leading figure is the one live counter on screen (a pump
+ * drum, small); the side figure stays still. Along its foot runs the step rail, folded into a line, or on the amount
+ * step the pump meter's gauge: the strip is the meter while the keyboard is open. `still`: out of sight, no rolling. */
+function ComposerStrip({ strip, labels, current, still }: { strip: ComposerStripModel & { hidden: boolean; over?: boolean }; labels: string[]; current: number; still: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const money = (value: number | null) => value == null ? "—" : strip.hidden ? "••••" : formatMoney(value);
@@ -463,18 +472,38 @@ function ComposerStrip({ strip, labels, current }: { strip: ComposerStripModel &
         <View style={styles.stripLead}>
           <Txt kind="caption" tone="onHero" numberOfLines={1} style={styles.stripLabel}>{strip.lead.label}</Txt>
           {strip.lead.value == null ? <Txt kind="body" tone="onHero" style={styles.bold}>—</Txt>
-            : <PumpCounter value={Math.max(0, strip.lead.value)} hidden={strip.hidden} color={color.onHero} size={18} accessible={false} />}
+            : <PumpCounter value={Math.max(0, strip.lead.value)} hidden={strip.hidden} color={color.onHero} size={18} drum shade={color.heroFrom}
+              accessible={false} still={still} />}
         </View>
         <View style={styles.stripSide}>
-          <Txt kind="caption" tone="onHero" numberOfLines={1} style={styles.stripLabel}>{strip.side.short ?? strip.side.label}</Txt>
+          <Txt kind="caption" tone="onHero" numberOfLines={1} style={styles.stripLabel}>{strip.side.label}</Txt>
           <Txt kind="small" tone="onHero" numberOfLines={1} style={styles.bold}>{money(strip.side.value)}</Txt>
         </View>
       </View>
-      {labels.length > 1 && <View accessible accessibilityRole="progressbar" accessibilityLabel={`الخطوة ${current + 1} من ${labels.length}، ${labels[current]}`}
-        accessibilityValue={{ min: 1, max: labels.length, now: current + 1 }} style={styles.stripTrack}>
-        <View style={[styles.stripFill, { width: `${share * 100}%` }]} />
-      </View>}
+      {strip.gauge ? <StripGauge ratio={strip.gauge.ratio} ticks={strip.gauge.ticks} hidden={strip.hidden} over={!!strip.over} />
+        : labels.length > 1 && <View accessible accessibilityRole="progressbar" accessibilityLabel={`الخطوة ${current + 1} من ${labels.length}، ${labels[current]}`}
+          accessibilityValue={{ min: 1, max: labels.length, now: current + 1 }} style={styles.stripTrack}>
+          <View style={[styles.stripFill, { width: `${share * 100}%` }]} />
+        </View>}
     </LinearGradient>
+  );
+}
+
+/** The pump meter's gauge along the strip's foot: gold anchored on the right, draining as the request grows, with a
+ * notch where each quick pick lands. Over the available amount it empties and the track takes the attention colour;
+ * a hidden balance shows an empty track. The figures say the same, so it is not read out on its own. */
+function StripGauge({ ratio, ticks, hidden, over }: { ratio: number; ticks: number[]; hidden: boolean; over: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const level = useSharedValue(ratio);
+  useEffect(() => { level.set(withTiming(ratio, { duration: 280, easing: EASE_OUT, reduceMotion: ReduceMotion.System })); }, [ratio, level]);
+  const fill = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, level.get())) * 100}%` }));
+  return (
+    <View testID="composer-strip-gauge" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
+      style={[styles.stripTrack, styles.stripGauge, over && !hidden && { backgroundColor: color.warning }]}>
+      {!hidden && !over && <Animated.View style={[styles.stripFill, fill]} />}
+      {!hidden && !over && ticks.map((at) => <View key={at} style={[styles.stripTick, { right: `${at * 100}%` }]} />)}
+    </View>
   );
 }
 
@@ -510,7 +539,6 @@ function ComposerSteps({ labels, current }: { labels: string[]; current: number 
 const stylesStatic = StyleSheet.create({
   fold: { overflow: "hidden" },
   foldInner: { position: "absolute", top: 0, left: 0, right: 0 },
-  leadCompact: { marginBottom: space.xs - space.md },
 });
 
 const useStyles = themedStyles((color) => StyleSheet.create({
@@ -533,6 +561,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // The folded rail: a hairline track across the strip's foot, filled from the right as the steps advance.
   stripTrack: { height: 3, marginTop: 6, marginHorizontal: -space.lg, backgroundColor: "rgba(255,250,240,0.16)" },
   stripFill: { position: "absolute", right: 0, top: 0, bottom: 0, backgroundColor: color.gold },
+  // The gauge reads a little heavier than the step line it replaces.
+  stripGauge: { height: 4 },
+  stripTick: { position: "absolute", top: 0, bottom: 0, width: 2, marginRight: -1, backgroundColor: color.onHero, opacity: 0.6 },
   steps: { ...rtlRow, paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xs },
   track: { position: "absolute", top: space.md + 13, height: 2, backgroundColor: color.line },
   trackFill: { position: "absolute", top: space.md + 13, height: 2, backgroundColor: color.brand },

@@ -2,8 +2,12 @@
 // on its strip (rolling through 9→0 or 0→9 instead of rewinding), when each place starts, and which wheels enter or
 // leave when the number of digits changes. PumpCounter draws them.
 
-/** A wheel's strip prints 0–9 twice, so a roll of up to nine steps either way stays on it. */
-export const DRUM_FIGURES = 20;
+/** A wheel's strip prints 0–9 twice, so a roll of up to nine steps either way stays on it, and one more 0 at its foot:
+ *  a down roll caught between 9 and 10 starts just past position 19, and the half below must still show a figure. */
+export const DRUM_FIGURES = 21;
+export function drumStrip(): string[] {
+  return Array.from({ length: DRUM_FIGURES }, (_, index) => String(index % 10));
+}
 export type RollDirection = 1 | -1;
 
 /** The figure as every amount in the apps reads: Latin digits, thousands grouped with commas, up to two decimals. A
@@ -92,4 +96,14 @@ export function drumSlots(previous: string, next: string): DrumSlot[] {
   const position = (slot: DrumSlot) => Number(slot.key.slice(1));
   // Left to right: the highest position first; where a separator and a digit swap at one position, the leaving one first.
   return merged.sort((a, b) => position(b) - position(a) || (a.state === "leave" ? -1 : b.state === "leave" ? 1 : 0));
+}
+
+/** The next slots, with the wheels of an earlier change that are still collapsing (not in the new figure) kept leaving,
+ *  so a second change mid-collapse does not snap the row narrower. */
+export function carryLeaving(previous: DrumSlot[], next: DrumSlot[]): DrumSlot[] {
+  const present = new Set(next.map(({ key }) => key));
+  const leaving = previous.filter((slot) => slot.state === "leave" && !present.has(slot.key));
+  if (!leaving.length) return next;
+  const position = (slot: DrumSlot) => Number(slot.key.slice(1));
+  return [...next, ...leaving].sort((a, b) => position(b) - position(a) || (a.state === "leave" ? -1 : b.state === "leave" ? 1 : 0));
 }

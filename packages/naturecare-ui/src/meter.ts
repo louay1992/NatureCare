@@ -14,19 +14,30 @@ export type PumpMeterModel = {
   isOver: boolean;
   /** Where each mark (a quick-pick amount) leaves the gauge, as a share in (0, 1), largest first. */
   ticks: number[];
+  /** The same ticks with the label of their pick («¼», «½»), when it has one. */
+  tickMarks: { at: number; label?: string }[];
 };
+
+/** A quick-pick amount, optionally labelled for its tick. */
+export type MeterMark = number | { amount: number; label?: string };
 
 // Money is compared in piastres, so 100.3 − 0.1 is 100.2 and not 100.19999.
 const cents = (n: number) => Math.round(n * 100);
 
-export function pumpMeterModel({ available, requested, marks = [] }: { available: number; requested?: number | null; marks?: number[] }): PumpMeterModel {
+export function pumpMeterModel({ available, requested, marks = [] }: { available: number; requested?: number | null; marks?: MeterMark[] }): PumpMeterModel {
   const have = Number.isFinite(available) ? Math.max(0, cents(available)) : 0;
   const ask = typeof requested === "number" && Number.isFinite(requested) && requested > 0 ? cents(requested) : 0;
   const left = Math.max(0, have - ask);
-  const ticks = have > 0
-    ? [...new Set(marks.filter((mark) => Number.isFinite(mark)).map((mark) => 1 - cents(mark) / have))]
-      .filter((share) => share > 0 && share < 1).sort((a, b) => b - a)
-    : [];
+  const labelled = new Map<number, string | undefined>();
+  if (have > 0) {
+    for (const mark of marks) {
+      const amount = typeof mark === "number" ? mark : mark.amount;
+      if (!Number.isFinite(amount)) continue;
+      const share = 1 - cents(amount) / have;
+      if (share > 0 && share < 1 && !labelled.has(share)) labelled.set(share, typeof mark === "number" ? undefined : mark.label);
+    }
+  }
+  const ticks = [...labelled.keys()].sort((a, b) => b - a);
   return {
     remaining: left / 100,
     requested: ask / 100,
@@ -34,6 +45,7 @@ export function pumpMeterModel({ available, requested, marks = [] }: { available
     over: Math.max(0, ask - have) / 100,
     isOver: ask > have,
     ticks,
+    tickMarks: ticks.map((at) => ({ at, label: labelled.get(at) })),
   };
 }
 

@@ -977,7 +977,8 @@ const server = http.createServer((q, r) => {
   await shot("11c-pickup-delivery");
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
   // «عدّاد الكازية» sits right above the amount field and follows the typing and the quick picks (one element speaks
-  // for it: the available amount after this request). Over the available amount it turns to the warning line.
+  // for it: what is available to take, then what stays available after the request, under one name everywhere). Over
+  // the available amount it only changes colour; the field says by how much.
   const meter = page.getByTestId("pump-meter");
   await meter.waitFor();
   assert.equal(await meter.count(), 1, "one pump meter on the amount step");
@@ -985,7 +986,7 @@ const server = http.createServer((q, r) => {
     const meters = document.querySelectorAll('[data-testid="pump-meter"]');
     return meters.length === 1 && meters[0].getAttribute("aria-label") === label;
   }, [label]);
-  await meterSays("المتاح للقبض بعد هذا الطلب 70,425 ليرة سورية");
+  await meterSays("المتاح للقبض 70,425 ليرة سورية");
   await meter.getByText("المتاح للقبض", { exact: true }).waitFor();
   await meter.getByText(/^من أصل 70,425\sل\.س$/).waitFor();
   {
@@ -994,35 +995,47 @@ const server = http.createServer((q, r) => {
     assert.ok(above.y + above.height <= field.y, "the meter sits above the amount field");
   }
   assert.equal(await page.getByText("المتاح بعد الحجز", { exact: true }).count(), 0, "the amount step no longer repeats the available row");
+  // The fee and the minimum sit under the field, and the quick picks share one row that never wraps.
+  await page.getByText(/^الحد الأدنى 5,000\sل\.س · الأجرة 2,000\sل\.س$/).waitFor();
+  {
+    const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).boundingBox()));
+    assert.ok(chips.every((chip) => chip && Math.abs(chip.y - chips[0].y) < 1), "the quick picks share one row");
+  }
+  // Thousands separators while typing; the plain figure is what the form keeps.
   await amount.fill("50000");
-  await meterSays("المتاح للقبض بعد هذا الطلب 20,425 ليرة سورية");
-  await page.getByRole("button", { name: "ربع الرصيد", exact: true }).click();
-  assert.equal(await amount.inputValue(), "17000");
-  await meterSays("المتاح للقبض بعد هذا الطلب 53,425 ليرة سورية");
+  assert.equal(await amount.inputValue(), "50,000");
+  await meterSays("المتاح بعد الطلب 20,425 ليرة سورية");
+  await meter.getByText("المتاح بعد الطلب", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "ربع المتاح", exact: true }).click();
+  assert.equal(await amount.inputValue(), "17,000");
+  await meterSays("المتاح بعد الطلب 53,425 ليرة سورية");
   await amount.fill("80000");
-  await meterSays("المبلغ المطلوب أكثر من المتاح للقبض بـ 9,575 ليرة سورية");
-  await meter.getByText(/^أكثر من المتاح بـ\s9,575\sل\.س$/).waitFor();
+  await meterSays("المبلغ المطلوب أكثر من المتاح بـ 9,575 ليرة سورية");
+  await page.getByText(/^أكثر من المتاح بـ\s9,575\sل\.س$/).waitFor();
+  assert.equal(await meter.getByText(/^أكثر من المتاح/).count(), 0, "the meter shows colour only; the field gives the words");
   await shot("11d-pickup-meter-over");
-  await page.getByRole("button", { name: "كامل المتاح", exact: true }).click();
-  assert.equal(await amount.inputValue(), "70425");
-  await meterSays("المتاح للقبض بعد هذا الطلب 0 ليرة سورية");
+  await amount.fill("3000");
+  await page.getByText(/^أقل من الحد الأدنى للقبض \(5,000\sل\.س\)$/).waitFor();
+  await page.getByRole("button", { name: "كل المتاح", exact: true }).click();
+  assert.equal(await amount.inputValue(), "70,425");
+  await meterSays("المتاح بعد الطلب 0 ليرة سورية");
   await amount.fill("٥٠٠٠٠");
+  assert.equal(await amount.inputValue(), "50,000");
   await page.getByRole("button", { name: "تعديل", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).inputValue(), "عند المدخل");
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
-  assert.equal(await amount.inputValue(), "٥٠٠٠٠");
+  assert.equal(await amount.inputValue(), "50,000");
   await page.getByText("48,000 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).click();
   await page.getByText("20,425 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
-  await page.getByText("المتاح للقبض بعد الطلب", { exact: true }).waitFor();
+  await page.getByText("المتاح بعد الطلب", { exact: true }).filter({ visible: true }).first().waitFor();
   assert.equal(await page.getByRole("button", { name: "تأكيد بالضغط", exact: true }).count(), 0, "no tap alternative under the slide");
   {
     // The slide floats over the content: scrolled to the end, the last line of the step sits clear of it. The hero
-    // (folded away on the amount step) has unfolded again first.
+    // belongs to the delivery step and stays folded here.
     await page.waitForFunction(() => {
       const hero = document.querySelector('[data-testid="composer-hero"]');
-      const inner = hero?.firstElementChild;
-      return !!inner && inner.getBoundingClientRect().height > 0 && Math.abs(hero.getBoundingClientRect().height - inner.getBoundingClientRect().height) < 1;
+      return !!hero && hero.getBoundingClientRect().height < 1;
     });
     const last = page.getByText(/^يُحجز المبلغ من رصيدك حتى التسليم/);
     await last.evaluate((element) => {
@@ -1052,7 +1065,12 @@ const server = http.createServer((q, r) => {
   await page.getByRole("textbox", { name: "ملاحظة التسليم", exact: true }).fill("الباب الثاني");
   await page.getByRole("button", { name: "متابعة إلى المبلغ", exact: true }).click();
   await amount.fill("٥٥٠٠٠");
+  assert.equal(await amount.inputValue(), "55,000");
+  await page.waitForTimeout(400);
+  await shot("12c-pickup-edit-amount");
   await page.getByRole("button", { name: "مراجعة وتأكيد", exact: true }).click();
+  // Editing keeps a button: the slide is for a new request only.
+  assert.equal(await page.getByTestId("pickup-slide").count(), 0, "an edit confirms with a button");
   await page.getByRole("button", { name: "حفظ تعديل طلب القبض", exact: true }).click();
   await page.getByText("حُفظ تعديل طلب القبض وسُوّي الحجز.", { exact: true }).waitFor();
   assert.equal(statement.withdrawals[0].amount, 55000);
@@ -1091,6 +1109,17 @@ const server = http.createServer((q, r) => {
     const knob = document.querySelector('[data-testid="pickup-slide-thumb"]').getBoundingClientRect();
     return Math.abs(knob.x + knob.width / 2 - expected) < 2;
   }, x);
+  // Without dragging: one tap glides the thumb to the end and asks for a second; left alone, it glides home.
+  await thumb.click();
+  await page.getByText("اضغطي مرة أخرى للإرسال", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.waitForFunction((start) => {
+    const knob = document.querySelector('[data-testid="pickup-slide-thumb"]').getBoundingClientRect();
+    return knob.x + knob.width / 2 < start - 100;
+  }, x);
+  assert.equal(pickupCount, 1, "one tap does not send");
+  await page.waitForTimeout(3300);
+  await thumbAtRest();
+  assert.equal(pickupCount, 1, "the tap window lapses without sending");
   const rail = await page.getByTestId("pickup-slide").boundingBox();
   await page.mouse.move(x, y);
   await page.mouse.down();
