@@ -391,7 +391,7 @@ export default function App() {
   }, [loaded, fontError]);
   const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false, appearance: defaultAppearance });
   const report = useCallback((page: string, dark: boolean, appearance = defaultAppearance) => setChrome((c) => (
-    c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners
+    c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners && c.appearance.icons === appearance.icons
       ? c : { page, dark, appearance }
   )), []);
   return (

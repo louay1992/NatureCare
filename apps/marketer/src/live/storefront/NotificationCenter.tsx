@@ -9,9 +9,18 @@ import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { IconButton, rtlRow } from "./controls";
 import type { NoticeOrigin } from "./NotificationBell";
+import { bellMode, pushStatus, useIconStyle, useSignal } from "../../design/icons";
+
+// «متحرّك وتفاعلي»: what the bell's slash or warning mark means, in words (the classic centre is unchanged).
+const modeLines = {
+  muted: "تنبيهات الطلبات متوقفة على هذا الهاتف، ويمكنك تفعيلها من «حسابي».",
+  denied: "إذن الإشعارات مرفوض في إعدادات الهاتف، فلا تصلك التنبيهات خارج التطبيق.",
+} as const;
 
 export function NotificationCenter({ origin, unread, close, children }: { origin?: NoticeOrigin; unread: number; close: () => void; children: React.ReactNode }) {
   const color = usePalette();
+  const animatedIcons = useIconStyle() === "animated";
+  const mode = bellMode(useSignal(pushStatus));
   const insets = useSafeAreaInsets();
   const viewport = useWindowDimensions();
   const reduced = useReducedMotion();
@@ -54,7 +63,8 @@ export function NotificationCenter({ origin, unread, close, children }: { origin
         <View style={styles.fill}>
           <View style={[styles.header, { borderColor: color.line, backgroundColor: color.surface }]}>
             <View style={[styles.mark, { backgroundColor: color.brandSoft }]}><Bell color={color.brand} size={24} /></View>
-            <View style={styles.fill}><Txt kind="heading" accessibilityRole="header">الإشعارات</Txt><Txt kind="caption" tone="soft">{unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt></View>
+            <View style={styles.fill}><Txt kind="heading" accessibilityRole="header">الإشعارات</Txt><Txt kind="caption" tone="soft">{unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt>
+              {animatedIcons && mode !== "on" && <Txt kind="caption" tone={mode === "denied" ? "warning" : "soft"} testID="bell-mode-note">{modeLines[mode]}</Txt>}</View>
             <IconButton icon={X} label="إغلاق مركز الإشعارات" onPress={dismiss} />
           </View>
           {children}
