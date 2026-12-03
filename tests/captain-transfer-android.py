@@ -226,7 +226,8 @@ snapshot('home-bar')
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
-tap('الإعدادات والمزيد')
+# «حسابي» opens the hub from its store button «متجرك» (3.6 banking redesign; was «الإعدادات والمزيد»).
+tap('متجرك')
 tap('جوائز المسوّقات')
 find('لا جوائز مسندة إليك الآن', timeout=60)
 find('تحديث الجوائز')
@@ -281,8 +282,22 @@ drag(top, (top[0], low[1] + (low[1] - top[1]) // 2), 1400)
 after_top = node_center('اسحب لترتيب ' + ('BetaFixture' if top == first else 'AlphaFixture'))
 assert after_top[1] < low[1] - 10, f'the dropped row changed places with its neighbour: {after_top} vs {low}'
 snapshot('arrange-dragged')
-tap('حفظ')
+# The «N تغييرات» bar reviews the moved rows, then the review sheet saves them (3.6: was a plain «حفظ»).
+tap('مراجعة التغييرات')
+tap('اعتماد الترتيب', timeout=20)
+find('حُفظ ترتيبك', timeout=20)
 print('The manual arrange handle drags a row to a new place on Android.', flush=True)
+# The account and the statement as Android draws them: joined Arabic in chips and pills must not lose its last word
+# («كشف القبض» once drew as «كشف»). Captured for review in the report's artifacts.
+tap('حسابي')
+find('المتبقي لتسليمه للإدارة', timeout=60)
+time.sleep(1.5)
+snapshot('account-native')
+tap('كشف حساب')
+find('القبض', timeout=30)
+time.sleep(1)
+snapshot('statement-native')
+print('The account and statement screens were captured on Android.', flush=True)
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '

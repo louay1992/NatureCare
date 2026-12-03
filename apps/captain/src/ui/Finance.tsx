@@ -13,15 +13,16 @@
 // step; the receipt's stamp draws itself. Reduced motion lands everything at once.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
-import { AnimatedLogo as KitLogo, DayHeader, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, StoreButton, DayHeader, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
 import * as FileSystem from "expo-file-system/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pull, type Refresh } from "./motion";
-import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
+import { BackBar, Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { useBrandSource } from "../services/branding";
 import { SkeletonBlock } from "./Loading";
 import { StateButton } from "./StateButton";
 import { api } from "../services/api";
@@ -72,7 +73,8 @@ function kindTone(kind: string, colors: ReturnType<typeof useTheme>["colors"]) {
 /** «+100,000 ل.س»: a left-to-right mark first, so a signed amount reads in the same order as the balance above it
  *  (sign, digits, currency), never with the sign drifting after the number. */
 function signedText(sign: string, text: string) {
-  return "\u200e" + sign + text;
+  // Zero carries no direction: «0 د.أ», never «−0 د.أ».
+  return /^0(\D|$)/.test(text) ? "\u200e" + text : "\u200e" + sign + text;
 }
 const signed = (n: number, m: (n: number) => string) => signedText(Number(n) > 0 ? "+" : "−", m(Math.abs(Number(n))));
 
@@ -369,105 +371,160 @@ export function LedgerScreen({ currency, hidden, start, onBack, onOrder, onPeer 
 }
 
 // ───────── Statements ─────────
+const kindHint: Record<StatementDoc["kind"], string> = {
+  all: "كل حركات العهدة في الفترة، مع الرصيد الافتتاحي والختامي",
+  pickups: "طلبات القبض المسلّمة: صافي المسوّقات وأجرتك",
+  payments: "ما سلّمته للإدارة في الفترة",
+  wages: "أجور التوصيل والقبض، وليست جزءاً من العهدة",
+};
+/** «كشف حساب» (redesigned 2 December 2026): the kind and the period as segmented choices (a real calendar for a custom
+ *  period), a waiting state with the NatureCare logo while it is issued, then the statement as a document: its number
+ *  (copyable), the four totals, its entries (the first twenty, the rest unfold), and PDF or Excel. */
 export function StatementScreen({ currency, hidden, start, onBack }: { currency: string; hidden: boolean; start?: StatementDoc["kind"]; onBack: () => void }) {
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
   const [kind, setKind] = useState<StatementDoc["kind"]>(start || "all");
   const [period, setPeriod] = useState<Period>("today");
   const [custom, setCustom] = useState({ from: shiftDay(today, -6), to: today });
-  const [doc, setDoc] = useState<StatementDoc | null>(null), [error, setError] = useState("");
+  const [picking, setPicking] = useState(false);
+  const [doc, setDoc] = useState<StatementDoc | null>(null), [error, setError] = useState(""), [issuing, setIssuing] = useState(false);
+  const [all, setAll] = useState(false), [copied, setCopied] = useState(false);
   const r = range(period, custom, today);
   const m = (n: number) => (hidden ? "••••" : money(n, currency));
   const share = async (uri: string, mime: string) => {
     if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: doc?.reference });
   };
+  const issue = async () => {
+    setError(""); setIssuing(true); setAll(false);
+    try { setDoc(await api.issueStatement(r.from, r.to, kind)); }
+    catch (e) { setError((e as Error).message); throw e; }
+    finally { setIssuing(false); }
+  };
+  const rangeText = r.from === r.to ? dayTitle(r.from, today) : `${weekday(r.from)} ${dayDate(r.from)} ← ${weekday(r.to)} ${dayDate(r.to)}`;
+  const rows = doc ? (all ? doc.rows : doc.rows.slice(0, 20)) : [];
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={s.content} testID="statement-screen">
-      <View style={[s.row, { gap: 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى حسابي" onPress={onBack} style={s.iconButton}><Icon name="back" size={20} /></Pressable>
-        <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>كشف حساب</Text>
-      </View>
-      <Text style={{ fontWeight: "700" }}>نوع الكشف</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {statementKinds.map(([k, label]) => (
-          <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: kind === k }} onPress={() => { setKind(k); setDoc(null); }}
-            style={[s.chip, { minHeight: 44, backgroundColor: kind === k ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }]}>
-            <Text style={{ color: kind === k ? "#fff" : colors.text, fontWeight: "700" }}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={{ fontWeight: "700" }}>الفترة</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {(Object.keys(periodLabel) as Period[]).map((p) => (
-          <Pressable key={p} accessibilityRole="radio" accessibilityState={{ checked: period === p }} onPress={() => { setPeriod(p); setDoc(null); }}
-            style={[s.chip, { minHeight: 44, backgroundColor: period === p ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }]}>
-            <Text style={{ color: period === p ? "#fff" : colors.text, fontWeight: "700" }}>{periodLabel[p]}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {period === "custom" && (
-        <Card style={{ gap: 8 }}>
-          {(["from", "to"] as const).map((k) => (
-            <View key={k} style={[s.row, { gap: 8 }]}>
-              <Text style={[s.muted, { width: 40 }]}>{k === "from" ? "من" : "إلى"}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="يوم أبكر" onPress={() => setCustom((c) => ({ ...c, [k]: shiftDay(c[k], -1) }))} style={s.iconButton}><Icon name="minus" size={16} /></Pressable>
-              <Text style={{ flex: 1, textAlign: "center", fontWeight: "700", fontVariant: ["tabular-nums"] }}>{custom[k]}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="يوم أبعد" onPress={() => setCustom((c) => ({ ...c, [k]: shiftDay(c[k], 1) > today ? c[k] : shiftDay(c[k], 1) }))} style={s.iconButton}><Icon name="plus" size={16} /></Pressable>
-            </View>
-          ))}
-          {custom.from > custom.to && <Text style={{ color: colors.red }}>بداية الفترة بعد نهايتها</Text>}
-        </Card>
-      )}
-      <StateButton testID="statement-preview" label="معاينة الكشف" icon="eye" doneLabel="جاهز" disabled={r.from > r.to} onPress={async () => {
-        setError("");
-        try { setDoc(await api.issueStatement(r.from, r.to, kind)); } catch (e) { setError((e as Error).message); throw e; }
-      }} />
-      {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-      {doc && (
-        <Card style={{ gap: 8 }} testID="statement-doc">
-          <View style={s.row}>
-            <Text style={{ fontWeight: "700", flex: 1 }}>{statementKinds.find(([k]) => k === doc.kind)?.[1]}</Text>
-            <Text style={[s.muted, { fontVariant: ["tabular-nums"] }]}>{doc.reference}</Text>
-          </View>
-          <Text style={s.muted}>{doc.captain} · {doc.from} ← {doc.to} · {doc.currency}</Text>
-          {doc.kind === "wages" ? (
-            <Text style={{ fontWeight: "700" }}>إجمالي الأجور {m(doc.total_in)}</Text>
-          ) : (
-            <View style={[s.row, { flexWrap: "wrap", gap: 10 }]}>
-              {[["الافتتاحي", m(doc.opening)], ["الزيادات", "+" + m(doc.total_in)], ["النقص", "−" + m(doc.total_out)], ["الختامي", m(doc.closing)]].map(([k, v]) => (
-                <View key={k} style={{ minWidth: "40%", flexGrow: 1 }}><Text style={[s.muted, { fontSize: 12 }]}>{k}</Text><Text style={{ fontWeight: "700" }}>{v}</Text></View>
-              ))}
-            </View>
-          )}
-          <Text style={s.muted}>{doc.rows.length} حركة</Text>
-          {doc.rows.slice(0, 20).map((x, i) => (
-            <View key={i} style={[s.row, { gap: 6, borderTopWidth: 1, borderColor: colors.border, paddingTop: 6 }]}>
-              <Text style={[s.muted, { fontSize: 12, width: 56 }]}>{clock(x.at)}</Text>
-              <Text numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{x.title}{x.order_no ? " #" + x.order_no : x.request_no ? " #" + x.request_no : ""}</Text>
-              <Text style={{ fontSize: 13, fontWeight: "700", color: Number(x.amount) < 0 ? colors.red : colors.green }}>{m(x.amount)}</Text>
-            </View>
-          ))}
-          {doc.rows.length > 20 && <Text style={s.muted}>و{doc.rows.length - 20} حركة أخرى في الملف</Text>}
+      <BackBar label="رجوع إلى حسابي" onPress={onBack} title="كشف حساب" />
+      <Rise>
+        <Card style={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17 }}>نوع الكشف</Text>
+          <Segmented label="نوع الكشف" value={kind} onChange={(k) => { setKind(k); setDoc(null); }} options={statementKinds.map(([k, label]) => ({
+            key: k, label: label.replace(/^كشف /, ""), accessibilityLabel: label, testID: "statement-kind-" + k,
+          }))} />
+          <Text style={[s.muted, { fontSize: 13 }]}>{kindHint[kind]}</Text>
+          <View style={s.hr} />
           <View style={[s.row, { gap: 8 }]}>
-            <View style={{ flex: 1 }}>
-              <StateButton testID="statement-pdf" label="PDF" icon="receipt" doneLabel="تم" onPress={async () => {
-                const { uri } = await Print.printToFileAsync({ html: statementHtml(doc), base64: false });
-                const target = FileSystem.cacheDirectory + statementName(doc, "pdf");
-                await FileSystem.moveAsync({ from: uri, to: target }).catch(() => {});
-                await share(target, "application/pdf").catch(() => share(uri, "application/pdf"));
-              }} />
+            <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>الفترة</Text>
+            {period === "custom" && (
+              <Pressable accessibilityRole="button" accessibilityLabel="تعديل الفترة" onPress={() => setPicking(true)} style={[s.row, { gap: 4, minHeight: 36, paddingHorizontal: 8 }]}>
+                <Icon name="calendar" size={14} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>تعديل</Text>
+              </Pressable>
+            )}
+            <Text style={[s.muted, { fontSize: 12 }]}>{rangeText}</Text>
+          </View>
+          <Segmented label="فترة الكشف" maxInTrack={4} value={period} onChange={(p) => { if (p === "custom") setPicking(true); else { setPeriod(p); setDoc(null); } }} options={[
+            { key: "today", label: "اليوم" }, { key: "week", label: "7 أيام", accessibilityLabel: "آخر 7 أيام" },
+            { key: "month", label: "الشهر", accessibilityLabel: "هذا الشهر" }, { key: "custom", label: "فترة", accessibilityLabel: "فترة مخصصة" },
+          ]} />
+          <StateButton testID="statement-preview" label={doc ? "تحديث الكشف" : "إصدار الكشف"} icon="eye" doneLabel="جاهز" onPress={issue} />
+        </Card>
+      </Rise>
+      {issuing && !doc && (
+        <View style={[s.card, { alignItems: "center", gap: 8, paddingVertical: 24 }]}>
+          <KitLogo size={56} mode="wait" label="جارٍ إصدار الكشف" />
+          <Text style={s.muted}>جارٍ إصدار الكشف…</Text>
+        </View>
+      )}
+      {!!error && (
+        <View style={[s.notice, { backgroundColor: colors.dangerFill, gap: 6 }]}>
+          <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{error}</Text>
+          <StateButton outline label="إعادة المحاولة" onPress={issue} />
+        </View>
+      )}
+      {doc && (
+        <Rise>
+          <View testID="statement-doc" style={[s.card, { gap: 10, padding: 0, overflow: "hidden" }]}>
+            <View style={{ backgroundColor: colors.navy, padding: 16, gap: 6 }}>
+              <View style={[s.row, { gap: 8 }]}>
+                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 17, flex: 1 }}>{statementKinds.find(([k]) => k === doc.kind)?.[1]}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={copied ? "نُسخ رقم الكشف" : "نسخ رقم الكشف " + doc.reference}
+                  onPress={() => { void Clipboard.setStringAsync(doc.reference).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }); }}
+                  hitSlop={8} style={[s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,.16)" }]}>
+                  <Icon name={copied ? "check" : "copy"} size={13} color="#fff" />
+                  <Text style={{ color: "#fff", fontSize: 12, fontVariant: ["tabular-nums"] }}>{doc.reference}</Text>
+                </Pressable>
+              </View>
+              <Text style={{ color: "rgba(255,255,255,.8)", fontSize: 13 }}>{doc.captain} · {rangeText} · {doc.currency}</Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <StateButton testID="statement-xlsx" outline label="Excel" icon="chart" doneLabel="تم" onPress={async () => {
-                const target = FileSystem.cacheDirectory + statementName(doc, "xlsx");
-                await FileSystem.writeAsStringAsync(target, base64(statementXlsx(doc)), { encoding: FileSystem.EncodingType.Base64 });
-                await share(target, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-              }} />
+            <View style={{ paddingHorizontal: 16, gap: 10 }}>
+              {doc.kind === "wages" ? (
+                <View style={[s.row, { gap: 8 }]}><Text style={{ flex: 1, fontWeight: "700" }}>إجمالي الأجور</Text><Text style={{ fontWeight: "700", fontSize: 18, color: colors.green }}>{m(doc.total_in)}</Text></View>
+              ) : (
+                <View style={[s.row, { flexWrap: "wrap", gap: 10 }]}>
+                  {[["الافتتاحي", m(doc.opening)], ["الزيادات", signedText("+", m(doc.total_in))], ["النقص", signedText("−", m(doc.total_out))], ["الختامي", m(doc.closing)]].map(([k, v], i) => (
+                    <View key={k} style={{ minWidth: "44%", flexGrow: 1, padding: 10, borderRadius: 14, backgroundColor: i === 3 ? colors.soft : colors.bg }}>
+                      <Text style={[s.muted, { fontSize: 12 }]}>{k}</Text>
+                      <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              <Text style={[s.muted, { fontSize: 12 }]}>{doc.rows.length} حركة</Text>
+            </View>
+            {doc.rows.length ? (
+              <View style={{ borderTopWidth: 1, borderColor: colors.border }}>
+                {rows.map((x, i) => {
+                  const tone = kindTone(x.kind, colors);
+                  return (
+                    <View key={i} style={[s.row, { gap: 10, paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: colors.border }]}>
+                      <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}><Icon name={ledgerIcon(x.kind)} size={15} color={tone.ink} /></View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700" }}>{x.title}{x.order_no ? " " + iso("#" + x.order_no) : x.request_no ? " " + iso("#" + x.request_no) : ""}</Text>
+                        <Text style={[s.muted, { fontSize: 11 }]}>{dayDate(damascusDay(x.at))} · {clock(x.at)}</Text>
+                      </View>
+                      <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{signed(x.amount, m)}</Text>
+                    </View>
+                  );
+                })}
+                {doc.rows.length > 20 && (
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setAll(!all)}
+                    style={[s.row, { justifyContent: "center", gap: 6, minHeight: 44, borderTopWidth: 1, borderColor: colors.border }]}>
+                    <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>{all ? "إظهار أقل" : `عرض كل الحركات (${doc.rows.length})`}</Text>
+                    <View style={{ transform: [{ rotate: all ? "180deg" : "0deg" }] }}><Icon name="chev" size={14} color={colors.primary} /></View>
+                  </Pressable>
+                )}
+              </View>
+            ) : (
+              <Text style={[s.muted, { textAlign: "center", paddingBottom: 6 }]}>لا حركات في هذه الفترة.</Text>
+            )}
+            <View style={[s.row, { gap: 8, padding: 16, paddingTop: 4 }]}>
+              <View style={{ flex: 1 }}>
+                <StateButton testID="statement-pdf" label="PDF" icon="receipt" doneLabel="تم" onPress={async () => {
+                  const { uri } = await Print.printToFileAsync({ html: statementHtml(doc), base64: false });
+                  const target = FileSystem.cacheDirectory + statementName(doc, "pdf");
+                  await FileSystem.moveAsync({ from: uri, to: target }).catch(() => {});
+                  await share(target, "application/pdf").catch(() => share(uri, "application/pdf"));
+                }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <StateButton testID="statement-xlsx" outline label="Excel" icon="chart" doneLabel="تم" onPress={async () => {
+                  const target = FileSystem.cacheDirectory + statementName(doc, "xlsx");
+                  await FileSystem.writeAsStringAsync(target, base64(statementXlsx(doc)), { encoding: FileSystem.EncodingType.Base64 });
+                  await share(target, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                }} />
+              </View>
             </View>
           </View>
-        </Card>
+        </Rise>
       )}
     </ScrollView>
+      {picking && (
+        <RangeSheet today={today} initial={period === "custom" ? custom : { from: r.from, to: r.to }} onClose={() => setPicking(false)}
+          onApply={(x) => { setCustom(x); setPeriod("custom"); setPicking(false); setDoc(null); }} />
+      )}
+    </View>
   );
 }
 
@@ -662,6 +719,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   onPeer?: () => void;
 }) {
   const { colors, s } = useTheme();
+  const brand = useBrandSource();
   const [today] = useState(() => damascusDay());
   const [period, setPeriod] = useState<Period>("today");
   const [custom, setCustom] = useState({ from: shiftDay(today, -6), to: today });
@@ -733,10 +791,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي · {captain}</Text>
             </View>
             <EyeToggle hidden={hidden} onPress={onToggleHidden} />
-            <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الإعدادات والمزيد" onPress={onHub}
-              style={[s.iconButton, { backgroundColor: colors.soft }]}>
-              <Text style={{ fontWeight: "700", color: colors.primary, fontSize: 17 }}>{(captain.trim()[0] || "ك").toUpperCase()}</Text>
-            </Pressable>
+            {/* «متجرك»: the store's own logo, animated, leads to everything else and the settings. */}
+            <StoreButton testID="open-hub" image={brand} label="متجرك" hint="الوجهات الأخرى والتفضيلات والإعدادات" onPress={onHub} />
           </View>
         </Rise>
         {/* The custody card: what is owed to the administration now, split into available and reserved. */}
@@ -770,9 +826,9 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             )}
             <View style={[s.row, { gap: 10, marginTop: 2 }]}>
               <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={() => setHow(true)}
-                style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: pressed ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.18)" }]}>
+                style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, flexShrink: 0, paddingHorizontal: 14, borderRadius: 20, backgroundColor: pressed ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.18)" }]}>
                 <Icon name="chart" size={16} color="#fff" />
-                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>كيف تكوّن؟</Text>
+                <Text numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>كيف تكوّن؟</Text>
               </Pressable>
               <Text style={{ color: "rgba(255,255,255,.78)", fontSize: 12, flex: 1 }}>نقد الشركة بعهدتك، وليس أرباحك</Text>
             </View>

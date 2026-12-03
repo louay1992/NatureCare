@@ -592,8 +592,17 @@ const methods = {
   async withdrawalStage(id: string, stage: string, note: string) {
     return unwrap(await client.rpc("captain_withdrawal_stage", { p_id: id, p_stage: stage, p_note: note.trim() || null }));
   },
-  async returnWithdrawal(id: string, reason: string) {
-    return unwrap(await client.rpc("captain_return_withdrawal", { p_id: id, p_reason: reason.trim() }));
+  // Owner, 2 December 2026: the captain cancels a pickup (with a reason) instead of returning it to the administration,
+  // or hands it to an active captain of his province with a note for him.
+  async cancelWithdrawal(id: string, reason: string) {
+    return unwrap(await client.rpc("captain_cancel_withdrawal", { p_id: id, p_reason: reason.trim() }));
+  },
+  async withdrawalPeers() {
+    const r = unwrap<{ id: string; name: string }[] | null>(await client.rpc("captain_withdrawal_peers"));
+    return Array.isArray(r) ? r : [];
+  },
+  async assignWithdrawal(id: string, captain: string, note: string) {
+    return unwrap(await client.rpc("captain_assign_withdrawal", { p_id: id, p_captain: captain, p_note: note.trim() }));
   },
   // With a revision (pickup workspace, #51) the delivery confirms the recipient the captain saw; a request the marketer
   // changed since then is refused instead of paid. Servers without it keep the original call.

@@ -3,7 +3,7 @@ import { normalizeReminded } from "./shipping-match.ts";
 import { parseIdList, parseLenses, parseManual, serializeLenses, serializeManual } from "./lens.ts";
 export const themeIds = ["cedar", "coast", "night"] as const;
 export const basketViews = ["list", "tiles", "progress"] as const;
-export const deliveryHolds = ["2", "3", "5", "tap"] as const;
+export const deliveryHolds = ["2", "3", "5", "tap", "swipe"] as const;
 const options = {
   theme: themeIds,
   basketView: basketViews,

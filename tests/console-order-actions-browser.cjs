@@ -101,6 +101,7 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o2');
   await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
+  await confirm.locator('#prompt-note').fill('الزبون ألغى');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.locator('#order-action-error').waitFor();
   assert.match(await sheet.locator('#order-action-error').textContent(),/لا يمكن إلغاء هذا الطلب/);

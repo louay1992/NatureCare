@@ -538,7 +538,7 @@ function closeStatus(){ orderOpenRequest++;SM=null; $("modal").style.display="no
 function pickStatus(k){ SM.note=$("sm_note").value; SM.k=k; drawStatus() }
 function drawStatus(){
   const o=D.orders.find(x=>x.id===SM.id);
-  const ph=SM.k==="other"?"اكتب الملاحظة (مطلوبة)":SM.k==="cancelled"?"سبب الإلغاء (اختياري)":"ملاحظة (اختياري)";
+  const ph=SM.k==="other"?"اكتب الملاحظة (مطلوبة)":SM.k==="cancelled"?"سبب الإلغاء (مطلوب)":"ملاحظة (اختياري)";
   $("modal").innerHTML=`<div class="sheet" style="animation:none"><div class="sh-h"><b>#${o.order_no} — ${esc(o.customer_name)}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>
     <div class="opts">${SOPTS.map(x=>`<button class="opt ${SM.k===x.k?"sel":""}" style="--sc:${SCOL[x.k]}" onclick="pickStatus('${x.k}')"><span class="oi">${ic(SICO[x.k])}</span>${x.l}</button>`).join("")}</div>
     <textarea id="sm_note" rows="3" placeholder="${ph}">${esc(SM.note)}</textarea>
@@ -548,6 +548,7 @@ function drawStatus(){
 async function submitStatus(){
   const note=$("sm_note").value.trim(), k=SM.k, id=SM.id;
   if(k==="other"&&!note) return toast("اكتب الملاحظة","err");
+  if(k==="cancelled"&&!note) return toast("اكتب سبب الإلغاء","err");
   if(k==="cancelled"&&!await ask("إلغاء الطلب","هل تريد إلغاء هذا الطلب؟","نعم، إلغاء","r","xc")) return;
   if(k==="delivered"&&!await askDeliver(id)) return;
   const call = k==="delivered" ? sb.rpc("deliver_order",{p_order:id,p_note:note||null})

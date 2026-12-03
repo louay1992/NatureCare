@@ -124,7 +124,7 @@ test('captain operations: restore, hand-off, edit lines and marketer approval',a
   await t.test('pending offers expire when the order closes; closed orders cannot be handed',async()=>{
    const o=await place(id(35),[{product_id:id(1),qty:1,profit:0}]);
    await as('cap1');await one('select captain_handoff_offer($1,$2,$3,null)',[id(506),o,id(6)]);
-   await one('select cancel_order($1,null)',[o]);
+   await one('select cancel_order($1,$2)',[o,'الزبون ألغى']);
    assert.equal((await raw(`select status from naturecare_private.order_handoffs where id='${id(506)}'`))[0].status,'expired');
    await assert.rejects(one('select captain_handoff_offer($1,$2,$3,null)',[id(507),o,id(6)]),/حالته الحالية/);
    await as('cap2');await assert.rejects(one('select captain_handoff_decide($1,true,null)',[id(506)]),/تم البت/);
@@ -190,7 +190,7 @@ test('captain operations: restore, hand-off, edit lines and marketer approval',a
    const o=await place(id(37),[{product_id:id(4),qty:1,profit:0}]);
    await as('cap1');const r=await one('select captain_edit_order($1,$2::jsonb,null)',[o,JSON.stringify([{product_id:id(4),qty:1},{product_id:id(1),qty:1}])]);
    assert.ok(r.request,'Rose has no saved profit');
-   await one('select cancel_order($1,null)',[o]);
+   await one('select cancel_order($1,$2)',[o,'الزبون ألغى']);
    assert.equal((await raw(`select status from naturecare_private.order_edit_requests where id='${r.request}'`))[0].status,'expired');
    const o2=await place(id(38),[{product_id:id(4),qty:1,profit:0}]);
    await as('cap1');const r2=await one('select captain_edit_order($1,$2::jsonb,null)',[o2,JSON.stringify([{product_id:id(4),qty:1},{product_id:id(7),qty:1},{product_id:id(1),qty:1}])]);

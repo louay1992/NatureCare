@@ -3,7 +3,10 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { AnimatedLogo, ChangeRow, ChangesBar, ChoiceCards, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
-  type DraftField, type TransitionKind } from "@naturecare/ui";
+  type DraftField, type TransitionKind, type UITheme } from "@naturecare/ui";
+import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { palettes } from "../ui/palettes";
 
 const steps = ["المستلم", "المبلغ", "المراجعة", "الإرسال"];
 const kinds: TransitionKind[] = ["forward", "back", "fade", "expand", "rise", "pop"];
@@ -32,6 +35,8 @@ function Gallery() {
   const title = (t: string) => <Text style={{ fontSize: 17, fontWeight: "700", color: "#14301f", textAlign: "right", marginTop: 8 }}>{t}</Text>;
   return (
     <ScrollView style={{ flex: 1, backgroundColor: "#f7f8f3" }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+      {title("اسحب للتأكيد")}
+      <SwipeSamples />
       {title("الشعار المتحرك")}
       <View style={{ flexDirection: "row-reverse", gap: 16, alignItems: "center", justifyContent: "center" }}>
         <AnimatedLogo key={"a" + logoKey} size={120} mode="intro" testID="kit-logo-intro" />
@@ -98,6 +103,31 @@ function Gallery() {
   );
 }
 
+// The swipe in each captain theme, at the large text size, idle, pending and disabled (as KitBridge maps them).
+function SwipeSamples() {
+  const [pending, setPending] = useState<string | null>(null);
+  const confirm = (id: string) => { setPending(id); setTimeout(() => setPending(null), 1600); };
+  return (
+    <View style={{ gap: 12 }}>
+      {(["cedar", "night"] as const).map((name) => {
+        const c = palettes[name];
+        const theme: Partial<UITheme> = { surface: c.card, surfaceAlt: c.soft, ink: c.text, inkSoft: c.muted, line: c.border, brand: c.primary, brandSoft: c.soft,
+          onBrand: "#FFFFFF", gold: c.accent, brandFill: c.action, textScale: 1.15 };
+        return (
+          <NatureCareUIProvider key={name} theme={theme}>
+            <View testID={"kit-swipe-" + name} style={{ gap: 10, padding: 14, borderRadius: 18, backgroundColor: c.card }}>
+              <SwipeConfirm testID={"kit-swipe-" + name + "-idle"} label="اسحب لتأكيد تسليم المبلغ" pendingLabel="جارٍ التأكيد…" pending={pending === name}
+                onConfirm={() => confirm(name)} />
+              <SwipeConfirm testID={"kit-swipe-" + name + "-pending"} label="اسحب لتأكيد التسليم" pendingLabel="جارٍ التأكيد…" pending onConfirm={() => {}} />
+              <SwipeConfirm testID={"kit-swipe-" + name + "-off"} label="اسحب لتأكيد التسليم" pendingLabel="" pending={false} disabled onConfirm={() => {}} />
+            </View>
+          </NatureCareUIProvider>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function KitGallery() {
-  return <NatureCareUIProvider><ToastProvider><Gallery /></ToastProvider></NatureCareUIProvider>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><NatureCareUIProvider><ToastProvider><Gallery /></ToastProvider></NatureCareUIProvider></GestureHandlerRootView>;
 }

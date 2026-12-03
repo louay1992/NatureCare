@@ -34,7 +34,7 @@ export function orderActions(o){
     for(const [to,label,icon] of STATUS_ACTIONS)if(to!==s)run.push({kind:'status',param:to,label,icon,style:'secondary',note:to==='other'?'required':'optional'});
     run.push({kind:'deliver',param:'',label:'تأكيد التسليم',icon:'check-circle',style:'primary',note:'optional'});
   }
-  if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'optional'});
+  if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'required'});
   if(s==='cancelled'){
     if(app)blocked.push({label:'استرجاع الطلب',reason:'طلب المسوّقة الملغى مغلق ولا يُسترجع؛ يلزم مسار تسوية معتمد.'});
     else if(wallet)blocked.push({label:'استرجاع الطلب',reason:'الطلب الشخصي الملغى أُعيد حجزه إلى الرصيد ولا يُسترجع؛ تعيد صاحبته الطلب عند الحاجة.'});

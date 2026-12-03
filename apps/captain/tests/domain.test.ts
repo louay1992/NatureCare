@@ -16,6 +16,7 @@ import {
   leaseAge,
   mapLink,
   orderActionAllowed,
+  statusNoteRequired,
 } from "../src/domain/model.ts";
 import {
   pickingRows,
@@ -207,6 +208,11 @@ test("preferences reject invalid types and preserve old compact defaults", () =>
   assert.equal(normalizePreferences({ haptics: false }).haptics, false);
   assert.deepEqual(normalizePreferences(null), defaults);
 });
+test("delivery confirmation can be a swipe, a hold or a tap", () => {
+  assert.equal(normalizePreferences({ deliveryHold: "swipe" }).deliveryHold, "swipe");
+  assert.equal(normalizePreferences({ deliveryHold: "tap" }).deliveryHold, "tap");
+  assert.equal(normalizePreferences({ deliveryHold: "fling" }).deliveryHold, defaults.deliveryHold);
+});
 test("external map links only allow web URLs", () => {
   assert.equal(mapLink(order({ map_url: "javascript:alert(1)" })), null);
   assert.equal(mapLink(order({ map_url: "file:///secret" })), null);
@@ -346,4 +352,11 @@ test("3.5.5: the ledger offers wallet order fees as a filter with a delivery ico
   assert.equal(ledgerIcon("wallet_delivery_fee"), "truck");
   assert.equal(ledgerIcon("payment_reversal"), "undo");
   assert.equal(ledgerIcon("admin_payment"), "wallet");
+});
+
+test("cancelling an order and «other» need a written note; the other statuses do not", () => {
+  assert.deepEqual(
+    (["assigned", "in_delivery", "no_answer", "closed", "other", "cancelled", "delivered"] as const).filter(statusNoteRequired),
+    ["other", "cancelled"],
+  );
 });

@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
+import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { Button, Card, Icon, Text, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, money, prepaidPaid, walletPaid } from "../domain/model";
@@ -132,6 +133,21 @@ export function HoldToConfirm({
     holdSeconds === 2
       ? "اضغط مطوّلًا لثانيتين ثم ارفع إصبعك"
       : "اضغط مطوّلًا " + String(holdSeconds) + " ثوانٍ ثم ارفع إصبعك";
+  if (prefs.deliveryHold === "swipe")
+    // An extra 8 points below keep a slipping thumb clear of «إلغاء» under it (16 in all with the parent's gap).
+    return (
+      <View style={{ marginBottom: 8 }}>
+        <SwipeConfirm
+          testID={testID}
+          label={"اسحب ل" + action}
+          pendingLabel={pendingLabel}
+          pending={pending}
+          disabled={disabled}
+          haptics={prefs.haptics}
+          onConfirm={onConfirm}
+        />
+      </View>
+    );
   if (!holdSeconds)
     return (
       <Button

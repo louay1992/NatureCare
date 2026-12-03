@@ -148,10 +148,10 @@ export function PrefGroup({ title, caption, order = 0, children, testID }: { tit
 function rowPadding(theme: UITheme): ViewStyle {
   return { paddingHorizontal: 14, paddingVertical: theme.density === "compact" ? 8 : 11 };
 }
-function IconChip({ icon }: { icon?: ReactNode }) {
+function IconChip({ icon, tone = "brand" }: { icon?: ReactNode; tone?: "brand" | "danger" }) {
   const theme = useUITheme();
   if (!icon) return null;
-  return <View style={{ width: 34, height: 34, borderRadius: theme.radius.sm, backgroundColor: theme.brandSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</View>;
+  return <View style={{ width: 34, height: 34, borderRadius: theme.radius.sm, backgroundColor: tone === "danger" ? theme.dangerSoft : theme.brandSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</View>;
 }
 function RowText({ title, detail }: { title: string; detail?: string }) {
   const theme = useUITheme();
@@ -175,20 +175,35 @@ export function PrefRow({ icon, title, detail, children, testID }: { icon?: Reac
   );
 }
 
-/** A row that opens or does something: the chevron points the way forward. */
-export function PrefAction({ icon, title, detail, onPress, disabled, tone = "brand", testID }: {
-  icon?: ReactNode; title: string; detail?: string; onPress: () => void; disabled?: boolean; tone?: "brand" | "danger"; testID?: string;
+/** A row that opens or does something: the chevron points the way forward. Pressing highlights its background;
+ *  a full-width row never scales (that reads as the screen squishing). */
+export function PrefAction({ icon, title, detail, onPress, disabled, tone = "brand", badge = 0, value, testID }: {
+  icon?: ReactNode; title: string; detail?: string; onPress: () => void; disabled?: boolean; tone?: "brand" | "danger";
+  /** Something waiting behind the row (a count in red). */
+  badge?: number;
+  /** A short value on the trailing side (a version, a state). */
+  value?: string;
+  testID?: string;
 }) {
   const theme = useUITheme();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [rtlRow, rowPadding(theme), { gap: 12, minHeight: touch + 8, opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}>
-      <IconChip icon={icon} />
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <T bold color={tone === "danger" ? theme.danger : theme.ink}>{title}</T>
-        {!!detail && <T size={13} color={theme.inkSoft}>{detail}</T>}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title + (badge ? `، ${digits(badge)}` : "") + (value ? `، ${value}` : "")} accessibilityHint={detail}
+      disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({ opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.surfaceAlt : "transparent" })}>
+      <View style={[rtlRow, rowPadding(theme), { gap: 12, minHeight: touch + 8 }]}>
+        <IconChip icon={icon} tone={tone} />
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <T bold color={tone === "danger" ? theme.danger : theme.ink}>{title}</T>
+          {!!detail && <T size={13} color={theme.inkSoft}>{detail}</T>}
+        </View>
+        {!!value && <T size={12} bold color={theme.inkSoft} style={{ fontVariant: ["tabular-nums"] }}>{value}</T>}
+        {badge > 0 && (
+          <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.danger }}>
+            <T size={11} bold center fixed color="#FFFFFF" style={{ lineHeight: 15 }}>{badge > 99 ? "99+" : digits(badge)}</T>
+          </View>
+        )}
+        {tone !== "danger" && <Chevron color={theme.inkSoft} />}
       </View>
-      <Chevron color={theme.inkSoft} />
     </Pressable>
   );
 }
