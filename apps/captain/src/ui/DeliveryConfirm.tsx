@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
-import { Button, Card, Icon, Text, useTheme } from "./primitives";
+import { Button, Card, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, money, prepaidPaid, walletPaid } from "../domain/model";
 import { WalletPaidNote } from "./WalletNote";
@@ -103,8 +103,19 @@ export function HoldToConfirm({
   const progress = useAnimatedValue(0);
   const holding = useRef(false);
   const ready = useRef(false);
+  const motion = useMotion();
   const holdSeconds =
     prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
+  // A confirmation that ends without leaving this screen (refused, or no answer) drains the fill quickly, so a full bar
+  // never suggests it went through.
+  const wasPending = useRef(pending);
+  useEffect(() => {
+    if (wasPending.current && !pending) {
+      if (motion) Animated.timing(progress, { toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+      else progress.setValue(0);
+    }
+    wasPending.current = pending;
+  }, [pending, motion, progress]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") {

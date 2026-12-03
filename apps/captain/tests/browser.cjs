@@ -57,8 +57,18 @@ const http = require("node:http");
     dispatched_at:new Date().toISOString(),events:[],
     items:[{product_id:"p1",name:"مجموعة العناية اليومية",shipped:100,remaining:100,received:0,damaged:0,missing:0,excess:0,returned:0,written_off:0}],
   };
-  const clubTasks=[{claim_id:"club-claim",request_no:900,revision:2,stage:"with_captain",reward_name:"مجموعة العناية",recipient_name:"ليلى حسن",phone:"0933123456",address:"المزة، بجانب الحديقة",events:[]}];
-  let clubDeliveries=0;
+  // NatureCare Plus rewards assigned to this captain: two ready (one the console edits while he confirms, one whose
+  // answer is lost after the server recorded it), one still being prepared, one moved to another captain.
+  const daysAgo=(n)=>new Date(Date.now()-n*86400000).toISOString();
+  const clubTasks=[
+    {claim_id:"club-claim",request_no:900,revision:2,stage:"with_captain",reward_name:"مجموعة العناية",recipient_name:"ليلى حسن",phone:"0933123456",address:"المزة، بجانب الحديقة",
+      product_id:"p1",delivery_method:"تسليم باليد في عنوان المسوّقة",terms:"تُسلّم مرة واحدة ولا تُستبدل نقداً.",updated_at:daysAgo(0.1),
+      events:[{stage:"pending",at:daysAgo(3)},{stage:"preparing",at:daysAgo(2)},{stage:"with_captain",at:daysAgo(0.1)}]},
+    {claim_id:"club-prep",request_no:901,revision:1,stage:"preparing",reward_name:"حقيبة NatureCare",recipient_name:"سلمى خليل",phone:"0933000001",address:"كفرسوسة",updated_at:daysAgo(0.5),events:[]},
+    {claim_id:"club-moved",request_no:902,revision:1,stage:"with_captain",reward_name:"بطاقة هدية",recipient_name:"هبة عمر",phone:"0933000002",address:"المالكي",updated_at:daysAgo(0.3),events:[]},
+    {claim_id:"club-lost",request_no:903,revision:4,stage:"with_captain",reward_name:"زيت الأرغان",recipient_name:"رنا يوسف",phone:"0933000003",address:"الميدان",product_id:"p3",updated_at:daysAgo(0.2),events:[]},
+  ];
+  let clubDeliveries=0,clubStale=true;
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
   let owner = "u1",
@@ -337,11 +347,19 @@ const http = require("node:http");
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
-    else if (p.endsWith("/captain_club_rewards")) result=clubTasks;
+    else if (p.endsWith("/captain_club_rewards")) result=clubTasks.filter((t)=>!t.moved);
     else if (p.endsWith("/club_reward_action")) {
-      assert.equal(body.p_claim,"club-claim");assert.equal(body.p_revision,2);assert.equal(body.p_action,"deliver");
-      if(clubTasks[0].stage!=="fulfilled"){clubDeliveries++;clubTasks[0].stage="fulfilled";clubTasks[0].revision++;}
-      result=clubTasks[0];
+      // The server's checks (club_reward_action): his own task only, at the revision he reviewed, recorded once.
+      assert.equal(body.p_action,"deliver");
+      const t=clubTasks.find((x)=>x.claim_id===body.p_claim);
+      const clubFail=(message)=>route.fulfill({status:400,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"P0001",message})});
+      if(!t||t.moved)return clubFail("طلب الجائزة ليس معك");
+      if(t.claim_id==="club-moved"){t.moved=true;return clubFail("طلب الجائزة ليس معك");}
+      if(t.claim_id==="club-claim"&&clubStale){clubStale=false;t.revision++;t.address="المزة، شارع الجلاء";return clubFail("تغير طلب الجائزة؛ حدّثي البيانات وراجعيه مجدداً");}
+      if(body.p_revision!==t.revision&&t.stage!=="fulfilled")return clubFail("تغير طلب الجائزة؛ حدّثي البيانات وراجعيه مجدداً");
+      if(t.stage!=="fulfilled"){clubDeliveries++;t.stage="fulfilled";t.revision++;t.updated_at=now();t.events=[...(t.events||[]),{stage:"fulfilled",at:now()}];}
+      if(t.claim_id==="club-lost"&&!t.lostOnce){t.lostOnce=true;return route.abort("failed");}
+      result=t;
     }
     else if (p.endsWith("/captain_payments"))
       result = [
@@ -2145,20 +2163,72 @@ const http = require("node:http");
     await page.getByTestId("hub-preferences").click();
     await page.getByRole("button", { name: "رجوع إلى متجرك", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
-    // Rewards use their own delivery task, without entering the sale/cash path.
-    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز المسوّقات",exact:true}).click();
-    await page.getByText("ليلى حسن",{exact:true}).waitFor();
-    await page.getByText("المزة، بجانب الحديقة",{exact:true}).waitFor();
+    // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
+    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
+    const club=page.getByTestId("club-rewards-screen"),clubSheet=page.getByTestId("club-sheet");
+    await club.getByRole("heading",{name:"جوائز NatureCare Plus",exact:true}).waitFor();
+    await club.getByRole("img",{name:"NatureCare Plus",exact:true}).waitFor();
+    await club.getByText("ليلى حسن",{exact:true}).waitFor();
+    await club.getByText("المزة، بجانب الحديقة",{exact:true}).waitFor();
+    assert.equal(norm(await club.getByTestId("club-ready-count").innerText()),"3","three ready to hand over (unknown is never shown as zero)");
+    // What he can hand over now comes first; what the console still prepares comes last and cannot be confirmed.
+    const clubOrder=await club.locator('[data-testid^="club-task-"]').evaluateAll((els)=>els.map((e)=>e.dataset.testid));
+    assert.deepEqual(clubOrder,["club-task-900","club-task-903","club-task-902","club-task-901"]);
     await page.screenshot({path:path.join(out,"club-assigned.png")});
-    await page.getByRole("button",{name:"مراجعة التسليم",exact:true}).click();
-    const clubHold=page.getByRole("button",{name:/تأكيد تسليم الجائزة/});
+    await club.getByTestId("club-task-901").click();
+    await clubSheet.getByText("تجهّزها الإدارة الآن؛ يصلك إشعار حين تصبح معك جاهزة للتسليم.",{exact:true}).waitFor();
+    assert.equal(await clubSheet.getByTestId("club-confirm").count(),0,"a reward still being prepared cannot be confirmed");
+    await clubSheet.getByRole("button",{name:"رجوع إلى الجوائز",exact:true}).click();
+    await clubSheet.waitFor({state:"detached"});
+    // «المسلّمة» before any delivery: an honest empty state.
+    await club.getByRole("tab",{name:"المسلّمة",exact:true}).click();
+    await club.getByTestId("club-empty").getByText("لم تسلّم جوائز بعد",{exact:true}).waitFor();
+    await club.getByRole("tab",{name:"بانتظار التسليم",exact:true}).click();
+    // The console edits the reward while he confirms: refused (stale), the changed address is shown and marked, and
+    // he confirms again at the new revision. Success only after the server's answer.
+    await club.getByTestId("club-task-900").click();
+    await clubSheet.getByTestId("club-free-note").getByText("الجائزة مجانية للمسوّقة: لا تحصّل أي مبلغ.",{exact:true}).waitFor();
+    await clubSheet.getByText("أكّد بعد أن تستلم ليلى حسن الهدية بيدها. يخرج المنتج من مخزونك مرة واحدة عند تأكيد التسليم.",{exact:true}).waitFor();
+    await clubSheet.getByText("تسليم باليد في عنوان المسوّقة",{exact:true}).waitFor();
+    const clubHold=clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/});
     await clubHold.click({delay:300});assert.equal(clubDeliveries,0,"a short press cannot deliver a physical prize");
     await clubHold.click({delay:3200});
-    await page.getByText("تم تسليم الجائزة #900",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
+    await clubSheet.getByTestId("club-refusal").getByText("تغيّرت بيانات الجائزة",{exact:true}).waitFor();
+    await clubSheet.getByText("المزة، شارع الجلاء",{exact:true}).waitFor();
+    await clubSheet.getByText("عدّلتها الإدارة",{exact:true}).waitFor();
+    assert.equal(clubDeliveries,0,"a stale confirmation records nothing");
+    assert.equal(await clubSheet.getByText("تم تسليم الجائزة #900",{exact:true}).count(),0);
+    await page.screenshot({path:path.join(out,"club-stale-refusal.png")});
+    await clubHold.click({delay:3200});
+    await clubSheet.getByText("تم تسليم الجائزة #900",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
+    assert.equal(calls.filter((c)=>c.path.endsWith("/club_reward_action")).at(-1).body.p_revision,3,"confirmed at the revision he reviewed");
     await page.screenshot({path:path.join(out,"club-delivery-receipt.png")});
-    await page.getByRole("button",{name:"تم",exact:true}).click();
-    await page.getByRole("button",{name:"ما سلّمته",exact:true}).click();
-    await page.getByText("ليلى حسن",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
+    await clubSheet.getByRole("button",{name:"تم",exact:true}).click();
+    await clubSheet.waitFor({state:"detached"});
+    assert.equal(await club.getByTestId("club-task-900").count(),0,"the delivered reward leaves the waiting list");
+    // The answer is lost after the server recorded the delivery: the app re-reads and shows the server's result.
+    await club.getByTestId("club-task-903").click();
+    await clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/}).click({delay:3200});
+    await clubSheet.getByText("تم تسليم الجائزة #903",{exact:true}).waitFor();assert.equal(clubDeliveries,2,"recorded once");
+    await clubSheet.getByRole("button",{name:"تم",exact:true}).click();
+    await clubSheet.waitFor({state:"detached"});
+    // Moved to another captain: refused, nothing recorded, and the way back to the list where it no longer shows.
+    await club.getByTestId("club-task-902").click();
+    await clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/}).click({delay:3200});
+    await clubSheet.getByTestId("club-refusal").getByText("حُوّلت هذه الجائزة إلى كابتن آخر",{exact:true}).waitFor();
+    assert.equal(clubDeliveries,2);
+    assert.equal(await clubSheet.getByTestId("club-confirm").count(),0,"no confirmation for a reward that is no longer his");
+    await page.screenshot({path:path.join(out,"club-reassigned.png")});
+    await clubSheet.getByTestId("club-refusal-back").click();
+    await clubSheet.waitFor({state:"detached"});
+    assert.equal(await club.getByTestId("club-task-902").count(),0);
+    assert.equal(norm(await club.getByTestId("club-ready-count").innerText()),"0");
+    await club.getByRole("tab",{name:"المسلّمة",exact:true}).click();
+    await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
+    await club.getByTestId("club-task-903").waitFor();
+    assert.equal(clubDeliveries,2);
+    await page.getByRole("button",{name:"رجوع إلى متجرك",exact:true}).click();
+    await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).click();
@@ -2461,7 +2531,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; «جوائز NatureCare Plus»: Plus mark, ready-first order, preparing task without confirmation, empty delivered, short-hold prevention, stale refusal with the changed address marked and a re-confirmation at the new revision, lost answer recovered from the server, reassigned refusal and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

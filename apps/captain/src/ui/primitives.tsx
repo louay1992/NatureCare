@@ -598,24 +598,32 @@ export function Hero({
 export function Empty({
   title = "لا توجد بيانات بعد",
   detail,
+  icon = "box",
+  testID,
+  children,
 }: {
   title?: string;
   detail?: string;
+  icon?: string;
+  testID?: string;
+  /** An optional way forward under the text (one action). */
+  children?: React.ReactNode;
 }) {
   const { colors } = useTheme();
   return (
-    <Card style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
+    <Card testID={testID} style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
       <View
         style={{ backgroundColor: colors.soft, padding: 20, borderRadius: 48 }}
       >
-        <Icon name="box" size={40} color={colors.muted} />
+        <Icon name={icon} size={40} color={colors.muted} />
       </View>
-      <Text style={{ fontWeight: "700" }}>{title}</Text>
+      <Text style={{ fontWeight: "700", textAlign: "center" }}>{title}</Text>
       {detail && (
         <Text style={{ color: colors.muted, textAlign: "center" }}>
           {detail}
         </Text>
       )}
+      {children}
     </Card>
   );
 }
