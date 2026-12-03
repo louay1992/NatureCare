@@ -82,8 +82,8 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    await page.getByRole('textbox',{name:'اسم الزبون',exact:true}).fill('سلمى');await page.getByRole('textbox',{name:'رقم موبايل الزبون',exact:true}).fill('0944000111');
    await page.screenshot({path:path.join(out,'enough-customer.png'),fullPage:true});
    await page.getByRole('button',{name:'التالي',exact:true}).click();
-   await page.getByRole('button',{name:'اختاري المحافظة',exact:true}).click();await page.getByRole('radio',{name:'دمشق',exact:true}).click();
-   await page.getByRole('button',{name:'اختاري المنطقة',exact:true}).click();await page.getByRole('radio',{name:'المزة',exact:true}).click();
+   await page.getByRole('button',{name:'اختاري المحافظة',exact:true}).click();await page.getByRole('button',{name:'دمشق',exact:true}).click();
+   await page.getByRole('radio',{name:'المزة',exact:true}).click();await page.getByRole('heading',{name:'أين يصل الطلب؟',exact:true}).waitFor({state:'detached'});
    await page.getByRole('textbox',{name:'العنوان التفصيلي',exact:true}).fill('شارع المزة بجانب الجامع');
    await page.getByRole('button',{name:'مراجعة السعر وأجرة التوصيل',exact:true}).click();
    await page.getByText('يُخصم من رصيدك',{exact:true}).waitFor();await page.getByText('عرض الإدارة',{exact:true}).waitFor();await page.getByText('المتبقي بعد الطلب',{exact:true}).waitFor();

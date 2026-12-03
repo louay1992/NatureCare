@@ -144,10 +144,11 @@ async function runStockReview({ page, shot, out, fixture }) {
   await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555666");
   await button("التالي").click();
+  // The place sheet (owner, 3 December 2026): the governorate tile, then the area; the sheet goes down after «غرس الدبوس».
   await button("اختاري المحافظة").click();
-  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
-  await button("اختاري المنطقة").click();
+  await button("دمشق").click();
   await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "المزة فيلات غربية");
   await button("مراجعة السعر وأجرة التوصيل").click();
   await page.getByTestId("stock-review").waitFor();
@@ -190,7 +191,8 @@ async function runStockReview({ page, shot, out, fixture }) {
   await shot("stock-06-sent-held");
   mark("wait: the order is sent as is and its details show «بانتظار توفر المخزون» with the line and its expected time");
 
-  // 5) The note under a cart line once the area is known (it stays chosen for the next order).
+  // 5) The note under a cart line once the area is known. The next order no longer starts in the last one's place
+  // (owner, 3 December 2026), so the cart has no area to check until she chooses one in the checkout and comes back.
   await button("رجوع").click();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await button("كل المنتجات").click().catch(() => {});
@@ -200,6 +202,21 @@ async function runStockReview({ page, shot, out, fixture }) {
   await button("أُضيف إلى السلة").waitFor();
   await button("عرض السلة").click();
   await button("زيادة مرطّب الصبار").click();
+  await page.waitForTimeout(600);
+  assert.equal(await page.getByTestId("stock-area-note").count(), 0, "a new order has no place yet");
+  await button("إتمام الطلب").click();
+  await page.fill('input[aria-label="اسم الزبون"]', "هبة");
+  await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555777");
+  await button("التالي").click();
+  await page.getByText("اختاري المحافظة", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.getByText("اختاري المنطقة", { exact: true }).filter({ visible: true }).first().waitFor();
+  await button("اختاري المنطقة").click();
+  await button("دمشق").click();
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
+  // The header's «رجوع» (the place step has its own, back to the customer).
+  await button("رجوع").first().click();
+  await heading("السلة").or(page.getByText("السلة", { exact: true })).first().waitFor();
   await page.getByTestId("stock-note-p4").waitFor();
   await page.getByTestId("stock-note-p4").getByText("الكمية غير كافية الآن", { exact: true }).waitFor();
   await page.getByTestId("stock-area-note").waitFor();

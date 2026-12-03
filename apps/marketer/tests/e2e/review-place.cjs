@@ -1,0 +1,278 @@
+// The checkout's place sheet (owner, 3 December 2026), against synthetic answers only: a new order starts with
+// «اختاري المحافظة» and «اختاري المنطقة» (never the last order's place), the errors when she skips them, one sheet
+// with suggestions (the customer's area in gold, her recent areas), the governorates in two columns with their area
+// counts, a search over every area that forgives how Arabic is typed, the empty result, a governorate's areas under
+// letter headers, «غرس الدبوس» and the values landing in both fields, the order sent with that area, and the next
+// order starting empty again. Ten governorates and about fifty areas stand in for the twenty and two hundred to come.
+// REVIEW_PLACE=1 [DESIGN_THEME=night] [DESIGN_TEXT_SIZE=larger] [REDUCED_MOTION=1] node tests/e2e/web-journey.cjs <web export> <evidence directory>
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const PLACES = {
+  "دمشق": ["المزة", "مزة جبل", "كفرسوسة", "المالكي", "أبو رمانة", "الشعلان", "باب توما", "القصاع", "الحميدية", "ركن الدين", "المهاجرين", "برزة",
+    "القابون", "دمّر", "الميدان", "الشاغور", "ساروجة", "العدوي"],
+  "ريف دمشق": ["قدسيا", "ضاحية قدسيا", "جرمانا", "صحنايا", "التل", "دوما", "يبرود"],
+  "حلب": ["الحمدانية", "حلب الجديدة", "الجميلية", "العزيزية", "السبيل", "الزهراء"],
+  "حمص": ["الحميدية", "باب السباع", "الوعر", "الإنشاءات", "الزهراء"],
+  "حماة": ["الحاضر", "الشريعة"],
+  "اللاذقية": ["الزراعة", "الصليبة", "الرمل الشمالي"],
+  "طرطوس": ["الكورنيش", "المشبكة"],
+  "إدلب": ["أريحا"],
+  "درعا": ["درعا المحطة"],
+  "السويداء": [],
+};
+
+function createPlaceFixture() {
+  const now = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60000).toISOString();
+  const provinces = Object.keys(PLACES).map((name, i) => ({ id: "pv" + i, name }));
+  const areas = provinces.flatMap((province) => PLACES[province.name].map((name, i) => ({ id: `${province.id}-a${i}`, name, province_id: province.id, delivery_fee: 5000 })));
+  const areaId = (province, name) => areas.find((a) => a.name === name && a.province_id === provinces.find((p) => p.name === province).id).id;
+  const order = (id, no, minutesAgo, phone, name, province, area) => ({ id, order_no: no, status: "delivered", customer_name: name, customer_phone: phone,
+    customer_address: area, created_at: now(minutesAgo), delivery_fee: 5000, items_total: 50000, total: 55000, assignment_reason: null, province, area,
+    area_id: areaId(province, area), items: [{ product_id: "p1", name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] });
+  const state = {
+    areaId, quotes: [], submits: [],
+    catalog: { categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces, areas,
+      products: [{ id: "p1", name: "كريم مرطّب", category_id: "c1", description: "منتج للعناية اليومية", price: 45000, max_profit: 5000, max_order_qty: 20, media: [] }] },
+    // Her recent areas: المزة, جرمانا, الحمدانية; the customer 0933111222 last ordered to كفرسوسة.
+    orders: [order("o3", 403, 30, "0944000111", "سلمى", "دمشق", "المزة"), order("o2", 402, 90, "0955000222", "ريم", "ريف دمشق", "جرمانا"),
+      order("o1", 401, 300, "0933111222", "هبة الشامي", "دمشق", "كفرسوسة"), order("o0", 400, 600, "0966000333", "لمى", "حلب", "الحمدانية")],
+  };
+  state.route = (r, u, j) => {
+    const name = u.pathname.split("/").pop();
+    const body = () => JSON.parse(r.request().postData() || "{}");
+    if (name === "commerce_catalog") { j(state.catalog); return true; }
+    if (name === "marketer_order_history" || name === "commerce_my_orders") { j(state.orders); return true; }
+    if (name === "commerce_my_order_events") { j([{ status: "assigned", at: now(), kind: "created" }]); return true; }
+    if (name === "commerce_quote_order" || name === "commerce_quote_order_v2") {
+      const input = body(); state.quotes.push(input);
+      const items = input.p_items.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 45000 + i.profit, profit: i.profit }));
+      const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
+      j({ revision: "rev-" + state.quotes.length, items_total: itemsTotal, delivery_fee: 5000, total: itemsTotal + 5000, items });
+      return true;
+    }
+    if (name === "commerce_submit_order") {
+      const packet = body(); state.submits.push(packet);
+      const id = "o-" + packet.p_request.slice(0, 8);
+      if (!state.orders.some((o) => o.id === id)) {
+        const area = areas.find((a) => a.id === packet.p_area);
+        state.orders.unshift({ ...order(id, 404 + state.submits.length, 0, packet.p_customer.phone, packet.p_customer.name, "دمشق", "المزة"),
+          status: "assigned", area: area?.name ?? "", area_id: packet.p_area ?? null, customer_address: packet.p_customer.address });
+      }
+      j(id);
+      return true;
+    }
+    return false;
+  };
+  return state;
+}
+
+async function runPlaceReview({ page, shot, out, fixture }) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const radio = (name) => page.getByRole("radio", { name, exact: true });
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
+  const visible = (text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  // The lists are virtualised: a row far down exists only once the list is scrolled to it, as under her finger.
+  const reach = async (row, over) => {
+    const box = await over.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 24 && !(await row.isVisible()); i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(80); }
+    await row.waitFor();
+  };
+  // On screen and below the sheet's search field, not merely somewhere in the page.
+  const onScreen = async (row, field) => {
+    const box = await row.boundingBox(), top = await field.boundingBox();
+    return !!box && box.y >= top.y + top.height && box.y + box.height <= page.viewportSize().height;
+  };
+  const sheet = heading("أين يصل الطلب؟");
+  const search = page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true });
+  const reduced = process.env.REDUCED_MOTION === "1";
+  const report = { scope: "React Native Web; synthetic RPC responses; no production calls", viewport: page.viewportSize(), reducedMotion: reduced,
+    theme: process.env.DESIGN_THEME || "nature", textSize: process.env.DESIGN_TEXT_SIZE || "normal", checks: [] };
+  const mark = (check) => { report.checks.push(check); console.log("place-review:", check); };
+  // A frame in the middle of a motion (the journey's shot waits for screens to settle).
+  const frame = async (name) => { console.log("capture:", name); await page.screenshot({ path: path.join(out, name + ".png") }); };
+  // Both fields, read from the page: the placeholder while empty, the chosen name once it has landed.
+  const fields = async () => page.evaluate(() => [...document.querySelectorAll('[role="button"]')]
+    .filter((el) => ["اختاري المحافظة", "اختاري المنطقة"].includes(el.getAttribute("aria-label")))
+    .map((el) => el.innerText.trim()));
+
+  await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
+  await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
+  await button("تسجيل الدخول").click();
+  await heading("أهلاً ليلى").waitFor();
+  if (process.env.DESIGN_THEME === "night" || process.env.DESIGN_TEXT_SIZE === "larger") {
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await button("مظهر التطبيق").click();
+    if (process.env.DESIGN_THEME === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
+    await button("اعتماد المظهر").click();
+    await heading("مظهر التطبيق").waitFor({ state: "hidden" });
+  }
+
+  const startOrder = async (customer, phone) => {
+    await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+    // Only when a category is still selected from the last visit; otherwise there is no such button to wait for.
+    await button("كل المنتجات").click({ timeout: 1500 }).catch(() => {});
+    await button("كريم مرطّب").first().click();
+    await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
+    await button("أضيفي إلى السلة").click();
+    await button("أُضيف إلى السلة").waitFor();
+    await button("عرض السلة").click();
+    await button("إتمام الطلب").click();
+    await page.fill('input[aria-label="اسم الزبون"]', customer);
+    await page.fill('input[aria-label="رقم موبايل الزبون"]', phone);
+    await button("التالي").click();
+    await button("اختاري المحافظة").waitFor();
+  };
+
+  // 1) A new order: both fields wait for her, and skipping them says so.
+  await startOrder("هبة الشامي", "0933 111 222");
+  assert.deepEqual(await fields(), ["اختاري المحافظة", "اختاري المنطقة"], "nothing is chosen for her");
+  await shot("place-01-empty");
+  await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "قرب الجامع");
+  await button("مراجعة السعر وأجرة التوصيل").click();
+  await page.getByText("اختاري المحافظة", { exact: true }).nth(1).waitFor().catch(() => {});
+  assert.ok(await page.getByText("اختاري المنطقة", { exact: true }).count() >= 2, "the area field says it is needed");
+  assert.equal(fixture.quotes.length, 0, "no price is asked without a place");
+  await shot("place-01b-errors");
+  mark("a new order shows «اختاري المحافظة» and «اختاري المنطقة»; skipping them asks for both and prices nothing");
+
+  // 2) The sheet: suggestions first (offered, never applied), then the governorates in two columns, alphabetical.
+  await button("اختاري المحافظة").click();
+  await sheet.waitFor();
+  await page.waitForTimeout(450);
+  const customerHint = button("منطقة الزبون: كفرسوسة، دمشق");
+  await customerHint.waitFor();
+  for (const recent of ["سابقاً: المزة، دمشق", "سابقاً: جرمانا، ريف دمشق", "سابقاً: الحمدانية، حلب"]) await button(recent).waitFor();
+  const tiles = await page.evaluate((names) => [...document.querySelectorAll('[role="button"]')].filter((el) => names.includes(el.getAttribute("aria-label")))
+    .map((el) => { const box = el.getBoundingClientRect(); return { name: el.getAttribute("aria-label"), x: Math.round(box.x), y: Math.round(box.y) }; }), Object.keys(PLACES));
+  const rows = [...new Set(tiles.map((t) => t.y))];
+  assert.equal(tiles.length, 10, "every governorate has a tile");
+  assert.ok(rows.length === 5, `two columns (${rows.length} rows)`);
+  const reading = rows.flatMap((y) => tiles.filter((t) => t.y === y).sort((a, b) => b.x - a.x).map((t) => t.name));
+  assert.deepEqual(reading, ["إدلب", "حلب", "حماة", "حمص", "درعا", "دمشق", "ريف دمشق", "السويداء", "طرطوس", "اللاذقية"], "alphabetical, right to left, «ال» ignored");
+  await visible("لا مناطق بعد").waitFor();
+  await visible("18 منطقة").waitFor();
+  assert.deepEqual(await fields(), ["اختاري المحافظة", "اختاري المنطقة"], "opening the sheet chooses nothing");
+  await shot("place-02-sheet");
+  mark("one sheet: the customer's area and her recent areas as suggestions, ten governorates in two alphabetical columns with their area counts");
+
+  // 3) Search over every area, forgiving how it is typed: «مزه» for «المزة», «حميديه» in two governorates.
+  await search.fill("مزه");
+  await radio("المزة، دمشق").waitFor();
+  await radio("مزة جبل، دمشق").waitFor();
+  await visible("نتيجتان في محافظة واحدة").waitFor();
+  await shot("place-03-search");
+  await search.fill("حميديه");
+  await radio("الحميدية، حمص").waitFor();
+  await radio("الحميدية، دمشق").waitFor();
+  await visible("نتيجتان في محافظتين").waitFor();
+  await shot("place-03b-search-two");
+  await search.fill("دمشق");
+  await button("محافظة دمشق").waitFor();
+  await button("محافظة ريف دمشق").waitFor();
+  await search.fill("زززز");
+  await visible("لا نتائج مطابقة").waitFor();
+  await shot("place-04-no-results");
+  await button("تصفّح المحافظات").click();
+  await button("ريف دمشق").waitFor();
+  assert.equal(await search.inputValue(), "", "browsing again clears the search");
+  mark("search: «مزه» finds المزة and مزة جبل, «حميديه» finds الحميدية in حمص and دمشق, a governorate by name, and an empty result leads back to the governorates");
+
+  // 4) A governorate's areas: the tile becomes the header, the areas under letter headers (more than twelve).
+  await button("دمشق").click();
+  if (!reduced) { await page.waitForTimeout(120); await frame("place-05a-flight"); }
+  await button("رجوع إلى المحافظات").waitFor();
+  await page.waitForTimeout(400);
+  await radio("أبو رمانة").waitFor();
+  for (const letter of ["أ", "ب"]) await page.getByRole("heading", { name: letter, exact: true }).first().waitFor();
+  assert.equal(await page.getByRole("radio").filter({ visible: true }).count() > 6, true, "the areas are listed");
+  await shot("place-05-province");
+  await reach(radio("المزة"), radio("أبو رمانة"));
+  await page.getByRole("heading", { name: "م", exact: true }).first().waitFor();
+  await button("رجوع إلى المحافظات").click();
+  await button("حمص").click();
+  await radio("باب السباع").waitFor();
+  assert.equal(await page.getByRole("heading", { name: "ب", exact: true }).count(), 0, "a short list has no letter headers");
+  await shot("place-05b-province-short");
+  await button("رجوع إلى المحافظات").click();
+  await button("دمشق").click();
+  await button("رجوع إلى المحافظات").waitFor();
+  const inDamascus = page.getByRole("textbox", { name: "ابحثي في مناطق دمشق", exact: true });
+  // Damascus and its countryside are easily mixed up: nothing here, so the other governorates answer, each named.
+  await inDamascus.fill("جرمانا");
+  await visible("لا نتائج في مناطق دمشق").waitFor();
+  await radio("جرمانا، ريف دمشق").waitFor();
+  await visible("في محافظات أخرى · نتيجة واحدة في محافظة واحدة").waitFor();
+  await shot("place-05c-other-governorate");
+  // Nothing anywhere: «تصفّح المحافظات» goes back to the governorates, not to Damascus's list.
+  await inDamascus.fill("زززز");
+  await visible("لا نتائج في مناطق دمشق ولا في غيرها").waitFor();
+  await button("تصفّح المحافظات").click();
+  await button("ريف دمشق").waitFor();
+  await button("رجوع إلى المحافظات").waitFor({ state: "detached" });
+  await button("دمشق").click();
+  await button("رجوع إلى المحافظات").waitFor();
+  await inDamascus.fill("كفر");
+  await radio("كفرسوسة").waitFor();
+  assert.equal(await radio("قدسيا، ريف دمشق").count(), 0, "inside a governorate the search keeps to its areas while they match");
+  mark("a governorate: its header pill, letter headers for eighteen areas and none for five; its search keeps to its areas, answers from the other governorates when it finds none, and an empty result leads back to the governorates");
+
+  // 5) «غرس الدبوس»: the row plants the pin, the sheet goes down, both fields fill.
+  const skipped = page.getByText("اختاري المحافظة والمنطقة.", { exact: true });
+  assert.equal(await skipped.count(), 1, "the error from step 1 is still on the form behind the sheet");
+  await radio("كفرسوسة").click();
+  if (!reduced) {
+    await page.waitForTimeout(180); await frame("place-06a-pin-falling");
+    await page.waitForTimeout(160); await frame("place-06b-planted");
+  }
+  await sheet.waitFor({ state: "detached" });
+  // Cleared at the tap, under the sheet: it goes down onto a calm form, not one still saying «اختاري…» that then jumps.
+  assert.equal(await skipped.count(), 0, "the error is gone before the sheet goes down");
+  await page.waitForTimeout(420);
+  assert.deepEqual(await fields(), ["دمشق", "كفرسوسة"], "one tap fills the governorate and the area");
+  await shot("place-07-landed");
+  mark("choosing an area plants the pin, closes the sheet and lands دمشق and كفرسوسة in their fields");
+
+  // 6) Closing without choosing changes nothing; a suggestion is one tap.
+  await button("اختاري المنطقة").click();
+  await radio("كفرسوسة").waitFor();
+  assert.equal(await radio("كفرسوسة").getAttribute("aria-checked"), "true", "the area field opens on the chosen governorate, its area checked");
+  await page.waitForTimeout(500);
+  assert.equal(await onScreen(radio("كفرسوسة"), inDamascus), true, "the list opens at her area (thirteenth of eighteen), not at «أ»");
+  await shot("place-07b-reopened");
+  await button("إغلاق").click();
+  await sheet.waitFor({ state: "detached" });
+  assert.deepEqual(await fields(), ["دمشق", "كفرسوسة"]);
+  mark("the area field opens inside the chosen governorate at its checked area, in view; closing keeps the choice");
+
+  // 7) The order goes out with that area; the next order starts empty again.
+  await button("مراجعة السعر وأجرة التوصيل").click();
+  // The customer ordered earlier today (order 401): she confirms a second one.
+  await button("أريد إنشاء طلب ثانٍ").click();
+  await button("تأكيد وإرسال الطلب").click();
+  await button("فتح تفاصيل الطلب").waitFor();
+  const sent = fixture.submits.at(-1);
+  assert.ok(sent, "the order was sent");
+  if ("p_area" in sent) assert.equal(sent.p_area, fixture.areaId("دمشق", "كفرسوسة"));
+  await button("فتح تفاصيل الطلب").click();
+  await button("رجوع").click();
+  await startOrder("سلمى", "0944000111");
+  assert.deepEqual(await fields(), ["اختاري المحافظة", "اختاري المنطقة"], "the next order does not carry the last place");
+  await button("اختاري المحافظة").click();
+  await button("منطقة الزبون: المزة، دمشق").waitFor();
+  await shot("place-08-next-order");
+  await button("منطقة الزبون: المزة، دمشق").click();
+  await sheet.waitFor({ state: "detached" });
+  await page.waitForTimeout(420);
+  assert.deepEqual(await fields(), ["دمشق", "المزة"], "a suggestion fills both fields in one tap");
+  await shot("place-09-suggestion-landed");
+  mark("the order is sent with كفرسوسة; the next order starts with both fields empty, and the customer's area is one tap");
+
+  fs.writeFileSync(path.join(out, "place-review.json"), JSON.stringify(report, null, 2));
+}
+
+module.exports = { createPlaceFixture, runPlaceReview };
