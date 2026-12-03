@@ -3,7 +3,7 @@
 // one, so a lost reply is answered by sending the same request again, never by a second goal or a second hold.
 import { requestRpc, rpc } from "../api";
 import { readChallenge, readChallengeCheck, readChallengesPage, type Challenge, type ChallengeCheck, type ChallengesPage } from "./challenge";
-import { readGoal, readGoalDetails, readGoalsHome, type GoalDetails, type GoalEventKind, type GoalPath, type GoalsHome, type PersonalGoal, type PlanRule, type SupportReason } from "./model";
+import { readGoalDetails, readGoalsHome, type GoalDetails, type GoalEventKind, type GoalPath, type GoalsHome, type PlanRule, type SupportReason } from "./model";
 
 const missing = (error: { code?: string } | null, status: number) => error?.code === "PGRST202" || status === 404;
 
@@ -17,18 +17,21 @@ export async function loadGoalsHome(): Promise<GoalsHome | null> {
   return readGoalsHome(data);
 }
 export type GoalInput = { title: string; reason: string; icon: string; metric: string; target: number; starts_on: string; ends_on: string };
-/** Creates the goal `id` or changes it. Sending the same id again returns the same goal. */
-export const saveGoal = async (id: string, input: GoalInput): Promise<PersonalGoal> => readGoal(await rpc("goal_save", { p_id: id, p_data: input }));
-export const goalAction = async (id: string, action: "pause" | "resume" | "archive" | "primary"): Promise<PersonalGoal> =>
-  readGoal(await rpc("goal_action", { p_id: id, p_action: action }));
+// Every write of «أهدافي» answers with the whole page as it stands after it (goals_home_json on the server), so the
+// screen shows exactly what the server kept and nothing is computed on the phone.
+/** Creates the goal `id` or changes it. Sending the same id again changes nothing. */
+export const saveGoal = async (id: string, input: GoalInput): Promise<GoalsHome> => readGoalsHome(await rpc("goal_save", { p_id: id, p_data: input }));
+export const goalAction = async (id: string, action: "pause" | "resume" | "archive" | "primary"): Promise<GoalsHome> =>
+  readGoalsHome(await rpc("goal_action", { p_id: id, p_action: action }));
 export const markGoalSeen = (id: string, kinds: GoalEventKind[]) => rpc<unknown>("goal_seen", { p_id: id, p_kinds: kinds });
 export const loadGoalDetails = async (id: string): Promise<GoalDetails> => readGoalDetails(await rpc("goal_details", { p_id: id }));
-export const saveGoalProfile = (profile: { path?: GoalPath | null; rhythm?: number[] }) => rpc<unknown>("goal_profile_save", { p_data: profile });
-export const setGoalPlan = (rule: PlanRule, enabled: boolean) => rpc<unknown>("goal_plan_set", { p_rule: rule, p_enabled: enabled });
+export const saveGoalProfile = async (profile: { path?: GoalPath | null; rhythm?: number[] }): Promise<GoalsHome> =>
+  readGoalsHome(await rpc("goal_profile_save", { p_data: profile }));
+export const setGoalPlan = async (rule: PlanRule, enabled: boolean): Promise<GoalsHome> => readGoalsHome(await rpc("goal_plan_set", { p_rule: rule, p_enabled: enabled }));
 /** Asks her supervisor for support. `share` sends the percentage and the days left only: never the goal's name,
- * reason or amount. */
-export const requestGoalSupport = (id: string, reason: SupportReason, note: string, share: boolean) =>
-  rpc<unknown>("goal_support_request", { p_id: id, p_reason: reason, p_note: note, p_share: share });
+ * reason or amount. Sending the same id again changes nothing. */
+export const requestGoalSupport = async (id: string, reason: SupportReason, note: string, share: boolean): Promise<GoalsHome> =>
+  readGoalsHome(await rpc("goal_support_request", { p_id: id, p_reason: reason, p_note: note, p_share: share }));
 
 export type SupportInboxItem = {
   id: string; name: string; team: string; reason: SupportReason; note: string | null;
