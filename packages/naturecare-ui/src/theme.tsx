@@ -13,7 +13,8 @@ export type UITheme = {
   danger: string; dangerSoft: string; info: string; infoSoft: string;
   /** Behind every window: 70% of the darkest brand tone (owner reference). */
   scrim: string;
-  radius: { sm: number; md: number; lg: number };
+  /** xl: sheets (the app's own sheet corners); falls back to lg. */
+  radius: { sm: number; md: number; lg: number; xl?: number };
   font: { regular?: string; bold?: string };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
@@ -22,6 +23,8 @@ export type UITheme = {
   /** Filled brand surfaces under on-brand text (selected tiles and pills, the main button). Defaults to `brand`; a dark
    *  theme whose brand is a light tint for text passes its deeper action colour here. */
   brandFill?: string;
+  /** The edge of an input (search box, place field): at least 3:1 against surface (WCAG 1.4.11). Defaults to `inkSoft`. */
+  fieldLine?: string;
   /** Text on gold (counts, badges). Defaults to a deep green ink. */
   onGold?: string;
   /** The hero band (balance cards, the pump meter): a dark gradient with light text in every theme. */

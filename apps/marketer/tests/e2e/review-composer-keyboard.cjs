@@ -109,7 +109,8 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   // Area first, with the keyboard closed (choosing it puts the keyboard away anyway).
   await button("اختاري المحافظة").click();
   await button("دمشق").click();
-  await button("المزة").click();
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين تستلمين المبلغ؟", exact: true }).waitFor({ state: "detached" });
 
   if (hiddenBalance) {
     // Hidden amounts: the meter keeps its one-row form with ••••, the gauge reveals no share, the rules of the amount
@@ -165,18 +166,19 @@ async function runComposerKeyboardReview({ page, shot, out }) {
   await shot(`kb-${tag}-02-phone`);
   mark("phone: focused on «استخدام رقم بديل», scrolled under the strip");
 
-  // 3. A select from the keyboard: the keyboard goes, the hero returns and the choices are brought into view.
+  // 3. The place sheet from the keyboard: the keyboard goes, the hero returns and the sheet rises with the governorates.
   await button("اختاري المحافظة").click();
   await page.waitForTimeout(700);
   assert.equal(await page.locator("#simulated-keyboard").count(), 1, "the journey's pad is still drawn");
   await page.evaluate(() => document.getElementById("simulated-keyboard")?.remove());
   assert.equal(await page.getByTestId("composer-strip").evaluate((element) => element.getBoundingClientRect().height), 0, "the strip folded away");
   const choice = await box(button("دمشق"));
-  assert.ok(choice && choice.y > 0 && choice.y + choice.height < viewport.height, "the province choices are in view");
+  assert.ok(choice && choice.y > 0 && choice.y + choice.height < viewport.height, "the governorates are in view");
   await shot(`kb-${tag}-03-picker`);
   await button("دمشق").click();
-  await button("المزة").click();
-  mark("select: keyboard put away, hero unfolded, choices scrolled into view");
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين تستلمين المبلغ؟", exact: true }).waitFor({ state: "detached" });
+  mark("place sheet: keyboard put away, hero unfolded, governorates in view");
 
   // 4. The amount step: its field is focused on arrival. While typing the strip IS the pump meter (what stays
   // available after the request, rolling; the net beside it, still; the gauge along its foot), the expanded meter folds

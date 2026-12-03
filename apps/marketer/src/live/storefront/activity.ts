@@ -36,6 +36,23 @@ export function latestOrder(orders: Order[]) {
   return orders.reduce<Order | undefined>((last, order) =>
     !last || Date.parse(order.created_at) > Date.parse(last.created_at) ? order : last, undefined);
 }
+const newestFirst = (orders: Order[]) => [...orders].filter((o) => Number.isFinite(Date.parse(o.created_at)))
+  .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+/** The areas of her newest orders, each once: offered in the place picker as «سابقاً», never chosen for her. */
+export function recentAreas(orders: Order[], count = 3) {
+  const seen: string[] = [];
+  for (const order of newestFirst(orders)) {
+    if (order.area_id && !seen.includes(order.area_id)) seen.push(order.area_id);
+    if (seen.length === count) break;
+  }
+  return seen;
+}
+/** The area of this customer's newest order (offered as «منطقة الزبون»). */
+export function customerArea(orders: Order[], phone: string) {
+  const normalized = localPhone(phone);
+  if (normalized.length < 7) return undefined;
+  return newestFirst(orders).find((order) => order.area_id && localPhone(order.customer_phone) === normalized)?.area_id ?? undefined;
+}
 export function recentCustomerOrder(orders: Order[], phone: string, time = new Date()) {
   const normalized = localPhone(phone);
   if (normalized.length < 7) return undefined;
