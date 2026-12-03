@@ -252,7 +252,7 @@ window.supabase={createClient:()=>({
   await open('cat-apps');await page.getByRole('button',{name:'NatureCare Plus'}).click();
   await page.waitForFunction(()=>location.hash==='#points');
   const club=page.locator('main');
-  const section=name=>club.getByRole('navigation',{name:'أقسام النادي'}).getByRole('button',{name,exact:true});
+  const section=name=>club.getByRole('navigation',{name:'أقسام NatureCare Plus'}).getByRole('button',{name,exact:true});
   await section('متجر النقاط').click();
   const settings=club.locator('[data-programme-form="settings"]');
   await settings.locator('[name=days]').fill('90');

@@ -107,7 +107,7 @@ export const errorState = (message, retry = "retry", detail = "لم يتغير �
 export function skeleton(section) {
   const bar = (w = "70%", h = 14) => `<i style="width:${w};height:${h}px"></i>`;
   if (section === "store") return `<div class="club-skeleton club-offer-grid" aria-busy="true" aria-label="جارٍ تحميل العروض">${Array.from({ length: 6 }, () => `<div class="club-skel-card"><i class="club-skel-art"></i>${bar("40%", 10)}${bar("75%", 16)}${bar("35%", 18)}</div>`).join("")}</div>`;
-  if (section === "overview") return `<div class="club-skeleton" aria-busy="true" aria-label="جارٍ تحميل مؤشرات النادي"><div class="club-kpis">${Array.from({ length: 4 }, () => `<div class="club-skel-card">${bar("50%", 10)}${bar("60%", 30)}${bar("80%", 10)}</div>`).join("")}</div><div class="club-skel-card">${bar("30%", 12)}${bar("100%", 12)}${bar("60%", 10)}</div></div>`;
+  if (section === "overview") return `<div class="club-skeleton" aria-busy="true" aria-label="جارٍ تحميل مؤشرات NatureCare Plus"><div class="club-kpis">${Array.from({ length: 4 }, () => `<div class="club-skel-card">${bar("50%", 10)}${bar("60%", 30)}${bar("80%", 10)}</div>`).join("")}</div><div class="club-skel-card">${bar("30%", 12)}${bar("100%", 12)}${bar("60%", 10)}</div></div>`;
   return `<div class="club-skeleton" aria-busy="true" aria-label="جارٍ التحميل"><div class="club-skel-card club-skel-rows">${Array.from({ length: 5 }, () => `<div class="club-skel-row"><i class="club-skel-dot"></i><div>${bar("30%", 10)}${bar("65%", 14)}${bar("45%", 10)}</div></div>`).join("")}</div></div>`;
 }
 
@@ -137,7 +137,7 @@ export function offerState(item, now = Date.now()) {
   if (valid(item.starts_at) && Date.parse(item.starts_at) > now) return ["مجدول", "palegold", "scheduled"];
   return ["معروض للمسوّقات", "green", "live"];
 }
-// The overview answers one question: «هل النادي بخير، وما الذي يحتاج تدخلي الآن؟». Five numbers, each with one baseline
+// The overview answers one question: «هل NatureCare Plus بخير، وما الذي يحتاج تدخلي الآن؟». Five numbers, each with one baseline
 // and, when something is wrong, an amber count that opens its rows in «يحتاج تدخلك», the one place to act.
 // Problem rules: a claim pending more than 3 days; a live offer with 3 or fewer left; an active offer whose window has
 // ended; a voucher expiring within 7 days. Period numbers come from the server only (redeemed_30d, redeemed_prev_30d,
@@ -186,14 +186,14 @@ export function overview(st, now = Date.now()) {
   const chip = (kind, text) => `<button type="button" class="club-flag-chip" data-club-act="attention" data-id="${kind}" aria-controls="club-attention" title="${E(PROBLEMS[kind][1])}"><span class="club-flag">${icon("warning-circle")}${E(text)}</span></button>`;
   const tile = (label, ic, value, valueTip, baseline, chips = "", entity = "") =>
     `<article class="club-kpi${entity ? ` ${entity}` : ""}"><div class="club-kpi-top"><span>${E(label)}</span><span class="club-kpi-icon" aria-hidden="true">${icon(ic)}</span></div><strong title="${E(valueTip)}">${value}</strong><small class="club-kpi-base">${baseline}</small>${chips ? `<div class="club-kpi-chips">${chips}</div>` : ""}</article>`;
-  const since = h.started ? `منذ انطلاق النادي في ${shortDate(h.started)}` : "";
+  const since = h.started ? `منذ انطلاق NatureCare Plus في ${shortDate(h.started)}` : "";
   let base30;
   if (h.redeemed30 === null) base30 = '<span class="club-was" title="لا يرسل الخادم رقم الثلاثين يوماً بعد">—</span>';
   else if (h.redeemedPrev === null) base30 = `<span class="club-was" title="${E(since ? `لا فترة سابقة للمقارنة؛ ${since}` : "لا فترة سابقة للمقارنة")}">— قبلها</span>`;
   else if (h.redeemedPrev < 100) base30 = `<span class="club-was" title="الثلاثون يوماً السابقة: ${E(N(h.redeemedPrev))} نقطة">كان ${E(compactAr(h.redeemedPrev))}</span>`;
   else { const d = Math.round(((h.redeemed30 - h.redeemedPrev) / h.redeemedPrev) * 100); base30 = `<span class="club-delta" title="الثلاثون يوماً السابقة: ${E(N(h.redeemedPrev))} نقطة">${d >= 0 ? "▲" : "▼"} ${E(N(Math.abs(d)))}% عن السابقة</span>`; }
   const lowShare = h.live ? h.low.length / h.live : 0;
-  const kpis = `<section class="club-kpis club-ov-kpis" aria-label="حال النادي">
+  const kpis = `<section class="club-kpis club-ov-kpis" aria-label="حال NatureCare Plus">
     ${tile("النقاط المتاحة", "star-four", E(compactAr(h.available)), `${exact(h.available, " نقطة")}: تستطيع المسوّقات استبدالها الآن، وهي التزام على الشركة.`, h.earned === null ? "<span>—</span>" : `<span title="كل النقاط المكتسبة: ${E(exact(h.earned))}">من ${E(compactAr(h.earned))} مكتسبة</span>`, "", "points")}
     ${tile("مستبدلة · 30 يوماً", "package", E(compactAr(h.redeemed30)), h.redeemed30 === null ? "لا يرسل الخادم هذا الرقم بعد" : `${N(h.redeemed30)} نقطة في طلبات سُلّمت خلال آخر 30 يوماً. منذ البداية: ${exact(h.redeemedTotal)}.`, base30, "", "points")}
     ${tile("طلبات بانتظار التجهيز", "clock-counter-clockwise", E(h.pending === null ? "—" : N(h.pending)), "طلبات استبدال لم تُجهّز بعد", `<span>${h.open === null ? "—" : `${E(N(h.open))} مفتوحة`}</span>`, h.late ? chip("claim", `${N(h.late)} متأخر`) : "")}
@@ -209,9 +209,9 @@ export function overview(st, now = Date.now()) {
     return `<li class="club-attention-group"><h3>${E(PROBLEMS[kind][0])} <span class="club-count warm">${E(N(rows.length))}</span></h3></li>${shown.map((x) => row(kind, x)).join("")}${rows.length > shown.length ? `<li class="club-attention-more">${act(`عرض الباقي (${N(rows.length - shown.length)})`, "attention", kind, "text", "caret-down", 'aria-controls="club-attention"')}</li>` : ""}`;
   }).join("");
   const empty = !st.rewards.length && !claims.length;
-  const attention = `<section class="panel club-panel club-attention-panel" id="club-attention" aria-labelledby="club-attention-title"><div class="club-panel-head"><h2 id="club-attention-title" tabindex="-1" title="كل ما يخالف قواعد النادي الآن: طلب متأخر أكثر من ثلاثة أيام، عرض يقارب النفاد أو انتهت مدته، قسيمة تنتهي خلال سبعة أيام">يحتاج تدخلك <span class="club-count${total ? " warm" : ""}">${E(N(total))}</span></h2>${filter ? act("عرض الكل", "attention", "", "text", "x") : ""}</div>
+  const attention = `<section class="panel club-panel club-attention-panel" id="club-attention" aria-labelledby="club-attention-title"><div class="club-panel-head"><h2 id="club-attention-title" tabindex="-1" title="كل ما يخالف قواعد NatureCare Plus الآن: طلب متأخر أكثر من ثلاثة أيام، عرض يقارب النفاد أو انتهت مدته، قسيمة تنتهي خلال سبعة أيام">يحتاج تدخلك <span class="club-count${total ? " warm" : ""}">${E(N(total))}</span></h2>${filter ? act("عرض الكل", "attention", "", "text", "x") : ""}</div>
     ${total ? `<ul class="club-attention">${list}</ul>`
-      : empty ? emptyState("النادي جاهز لأول عرض", "تظهر هنا الطلبات المتأخرة والعروض التي تقارب النفاد بعد أن تبدأ المسوّقات الاستبدال.", act("إنشاء أول عرض", "new-offer", "", "primary", "plus"), "star-four")
+      : empty ? emptyState("كل شيء جاهز لأول عرض في NatureCare Plus", "تظهر هنا الطلبات المتأخرة والعروض التي تقارب النفاد بعد أن تبدأ المسوّقات الاستبدال.", act("إنشاء أول عرض", "new-offer", "", "primary", "plus"), "star-four")
         : emptyState("لا شيء ينتظرك الآن", "لا طلبات متأخرة، ولا عروض تقارب النفاد، ولا قسائم تنتهي هذا الأسبوع.", "", "check-circle")}</section>`;
   const segments = Object.entries(CLAIM_STAGES).map(([k, [t, tone]]) => ({ k, t, tone, n: h.byStage ? num(h.byStage[k]) ?? 0 : null }));
   const stageTotal = h.byStage ? segments.reduce((s, x) => s + x.n, 0) : null;
@@ -446,14 +446,14 @@ export function issueForm(st, teams) {
 // ---------- Members ----------
 export function members(st, teams) {
   const v = st.membersView;
-  const toolbar = `<div class="club-toolbar">${resultsHead("المسوّقات في النادي", v.total)}
+  const toolbar = `<div class="club-toolbar">${resultsHead("المسوّقات في NatureCare Plus", v.total)}
     <div class="club-toolbar-row">${search("members", v.query, "اسم المسوّقة أو رقم هاتفها", "بحث في المسوّقات")}
     ${select("team", "الفريق", [["", "كل الفرق"], ...teams], v.team, 'data-club-select="members-team"').replace('class="field"', 'class="field compact club-inline-field"')}</div></div>`;
   let results;
   if (v.state === "loading" && !v.rows.length) results = skeleton("members");
   else if (v.state === "error") results = errorState(v.error || "تعذّر تحميل المسوّقات.", "retry-members");
   else if (!v.rows.length) results = v.query || v.team ? emptyState("لا مسوّقات تطابق البحث", v.query ? `لا نتائج لـ«${v.query}». جرّبي رقم الهاتف أو جزءاً من الاسم.` : "لا مسوّقات في هذا الفريق بعد.", act("مسح البحث والتصفية", "clear-filters", "members", "secondary", "x"), "magnifying-glass")
-    : emptyState("لا مسوّقات في النادي بعد", "تنضم المسوّقة إلى النادي تلقائياً حين تقبل المشرفة عضويتها.", "", "users-three");
+    : emptyState("لا مسوّقات في NatureCare Plus بعد", "تنضم المسوّقة إلى NatureCare Plus تلقائياً حين تقبل المشرفة عضويتها.", "", "users-three");
   else results = `<div class="table-scroll club-table-wrap${v.state === "loading" ? " is-refreshing" : ""}"><table class="club-table" data-club-results="members"><thead><tr><th>المسوّقة</th><th>الفريق</th><th>النقاط المتاحة</th><th>المستوى</th><th>قسائم فعّالة</th><th>آخر نشاط</th><th><span class="sr-only">الإجراء</span></th></tr></thead><tbody>
     ${v.rows.map((m) => `<tr data-member-row="${E(m.id)}"><td data-label="المسوّقة"><b>${E(m.name)}</b>${m.status === "suspended" ? ` <span class="club-status gray"><i aria-hidden="true"></i>موقوفة</span>` : ""}<small dir="ltr">${E(m.phone ?? "")}</small></td><td data-label="الفريق">${E(m.team ?? "—")}</td><td data-label="النقاط المتاحة"><b class="club-num">${E(N(m.available ?? 0))}</b>${Number(m.debt) ? `<small class="club-debt">عجز ${E(N(m.debt))}</small>` : ""}</td><td data-label="المستوى">${tierName(m.tier) ? `<span class="club-tier">${E(tierName(m.tier))}</span>` : "—"}</td><td data-label="قسائم فعّالة">${E(N(m.active_vouchers ?? 0))}</td><td data-label="آخر نشاط">${E(m.last_activity ? ago(m.last_activity) : "—")}</td><td data-label="">${act("التفاصيل", "open-member", m.id, "secondary", "caret-left")}</td></tr>`).join("")}
     </tbody></table></div>${v.rows.length < v.total ? `<div class="club-more">${act(`عرض المزيد (${N(v.total - v.rows.length)})`, "more-members", "", "secondary", "caret-down")}</div>` : ""}`;
@@ -541,7 +541,7 @@ export function tiers(st) {
     ${st.tiers.length ? `<div class="club-tier-grid">${st.tiers.map((t, i) => `<form data-programme-form="tier" data-tier="${E(t.id)}" class="panel club-tier-card" style="--i:${i}"><div class="club-tier-step"><span>${E(N(i + 1))}</span><small>${i === 0 ? "مستوى البداية" : `من ${E(N(t.threshold))} نقطة`}</small></div>
       ${field("title", "اسم المستوى", t.title, "required")}${field("threshold", "صافي النقاط المطلوبة", t.threshold, `required type="number" min="0" ${t.id === 1 ? "readonly" : ""}`)}${area("benefits", "مزايا المستوى المعلنة", t.benefits, 'maxlength="600"')}
       <p class="club-form-error" data-form-error role="alert" hidden></p><button type="submit" class="button secondary">حفظ المستوى</button></form>`).join("")}</div>`
-      : emptyState("لا مستويات معرّفة", "تُعرّف المستويات من الخادم عند تفعيل النادي.", "", "stack")}`;
+      : emptyState("لا مستويات معرّفة", "تُعرّف المستويات من الخادم عند تفعيل NatureCare Plus.", "", "stack")}`;
 }
 export function campaignState(c, now = Date.now()) {
   if (!c.active) return ["متوقفة", "gray"];
