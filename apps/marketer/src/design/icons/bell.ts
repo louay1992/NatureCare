@@ -4,7 +4,9 @@
 // Event → state → motion → settle (BellIcon plays the motion):
 //   enter, nothing unread → greet: a small bow, then still.
 //   enter, unread         → ring: a short ring, the clapper lags, the badge appears. Never repeats while unread stays.
+//                           With app alerts muted it bows instead (a muted bell never rings).
 //   one new notice        → arrive: a clearer ring and one pulse of the badge.
+//   new notice, muted     → quiet: app alerts are off, so nothing rings; the badge pulses once (owner's lead decision).
 //   several in a burst    → batch: within 5 s of the last ring, nothing rings again; the badge shows the count of all
 //                           of them and pulses once when the burst settles (at most one ring per 5 s).
 //   press                 → press: a tangible tip of the dome; the centre opens at once.
@@ -17,7 +19,7 @@
 import { noticeArrival } from "../../live/storefront/noticeArrival.ts";
 
 export type BellMode = "on" | "muted" | "denied";
-export type BellMotion = "none" | "greet" | "ring" | "arrive" | "batch" | "press" | "readOne" | "readAll" | "mode";
+export type BellMotion = "none" | "greet" | "ring" | "arrive" | "batch" | "quiet" | "press" | "readOne" | "readAll" | "mode";
 export type NoticeIdentity = { id: string; read_at: string | null };
 export type BellState = {
   unread: number;
@@ -51,7 +53,7 @@ function play(state: BellState, motion: BellMotion, patch: Partial<BellState> = 
 export function bellReducer(state: BellState, event: BellEvent): BellState {
   switch (event.type) {
     case "enter":
-      return play(state, state.unread > 0 ? "ring" : "greet");
+      return play(state, state.unread > 0 && state.mode !== "muted" ? "ring" : "greet");
     case "press":
       return play(state, "press");
     case "mode":
@@ -63,6 +65,8 @@ export function bellReducer(state: BellState, event: BellEvent): BellState {
       const arrived = hydrating ? 0 : event.notices.filter((notice) => !notice.read_at && !state.seen?.has(notice.id)).length;
       if (hydrating) return { ...state, seen, unread };
       if (fresh) {
+        // App alerts muted: no ring at all, the badge alone tells.
+        if (state.mode === "muted") return play(state, "quiet", { seen, unread });
         // Within the window of the last ring: one answer for the whole burst.
         if (state.burstAt > 0 && event.at - state.burstAt < BELL_BATCH_MS)
           return play(state, "batch", { seen, unread, burst: state.burst + arrived });

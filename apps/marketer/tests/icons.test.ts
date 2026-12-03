@@ -252,6 +252,17 @@ test("bell: app alerts off (slash) and the phone's refusal (warning) are differe
   assert.equal(bell.mode, "denied");
 });
 
+test("bell: with app alerts muted nothing rings; an arrival only pulses the badge (lead decision)", () => {
+  let bell: BellState = initialBell(0, "muted");
+  bell = bellReducer(bell, { type: "notices", notices: notices(["a"]), unread: 1, at: 0 });
+  assert.equal(bellReducer(bell, { type: "enter", at: 1 }).motion, "greet", "entering muted with unread bows, it does not ring");
+  bell = bellReducer(bell, { type: "notices", notices: notices(["b", "a"]), unread: 2, at: 10_000 });
+  assert.deepEqual([bell.motion, bell.unread], ["quiet", 2], "a muted arrival is quiet, the count is right");
+  bell = bellReducer(bell, { type: "mode", mode: "on", at: 11_000 });
+  bell = bellReducer(bell, { type: "notices", notices: notices(["c", "b", "a"]), unread: 3, at: 12_000 });
+  assert.equal(bell.motion, "arrive", "back on, an arrival rings again");
+});
+
 test("gear: saving and success follow the real save only; a late answer is ignored", () => {
   let gearState = gearReducer(initialGear(), { type: "enter" });
   assert.equal(gearState.motion, "enter");
