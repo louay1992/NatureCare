@@ -1671,10 +1671,6 @@ const http = require("node:http");
     await page.getByText("أُسند طلب القبض إلى رامي", { exact: true }).waitFor();
     assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_assign_withdrawal")).map((c) => [c.body.p_id, c.body.p_captain, c.body.p_note]), [["w9", "c3", "أنا خارج المنطقة اليوم"]]);
     await page.getByTestId("withdrawal-9").waitFor({ state: "detached" });
-    // The cancelled pickup stays in «ملغى» with its reason.
-    await page.getByTestId("pickup-filter-cancelled").click();
-    await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
-    await page.getByTestId("pickup-filter-all").click();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
@@ -2169,6 +2165,10 @@ const http = require("node:http");
     await page.getByTestId("pickup-filter-all").waitFor();
     await page.getByTestId("custody-fab").waitFor();
     await page.screenshot({ path: path.join(out, "ops-pickups.png") });
+    // The pickup he cancelled earlier stays in «ملغى» with its reason (a server with every state).
+    await page.getByTestId("pickup-filter-cancelled").click();
+    await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
+    await page.getByTestId("pickup-filter-all").click();
     // 3.5.5 (#91): a purchase paid from the buyer's balance arrives in delivery.
     const personal = { ...base, id: "00000000-0000-0000-0000-0000000000a1", order_no: 1401, status: "in_delivery", order_source: "personal_wallet",
       customer_name: "مستلمة الرصيد", note: null, total: 67000, items_total: 60000, delivery_fee: 7000, fulfillment_warehouse_id: "w1",
