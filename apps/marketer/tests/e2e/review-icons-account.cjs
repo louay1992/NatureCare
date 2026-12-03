@@ -106,6 +106,16 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     }
     return changed / (x.info.width * x.info.height);
   };
+  // Strict: the number of pixels that differ at all (the classic proof allows none).
+  const differing = async (a, b) => {
+    const [x, y] = await Promise.all([sharp(a).raw().toBuffer({ resolveWithObject: true }), sharp(b).raw().toBuffer({ resolveWithObject: true })]);
+    if (x.info.width !== y.info.width || x.info.height !== y.info.height) return Number.POSITIVE_INFINITY;
+    let changed = 0;
+    for (let i = 0; i < x.data.length; i += x.info.channels) {
+      for (let c = 0; c < x.info.channels; c++) if (x.data[i + c] !== y.data[i + c]) { changed += 1; break; }
+    }
+    return changed;
+  };
   const moving = async (frames) => { let most = 0; for (let i = 1; i < frames.length; i++) most = Math.max(most, await difference(frames[i - 1], frames[i])); return most; };
   const row = (label) => button(label);
   const iconOf = (id) => testId(`brand-icon-${id}`).first();
@@ -179,19 +189,20 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   assert.equal(await page.locator('[data-testid^="brand-icon-"]').count(), 0, "classic draws no icon of the animated family");
   if (process.env.ACCOUNT_BASELINE_SAVE) {
     fs.mkdirSync(process.env.ACCOUNT_BASELINE_SAVE, { recursive: true });
-    for (const [key, file] of Object.entries(classic)) fs.copyFileSync(file, path.join(process.env.ACCOUNT_BASELINE_SAVE, `${tag}-${key}.png`));
+    for (const [key, file] of Object.entries(classic)) fs.copyFileSync(file, path.join(process.env.ACCOUNT_BASELINE_SAVE, `${report.theme}-${key}.png`));
     mark("classic baseline saved");
     await stopScreencast();
     return;
   }
   if (process.env.ACCOUNT_BASELINE) {
     for (const [key, file] of Object.entries(classic)) {
-      const before = path.join(process.env.ACCOUNT_BASELINE, `${tag}-${key}.png`);
-      const diff = await difference(before, file);
-      report[`classicVsBaseline_${key}`] = diff;
-      assert.ok(diff < 0.002, `classic account rows (${key}) identical to the build before this change (${(diff * 100).toFixed(3)}% differ)`);
+      // Classic draws the same with or without reduced motion: one baseline per theme.
+      const before = path.join(process.env.ACCOUNT_BASELINE, `${report.theme}-${key}.png`);
+      const pixels = await differing(before, file);
+      report[`classicVsBaseline_${key}`] = pixels;
+      assert.equal(pixels, 0, `classic account rows (${key}) identical to the build before this change (${pixels} pixels differ)`);
     }
-    mark(`classic account rows identical to the phase-1 build (top ${(report.classicVsBaseline_top * 100).toFixed(3)}%, bottom ${(report.classicVsBaseline_bottom * 100).toFixed(3)}%)`);
+    mark("classic account rows identical to the build before this change (0 pixels differ, top and bottom)");
   }
 
   // 2) Switch to «متحرّك وتفاعلي» from the account tab: the rows come up settled (no replay of every icon at once).
@@ -204,6 +215,29 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const settled = await strip(name("02-switch-settled"), await union([row("مظهر التطبيق"), row("تخصيص بطاقات الرئيسية")], 6), reduced ? 2 : 6, 80);
   assert.ok(await moving(settled) < 0.01, "switching the style does not replay the rows' entrances");
   mark("switching the style: the rows come up settled, nothing replays at once");
+  await toastGone();
+
+  // 2b) Classic → animated → classic with nothing else changed: every account row identical to the first classic
+  // capture, not one pixel different. Then animated again for the rest of the review.
+  await openAppearance();
+  await heading("نمط الأيقونات").scrollIntoViewIfNeeded();
+  await testId("icon-style-classic").click();
+  await apply("اعتماد المظهر");
+  await heading("مظهر التطبيق").waitFor({ state: "hidden" });
+  await toastGone();
+  const sameState = await classicShots("02b-classic-same-state");
+  assert.equal(await page.locator('[data-testid^="brand-icon-"]').count(), 0, "back to classic everywhere");
+  for (const key of ["top", "bottom"]) {
+    const pixels = await differing(classic[key], sameState[key]);
+    report[`classicSameStateRoundTrip_${key}`] = pixels;
+    assert.equal(pixels, 0, `classic account rows (${key}) after classic → animated → classic identical (${pixels} pixels differ)`);
+  }
+  mark("classic → animated → classic with the same state: the account rows are identical, 0 pixels differ (top and bottom)");
+  await openAppearance();
+  await heading("نمط الأيقونات").scrollIntoViewIfNeeded();
+  await testId("icon-style-animated").click();
+  await apply("اعتماد المظهر");
+  await heading("مظهر التطبيق").waitFor({ state: "hidden" });
   await toastGone();
 
   // 3) A real visit (a launch): the visible rows enter in one wave, top to bottom; the rows below wait for her.
