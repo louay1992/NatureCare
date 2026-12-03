@@ -4,6 +4,7 @@ import {
   challengeClock, challengeDraftProblem, challengeGoalLine, challengeGroups, challengePayload, damascusDayOf, damascusHourOf, damascusInstant,
   damascusMoment, ESTIMATE_NOTE, holdParts, initials, membersLine, myPart, outcomeLine, prizeHeldLine, readChallenge, readChallengeCheck,
   readChallengesPage, sponsorLine, stockLine, termsLines, timeLeft, trackLine, unitsCount, type ChallengeDraft,
+  challengeMoments, draftOf, fundingNotice, marketerCards, marketersCount, newChallengeDraft, receiptLines, rowShare, sharingLines, sponsorOutcome, withPolicies,
 } from "../src/live/goals/challenge.ts";
 
 const NOW = Date.parse("2026-12-08T09:00:00Z");
@@ -120,4 +121,92 @@ test("a page from an older or odd server never crashes, and a marketer's page ca
     sharing: { marketers: 4, if_equal: 125000, if_one: 500000 }, blockers: [{ code: "funding_off", message: "حجز الجوائز غير مفعّل بعد" }, { code: "x" }], can_publish: false });
   assert.deepEqual([check.balance.after, check.sharing.if_equal, check.blockers.length, check.canPublish], [700000, 125000, 1, false]);
   assert.equal(readChallengeCheck(null).stock.state, "unknown", "missing stock data is never a pass");
+});
+
+test("the three moments are three rows: joining closes, the challenge runs, the results are confirmed", () => {
+  const joining = challengeMoments(challenge(), NOW);
+  assert.deepEqual(joining.map((m) => [m.key, m.state]), [["join", "current"], ["run", "next"], ["settle", "next"]]);
+  assert.deepEqual([joining[0].label, joining[0].value], ["يُغلق الانضمام", "الخميس 10 كانون الأول · 18:00"]);
+  assert.deepEqual([joining[1].label, joining[1].value], ["يُحتسب التحدّي", "من الخميس 10 كانون الأول · 18:00\nإلى الخميس 24 كانون الأول · 18:00"]);
+  assert.deepEqual([joining[2].label, joining[2].value], ["تُعتمد النتائج", "بعد 24 ساعة من بلوغ الهدف"]);
+  const running = challengeMoments(challenge({ phase: "running" }), Date.parse("2026-12-12T09:00:00Z"));
+  assert.deepEqual(running.map((m) => m.state), ["done", "current", "next"]);
+  const reached = challengeMoments(challenge({ state: "reached", phase: "settling", settle_due_at: "2026-12-16T09:00:00Z" }), Date.parse("2026-12-15T09:00:00Z"));
+  assert.deepEqual(reached.map((m) => m.state), ["done", "done", "current"]);
+  assert.equal(reached[2].value, "الأربعاء 16 كانون الأول · 12:00");
+  const settled = challengeMoments(challenge({ state: "settled", phase: "done", closed_at: "2026-12-16T09:00:00Z" }), Date.parse("2026-12-20T09:00:00Z"));
+  assert.deepEqual(settled.map((m) => m.state), ["done", "done", "done"]);
+  // A draft has no terms yet: the supervisor reads the administration's policies in their place.
+  const draft = withPolicies(challenge({ state: "draft", phase: "draft", terms: {} }), { close_policy: "at_target", value_basis: null, settle_hours: 2, max_days: 31, max_prize: null });
+  assert.deepEqual(challengeMoments(draft, NOW).map((m) => m.state), ["next", "next", "next"]);
+  assert.equal(challengeMoments(draft, NOW)[2].value, "بعد ساعتين من بلوغ الهدف");
+  assert.ok(termsLines(draft).some((l) => /يُغلق الاحتساب عند بلوغ الهدف/.test(l)));
+  assert.equal(challengeMoments(challenge({ terms: {} }), NOW)[2].value, "عند اعتماد النتيجة");
+});
+
+test("her receipt: contribution, team total, percent, amount and day; «أُضيفت» only for a paid share", () => {
+  const paid = receiptLines(challenge({ state: "settled", phase: "done", total: 40, closed_at: "2026-12-16T09:00:00Z", joined: true,
+    my: { contribution: 16, share: 200000, share_state: "paid" } }))!;
+  assert.deepEqual(paid.rows, [["مساهمتكِ", "16 طلباً"], ["مجموع الفريق", "40 طلباً"], ["نسبتكِ", "40% من مساهمات الفريق"], ["يوم الاعتماد", "الأربعاء 16 كانون الأول · 12:00"]]);
+  assert.deepEqual([paid.amount, paid.note, paid.paid], ["200,000 ل.س", "أُضيفت إلى رصيدكِ", true]);
+  const held = receiptLines(challenge({ state: "settled", phase: "done", total: 40, joined: true, my: { contribution: 8, share: 100000, share_state: "held" } }))!;
+  assert.deepEqual([held.amount, held.paid], ["100,000 ل.س", false]);
+  assert.match(held.note!, /محفوظة لدى الإدارة/);
+  const none = receiptLines(challenge({ state: "settled", phase: "done", total: 40, joined: true, my: { contribution: 0, share: 0, share_state: "none" } }))!;
+  assert.deepEqual([none.amount, none.paid], [null, false]);
+  assert.equal(receiptLines(challenge({ state: "settled", phase: "done", total: 40 })), null, "who did not join has no receipt");
+});
+
+test("what a marketer's section shows: live ones, the latest result of the week, older ones folded away", () => {
+  const page = readChallengesPage({ enabled: true, role: "member", now: "2026-12-20T09:00:00Z", challenges: [
+    { id: "live", state: "open", phase: "running" },
+    { id: "new", state: "settled", closed_at: "2026-12-18T09:00:00Z" }, { id: "newer", state: "failed", closed_at: "2026-12-19T09:00:00Z" },
+    { id: "old", state: "settled", closed_at: "2026-11-01T09:00:00Z" }, { id: "draft", state: "draft" }] });
+  const cards = marketerCards(page, Date.parse("2026-12-20T09:00:00Z"));
+  assert.deepEqual([cards.live.map((c) => c.id), cards.result?.id, cards.past.map((c) => c.id)], [["live"], "newer", ["new", "old"]]);
+  const empty = marketerCards(readChallengesPage({ enabled: true, challenges: [{ id: "draft", state: "draft" }] }), NOW);
+  assert.deepEqual([empty.live.length, empty.result, empty.past.length, empty.any], [0, null, 0, false]);
+});
+
+test("the supervisor reads how her challenge ended in her own voice, and each member's share by its state", () => {
+  assert.match(sponsorOutcome(challenge({ state: "failed", phase: "done" }))!, /عادت الجائزة كاملة إلى رصيدكِ/);
+  assert.match(sponsorOutcome(challenge({ state: "failed", phase: "done", close_reason: "no_members" }))!, /دون مشاركات/);
+  assert.match(sponsorOutcome(challenge({ state: "cancelled", phase: "done", close_reason: "sponsor_before_join" }))!, /تراجعتِ عن التحدّي/);
+  assert.match(sponsorOutcome(challenge({ state: "settled", phase: "done" }))!, /وُزِّعت الجائزة/);
+  assert.equal(sponsorOutcome(challenge()), null);
+  const running = challenge({ phase: "running", total: 27 });
+  assert.deepEqual(rowShare(running, { member_id: "m1", name: "هبة", contribution: 12, estimated_share: 150000, share: null, share_state: null }),
+    { contribution: "12 طلباً", share: "نحو 150,000 ل.س", note: "تقديري" });
+  assert.deepEqual(rowShare(running, { member_id: "m2", name: "رنا", contribution: 0, estimated_share: 0, share: null, share_state: null }),
+    { contribution: "لا مساهمة بعد", share: null, note: null });
+  const settled = challenge({ state: "settled", phase: "done", total: 40 });
+  assert.deepEqual(rowShare(settled, { member_id: "m1", name: "هبة", contribution: 16, estimated_share: null, share: 200000, share_state: "paid" }),
+    { contribution: "16 طلباً", share: "200,000 ل.س", note: "صُرفت إلى رصيدها" });
+  assert.equal(rowShare(settled, { member_id: "m3", name: "سلمى", contribution: 8, estimated_share: null, share: 100000, share_state: "held" }).note, "محفوظة لدى الإدارة");
+  assert.equal(rowShare(settled, { member_id: "m4", name: "دانا", contribution: 0, estimated_share: null, share: 0, share_state: "none" }).share, null);
+});
+
+test("the supervisor: a first draft has sensible moments, a saved draft opens as it was saved", () => {
+  const fresh = newChallengeDraft(NOW, "t1");
+  assert.deepEqual([fresh.team_id, fresh.metric, fresh.joinDay, fresh.joinHour, fresh.startDay, fresh.startHour, fresh.endDay, fresh.endHour],
+    ["t1", "orders", "2026-12-10", 18, "2026-12-10", 18, "2026-12-17", 21]);
+  assert.equal(challengeDraftProblem({ ...fresh, title: "تحدّي", target: "40", prize: "500000" }, NOW, { max_days: 31, max_prize: null }), null);
+  const saved = draftOf(challenge({ state: "draft", metric: "product_orders", product: { id: "p9", name: "سيروم" }, min_qty: 2, target: 50, prize: 500000 }));
+  assert.deepEqual([saved.title, saved.metric, saved.target, saved.product_id, saved.min_qty, saved.prize, saved.team_id, saved.joinDay, saved.joinHour, saved.endDay, saved.endHour],
+    ["أربعون طلباً في أسبوعين", "product_orders", "50", "p9", "2", "500000", "t1", "2026-12-10", 18, "2026-12-24", 18]);
+  assert.equal(challengePayload(saved).join_closes_at, "2026-12-10T15:00:00.000Z");
+});
+
+test("the supervisor: how the prize would be shared, and why announcing is not open yet", () => {
+  assert.deepEqual([1, 2, 4, 12].map(marketersCount), ["مسوّقة واحدة", "مسوّقتان", "4 مسوّقات", "12 مسوّقة"]);
+  assert.deepEqual(sharingLines({ marketers: 4, if_equal: 125000, if_one: 500000 }), [
+    "تُوزَّع الجائزة كاملة بحسب مساهمة كل مسوّقة من مجموع مساهمات المنضمات.",
+    "لو تساوت المساهمات (4 مسوّقات): 125,000 ل.س لكل مسوّقة",
+    "لو ساهمت واحدة فقط: الجائزة كلها",
+  ]);
+  assert.equal(sharingLines({ marketers: 0, if_equal: null, if_one: 500000 }).length, 2, "no marketers: no equal split is invented");
+  const policies = { close_policy: "at_end" as const, value_basis: null, settle_hours: 24, max_days: 31, max_prize: null };
+  assert.match(fundingNotice({ fundingEnabled: false, policies })!, /لم تفتح الإدارة حجز جوائز التحدّيات بعد/);
+  assert.match(fundingNotice({ fundingEnabled: true, policies: { ...policies, settle_hours: null } })!, /لم تعتمد الإدارة بعد/);
+  assert.equal(fundingNotice({ fundingEnabled: true, policies }), null);
 });

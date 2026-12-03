@@ -301,3 +301,100 @@ export function challengeGroups(page: ChallengesPage) {
   const live = page.challenges.filter((c) => c.state === "open" || c.state === "reached");
   return { live, drafts: page.challenges.filter((c) => c.state === "draft"), past: page.challenges.filter((c) => c.state === "settled" || c.state === "failed" || c.state === "cancelled") };
 }
+
+// ───────────── what the screens are built from ─────────────
+const hoursText = (h: number) => (h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? `${h} ساعات` : `${h} ساعة`);
+/** A draft has no terms of its own yet: it is read with the administration's policies, as it would be announced. */
+export function withPolicies(c: Challenge, policies: Pick<ChallengePolicies, "close_policy" | "value_basis" | "settle_hours"> & Partial<ChallengePolicies>): Challenge {
+  return { ...c, terms: { close_policy: c.terms.close_policy ?? policies.close_policy, value_basis: c.terms.value_basis ?? policies.value_basis,
+    settle_hours: c.terms.settle_hours ?? policies.settle_hours } };
+}
+export type ChallengeMoment = { key: "join" | "run" | "settle"; label: string; value: string; detail?: string; state: "done" | "current" | "next" };
+/** The three moments, each on its own row with its own time: joining closes, the challenge runs, the results are
+ * confirmed. Where the challenge stands now is one of them at most. */
+export function challengeMoments(c: Challenge, now: number): ChallengeMoment[] {
+  const draft = c.state === "draft", ended = c.state === "settled" || c.state === "failed" || c.state === "cancelled";
+  const closed = Date.parse(c.join_closes_at) <= now, started = Date.parse(c.starts_at) <= now, over = Date.parse(c.ends_at) <= now;
+  const join = draft ? "next" : ended || c.state === "reached" || closed ? "done" : "current";
+  const run = draft ? "next" : ended || c.state === "reached" || over ? "done" : join === "done" && started ? "current" : "next";
+  const settle = c.state === "settled" ? "done" : c.state === "reached" ? "current" : "next";
+  const hours = c.terms.settle_hours;
+  const confirmed = c.state === "settled" && c.closed_at ? damascusMoment(c.closed_at)
+    : c.state === "reached" && c.settle_due_at ? damascusMoment(c.settle_due_at)
+      : hours ? `بعد ${hoursText(hours)} من بلوغ الهدف` : "عند اعتماد النتيجة";
+  return [
+    { key: "join", label: "يُغلق الانضمام", value: damascusMoment(c.join_closes_at), state: join },
+    { key: "run", label: "يُحتسب التحدّي", value: `من ${damascusMoment(c.starts_at)}\nإلى ${damascusMoment(c.ends_at)}`, state: run },
+    { key: "settle", label: "تُعتمد النتائج", value: confirmed, detail: "ثم تُصرف الحصص إلى الأرصدة", state: settle },
+  ];
+}
+export type ChallengeReceipt = { rows: [string, string][]; amount: string | null; note: string | null; paid: boolean };
+/** Her receipt once the results are confirmed: what she added, the team's total, her percent, the day, and the amount
+ * exactly as her part says it. */
+export function receiptLines(c: Challenge): ChallengeReceipt | null {
+  const part = myPart(c);
+  if (!part || c.state !== "settled") return null;
+  const rows: [string, string][] = [["مساهمتكِ", part.contribution], ["مجموع الفريق", challengeAmount(c, c.total)]];
+  if (part.percent) rows.push(["نسبتكِ", part.percent]);
+  if (c.closed_at) rows.push(["يوم الاعتماد", damascusMoment(c.closed_at)]);
+  return { rows, amount: part.share, note: part.note, paid: part.paid };
+}
+/** What «تحديات فريقي» shows a marketer: the live ones, the latest result of the last days as a card of its own, and
+ * the older ones folded under «تحديات سابقة». A draft is the supervisor's alone. */
+export function marketerCards(page: ChallengesPage, now: number, recentDays = 7) {
+  const groups = challengeGroups(page), at = (c: Challenge) => Date.parse(c.closed_at ?? "") || 0;
+  const ended = groups.past.filter((c) => c.close_reason !== "draft_discarded").sort((a, b) => at(b) - at(a));
+  const result = ended.find((c) => now - at(c) <= recentDays * 86400000) ?? null;
+  const past = ended.filter((c) => c !== result);
+  return { live: groups.live, result, past, any: groups.live.length > 0 || !!result || past.length > 0 };
+}
+export const marketersCount = (n: number) => (n === 1 ? "مسوّقة واحدة" : n === 2 ? "مسوّقتان" : n <= 10 ? `${n} مسوّقات` : `${n} مسوّقة`);
+/** How the prize would be shared, said before announcing, with the two extreme cases. */
+export function sharingLines(sharing: ChallengeCheck["sharing"]) {
+  const lines = ["تُوزَّع الجائزة كاملة بحسب مساهمة كل مسوّقة من مجموع مساهمات المنضمات."];
+  if (sharing.if_equal != null && sharing.marketers > 0) lines.push(`لو تساوت المساهمات (${marketersCount(sharing.marketers)}): ${formatMoney(sharing.if_equal)} لكل مسوّقة`);
+  lines.push("لو ساهمت واحدة فقط: الجائزة كلها");
+  return lines;
+}
+/** Why announcing is not open yet, when the administration has not opened prize holding or decided its policies. */
+export function fundingNotice(page: Pick<ChallengesPage, "fundingEnabled" | "policies">) {
+  if (!page.fundingEnabled) return "لم تفتح الإدارة حجز جوائز التحدّيات بعد. جهّزي مسودتكِ الآن، ويتاح الإعلان حين تفتحه الإدارة.";
+  if (!page.policies.close_policy || page.policies.settle_hours == null)
+    return "لم تعتمد الإدارة بعد كل سياسات التحدّي (متى يُغلق، ومهلة اعتماد النتائج). جهّزي مسودتكِ الآن، ويتاح الإعلان بعد اعتمادها.";
+  return null;
+}
+/** How her own challenge ended, in the supervisor's voice: the prize is hers, so it comes back «إلى رصيدكِ». */
+export function sponsorOutcome(c: Challenge) {
+  if (c.state === "settled") return "اكتمل الهدف ووُزِّعت الجائزة على المنضمات بحسب مساهماتهن.";
+  if (c.state === "failed") return c.close_reason === "no_members" ? "أُغلق الانضمام دون مشاركات، وعادت الجائزة كاملة إلى رصيدكِ."
+    : "انتهت المدة قبل بلوغ الهدف، وعادت الجائزة كاملة إلى رصيدكِ.";
+  if (c.state === "cancelled") return c.close_reason === "sponsor_before_join" ? "تراجعتِ عن التحدّي قبل انضمام أحد، وعادت الجائزة إلى رصيدكِ."
+    : `أوقفت الإدارة التحدّي${c.close_reason ? `: ${c.close_reason}` : ""}. عادت الجائزة إلى رصيدكِ.`;
+  return null;
+}
+/** One member's line in the supervisor's follow-up: what she added, and her share as an estimate or as the ledger
+ * holds it. */
+export function rowShare(c: Challenge, row: ChallengeRow): { contribution: string; share: string | null; note: string | null } {
+  const contribution = row.contribution > 0 ? challengeAmount(c, row.contribution) : c.state === "settled" ? "لا مساهمة" : "لا مساهمة بعد";
+  if (c.state === "settled") {
+    if (row.share_state === "paid") return { contribution, share: formatMoney(row.share ?? 0), note: "صُرفت إلى رصيدها" };
+    if (row.share_state === "held") return { contribution, share: formatMoney(row.share ?? 0), note: "محفوظة لدى الإدارة" };
+    if (row.share_state === "released") return { contribution, share: formatMoney(row.share ?? 0), note: "أُعيدت إلى رصيدكِ" };
+    return { contribution, share: null, note: null };
+  }
+  if (c.state === "failed" || c.state === "cancelled" || !(row.contribution > 0) || row.estimated_share == null) return { contribution, share: null, note: null };
+  return { contribution, share: `نحو ${formatMoney(row.estimated_share)}`, note: "تقديري" };
+}
+const shiftDay = (day: string, by: number) => { const d = new Date(day + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10); };
+/** A first draft: joining closes in two days at 18:00 Damascus time, counting starts with it and runs for a week. */
+export function newChallengeDraft(now: number, team_id: string): ChallengeDraft {
+  const day = shiftDay(damascusDayOf(new Date(now).toISOString()), 2);
+  return { title: "", metric: "orders", target: "", product_id: "", min_qty: "1", prize: "", team_id,
+    joinDay: day, joinHour: 18, startDay: day, startHour: 18, endDay: shiftDay(day, 7), endHour: 21 };
+}
+/** A saved draft as the form holds it. */
+export function draftOf(c: Challenge): ChallengeDraft {
+  return { title: c.title, metric: c.metric, target: String(c.target || ""), product_id: c.product?.id ?? "", min_qty: String(c.min_qty), prize: String(c.prize || ""), team_id: c.team_id,
+    joinDay: damascusDayOf(c.join_closes_at), joinHour: damascusHourOf(c.join_closes_at), startDay: damascusDayOf(c.starts_at), startHour: damascusHourOf(c.starts_at),
+    endDay: damascusDayOf(c.ends_at), endHour: damascusHourOf(c.ends_at) };
+}

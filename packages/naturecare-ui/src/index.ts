@@ -53,3 +53,9 @@ export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePi
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
+export { PeopleRow } from "./PeopleRow";
+export type { Person } from "./PeopleRow";
+export { Timeline } from "./Timeline";
+export type { TimelineStep } from "./Timeline";
+export { PartsBar } from "./PartsBar";
+export type { AmountPart } from "./PartsBar";
