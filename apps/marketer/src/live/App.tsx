@@ -28,6 +28,7 @@ import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
 import { forgetPlusPlace } from "./screens/Programme";
+import { forgetGoals } from "./goals/useResource";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
@@ -267,7 +268,7 @@ function Home() {
       await vault.remove("biometric-appearance").catch(()=>{});
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
       // NatureCare Plus remembers the last place per account; it leaves with the account.
-      if (current) { forgetPlusPlace(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
+      if (current) { forgetPlusPlace(current); forgetGoals(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
     } catch (e) {
       throw Error(loginError((e as Error).message));
     }

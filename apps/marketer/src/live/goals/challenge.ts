@@ -1,0 +1,303 @@
+// «تحدّي الفريق»: a challenge the team's supervisor opens and pays for from her own balance. What the server sends,
+// read defensively, and every sentence the cards and sheets show (tests/challenges.test.ts).
+//
+// The rules the screens stand on:
+// - Three different moments are never mixed: joining closes, the challenge runs, the results are confirmed.
+// - While it runs a share is «نصيب تقديري»: it depends on everyone's contributions and on the target being reached.
+//   «أُضيف إلى رصيدكِ» is written only for a share the server marked as paid.
+// - Reaching the target, confirming the results and paying are three states. A target that is not reached pays nothing:
+//   75% of the target is not 75% of the prize.
+// - A marketer sees the team's total, who joined, and her own part. Never another marketer's part.
+// - Time is the server's (`now` from the page) and is written in Damascus time; the countdown is coarse on purpose, so a
+//   screen reader is never fed a number every second.
+import { formatMoney, formatQty } from "../../design/format.ts";
+import { ordersCount } from "./model.ts";
+
+export type ChallengeMetric = "orders" | "sales_value" | "product_orders" | "product_units";
+export type ChallengeState = "draft" | "open" | "reached" | "settled" | "failed" | "cancelled";
+export type ChallengePhase = "draft" | "joining" | "waiting" | "running" | "closing" | "settling" | "done";
+export type ShareState = "none" | "paid" | "held" | "released";
+export type ChallengePart = { contribution: number; estimated_share: number | null; share: number | null; share_state: ShareState | null };
+export type ChallengeRow = ChallengePart & { member_id: string; name: string };
+export type Challenge = {
+  id: string; title: string; team: string; team_id: string; sponsor: string; mine: boolean; metric: ChallengeMetric; target: number; min_qty: number;
+  product: { id: string; name: string } | null; prize: number; join_closes_at: string; starts_at: string; ends_at: string;
+  state: ChallengeState; phase: ChallengePhase; close_reason: string | null; published_at: string | null; reached_at: string | null;
+  settle_due_at: string | null; closed_at: string | null;
+  terms: { close_policy: "at_target" | "at_end" | null; value_basis: "company_price" | "customer_invoice" | null; settle_hours: number | null };
+  joined: boolean; can_join: boolean; can_leave: boolean; members: { name: string; me: boolean }[];
+  total: number; percent: number; my: ChallengePart | null;
+  /** The supervisor who opened it only. */
+  hold: { held: number; released: number; paid: number } | null; rows: ChallengeRow[] | null;
+};
+export type ChallengePolicies = { close_policy: "at_target" | "at_end" | null; value_basis: "company_price" | "customer_invoice" | null; settle_hours: number | null; max_days: number; max_prize: number | null };
+export type ChallengesPage = {
+  enabled: boolean; fundingEnabled: boolean; now: string; role: "sponsor" | "member" | "none";
+  teams: { id: string; name: string; marketers: number }[]; policies: ChallengePolicies; challenges: Challenge[];
+};
+export type StockCheck = { state: "not_needed" | "ok" | "short" | "unknown"; required: number; free: number; warehouses: number };
+export type ChallengeCheck = {
+  challenge: Challenge; balance: { available: number; prize: number; after: number; enough: boolean }; stock: StockCheck;
+  sharing: { marketers: number; if_equal: number | null; if_one: number }; blockers: { code: string; message: string }[]; canPublish: boolean;
+};
+
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(obj) : []);
+const num = (v: unknown, fallback = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fallback; };
+const maybe = (v: unknown) => (v == null ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+const text = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+const optional = (v: unknown) => (typeof v === "string" && v ? v : null);
+const pick = <T extends string>(v: unknown, known: readonly T[], fallback: T): T => (known.includes(v as T) ? (v as T) : fallback);
+const pickOrNull = <T extends string>(v: unknown, known: readonly T[]): T | null => (known.includes(v as T) ? (v as T) : null);
+
+const METRICS = ["orders", "sales_value", "product_orders", "product_units"] as const;
+const STATES = ["draft", "open", "reached", "settled", "failed", "cancelled"] as const;
+const PHASES = ["draft", "joining", "waiting", "running", "closing", "settling", "done"] as const;
+const SHARES = ["none", "paid", "held", "released"] as const;
+const CLOSE = ["at_target", "at_end"] as const;
+const BASIS = ["company_price", "customer_invoice"] as const;
+
+const readPart = (v: unknown): ChallengePart => { const p = obj(v); return { contribution: num(p.contribution), estimated_share: maybe(p.estimated_share), share: maybe(p.share), share_state: pickOrNull(p.share_state, SHARES) }; };
+
+export function readChallenge(value: unknown): Challenge {
+  const c = obj(value), product = c.product ? obj(c.product) : null, terms = obj(c.terms), hold = c.hold ? obj(c.hold) : null;
+  const state = pick(c.state, STATES, "draft");
+  return {
+    id: text(c.id), title: text(c.title), team: text(c.team), team_id: text(c.team_id), sponsor: text(c.sponsor), mine: c.mine === true,
+    metric: pick(c.metric, METRICS, "orders"), target: Math.max(0, num(c.target)), min_qty: Math.max(1, num(c.min_qty, 1)),
+    product: product && text(product.id) ? { id: text(product.id), name: text(product.name) } : null, prize: Math.max(0, num(c.prize)),
+    join_closes_at: text(c.join_closes_at), starts_at: text(c.starts_at), ends_at: text(c.ends_at), state,
+    phase: pick(c.phase, PHASES, state === "draft" ? "draft" : state === "open" ? "running" : state === "reached" ? "settling" : "done"),
+    close_reason: optional(c.close_reason), published_at: optional(c.published_at), reached_at: optional(c.reached_at),
+    settle_due_at: optional(c.settle_due_at), closed_at: optional(c.closed_at),
+    terms: { close_policy: pickOrNull(terms.close_policy, CLOSE), value_basis: pickOrNull(terms.value_basis, BASIS), settle_hours: maybe(terms.settle_hours) },
+    joined: c.joined === true, can_join: c.can_join === true, can_leave: c.can_leave === true,
+    members: list(c.members).map((m) => ({ name: text(m.name), me: m.me === true })),
+    total: Math.max(0, num(c.total)), percent: Math.max(0, Math.min(100, Math.floor(num(c.percent)))), my: c.my ? readPart(c.my) : null,
+    hold: hold ? { held: num(hold.held), released: num(hold.released), paid: num(hold.paid) } : null,
+    rows: Array.isArray(c.rows) ? list(c.rows).map((r) => ({ ...readPart(r), member_id: text(r.member_id), name: text(r.name) })) : null,
+  };
+}
+export function readChallengesPage(value: unknown): ChallengesPage {
+  const d = obj(value), p = obj(d.policies);
+  return {
+    enabled: d.enabled === true, fundingEnabled: d.funding_enabled === true, now: text(d.now), role: pick(d.role, ["sponsor", "member", "none"] as const, "none"),
+    teams: list(d.teams).filter((t) => text(t.id)).map((t) => ({ id: text(t.id), name: text(t.name), marketers: Math.max(0, num(t.marketers)) })),
+    policies: { close_policy: pickOrNull(p.close_policy, CLOSE), value_basis: pickOrNull(p.value_basis, BASIS), settle_hours: maybe(p.settle_hours),
+      max_days: Math.max(1, num(p.max_days, 31)), max_prize: maybe(p.max_prize) },
+    challenges: list(d.challenges).map(readChallenge).filter((c) => c.id),
+  };
+}
+export function readChallengeCheck(value: unknown): ChallengeCheck {
+  const d = obj(value), b = obj(d.balance), s = obj(d.stock), sh = obj(d.sharing);
+  return {
+    challenge: readChallenge(d.challenge),
+    balance: { available: num(b.available), prize: num(b.prize), after: num(b.after), enough: b.enough === true },
+    stock: { state: pick(s.state, ["not_needed", "ok", "short", "unknown"] as const, "unknown"), required: num(s.required), free: num(s.free), warehouses: num(s.warehouses) },
+    sharing: { marketers: Math.max(0, num(sh.marketers)), if_equal: maybe(sh.if_equal), if_one: num(sh.if_one) },
+    blockers: list(d.blockers).map((x) => ({ code: text(x.code), message: text(x.message) })).filter((x) => x.message),
+    canPublish: d.can_publish === true,
+  };
+}
+
+// ───────────── units ─────────────
+/** «3 قطع»، «قطعتان»، «11 قطعة». */
+export function unitsCount(n: number, oblique = false) {
+  const v = Math.abs(Math.round(n));
+  if (v === 0) return "لا قطع";
+  if (v === 1) return "قطعة واحدة";
+  if (v === 2) return oblique ? "قطعتين" : "قطعتان";
+  const last = v % 100;
+  return `${formatQty(v)} ${last >= 3 && last <= 10 ? "قطع" : "قطعة"}`;
+}
+/** A contribution or a total in the challenge's own unit. */
+export function challengeAmount(c: Pick<Challenge, "metric">, value: number, oblique = false) {
+  if (c.metric === "sales_value") return formatMoney(value);
+  if (c.metric === "product_units") return unitsCount(value, oblique);
+  return ordersCount(value, oblique);
+}
+/** What the team is asked for, in one line. Fifty orders of a product are not fifty units: each is said in its own words. */
+export function challengeGoalLine(c: Pick<Challenge, "metric" | "target" | "product" | "min_qty">) {
+  const product = c.product?.name ? `«${c.product.name}»` : "المنتج المحدَّد";
+  if (c.metric === "orders") return `${ordersCount(c.target)} ${c.target === 1 ? "مسلَّم" : c.target === 2 ? "مسلَّمان" : c.target % 100 >= 3 && c.target % 100 <= 10 ? "مسلَّمة" : c.target % 100 >= 11 ? "مسلَّماً" : "مسلَّم"}`;
+  if (c.metric === "sales_value") return `مبيعات مسلَّمة بقيمة ${formatMoney(c.target)}`;
+  if (c.metric === "product_units") return `${unitsCount(c.target)} مسلَّمة من ${product}`;
+  return `${ordersCount(c.target)} فيها ${product}${c.min_qty > 1 ? ` (${unitsCount(c.min_qty)} على الأقل في الطلب)` : ""}`;
+}
+export const METRIC_CHOICES: { key: ChallengeMetric; title: string; detail: string }[] = [
+  { key: "orders", title: "عدد الطلبات", detail: "كل طلب مسلَّم يُحتسب مرة واحدة" },
+  { key: "sales_value", title: "قيمة المبيعات", detail: "قيمة المنتجات المسلَّمة، دون أجرة التوصيل" },
+  { key: "product_orders", title: "طلبات منتج", detail: "طلبات فيها المنتج؛ تعدّد القطع لا يزيد العدد" },
+  { key: "product_units", title: "قطع منتج", detail: "عدد القطع المسلَّمة من المنتج" },
+];
+export const needsProduct = (metric: ChallengeMetric) => metric === "product_orders" || metric === "product_units";
+
+// ───────────── time ─────────────
+const DAMASCUS = 3 * 3600000;
+const WEEK = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+const two = (n: number) => String(n).padStart(2, "0");
+/** «الخميس 10 كانون الأول · 18:00» in Damascus time (UTC+3 all year). */
+export function damascusMoment(iso: string) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const d = new Date(t + DAMASCUS);
+  return `${WEEK[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+}
+/** An instant from a Damascus calendar day and hour, for the supervisor's form. */
+export function damascusInstant(day: string, hour: number) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hour) - DAMASCUS).toISOString() : "";
+}
+export function damascusDayOf(iso: string) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t + DAMASCUS).toISOString().slice(0, 10) : "";
+}
+export function damascusHourOf(iso: string) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t + DAMASCUS).getUTCHours() : 0;
+}
+/** What is left until `until`, coarse on purpose: days and hours, then hours and minutes, then minutes. It changes at
+ * most once a minute, so nothing ticks every second on screen or in a screen reader. */
+export function timeLeft(until: string, now: number) {
+  const ms = Date.parse(until) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const minutes = Math.ceil(ms / 60000), days = Math.floor(minutes / 1440), hours = Math.floor((minutes % 1440) / 60), mins = minutes % 60;
+  const d = days === 1 ? "يوم" : days === 2 ? "يومين" : days <= 10 ? `${days} أيام` : `${days} يوماً`;
+  const h = hours === 1 ? "ساعة" : hours === 2 ? "ساعتين" : hours <= 10 ? `${hours} ساعات` : `${hours} ساعة`;
+  const m = mins === 1 ? "دقيقة" : mins === 2 ? "دقيقتين" : mins <= 10 ? `${mins} دقائق` : `${mins} دقيقة`;
+  if (days > 0) return hours > 0 && days < 7 ? `${d} و${h}` : d;
+  if (hours > 0) return mins > 0 && hours < 6 ? `${h} و${m}` : h;
+  return m;
+}
+
+export type ChallengeClock = { label: string; left: string | null; at: string; spoken: string };
+/** The one clock the card shows now: joining, then the wait for the start, then the run, then the confirmation. Each has
+ * its own words and its absolute time, and none restarts another. */
+export function challengeClock(c: Challenge, now: number): ChallengeClock | null {
+  const make = (label: string, until: string, done: string) => {
+    const left = timeLeft(until, now), at = damascusMoment(until);
+    return { label: left ? label : done, left, at, spoken: left ? `${label} ${left}، ${at} بتوقيت دمشق` : `${done}، ${at} بتوقيت دمشق` };
+  };
+  if (c.phase === "joining") return make("يُغلق الانضمام خلال", c.join_closes_at, "أُغلق الانضمام");
+  if (c.phase === "waiting") return make("يبدأ الاحتساب خلال", c.starts_at, "بدأ الاحتساب");
+  if (c.phase === "running") return make("ينتهي التحدّي خلال", c.ends_at, "انتهت مدة التحدّي");
+  if (c.phase === "closing") return { label: "انتهت المدة، والنتيجة تُحسب الآن", left: null, at: damascusMoment(c.ends_at), spoken: "انتهت المدة، والنتيجة تُحسب الآن" };
+  if (c.phase === "settling" && c.settle_due_at) return make("تُعتمد النتائج خلال", c.settle_due_at, "حان اعتماد النتائج");
+  return null;
+}
+
+// ───────────── what the card says ─────────────
+export const sponsorLine = (c: Pick<Challenge, "sponsor" | "mine">) => (c.mine ? "تحدٍّ فتحتِه لفريقكِ" : `برعاية مشرفتكِ ${c.sponsor || ""}`.trim());
+/** Said only for a challenge the server has announced: announcing and holding the prize are one step there. */
+export const prizeHeldLine = (c: Pick<Challenge, "state" | "mine">) =>
+  c.state === "open" || c.state === "reached" ? (c.mine ? "الجائزة محجوزة من رصيدكِ" : "الجائزة محجوزة من رصيد المشرفة") : null;
+/** «27 من 40 طلباً — بقي 13». Orders still on their way are not in it. */
+export function trackLine(c: Challenge) {
+  const left = Math.max(0, c.target - c.total);
+  const done = c.metric === "sales_value" ? formatMoney(c.total) : formatQty(c.total);
+  return `${done} من ${challengeAmount(c, c.target)}${left > 0 ? ` — بقي ${challengeAmount(c, left)}` : " — اكتمل"}`;
+}
+export function membersLine(c: Pick<Challenge, "members">) {
+  const n = c.members.length;
+  if (!n) return "لم تنضم أي مسوّقة بعد";
+  return n === 1 ? "مسوّقة واحدة انضمت" : n === 2 ? "مسوّقتان انضمتا" : n <= 10 ? `${n} مسوّقات انضممن` : `${n} مسوّقة انضمت`;
+}
+/** Two letters at most from a name, for the row of who joined. */
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return words.length ? (words[0][0] + (words.length > 1 ? "‌" + words[1][0] : "")) : "؟";
+}
+export const ESTIMATE_NOTE = "نصيب تقديري وفق المساهمات الحالية، مشروط بتحقيق الهدف واعتماد النتائج.";
+export type MyPart = { contribution: string; percent: string | null; share: string | null; note: string | null; paid: boolean };
+/** Her part of the challenge. While it runs the share is an estimate and says so; after settlement it is what the
+ * ledger holds. A share the administration still holds is never written as paid. */
+export function myPart(c: Challenge): MyPart | null {
+  if (!c.my) return null;
+  const p = c.my, contribution = challengeAmount(c, p.contribution);
+  const percent = c.total > 0 && p.contribution > 0 ? `${Math.round((p.contribution * 100) / c.total)}% من مساهمات الفريق` : null;
+  if (c.state === "settled") {
+    if (p.share_state === "paid") return { contribution, percent, share: formatMoney(p.share ?? 0), note: "أُضيفت إلى رصيدكِ", paid: true };
+    if (p.share_state === "held") return { contribution, percent, share: formatMoney(p.share ?? 0), note: "حصتكِ محفوظة لدى الإدارة حتى يُفعَّل حسابكِ، ولا توزَّع على غيركِ", paid: false };
+    if (p.share_state === "released") return { contribution, percent, share: null, note: "أُعيدت الحصة إلى المشرفة بقرار من الإدارة", paid: false };
+    return { contribution, percent, share: null, note: "لم تُسجَّل لكِ مساهمة في هذا التحدّي، فلا حصة فيه", paid: false };
+  }
+  if (c.state === "failed" || c.state === "cancelled") return { contribution, percent, share: null, note: null, paid: false };
+  if (!(p.contribution > 0)) return { contribution: "لم تُضيفي مساهمة بعد", percent: null, share: null, note: "حصتكِ تبدأ مع أول طلب مسلَّم لكِ داخل التحدّي.", paid: false };
+  return { contribution, percent, share: p.estimated_share != null ? `نحو ${formatMoney(p.estimated_share)}` : null, note: ESTIMATE_NOTE, paid: false };
+}
+/** How it ended, in words that blame no one. */
+export function outcomeLine(c: Challenge) {
+  if (c.state === "settled") return "اكتمل الهدف ووُزِّعت الجائزة بحسب مساهمة كل مسوّقة.";
+  if (c.state === "reached") return "بلغ الفريق الهدف. تُعتمد النتائج أولاً، ثم تُصرف الحصص.";
+  if (c.state === "failed") return c.close_reason === "no_members" ? "أُغلق الانضمام دون مشاركات، وعادت الجائزة إلى المشرفة."
+    : "انتهت المدة قبل بلوغ الهدف. لا جائزة تُصرف، وطلباتكِ وأرباحكِ كما هي.";
+  if (c.state === "cancelled") return c.close_reason === "sponsor_before_join" ? "تراجعت المشرفة عن التحدّي قبل انضمام أحد."
+    : c.close_reason === "draft_discarded" ? "حُذفت المسودة." : `أوقفت الإدارة التحدّي${c.close_reason ? `: ${c.close_reason}` : ""}. عادت الجائزة إلى المشرفة.`;
+  return null;
+}
+/** What the terms say before she joins: how it closes, how the prize is shared, and from when her orders count. */
+export function termsLines(c: Challenge) {
+  const lines = [
+    "الانضمام اختياري وبلا أي رسوم أو اقتطاع من رصيدكِ.",
+    "تُحتسب طلبات العملاء الجديدة التي تُنشأ بعد بداية التحدّي وتُسلَّم قبل نهايته. الطلب المرتجع لا يُحتسب.",
+    "تُوزَّع الجائزة كاملة بحسب مساهمة كل مسوّقة من مجموع مساهمات المنضمات. من لا مساهمة لها لا حصة لها.",
+    c.terms.close_policy === "at_target" ? "يُغلق الاحتساب عند بلوغ الهدف." : "يستمر الاحتساب حتى نهاية المدة ولو بلغ الفريق الهدف قبلها.",
+    c.terms.settle_hours ? `تُعتمد النتائج بعد ${c.terms.settle_hours === 1 ? "ساعة" : c.terms.settle_hours === 2 ? "ساعتين" : `${c.terms.settle_hours} ساعة`} من بلوغ الهدف، ثم تُصرف الحصص.` : "تُصرف الحصص عند اعتماد النتيجة.",
+    "إن لم يبلغ الفريق الهدف في المدة لا تُصرف جائزة، وتعود كاملة إلى المشرفة.",
+  ];
+  if (c.metric === "sales_value") lines.splice(2, 0, c.terms.value_basis === "customer_invoice" ? "قيمة المبيعات بسعر فاتورة العميل، دون أجرة التوصيل." : "قيمة المبيعات بسعر الشركة، دون أجرة التوصيل.");
+  return lines;
+}
+
+// ───────────── the supervisor ─────────────
+/** Where the prize is: still held, paid to marketers, back with her. The three always add up to the prize. */
+export function holdParts(c: Challenge) {
+  if (!c.hold) return null;
+  const still = Math.max(0, c.hold.held - c.hold.paid - c.hold.released);
+  return { still, paid: c.hold.paid, released: c.hold.released, total: c.hold.held };
+}
+export function stockLine(stock: StockCheck) {
+  if (stock.state === "not_needed") return null;
+  if (stock.state === "ok") return { ok: true, text: `المتاح الآن ${unitsCount(stock.free)}، والهدف يحتاج ${unitsCount(stock.required)} على الأقل. فحص لحظي وليس حجزاً للبضاعة: مبيعات أخرى قد تستهلكها.` };
+  if (stock.state === "short") return { ok: false, text: `المتاح الآن ${unitsCount(stock.free)} والهدف يحتاج ${unitsCount(stock.required)} على الأقل. خفّضي الهدف أو اختاري منتجاً آخر أو اطلبي تزويد المخزون.` };
+  return { ok: false, text: "تعذّر التحقق من توفر المنتج لفريقكِ الآن، ولا يُعلن تحدّي منتج دون هذا التحقق." };
+}
+export type ChallengeDraft = {
+  title: string; metric: ChallengeMetric; target: string; product_id: string; min_qty: string; prize: string; team_id: string;
+  joinDay: string; joinHour: number; startDay: string; startHour: number; endDay: string; endHour: number;
+};
+const digits = (value: string) => { const d = value.replace(/[٠-٩]/g, (x) => String(x.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (x) => String(x.charCodeAt(0) - 0x6f0)).replace(/[^\d]/g, ""); return d ? Number(d) : NaN; };
+/** The first thing that stops the draft from being saved; null when it can go to the server, which checks it all again. */
+export function challengeDraftProblem(d: ChallengeDraft, now: number, policies: Pick<ChallengePolicies, "max_days" | "max_prize">): string | null {
+  const title = d.title.trim();
+  if (!title) return "اكتبي اسماً قصيراً للتحدّي";
+  if (title.length > 80) return "اسم التحدّي حتى 80 حرفاً";
+  if (!(digits(d.target) > 0)) return "اكتبي هدف التحدّي برقم أكبر من صفر";
+  if (needsProduct(d.metric) && !d.product_id) return "اختاري منتج التحدّي";
+  if (d.metric === "product_orders" && !(digits(d.min_qty || "1") >= 1 && digits(d.min_qty || "1") <= 100)) return "أقل كمية في الطلب بين 1 و100";
+  const prize = digits(d.prize);
+  if (!(prize > 0)) return "اكتبي الجائزة بالليرة رقماً أكبر من صفر";
+  if (policies.max_prize != null && prize > policies.max_prize) return `أعلى جائزة مسموحة ${formatMoney(policies.max_prize)}`;
+  const join = Date.parse(damascusInstant(d.joinDay, d.joinHour)), start = Date.parse(damascusInstant(d.startDay, d.startHour)), end = Date.parse(damascusInstant(d.endDay, d.endHour));
+  if (![join, start, end].every(Number.isFinite)) return "اختاري المواعيد الثلاثة";
+  if (join <= now) return "موعد إغلاق الانضمام يجب أن يكون في المستقبل";
+  if (join > start) return "يُغلق الانضمام قبل بداية الاحتساب أو معها";
+  if (end <= start) return "نهاية التحدّي بعد بدايته";
+  if (end - start > policies.max_days * 86400000) return `مدة التحدّي ${policies.max_days} يوماً على الأكثر`;
+  return null;
+}
+/** The draft as the server takes it. */
+export function challengePayload(d: ChallengeDraft) {
+  return {
+    title: d.title.trim(), metric: d.metric, target: digits(d.target), prize: digits(d.prize), team_id: d.team_id || null,
+    product_id: needsProduct(d.metric) ? d.product_id : null, min_qty: d.metric === "product_orders" ? digits(d.min_qty || "1") : 1,
+    join_closes_at: damascusInstant(d.joinDay, d.joinHour), starts_at: damascusInstant(d.startDay, d.startHour), ends_at: damascusInstant(d.endDay, d.endHour),
+  };
+}
+/** The lists a page is split into. */
+export function challengeGroups(page: ChallengesPage) {
+  const live = page.challenges.filter((c) => c.state === "open" || c.state === "reached");
+  return { live, drafts: page.challenges.filter((c) => c.state === "draft"), past: page.challenges.filter((c) => c.state === "settled" || c.state === "failed" || c.state === "cancelled") };
+}
