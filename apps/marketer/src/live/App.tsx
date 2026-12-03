@@ -36,7 +36,7 @@ import { ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { PreviewTools } from "./preview/PreviewTools";
-import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, type LocalLocks } from "./authProtection";
+import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
 import { googleAvailable, googleError, GoogleCancelled, signInWithGoogle } from "./google";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
@@ -183,7 +183,7 @@ function Home() {
     let active = true;
     const current = session.user.id;
     void Promise.all([
-      Platform.OS === "web" ? Promise.resolve(noLocks) : vault.get<LocalLocks>("locks." + current),
+      Platform.OS === "web" ? Promise.resolve(webReviewLocks()) : vault.get<LocalLocks>("locks." + current),
       vault.get("appearance." + current),
     ]).then(([options, savedAppearance]) => {
         if (!active) return;

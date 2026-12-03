@@ -18,6 +18,8 @@ import { DraftSheet } from "./DraftSheet";
 import { EASE_IN_OUT } from "../../design/motion";
 import { homeCardFields, type HomeCardsDraft } from "./draftFields";
 import { deliveredSales, homeCardTitles, personalCards, type HomeLayout, type PersonalCard } from "./personalHome";
+import { useIconStyle } from "../../design/icons";
+import { CardSlotsMark } from "../../design/icons/GridIcon";
 
 const icons = { tracking: Truck, orders: ClipboardList, sales: ChartNoAxesColumnIncreasing, goal: Target, balance: Wallet };
 const dayLabel = new Intl.DateTimeFormat("ar-SY", { timeZone: "UTC", weekday: "short" });
@@ -44,6 +46,8 @@ export function HomeCardSettings({ current, close, onSaved }: {
   });
   const { draft, busy } = layout;
   const cards = draft.cards;
+  // «متحرّك وتفاعلي»: a mark of her cards in her order, lifting the slots that really change (and back on discard).
+  const animatedIcons = useIconStyle() === "animated";
   const ordered = [...cards, ...personalCards.filter((card) => !cards.includes(card))];
   function move(index: number, by: number) {
     const next = [...cards];
@@ -53,8 +57,13 @@ export function HomeCardSettings({ current, close, onSaved }: {
 
   return (
     <DraftSheet title="تخصيص بطاقات الرئيسية" draft={layout} onClose={close} applyTitle="حفظ ترتيب البطاقات"
-      idle="اختاري البطاقات ورتّبيها؛ لا يُحفظ شيء قبل مراجعة التغييرات.">
-      <Txt kind="small" tone="soft">اختاري ما يظهر مع إعلانات NatureCare ورتّبي بطاقاتك بالسهمين.</Txt>
+      idle="اختاري البطاقات ورتّبيها؛ لا يُحفظ شيء قبل مراجعة التغييرات."
+      visual={animatedIcons ? (change, side) => change.key === "cards" || change.key === "order"
+        ? <CardSlotsMark chosen={side === "before" ? applied.cards : cards} all={personalCards} size={26} color={color.brand} testID={`brand-card-slots-${side}`} /> : null : undefined}>
+      {animatedIcons ? <View style={styles.intro}>
+        <CardSlotsMark chosen={cards} all={personalCards} color={color.brand} />
+        <Txt kind="small" tone="soft" style={styles.settingText}>اختاري ما يظهر مع إعلانات NatureCare ورتّبي بطاقاتك بالسهمين.</Txt>
+      </View> : <Txt kind="small" tone="soft">اختاري ما يظهر مع إعلانات NatureCare ورتّبي بطاقاتك بالسهمين.</Txt>}
       {ordered.map((key) => {
         const index = cards.indexOf(key);
         const title = homeCardTitles[key];
@@ -213,5 +222,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   walletLink: { ...rtlRow, gap: space.xs, minHeight: touch },
   setting: { ...rtlRow, minHeight: touch, gap: space.xs, borderBottomWidth: 1, borderColor: color.line },
   settingText: { flex: 1, minWidth: 0 },
+  intro: { ...rtlRow, gap: space.sm },
   actions: { ...rtlRow },
 }));

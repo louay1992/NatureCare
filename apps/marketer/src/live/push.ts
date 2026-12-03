@@ -86,8 +86,24 @@ if (Platform.OS !== "web")
     handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
   });
 
+/** Web reviews only: the browser has no push, so a review stands in the phone's answers with
+ *  `window.__naturecarePushReview = { configured, bound, permission, answer: "ok" | "fail", delay }`. Unset (always,
+ *  outside a review), nothing changes. Never on the phone. */
+type PushReview = { configured: boolean; bound: boolean; permission: string; answer?: "ok" | "fail"; delay?: number };
+function webReview(): PushReview | null {
+  if (Platform.OS !== "web") return null;
+  return (globalThis as unknown as { __naturecarePushReview?: PushReview }).__naturecarePushReview ?? null;
+}
+async function reviewAnswer(review: PushReview, bound: boolean) {
+  if (review.delay) await new Promise((done) => setTimeout(done, review.delay));
+  if (review.answer === "fail") throw Error("تعذّر ربط إشعارات الجهاز");
+  review.bound = bound;
+}
+
 export const push = {
   async status() {
+    const review = webReview();
+    if (review) return { configured: review.configured, bound: review.bound, permission: review.permission };
     const d = await vault.get<Device>(KEY);
     const owner = (await client.auth.getSession()).data.session?.user.id;
     const permission = Platform.OS === "web" ? null : await Notifications.getPermissionsAsync();
@@ -95,6 +111,8 @@ export const push = {
   },
   // Asks for permission (with the explanation already on screen), then binds this phone to the current account.
   async enable() {
+    const review = webReview();
+    if (review) return reviewAnswer(review, true);
     if (!pushConfigured) throw Error("الإشعارات غير مهيأة في هذا الإصدار من التطبيق.");
     await Notifications.setNotificationChannelAsync("order_updates", {
       name: "تحديثات الطلبات",
@@ -125,6 +143,8 @@ export const push = {
     // Disabling notifications removes the binding and surfaces, but the same
     // account's selected tracking/theme preferences must survive re-enabling.
     // Explicit sign-out/account changes still call tracking.clear() from App.
+    const review = webReview();
+    if (review) return reviewAnswer(review, false);
     tracking.clear({ preservePreferences: true });
     const d = await vault.get<Device>(KEY);
     if (!d?.binding && !d?.pendingUnbind) return;
