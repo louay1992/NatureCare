@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SPOT, PORTAL_FRAME, PORTAL_MOTION, REST, SCENES, SCENE_FAMILIES, boundsOf, buildScene, familyOf, lagOf, lagRoom, markRect, nearestFree,
-  pickScene, pointOf, portalStep, portalVisibility, readSpot, sceneGap, sceneRoom, scenesFor, settleMs, spotOf, spotOnSide, tiltOf,
-  type PortalEvent, type PortalPhase, type SceneId, type SceneRoom, type TrackName,
+  DEFAULT_SPOT, PORTAL_FRAME, PORTAL_MOTION, REST, SCENES, SCENE_FAMILIES, boundsOf, buildScene, familyOf, followStep, markRect, nearestFree,
+  pickScene, pointOf, portalStep, portalVisibility, readSpot, sceneGap, sceneRoom, scenesFor, settleMs, spotOf, spotOnSide, tiltOf, wordAnchor, FOLLOW, SCENE_REACH,
+  type Follower, type PortalEvent, type PortalPhase, type SceneId, type SceneRoom, type TrackName,
 } from "../../../packages/naturecare-ui/src/portal.ts";
 
 // The living NatureCare Plus portal (owner's brief 1.2, 3 December 2026): a mark that plays scenes on its own, is picked up
@@ -21,7 +21,8 @@ function seeded(seed: number) {
   };
 }
 
-const ROOM: SceneRoom = { tour: { dx: 64, dy: -16 }, roll: 28 };
+const ROOM: SceneRoom = { tour: { dx: 64, dy: -16 }, roll: 28, up: 100, dir: 1 };
+const NO_ROOM: SceneRoom = { tour: null, roll: 0, up: 100, dir: 1 };
 const extreme = (id: SceneId, name: TrackName) => Math.max(0, ...(buildScene(id, ROOM).tracks[name] ?? []).map((s) => Math.abs(s.to - REST[name])));
 
 test("every scene is a short, whole performance that ends exactly at rest", () => {
@@ -40,35 +41,57 @@ test("every scene is a short, whole performance that ends exactly at rest", () =
 
 test("six families, each with its own path, rhythm and «Plus» reaction (not names for one scale pulse)", () => {
   assert.deepEqual([...new Set(SCENES.map(familyOf))].sort(), [...SCENE_FAMILIES].sort());
-  // Airborne: hop and flip leave the ground; the flip also turns a full circle in the air; the spin turns on the spot.
-  assert.ok(extreme("hop.single", "y") >= 20 && extreme("hop.single", "rotate") === 0);
+  // Airborne: hop and flip leave the ground (the hop only leans); the flip turns a full circle in the air; the spin turns
+  // on the spot with a small lift.
+  assert.ok(extreme("hop.single", "y") >= 20 && extreme("hop.single", "rotate") <= 8);
   assert.ok(extreme("flip.somersault", "y") >= 30 && extreme("flip.somersault", "rotate") === 360);
-  assert.ok(extreme("spin.turn", "rotate") === 360 && extreme("spin.turn", "y") === 0);
+  assert.ok(extreme("spin.turn", "rotate") <= 370 && buildScene("spin.turn", ROOM).tracks.rotate!.at(-1)!.to === 360 && extreme("spin.turn", "y") <= 8 && extreme("spin.turn", "x") === 0);
   // The dance steps side to side and leans; the tour leaves its place; the greeting is the lightest.
   assert.ok(extreme("dance.sway", "x") >= 5 && extreme("dance.sway", "rotate") >= 5);
   assert.equal(extreme("tour.arc", "x"), 64);
-  assert.ok(extreme("greet.bow", "rotate") <= 10 && extreme("greet.bow", "x") === 0);
-  // Every scene gives the word its own reaction.
+  assert.ok(extreme("greet.bow", "rotate") <= 16 && extreme("greet.bow", "x") === 0 && extreme("greet.nod", "rotate") <= 8);
+  // Every scene has an anticipation (its first step goes the other way, or crouches) and lands with squash or a settle.
   for (const id of SCENES) {
     const tracks = buildScene(id, ROOM).tracks;
-    assert.ok(tracks.wx || tracks.wy || tracks.wr, `${id} moves «Plus» too`);
+    const eases = Object.values(tracks).flatMap((segments) => segments!.map((s) => s.ease));
+    assert.ok(eases.includes("settle"), `${id} ends with a measured settle`);
   }
+  // The word is never scripted along with the logo (it follows by its spring); a scene only adds its own small lean.
+  for (const id of SCENES) assert.deepEqual(Object.keys(buildScene(id, ROOM).tracks).filter((k) => !["x", "y", "rotate", "scaleX", "scaleY", "wr"].includes(k)), []);
+  assert.ok(buildScene("dance.sway", ROOM).tracks.wr && buildScene("greet.bow", ROOM).tracks.wr, "the word sways in a dance and answers a bow");
+});
+
+test("the arcs read as physics: a jump rises decelerating and falls accelerating, a hop and a flip crouch first", () => {
+  for (const id of ["hop.single", "hop.double", "flip.somersault", "dance.bounce"] as SceneId[]) {
+    const y = buildScene(id, ROOM).tracks.y!;
+    for (let i = 0; i < y.length; i++) {
+      const before = i ? y[i - 1].to : 0;
+      if (y[i].to < before - 4) assert.equal(y[i].ease, "rise", `${id} step ${i} rises with gravity`);
+      if (y[i].to > before + 4 && y[i].to === 0) assert.equal(y[i].ease, "fall", `${id} step ${i} falls with gravity`);
+    }
+  }
+  for (const id of ["hop.single", "flip.somersault"] as SceneId[]) {
+    const tracks = buildScene(id, ROOM).tracks;
+    assert.ok(tracks.y![0].to > 0 && tracks.scaleY![0].to < 0.9, `${id} crouches before it jumps`);
+  }
+  // A side move sets off toward the open side, and mirrors when the open side is the other one.
+  assert.ok(buildScene("hop.single", ROOM).tracks.x!.some((s) => s.to > 0));
+  assert.ok(buildScene("hop.single", { ...ROOM, dir: -1 }).tracks.x!.some((s) => s.to < 0));
 });
 
 test("«Plus» always stays readable: it never turns more than a few degrees nor strays far from the mark", () => {
   for (const id of SCENES) {
     assert.ok(extreme(id, "wr") <= 6, `${id}: the word leans at most 6°`);
-    assert.ok(extreme(id, "wx") <= 16 && extreme(id, "wy") <= 12, `${id}: the word stays near its anchor`);
   }
-  // The flip turns in under half a second, so the mark is never on its edge long enough to lose it.
-  const turning = buildScene("flip.somersault").tracks.rotate!.find((s) => s.to !== 0)!;
-  assert.ok(turning.ms <= 450);
+  // The somersault turns while it is in the air (a little longer than its rise and fall), never slowly on the ground.
+  const turning = buildScene("flip.somersault", ROOM).tracks.rotate!.find((s) => Math.abs(s.to) === 360)!;
+  assert.ok(turning.ms <= 560);
 });
 
 test("a spin or a roll can turn either way, and a roll only uses the room it has", () => {
   assert.equal(buildScene("spin.turn", ROOM, -1).tracks.rotate!.at(-1)!.to, -360);
-  assert.equal(extreme("flip.roll", "x"), 28);
-  assert.equal(Math.max(...buildScene("flip.roll", { tour: null, roll: 12 }).tracks.x!.map((s) => Math.abs(s.to))), 12);
+  assert.equal(extreme("flip.roll", "x"), 20);
+  assert.equal(Math.max(...buildScene("flip.roll", { ...NO_ROOM, roll: 12 }).tracks.x!.slice(1).map((s) => Math.abs(s.to))), 12);
 });
 
 test("the scheduler never repeats a family back to back and keeps flips and tours apart", () => {
@@ -94,8 +117,21 @@ test("the first scene is a light one; a tour needs a lane and a roll needs room"
   }
   const random = seeded(3);
   const history: SceneId[] = [];
-  for (let i = 0; i < 200; i++) history.push(pickScene({ personality: "lively", history, room: { tour: null, roll: 0 }, random })!);
+  for (let i = 0; i < 200; i++) history.push(pickScene({ personality: "lively", history, room: NO_ROOM, random })!);
   assert.ok(!history.some((id) => familyOf(id) === "tour" || id === "flip.roll"));
+});
+
+test("a jump only plays where it has the height: near the top of the area the mark keeps to low scenes", () => {
+  const low: SceneRoom = { ...ROOM, up: 20 };
+  const random = seeded(5);
+  const history: SceneId[] = [];
+  for (let i = 0; i < 300; i++) {
+    const next = pickScene({ personality: "lively", history, room: low, random })!;
+    assert.ok(SCENE_REACH[next].up <= 20, `${next} fits under the top`);
+    history.push(next);
+  }
+  // Each scene's declared reach covers how high it really goes.
+  for (const id of SCENES) assert.ok(-Math.min(0, ...buildScene(id, ROOM).tracks.y?.map((s) => s.to) ?? [0]) <= SCENE_REACH[id].up + 16, id);
 });
 
 test("«هادئة» keeps to light scenes, «ثابتة» plays none, and the gaps vary by personality", () => {
@@ -158,6 +194,10 @@ test("a tour finds a safe lane toward the open side, and none where there is no 
   }
   const right = pointOf({ fx: 1, fy: 0.5 }, bounds);
   assert.ok(sceneRoom(right, bounds, [], seeded(2)).tour!.dx < 0, "at the right edge it tours to the left");
+  assert.equal(sceneRoom(right, bounds, [], seeded(2)).dir, -1);
+  assert.equal(sceneRoom(home, bounds, [], seeded(2)).dir, 1);
+  assert.ok(sceneRoom(home, bounds, [], seeded(2)).up > 300, "bottom left has the whole height above it");
+  assert.equal(sceneRoom({ x: home.x, y: bounds.minY }, bounds, [], seeded(2)).up, PORTAL_FRAME.margin, "at the top only the margin");
   const blocked = sceneRoom(home, bounds, [{ x: 60, y: 0, width: 330, height: 600 }], seeded(2));
   assert.equal(blocked.tour, null, "a reserved lane gives no tour");
   assert.equal(sceneRoom({ x: 40, y: 50 }, boundsOf({ width: 90, height: 120 }), [], seeded(2)).tour, null, "a tiny area gives no tour");
@@ -199,16 +239,87 @@ test("nothing starts over an interaction: no scene while pressed or dragged, no 
   assert.deepEqual(run([{ type: "pressIn" }, { type: "release" }, { type: "pressIn" }, { type: "release" }]).effects, ["open"]);
 });
 
-test("the word trails within a few dp and leans at most 4°, less near an edge", () => {
-  assert.deepEqual(lagOf(3, 4, 22), { dx: 3, dy: 4 });
-  const far = lagOf(-60, 0, 22);
-  assert.equal(far.dx, -22);
-  assert.equal(tiltOf(-22, 22), -4);
-  assert.equal(tiltOf(-5, 22) < 0 && tiltOf(5, 22) > 0, true);
-  assert.equal(tiltOf(100, 22), 4);
-  const bounds = boundsOf(AREA);
-  assert.equal(lagRoom({ x: 195, y: 300 }, bounds), 22);
-  assert.ok(lagRoom({ x: bounds.minX + 2, y: 300 }, bounds) < 12, "near the edge the word stays close");
+/** Runs the word's spring for `ms` at 60 Hz while the logo follows `path(t)`; returns every frame. */
+function follow(path: (t: number) => { x: number; y: number }, ms: number, start?: Follower) {
+  const frames: { t: number; f: Follower; target: { x: number; y: number }; logo: { x: number; y: number } }[] = [];
+  const p0 = path(0);
+  const a0 = wordAnchor(p0.x, p0.y, 0);
+  const f: Follower = start ? { ...start } : { x: a0.x, y: a0.y, vx: 0, vy: 0 };
+  let last = p0;
+  for (let t = 1000 / 60; t <= ms; t += 1000 / 60) {
+    const logo = path(t);
+    const target = wordAnchor(logo.x, logo.y, 0);
+    followStep(f, target, { ...logo, vy: (logo.y - last.y) * 60 }, 1 / 60);
+    last = logo;
+    frames.push({ t, f: { ...f }, target, logo });
+  }
+  return frames;
+}
+
+test("«PLUS» sits exactly above the logo at a fixed gap, and stays there at rest", () => {
+  const anchor = wordAnchor(100, 300, 0);
+  assert.equal(anchor.x, 100);
+  assert.equal(300 - anchor.y, PORTAL_FRAME.logo / 2 + PORTAL_FRAME.gap + PORTAL_FRAME.word / 2);
+  const still = follow(() => ({ x: 100, y: 300 }), 2000);
+  assert.ok(still.every(({ f }) => f.x === 100 && f.y === anchor.y && f.vx === 0 && f.vy === 0), "no drift, no shimmer");
+  // Swung with a turn, it stays at the same distance (it moves with the logo and never comes under it).
+  const swung = wordAnchor(100, 300, 26);
+  assert.ok(Math.abs(Math.hypot(swung.x - 100, swung.y - 300) - (300 - anchor.y)) < 1e-9 && swung.x > 100 && swung.y < 300);
+});
+
+test("in a jump the word is pushed up, lingers on the way down, overshoots once and settles above the logo", () => {
+  // The logo leaps 44 dp in 270 ms (decelerating), falls back in 240 ms (accelerating), then rests.
+  const jump = (t: number) => {
+    const y0 = 300;
+    if (t < 270) { const k = t / 270; return { x: 100, y: y0 - 44 * (1 - (1 - k) * (1 - k)) }; }
+    if (t < 510) { const k = (t - 270) / 240; return { x: 100, y: y0 - 44 + 44 * k * k }; }
+    return { x: 100, y: y0 };
+  };
+  const frames = follow(jump, 2000);
+  const minGap = PORTAL_FRAME.logo / 2 + PORTAL_FRAME.word / 2 + 1;
+  for (const { f, logo, target } of frames) {
+    assert.ok(logo.y - f.y >= minGap - 1e-9, "never through the logo, always a gap between them");
+    assert.ok(Math.hypot(f.x - target.x, f.y - target.y) <= FOLLOW.maxLag + 1e-9, "never far from its place");
+  }
+  const landing = frames.find(({ t }) => t >= 510)!;
+  assert.ok(landing.f.y < landing.target.y - 6, `still up in the air as the logo lands (${(landing.target.y - landing.f.y).toFixed(1)} dp)`);
+  const after = frames.filter(({ t }) => t > 510);
+  assert.ok(after.some(({ f, target }) => f.y > target.y + 0.5), "one small overshoot below its place");
+  const settled = frames.find(({ t, f, target }) => t > 510 && f.x === target.x && f.y === target.y && f.vy === 0)!;
+  assert.ok(settled && settled.t < 1700, `settled exactly by ${settled?.t.toFixed(0)} ms`);
+});
+
+test("dragging: the word trails behind the hand by its speed, leans back, turns smoothly on a reversal and settles on the drop", () => {
+  // 0.5 s right at 500 dp/s, 0.5 s back left at 300 dp/s, then the drop.
+  const drag = (t: number) => ({ x: t < 500 ? 100 + 0.5 * t : t < 1000 ? 350 - 0.3 * (t - 500) : 200, y: 300 });
+  const frames = follow(drag, 2400);
+  const fast = frames.find(({ t }) => t >= 450)!;
+  const lagFast = fast.target.x - fast.f.x;
+  assert.ok(lagFast > 8 && lagFast <= FOLLOW.maxLag, `trails ${lagFast.toFixed(1)} dp behind at 500 dp/s`);
+  assert.ok(tiltOf(fast.f.x - fast.target.x) < -5, "its top leans back, the way the string pulls");
+  const slow = frames.find(({ t }) => t >= 950)!;
+  const lagSlow = slow.f.x - slow.target.x;
+  assert.ok(lagSlow > 0 && lagSlow < lagFast, "slower hand, shorter trail, now on the other side");
+  // No jump on the reversal: the word turns from where it is, frame to frame.
+  for (let i = 1; i < frames.length; i++) assert.ok(Math.abs(frames[i].f.x - frames[i - 1].f.x) < 14, `frame ${i} moves smoothly`);
+  const rest = frames.find(({ t, f, target }) => t > 1000 && f.x === target.x && f.y === target.y)!;
+  assert.ok(rest && rest.t < 2200, "settles exactly above the logo after the drop");
+});
+
+test("the spring is stable at any frame rate, and the lean is bounded", () => {
+  for (const hz of [30, 60, 90, 120]) {
+    const f: Follower = { x: 0, y: 0, vx: 0, vy: 0 };
+    for (let i = 0; i < hz * 2; i++) followStep(f, { x: 20, y: 0 }, { x: 20, y: 500, vy: 0 }, 1 / hz);
+    assert.ok(Math.abs(f.x - 20) < 0.05 && Math.abs(f.vx) < 1, `${hz} Hz settles`);
+  }
+  // A stall (a dropped second) never throws it off.
+  const f: Follower = { x: 0, y: 0, vx: 0, vy: 0 };
+  followStep(f, { x: 20, y: 0 }, { x: 20, y: 500, vy: 0 }, 1);
+  assert.ok(Math.abs(f.x) <= 20 && Number.isFinite(f.vx));
+  assert.equal(tiltOf(0), 0);
+  assert.equal(tiltOf(-500), -FOLLOW.maxTilt);
+  assert.equal(tiltOf(500), FOLLOW.maxTilt);
+  assert.ok(tiltOf(-5) < 0 && tiltOf(5) > 0);
   assert.equal(settleMs(0), 250);
   assert.equal(settleMs(99999), 450);
 });

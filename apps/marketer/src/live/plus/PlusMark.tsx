@@ -12,12 +12,12 @@
 // place: it reports where its flower and word sit (window coordinates) so the flight lands exactly there, then shows the
 // flower at once (the flying one hands over in the same frame) and fades the word in (140 ms), with no entrance of its own.
 import React, { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { NatureCareFlower, type Rect } from "@naturecare/ui";
+import { NatureCareFlower, PlusWord, type Rect } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
-import { font, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { PLUS_MOTION } from "./motion";
 
 /** The entrance has played in this app session (the process): it is never stored, so a new launch greets her again. */
@@ -47,7 +47,9 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
       wordRef.current?.measureInWindow((wx, wy, ww, wh) => onPlaced({ x, y, width, height }, { x: wx, y: wy, width: ww, height: wh }));
     });
   };
-  const wordSize = compact ? 18 : 20;
+  // The same drawing of «PLUS» the floating mark carries (Playfair Display capitals), at the header's size; it never
+  // scales with the text size, like the flower beside it.
+  const cap = compact ? 13 : 14;
   return (
     <View accessible accessibilityRole="header" accessibilityLabel="NatureCare Plus" testID="plus-mark"
       style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, flexShrink: 1, minWidth: 0 }}>
@@ -55,10 +57,7 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
         <NatureCareFlower size={compact ? 36 : 40} backing={null} />
       </View>
       <Animated.View ref={wordRef} collapsable={false} entering={play ? wordEntrance : undefined} testID="plus-word" style={[{ flexShrink: 1, minWidth: 0 }, wordStyle]}>
-        <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
-          style={{ fontFamily: font.wordmark, fontSize: wordSize, lineHeight: Math.round(wordSize * 1.3), letterSpacing: 2.4, color: c.brand, writingDirection: "ltr" }}>
-          PLUS
-        </Text>
+        <PlusWord cap={cap} color={c.brand} edge={null} />
       </Animated.View>
     </View>
   );

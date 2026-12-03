@@ -2,15 +2,16 @@
 // React Native, so every rule is unit-tested (apps/marketer/tests/portal.test.ts) and the component only plays it.
 //
 // - Scenes: six families the mark plays on its own (hop, flip, spin, dance, tour, greet), each a set of keyframe tracks
-//   for the logo and for the word «Plus» that start and end at rest. Values are offsets from the resting pose: x/y in dp,
-//   rotate in degrees, scale as a factor, shadow as a factor of the resting shadow.
+//   for the logo (and a few gestures of the word's own) that start and end at rest. Values are offsets from the resting
+//   pose: x/y in dp, rotate in degrees, scale as a factor.
 // - The scheduler picks the next scene by weight, never the same family twice in a row, keeps the big ones (flip, tour)
 //   apart, and waits a varied gap between scenes. The history lives in memory only: nothing about it is stored or sent.
 // - Geometry: where the mark may rest (the logo, the word above it and the touch margin inside the area), a position kept
 //   as physical fractions of that area (never mirrored for RTL), the nearest valid place out of reserved zones, and a safe
 //   lane for a tour.
 // - The gesture machine: a tap opens, a long press arms a drag, a drag moves and commits once, a cancel reverts.
-// - The follower: the word trails the logo by its velocity within a few dp and degrees, less near an edge.
+// - The follower: the word rides a spring toward its place above the logo (it trails, catches up, sways late and settles),
+//   pushed by the logo from below and kept on a short leash.
 // Functions marked 'worklet' also run on the UI thread (Reanimated) during a drag.
 
 export type SceneFamily = "hop" | "flip" | "spin" | "dance" | "tour" | "greet";
@@ -26,16 +27,17 @@ export type Personality = "lively" | "calm" | "still";
  * `fall` gravity on the way down, `settle` a small overshoot, `linear` steady turns. */
 export type SceneEase = "out" | "inOut" | "rise" | "fall" | "settle" | "linear";
 export type Segment = { to: number; ms: number; ease: SceneEase };
-export type TrackName = "x" | "y" | "rotate" | "scaleX" | "scaleY" | "shadow" | "wx" | "wy" | "wr";
+export type TrackName = "x" | "y" | "rotate" | "scaleX" | "scaleY" | "wr";
 export type Scene = { id: SceneId; family: SceneFamily; total: number; tracks: Partial<Record<TrackName, Segment[]>> };
-/** What a scene may use: a lane for a tour (`dx`, `dy` from the resting place) and lateral room for a roll. */
-export type SceneRoom = { tour: { dx: number; dy: number } | null; roll: number };
+/** What a scene may use: a lane for a tour (`dx`, `dy` from the resting place), lateral room toward the open side for a
+ * roll, the height above the logo centre (`up`, dp) and the open side itself (`dir`: 1 right, -1 left). */
+export type SceneRoom = { tour: { dx: number; dy: number } | null; roll: number; up: number; dir: 1 | -1 };
 
 export const SCENE_FAMILIES: readonly SceneFamily[] = ["hop", "flip", "spin", "dance", "tour", "greet"];
 export const SCENES: readonly SceneId[] = ["hop.single", "hop.double", "flip.somersault", "flip.roll", "spin.turn", "dance.sway", "dance.bounce",
   "tour.arc", "tour.steps", "greet.bow", "greet.nod"];
 export const familyOf = (id: SceneId) => id.split(".")[0] as SceneFamily;
-export const REST: Record<TrackName, number> = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, shadow: 1, wx: 0, wy: 0, wr: 0 };
+export const REST: Record<TrackName, number> = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, wr: 0 };
 
 /** Timing of the portal (ms) and its limits (dp, degrees). Design starting points from the brief, tuned in the preview. */
 export const PORTAL_MOTION = {
@@ -50,9 +52,6 @@ export const PORTAL_MOTION = {
   close: 360,
   reducedFade: 160,
   stagger: 50,
-  /** The word's lag behind the logo while dragging, and its tilt. */
-  maxLag: 22,
-  maxTilt: 4,
   /** Quiet after scrolling or typing before a scene may play again. */
   quietAfter: 2500,
   firstScene: [2500, 4500] as const,
@@ -87,125 +86,130 @@ function scene(id: SceneId, raw: Partial<Record<TrackName, Step[]>>): Scene {
   return { id, family: familyOf(id), total, tracks };
 }
 
-/** The scene, shaped for the room it has. `turn` is the direction of a spin or a roll (1 clockwise / to the right). */
-export function buildScene(id: SceneId, room: SceneRoom = { tour: null, roll: 0 }, turn: 1 | -1 = 1): Scene {
+/** How high (dp, logo centre) and how far sideways each scene reaches, for the room check (pickScene). */
+export const SCENE_REACH: Record<SceneId, { up: number; side: number }> = {
+  "hop.single": { up: 44, side: 14 }, "hop.double": { up: 34, side: 12 }, "flip.somersault": { up: 64, side: 0 },
+  "flip.roll": { up: 10, side: 20 }, "spin.turn": { up: 8, side: 0 }, "dance.sway": { up: 10, side: 10 },
+  "dance.bounce": { up: 18, side: 0 }, "tour.arc": { up: 22, side: 32 }, "tour.steps": { up: 14, side: 32 },
+  "greet.bow": { up: 2, side: 0 }, "greet.nod": { up: 0, side: 0 },
+};
+
+/** The scene, shaped for the room it has. `room.dir` is the open side (1 right, -1 left): a scene that moves sideways
+ * sets off that way and its lean follows. `turn` is the direction of a spin or a flip (1 clockwise).
+ *
+ * Every scene is drawn as a small performance: an anticipation (a crouch, a wind-up, a lean back), the action on a
+ * curved path with ease in and out, squash and stretch where it meets the ground, and a measured settle. The word
+ * «PLUS» is not scripted here: it follows the logo by a spring (followStep), so it trails a jump and catches up, sways a
+ * beat late in a dance and settles above the logo on its own. A scene only adds the word's own small gestures (wr), a
+ * delayed lean in a dance or a tip back in a bow. */
+export function buildScene(id: SceneId, room: SceneRoom = { tour: null, roll: 0, up: 100, dir: 1 }, turn: 1 | -1 = 1): Scene {
+  const d = room.dir;
   switch (id) {
     case "hop.single":
-      // Crouch, spring up and stretch, fall, squash on landing, settle. The shadow shrinks in the air.
+      // An elastic hop: crouch, spring up on an arc toward the open side, stretch on the way up, fall, squash, rebound,
+      // then a small hop back home.
       return scene(id, {
-        y: [[0, 110], [-24, 250, "rise"], [0, 210, "fall"], [null, 90], [0, 200]],
-        scaleY: [[0.9, 110], [1.06, 140, "out"], [1, 110], [null, 210], [0.92, 90, "out"], [1, 200, "settle"]],
-        scaleX: [[1.07, 110], [0.96, 140, "out"], [1, 110], [null, 210], [1.06, 90, "out"], [1, 200, "settle"]],
-        shadow: [[1.06, 110], [0.62, 250, "rise"], [1, 210, "fall"], [1.08, 90], [1, 200]],
-        // The word starts late, lags on the way up and bounces lightly after the landing.
-        wy: [[0, 180], [-6, 260, "rise"], [4, 230, "fall"], [-2, 120, "out"], [0, 170, "settle"]],
+        y: [[2, 140], [-44, 270, "rise"], [null, 50], [0, 240, "fall"], [null, 100], [null, 120], [-12, 150, "rise"], [0, 150, "fall"], [0, 160]],
+        x: [[0, 140], [d * 14, 560, "linear"], [null, 100], [null, 120], [0, 300, "linear"], [0, 160]],
+        scaleY: [[0.86, 140], [1.1, 110], [1, 160], [null, 50], [1.05, 240, "fall"], [0.84, 100], [1.04, 120], [1, 150], [0.95, 150], [1, 160, "settle"]],
+        scaleX: [[1.1, 140], [0.93, 110], [1, 160], [null, 50], [0.97, 240, "fall"], [1.14, 100], [0.97, 120], [1, 150], [1.05, 150], [1, 160, "settle"]],
+        rotate: [[-d * 3, 140], [d * 7, 270], [null, 50], [-d * 2, 240, "inOut"], [0, 100], [0, 120], [-d * 4, 150], [0, 310, "settle"]],
       });
     case "hop.double":
-      // Two smaller hops in a different rhythm: short, then a little higher.
+      // Two hops in another rhythm: a short one out, a higher one back.
       return scene(id, {
-        y: [[0, 90], [-12, 170, "rise"], [0, 140, "fall"], [null, 70], [-17, 200, "rise"], [0, 170, "fall"], [null, 60], [0, 160]],
-        scaleY: [[0.94, 90], [1.03, 170], [1, 140], [0.95, 70, "out"], [1.04, 200], [1, 170], [0.94, 60, "out"], [1, 160, "settle"]],
-        scaleX: [[1.04, 90], [0.98, 170], [1, 140], [1.04, 70, "out"], [0.97, 200], [1, 170], [1.04, 60, "out"], [1, 160, "settle"]],
-        shadow: [[1.03, 90], [0.8, 170, "rise"], [1, 140, "fall"], [1.04, 70], [0.74, 200, "rise"], [1, 170, "fall"], [1.04, 60], [1, 160]],
-        wy: [[0, 150], [-4, 170, "rise"], [2, 150, "fall"], [-5, 200, "rise"], [3, 170, "fall"], [0, 220, "settle"]],
+        y: [[2, 110], [-24, 200, "rise"], [0, 180, "fall"], [null, 140], [-34, 240, "rise"], [0, 220, "fall"], [null, 90], [0, 200]],
+        x: [[0, 110], [d * 12, 380, "linear"], [null, 140], [0, 460, "linear"], [null, 90], [0, 200]],
+        scaleY: [[0.9, 110], [1.06, 100], [1, 100], [1.03, 180, "fall"], [0.86, 70], [1, 70], [1.08, 120], [1, 120], [1.04, 220, "fall"], [0.86, 90], [1, 200, "settle"]],
+        scaleX: [[1.08, 110], [0.95, 100], [1, 100], [0.98, 180, "fall"], [1.12, 70], [1, 70], [0.93, 120], [1, 120], [0.97, 220, "fall"], [1.13, 90], [1, 200, "settle"]],
+        rotate: [[0, 110], [d * 5, 200], [0, 180, "inOut"], [0, 140], [-d * 6, 240], [0, 220, "inOut"], [0, 290]],
       });
     case "flip.somersault":
-      // A full somersault in the air: crouch, jump, turn once while airborne, land upright with a squash. The mark spends
-      // under a third of a second turning, so it is never on its edge or hidden long enough to lose it.
+      // A full somersault: a deep crouch with a lean back, a high jump, one whole turn while airborne, a hard squash on
+      // landing and a springy settle, upright as it began.
       return scene(id, {
-        y: [[0, 130], [-34, 260, "rise"], [0, 240, "fall"], [null, 90], [0, 210]],
-        rotate: [[0, 150], [turn * 360, 440, "inOut"], [null, 290]],
-        scaleY: [[0.88, 130], [1, 120], [null, 380], [0.9, 90, "out"], [1, 160, "settle"]],
-        scaleX: [[1.08, 130], [1, 120], [null, 380], [1.07, 90, "out"], [1, 160, "settle"]],
-        shadow: [[1.08, 130], [0.5, 260, "rise"], [1, 240, "fall"], [1.1, 90], [1, 160]],
-        // The word follows the path on its own and stays readable: it never turns with the mark.
-        wy: [[0, 200], [-10, 260, "rise"], [5, 260, "fall"], [-2, 120], [0, 160, "settle"]],
-        wr: [[0, 260], [turn * -4, 220, "inOut"], [turn * 3, 200, "inOut"], [0, 200, "settle"]],
+        y: [[3, 160], [-64, 260, "rise"], [null, 40], [0, 250, "fall"], [null, 100], [null, 140], [0, 220]],
+        rotate: [[-turn * 6, 160], [turn * 360, 540, "inOut"], [null, 470]],
+        scaleY: [[0.84, 160], [1.08, 110], [1, 150], [null, 40], [1.04, 250, "fall"], [0.82, 100], [1.05, 140], [1, 220, "settle"]],
+        scaleX: [[1.12, 160], [0.94, 110], [1, 150], [null, 40], [0.97, 250, "fall"], [1.15, 100], [0.97, 140], [1, 220, "settle"]],
       });
     case "flip.roll": {
-      // A sideways roll over a short distance and back, turning like a wheel each way.
-      const dx = turn * Math.min(28, Math.max(0, room.roll));
+      // A roll toward the open side like a wheel, a pause, and a roll back.
+      const dx = d * Math.min(20, Math.max(0, room.roll));
       return scene(id, {
-        x: [[0, 90], [dx, 420, "inOut"], [null, 160], [0, 420, "inOut"], [0, 120]],
-        rotate: [[turn * -6, 90], [turn * 360, 420, "inOut"], [null, 160], [0, 420, "inOut"], [0, 120]],
-        y: [[2, 90], [-4, 210, "rise"], [0, 210, "fall"], [null, 160], [-4, 210, "rise"], [0, 210, "fall"], [0, 120]],
-        wx: [[0, 120], [turn * -8, 380, "inOut"], [turn * 4, 220, "inOut"], [turn * 7, 380, "inOut"], [0, 210, "settle"]],
+        x: [[-d * 3, 120], [dx, 460, "inOut"], [null, 180], [0, 460, "inOut"], [0, 140]],
+        rotate: [[-d * 8, 120], [d * 360, 460, "inOut"], [null, 180], [-d * 5, 460, "inOut"], [0, 140, "settle"]],
+        y: [[2, 120], [-10, 230, "rise"], [0, 230, "fall"], [null, 180], [-10, 230, "rise"], [0, 230, "fall"], [0, 140]],
       });
     }
     case "spin.turn":
-      // One measured turn about its centre on the spot: a short wind-up the other way, the turn, a slow finish. The word
-      // swings round a short arc above it and comes back, its letters kept upright.
+      // A turn about its own centre: a wind-up the other way, a turn that speeds up and slows down with a small lift,
+      // and a balanced finish.
       return scene(id, {
-        rotate: [[turn * -14, 160, "out"], [turn * 360, 640, "inOut"], [null, 180]],
-        scaleX: [[1, 160], [0.94, 240, "inOut"], [1, 400, "settle"], [1, 180]],
-        scaleY: [[1, 160], [0.94, 240, "inOut"], [1, 400, "settle"], [1, 180]],
-        wx: [[0, 200], [turn * 14, 300, "inOut"], [turn * -10, 300, "inOut"], [0, 180, "settle"]],
-        wy: [[0, 200], [5, 300, "inOut"], [5, 300, "inOut"], [0, 180, "settle"]],
-        wr: [[0, 200], [turn * 5, 300, "inOut"], [turn * -4, 300, "inOut"], [0, 180, "settle"]],
+        rotate: [[-turn * 28, 220], [turn * 368, 680, "inOut"], [turn * 360, 240, "settle"]],
+        y: [[0, 220], [-8, 360, "rise"], [0, 360, "fall"], [0, 200]],
+        scaleX: [[1, 220], [0.94, 360, "inOut"], [1, 360, "inOut"], [1, 200]],
+        scaleY: [[1, 220], [0.94, 360, "inOut"], [1, 360, "inOut"], [1, 200]],
       });
     case "dance.sway":
-      // Two steps to each side with a lean, a small lift on each beat, and a balanced finish.
+      // Four side steps with a lean on each, a bob on every beat and a little jump to finish. The word sways a beat late.
       return scene(id, {
-        x: [[-7, 220, "inOut"], [7, 300, "inOut"], [-6, 300, "inOut"], [5, 280, "inOut"], [0, 260, "settle"]],
-        rotate: [[-6, 220, "inOut"], [6, 300, "inOut"], [-5, 300, "inOut"], [4, 280, "inOut"], [0, 260, "settle"]],
-        scaleX: [[1.04, 110], [1, 110], [1.04, 150], [1, 150], [1.04, 150], [1, 150], [1.03, 140], [1, 140], [1, 260]],
-        scaleY: [[1.04, 110], [1, 110], [1.04, 150], [1, 150], [1.04, 150], [1, 150], [1.03, 140], [1, 140], [1, 260]],
-        // The word sways a beat late, then a little jump at the end.
-        wx: [[0, 120], [5, 260, "inOut"], [-6, 300, "inOut"], [5, 300, "inOut"], [-3, 220, "inOut"], [0, 160]],
-        wr: [[0, 120], [4, 260, "inOut"], [-4, 300, "inOut"], [4, 300, "inOut"], [0, 220, "inOut"], [0, 160]],
-        wy: [[0, 1180], [-7, 100, "rise"], [0, 80, "fall"]],
+        x: [[-d * 10, 300, "inOut"], [d * 10, 320, "inOut"], [-d * 9, 320, "inOut"], [d * 8, 320, "inOut"], [0, 280, "settle"]],
+        rotate: [[-d * 9, 300, "inOut"], [d * 9, 320, "inOut"], [-d * 8, 320, "inOut"], [d * 7, 320, "inOut"], [0, 280, "settle"]],
+        y: [[-5, 150, "rise"], [0, 150, "fall"], [-5, 160, "rise"], [0, 160, "fall"], [-5, 160, "rise"], [0, 160, "fall"], [-5, 160, "rise"], [0, 160, "fall"], [-10, 140, "rise"], [0, 140, "fall"]],
+        scaleY: [[1.03, 150], [0.97, 150], [1.03, 160], [0.97, 160], [1.03, 160], [0.97, 160], [1.03, 160], [0.97, 160], [1.05, 140], [1, 140, "settle"]],
+        scaleX: [[0.98, 150], [1.03, 150], [0.98, 160], [1.03, 160], [0.98, 160], [1.03, 160], [0.98, 160], [1.03, 160], [0.97, 140], [1, 140, "settle"]],
+        wr: [[0, 140], [d * 5, 320, "inOut"], [-d * 5, 320, "inOut"], [d * 5, 320, "inOut"], [-d * 3, 240, "inOut"], [0, 200, "settle"]],
       });
     case "dance.bounce":
-      // Three bouncy beats, tilting one way then the other, ending with a little lift and a balanced landing.
+      // Three bouncy beats, tilting one way then the other, the last one higher, then a balanced landing.
       return scene(id, {
-        y: [[-7, 160, "rise"], [0, 130, "fall"], [-7, 160, "rise"], [0, 130, "fall"], [-10, 180, "rise"], [0, 150, "fall"], [0, 210]],
-        rotate: [[5, 290, "inOut"], [-5, 290, "inOut"], [0, 330, "inOut"], [0, 210]],
-        scaleY: [[1.04, 160], [0.95, 130, "out"], [1.04, 160], [0.95, 130, "out"], [1.05, 180], [0.94, 150, "out"], [1, 210, "settle"]],
-        scaleX: [[0.97, 160], [1.05, 130, "out"], [0.97, 160], [1.05, 130, "out"], [0.96, 180], [1.06, 150, "out"], [1, 210, "settle"]],
-        shadow: [[0.85, 160], [1.05, 130], [0.85, 160], [1.05, 130], [0.8, 180], [1.06, 150], [1, 210]],
-        wy: [[0, 90], [-5, 160, "rise"], [2, 130, "fall"], [-5, 160, "rise"], [2, 130, "fall"], [-9, 180, "rise"], [0, 260, "settle"]],
-        wr: [[0, 90], [-3, 290, "inOut"], [3, 290, "inOut"], [0, 440, "settle"]],
+        y: [[-12, 170, "rise"], [0, 150, "fall"], [-12, 170, "rise"], [0, 150, "fall"], [-18, 190, "rise"], [0, 170, "fall"], [0, 220]],
+        rotate: [[d * 7, 320, "inOut"], [-d * 7, 320, "inOut"], [0, 360, "inOut"], [0, 220]],
+        scaleY: [[1.06, 170], [0.88, 150], [1.06, 170], [0.88, 150], [1.08, 190], [0.86, 170], [1, 220, "settle"]],
+        scaleX: [[0.95, 170], [1.1, 150], [0.95, 170], [1.1, 150], [0.94, 190], [1.12, 170], [1, 220, "settle"]],
+        wr: [[0, 100], [-d * 4, 320, "inOut"], [d * 4, 320, "inOut"], [0, 480, "settle"]],
       });
     case "tour.arc": {
-      // Leaves its place along a short curve to a nearby point in a safe lane, pauses, and comes back.
+      // A short trip in a safe lane: a crouch, an arc out with a lean into the way, a landing, a look round, an arc home.
       const { dx, dy } = room.tour ?? { dx: 0, dy: 0 };
+      const s = Math.sign(dx) || d;
       return scene(id, {
-        x: [[dx * 0.5, 280, "inOut"], [dx, 280, "out"], [null, 260], [dx * 0.5, 260, "inOut"], [0, 300, "settle"]],
-        y: [[dy - 14, 280, "rise"], [dy, 280, "fall"], [null, 260], [dy - 10, 260, "rise"], [0, 300, "fall"]],
-        rotate: [[Math.sign(dx) * 6, 280, "inOut"], [0, 280, "out"], [null, 260], [Math.sign(dx) * -5, 260, "inOut"], [0, 300, "settle"]],
-        shadow: [[0.75, 280], [1, 280], [null, 260], [0.8, 260], [1, 300]],
-        // The word trails the path the way it trails a drag, then catches up on the way home.
-        wx: [[-Math.sign(dx) * 10, 300, "inOut"], [Math.sign(dx) * 4, 300, "inOut"], [0, 240, "settle"], [Math.sign(dx) * 9, 260, "inOut"], [0, 280, "settle"]],
-        wy: [[6, 300, "inOut"], [-3, 300, "inOut"], [0, 240, "settle"], [5, 260, "inOut"], [0, 280, "settle"]],
+        x: [[0, 120], [dx, 520, "inOut"], [null, 320], [0, 560, "inOut"], [0, 160]],
+        y: [[2, 120], [dy - 20, 260, "rise"], [dy, 260, "fall"], [null, 320], [Math.min(dy, 0) - 16, 280, "rise"], [0, 280, "fall"], [0, 160]],
+        rotate: [[-s * 4, 120], [s * 8, 260], [0, 260, "inOut"], [-s * 6, 160, "inOut"], [s * 4, 160, "inOut"], [-s * 8, 280], [0, 280, "inOut"], [0, 160]],
+        scaleY: [[0.92, 120], [1.05, 200], [1, 60], [1.02, 200, "fall"], [0.9, 60], [1, 320, "settle"], [1.04, 220], [1, 60], [1.02, 220, "fall"], [0.9, 60], [1, 160, "settle"]],
+        scaleX: [[1.06, 120], [0.96, 200], [1, 60], [0.99, 200, "fall"], [1.1, 60], [1, 320, "settle"], [0.97, 220], [1, 60], [0.99, 220, "fall"], [1.1, 60], [1, 160, "settle"]],
       });
     }
     case "tour.steps": {
-      // Two light hops along the lane, a short look round, two hops back.
+      // Two light hops along the lane, a look round, two hops back.
       const { dx, dy } = room.tour ?? { dx: 0, dy: 0 };
+      const s = Math.sign(dx) || d;
       return scene(id, {
-        x: [[dx * 0.5, 230, "inOut"], [dx, 230, "inOut"], [null, 220], [dx * 0.5, 230, "inOut"], [0, 230, "inOut"], [0, 160]],
-        y: [[dy * 0.5 - 12, 115, "rise"], [dy * 0.5, 115, "fall"], [dy - 12, 115, "rise"], [dy, 115, "fall"], [null, 220],
-          [dy * 0.5 - 12, 115, "rise"], [dy * 0.5, 115, "fall"], [-10, 115, "rise"], [0, 115, "fall"], [0, 160]],
-        rotate: [[0, 460], [-5, 110, "inOut"], [5, 110, "inOut"], [0, 460, "inOut"], [0, 160]],
-        wx: [[-Math.sign(dx) * 8, 240, "inOut"], [-Math.sign(dx) * 6, 230], [0, 230, "settle"], [Math.sign(dx) * 8, 240, "inOut"], [Math.sign(dx) * 5, 220], [0, 140, "settle"]],
-        wy: [[4, 240], [2, 230], [0, 230, "settle"], [4, 240], [2, 220], [0, 140, "settle"]],
+        x: [[dx / 2, 280, "linear"], [dx, 280, "linear"], [null, 300], [dx / 2, 280, "linear"], [0, 280, "linear"], [0, 180]],
+        y: [[dy / 2 - 14, 140, "rise"], [dy / 2, 140, "fall"], [dy - 14, 140, "rise"], [dy, 140, "fall"], [null, 300],
+          [dy / 2 - 14, 140, "rise"], [dy / 2, 140, "fall"], [-14, 140, "rise"], [0, 140, "fall"], [0, 180]],
+        rotate: [[s * 5, 280], [s * 5, 280], [-s * 6, 150, "inOut"], [s * 4, 150, "inOut"], [-s * 5, 280], [-s * 5, 280], [0, 180, "settle"]],
+        scaleY: [[1.05, 140], [0.9, 140], [1.05, 140], [0.9, 140], [1, 300, "settle"], [1.05, 140], [0.9, 140], [1.05, 140], [0.9, 140], [1, 180, "settle"]],
+        scaleX: [[0.96, 140], [1.08, 140], [0.96, 140], [1.08, 140], [1, 300, "settle"], [0.96, 140], [1.08, 140], [0.96, 140], [1.08, 140], [1, 180, "settle"]],
       });
     }
     case "greet.bow":
-      // A short bow (a lean and a dip), a light rebound and back upright. The word tips back as if returning it.
+      // A bow: a small rise, a lean toward the screen with a dip, a held beat, back up with a light rebound. The word
+      // tips back as if answering it.
       return scene(id, {
-        rotate: [[-9, 220, "out"], [null, 150], [3, 180, "out"], [0, 250, "settle"]],
-        y: [[3, 220, "out"], [null, 150], [-2, 180, "out"], [0, 250, "settle"]],
-        scaleY: [[0.96, 220], [null, 150], [1.02, 180], [1, 250, "settle"]],
-        wr: [[0, 120], [6, 220, "out"], [null, 120], [-3, 180, "out"], [0, 260, "settle"]],
-        wy: [[0, 120], [2, 220, "out"], [null, 120], [-2, 180, "out"], [0, 260, "settle"]],
+        rotate: [[-d * 3, 140], [d * 16, 260, "inOut"], [null, 200], [-d * 4, 200], [0, 260, "settle"]],
+        y: [[-2, 140], [5, 260, "inOut"], [null, 200], [-2, 200], [0, 260, "settle"]],
+        scaleY: [[1.03, 140], [0.92, 260, "inOut"], [null, 200], [1.03, 200], [1, 260, "settle"]],
+        wr: [[0, 200], [-d * 6, 260], [null, 140], [d * 3, 200], [0, 260, "settle"]],
       });
     case "greet.nod":
-      // Two quick nods, lighter than a bow, to break up the bigger scenes.
+      // Two quick nods, lighter than a bow, between the bigger scenes.
       return scene(id, {
-        rotate: [[-6, 140, "out"], [1, 140, "inOut"], [-5, 140, "out"], [0, 220, "settle"], [0, 160]],
-        y: [[2, 140], [0, 140], [2, 140], [0, 220, "settle"], [0, 160]],
-        wr: [[0, 90], [4, 150, "out"], [-2, 150, "inOut"], [3, 150, "out"], [0, 300, "settle"]],
+        rotate: [[d * 8, 150], [-d, 150, "inOut"], [d * 6, 150], [0, 240, "settle"], [0, 150]],
+        y: [[2, 150], [0, 150], [2, 150], [0, 240, "settle"], [0, 150]],
+        wr: [[0, 90], [d * 4, 160], [-d * 2, 150, "inOut"], [d * 3, 150], [0, 290, "settle"]],
       });
   }
 }
@@ -235,7 +239,10 @@ export function pickScene({ personality, history, room, random }: {
     if (!history.length && !LIGHT.includes(family)) return false;
     if (recentBig && BIG.includes(family)) return false;
     if (family === "tour" && !room.tour) return false;
-    if (id === "flip.roll" && room.roll < 20) return false;
+    // Height and sideways room: a scene may use the 16 dp margin, never more (the word is never cut at the top).
+    if (SCENE_REACH[id].up > room.up) return false;
+    if (family !== "tour" && SCENE_REACH[id].side > room.roll + PORTAL_FRAME.margin) return false;
+    if (id === "flip.roll" && room.roll < 14) return false;
     return true;
   });
   if (!candidates.length) return null;
@@ -269,7 +276,7 @@ export type Size = { width: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 /** The mark's parts around the logo centre: the logo, the word above it and the gap between them. */
 export type PortalFrame = { logo: number; word: number; gap: number; wordWidth: number; margin: number };
-export const PORTAL_FRAME: PortalFrame = { logo: 52, word: 16, gap: 3, wordWidth: 44, margin: 16 };
+export const PORTAL_FRAME: PortalFrame = { logo: 56, word: 15, gap: 3, wordWidth: 48, margin: 16 };
 /** Where the logo centre may be. */
 export type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
 /** A kept position: physical fractions of the bounds, 0 on the left and the top. Never mirrored for RTL. */
@@ -344,14 +351,16 @@ export function nearestFree(point: Point, bounds: Bounds, reserved: readonly Rec
 }
 
 /** The room a list leaves at its end (or its start) so the resting mark never covers its last (or first) row: from the
- * mark's top to the area's bottom when it rests in the bottom band, from the area's top to the mark's bottom when it
- * rests in the top band, nothing in the middle (content scrolls out from under it there). Whole dp, plus a breath. */
+ * mark's top to the area's bottom when it rests in the bottom band (padding at the list's end, seen only there); from the
+ * area's top to the mark's bottom only when it sits snug against the top (within its own height of it), so a mark a
+ * little lower floats over the page instead of leaving an empty band above it. Nothing in the middle (content scrolls
+ * out from under it there). Whole dp, plus a breath. */
 export function portalInset(point: Point, size: Size, frame: PortalFrame = PORTAL_FRAME): { top: number; bottom: number } {
   const rect = markRect(point, frame);
   const band = size.height * 0.4;
   const breath = 8;
   return {
-    top: rect.y < band ? Math.ceil(rect.y + rect.height + breath) : 0,
+    top: rect.y < Math.min(band, rect.height) ? Math.ceil(rect.y + rect.height + breath) : 0,
     bottom: rect.y + rect.height > size.height - band ? Math.ceil(size.height - rect.y + breath) : 0,
   };
 }
@@ -359,29 +368,31 @@ export function portalInset(point: Point, size: Size, frame: PortalFrame = PORTA
 /** Moves the mark to one side, keeping its height (the preference buttons «نقل إلى اليمين / اليسار»). */
 export const spotOnSide = (spot: PortalSpot, side: "left" | "right"): PortalSpot => ({ fx: side === "left" ? 0 : 1, fy: spot.fy });
 
-/** The room for a scene at `point`: a tour lane (toward the side with more room, 32–96 dp, a little up when there is
- * room above) whose whole path stays inside the bounds and clear of reserved zones, and the lateral room for a roll. */
+/** The room for a scene at `point`: the open side (the one with more room), a tour lane toward it (32–96 dp, a little
+ * up when there is room above) whose whole path stays inside the bounds and clear of reserved zones, the lateral room for
+ * a roll, and the height above the logo centre a jump may use (the margin included). */
 export function sceneRoom(point: Point, bounds: Bounds, reserved: readonly Rect[], random: () => number, frame: PortalFrame = PORTAL_FRAME): SceneRoom {
   const left = point.x - bounds.minX, right = bounds.maxX - point.x;
   const clear = (dx: number, dy: number) => {
     for (const t of [0.25, 0.5, 0.75, 1]) {
-      const p = { x: point.x + dx * t, y: point.y + dy * t - 14 * Math.sin(Math.PI * t) };
-      if (p.x < bounds.minX || p.x > bounds.maxX || p.y < bounds.minY || p.y > bounds.maxY) return false;
+      const p = { x: point.x + dx * t, y: point.y + dy * t - 20 * Math.sin(Math.PI * t) };
+      if (p.x < bounds.minX || p.x > bounds.maxX || p.y < bounds.minY - frame.margin || p.y > bounds.maxY) return false;
       if (reserved.some((zone) => overlaps(markRect(p, frame), zone))) return false;
     }
     return true;
   };
-  const dir = right >= left ? 1 : -1;
-  const room = Math.min(96, dir > 0 ? right : left);
+  const dir: 1 | -1 = right >= left ? 1 : -1;
+  const open = dir > 0 ? right : left;
+  const room = Math.min(96, open);
+  const up = Math.max(0, Math.round(point.y - bounds.minY + frame.margin));
   let tour: SceneRoom["tour"] = null;
   if (room >= 32) {
     const dx = dir * Math.round(32 + random() * (room - 32));
-    const up = point.y - bounds.minY;
-    const dy = -Math.round(Math.min(24, up) * random());
+    const dy = -Math.round(Math.min(24, Math.max(0, point.y - bounds.minY)) * random());
     tour = clear(dx, dy) ? { dx, dy } : clear(dir * 32, 0) ? { dx: dir * 32, dy: 0 } : null;
   }
-  const roll = Math.min(28, Math.max(left, right));
-  return { tour, roll: clear(Math.sign(right - left || 1) * roll, 0) ? roll : 0 };
+  const roll = Math.min(28, open);
+  return { tour, roll: clear(dir * roll, 0) ? roll : 0, up, dir };
 }
 
 // --------------------------------------------------------------------------------------------------------------- gesture
@@ -425,28 +436,67 @@ export function portalStep(phase: PortalPhase, event: PortalEvent): { phase: Por
 
 // -------------------------------------------------------------------------------------------------------------- follower
 
-/** The word's lag behind its anchor, clamped to `limit` dp in the direction it trails. */
-export function lagOf(dx: number, dy: number, limit: number) {
+/** The word's spring state: its centre and velocity (dp, dp/s), in the area's coordinates. */
+export type Follower = { x: number; y: number; vx: number; vy: number };
+/** The spring that carries «PLUS»: stiff enough to keep up, under-damped enough to trail a jump, sway a beat late and
+ * overshoot once when the logo stops (damping ratio about 0.6). `maxLag` keeps it near the logo; `minGap` is how close
+ * its centre may come to the logo centre from above before the logo pushes it. */
+export const FOLLOW = { stiffness: 320, damping: 22, maxLag: 24, string: 40, maxTilt: 14 } as const;
+
+/** Where the word rests for a logo centred at (x, y), turned `angle` degrees about the logo: straight above at 0. The
+ * component swings it a little with a spin or a flip (never fully round), so the word moves with the turn and reads. */
+export function wordAnchor(x: number, y: number, angle: number, frame: PortalFrame = PORTAL_FRAME) {
   "worklet";
-  const length = Math.hypot(dx, dy);
-  if (length <= limit || length === 0) return { dx, dy };
-  const k = limit / length;
-  return { dx: dx * k, dy: dy * k };
+  const r = frame.logo / 2 + frame.gap + frame.word / 2;
+  const a = (angle * Math.PI) / 180;
+  return { x: x + r * Math.sin(a), y: y - r * Math.cos(a) };
 }
 
-/** The word's lean: it tips the way it trails (left of the logo when the logo moves right), at most `PORTAL_MOTION.maxTilt`. */
-export function tiltOf(dx: number, limit: number) {
+/** One step of the word's spring toward `target`, in sub-steps of at most 4 ms (stable at any frame rate). The logo,
+ * drawn as a `frame.logo` box centred at (x, y) (pass the centre of what is drawn: a stretched logo reaches higher)
+ * and moving at `vy` dp/s, pushes the word when they would overlap, so a jump sends it up and it floats down
+ * after; it never strays more than `maxLag` from its place. Mutates and returns `f`. */
+export function followStep(f: Follower, target: Point, logo: { x: number; y: number; vy: number }, dt: number,
+  frame: PortalFrame = PORTAL_FRAME, spring: { stiffness: number; damping: number; maxLag: number } = FOLLOW): Follower {
   "worklet";
-  if (limit <= 0) return 0;
-  const t = Math.max(-1, Math.min(1, dx / limit));
-  return t * 4;
+  const total = Math.min(Math.max(dt, 0), 0.05);
+  const steps = Math.max(1, Math.ceil(total / 0.004));
+  const h = total / steps;
+  const minGap = frame.logo / 2 + frame.word / 2 + 1;
+  for (let i = 0; i < steps; i++) {
+    const ax = spring.stiffness * (target.x - f.x) - spring.damping * f.vx;
+    const ay = spring.stiffness * (target.y - f.y) - spring.damping * f.vy;
+    f.vx += ax * h; f.vy += ay * h;
+    f.x += f.vx * h; f.y += f.vy * h;
+    // A leash: at most maxLag from its place, the outward speed dropped at the end of it.
+    const ox = f.x - target.x, oy = f.y - target.y;
+    const off = Math.hypot(ox, oy);
+    if (off > spring.maxLag) {
+      const k = spring.maxLag / off;
+      f.x = target.x + ox * k; f.y = target.y + oy * k;
+      const out = (f.vx * ox + f.vy * oy) / off;
+      if (out > 0) { f.vx -= (out * ox) / off; f.vy -= (out * oy) / off; }
+    }
+    // The logo's head pushes the word up, last, so nothing ever draws one through the other (a gap of 1 dp at the
+    // closest; 3 at rest).
+    if (Math.abs(f.x - logo.x) < frame.wordWidth / 2 + frame.logo / 4 && f.y > logo.y - minGap) {
+      f.y = logo.y - minGap;
+      if (f.vy > logo.vy) f.vy = logo.vy;
+    }
+  }
+  // At rest it sits exactly in its place.
+  if (Math.abs(f.x - target.x) < 0.02 && Math.abs(f.y - target.y) < 0.02 && Math.abs(f.vx) < 0.5 && Math.abs(f.vy) < 0.5) {
+    f.x = target.x; f.y = target.y; f.vx = 0; f.vy = 0;
+  }
+  return f;
 }
 
-/** The lag allowed at `point`: the full lag in the open, less near an edge so the word never leaves the area. */
-export function lagRoom(point: Point, bounds: Bounds) {
+/** The word's lean while it trails: like a balloon on a short string, its top tips the way the string pulls (behind the
+ * motion), at most `FOLLOW.maxTilt` degrees. `dx` is how far it sits beside its place. */
+export function tiltOf(dx: number) {
   "worklet";
-  const room = Math.min(point.x - bounds.minX, bounds.maxX - point.x, point.y - bounds.minY + 12, bounds.maxY - point.y + 12);
-  return Math.max(6, Math.min(22, room + 6));
+  const deg = (Math.atan2(dx, FOLLOW.string) * 180) / Math.PI;
+  return Math.max(-FOLLOW.maxTilt, Math.min(FOLLOW.maxTilt, deg));
 }
 
 /** The settle after a drop: longer after a fast drag, within the brief's 250–450 ms. `speed` in dp per second. */

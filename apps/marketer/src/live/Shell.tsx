@@ -489,8 +489,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (portal.failed) toast.show({ title: "تعذّر حفظ مكان الشعار على الهاتف", message: "يبقى في مكانه الآن، وقد يعود إلى موضعه السابق عند فتح التطبيق مجدداً.", meaning: "problem" });
-  }, [portal.failed, toast]);
+    // The memory holds the place, the preferences and what was already shown: one wording for all, and a second try.
+    if (portal.failed) toast.show({ title: "تعذّر حفظ إعدادات شعار Plus على الهاتف", message: "تبقى كما هي الآن، وقد تعود إلى حالتها السابقة عند فتح التطبيق مجدداً.", meaning: "problem", action: { label: "إعادة المحاولة", onPress: portal.retry } });
+  }, [portal.failed, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function confirm() {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
@@ -857,7 +858,9 @@ function plusMarkEstimate(width: number) {
   return { width, logo, word: { x: logo.x - space.sm - 34, y: 32 - 20, width: 34, height: 15 } };
 }
 /** The portal's word «Plus» above a logo rectangle. */
-const wordAbove = (logo: Rect): Rect => ({ x: logo.x + logo.width / 2 - PORTAL_FRAME.wordWidth / 2, y: logo.y - PORTAL_FRAME.gap - 18, width: PORTAL_FRAME.wordWidth, height: 18 });
+const wordAbove = (logo: Rect): Rect => ({
+  x: logo.x + logo.width / 2 - PORTAL_FRAME.wordWidth / 2, y: logo.y - PORTAL_FRAME.gap - PORTAL_FRAME.word, width: PORTAL_FRAME.wordWidth, height: PORTAL_FRAME.word,
+});
 
 function screenTransition(mode: StorefrontOptions["transition"]) {
   const transition = { fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode];

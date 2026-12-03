@@ -7,7 +7,7 @@
 // toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
 // so scrolling and typing are never accompanied.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform } from "react-native";
 import {
   DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
 } from "@naturecare/ui";
@@ -58,8 +58,15 @@ export function usePortalMemory(owner: string) {
     writes.current = write.catch(() => {});
     write.catch(() => setFailed((n) => n + 1));
   }, [key]);
+  /** Writes what she has now once more (the toast's «إعادة المحاولة»). */
+  const retry = useCallback(() => {
+    const now = latest.current;
+    const write = writes.current.then(() => vault.set(key, now));
+    writes.current = write.catch(() => {});
+    write.catch(() => setFailed((n) => n + 1));
+  }, [key]);
   const memory = state.key === key ? state.memory : DEFAULT_MEMORY;
-  return { memory, ready: state.key === key && state.ready, update, failed };
+  return { memory, ready: state.key === key && state.ready, update, failed, retry };
 }
 
 export type PortalHostHandle = {
@@ -91,8 +98,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const [interacting, setInteracting] = useState(false);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const introPending = ready && !memory.intro;
-  const live = useRef({ introPending, update });
-  live.current = { introPending, update };
+  // What a touch on the page needs to know (kept in a ref so the handle stays stable): it answers the introduction
+  // only while the introduction is really on screen beside the mark.
+  const live = useRef({ introShown: false, update });
 
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
@@ -102,10 +110,18 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
 
   // The preview's scene gallery (preview builds only; «تقليل الحركة» still wins there).
   useEffect(() => (process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" ? onPortalScene((id) => { if (!reduced) portal.current?.play(id); }) : undefined), [reduced]);
+  // The web build (the browser journeys and their recordings only; the app ships on Android) can call a scene by name,
+  // so a journey films each one and grabs the flower in the middle of it. Harmless: it only plays what the mark plays.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const host = window as unknown as { __ncPortalScene?: (id: SceneId) => void };
+    host.__ncPortalScene = (id) => { if (!reduced) portal.current?.play(id); };
+    return () => { delete host.__ncPortalScene; };
+  }, [reduced]);
 
   useImperativeHandle(ref, () => ({
     touched() {
-      if (live.current.introPending) live.current.update((m) => (m.intro ? m : { ...m, intro: true }));
+      if (live.current.introShown) live.current.update((m) => (m.intro ? m : { ...m, intro: true }));
       clearTimeout(quietTimer.current);
       setInteracting(true);
       quietTimer.current = setTimeout(() => setInteracting(false), PORTAL_MOTION.quietAfter);
@@ -115,6 +131,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   }), []);
 
   const visibility = ready ? portalVisibility({ surface, keyboard, overlay, locked: false, interacting }) : "hidden";
+  useEffect(() => { live.current = { introShown: introPending && visibility === "shown" && !masked, update }; });
   const spot = memory.spot ?? DEFAULT_SPOT;
 
   // One real event at a time, announced once: it counts as announced after it has been beside the visible mark for a

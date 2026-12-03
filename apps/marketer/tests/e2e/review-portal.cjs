@@ -44,10 +44,16 @@ async function runPortalReview({ page, shot }) {
   // 1. Bottom left, «PLUS» above the flower, and the introduction in one line beside it (never a card over the page).
   await logo.waitFor();
   await intro.getByText("هذه مساحتكِ للمكافآت والنمو", { exact: true }).waitFor();
-  const start = await centre();
+  const start = await settled();
   assert.ok(start.x < w / 2, "the flower starts on the left");
   assert.ok(start.b.width >= 48 && start.b.height >= 48, `a 48 dp target at least (${Math.round(start.b.width)}×${Math.round(start.b.height)})`);
-  assert.equal(await page.getByTestId("portal-word").textContent(), "PLUS");
+  // «PLUS» is a drawing (no box around it), centred above the flower at a small gap.
+  const word = page.getByTestId("portal-word");
+  assert.ok((await word.locator("svg path").count()) >= 1, "«PLUS» is drawn");
+  const wb = await word.boundingBox();
+  assert.ok(Math.abs(wb.x + wb.width / 2 - start.x) <= 2, `«PLUS» is centred over the flower (${Math.round(wb.x + wb.width / 2)} vs ${Math.round(start.x)})`);
+  assert.ok(wb.y + wb.height <= start.b.y + 1 && start.b.y - (wb.y + wb.height) <= 6, `«PLUS» sits just above it (gap ${Math.round(start.b.y - wb.y - wb.height)})`);
+  assert.ok(wb.height >= 12 && wb.height <= 20, `readable at phone size (${Math.round(wb.height)} px high)`);
   const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
   assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
   assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
@@ -85,6 +91,25 @@ async function runPortalReview({ page, shot }) {
   assert.ok(Math.abs(rest.x - start.x) <= 2 && Math.abs(rest.y - start.y) <= 2, `back at its place after the scene (${Math.round(rest.x)},${Math.round(rest.y)} vs ${Math.round(start.x)},${Math.round(start.y)})`);
   await snap("02-home");
 
+  // 2b. Her hand comes first: in the middle of a somersault a touch stops it where it is and the flower stays under the
+  //     pointer; let go without a drag, it returns to its kept place.
+  if (!reduced) {
+    await page.evaluate(() => window.__ncPortalScene("flip.somersault"));
+    await page.waitForTimeout(330);
+    const mid = await centre();
+    assert.ok(mid.y < start.y - 20, `mid-air (${Math.round(start.y - mid.y)} dp up)`);
+    await page.mouse.move(mid.x, mid.y);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    const caught = await centre();
+    assert.ok(Math.hypot(caught.x - mid.x, caught.y - mid.y) < 12, `caught where it was (${Math.round(caught.x)},${Math.round(caught.y)} vs ${Math.round(mid.x)},${Math.round(mid.y)})`);
+    await snap("02b-caught");
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    const home = await settled();
+    assert.ok(Math.abs(home.x - start.x) <= 2 && Math.abs(home.y - start.y) <= 2, "back to its place after a hold without a drag");
+  }
+
   // 3. A long press lifts it; it follows the pointer and stays where it is dropped, across a reload.
   // Picked up at rest (a scene may start any moment: the press folds it into the place, so the flower stays under the
   // pointer either way).
@@ -114,7 +139,7 @@ async function runPortalReview({ page, shot }) {
   await logo.click();
   await page.getByTestId("plus-mark").waitFor();
   await page.waitForTimeout(900);
-  assert.equal(await page.getByTestId("plus-word").textContent(), "PLUS");
+  assert.ok((await page.getByTestId("plus-word").locator("svg path").count()) >= 1, "the header's «PLUS» is the same drawing");
   assert.equal(await page.getByText("NatureCare", { exact: true }).count(), 0, "no wordmark beside the flower in the Plus header");
   assert.equal(await heading("NatureCare Plus").count(), 1, "the mark is the screen's one title");
   await snap("05-plus");

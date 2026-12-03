@@ -88,6 +88,10 @@ test("the lists leave room for the mark resting in the bottom or the top band, a
   assert.equal(top.bottom, 0);
   assert.ok(top.top >= 16 + 19 + 30 && top.top <= 110, `top ${top.top}`);
   assert.deepEqual(portalInset(pointOf({ fx: 0.5, fy: 0.5 }, bounds), size), { top: 0, bottom: 0 });
+  // Only a mark snug against the top pushes the first row down: a little lower it floats over the content like anywhere in
+  // the middle, never leaving an empty band above the page.
+  assert.equal(portalInset({ x: 300, y: 200 }, size).top, 0, "a mark a third of the way down leaves no band");
+  assert.equal(portalInset({ x: 300, y: 140 }, size).top, 0);
   // Whole numbers, so a list's padding never lands on a fraction.
   assert.ok(Number.isInteger(bottom.bottom) && Number.isInteger(top.top));
 });
