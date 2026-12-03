@@ -41,10 +41,10 @@ export const accountTiming = {
   /** Changes that arrive together (a refresh, then the live update of the same balance) give one pulse or one plus:
    *  at most one per this window, like the bell's burst rule. */
   burst: 5000,
-  /** The pickup detail sheet rises in 260 ms (storefront/controls Sheet): its stage mark is drawn once the sheet is in
-   *  place, never while it still slides and fades in. */
+  /** The pickup detail sheet rises in 260 ms (storefront/controls Sheet): its stage mark hands off from it, starting
+   *  just before it stands (60 ms of overlap), never while it still slides and fades in. */
   sheetRise: 260,
-  /** The paid receipt's paper lands in 700 ms (design/Receipt): its mark is drawn on the landed paper, like a stamp. */
+  /** The paid receipt's paper lands in 700 ms (design/Receipt): the check of its mark lands with it. */
   receiptLand: 700,
 } as const;
 

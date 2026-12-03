@@ -2,8 +2,9 @@
 // leftwards (Arabic reading order; the glyph itself is not mirrored).
 //   enter (once per visit)   → the paper settles and its lines are drawn in sequence (≤ 460 ms).
 //   press                    → the foot of the paper lifts a little and comes back (110 / 170 ms). No redraw.
-//   inside the pickups (PickupStateMark), from the request as the server sent it, drawn once its container stands
-//   (the detail sheet has risen, or the paid receipt's paper has landed: the container first, then its content):
+//   inside the pickups (PickupStateMark), from the request as the server sent it. Opening, it hands off from its
+//   container: on the detail sheet it starts as the sheet stands (60 ms of overlap); on the paid receipt its check
+//   lands with the paper (the paper's 700 ms entrance carries the drawing, the check is its accent):
 //     waiting   → the first line drawn, the second half-way: it is on its way.
 //     approved  → every line drawn: assigned and being carried out.
 //     executed  → the last line gives way to a drawn check, only for a request that is really paid.
@@ -97,7 +98,7 @@ export function ReceiptIcon(props: RowIconProps) {
  *  only what differs when the stage changes while it is open. */
 export function PickupStateMark({ stage, size = 28, color, on = "sheet", testID = "brand-pickup-stage" }: {
   stage: PickupStage; size?: number; color: string; testID?: string;
-  /** Where it stands: the detail sheet (drawn once it has risen) or the paid receipt's paper (once it has landed). */
+  /** Where it stands: the detail sheet (drawn as it stands) or the paid receipt's paper (its check lands with it). */
   on?: "sheet" | "receipt";
 }) {
   const { reduced, active } = useIconMotion();
@@ -108,8 +109,9 @@ export function PickupStateMark({ stage, size = 28, color, on = "sheet", testID 
     if (reduced || !active) { v.set(target); first.current = false; return; }
     halt(...v.all);
     // The lines first (right to left), then the stage's mark: a check only after the lines of a paid request. Opening,
-    // it waits for its container to stand; a later change of stage (a live cancel) redraws at once.
-    const base = first.current ? (on === "receipt" ? accountTiming.receiptLand : accountTiming.sheetRise) : 0;
+    // it hands off from its container (on the paid receipt, the check ends as the paper lands: base + 180 + 260); a later
+    // change of stage (a live cancel) redraws at once.
+    const base = first.current ? (on === "receipt" ? accountTiming.receiptLand - 440 : accountTiming.sheetRise - 60) : 0;
     first.current = false;
     target.lines.forEach((value, i) => v.lines[i].set(later(base + i * 60, ease(value, 200))));
     v.paper.set(ease(target.outline, 200));

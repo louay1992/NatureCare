@@ -879,7 +879,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   await scrollAccount(0);
   await row("طلبات القبض").click();
   await heading("سجل طلبات القبض").waitFor();
-  // The detail sheet rises (260 ms); the strip starts once it stands still, and the stage mark is drawn then.
+  // The detail sheet rises (260 ms): the strip of each stage starts once the screen stands still.
   const standing = async (locator, since) => {
     let last = null;
     for (let i = 0; i < 80; i++) {
@@ -897,6 +897,29 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     await page.getByRole("button", { name: new RegExp(`${ref}$`) }).first().click();
     const markIcon = testId(`brand-pickup-stage-${stage}`);
     await markIcon.waitFor();
+    {
+      // The mark hands off from its container (on the sheet it starts as the sheet stands; on the paid receipt its check
+      // lands with the paper, 700 ms), so most of its drawing happens before the screen stands. These frames, from the
+      // opening, follow the mark itself (each clipped at its box of that instant): the container's travel is not in them.
+      const n = name(`26b-pickup-${stage}-from-opening`);
+      const dir = path.join(framesRoot, n);
+      fs.mkdirSync(dir, { recursive: true });
+      const first = await markIcon.boundingBox();
+      const size = { width: Math.ceil(first.width) + 20, height: Math.ceil(first.height) + 20 };
+      const onPaper = [];
+      for (let i = 0; i < 12; i++) {
+        const start = Date.now();
+        const b = await markIcon.boundingBox();
+        const buffer = await page.screenshot({ clip: { x: b.x - 10, y: b.y - 10, ...size } });
+        const file = path.join(dir, `f${String(i).padStart(2, "0")}.png`);
+        fs.writeFileSync(file, buffer);
+        onPaper.push({ buffer, file: path.relative(out, file), captureWindowMs: [start - openedAt, Date.now() - openedAt], markTop: Math.round(b.y * 10) / 10 });
+        await page.waitForTimeout(30);
+      }
+      await compose(n, onPaper.map((f) => f.buffer));
+      report.strips[n] = { followsTheMark: true, frames: onPaper.map(({ buffer, ...f }) => f) };
+      if (!reduced) assert.ok(await moving(onPaper.map((f) => f.buffer)) > 0.002, `${stage}: the mark is drawn as its container arrives`);
+    }
     await standing(markIcon, openedAt);
     report.pickupSheet[stage] = { standingAfterMs: Date.now() - openedAt };
     await strip(name(`26-pickup-${stage}`), await iconBox(markIcon, 10), reduced ? 2 : 7, 70, { since: openedAt });
@@ -913,7 +936,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   await shot(name("27b-pickup-cancelled-sheet"));
   await button("تم").click();
   await button("رجوع").click();
-  mark("pickups: waiting, approved, executed (paid only), failed and a live cancel, each its own drawing, drawn once the sheet stands");
+  mark("pickups: waiting, approved, executed (paid only), failed and a live cancel, each its own drawing, handed off from its container (frames following the mark from the opening; strips after the screen stands)");
 
   // 12) Back to classic: the rows are exactly the baseline again.
   await openAppearance();
