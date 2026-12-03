@@ -193,15 +193,23 @@ export function flightTarget(target: Frame, root: { left: number; top: number },
 }
 
 // ---- First visibility in a long list ----------------------------------------------------------------------------
-// The catalogue tells which products are on screen (FlashList's viewable items). A product that becomes visible gets a
-// stagger delay by its place among those appearing together (the first few 70 ms apart, the rest with the last of
-// them); already visible ones get none. Icons enter only for visible products, once per visit (useFirstVisible), never off screen or on
-// scrolling back.
+// The catalogue tells which products are on screen (FlashList's viewable items) and the area where its rows are really
+// seen (between its toolbar and the tab bar). A placeholder enters the first time it measures itself inside that area in
+// a visit (BoxGlyph): FlashList's first report can list every row before placing them, and a viewable row can still
+// sit behind the tab bar, so the report only asks the icons to measure themselves again (`version`), as does a scroll
+// that has settled. Icons entering on the same report are staggered (the first few 70 ms apart, the rest with the last
+// of them). Never off screen, never again on scrolling back.
 export type Sight = ReturnType<typeof createSight>;
+export type Area = { top: number; bottom: number };
 export function createSight() {
   let visible = new Set<string>();
   let delays = new Map<string, number>();
+  let version = 0;
+  let claims = 0;
+  let active = false;
+  let list: Area = { top: 0, bottom: Number.POSITIVE_INFINITY };
   const listeners = new Set<() => void>();
+  const emit = () => { version += 1; claims = 0; listeners.forEach((listener) => listener()); };
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -210,19 +218,39 @@ export function createSight() {
     set(ids: readonly string[]) {
       const next = new Set(ids);
       const fresh = ids.filter((id) => !visible.has(id));
-      if (!fresh.length && next.size === visible.size) return;
+      const changed = fresh.length > 0 || next.size !== visible.size || !active;
+      active = true;
+      if (!changed) return;
       delays = new Map();
       // The first few 70 ms apart; the rest arrive with the last of them (item 20 never waits 20 steps).
       fresh.forEach((id, index) => delays.set(id, Math.min(index, productTiming.listStaggerCount - 1) * productTiming.listStagger));
       visible = next;
-      listeners.forEach((listener) => listener());
+      emit();
     },
     visible: (id: string) => visible.has(id),
     delay: (id: string) => delays.get(id) ?? 0,
+    /** Covered (a sheet, another screen or tab): nothing enters until the list reports again. */
     clear() {
       visible = new Set();
       delays = new Map();
-      listeners.forEach((listener) => listener());
+      active = false;
+      emit();
+    },
+    /** A scroll has settled: icons that have not entered yet measure themselves again. */
+    tick() { if (active) emit(); },
+    version: () => version,
+    active: () => active,
+    /** Where the list's rows are seen in the window (below its toolbar, the list's own bottom). */
+    setList(top: number, bottom: number) { list = { top, bottom }; },
+    /** The visible area, also above the tab bar and inside the window. */
+    area(windowHeight: number, tabBarTop = Number.POSITIVE_INFINITY): Area {
+      return { top: Math.max(0, list.top), bottom: Math.min(list.bottom, tabBarTop, windowHeight) };
+    },
+    /** The delay of the next icon entering on this report. */
+    nextDelay() {
+      const delay = Math.min(claims, productTiming.listStaggerCount - 1) * productTiming.listStagger;
+      claims += 1;
+      return delay;
     },
   };
 }
@@ -230,14 +258,29 @@ export function createSight() {
 /** The catalogue's list (CatalogScreen sets it; the products' icons read it). */
 export const catalogueSight = createSight();
 
+/** Whether a measured icon is seen: at least 60% of it inside the area. */
+export function inArea(top: number, height: number, area: Area) {
+  if (height <= 0) return false;
+  return Math.min(area.bottom, top + height) - Math.max(area.top, top) >= height * 0.6;
+}
+
+/** One measurement of a list icon. Two measurements `settleGap` apart must agree (a list still placing its rows moves
+ *  them); then it enters if it is seen, and waits for the next report or settled scroll if not. */
+export const settleGap = 120;
+export function sightCheck(previous: number | null, top: number, height: number, area: Area): "enter" | "skip" | "again" {
+  if (previous === null || Math.abs(top - previous) >= 2) return "again";
+  return inArea(top, height, area) ? "enter" : "skip";
+}
+
 // ---- The catalogue's place across grid ↔ list ----------------------------------------------------------------------
 // The list reports the rows on screen; the first product on screen stays first when the number of columns changes (the
 // list is rebuilt from that row), and the sight above learns what is visible while the catalogue is on screen.
 export type ListPlace = ReturnType<typeof createListPlace>;
-export function createListPlace(sight: Sight, columns = 1) {
+export function createListPlace(sight: Sight, columns = 1, startHere = true) {
   let anchor = 0;
   let seen: string[] = [];
-  let here = true;
+  // A list mounted under another tab or a sheet reports its rows before it learns that: it starts as it was mounted.
+  let here = startHere;
   let perRow = columns;
   return {
     /** FlashList's viewable rows: their index and the products in them. */

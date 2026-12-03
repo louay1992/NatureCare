@@ -5,6 +5,7 @@
 // Icons repeated in the product list (heart, placeholder, quick add) draw on one or two layers and move only on their
 // own real events, never while the list scrolls.
 import React, { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { View, useWindowDimensions } from "react-native";
 import { Circle, Path, Rect } from "react-native-svg";
 import Animated, { Easing, Keyframe, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming,
   type SharedValue } from "react-native-reanimated";
@@ -13,10 +14,11 @@ import { accentInk } from "../palettes";
 import { EASE_OUT } from "../motion";
 import { familyStroke, tintOpacity } from "./glyphs";
 import { addBox, arrow, clearMark, heart, layers, lens, productBox, sliders, trackSpans, viewRects, type Box4 } from "./glyphs-products";
-import { addReducer, afterBag, catalogueSight, filterReducer, heartReducer, initialAdd, initialFilters, initialHeart, productSprings, productTiming, sheetClose } from "./products";
-import { favoriteHints, flightClock } from "./signals-products";
+import { addReducer, afterBag, catalogueSight, filterReducer, heartReducer, initialAdd, initialFilters, initialHeart, productSprings, productTiming, settleGap, sheetClose, sightCheck } from "./products";
+import { favoriteHints, flightClock, tabBarTop } from "./signals-products";
 import { IconFrame, Part, ease, glide, halt, later, sequence } from "./parts";
-import { useEntrance, useFirstVisible, useIconMotion } from "./runtime";
+import { entranceMemory } from "./memory";
+import { useEntrance, useIconMotion } from "./runtime";
 import { useIconTimers } from "./timers";
 
 const APath = Animated.createAnimatedComponent(Path);
@@ -337,23 +339,47 @@ export function HeartGlyph({ size = 20, color, on, item, pressed = false, testID
 }
 
 // ---- Placeholder box ---------------------------------------------------------------------------------------------
-// A product without a photo (only the placeholder; photos and videos stay as they are): the first time it becomes
-// visible in a visit, its lid lifts and lands once (≈ 470 ms), staggered with the others appearing together. Never off
-// screen, never again on scrolling back, still under reduced motion. One layer: the lid moves by its own `y`.
+// A product without a photo (only the placeholder; photos and videos stay as they are): the first time it is seen in a
+// visit, its lid lifts and lands once (≈ 470 ms), staggered with the others appearing together. Seen means measured
+// inside the list's visible area (createSight, sightCheck): never off screen or behind the tab bar, never again on
+// scrolling back, still under reduced motion. One layer: the lid moves by its own `y`.
 export function BoxGlyph({ size = 26, color, item, visit, testID }: { size?: number; color: string; item: string; visit?: string; testID?: string }) {
   const palette = usePalette();
   const { reduced, active } = useIconMotion();
+  const { height: windowHeight } = useWindowDimensions();
   const lift = useSharedValue(0);
-  const visible = useSyncExternalStore(catalogueSight.subscribe, () => catalogueSight.visible(item), () => catalogueSight.visible(item));
-  useFirstVisible(visit, `box:${item}`, visible, () => {
-    if (reduced || !active) return;
-    halt(lift);
-    lift.set(later(catalogueSight.delay(item), sequence(ease(productBox.lift, 150), later(60, drop(-0.35, 150)), ease(0, 110))));
+  const frame = useRef<React.ComponentRef<typeof View>>(null);
+  // Every list report and settled scroll asks the placeholders that have not entered to measure themselves again.
+  const report = useSyncExternalStore(catalogueSight.subscribe, catalogueSight.version, catalogueSight.version);
+  const play = useRef((_delay: number) => {});
+  useEffect(() => {
+    play.current = (delay: number) => {
+      if (reduced || !active) return;
+      halt(lift);
+      lift.set(later(delay, sequence(ease(productBox.lift, 150), later(60, drop(-0.35, 150)), ease(0, 110))));
+    };
   });
+  useEffect(() => {
+    const id = `box:${item}`;
+    const node = frame.current;
+    if (!visit || !node || !catalogueSight.active() || entranceMemory.seen(visit, id)) return;
+    let live = true, tries = 0, previous: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => node.measureInWindow((_x, top, _width, height) => {
+      if (!live) return;
+      const answer = sightCheck(previous, top, height, catalogueSight.area(windowHeight, tabBarTop.get()));
+      previous = top;
+      if (answer === "enter") { if (catalogueSight.active() && entranceMemory.claim(visit, id)) play.current(catalogueSight.nextDelay()); return; }
+      if (answer === "again" && ++tries < 6) timer = setTimeout(check, settleGap);
+    });
+    const raf = requestAnimationFrame(check);
+    return () => { live = false; cancelAnimationFrame(raf); clearTimeout(timer); };
+  }, [visit, item, report, windowHeight]);
   useSettle(active, () => { halt(lift); lift.set(0); }, [lift]);
   const lidY = productBox.lid.y;
   const lidProps = useAnimatedProps(() => ({ y: lidY - lift.get() }));
   return (
+    <View ref={frame} collapsable={false} style={{ width: size, height: size }}>
     <IconFrame size={size} testID={testID}>
       <Part size={size}>
         <Path d={productBox.body} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
@@ -363,6 +389,7 @@ export function BoxGlyph({ size = 26, color, item, visit, testID }: { size?: num
           stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} animatedProps={lidProps} />
       </Part>
     </IconFrame>
+    </View>
   );
 }
 

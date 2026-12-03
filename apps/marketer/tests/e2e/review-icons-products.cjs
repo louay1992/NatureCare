@@ -282,20 +282,56 @@ async function runIconsProductsReview({ page, shot, out }) {
   const search = page.getByRole("textbox", { name: "بحث", exact: true });
   await search.waitFor();
   await strip(name("19-products-entrance"), await catalogueArea(), reduced ? 2 : 6, 70);
-  // Scrolling the first placeholders into view: tight frames of one, from the moment it appears (its lid lifts once).
-  await page.mouse.move(view.width / 2, view.height * 0.6);
-  await page.mouse.wheel(0, 330);
-  await page.waitForTimeout(30);
-  const shownBox = await page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].map((el) => el.getBoundingClientRect())
-      .filter((r) => r.width > 0 && r.top > 0 && r.top < window.innerHeight - 150);
-    return boxes[0] ? { x: boxes[0].x - 10, y: boxes[0].y - 10, width: boxes[0].width + 20, height: boxes[0].height + 20 } : null;
+  // Every rendered frame, in the page: each placeholder's lid position and whether it is on screen.
+  const watchLids = () => page.evaluate(() => {
+    window.__lids = new Map();
+    window.__lidsRun = true;
+    // Until it is read (screenshots pause the page's frames, so a fixed span could end before a late entrance).
+    const until = performance.now() + 8000;
+    const tick = () => {
+      document.querySelectorAll('[data-testid="brand-icon-box"]').forEach((el) => {
+        const lid = el.querySelector('rect[x="3.7"]');
+        const r = el.getBoundingClientRect();
+        if (!lid || !r.width) return;
+        const key = el.closest('[aria-label]')?.getAttribute("aria-label") ?? String(r.top);
+        const lift = 6.4 - Number(lid.getAttribute("y"));
+        const seen = window.__lids.get(key) ?? { lift: 0, offScreen: 0 };
+        const onScreen = r.bottom > 0 && r.top < window.innerHeight;
+        window.__lids.set(key, { lift: Math.max(seen.lift, lift), offScreen: Math.max(seen.offScreen, onScreen ? 0 : lift) });
+      });
+      if (window.__lidsRun && performance.now() < until) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   });
-  if (shownBox) await strip(name("19a-placeholder-entrance"), shownBox, reduced ? 2 : 9, 45);
-  report.placeholderStrip = !!shownBox;
-  await page.waitForTimeout(600);
-  await page.mouse.wheel(0, -330);
-  await page.waitForTimeout(500);
+  const readLids = async () => { await page.waitForTimeout(1500); return page.evaluate(() => { window.__lidsRun = false; return Object.fromEntries(window.__lids); }); };
+  // Scrolling placeholders into view: frames of the newest one (the lowest the scroll revealed), every lid recorded;
+  // then back up, where nothing may move again. `fresh`: a new visit, so a placeholder the scroll reveals must enter.
+  const placeholders = async (label, fresh) => {
+    await page.mouse.move(view.width / 2, view.height * 0.6);
+    await watchLids();
+    await page.mouse.wheel(0, 330);
+    await page.waitForTimeout(30);
+    const shownBox = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.top > 0 && r.bottom < window.innerHeight - 90).sort((a, b) => b.top - a.top);
+      return boxes[0] ? { x: boxes[0].x - 10, y: boxes[0].y - 10, width: boxes[0].width + 20, height: boxes[0].height + 20 } : null;
+    });
+    if (shownBox) await strip(name(label), shownBox, reduced ? 2 : 9, 45);
+    const lids = await readLids();
+    const lifted = Object.values(lids).filter((l) => l.lift > 0.5);
+    if (reduced) assert.equal(lifted.length, 0, "reduced motion: no lid moves");
+    else if (fresh) assert.ok(lifted.length > 0, `a placeholder the scroll revealed lifts its lid (${JSON.stringify(lids)})`);
+    assert.ok(Object.values(lids).every((l) => l.offScreen === 0), `no lid moves off screen (${JSON.stringify(lids)})`);
+    assert.ok(Object.values(lids).every((l) => l.lift <= 2.65), "the lid stays within its lift (inside the box)");
+    await page.waitForTimeout(200);
+    await watchLids();
+    await page.mouse.wheel(0, -330);
+    const back = await readLids();
+    assert.ok(Object.values(back).every((l) => l.lift < 0.05), `scrolling back: no lid moves again (${JSON.stringify(back)})`);
+    return lids;
+  };
+  // This visit began earlier (the products tab during the tab checks): whatever already entered stays still.
+  report.placeholderLids = await placeholders("19a-placeholder-scroll", false);
   const searchRow = async () => union([search, button(/^الفلاتر والترتيب/), button("عرض القائمة")], 6);
   await testId("brand-icon-search").waitFor();
   await page.waitForTimeout(900);
@@ -551,6 +587,16 @@ async function runIconsProductsReview({ page, shot, out }) {
   await strip(name("50-launch"), { x: 0, y: 0, width: view.width, height: view.height }, reduced ? 2 : 6, 80);
   await patchStorage();
   mark("launch: only the current tab plays its entrance; the preview sparkles glow once");
+  // A new visit of the catalogue (after the launch): a placeholder the scroll reveals enters once, on screen, and
+  // nothing moves when scrolling back.
+  await openCatalogue();
+  await page.waitForTimeout(900);
+  report.placeholderLidsFresh = await placeholders("51-placeholder-first-visible", true);
+  mark(reduced ? "placeholders (new visit): no lid moves under reduced motion" : `placeholders (new visit): the lid of a placeholder the scroll revealed lifts once on screen (${Object.entries(report.placeholderLidsFresh).filter(([, l]) => l.lift > 0.5).map(([k]) => k).join("، ")}), never off screen, never on scrolling back`);
+  // Start again from the launch state (the products tab back at its categories) for the classic captures.
+  await page.reload();
+  await heading("أهلاً ليلى").waitFor();
+  await patchStorage();
 
   // ---- 3) Back to classic: identical to the first captures --------------------------------------------------------
   await chooseStyle("classic");

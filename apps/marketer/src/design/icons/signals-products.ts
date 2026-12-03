@@ -23,3 +23,10 @@ export const bagTarget = {
   release(view: Measurable | null) { if (bagDrawing === view) bagDrawing = null; },
   get: () => bagDrawing,
 };
+
+/** Where the tab bar starts in the window (the animated tab bar measures itself): list icons behind it are not seen. */
+let tabBar = Number.POSITIVE_INFINITY;
+export const tabBarTop = {
+  set(top: number) { tabBar = top > 0 ? top : Number.POSITIVE_INFINITY; },
+  get: () => tabBar,
+};

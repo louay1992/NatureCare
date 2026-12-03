@@ -16,5 +16,5 @@ export { bellMode, type BellMode } from "./bell";
 // Phase 2: products, tab bar and preview tools.
 export { ArrowGlyph, clearExit } from "./ProductIcons";
 export { OrderPlusGlyph, orderPress, useTabMotion, type TabName } from "./TabIcons";
-export { catalogueSight, createListPlace, flightTarget, restoreFavorite, tabPlay } from "./products";
-export { bagTarget, favoriteHints, flightClock } from "./signals-products";
+export { catalogueSight, createListPlace, flightTarget, productTiming, restoreFavorite, tabPlay } from "./products";
+export { bagTarget, favoriteHints, flightClock, tabBarTop } from "./signals-products";

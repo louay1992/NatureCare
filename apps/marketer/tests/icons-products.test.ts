@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   FAVORITE_HINT_MS, addReducer, afterBag, createListPlace, createSight, fetchBusy, fetchReducer, filterReducer, flightTarget, heartReducer,
-  initialAdd, initialFetch, initialFilters, initialHeart, initialTabs, productSprings, productTiming, restingTurn, restoreFavorite, tabPlay,
+  initialAdd, initialFetch, initialFilters, initialHeart, initialTabs, inArea, productSprings, settleGap, sightCheck, productTiming, restingTurn, restoreFavorite, tabPlay,
   tabReducer, type FetchPhase, type TabMotion,
 } from "../src/design/icons/products.ts";
 import { addBox, clipboard, house, layers, productBox, sliders, trackSpans, viewRects } from "../src/design/icons/glyphs-products.ts";
@@ -212,6 +212,46 @@ test("grid ↔ list keeps the browsing place, and a covered catalogue counts not
   assert.equal(sight.visible("p13"), false, "under a sheet or another screen nothing enters");
   place.setHere(true);
   assert.ok(sight.visible("p13"));
+});
+
+test("a list icon enters only on screen: a catalogue mounted out of sight and rows not yet placed count for nothing", () => {
+  // Mounted under another tab (the style switched from «حسابي»): the list's first report is not a visibility.
+  const sight = createSight();
+  const hidden = createListPlace(sight, 2, false);
+  hidden.viewable([{ index: 0, ids: ["p1", "p2"] }, { index: 1, ids: ["p3", "p4"] }, { index: 7, ids: ["p15", "p16"] }]);
+  assert.equal(sight.visible("p15"), false, "nothing is visible before she is on the catalogue");
+  hidden.setHere(true);
+  assert.ok(sight.visible("p1"), "on arrival the list's current rows count");
+  // FlashList can list every row before placing them, and a viewable row can sit behind the tab bar: each placeholder
+  // measures itself in the visible area (below the toolbar, above the tab bar, inside the window).
+  const area = sight.area(844, 754);
+  assert.deepEqual(area, { top: 0, bottom: 754 }, "the tab bar ends the area");
+  sight.setList(212, 900);
+  assert.deepEqual(sight.area(844, 754), { top: 212, bottom: 754 });
+  const seen = sight.area(844, 754);
+  assert.ok(inArea(300, 26, seen));
+  assert.equal(inArea(757, 26, seen), false, "behind the tab bar: not seen");
+  assert.equal(inArea(740, 26, seen), false, "less than 60% above the bar");
+  assert.ok(inArea(730, 26, seen), "most of it above the bar");
+  assert.equal(inArea(190, 26, seen), false, "under the toolbar");
+  assert.equal(inArea(0, 0, seen), false, "a hidden view (no size) never enters");
+  // Two measurements must agree before anything enters: a list still placing its rows moves them.
+  assert.equal(sightCheck(null, 300, 26, seen), "again", "the first measurement only notes the place");
+  assert.equal(sightCheck(120, 300, 26, seen), "again", "the row moved: measure again");
+  assert.equal(sightCheck(300.5, 300, 26, seen), "enter", "still and seen: it enters");
+  assert.equal(sightCheck(1400, 1400, 26, seen), "skip", "still and not seen: it waits for the next report or settled scroll");
+  assert.ok(settleGap <= 150, "the check adds little to the entrance");
+  // Icons entering on one report are staggered; a settled scroll is a new report; a covered list asks nothing.
+  const before = sight.version();
+  assert.deepEqual([sight.nextDelay(), sight.nextDelay()], [0, productTiming.listStagger]);
+  sight.tick();
+  assert.equal(sight.version(), before + 1);
+  assert.equal(sight.nextDelay(), 0, "each report starts its own stagger");
+  hidden.setHere(false);
+  assert.equal(sight.active(), false);
+  const covered = sight.version();
+  sight.tick();
+  assert.equal(sight.version(), covered, "a scroll under a sheet asks nothing");
 });
 
 test("every moving part stays inside the icon's box, and the drawings' measured lengths hold", () => {

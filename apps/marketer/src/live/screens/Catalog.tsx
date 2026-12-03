@@ -12,7 +12,7 @@ import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBou
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
-import { BrandIcon, catalogueSight, clearExit, createListPlace, useIconStyle, useVisit } from "../../design/icons";
+import { BrandIcon, catalogueSight, clearExit, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 
 function Filters({ filters, display, close, apply, countResults }: {
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
@@ -118,18 +118,30 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const [applied, setApplied] = useState(0);
   // Grid ↔ list keeps her place: the first product on screen stays the first one after the change of columns
   // (createListPlace); the same report tells the animated icons what is on screen.
-  const [place] = useState(() => createListPlace(catalogueSight, columns));
+  const [place] = useState(() => createListPlace(catalogueSight, columns, here));
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken<Product[]>[] }) =>
     place.viewable(viewableItems.filter((token) => token.isViewable && token.item).map((token) => ({ index: token.index, ids: token.item.map((product) => product.id) }))));
   useEffect(() => { place.setHere(here); }, [here, place]);
   useEffect(() => { place.setColumns(columns); }, [columns, place]);
   useEffect(() => () => catalogueSight.clear(), []);
+  // Where the rows are seen (below a fixed toolbar, the list's bottom), and a settled scroll: the placeholders that
+  // have not entered measure themselves again (createSight). Only in the animated style.
+  const root = useRef<React.ComponentRef<typeof View>>(null);
+  const bar = useRef<React.ComponentRef<typeof View>>(null);
+  const measureArea = () => root.current?.measureInWindow((_x, top, _width, height) => {
+    if (scrollToolbar || !bar.current) { catalogueSight.setList(top, top + height); return; }
+    bar.current.measureInWindow((_bx, barTop, _bw, barHeight) => catalogueSight.setList(barTop + barHeight, top + height));
+  });
+  const [settle] = useState(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return (then: () => void) => { clearTimeout(timer); timer = setTimeout(then, productTiming.grace); };
+  });
   const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
 
   if (loading && !catalog.products.length) return <CatalogSkeleton kind="products" productView={display.view} />;
 
   const toolbar = (
-    <View>
+    <View ref={bar} onLayout={animated ? measureArea : undefined}>
       <View style={styles.searchArea}>
         <View style={styles.searchBox}>
           <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
@@ -178,11 +190,11 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   );
 
   return (
-    <View style={styles.flex}>
+    <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
         initialScrollIndex={place.startRow(columns, rows.length)}
-        viewabilityConfig={viewability} onViewableItemsChanged={onViewable}
+        viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated ? () => settle(() => { measureArea(); catalogueSight.tick(); }) : undefined}
         keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={

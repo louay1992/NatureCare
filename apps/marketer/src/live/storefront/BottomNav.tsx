@@ -12,7 +12,7 @@ import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
 import { liquidOutline, navigationCenter, navigationTarget } from "./navigationGeometry";
 import { MotionIcon } from "../../design/MotionIcon";
-import { BrandIcon, OrderPlusGlyph, orderPress, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
+import { BrandIcon, OrderPlusGlyph, orderPress, tabBarTop, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
 
 export const tabLabels = {
   home: "الرئيسية",
@@ -120,6 +120,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const press = useSharedValue(0);
   // «متحرّك وتفاعلي»: only the tab being chosen plays; the new-order button rebounds and its plus turns.
   const animatedIcons = useIconStyle() === "animated";
+  const dock = useRef<React.ComponentRef<typeof View>>(null);
   const tabMotion = useTabMotion(selected);
   const rebound = useSharedValue(0);
   const turn = useSharedValue(0);
@@ -175,9 +176,11 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
 
   return (
     <View style={styles.container}>
-      <View testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
+      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
+        // «متحرّك وتفاعلي»: list icons behind the bar are not seen (the catalogue's placeholders measure against it).
+        if (animatedIcons) dock.current?.measureInWindow((_x, top) => tabBarTop.set(top));
       }}>
         {layout.width > 0 && layout.height > 0 && (
           <>
