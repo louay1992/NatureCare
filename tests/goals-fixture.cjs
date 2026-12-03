@@ -4,8 +4,9 @@
 const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 
-async function company(prefix){
- const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+// `existing` is a connection to an empty real PostgreSQL database, for the tests that need two transactions at once.
+async function company(prefix,existing){
+ const db=existing||new (await import('@electric-sql/pglite')).PGlite();
  const emails={admin:prefix+'-admin@test',sup:prefix+'-sup@test',supB:prefix+'-supb@test',manager:prefix+'-manager@test',deputy:prefix+'-deputy@test',cap1:prefix+'-cap1@test'};
  const managed={};
  const who=role=>managed[role]||{email:emails[role],uid:userId(emails[role])};

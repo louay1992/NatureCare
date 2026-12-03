@@ -21,6 +21,16 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      # Database roles belong to the whole server, so the second concurrency suite needs a server of its own.
+      postgres-goals:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-test-password
+          POSTGRES_DB: goals_concurrency
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -38,3 +48,7 @@ jobs:
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/commerce_concurrency
         run: node tests/commerce-concurrency.cjs
+      - name: Exercise a team challenge prize under real concurrent transactions
+        env:
+          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5433/goals_concurrency
+        run: node tests/goals-concurrency.cjs
