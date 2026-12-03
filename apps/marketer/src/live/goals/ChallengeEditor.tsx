@@ -27,9 +27,21 @@ import { problemOf, SheetHeading, useStacked, type Problem } from "./ChallengePa
 type InputNode = { setSelection?: (start: number, end: number) => void; setSelectionRange?: (start: number, end: number) => void };
 const same = (a: ChallengeDraft, b: ChallengeDraft) => (Object.keys(a) as (keyof ChallengeDraft)[]).every((key) => String(a[key]) === String(b[key]));
 const hourText = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+const PRODUCT_ROWS = 40;
+type FormField = "title" | "target" | "product" | "min_qty" | "prize" | "moments";
+/** Which field the first problem of the draft belongs to, so it is also written under that field. */
+function problemField(problem: string | null): FormField | null {
+  if (!problem) return null;
+  if (/اسم/.test(problem)) return "title";
+  if (/هدف التحدّي/.test(problem)) return "target";
+  if (/منتج/.test(problem)) return "product";
+  if (/أقل كمية/.test(problem)) return "min_qty";
+  if (/جائزة/.test(problem)) return "prize";
+  return "moments";
+}
 
 /** A whole number as she types it, grouped by thousands; the form keeps the plain digits. */
-function NumberField({ label, raw, onRaw, suffix, hint, editable }: { label: string; raw: string; onRaw: (raw: string) => void; suffix?: string; hint?: string; editable: boolean }) {
+function NumberField({ label, raw, onRaw, suffix, hint, error, editable }: { label: string; raw: string; onRaw: (raw: string) => void; suffix?: string; hint?: string; error?: string; editable: boolean }) {
   const input = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const plain = rawAmountText(raw).split(".")[0];
   const [shown, setShown] = useState(() => ({ text: formatAmountText(plain), caret: null as number | null }));
@@ -40,7 +52,7 @@ function NumberField({ label, raw, onRaw, suffix, hint, editable }: { label: str
     if (node?.setSelection) node.setSelection(shown.caret, shown.caret);
     else node?.setSelectionRange?.(shown.caret, shown.caret);
   }, [shown]);
-  return <Field label={label} ltr suffix={suffix} hint={hint} value={shown.text} keyboardType="number-pad" inputRef={input} maxLength={15} editable={editable}
+  return <Field label={label} ltr suffix={suffix} hint={hint} error={error} value={shown.text} keyboardType="number-pad" inputRef={input} maxLength={15} editable={editable}
     onChangeText={(next) => { const typed = amountTyping(shown.text, next.replace(/[.٫]/g, "")); setShown({ text: typed.text, caret: typed.caret }); onRaw(typed.raw); }}
     style={{ textAlign: "right", fontFamily: font.bold }} />;
 }
@@ -97,7 +109,7 @@ function MomentFields({ title, help, day, hour, onDay, onHour, disabled }: {
 }
 
 /** The product of a product challenge: chosen from the catalogue in a searchable sheet. */
-function ProductField({ product, onPick, disabled }: { product: { id: string; name: string } | null; onPick: (product: { id: string; name: string }) => void; disabled: boolean }) {
+function ProductField({ product, onPick, disabled, error }: { product: { id: string; name: string } | null; onPick: (product: { id: string; name: string }) => void; disabled: boolean; error?: string }) {
   const color = usePalette();
   const s = useStyles();
   const [open, setOpen] = useState(false);
@@ -112,19 +124,22 @@ function ProductField({ product, onPick, disabled }: { product: { id: string; na
       .catch(() => { if (current) setLoad({ error: "تعذّر تحميل المنتجات الآن. تحققي من الإنترنت وأعيدي المحاولة." }); });
     return () => { current = false; };
   }, [open, attempt]);
-  const found = useMemo(() => {
+  const matches = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("ar");
     return (load.products ?? []).filter((p) => !q || p.name.toLocaleLowerCase("ar").includes(q));
   }, [load.products, query]);
+  // A long catalogue is narrowed by the search, not scrolled: the sheet draws the first results only.
+  const found = matches.slice(0, PRODUCT_ROWS);
   return (
     <View style={s.group}>
       <Txt kind="small" tone="soft">منتج التحدّي</Txt>
       <Pressable accessibilityRole="button" accessibilityLabel="منتج التحدّي" accessibilityValue={{ text: product?.name || "لم يُختر منتج" }} accessibilityState={{ expanded: open, disabled }}
-        disabled={disabled} onPress={() => { setQuery(""); setOpen(true); }} style={({ pressed }) => [s.field, pressed && s.pressed]}>
+        disabled={disabled} onPress={() => { setQuery(""); setOpen(true); }} style={({ pressed }) => [s.field, !!error && s.fieldError, pressed && s.pressed]}>
         <Package size={19} color={color.brand} aria-hidden />
         <Txt kind="small" tone={product ? "ink" : "soft"} style={s.flex}>{product?.name || "اختاري منتجاً"}</Txt>
         <ChevronLeft size={18} color={color.inkSoft} aria-hidden />
       </Pressable>
+      {!!error && <Txt kind="caption" tone="danger">{error}</Txt>}
       {open && (
         <Sheet title="منتج التحدّي" expanded onClose={() => setOpen(false)} closeRef={close}>
           <Field label="ابحثي باسم المنتج" hideLabel placeholder="ابحثي باسم المنتج" icon={Search} value={query} onChangeText={setQuery} returnKeyType="search" />
@@ -146,6 +161,7 @@ function ProductField({ product, onPick, disabled }: { product: { id: string; na
                         </Pressable>
                       );
                     })}
+                    {matches.length > found.length && <Txt kind="caption" tone="soft" style={s.center}>{`تظهر أول ${found.length} نتيجة من ${matches.length}. اكتبي اسم المنتج لتضييق القائمة.`}</Txt>}
                   </View>
                 )}
         </Sheet>
@@ -180,6 +196,9 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
   const set = (patch: Partial<ChallengeDraft>) => { setDraft((d) => ({ ...d, ...patch })); setFailure(null); setLeaving(false); };
   const problem = challengeDraftProblem(draft, now, page.policies);
   const dirty = !same(draft, initial);
+  // The first problem is written under its own field as well as above the button.
+  const wrong = asked ? problemField(problem) : null;
+  const errorAt = (field: FormField) => (wrong === field && problem ? problem : undefined);
   const money = draft.metric === "sales_value";
   const preview = !problem ? challengeGoalLine({ metric: draft.metric, target: Number(rawAmountText(draft.target)) || 0, product, min_qty: Number(draft.min_qty) || 1 }) : null;
 
@@ -228,27 +247,27 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
   return (
     <Sheet title={existing ? "تعديل المسودة" : "تحدٍّ جديد لفريقكِ"} expanded busy={busy} onClose={onClose} closeRef={close} footer={footer}
       holdClose={() => { if (!dirty || saved.current) return false; setLeaving(true); return true; }}>
-      <Field label="اسم التحدّي" placeholder="مثال: أربعون طلباً في أسبوعين" value={draft.title} onChangeText={(title) => set({ title })} maxLength={80} editable={!busy}
+      <Field label="اسم التحدّي" placeholder="مثال: أربعون طلباً في أسبوعين" value={draft.title} onChangeText={(title) => set({ title })} maxLength={80} editable={!busy} error={errorAt("title")}
         hint="اسم قصير تراه المسوّقات في بطاقة التحدّي." />
 
       <SheetHeading>ماذا يُحتسب؟</SheetHeading>
       <ChoiceCards label="ما يُحتسب في التحدّي" value={draft.metric} options={METRIC_CHOICES.map((m) => ({ key: m.key, title: m.title, detail: m.detail, disabled: busy }))}
         onChange={(metric) => set({ metric, ...(needsProduct(metric) ? {} : { product_id: "" }) })} />
       {needsProduct(draft.metric) && (
-        <ProductField product={draft.product_id ? product ?? { id: draft.product_id, name: "" } : null} disabled={busy}
+        <ProductField product={draft.product_id ? product ?? { id: draft.product_id, name: "" } : null} disabled={busy} error={errorAt("product")}
           onPick={(p) => { setProduct(p); set({ product_id: p.id }); }} />
       )}
       {draft.metric === "product_orders" && (
-        <NumberField label="أقل كمية من المنتج في الطلب" raw={draft.min_qty} onRaw={(min_qty) => set({ min_qty })} editable={!busy}
+        <NumberField label="أقل كمية من المنتج في الطلب" raw={draft.min_qty} onRaw={(min_qty) => set({ min_qty })} editable={!busy} error={errorAt("min_qty")}
           hint="الطلب يُحتسب مرة واحدة مهما زادت القطع فيه." />
       )}
       <NumberField label={money ? "هدف الفريق بالليرة السورية" : draft.metric === "product_units" ? "هدف الفريق بعدد القطع" : "هدف الفريق بعدد الطلبات"}
-        raw={draft.target} onRaw={(target) => set({ target })} suffix={money ? "ل.س" : undefined} editable={!busy}
+        raw={draft.target} onRaw={(target) => set({ target })} suffix={money ? "ل.س" : undefined} editable={!busy} error={errorAt("target")}
         hint="يُحتسب ما سُلِّم فعلاً فقط، ولكل المنضمات معاً." />
       {!!preview && <Txt kind="small" tone="brand" style={s.bold}>{`الهدف كما ستقرؤه المسوّقات: ${preview}`}</Txt>}
 
       <SheetHeading>الجائزة</SheetHeading>
-      <NumberField label="الجائزة بالليرة السورية" raw={draft.prize} onRaw={(prize) => set({ prize })} suffix="ل.س" editable={!busy}
+      <NumberField label="الجائزة بالليرة السورية" raw={draft.prize} onRaw={(prize) => set({ prize })} suffix="ل.س" editable={!busy} error={errorAt("prize")}
         hint={page.policies.max_prize != null ? `تدفعينها من رصيدكِ. أعلى جائزة مسموحة ${formatMoney(page.policies.max_prize)}.` : "تدفعينها من رصيدكِ، وتُحجز كاملة عند الإعلان."} />
 
       {page.teams.length > 1 && (
@@ -261,6 +280,7 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
       )}
 
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
+      {!!errorAt("moments") && <Txt kind="small" tone="danger">{errorAt("moments")}</Txt>}
       <MomentFields title="إغلاق الانضمام" help="بعده تثبت قائمة المشاركات، ولا تنضم مسوّقة ولا تنسحب." day={draft.joinDay} hour={draft.joinHour} disabled={busy}
         onDay={(joinDay) => set({ joinDay })} onHour={(joinHour) => set({ joinHour })} />
       <MomentFields title="بداية الاحتساب" help="تُحتسب الطلبات الجديدة التي تُنشأ بعد هذا الموعد." day={draft.startDay} hour={draft.startHour} disabled={busy}
@@ -279,6 +299,7 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   center: { textAlign: "center" },
   pressed: { opacity: 0.65 },
   group: { gap: space.xs },
+  fieldError: { borderColor: c.danger },
   field: { ...rtlRow, gap: space.sm, padding: space.md, minHeight: touch + space.sm, borderWidth: 1, borderColor: c.fieldLine, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.surface },
   hours: { flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm },
   hour: { flexBasis: "22%", flexGrow: 1, minHeight: touch, alignItems: "center", justifyContent: "center", borderRadius: corners.sm, borderCurve: "continuous", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },

@@ -56,16 +56,32 @@
 //     to read). A row added by a refresh while the sheet is open fades in 160 ms at its place.
 // 16. Team challenge card, countdown → a minute passed → the text changes in place, no animation and no live-region
 //     announcement; the absolute time is always written under it.
-// 17. Joining («أنا مع الفريق») → the server confirmed the join → her initials chip enters the row of who joined
-//     (scale 0.6→1 + fade, 260 ms EASE_OUT) and the line «صار إلكِ مكان معنا» fades in 160 ms; once per challenge per
-//     session (id = challenge id). Before the reply the button only shows its busy state. Reduced: the chip is there.
+// 17. Joining («أنا مع الفريق») → the server confirmed the join → the confirmation sheet closes first (row 11), then
+//     her initials chip enters at the head of the row of who joined (scale 0.6→1 + fade, 260 ms EASE_OUT) while the
+//     chips after it glide one step aside in the same 260 ms (transform only, one move: kit PeopleRow), and the line
+//     «صار إلكِ مكان معنا» fades in 160 ms; once per challenge per session (the screen clears the arriving id when the
+//     chip has landed, so a remount or a refresh draws the row at rest). Before the reply the button only shows its
+//     busy state. A change mid-way lands on the end state. Reduced: the chip is there. Haptic: one success with the
+//     server's answer.
 // 18. Team track → `total` changed in a server reply → the same bar motion as row 3. Her own part is text.
 // 19. Result: settled with her share paid → the page was read fresh and her share_state is `paid` and this challenge's
 //     payout was not shown before on this phone (vault id = "challenge.paid." + id) → kit Celebration once, with the
-//     amount as written in the ledger. A failed or cancelled challenge has no scene: a calm result card only.
+//     amount as written in the ledger; it waits while another scene owns the screen (`quiet`) and never plays from
+//     a stale copy. Its hero (goals/ChallengeArt: a gold medallion with the leaf, the team as four petals) lands once
+//     when the window has opened (rise 10→0, scale 0.92→1 + fade, 420 ms EASE_OUT) and then rests; reduced: at rest.
+//     A failed or cancelled challenge, and a share the administration holds, have no scene: a calm result card only.
 // 20. Supervisor: announce (slide to confirm) → the server announced and held the prize → the kit SlideToConfirm
-//     completes, the check sheet closes and the challenge card appears among the live ones with «الجائزة محجوزة من
-//     رصيدكِ». A refusal returns the slider and shows the blocker in place. Announcing twice is one hold on the server.
+//     completes and the check sheet's content is replaced by «الجائزة محجوزة من رصيدكِ» (fade 160 ms); «تمام» closes
+//     the sheet (row 11) and the challenge card is among the live ones with the same line. A refusal returns the
+//     slider and shows the blocker in place; a lost reply replaces the slider with «التحقق من الإعلان» (no motion).
+//     Announcing twice is one hold on the server.
+// 21. Supervisor's home («تحدّي الفريق — أهدافي — مشترياتي») → a destination is chosen → the Plus tabs' pill slides
+//     (plus/motion.ts row 3); the panes themselves swap at once (tabs are peers: nothing slides or fades between
+//     them), and a pane opened once stays alive behind the others.
+// 22. Supervisor's studio: the empty state rises in once (kit StatePanel); past challenges fold with row 10; a draft's
+//     delete question and the follow sheet's way back swap in place with no motion of their own (the sheet's frame
+//     carries the change of height, row 11). The split bar of where the prize is (kit PartsBar) and the three moments
+//     (kit Timeline) are statements to read: they do not animate.
 export const GOALS_MOTION = {
   /** Bars (goal, expected part, team track). */
   bar: 360,

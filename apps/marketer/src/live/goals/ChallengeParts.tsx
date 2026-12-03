@@ -21,11 +21,18 @@ import {
 } from "./challenge";
 import { GOALS_MOTION } from "./motion";
 
-/** Large text (the app's «أكبر» × the system scale): rows stack so no value is squeezed into a column. */
+/** Large text (the app's «أكبر» × the system scale) or a narrow phone: rows stack so no value is squeezed into a
+ * column. */
 export function useStacked() {
   const scale = useTextScale();
-  const { fontScale } = useWindowDimensions();
-  return scale * fontScale >= 1.2;
+  const { fontScale, width } = useWindowDimensions();
+  return scale * fontScale >= 1.2 || width < 350;
+}
+/** Too little room beside a card's title for anything else (a narrow phone, or large text). */
+export function useTight() {
+  const scale = useTextScale();
+  const { fontScale, width } = useWindowDimensions();
+  return scale * fontScale >= 1.2 || width < 380;
 }
 
 // The server's clock as far as the phone can tell: each page says what time it was when it answered. Countdowns and
@@ -53,14 +60,17 @@ export function problemOf(error: unknown): Problem {
 export function ChallengeHead({ c, end, team }: { c: Challenge; end?: React.ReactNode; team?: boolean }) {
   const color = usePalette();
   const s = useStyles();
+  // With little room the state badge sits under the name, so the name keeps the whole line.
+  const tight = useTight();
   return (
     <View style={s.head}>
       <View style={s.tile}><UsersRound size={22} color={color.brand} strokeWidth={1.8} aria-hidden /></View>
-      <View style={s.flex}>
+      <View style={s.headText}>
         <Txt kind="heading" accessibilityRole="header">{c.title}</Txt>
         <Txt kind="small" tone="soft">{team && c.team ? `${sponsorLine(c)} · ${c.team}` : sponsorLine(c)}</Txt>
+        {tight && !!end && <View style={s.headEnd}>{end}</View>}
       </View>
-      {end}
+      {!tight && end}
     </View>
   );
 }
@@ -164,10 +174,12 @@ export function Members({ c, entering, onEntered }: { c: Pick<Challenge, "member
   );
 }
 
+/** What the moment the challenge stands at is doing now («يُغلق الانضمام · الآن» would read as closing now). */
+const MOMENT_NOW = { join: "الانضمام مفتوح", run: "جارٍ الآن", settle: "قيد الاعتماد" } as const;
 /** The three moments, each with its own time: joining closes, the challenge runs, the results are confirmed. */
 export function Moments({ c, now }: { c: Challenge; now: number }) {
   return <Timeline label="مواعيد التحدّي" testID="challenge-moments"
-    steps={challengeMoments(c, now).map((m) => ({ key: m.key, label: m.label, value: m.value, detail: m.detail, state: m.state, tag: "الآن" }))} />;
+    steps={challengeMoments(c, now).map((m) => ({ key: m.key, label: m.label, value: m.value, detail: m.detail, state: m.state, tag: MOMENT_NOW[m.key] }))} />;
 }
 
 /** The terms in words, one per line. */
@@ -205,7 +217,9 @@ export function Fact({ label, value, strong = false, stacked, tone = "ink" }: { 
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
-  head: { ...rtlRow, alignItems: "flex-start", gap: space.md, flexWrap: "wrap" },
+  head: { ...rtlRow, alignItems: "flex-start", gap: space.md },
+  headText: { flex: 1, minWidth: 0, gap: 2 },
+  headEnd: { alignSelf: "flex-end", marginTop: space.xs },
   tile: { width: 44, height: 44, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.brandSoft, alignItems: "center", justifyContent: "center" },
   line: { ...rtlRow, alignItems: "flex-start", gap: space.sm },
   lineIcon: { width: 24, minHeight: 25, alignItems: "center", justifyContent: "center" },
@@ -215,7 +229,8 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   track: { gap: space.xs },
   trackHead: { ...rtlRow, alignItems: "baseline", gap: space.sm },
   bar: { height: 10, borderRadius: 5, overflow: "hidden" },
-  barFill: { height: 10, borderRadius: 5, alignSelf: "flex-end" },
+  // Out of flow and childless: growing its width lays out nothing else, and its rounded end keeps its shape.
+  barFill: { position: "absolute", top: 0, bottom: 0, right: 0, borderRadius: 5 },
   members: { ...rtlRow, gap: space.md, flexWrap: "wrap" },
   terms: { gap: space.sm },
   term: { ...rtlRow, alignItems: "flex-start", gap: space.sm },

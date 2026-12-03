@@ -4,11 +4,11 @@
 // stays alive, so a basket she was filling is still there when she comes back (plus/motion.ts row 3 moves the pill;
 // tabs are peers, so the panes themselves do not slide).
 import React, { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ShoppingBag, Target, Trophy } from "lucide-react-native";
 import { useChrome } from "../../design/Chrome";
 import { isDark, schemes } from "../../design/palettes";
-import { themedStyles, useAppearance, usePalette } from "../../design/Theme";
+import { themedStyles, useAppearance, usePalette, useTextScale } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import type { ChallengesPage } from "./challenge";
@@ -58,9 +58,13 @@ export function LeaderHome({ owner, resource, walletLock, requireVerification, s
     setAt(next);
   }
   const pane = (key: Destination) => [s.pane, at !== key && s.away];
+  // Three names on one track: on a narrow phone or at large text the icons give their room to the names.
+  const { width, fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
+  const names = width < 400 || textScale * fontScale > 1 ? DESTINATIONS.map(({ key, label }) => ({ key, label })) : DESTINATIONS;
   return (
     <View style={s.home}>
-      <View style={s.tabs}><PlusTabs label="أقسام حسابكِ" items={DESTINATIONS} value={at} onChange={go} /></View>
+      <View style={s.tabs}><PlusTabs label="أقسام حسابكِ" items={names} value={at} onChange={go} /></View>
       <View style={pane("challenge")} accessibilityRole="tabpanel" accessibilityLabel="تحدّي الفريق" aria-hidden={at !== "challenge"}
         importantForAccessibility={at === "challenge" ? "auto" : "no-hide-descendants"}>
         <ChallengeStudio resource={resource} walletLock={walletLock} requireVerification={requireVerification} />

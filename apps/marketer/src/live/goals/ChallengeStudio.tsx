@@ -296,7 +296,7 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
             const part = rowShare(c, row);
             return (
               <View key={row.member_id} style={s.row} accessible accessibilityRole="text"
-                accessibilityLabel={[row.name, `المساهمة ${part.contribution}`, part.share ? `الحصة ${part.share}` : "", part.note ?? ""].filter(Boolean).join("، ")}>
+                accessibilityLabel={[row.name, `المساهمة ${part.contribution}`, part.share ? `${part.note}: ${part.share}` : ""].filter(Boolean).join("، ")}>
                 <View style={stacked ? s.rowStack : s.rowLine}>
                   <Txt kind="body" style={[s.bold, !stacked && s.flex]}>{row.name}</Txt>
                   <Txt kind="small" tone="soft" style={tabular}>{part.contribution}</Txt>

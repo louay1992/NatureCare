@@ -59,6 +59,8 @@ test("the card: who pays, that the prize is held, the shared track, who joined",
   assert.deepEqual([0, 1, 2, 4, 12].map((n) => membersLine({ members: Array.from({ length: n }, () => ({ name: "x", me: false })) })),
     ["لم تنضم أي مسوّقة بعد", "مسوّقة واحدة انضمت", "مسوّقتان انضمتا", "4 مسوّقات انضممن", "12 مسوّقة انضمت"]);
   assert.deepEqual([initials("ميرا خوري"), initials("رنا"), initials("  ")], ["م‌خ", "ر", "؟"]);
+  // A name that starts with a character outside the basic plane is never cut in half.
+  assert.deepEqual([initials("🌸 ورد"), initials("𝓛ayla")], ["🌸‌و", "𝓛"]);
 });
 
 test("a share is an estimate until the ledger holds it: 8 of 20 is 40% now, and «أُضيفت إلى رصيدكِ» only when paid", () => {
@@ -176,7 +178,7 @@ test("the supervisor reads how her challenge ended in her own voice, and each me
   assert.equal(sponsorOutcome(challenge()), null);
   const running = challenge({ phase: "running", total: 27 });
   assert.deepEqual(rowShare(running, { member_id: "m1", name: "هبة", contribution: 12, estimated_share: 150000, share: null, share_state: null }),
-    { contribution: "12 طلباً", share: "نحو 150,000 ل.س", note: "تقديري" });
+    { contribution: "12 طلباً", share: "نحو 150,000 ل.س", note: "حصة تقديرية" });
   assert.deepEqual(rowShare(running, { member_id: "m2", name: "رنا", contribution: 0, estimated_share: 0, share: null, share_state: null }),
     { contribution: "لا مساهمة بعد", share: null, note: null });
   const settled = challenge({ state: "settled", phase: "done", total: 40 });

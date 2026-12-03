@@ -140,7 +140,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   const footer = done ? (
     <>
       {announcedHere && slide}
-      <Button title="تمام" onPress={() => close.current?.()} />
+      <Button title="تمام" variant={announcedHere ? "secondary" : "primary"} onPress={() => close.current?.()} />
     </>
   ) : unsure ? (
     <>

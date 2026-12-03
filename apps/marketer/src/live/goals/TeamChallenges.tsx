@@ -269,7 +269,7 @@ function Reached({ c, now }: { c: Challenge; now: number }) {
       <Timeline label="من بلوغ الهدف إلى صرف الحصص" testID="challenge-stages" steps={[
         { key: "reached", label: "بلوغ الهدف", value: c.reached_at ? damascusMoment(c.reached_at) : "تمّ", state: "done" },
         { key: "confirm", label: "اعتماد النتائج", value: clock ? (clock.left ? `${clock.label} ${clock.left}` : clock.label) : "قيد الاعتماد",
-          detail: due ? `${due} بتوقيت دمشق` : undefined, state: "current", tag: "الآن" },
+          detail: due ? `${due} بتوقيت دمشق` : undefined, state: "current", tag: "قيد الاعتماد" },
         { key: "pay", label: "صرف الحصص", value: "بعد اعتماد النتائج", detail: "حصتكِ تبقى تقديرية حتى تُقيَّد في رصيدكِ", state: "next" },
       ]} />
     </View>

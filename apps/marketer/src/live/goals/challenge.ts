@@ -206,8 +206,8 @@ export function membersLine(c: Pick<Challenge, "members">) {
 }
 /** Two letters at most from a name, for the row of who joined. */
 export function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return words.length ? (words[0][0] + (words.length > 1 ? "‌" + words[1][0] : "")) : "؟";
+  const words = name.trim().split(/\s+/).filter(Boolean), first = (word: string) => Array.from(word)[0];
+  return words.length ? (first(words[0]) + (words.length > 1 ? "‌" + first(words[1]) : "")) : "؟";
 }
 export const ESTIMATE_NOTE = "نصيب تقديري وفق المساهمات الحالية، مشروط بتحقيق الهدف واعتماد النتائج.";
 export type MyPart = { contribution: string; percent: string | null; share: string | null; note: string | null; paid: boolean };
@@ -383,7 +383,7 @@ export function rowShare(c: Challenge, row: ChallengeRow): { contribution: strin
     return { contribution, share: null, note: null };
   }
   if (c.state === "failed" || c.state === "cancelled" || !(row.contribution > 0) || row.estimated_share == null) return { contribution, share: null, note: null };
-  return { contribution, share: `نحو ${formatMoney(row.estimated_share)}`, note: "تقديري" };
+  return { contribution, share: `نحو ${formatMoney(row.estimated_share)}`, note: "حصة تقديرية" };
 }
 const shiftDay = (day: string, by: number) => { const d = new Date(day + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10); };
 /** A first draft: joining closes in two days at 18:00 Damascus time, counting starts with it and runs for a week. */
