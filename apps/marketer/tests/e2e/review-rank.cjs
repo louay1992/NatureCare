@@ -4,10 +4,13 @@
 //   REVIEW_RANK=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 //   Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, RANK_LONG_NAME=1,
 //   REDUCED_MOTION=1, RECORD_MOTION=1.
-//   The badge in «حسابي» and in the club with the right rank; one entrance per real visit (never on a re-render, a refresh
-//   or a sheet closing); a tap mid-scene opens «رتبتي» at once; a confirmed upgrade plays once (never after a reload, never
-//   for a drop or a climb back); only one place plays when the badge is twice on a screen; the name and the balance never
-//   move; loading and failure keep the badge's place; nothing runs past the screen edge.
+//   The badge in «حسابي» and in the club with the right rank; the owner's rule: the full entrance on the first appearance
+//   of each place after the app opens, settled at once on every later visit (never on a re-render, a refresh or a sheet
+//   closing, never blank, never a blink), and «رتبتي» replaying the scene when a tap opens it; a tap mid-scene opens
+//   «رتبتي» at once; a confirmed upgrade plays once and the new rank never shows before it (never after a reload, never
+//   for a drop or a climb back); only one place plays when the badge is twice on a screen; the name, the balance and the
+//   team line never move or mix with the upgrade line; loading and failure keep the badge's place; nothing runs past
+//   the screen edge.
 //
 // In the preview build's review gallery (motion evidence, recorded to video):
 //   node tests/e2e/review-rank.cjs gallery <preview web export> <evidence directory>
@@ -78,6 +81,29 @@ async function steady(page, targets, ms, what) {
     assert.deepEqual(await boxes(page, targets), first, `${what}: the name and the balance never move (${t} ms)`);
   }
 }
+/** Records the badge on every frame until stopWatching: its phase and how much of its symbol shows (the highest
+ * effective opacity of its drawing layers), so a blank, a blink or a fade cannot slip between two reads. */
+const watchBadge = (page, id) => page.evaluate((s) => {
+  const frames = (window.__rankWatch = []);
+  window.__rankWatchStop = false;
+  const tick = () => {
+    const e = document.querySelector(s);
+    if (e && e.getBoundingClientRect().width > 0) frames.push({ phase: e.getAttribute("data-rank-phase"), o: Math.max(0, ...[...e.querySelectorAll("svg")].map((g) => {
+      let o = 1;
+      for (let n = g; n && n !== e.parentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+      return o;
+    })) });
+    if (!window.__rankWatchStop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}, sel(id));
+const stopWatching = (page) => page.evaluate(() => { window.__rankWatchStop = true; return window.__rankWatch; });
+/** A later appearance in the session (the owner's rule): settled at once and throughout: no scene, no wait, no fade. */
+function assertSettled(frames, what) {
+  assert.ok(frames.length > 10, `${what}: the badge was sampled (${frames.length} frames)`);
+  assert.deepEqual(frames.filter((f) => f.phase !== "rest" || f.o <= 0.99).slice(0, 5), [], `${what}: settled at once, no scene, no wait, no fade`);
+}
+
 async function noHorizontalOverflow(page, where) {
   const offenders = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
@@ -132,99 +158,87 @@ async function runRankReview({ page, shot, fixture, out }) {
   };
   const targets = [["text", name], ["label", "فتح كشف الرصيد من بطاقتي"]];
 
-  // Hidden tab: nothing plays while «حسابي» is hidden (when the appearance was set first, that visit already played once).
+  // Hidden tab: nothing plays while «حسابي» is hidden. When the appearance was set first, that visit was the first
+  // appearance of «حسابي» since the app opened, and it played there.
   const start = await read(page, account);
   const base = start.plays;
   if (!(process.env.DESIGN_THEME === "night" || process.env.DESIGN_TEXT_SIZE === "larger")) assert.equal(base, 0, "the badge in the hidden «حسابي» tab has not played");
   await page.waitForTimeout(600);
   assert.equal((await read(page, account)).plays, base, "nothing plays in the hidden tab");
-  // First visit: one entrance of the flower (متألقة), the name and the balance never move. While the stage decides,
-  // the badge waits on its ring and core: some of the symbol shows in every frame, never a blank badge.
-  await page.evaluate((s) => {
-    const frames = (window.__rankWait = []);
-    const tick = () => {
-      const e = document.querySelector(s);
-      const phase = e?.getAttribute("data-rank-phase");
-      if (e && e.getBoundingClientRect().width > 0) frames.push(Math.max(0, ...[...e.querySelectorAll("svg")].map((g) => {
-        let o = 1;
-        for (let n = g; n && n !== e.parentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-        return o;
-      })));
-      if (phase !== "entrance") requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }, sel(account));
-  await tab("حسابي").click();
-  await page.locator(sel(account)).scrollIntoViewIfNeeded();
-  await waitPhase(page, account, "entrance");
-  const waited = await page.evaluate(() => window.__rankWait);
-  // With reduced motion the badge's first appearance is its one short fade in: it only ever grows clearer.
-  if (reduced) assert.ok(waited.length > 0 && waited.every((o, i) => i === 0 || o >= waited[i - 1] - 1e-3), `the badge only fades in once (${JSON.stringify(waited)})`);
-  else assert.ok(waited.length > 0 && waited.every((o) => o > 0.5), `the badge is never blank before its scene (${JSON.stringify(waited)})`);
-  const first = await read(page, account);
-  assert.equal(first.symbol, "flower");
-  assert.ok(SCENES.flower.includes(first.scene), "a scene of متألقة: " + first.scene);
-  await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).waitFor();
-  if (!reduced) await snap("01-account-entrance");
-  await steady(page, targets, reduced ? 240 : 1500, "account entrance");
-  await waitPhase(page, account, "rest");
-  assert.equal((await read(page, account)).plays, base + 1);
+  const firstAppearance = base === 0;
+  const played = firstAppearance ? base + 1 : base;
+  let firstScene = null;
+  if (firstAppearance) {
+    // The first appearance of «حسابي» since the app opened: the full entrance of the flower (متألقة); the name and the
+    // balance never move. While the stage decides, the badge waits on its ring and core, never blank.
+    await watchBadge(page, account);
+    await tab("حسابي").click();
+    await page.locator(sel(account)).scrollIntoViewIfNeeded();
+    await waitPhase(page, account, "entrance");
+    const waited = (await stopWatching(page)).filter((f) => f.phase !== "entrance").map((f) => f.o);
+    // With reduced motion too: only the motif and the name wait (they fade in once), the core is always there.
+    assert.ok(waited.length > 0 && waited.every((o) => o > 0.5), `the badge is never blank before its scene (${JSON.stringify(waited)})`);
+    const first = await read(page, account);
+    assert.equal(first.symbol, "flower");
+    assert.ok(SCENES.flower.includes(first.scene), "a scene of متألقة: " + first.scene);
+    firstScene = first.scene;
+    await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).waitFor();
+    if (!reduced) await snap("01-account-entrance");
+    await steady(page, targets, reduced ? 240 : 1500, "account entrance");
+    await waitPhase(page, account, "rest");
+  } else {
+    await watchBadge(page, account);
+    await tab("حسابي").click();
+    await page.locator(sel(account)).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1000);
+    assertSettled(await stopWatching(page), "«حسابي» again after the appearance was set");
+  }
+  assert.equal((await read(page, account)).plays, played);
   await snap("02-account-rest");
   await noHorizontalOverflow(page, "account");
 
-  // No replay: a re-render (amounts hidden and shown), a refresh, «رتبتي» opening and closing.
+  // No replay: a re-render (amounts hidden and shown), a refresh, «رتبتي» opening and closing. «رتبتي» opens from the
+  // tap with its symbol replaying the scene (the rotation never repeats the scene played last).
   const amounts = page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true });
   await amounts.click(); await page.waitForTimeout(200); await amounts.click(); await page.waitForTimeout(300);
   await refresh();
   await page.waitForTimeout(1200);
-  assert.equal((await read(page, account)).plays, base + 1, "re-render and refresh never replay the entrance");
+  assert.equal((await read(page, account)).plays, played, "re-render and refresh never replay the entrance");
   await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click();
   await heading("رتبتي").waitFor();
+  await waitPhase(page, "rank-sheet-badge", "entrance", 2000);
+  const sheetScene = (await read(page, "rank-sheet-badge")).scene;
+  assert.ok(SCENES.flower.includes(sheetScene), "«رتبتي» replays a scene of متألقة: " + sheetScene);
+  if (firstScene) assert.notEqual(sheetScene, firstScene, "the replay is never the scene played last");
   await page.getByText("نقاط الإنجاز خلال آخر 30 يوماً", { exact: true }).waitFor();
   await page.getByText("تبقّى 900 نقطة إنجاز للوصول إلى محترفة", { exact: false }).first().waitFor();
-  await page.waitForTimeout(500);
+  await waitPhase(page, "rank-sheet-badge", "rest", 3000);
   await snap("03-my-rank");
   await page.getByText("أولوية في الرد على طلباتك", { exact: true }).scrollIntoViewIfNeeded();
   await snap("04-my-rank-ladder");
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await heading("رتبتي").waitFor({ state: "hidden" });
   await page.waitForTimeout(400);
-  assert.equal((await read(page, account)).plays, base + 1, "closing «رتبتي» never replays");
+  assert.equal((await read(page, account)).plays, played, "closing «رتبتي» never replays");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "رتبتك متألقة، عرض التفاصيل", "focus returns to the badge");
 
-  // A new visit plays again (a different scene); a tap mid-scene closes it at once and opens «رتبتي». The badge never
-  // blinks on a later visit: its core stays in every frame, and with reduced motion it simply shows, settled.
-  await page.evaluate((s) => {
-    const frames = (window.__rankVisit = []);
-    let played = false;
-    const tick = () => {
-      const e = document.querySelector(s);
-      const phase = e?.getAttribute("data-rank-phase");
-      played ||= phase === "entrance";
-      if (e && e.getBoundingClientRect().width > 0) frames.push(Math.max(0, ...[...e.querySelectorAll("svg")].map((g) => {
-        let o = 1;
-        for (let n = g; n && n !== e.parentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-        return o;
-      })));
-      if (!(played && phase === "rest")) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }, sel(account));
+  // A later visit in the same session: the badge shows settled at once (no scene, no wait, no fade, no blink), with or
+  // without reduced motion. A tap gives the touch reaction, then «رتبتي» opens and replays the scene there.
+  await watchBadge(page, account);
   await visitAccount();
-  await waitPhase(page, account, "entrance");
-  const second = await read(page, account);
-  assert.equal(second.plays, base + 2);
-  assert.notEqual(second.scene, first.scene, "the scene never repeats the last one played");
-  if (!reduced) {
-    await page.waitForTimeout(250);
-    await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click();
-    await heading("رتبتي").waitFor({ timeout: 600 });
-    await waitPhase(page, account, "rest", 700);
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await heading("رتبتي").waitFor({ state: "hidden" });
-  } else await waitPhase(page, account, "rest", 800);
-  const revisit = await page.evaluate(() => window.__rankVisit);
-  assert.ok(revisit.length > 0 && revisit.every((o) => o > 0.99), `the badge never blinks on a later visit (${JSON.stringify(revisit.filter((o) => o <= 0.99).slice(0, 8))})`);
+  await page.waitForTimeout(1200);
+  assertSettled(await stopWatching(page), "a later visit to «حسابي»");
+  assert.equal((await read(page, account)).plays, played, "a later visit in the session never plays the entrance");
+  await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click();
+  await heading("رتبتي").waitFor();
+  await waitPhase(page, "rank-sheet-badge", "entrance", 2000);
+  const replay = (await read(page, "rank-sheet-badge")).scene;
+  assert.notEqual(replay, sheetScene, "the tap replays the next scene, never the one played last");
+  await waitPhase(page, "rank-sheet-badge", "rest", 3000);
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await heading("رتبتي").waitFor({ state: "hidden" });
+  // Focus returns to the badge (which brings it into view) before she scrolls on.
+  await page.waitForTimeout(400);
 
   // A confirmed upgrade (متألقة → محترفة) plays once in place; nothing moves; a refresh does not replay it.
   // Every frame from the refresh until the upgrade starts still shows متألقة: the new rank never appears at rest first.
@@ -282,10 +296,12 @@ async function runRankReview({ page, shot, fixture, out }) {
   await snap("06-account-wreath");
   await refresh();
   for (let i = 0; i < 12; i++) { await page.waitForTimeout(100); assert.notEqual((await read(page, account)).phase, "upgrade", "the upgrade never plays twice"); }
+  // The upgrade was this session's play of «حسابي»: the next visit shows محترفة settled, never the upgrade again.
+  await watchBadge(page, account);
   await visitAccount();
-  await waitPhase(page, account, "entrance");
-  assert.ok(SCENES.wreath.includes((await read(page, account)).scene), "the next visit is an entrance of محترفة, not the upgrade again");
-  await waitPhase(page, account, "rest", 3000);
+  await page.waitForTimeout(1000);
+  assertSettled(await stopWatching(page), "the visit after the upgrade");
+  assert.equal((await read(page, account)).symbol, "wreath");
 
   // A drop (rolling window) is quiet and explained in «رتبتي»; climbing back is not a new upgrade.
   fixture.points = 900;
@@ -300,11 +316,19 @@ async function runRankReview({ page, shot, fixture, out }) {
   await refresh();
   for (let i = 0; i < 12; i++) { await page.waitForTimeout(100); assert.notEqual((await read(page, account)).phase, "upgrade", "back to a rank already celebrated: quiet"); }
 
-  // The club: the hero plays on the visit; the level card in «أهدافي» stays quiet (one place per visit).
+  // The club: its first appearance in the session plays in the hero; the level card in «أهدافي» stays quiet (one place
+  // per visit). A tap mid-scene closes the scene at once and opens «رتبتي» at once.
   await button("نادي NatureCare · النقاط والمكافآت").click();
   await waitPhase(page, "rank-badge-hero", "entrance", 6000);
   assert.equal((await read(page, "rank-badge-hero")).symbol, "wreath");
-  if (!reduced) await snap("08-club-hero-entrance");
+  if (!reduced) {
+    await snap("08-club-hero-entrance");
+    await page.locator(sel("rank-badge-hero")).getByRole("button").click();
+    await heading("رتبتي").waitFor({ timeout: 600 });
+    await waitPhase(page, "rank-badge-hero", "rest", 700);
+    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await heading("رتبتي").waitFor({ state: "hidden" });
+  }
   await waitPhase(page, "rank-badge-hero", "rest", 3000);
   await snap("09-club-hero");
   await noHorizontalOverflow(page, "club");
@@ -323,17 +347,20 @@ async function runRankReview({ page, shot, fixture, out }) {
   await page.getByText(/مستواكِ خلال آخر 30 يوماً/).first().waitFor();
   await button("رجوع").click();
 
-  // «رتبتي» → «أهدافي» from «حسابي»: the club opens on the goals, both badges arrive together and the larger one plays.
+  // The club again in the same session («رتبتي» → «أهدافي» from «حسابي»): both badges show settled at once.
   await page.locator(sel(account)).getByRole("button").click();
   await heading("رتبتي").waitFor();
   await button("أهدافي وطريقة الحساب").click();
-  await waitPhase(page, "rank-badge-level", "entrance", 6000);
-  assert.equal((await read(page, "rank-badge-hero")).plays, 0, "the hero stays quiet while the level card plays");
-  if (!reduced) await snap("11-club-level-entrance");
-  await waitPhase(page, "rank-badge-level", "rest", 3000);
+  await page.locator(sel("rank-badge-level")).waitFor();
+  await watchBadge(page, "rank-badge-level");
+  await page.waitForTimeout(1200);
+  assertSettled(await stopWatching(page), "the club again in the session");
+  assert.equal((await read(page, "rank-badge-level")).plays, 0, "the level card stays settled");
+  assert.equal((await read(page, "rank-badge-hero")).plays, 0, "and so does the hero");
   await button("رجوع").click();
 
-  // A fresh app load: the celebrated upgrade never returns; the place is kept while loading; a failure says so and retries.
+  // A fresh app load is a new session: «حسابي» plays again (never the celebrated upgrade); the place is kept while
+  // loading; a failure says so and retries.
   fixture.delay = 2500;
   await page.reload();
   if (await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).count()) await login();
@@ -347,8 +374,19 @@ async function runRankReview({ page, shot, fixture, out }) {
   await snap("12-account-loading");
   await waitPhase(page, account, "entrance", 6000);
   assert.deepEqual(await boxes(page, identity), loadingBoxes, "the rank arriving moves nothing");
-  assert.ok(SCENES.wreath.includes((await read(page, account)).scene), "after a reload: an entrance, never the upgrade again");
+  assert.ok(SCENES.wreath.includes((await read(page, account)).scene), "a new session: the entrance again, never the upgrade");
   await waitPhase(page, account, "rest", 3000);
+  fixture.delay = 0;
+  // The club's first appearance in this session, straight onto «أهدافي»: both badges arrive together and the larger one
+  // plays.
+  await page.locator(sel(account)).getByRole("button").click();
+  await heading("رتبتي").waitFor();
+  await button("أهدافي وطريقة الحساب").click();
+  await waitPhase(page, "rank-badge-level", "entrance", 6000);
+  assert.equal((await read(page, "rank-badge-hero")).plays, 0, "the hero stays quiet while the level card plays");
+  if (!reduced) await snap("11-club-level-entrance");
+  await waitPhase(page, "rank-badge-level", "rest", 3000);
+  await button("رجوع").click();
   fixture.delay = 0;
   fixture.fail = true;
   await page.reload();
@@ -365,7 +403,7 @@ async function runRankReview({ page, shot, fixture, out }) {
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await heading("رتبتي").waitFor({ state: "hidden" });
   await snap("14-account-recovered");
-  console.log(`Rank review (${tag}): visits, no replays, tap mid-scene, upgrade once, drop, club placement, loading and failure.`);
+  console.log(`Rank review (${tag}): first appearance, settled later visits, the tap replay, tap mid-scene, upgrade once, drop, club placement, a new session, loading and failure.`);
 }
 
 // ---- a paced tour of the badge in the app, for the motion video (RECORD_MOTION=1 RECORD_SCALE=2 RANK_TOUR=…) ----
@@ -384,10 +422,17 @@ async function runRankTour({ page, fixture }) {
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
   await pause(900);
+  // A later visit in the session: the badge is there, settled at once (the owner's rule).
   const visit = async () => {
     await tab("الرئيسية").click(); await pause(700); await tab("حسابي").click();
-    await page.locator(sel(account)).scrollIntoViewIfNeeded();
-    await waitPhase(page, account, "entrance", 6000); await waitPhase(page, account, "rest", 4000); await pause(900);
+    await page.locator(sel(account)).scrollIntoViewIfNeeded(); await pause(1500);
+  };
+  // A tap: the touch reaction, then «رتبتي» opens and its symbol replays the scene.
+  const replay = async (title) => {
+    await badge(title).click();
+    await heading("رتبتي").waitFor();
+    await waitPhase(page, "rank-sheet-badge", "entrance", 3000); await waitPhase(page, "rank-sheet-badge", "rest", 4000); await pause(1100);
+    await button("إغلاق").click(); await pause(800);
   };
   const refreshTo = async (points, title) => {
     fixture.points = points;
@@ -398,47 +443,40 @@ async function runRankTour({ page, fixture }) {
     await badge(title).waitFor(); await pause(1200);
   };
   if (club) {
+    // «حسابي» first (its own first appearance), then the club.
     await tab("حسابي").click();
-    await waitPhase(page, account, "rest", 6000); await pause(600);
-    // The club: the hero greets her; «أهدافي» shows the larger badge, quiet on this visit.
+    await waitPhase(page, account, "entrance", 6000); await waitPhase(page, account, "rest", 4000); await pause(600);
+    // The club's first appearance in the session: the hero greets her; «أهدافي» shows the larger badge, quiet.
     await button("نادي NatureCare · النقاط والمكافآت").click();
     await waitPhase(page, "rank-badge-hero", "entrance", 6000); await waitPhase(page, "rank-badge-hero", "rest", 4000); await pause(900);
     await tab("أهدافي").click(); await pause(1400);
-    // The larger badge: touch, «رتبتي», its motion again, then «أهدافي وطريقة الحساب».
+    // The larger badge: its touch, «رتبتي» replaying the scene, the motion again on request, then «أهدافي وطريقة الحساب».
     await page.locator(sel("rank-badge-level")).getByRole("button").click();
-    await heading("رتبتي").waitFor(); await pause(1500);
-    await button("شاهدي حركة اللقب").click(); await pause(1900);
+    await heading("رتبتي").waitFor();
+    await waitPhase(page, "rank-sheet-badge", "entrance", 3000); await waitPhase(page, "rank-sheet-badge", "rest", 4000); await pause(900);
+    await button("شاهدي حركة اللقب").click(); await pause(1700);
     await button("أهدافي وطريقة الحساب").click(); await pause(1200);
     await button("رجوع").click(); await pause(800);
-    // From «حسابي» straight to «أهدافي»: both badges arrive together, the larger one plays.
+    // The club again in the session (from «حسابي» straight to «أهدافي»): both badges settled at once.
     await page.locator(sel(account)).getByRole("button").click();
-    await heading("رتبتي").waitFor(); await pause(900);
-    await button("أهدافي وطريقة الحساب").click();
-    await waitPhase(page, "rank-badge-level", "entrance", 6000); await waitPhase(page, "rank-badge-level", "rest", 4000); await pause(1200);
+    await heading("رتبتي").waitFor(); await pause(1300);
+    await button("أهدافي وطريقة الحساب").click(); await pause(1700);
     await button("رجوع").click(); await pause(600);
-    // The last step: محترفة → سفيرة NatureCare.
+    // The last step: محترفة → سفيرة NatureCare, then a later visit, settled.
     await refreshTo(3100, "سفيرة NatureCare");
     await visit();
     return;
   }
-  // «حسابي»: an entrance on each visit (never the same scene twice in a row), the touch and «رتبتي».
+  // «حسابي»: the full entrance on her first visit since the app opened; the next visit shows it settled at once; a tap
+  // gives the touch reaction and «رتبتي» replays the scene.
   await tab("حسابي").click();
   await waitPhase(page, account, "entrance", 6000); await waitPhase(page, account, "rest", 4000); await pause(900);
   await visit();
-  await badge("بداية").click();
-  await heading("رتبتي").waitFor(); await pause(1500);
-  await button("شاهدي حركة اللقب").click(); await pause(1700);
-  await button("إغلاق").click(); await pause(700);
-  // The real upgrades, each once: بداية → متألقة → محترفة.
+  await replay("بداية");
+  // The real upgrades, each once: بداية → متألقة → محترفة; each later visit is settled.
   await refreshTo(600, "متألقة");
   await visit();
-  // A tap mid-scene: the scene closes at once and «رتبتي» opens.
-  await tab("الرئيسية").click(); await pause(700); await tab("حسابي").click();
-  await page.locator(sel(account)).scrollIntoViewIfNeeded();
-  await waitPhase(page, account, "entrance", 6000); await pause(350);
-  await badge("متألقة").click();
-  await heading("رتبتي").waitFor(); await pause(1400);
-  await button("إغلاق").click(); await pause(700);
+  await replay("متألقة");
   await refreshTo(1600, "محترفة");
   await visit();
 }

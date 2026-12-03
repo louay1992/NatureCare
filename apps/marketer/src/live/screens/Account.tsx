@@ -104,7 +104,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, profile, o
   );
   const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
-    <RankStage account={owner} active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
+    <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
     <ScrollView contentContainerStyle={styles.page}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}

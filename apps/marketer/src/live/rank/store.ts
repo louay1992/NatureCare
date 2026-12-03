@@ -2,7 +2,11 @@
 // level-up popup read and write the same entry, so an upgrade celebrated in one place never plays again in another.
 import { useCallback, useSyncExternalStore } from "react";
 import { vault } from "../vault";
-import { emptyMemory, memoryKey, readMemory, type RankMemory } from "./memory";
+import { emptyMemory, memoryKey, newRankSession, readMemory, type RankMemory } from "./memory";
+
+/** This app launch's session of the living rank (memory.ts scenePlays): which placements have played their entrance
+ * since the app opened. In memory only; the process ending ends the session. */
+export const rankSession = newRankSession();
 
 type Entry = { state: { memory: RankMemory; loaded: boolean }; listeners: Set<() => void> };
 const entries = new Map<string, Entry>();

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adjacentSymbols, previousRank, rankA11yLabel, rankOf, rankTiers, symbolAt, type RankTier } from "../src/live/rank/rank.ts";
 import { nextScene, RANK_SCENES, RANK_TIMING, sceneTitle, type SceneId } from "../src/live/rank/scenes.ts";
-import { acknowledge, emptyMemory, heldRank, lastScene, memoryKey, pendingUpgrade, rankShift, readMemory, reconcile, rememberScene, wasHigher } from "../src/live/rank/memory.ts";
+import { acknowledge, emptyMemory, heldRank, lastScene, markPlayed, memoryKey, newRankSession, pendingUpgrade, rankShift, readMemory, reconcile, rememberScene, scenePlays, wasHigher } from "../src/live/rank/memory.ts";
 import { initialStage, stageReducer, type StageEvent, type StageState } from "../src/live/rank/stage.ts";
 import { CORE, PARTS, REST, restOf, scenePose, touchPose, titlePose, upgradeFromPose, upgradeLeavePose, upgradePose, upgradeTitle, type Pose } from "../src/live/rank/poses.ts";
 
@@ -192,6 +192,26 @@ test("only the page on screen records the rank, so two pages with different snap
 
 const run = (events: StageEvent[], state: StageState = initialStage()) => events.reduce(stageReducer, state);
 const player = (state: StageState) => state.player && { slot: state.player.slot, mode: state.player.mode };
+
+test("the owner's rule: the full scene on the first appearance after the app opens, then settled; a tap replays it; an upgrade still plays", () => {
+  const session = newRankSession();
+  assert.equal(scenePlays(session, "a1", "account", "appearance"), true, "the first appearance of «حسابي» in this session plays");
+  markPlayed(session, "a1", "account");
+  assert.equal(scenePlays(session, "a1", "account", "appearance"), false, "every later appearance in the session shows settled");
+  assert.equal(scenePlays(session, "a1", "club", "appearance"), true, "each placement has its own first appearance");
+  assert.equal(scenePlays(session, "a2", "account", "appearance"), true, "and each account");
+  assert.equal(scenePlays(session, "a1", "account", "tap"), true, "a tap replays the scene («رتبتي» plays it on opening)");
+  assert.equal(scenePlays(session, "a1", "account", "upgrade"), true, "an upgrade plays whatever the session has seen");
+  assert.equal(scenePlays(newRankSession(), "a1", "account", "appearance"), true, "a new session (the app opened again) plays again");
+  // The stage: a visit whose entrance is not due stays settled at once, and a confirmed upgrade still plays there.
+  let s = run([{ type: "visit", entrance: false }, { type: "ready", slot: "account", priority: 1, symbol: "flower", tier: 2 }, { type: "resolve" }]);
+  assert.equal(s.player, null, "a later appearance: settled at once");
+  assert.equal(s.entranceDone, true, "nothing waits for an entrance");
+  s = run([{ type: "upgrade", from: 2, fromPosition: 1, to: 3, toPosition: 2 }, { type: "ready", slot: "account", priority: 1, symbol: "wreath", tier: 3 }, { type: "resolve" }], s);
+  assert.deepEqual(player(s), { slot: "account", mode: "upgrade" }, "an upgrade still plays");
+  s = run([{ type: "visit" }, { type: "ready", slot: "account", priority: 1, symbol: "flower", tier: 2 }, { type: "resolve" }]);
+  assert.deepEqual(player(s), { slot: "account", mode: "entrance" }, "a due visit plays its entrance");
+});
 
 test("play once per real page visit: re-render, refresh, keyboard and closing the sheet never replay", () => {
   let s = run([{ type: "visit" }, { type: "ready", slot: "account", priority: 1, symbol: "flower", tier: 2 }, { type: "resolve" }]);

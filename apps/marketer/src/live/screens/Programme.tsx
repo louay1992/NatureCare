@@ -443,7 +443,7 @@ export function ProgrammeScreen({
   const firstLoad = data === undefined;
   const affordable = tab === "store" && filter === "available";
   return (
-    <RankStage account={owner} active rank={rank} trusted={!!rank} loading={firstLoad && loading} failed={firstLoad && !loading && !!error}
+    <RankStage account={owner} place="club" active rank={rank} trusted={!!rank} loading={firstLoad && loading} failed={firstLoad && !loading && !!error}
       retry={() => void refresh()} onGoals={() => setTab("goals")}>
     <ScrollView
       contentContainerStyle={s.page}

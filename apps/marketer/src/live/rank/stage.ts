@@ -1,6 +1,8 @@
 // Who plays the living rank badge's motion, and when. A pure reducer, one per screen (RankStage.tsx holds it).
 //
-// - A real page visit (the page becomes visible: navigation, not a re-render) allows one entrance scene.
+// - A real page visit (the page becomes visible: navigation, not a re-render) allows one entrance scene, when the owner's
+//   rule says it is due (memory.ts scenePlays: the first appearance of the placement in the session); otherwise the
+//   badge shows settled at once for the whole visit.
 // - A badge joins with `ready` once it is on screen with a trusted rank (never a default). The stage then picks one
 //   place: the highest priority among the ready badges (the larger, clearer one when the badge appears twice on one
 //   screen). The other stays quiet for the whole visit, and a cancelled entrance is not replayed elsewhere.
@@ -28,7 +30,8 @@ export type StageState = {
   order: number;
 };
 export type StageEvent =
-  | { type: "visit" }
+  /** `entrance` false: this visit's entrance is not due (a later appearance in the session). Default: due. */
+  | { type: "visit"; entrance?: boolean }
   | { type: "leave" }
   | { type: "ready"; slot: string; priority: number; symbol: RankSymbol; tier: number }
   | { type: "gone"; slot: string }
@@ -56,7 +59,7 @@ function best(slots: Record<string, Slot>, tier?: number): [string, Slot] | null
 export function stageReducer(state: StageState, event: StageEvent): StageState {
   switch (event.type) {
     case "visit":
-      return { ...state, active: true, visit: state.visit + 1, entranceDone: false, player: null };
+      return { ...state, active: true, visit: state.visit + 1, entranceDone: event.entrance === false, player: null };
     case "leave":
       return { ...state, active: false, player: null };
     case "background":

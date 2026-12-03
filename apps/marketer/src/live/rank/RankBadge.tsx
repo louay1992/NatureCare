@@ -7,8 +7,10 @@
 // - Every frame is computed on the UI thread from one clock (poses.ts); React renders only when a play starts or ends.
 // - A touch: the symbol answers the press (a leaf bows, petals open, the wreath draws together, the medal tilts) and the
 //   tap opens «رتبتي». A tap mid-scene closes the scene at once and opens «رتبتي»; a tap during an upgrade skips it.
-// - Reduced motion: the badge fades in once when it first appears, then shows settled on every visit; the upgrade is a
-//   cross-fade; nothing travels or turns.
+// - How often: the full entrance on the first appearance of each place after the app opens (the stage decides, memory.ts
+//   scenePlays), then settled at once on every later visit; a tap replays it in «رتبتي».
+// - Reduced motion: on that first appearance the motif and the name fade in once over the core (the badge is never
+//   blank); later visits show it settled; the upgrade is a cross-fade; nothing travels or turns.
 // - The space is reserved: loading and failure keep the badge's frame, and the upgrade line floats over the page, so no
 //   name or balance ever moves.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -125,6 +127,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const fromColors = useMemo(() => (from ? rankColors(palette, theme, tone, from.symbol) : colors), [from, palette, theme, tone, colors]);
 
   const playing = useRef<Play | null>(null);
+  /** The motif and the name are held back (the badge waits on its core for its scene). */
+  const hushed = useRef(false);
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const buzz = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -170,15 +174,19 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const id = begin("entrance", staged, token, done);
     setShownScene(scene);
     cancelAnimation(motion.hush);
-    motion.hush.set(1); // the scene's first frame is the waiting frame: the motif starts from nothing
+    const waited = hushed.current;
+    hushed.current = false;
     motion.mode.set(0);
     motion.scene.set(scene);
     if (live.current.reduced) {
-      // Reduced motion: the complete badge, settled (it faded in once, when it first appeared).
+      // Reduced motion: the complete badge. If it waited on its core, the motif and the name fade in once; otherwise it
+      // is already settled and stays so (never a blink).
+      motion.hush.set(waited ? withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }) : 1);
       motion.p.set(1);
       timer.current = setTimeout(() => end(id), RANK_TIMING.fade);
       return;
     }
+    motion.hush.set(1); // the scene's first frame is the waiting frame: the motif starts from nothing
     const duration = RANK_TIMING.scene[scene];
     motion.p.set(0);
     motion.p.set(withTiming(1, { duration, ...LINEAR }, (finished) => {
@@ -195,6 +203,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const id = begin("upgrade", staged, token, done);
     cancelAnimation(motion.hush);
     motion.hush.set(1);
+    hushed.current = false;
     setFrom(previous);
     setShownScene(null);
     motion.adjacent.set(adjacentSymbols(previous.symbol, current.symbol));
@@ -318,12 +327,15 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   // The ring, the core and the frame stay (never a blank badge); only the motif and the name wait, which is exactly the
   // first frame of every scene, so the scene picks up from it and the rest pose never flashes first. An upgrade still to
   // play starts from the complete old rank, so nothing waits then.
-  const veiled = staged && !!rank && !reduced && stage!.pending && !held && settledVisit !== visitKey && phase === "rest";
+  const veiled = staged && !!rank && stage!.pending && !held && settledVisit !== visitKey && phase === "rest";
   const wasVeiled = useRef(false);
   useLayoutEffect(() => {
-    if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); }
+    if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); hushed.current = true; }
     // The scene went elsewhere (or nothing plays): the motif and the name appear quietly.
-    else if (wasVeiled.current && !playing.current) motion.hush.set(withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+    else if (wasVeiled.current && !playing.current) {
+      hushed.current = false;
+      motion.hush.set(withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+    }
     wasVeiled.current = veiled;
   }, [veiled]); // eslint-disable-line react-hooks/exhaustive-deps -- shared values are stable
   useEffect(() => {
@@ -332,18 +344,6 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const t = setTimeout(() => setSettledVisit(visitKey), 450);
     return () => clearTimeout(t);
   }, [veiled, visitKey]);
-
-  // ---- reduced motion: one short fade when the badge first appears, then always settled ----
-  // A shared value rather than a layout animation: on the web a layout animation replays each time a hidden tab is
-  // shown again, which blinked the badge on every visit.
-  const appear = useSharedValue(reduced ? 0 : 1);
-  const appeared = useRef(false);
-  useLayoutEffect(() => {
-    if (!rank || appeared.current) return;
-    appeared.current = true;
-    appear.set(reduced ? withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }) : 1);
-  }, [!!rank]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the badge first has a rank
-  const appearStyle = useAnimatedStyle(() => ({ opacity: appear.get() }));
 
   // ---- animated styles ----
   const titleD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : titlePose(symbol, motion.scene.get(), motion.p.get()).d));
@@ -438,13 +438,13 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   let body: React.ReactNode;
   if (size === "compact") {
     body = <Animated.View style={[styles.pill, { backgroundColor: colors.frameFill, borderWidth: symbol === "medal" ? 1.5 : 1 }, frameStyle]}>
-      <Animated.View style={[styles.pillInner, appearStyle]}>
+      <Animated.View style={styles.pillInner}>
         {symbolView}
         <View style={styles.shrink}>{title}</View>
       </Animated.View>
     </Animated.View>;
   } else if (size === "large") {
-    body = <Animated.View style={[styles.largeRow, appearStyle]}>
+    body = <Animated.View style={styles.largeRow}>
       {symbolView}
       <View style={styles.flex}>
         <View>
@@ -460,7 +460,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
       </View>
     </Animated.View>;
   } else {
-    body = <Animated.View style={[styles.heroColumn, appearStyle]}>
+    body = <Animated.View style={styles.heroColumn}>
       {symbolView}
       <View style={styles.heroTitle}>{title}</View>
       {sprig}

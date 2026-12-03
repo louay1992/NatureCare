@@ -1,6 +1,7 @@
-// «رتبتي»: the details behind the living badge. Her rank and its symbol, the level points of the rolling window, what is
-// left to the next rank (or the top rank reached), the ladder of every rank, her rank's benefits, a way to watch the
-// badge's motion again, and the way to her goals and how the level is counted. Loading, failure (with retry) and the
+// «رتبتي»: the details behind the living badge. Her rank and its symbol (which plays its scene as the sheet opens: a tap
+// on the badge replays it, the owner's rule), the level points of the rolling window, what is left to the next rank (or
+// the top rank reached), the ladder of every rank, her rank's benefits, a way to watch the badge's motion again, and the
+// way to her goals and how the level is counted. Loading, failure (with retry) and the
 // way back are part of the same sheet; focus returns to the badge when it closes (RankStage).
 import React, { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -13,13 +14,13 @@ import { timing } from "../../design/motion";
 import { formatQty, keepUnit, pointsCount } from "../../design/format";
 import { radius, space } from "../../design/tokens";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
-import { lastScene, rememberScene } from "./memory";
+import { lastScene, rememberScene, scenePlays } from "./memory";
 import { symbolAt, type Rank } from "./rank";
 import { rankColors } from "./rankArt";
 import { RankBadge, RankTitle } from "./RankBadge";
 import { RankSymbolArt } from "./RankSymbol";
 import { nextScene } from "./scenes";
-import { updateRankMemory, useRankMemory } from "./store";
+import { rankSession, updateRankMemory, useRankMemory } from "./store";
 
 /** Her progress to the next rank, filling from the right (where Arabic starts). The fill is a full-width bar moved by a
  * transform (never an animated width): shifted right by the share still to go, only its right part shows. */
@@ -59,6 +60,9 @@ function Ladder({ rank }: { rank: Rank }) {
   </View>;
 }
 
+/** The sheet's own opening motion (controls.tsx Sheet, 260 ms) is nearly done: the scene starts as it settles. */
+const SHEET_ARRIVES = 200;
+
 function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank; dropped: boolean; onGoals?: () => void }) {
   const close = useSheetClose();
   const { memory, loaded } = useRankMemory(account);
@@ -69,6 +73,12 @@ function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank
     if (loaded) updateRankMemory(account, (m) => rememberScene(m, rank.tier.id, scene));
     setPlay((p) => ({ token: p.token + 1, scene }));
   };
+  // The sheet opens from a tap on the badge: its symbol replays the scene once the sheet has arrived.
+  useEffect(() => {
+    if (!scenePlays(rankSession, account, "sheet", "tap")) return;
+    const t = setTimeout(watch, SHEET_ARRIVES);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening
   const days = rank.days;
   const status = rank.top ? "وصلتِ إلى أعلى رتبة في نادي NatureCare. حافظي على إنجازكِ لتبقى رتبتكِ معكِ."
     : keepUnit(`تبقّى ${pointsCount(rank.remaining)} إنجاز للوصول إلى ${rank.next!.title}`);

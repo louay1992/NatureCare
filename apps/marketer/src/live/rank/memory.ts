@@ -5,6 +5,7 @@
 //   that plays once and is then acknowledged, and a drop (rolling window, points reversed after a return) is recorded
 //   quietly so «رتبتي» can explain it. Climbing back to a rank already celebrated never celebrates it again.
 // - `scenes`: the last entrance scene per rank, so the rotation never repeats the same scene directly.
+// - How often the entrance plays (`scenePlays`): the owner's rule, kept in one place, with the session it counts in.
 // This memory is presentation only: the rank itself always comes from the server data.
 import { RANK_SCENES, isScene, type SceneId } from "./scenes.ts";
 import { previousRank, symbolAt, type Rank, type RankFrom, type RankSymbol } from "./rank.ts";
@@ -87,3 +88,24 @@ export function lastScene(memory: RankMemory, tier: number, symbol: RankSymbol =
 
 export const rememberScene = (memory: RankMemory, tier: number, scene: SceneId): RankMemory =>
   ({ ...memory, scenes: { ...memory.scenes, [String(tier)]: scene } });
+
+// ---- how often the entrance scene plays ----
+/** One app launch (the process): the placements whose entrance has played since the app opened. It lives in memory and
+ * is never stored, so opening the app again is a new session; coming back from the background is not. */
+export type RankSession = Set<string>;
+export const newRankSession = (): RankSession => new Set();
+/** What may start a scene: a placement appearing (a page visit), a tap (the scene replays in «رتبتي»), an upgrade. */
+export type SceneCause = "appearance" | "tap" | "upgrade";
+const placeKey = (account: string, place: string) => `${account}\n${place}`;
+
+/** The owner's decision (3 December 2026) on how often the scene plays, in one place: in full on the first appearance
+ * of each placement («حسابي», the club) after the app opens, then the badge shows settled at once for the rest of the
+ * session; a tap replays it, and an upgrade plays once whatever the session has seen (it counts as that placement's
+ * play). The rotation (`lastScene`) stays stored, so a scene never repeats directly even across sessions. */
+export function scenePlays(session: RankSession, account: string, place: string, cause: SceneCause): boolean {
+  return cause !== "appearance" || !session.has(placeKey(account, place));
+}
+/** The placement's entrance, or an upgrade in it, has played in this session. */
+export function markPlayed(session: RankSession, account: string, place: string): void {
+  session.add(placeKey(account, place));
+}
