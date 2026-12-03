@@ -69,12 +69,6 @@ const eio = (u: number) => {
   const v = clamp01(u);
   return v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2;
 };
-/** Gravity: the one ease-in, for a falling drop. */
-const fall = (u: number) => {
-  "worklet";
-  const v = clamp01(u);
-  return v * v;
-};
 /** There and back once (0 → 1 → 0). */
 const bell = (u: number) => {
   "worklet";
@@ -98,7 +92,7 @@ const leafIndex = (part: string) => {
   return part === "l0" ? 0 : part === "l1" ? 1 : part === "l2" ? 2 : part === "l3" ? 3 : part === "l4" ? 4 : -1;
 };
 /** The k-th beat of a five-part wave, in steps: the gaps shrink (1, 0.87, 0.73, 0.6), so a group opens like one
- * organic gesture rather than a metronome. «إيقاع الإتقان» keeps an even beat on purpose (regularity is its message). */
+ * organic gesture rather than a metronome (the flower's; the wreath keeps an even beat on purpose). */
 const wave = (k: number, step: number) => {
   "worklet";
   return step * (k <= 0 ? 0 : k === 1 ? 1 : k === 2 ? 1.87 : k === 3 ? 2.6 : 3.2);
@@ -110,39 +104,80 @@ const travel = (p: number, a: number, b: number, peak = 0.9) => {
   return P(peak * bell(u), 0, 0, 1, 0, u);
 };
 
+// ---- each rank's motion signature, told by tempo and easing (durations in scenes.ts) ----
+// - بداية, the twig: light and quick (≈0.7 s), always upward, asymmetric (the right leaf leads), a gentle overshoot.
+// - متألقة, the flower: always radial (from the heart and about it), soft (sine in and out), ≈0.9 s.
+// - محترفة, the wreath: always symmetric, metronomic (one even beat), measured, never past rest.
+// - سفيرة NatureCare, the medal: slow and weighty (a strong ease-out, ≈1.1 s), the emblem first, the light always runs
+//   once round the rim.
+
+/** The twig's gentle overshoot (a soft back-out: about 4% past, then home). */
+const pop = (u: number) => {
+  "worklet";
+  const v = clamp01(u) - 1;
+  return 1 + 2 * v * v * v + v * v;
+};
+/** The twig's flutter: from `amp` degrees through rest to a small swing past it, then home. */
+const sway = (u: number, amp: number) => {
+  "worklet";
+  const v = clamp01(u);
+  return amp * (1 - v) * (1 - v) * Math.cos(1.6 * Math.PI * v);
+};
+/** The flower's softness: sine in and out. */
+const soft = (u: number) => {
+  "worklet";
+  return 0.5 - 0.5 * Math.cos(Math.PI * clamp01(u));
+};
+/** The wreath's measure: a plain quadratic ease-out, never past its mark. */
+const even = (u: number) => {
+  "worklet";
+  const v = 1 - clamp01(u);
+  return 1 - v * v;
+};
+/** The medal's weight: a strong (quintic) ease-out. */
+const heavy = (u: number) => {
+  "worklet";
+  const v = 1 - clamp01(u);
+  return 1 - v * v * v * v * v;
+};
+/** The light round the medal's rim: once, all the way round, counter-clockwise from `from` degrees. */
+const circuit = (p: number, a: number, b: number, from = -30) => {
+  "worklet";
+  const u = seg(p, a, b);
+  return P(0.95 * bell(u), 0, 0, 1, mix(from, from - 300, eio(u)), u);
+};
+
 // ---- بداية: growth, a twig with two leaves ----
 function twigPose(scene: string, part: string, p: number): Pose {
   "worklet";
   if (scene === "firstLeaf") {
-    // «أول ورقة»: the twig rises from below the symbol area, its leaves open one after the other, it settles by the title.
-    if (part === "ring") { const u = eo(seg(p, 0, 0.42)); return P(u, 0, 0, mix(0.94, 1, u)); }
-    if (part === "stem") { const u = eo(seg(p, 0, 0.42)); return P(seg(p, 0, 0.16), 0, mix(15, 0, u)); }
-    if (part === "leafR") { const u = eo(seg(p, 0.3, 0.62)); return P(seg(p, 0.3, 0.38), 0, 0, mix(0.45, 1, u), mix(-55, 0, u)); }
-    if (part === "leafL") { const u = eo(seg(p, 0.42, 0.74)); return P(seg(p, 0.42, 0.5), 0, 0, mix(0.45, 1, u), mix(55, 0, u)); }
-    if (part === "bud") { const u = eo(seg(p, 0.55, 0.78)); return P(u, 0, 0, mix(0.5, 1, u)); }
-    if (part === "sprig") { const u = eo(seg(p, 0.72, 0.98)); return P(u, 0, 0, 1, 0, u); }
+    // «أول ورقة»: the leaves grow out of the stem one after the other, the right one first, each lifting from a droop
+    // with a gentle overshoot; the bud rises at the tip; the sprig draws itself under the name.
+    if (part === "leafR") { const u = seg(p, 0.06, 0.48); return P(seg(p, 0.06, 0.16), 0, mix(2, 0, eo(u)), mix(0.4, 1, pop(u)), mix(18, 0, pop(u))); }
+    if (part === "leafL") { const u = seg(p, 0.2, 0.62); return P(seg(p, 0.2, 0.3), 0, mix(2, 0, eo(u)), mix(0.4, 1, pop(u)), mix(-18, 0, pop(u))); }
+    if (part === "bud") { const u = seg(p, 0.4, 0.72); return P(seg(p, 0.4, 0.5), 0, mix(3.5, 0, eo(u)), mix(0.5, 1, pop(u))); }
+    if (part === "sprig") { const u = eo(seg(p, 0.55, 0.95)); return P(u, 0, 0, 1, 0, u); }
     return restOf(part);
   }
   if (scene === "dewDrop") {
-    // «قطرة الندى»: a drop falls inside the symbol, touches the leaf, the leaf bows gently and comes back.
-    if (part === "whole") { const u = eo(seg(p, 0, 0.18)); return P(u, 0, 0, mix(0.96, 1, u)); }
+    // «قطرة الندى»: the leaves lift from a droop, the right one first; a dew drop beads on it, catches the light and
+    // rises away like morning vapour; the bud comes up last.
+    if (part === "leafR") { const u = seg(p, 0.04, 0.44); return P(seg(p, 0.04, 0.12), 0, mix(1.5, 0, eo(u)), 1, mix(28, 0, pop(u))); }
+    if (part === "leafL") { const u = seg(p, 0.16, 0.56); return P(seg(p, 0.16, 0.24), 0, mix(1.5, 0, eo(u)), 1, mix(-28, 0, pop(u))); }
     if (part === "drop") {
-      if (p >= 1) return HIDDEN;
-      const f = fall(seg(p, 0.12, 0.42)), splash = seg(p, 0.42, 0.52);
-      return P(seg(p, 0.12, 0.18) * (1 - splash), 0, mix(-17, 0, f), 1 + 0.5 * splash);
+      const bead = eo(seg(p, 0.3, 0.5)), rise = eio(seg(p, 0.55, 0.95));
+      return P(seg(p, 0.3, 0.38) * (1 - seg(p, 0.7, 0.95)), 0, mix(0, -5, rise), mix(0.3, 1, bead));
     }
-    if (part === "leafR") return P(1, 0, 0, 1, 15 * bell(eio(seg(p, 0.42, 0.88))));
-    if (part === "sprig") { const u = eo(seg(p, 0.6, 0.9)); return P(u); }
+    if (part === "bud") { const u = seg(p, 0.42, 0.72); return P(seg(p, 0.42, 0.5), 0, mix(3, 0, eo(u)), mix(0.6, 1, pop(u))); }
+    if (part === "sprig") return P(eo(seg(p, 0.6, 0.95)));
     return restOf(part);
   }
-  // «نسمة البداية»: the two leaves arrive with two short opposite motions and meet at the twig; a small botanical
-  // detail completes under the title.
-  if (part === "ring") return P(eo(seg(p, 0, 0.35)));
-  if (part === "stem") { const u = eo(seg(p, 0, 0.3)); return P(u, 0, mix(3, 0, u)); }
-  if (part === "leafR") { const u = eo(seg(p, 0.08, 0.5)); return P(seg(p, 0.08, 0.16), mix(9, 0, u), 0, 1, mix(-30, 0, u)); }
-  if (part === "leafL") { const u = eo(seg(p, 0.16, 0.56)); return P(seg(p, 0.16, 0.24), mix(-9, 0, u), 0, 1, mix(30, 0, u)); }
-  if (part === "bud") return P(eo(seg(p, 0.45, 0.65)));
-  if (part === "sprig") { const u = eo(seg(p, 0.6, 0.96)); return P(seg(p, 0.6, 0.66), 0, 0, 1, 0, u); }
+  // «نسمة البداية»: a breath of air from below lifts both leaves up along the stem with a light flutter, the right one
+  // a moment ahead; the bud flicks up last and a small botanical detail completes under the name.
+  if (part === "leafR") { const u = seg(p, 0, 0.52); return P(seg(p, 0, 0.1), 0, mix(6, 0, eo(u)), 1, sway(u, 12)); }
+  if (part === "leafL") { const u = seg(p, 0.08, 0.6); return P(seg(p, 0.08, 0.18), 0, mix(6, 0, eo(u)), 1, -sway(u, 9)); }
+  if (part === "bud") { const u = seg(p, 0.38, 0.7); return P(seg(p, 0.38, 0.46), 0, mix(4, 0, eo(u)), mix(0.7, 1, pop(u))); }
+  if (part === "sprig") { const u = eo(seg(p, 0.5, 0.92)); return P(seg(p, 0.5, 0.58), 0, 0, 1, 0, u); }
   return restOf(part);
 }
 
@@ -151,34 +186,24 @@ function flowerPose(scene: string, part: string, p: number): Pose {
   "worklet";
   const k = petalIndex(part);
   if (scene === "bloom") {
-    // «التفتح»: the petals open around the centre in turn, then a thin light passes along the badge edge.
-    if (part === "ring") return P(eo(seg(p, 0, 0.35)));
-    if (part === "base") { const u = eo(seg(p, 0, 0.3)); return P(seg(p, 0, 0.2), 0, mix(4, 0, u)); }
-    if (k >= 0) { const a = 0.14 + wave(k, 0.075), u = eo(seg(p, a, a + 0.3)); return P(seg(p, a, a + 0.08), 0, 0, mix(0.35, 1, u), mix(-24, 0, u)); }
-    if (part === "center") { const u = eo(seg(p, 0.38, 0.6)); return P(u, 0, 0, mix(0.6, 1, u)); }
-    if (part === "shine") return travel(p, 0.7, 1);
+    // «التفتح»: the petals open from the heart one after another, counter-clockwise from the top, then a thin light
+    // passes along the badge edge.
+    if (k >= 0) { const a = 0.04 + wave(k, 0.07), u = soft(seg(p, a, a + 0.42)); return P(seg(p, a, a + 0.12), 0, 0, mix(0.3, 1, u)); }
+    if (part === "shine") return travel(p, 0.68, 1);
     return restOf(part);
   }
   if (scene === "orbit") {
-    // «مدار البتلات»: two petals make a short partial orbit round the centre, settle, and the flower completes.
-    if (part === "ring") return P(eo(seg(p, 0, 0.3)));
-    if (part === "base") return P(eo(seg(p, 0, 0.2)));
-    if (part === "p0" || part === "p2") {
-      const lag = part === "p2" ? 0.05 : 0, u = eio(seg(p, 0.06 + lag, 0.55 + lag));
-      return P(seg(p, 0.04 + lag, 0.14 + lag), 0, 0, mix(0.85, 1, u), mix(115, 0, u));
-    }
-    if (k >= 0) { const j = part === "p1" ? 0 : part === "p4" ? 1 : 2, a = 0.5 + j * 0.06, u = eo(seg(p, a, a + 0.28)); return P(seg(p, a, a + 0.08), 0, 0, mix(0.4, 1, u), mix(-16, 0, u)); }
-    if (part === "center") { const u = eo(seg(p, 0.5, 0.72)); return P(u, 0, 0, mix(0.7, 1, u)); }
+    // «مدار البتلات»: the petals open together in one soft spiral, turning counter-clockwise about the heart as they
+    // grow from it, and come to rest in their places.
+    if (k >= 0) { const a = 0.04 + k * 0.03, u = soft(seg(p, a, a + 0.6)); return P(seg(p, a, a + 0.14), 0, 0, mix(0.45, 1, u), mix(72, 0, u)); }
     return restOf(part);
   }
-  // «صحوة الزهرة»: the centre wakes with a calm glow, the petals open from the inside out, two small lights blink once.
-  if (part === "ring") return P(eo(seg(p, 0, 0.3)));
-  if (part === "base") return P(eo(seg(p, 0, 0.25)));
-  if (part === "center") { const u = eo(seg(p, 0, 0.3)); return P(u, 0, 0, mix(0.6, 1, u)); }
-  if (part === "glow") { const u = eo(seg(p, 0.04, 0.4)); return p >= 1 ? HIDDEN : P(0.85 * u * (1 - eio(seg(p, 0.68, 1))), 0, 0, mix(0.7, 1.12, eo(seg(p, 0.04, 0.5)))); }
-  if (k >= 0) { const a = 0.24 + wave(k, 0.04), u = eo(seg(p, a, a + 0.4)); return P(seg(p, a, a + 0.1), 0, 0, mix(0.3, 1, u)); }
-  if (part === "sparkA") { const u = seg(p, 0.6, 0.84); return P(bell(u), 0, 0, mix(0.6, 1.1, u), 40 * u); }
-  if (part === "sparkB") { const u = seg(p, 0.7, 0.95); return P(bell(u), 0, 0, mix(0.6, 1.1, u), -40 * u); }
+  // «صحوة الزهرة»: the heart wakes with a calm glow that spreads, all the petals breathe open together from the inside
+  // out, and two small lights blink once.
+  if (part === "glow") return P(0.85 * soft(seg(p, 0, 0.45)) * (1 - soft(seg(p, 0.62, 1))), 0, 0, mix(0.6, 1.1, soft(seg(p, 0, 0.6))));
+  if (k >= 0) { const u = soft(seg(p, 0.18, 0.68)); return P(seg(p, 0.18, 0.32), 0, 0, mix(0.55, 1, u)); }
+  if (part === "sparkA") { const u = seg(p, 0.55, 0.8); return P(bell(u), 0, 0, mix(0.6, 1.05, u), 30 * u); }
+  if (part === "sparkB") { const u = seg(p, 0.66, 0.92); return P(bell(u), 0, 0, mix(0.6, 1.05, u), -30 * u); }
   return restOf(part);
 }
 
@@ -187,81 +212,77 @@ function wreathPose(scene: string, part: string, p: number): Pose {
   "worklet";
   const k = leafIndex(part);
   if (scene === "complete") {
-    // «الإكليل المكتمل»: the two halves advance from the sides upwards; the leaves settle as the form completes.
-    if (part === "ring") return P(eo(seg(p, 0.1, 0.45)));
-    if (part === "halfR") { const u = eo(seg(p, 0, 0.55)); return P(seg(p, 0, 0.15), mix(7, 0, u), mix(5, 0, u), 1, mix(16, 0, u)); }
-    if (part === "halfL") { const u = eo(seg(p, 0.06, 0.6)); return P(seg(p, 0.06, 0.2), mix(-7, 0, u), mix(5, 0, u), 1, mix(-16, 0, u)); }
-    if (k >= 0) { const a = 0.3 + wave(k, 0.065), u = eo(seg(p, a, a + 0.25)); return P(1, 0, 0, mix(0.78, 1, u)); }
-    if (part === "knot") { const u = eo(seg(p, 0.48, 0.7)); return P(u, 0, 0, mix(0.8, 1, u)); }
-    if (part === "crest") { const u = eo(seg(p, 0.55, 0.82)); return P(u, 0, 0, mix(0.75, 1, u)); }
+    // «الإكليل المكتمل»: the leaf pairs grow up both sides at once, from the knot to the top, one pair on each beat;
+    // the small flower closes the wreath at its heart.
+    if (k >= 0) { const a = 0.06 + k * 0.1, u = even(seg(p, a, a + 0.3)); return P(seg(p, a, a + 0.1), 0, 0, mix(0.35, 1, u)); }
+    if (part === "crest") { const u = even(seg(p, 0.6, 0.86)); return P(seg(p, 0.6, 0.68), 0, 0, mix(0.6, 1, u)); }
     return restOf(part);
   }
   if (scene === "rhythm") {
-    // «إيقاع الإتقان»: the leaves appear in a regular beat from the bottom up (the regularity is the message), then
-    // one short, measured settle. No elastic bounce.
-    if (part === "ring" || part === "knot") return P(eo(seg(p, 0, 0.25)));
-    // The stems arrive first (a short fade, never a pop on the first frame), then the leaves keep the beat.
-    if (part === "halfR" || part === "halfL") return P(eo(seg(p, 0, 0.16)));
-    if (k >= 0) { const a = 0.04 + k * 0.1, u = eo(seg(p, a, a + 0.22)); return P(seg(p, a, a + 0.1), 0, 0, mix(0.6, 1, u)); }
-    if (part === "whole") return P(1, 0, 0, 1 + 0.035 * bell(eio(seg(p, 0.6, 0.88))));
-    if (part === "crest") { const u = eo(seg(p, 0.5, 0.72)); return P(u, 0, 0, mix(0.8, 1, u)); }
+    // «إيقاع الإتقان»: a measured count from the top down: the small flower first, then each leaf pair on a crisp, even
+    // beat down to the gold knot, then one light passes over the wreath. The regularity is the message.
+    if (part === "crest") { const u = even(seg(p, 0.02, 0.2)); return P(seg(p, 0.02, 0.1), 0, 0, mix(0.8, 1, u)); }
+    if (k >= 0) { const a = 0.16 + (4 - k) * 0.12, u = even(seg(p, a, a + 0.14)); return P(seg(p, a, a + 0.06), 0, 0, mix(0.82, 1, u)); }
+    if (part === "shine") return travel(p, 0.8, 1);
     return restOf(part);
   }
-  // «الختم النباتي»: the wreath enters with a very slight rotation and light depth, and settles as the name appears.
-  const u = eo(seg(p, 0, 0.62));
-  if (part === "whole") return P(seg(p, 0, 0.22), 0, mix(1.5, 0, u), mix(0.86, 1, u), mix(-9, 0, u));
-  // Depth: the centre lags the wreath a little (parallax) and the thin ring arrives last.
-  if (part === "crest") return P(1, 0, 0, mix(1.1, 1, eo(seg(p, 0.08, 0.7))));
-  if (part === "ring") return P(eo(seg(p, 0.25, 0.65)), 0, 0, mix(1.04, 1, eo(seg(p, 0.25, 0.7))));
+  // «الختم النباتي»: the small flower is pressed into the heart like a seal, and the whole wreath is impressed round it
+  // at once, measured, without a bounce; a light passes over it.
+  if (part === "crest") { const u = even(seg(p, 0, 0.3)); return P(seg(p, 0, 0.1), 0, 0, mix(1.35, 1, u)); }
+  if (k >= 0) { const u = even(seg(p, 0.26, 0.6)); return P(seg(p, 0.26, 0.36), 0, 0, mix(0.7, 1, u)); }
+  if (part === "shine") return travel(p, 0.66, 0.96);
   return restOf(part);
 }
 
 // ---- سفيرة NatureCare: standing, a botanical medal around the NatureCare emblem ----
+/** The emblem's beat, which opens every medal scene: it is always whole (a core part) and never shrinks inside its
+ * rim; it is only lifted and set down, nods, or rises towards her. */
+function emblemPose(scene: string, p: number): Pose {
+  "worklet";
+  if (scene === "crowning") return P(1, 0, 0, p < 0.08 ? mix(1, 1.05, eio(seg(p, 0, 0.08))) : mix(1.05, 1, heavy(seg(p, 0.08, 0.38))));
+  if (scene === "signature") return P(1, 0, 0, 1, p < 0.12 ? mix(0, -6, eio(seg(p, 0, 0.12))) : mix(-6, 0, heavy(seg(p, 0.12, 0.45))));
+  return P(1, 0, 0, p < 0.18 ? mix(1, 1.07, eio(seg(p, 0, 0.18))) : mix(1.07, 1, heavy(seg(p, 0.18, 0.5))));
+}
 function medalPose(scene: string, part: string, p: number): Pose {
   "worklet";
   const right = part === "segUR" || part === "segLR", seg4 = right || part === "segUL" || part === "segLL", side = right ? 1 : -1;
+  const upper = part === "segUR" || part === "segUL";
   if (scene === "crowning") {
-    // «تتويج الإنجاز»: the wreath forms from both sides, the official emblem settles in the centre, a thin light runs
-    // round the rim and goes out.
-    if (seg4) { const a = right ? 0 : 0.06, u = eo(seg(p, a, a + 0.5)); return P(seg(p, a, a + 0.14), side * mix(8, 0, u), 0, 1, side * mix(18, 0, u)); }
-    if (part === "rim") { const u = eo(seg(p, 0.2, 0.5)); return P(u, 0, 0, mix(0.9, 1, u)); }
-    if (part === "ribbon") { const u = eo(seg(p, 0.35, 0.6)); return P(u, 0, mix(-3, 0, u)); }
-    if (part === "logo") { const u = eo(seg(p, 0.4, 0.7)); return P(seg(p, 0.4, 0.5), 0, mix(-5, 0, u), mix(0.72, 1, u)); }
-    if (part === "rimLight") { const u = seg(p, 0.62, 0.98); return p >= 1 ? HIDDEN : P(0.95 * bell(u), 0, 0, 1, mix(-30, -330, eio(u)), u); }
+    // «تتويج الإنجاز»: the emblem is lifted and set down with weight; the laurel rises from the knot on both sides
+    // and closes round it like a crown being set, slowly; the ribbons fall into place; the light runs once round.
+    if (seg4) { const a = upper ? 0.22 : 0.14, u = heavy(seg(p, a, a + 0.42)); return P(seg(p, a, a + 0.12), 0, 0, mix(0.92, 1, u), side * mix(26, 0, u)); }
+    if (part === "ribbon") { const u = heavy(seg(p, 0.3, 0.6)); return P(seg(p, 0.3, 0.4), 0, mix(-3, 0, u)); }
+    if (part === "rimLight") return circuit(p, 0.66, 0.98);
     return restOf(part);
   }
   if (scene === "signature") {
-    // «توقيع السفيرة»: short botanical details gather round the centre until the badge forms; the name is revealed as
-    // one intact block; the composition settles.
+    // «توقيع السفيرة»: the emblem nods; the laurel is written round the medal in one stroke, from the lower right over
+    // the top to the lower left (the way Arabic is written), segment by segment; the ribbons settle; the light closes
+    // the circuit from where the stroke began.
     if (seg4) {
-      const upper = part === "segUR" || part === "segUL";
-      const a = part === "segUR" ? 0.04 : part === "segUL" ? 0.1 : part === "segLR" ? 0.16 : 0.22, u = eo(seg(p, a, a + 0.38));
-      return P(seg(p, a, a + 0.1), side * mix(7, 0, u), (upper ? -1 : 1) * mix(7, 0, u), mix(0.85, 1, u));
+      const a = part === "segLR" ? 0.12 : part === "segUR" ? 0.22 : part === "segUL" ? 0.32 : 0.42, u = heavy(seg(p, a, a + 0.3));
+      return P(seg(p, a, a + 0.1), 0, 0, mix(0.9, 1, u), mix(12, 0, u));
     }
-    if (part === "rim") { const u = eo(seg(p, 0.3, 0.58)); return P(u, 0, 0, mix(0.92, 1, u)); }
-    if (part === "ribbon") return P(eo(seg(p, 0.4, 0.62)));
-    if (part === "logo") { const u = eo(seg(p, 0.45, 0.72)); return P(u, 0, 0, mix(0.8, 1, u)); }
-    if (part === "whole") return P(1, 0, 0, 1 + 0.025 * bell(eio(seg(p, 0.78, 1))));
+    if (part === "ribbon") { const u = heavy(seg(p, 0.56, 0.82)); return P(u, 0, 0, mix(0.94, 1, u)); }
+    if (part === "rimLight") return circuit(p, 0.68, 0.99, 40);
     return restOf(part);
   }
-  // «الوسام المتفتح»: the wreath halves open slightly to show the emblem, return, and one glint shines at the top.
-  const open = eo(seg(p, 0.2, 0.45)) * (1 - eio(seg(p, 0.5, 0.8)));
-  // The halves turn about the ribbon knot: a few degrees already open them wide at the top, and the medal draws back a
-  // little meanwhile, so no leaf is ever cut by the round tile.
-  if (part === "whole") { const u = eo(seg(p, 0, 0.22)); return P(seg(p, 0, 0.18), 0, 0, mix(0.95, 1, u) - 0.05 * open); }
-  if (seg4) { const upper = part === "segUR" || part === "segUL"; return P(1, side * 0.6 * open, upper ? -0.5 * open : 0, 1, side * (upper ? 5 : 2) * open); }
-  if (part === "logo") return P(1, 0, 0, 1 + 0.08 * open);
-  if (part === "glint") { const u = seg(p, 0.74, 0.96); return p >= 1 ? HIDDEN : P(bell(u), 0, 0, mix(0.5, 1.1, u), 45 * u); }
+  // «الوسام المتفتح»: the emblem rises towards her; the laurel unfolds outwards from behind the rim, the lower leaves
+  // first; the ribbons settle; one glint shines at the top and the light runs once round.
+  if (seg4) { const a = upper ? 0.26 : 0.16, u = heavy(seg(p, a, a + 0.42)); return P(seg(p, a, a + 0.12), side * mix(-4, 0, u), 0, mix(0.85, 1, u)); }
+  if (part === "ribbon") { const u = heavy(seg(p, 0.34, 0.64)); return P(seg(p, 0.34, 0.44), 0, 0, mix(0.9, 1, u)); }
+  if (part === "glint") { const u = seg(p, 0.6, 0.82); return P(bell(u), 0, 0, mix(0.5, 1.1, u), 45 * u); }
+  if (part === "rimLight") return circuit(p, 0.7, 0.99);
   return restOf(part);
 }
 
-/** Where `part` is at progress `p` of `scene`. p ≥ 1 is the rest pose. */
 /** The motif's first moment: whatever a scene does with a part, it rises from nothing over this much of the scene. */
 const MOTIF_IN = 0.08;
+/** Where `part` is at progress `p` of `scene`. p ≥ 1 is the rest pose. */
 export function scenePose(symbol: RankSymbol, scene: SceneId, part: string, p: number): Pose {
   "worklet";
   if (p >= 1) return restOf(part);
-  if (isCore(symbol, part)) return REST;
+  if (isCore(symbol, part)) return part === "logo" ? emblemPose(scene, p) : REST;
   const q = symbol === "twig" ? twigPose(scene, part, p) : symbol === "flower" ? flowerPose(scene, part, p)
     : symbol === "wreath" ? wreathPose(scene, part, p) : medalPose(scene, part, p);
   return p < MOTIF_IN ? { ...q, o: q.o * (p / MOTIF_IN) } : q;
@@ -272,18 +293,18 @@ export function titlePose(symbol: RankSymbol, scene: SceneId, p: number): TitleP
   "worklet";
   if (p >= 1) return { o: 1, y: 0, s: 1, d: 1 };
   let a = 0.45, b = 0.82, mask = false, scale = false;
-  if (scene === "firstLeaf") { a = 0.5; b = 0.92; mask = true; }
-  else if (scene === "dewDrop") { a = 0.5; b = 0.85; }
-  else if (scene === "breeze") { a = 0.35; b = 0.7; }
-  else if (scene === "bloom") { a = 0.42; b = 0.82; mask = true; }
-  else if (scene === "orbit") { a = 0.45; b = 0.8; }
-  else if (scene === "awaken") { a = 0.45; b = 0.8; }
-  else if (scene === "complete") { a = 0.5; b = 0.9; mask = true; }
-  else if (scene === "rhythm") { a = 0.4; b = 0.75; }
+  if (scene === "firstLeaf") { a = 0.42; b = 0.88; mask = true; }
+  else if (scene === "dewDrop") { a = 0.45; b = 0.85; }
+  else if (scene === "breeze") { a = 0.3; b = 0.7; }
+  else if (scene === "bloom") { a = 0.38; b = 0.8; mask = true; }
+  else if (scene === "orbit") { a = 0.45; b = 0.82; }
+  else if (scene === "awaken") { a = 0.42; b = 0.8; }
+  else if (scene === "complete") { a = 0.48; b = 0.9; mask = true; }
+  else if (scene === "rhythm") { a = 0.38; b = 0.74; }
   else if (scene === "seal") { a = 0.3; b = 0.72; scale = true; }
-  else if (scene === "crowning") { a = 0.45; b = 0.8; }
+  else if (scene === "crowning") { a = 0.42; b = 0.82; }
   else if (scene === "signature") { a = 0.5; b = 0.9; mask = true; }
-  else if (scene === "unfolding") { a = 0.25; b = 0.6; }
+  else if (scene === "unfolding") { a = 0.3; b = 0.66; }
   const u = eo(seg(p, a, b));
   if (mask) return { o: seg(p, a, a + 0.06), y: 0, s: 1, d: u };
   return { o: u, y: scale ? 0 : mix(4, 0, u), s: scale ? mix(0.96, 1, u) : 1, d: 1 };

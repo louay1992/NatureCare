@@ -82,7 +82,7 @@ test("scene rotation never repeats the last scene and is remembered per account 
   for (const symbol of ["twig", "flower", "wreath", "medal"] as const) {
     assert.equal(RANK_SCENES[symbol].length, 3);
     for (const scene of RANK_SCENES[symbol]) {
-      assert.ok(RANK_TIMING.scene[scene] >= 800 && RANK_TIMING.scene[scene] <= 1400, scene + " lasts 0.8–1.4 s");
+      assert.ok(RANK_TIMING.scene[scene] >= 600 && RANK_TIMING.scene[scene] <= 1250, scene + " lasts 0.6–1.25 s");
       assert.ok(sceneTitle(scene).length > 2);
       const seen = new Set<SceneId>();
       for (let i = 0; i < 400; i++) {
@@ -298,7 +298,15 @@ test("no scene starts from an empty disc: the ring and the core are there at res
   for (const symbol of ["twig", "flower", "wreath", "medal"] as const) {
     const core: readonly string[] = CORE[symbol];
     for (const scene of RANK_SCENES[symbol]) for (const part of PARTS[symbol]) {
-      if (core.includes(part)) for (let p = 0; p <= 1.0001; p += 0.05) close(scenePose(symbol, scene, part, p), REST, `${scene}: ${part} stays at rest`);
+      if (core.includes(part)) {
+        close(scenePose(symbol, scene, part, 0), REST, `${scene}: ${part} at rest on the first frame`);
+        for (let p = 0; p <= 1.0001; p += 0.05) {
+          const q = scenePose(symbol, scene, part, p);
+          // The medal's emblem is always whole but may beat (its scenes start with it); the rest of the core never moves.
+          if (part === "logo") assert.equal(q.o, 1, `${scene}: the emblem is always there`);
+          else close(q, REST, `${scene}: ${part} stays at rest`);
+        }
+      }
       // The motif starts from nothing in every scene of the symbol, so the badge can wait on the core alone.
       else assert.equal(scenePose(symbol, scene, part, 0).o, 0, `${scene}: ${part} starts from nothing`);
     }
@@ -319,6 +327,72 @@ test("the medal's emblem arrives with its gold rim: the rim's dark fill never sh
   check((part, u) => upgradePose("medal", part, u, true), "wreath → medal");
   check((part, u) => upgradePose("medal", part, u, false), "jump to medal");
   for (const scene of RANK_SCENES.medal) check((part, p) => scenePose("medal", scene, part, p), scene);
+});
+
+test("each rank moves in its own way: the tempo and the easing tell the twig, the flower, the wreath and the medal apart", () => {
+  const ms = (symbol: keyof typeof RANK_SCENES) => RANK_SCENES[symbol].map((scene) => RANK_TIMING.scene[scene]);
+  for (const d of ms("twig")) assert.ok(d >= 620 && d <= 780, `the twig is light and quick (≈0.7 s): ${d}`);
+  for (const d of ms("flower")) assert.ok(d >= 840 && d <= 960, `the flower is soft (≈0.9 s): ${d}`);
+  for (const d of ms("wreath")) assert.ok(d >= 950 && d <= 1080, `the wreath keeps a measured beat: ${d}`);
+  for (const d of ms("medal")) assert.ok(d >= 1080 && d <= 1200, `the medal is slow and weighty (≈1.1 s): ${d}`);
+  assert.ok(Math.max(...ms("twig")) < Math.min(...ms("flower")) && Math.max(...ms("flower")) < Math.min(...ms("wreath"))
+    && Math.max(...ms("wreath")) < Math.min(...ms("medal")), "each rank moves more slowly than the one below it");
+
+  const N = 1000;
+  const track = (symbol: keyof typeof RANK_SCENES, scene: SceneId, part: string) => Array.from({ length: N + 1 }, (_, i) => scenePose(symbol, scene, part, i / N));
+  const start = (q: Pose[]) => q.findIndex((x) => x.o > 0.01) / N;
+  /** Never passes its rest value on the way there: no overshoot, no bounce. */
+  const settles = (q: Pose[], label: string) => {
+    for (const k of ["x", "y", "r", "s"] as const) {
+      const rest = k === "s" ? 1 : 0, sign = Math.sign(q[0][k] - rest);
+      for (const x of q) assert.ok(sign === 0 ? Math.abs(x[k] - rest) < 1e-9 : Math.sign(x[k] - rest) !== -sign || Math.abs(x[k] - rest) < 1e-9, `${label}: ${k} overshoots`);
+    }
+  };
+  // The twig: always upward, the two leaves never in step, a gentle overshoot on the leaves.
+  for (const scene of RANK_SCENES.twig) {
+    for (const part of PARTS.twig) {
+      const q = track("twig", scene, part);
+      for (let i = 1; i <= N; i++) if (q[i].o > 0.01 && q[i - 1].o > 0.01) assert.ok(q[i].y <= q[i - 1].y + 1e-9, `${scene}: ${part} never moves down`);
+    }
+    const leaves = ["leafR", "leafL"].map((part) => track("twig", scene, part));
+    assert.notEqual(start(leaves[0]), start(leaves[1]), `${scene}: the leaves are not in step`);
+    assert.ok(start(leaves[0]) < start(leaves[1]), `${scene}: the right leaf leads (Arabic reading order)`);
+    const over = leaves.some((q) => {
+      const s = Math.max(...q.map((x) => x.s)), first = Math.sign(q[0].r), past = Math.max(0, ...q.map((x) => -first * x.r));
+      return (s > 1.01 && s <= 1.08) || (past > 0.3 && past <= 6);
+    });
+    assert.ok(over, `${scene}: the leaves overshoot gently`);
+  }
+  // The flower: always radial (petals grow from the heart and turn about it, never travel), soft, never past rest.
+  for (const scene of RANK_SCENES.flower) for (const part of ["p0", "p1", "p2", "p3", "p4"]) {
+    const q = track("flower", scene, part);
+    for (const x of q) assert.ok(x.x === 0 && x.y === 0 && x.s <= 1 + 1e-9, `${scene}: ${part} opens from the heart`);
+    assert.ok(Math.min(...q.map((x) => x.s)) < 0.8, `${scene}: ${part} grows from the heart`);
+  }
+  // The wreath: always symmetric (the leaves of both halves share their poses, so nothing may push them sideways or
+  // turn them), metronomic (the leaf pairs keep one even beat) and never past rest.
+  for (const scene of RANK_SCENES.wreath) {
+    for (const part of PARTS.wreath) {
+      const q = track("wreath", scene, part);
+      settles(q, `${scene}/${part}`);
+      if (["l0", "l1", "l2", "l3", "l4", "crest"].includes(part)) for (const x of q) assert.ok(x.x === 0 && x.r === 0, `${scene}: ${part} stays symmetric`);
+    }
+    const beats = ["l0", "l1", "l2", "l3", "l4"].map((part) => start(track("wreath", scene, part)));
+    for (let k = 2; k < 5; k++) assert.ok(Math.abs(beats[k] - beats[k - 1] - (beats[1] - beats[0])) < 0.003, `${scene}: an even beat (${beats.join(", ")})`);
+  }
+  // The medal: the emblem moves first, the laurel and the ribbons settle without a bounce, and the light always runs
+  // once round the rim.
+  for (const scene of RANK_SCENES.medal) {
+    const logo = track("medal", scene, "logo");
+    const beat = logo.findIndex((x) => Math.abs(x.s - 1) > 1e-3 || Math.abs(x.r) > 1e-3) / N;
+    const laurel = Math.min(...["segUR", "segLR", "segUL", "segLL", "ribbon"].map((part) => start(track("medal", scene, part))));
+    assert.ok(beat >= 0 && beat < laurel, `${scene}: the emblem moves first (${beat} before ${laurel})`);
+    for (const part of ["segUR", "segLR", "segUL", "segLL", "ribbon"]) settles(track("medal", scene, part), `${scene}/${part}`);
+    const light = track("medal", scene, "rimLight");
+    assert.ok(Math.max(...light.map((x) => x.o)) > 0.5, `${scene}: the light runs round the rim`);
+    const lit = light.filter((x) => x.o > 0.01);
+    assert.ok(lit[0].d < 0.1 && lit[lit.length - 1].d > 0.9, `${scene}: the light goes all the way round`);
+  }
 });
 
 test("every scene, touch and upgrade settles on the same complete badge at rest", () => {
