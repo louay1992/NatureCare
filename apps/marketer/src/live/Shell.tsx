@@ -611,7 +611,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
-          <AccountScreen overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "goals", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}

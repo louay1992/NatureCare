@@ -71,6 +71,8 @@ Object.assign(club, { voucher_schema: 1, vouchers: [
   { id: "voucher-order-1", order_no: 104, created_at: hoursAgo(72), delivered_at: hoursAgo(50), base: "86000.00" },
   { id: "voucher-order-2", order_no: 105, created_at: hoursAgo(30), delivered_at: hoursAgo(10), base: "240000.00" },
 ] });
+// «اللقب الحي» (review-rank.cjs): the club with the four default ranks and level points it changes during the review.
+const rankReview = process.env.REVIEW_RANK === "1" ? require("./review-rank.cjs").createRankFixture(club) : null;
 const voucherCalls = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
@@ -79,14 +81,18 @@ const server = http.createServer((q, r) => {
   const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf" }[path.extname(f)] || "application/octet-stream";
   r.writeHead(200, { "content-type": t }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
+  // RECORD_SCALE=2 (with the headless shell as BROWSER_BINARY) records the video at the device pixel ratio: the screencast
+  // of an emulated viewport keeps CSS pixels, so the window itself is drawn at that scale instead.
+  const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 800);
+  const scale = process.env.RECORD_MOTION === "1" ? Number(process.env.RECORD_SCALE || 0) : 0;
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
-    ...(process.env.BROWSER_ARGS ? { args: JSON.parse(process.env.BROWSER_ARGS) } : {}) });
+    args: [...(process.env.BROWSER_ARGS ? JSON.parse(process.env.BROWSER_ARGS) : []),
+      ...(scale ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] : [])] });
   const ctx = await browser.newContext({
-    viewport: { width: Number(process.env.VIEWPORT_WIDTH || 390), height: Number(process.env.VIEWPORT_HEIGHT || 800) },
+    ...(scale ? { viewport: null } : { viewport: { width, height }, deviceScaleFactor: 2 }),
     reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference",
-    deviceScaleFactor: 2,
     locale: "ar",
-    ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: { width: 390, height: 800 } } } : {}),
+    ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -104,6 +110,7 @@ const server = http.createServer((q, r) => {
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
     if (paymentReview?.route(r, u, j)) return;
+    if (rankReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -338,6 +345,14 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_DRAFTS === "1") {
     await require("./review-drafts.cjs").runDraftsReview({ page, shot, out, fixture: draftsReview, club, homeLayout: () => homeLayout });
     assert.deepEqual(errors, [], "the changes bar review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_RANK === "1") {
+    if (process.env.RANK_LONG_NAME === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
+    const rank = require("./review-rank.cjs");
+    // RANK_TOUR=account|club: a paced tour for the motion video instead of the assertions.
+    await (process.env.RANK_TOUR ? rank.runRankTour : rank.runRankReview)({ page, shot, out, fixture: rankReview });
+    assert.deepEqual(errors, [], "living rank review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
@@ -9,7 +9,9 @@ import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
 import { avatarUrl, marketerAccount } from "../account";
-import { ProfileCard } from "../storefront/ProfileCard";
+import { ProfileCard, type RankView } from "../storefront/ProfileCard";
+import { RankScrollView, RankStage } from "../rank/RankStage";
+import { rankOf } from "../rank/rank";
 import type { AccountCardOptions } from "../storefront/accountCard";
 import type { Overview } from "../overview";
 import { rtlRow } from "../storefront/controls";
@@ -58,7 +60,13 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
+export function AccountScreen({ owner = "", active = true, openGoals, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
+  /** The signed-in account: the living rank remembers what she has already seen per account. */
+  owner?: string;
+  /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
+  active?: boolean;
+  /** «أهدافي» in the club, from «رتبتي». */
+  openGoals?: () => void;
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
   onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
@@ -70,6 +78,12 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
   const wallet = overview.wallet;
+  // The living rank: from the club's level points only (never the redeemable balance), shown at rest until the read is
+  // current, and with its place kept while it loads.
+  const club = overview.programme?.club_schema === 1 ? overview.programme : null;
+  const rank = useMemo(() => rankOf(club), [club]);
+  const rankView: RankView = { rank, loading: overview.loading && !overview.programme, failed: !overview.programme && overview.pointsError };
+  const trusted = !!rank && !overview.loading && !overview.pointsError;
   const [cardOpen, setCardOpen] = useState(false);
   const [photo, setPhoto] = useState<string>();
   useEffect(() => {
@@ -90,9 +104,10 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
   );
   const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
+    <RankScrollView contentContainerStyle={styles.page}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
-      <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard}
+      <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
       {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{overview.programme.target.name}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openProgramme}/></Card>}
@@ -117,9 +132,10 @@ export function AccountScreen({ profile, orders, hideAmounts, amountsLocked = fa
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
       {cardOpen && <CardSettings current={storefront.accountCard} save={saveCard} close={() => setCardOpen(false)}
-        preview={(options) => <ProfileCard preview profile={profile} photo={photo} overview={overview} options={options} hidden={hideAmounts} locked={amountsLocked}
+        preview={(options) => <ProfileCard preview profile={profile} photo={photo} overview={overview} options={options} rank={rankView} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />} />}
-    </ScrollView>
+    </RankScrollView>
+    </RankStage>
   );
 }
 
