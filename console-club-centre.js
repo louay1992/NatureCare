@@ -1,4 +1,5 @@
-// مركز نادي NatureCare: the console page for the club. It owns its state and DOM, survives the console's page repaints
+// مركز NatureCare Plus (formerly «مركز نادي NatureCare»): the console page for the marketers' points club, now part of
+// NatureCare Plus. It owns its state and DOM, survives the console's page repaints
 // (mount() re-attaches the same element), and keeps every server call in console-club-api.js.
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon } from "./console-views.js";
@@ -29,12 +30,14 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     membersView: { query: "", team: "", offset: 0, total: 0, rows: [], state: "idle", error: "" },
     member: null, issue: null, offer: null, campaign: null, wizard: null, wizardGoal: null, drawer: null,
   };
-  let saving = false, drawerDirty = false, returnFocus = null, startWizard = section === "goal-wizard", settleTimer = 0, memberRequest = 0, voucherRequest = 0, issueRequest = 0;
+  let mounted = false, saving = false, drawerDirty = false, returnFocus = null, startWizard = section === "goal-wizard", settleTimer = 0, memberRequest = 0, voucherRequest = 0, issueRequest = 0;
   const timers = {};
 
   const root = document.createElement("div");
   root.className = "club";
-  root.innerHTML = `<header class="club-hero"><div class="grow"><span class="eyebrow">NATURECARE CLUB</span><h1 title="النقاط والمتجر والاستبدال والقسائم والمسوّقات، في مساحة واحدة">مركز نادي NatureCare</h1></div>
+  // The page's name is the NatureCare Plus mark: the console's own logo (leaf mark and wordmark) with «Plus» smaller above
+  // the wordmark. Screen readers hear «مركز NatureCare Plus»; the drawn lockup is hidden from them.
+  root.innerHTML = `<header class="club-hero"><div class="grow"><h1 class="plus-heading" title="النقاط والمتجر والاستبدال والقسائم والمسوّقات، في مساحة واحدة"><span class="sr-only">مركز NatureCare Plus</span><span class="plus-lockup is-entering" data-plus-mark aria-hidden="true"><span class="brand-mark">${icon("leaf")}</span><span class="plus-word" dir="ltr"><small>Plus</small><b>NatureCare</b></span></span></h1><p>مركز الإدارة: النقاط والمتجر والاستبدال والقسائم والمسوّقات.</p></div>
     <div class="club-hero-actions"><span class="club-sync" data-club-sync role="status"></span><button type="button" class="button secondary icon-button" data-club-act="refresh" aria-label="تحديث بيانات النادي">${icon("arrows-clockwise")}<span>تحديث</span></button><button type="button" class="button primary" data-club-act="issue">${icon("ticket")}<span>إصدار قسيمة</span></button></div></header>
     <nav class="club-nav" aria-label="أقسام النادي"><div class="club-nav-track" data-club-nav></div><div data-club-nav-menu></div></nav>
     <div class="club-loading-line" data-club-line hidden></div>
@@ -722,6 +725,9 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
   return {
     element: root,
     mount(host) {
+      // The mark's entrance plays once per session: the first attachment keeps it, every later repaint shows it settled.
+      if (mounted) root.querySelector("[data-plus-mark]")?.classList.remove("is-entering");
+      mounted = true;
       host.replaceChildren(root);
       if (!overlay.isConnected) document.body.append(overlay);
       if (st.core === "idle") { paintChrome(); void reload(); } else { paintChrome(); }

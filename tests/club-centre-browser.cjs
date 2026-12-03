@@ -100,7 +100,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 
   // 1. Overview: KPIs with a qualifying line, one warning tile, the claims bar, attention items.
   let {page,errors,club,drawer,confirm,toast}=await open();
-  await club.getByRole('heading',{name:'مركز نادي NatureCare',level:1}).waitFor();
+  await club.getByRole('heading',{name:'مركز NatureCare Plus',level:1}).waitFor();
+  // The NatureCare Plus mark: the console's leaf mark and wordmark with «Plus» above, hidden from screen readers (the
+  // heading carries the name). Its entrance plays on the first attachment only; a repaint shows it settled.
+  const mark=club.locator('[data-plus-mark]');
+  assert.equal(await mark.getAttribute('aria-hidden'),'true');
+  assert.deepEqual(await mark.evaluate(m=>[m.querySelector('small').textContent,m.querySelector('b').textContent,!!m.querySelector('.brand-mark svg'),getComputedStyle(m.querySelector('.plus-word')).direction]),['Plus','NatureCare',true,'ltr']);
+  assert.ok(await mark.evaluate(m=>{const r=n=>m.querySelector(n).getBoundingClientRect();return r('small').bottom<=r('b').top+1&&Math.abs(r('small').right-r('b').right)<2&&r('.brand-mark').left>=r('b').right;}),
+   'the leaf mark leads as in the sidebar logo, and «Plus» sits above the wordmark at its end beside the mark');
+  assert.equal(await mark.evaluate(m=>m.classList.contains('is-entering')),true);
+  await page.evaluate(()=>window.club.mount(document.querySelector('#club')));
+  assert.equal(await mark.evaluate(m=>m.classList.contains('is-entering')),false,'a repaint does not replay the entrance');
   // Known totals for this fixture, worked out by hand: available 9,320 of 18,450 earned; redeemed in 30 days 900 from the
   // server's redeemed_30d, no previous window (the club started 1 December: redeemed_prev_30d is null, shown as «—»); 2 claims waiting, 3 open, 1 late (#900, 4 days); 2 active vouchers, 10,000 ل.س
   // outstanding, 1 expiring within 7 days (NC-0B3D-88E1); 3 live offers, 1 with 3 or fewer left (رصيد 50,000), 1 active

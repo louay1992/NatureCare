@@ -184,7 +184,7 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'العناية بالبشرة'}).waitFor();
   // 5) The marketer app's home cards open from the catalogue bar (on any tab) and save in the format the app reads.
   await open('cat-apps');
-  assert.equal(await page.getByRole('button',{name:'نادي NatureCare'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'NatureCare Plus'}).count(),0);
   await page.getByRole('button',{name:'إعلانات التطبيقات'}).click();
   await sheet.getByText('عرض الصيف').waitFor();
   const hf=sheet.locator('#home-card-editor');
@@ -248,8 +248,8 @@ window.supabase={createClient:()=>({
   await page.locator('.nav-item[href="/console#home"]').click();
   await page.locator('.nav-item[href="/console#catalogue"]').click();
   await page.locator('[data-action="sales-programme"]').waitFor({state:'attached'});
-  // The catalogue's «نادي NatureCare» button opens the club centre page (console-club-centre.js), not a modal.
-  await open('cat-apps');await page.getByRole('button',{name:'نادي NatureCare'}).click();
+  // The catalogue's «NatureCare Plus» button opens the club centre page (console-club-centre.js), not a modal.
+  await open('cat-apps');await page.getByRole('button',{name:'NatureCare Plus'}).click();
   await page.waitForFunction(()=>location.hash==='#points');
   const club=page.locator('main');
   const section=name=>club.getByRole('navigation',{name:'أقسام النادي'}).getByRole('button',{name,exact:true});

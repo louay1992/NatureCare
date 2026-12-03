@@ -665,7 +665,7 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 .payment-stats .metrics{margin:12px 0}.payment-stats tfoot td{font-weight:700;border-top:1px solid var(--line,#e1e7d9)}
 .payment-stats td small{display:block;color:var(--muted,#5f6a63);font-size:11px}.payment-captains{margin-top:12px}.payment-captains summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
 .checkout-settings .detail-grid{margin:8px 0 12px}
-/* مركز نادي NatureCare (console-club-centre.js). Console tokens only: paper and white carry the page (60), forest and
+/* مركز NatureCare Plus, formerly مركز نادي NatureCare (console-club-centre.js). Console tokens only: paper and white carry the page (60), forest and
    mint the structure and actions (30), gold marks the one accent per view (10). Motion: quiet for frequent actions
    (filters, tabs: 150-220ms), expressive only for issuing vouchers and adjusting points; exits are shorter than entries;
    everything is instant under prefers-reduced-motion (end of block). */
@@ -681,6 +681,28 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 .club-hero-actions .icon-button{width:44px;min-height:44px}
 .club-sync{font-size:11px;color:var(--muted);min-width:0}
 .club-hero-actions [aria-busy=true] .icon{animation:club-spin .9s linear infinite}
+/* The NatureCare Plus mark (owner's decision, 1 December 2026): the console's own logo exactly as the sidebar sets it,
+   the leaf brand-mark at the reading start and the NatureCare wordmark after it, with «Plus» smaller above the
+   wordmark's end beside the mark (where the sidebar puts «مركز الإدارة» under it). Colours are console tokens, so the three
+   accents (and any later theme that redefines them) carry it; «Plus» is the deep NatureCare gold (4.9:1 on paper). It enters once per session:
+   the tile settles from 92%, the wordmark fades, then «Plus» rises 4px (220-240ms, ease-out); repaints show it still. */
+.club-hero .plus-heading{font-size:inherit;line-height:1;letter-spacing:0;margin:0 0 2px}
+.plus-lockup{--plus-ink:var(--forest);--plus-gold:#8b6522;display:inline-flex;align-items:center;gap:12px;color:var(--plus-ink);vertical-align:middle}
+.plus-lockup .brand-mark{width:46px;height:46px;border-radius:14px}
+.plus-lockup .brand-mark>.icon{width:28px;height:28px}
+.plus-word{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+.plus-word small{display:block;font:700 13px/1 Arial,sans-serif;letter-spacing:1.6px;color:var(--plus-gold);margin:0 0 3px}
+.plus-word b{display:block;font:700 30px/1.05 Arial,sans-serif;letter-spacing:-1px;color:var(--plus-ink)}
+.plus-lockup.is-entering .brand-mark{animation:plus-tile-in .22s var(--club-in) both}
+.plus-lockup.is-entering .plus-word b{animation:plus-fade-in .22s var(--club-in) .04s both}
+.plus-lockup.is-entering .plus-word small{animation:plus-rise-in .24s var(--club-in) .12s both}
+@keyframes plus-tile-in{from{opacity:0;transform:scale(.92)}}
+@keyframes plus-fade-in{from{opacity:0}}
+@keyframes plus-rise-in{from{opacity:0;transform:translateY(4px)}}
+@media(prefers-reduced-motion:reduce){.plus-lockup .brand-mark,.plus-lockup .plus-word>*{animation:none!important}}
+:root[data-motion=reduced] .plus-lockup .brand-mark,:root[data-motion=reduced] .plus-lockup .plus-word>*{animation:none!important}
+@media(forced-colors:active){.plus-lockup{--plus-ink:CanvasText;--plus-gold:CanvasText}.plus-lockup .brand-mark{border:1px solid CanvasText}}
+@media(max-width:760px){.plus-lockup{gap:10px}.plus-lockup .brand-mark{width:40px;height:40px;border-radius:12px}.plus-lockup .brand-mark>.icon{width:24px;height:24px}.plus-word b{font-size:25px}.plus-word small{font-size:12px}}
 /* Section navigation: one track, a sliding ink under the current section. */
 .club-nav{position:sticky;top:0;z-index:6;background:var(--paper);margin-inline:-4px;padding:4px;border-radius:12px}
 .club-nav-track{position:relative;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding:4px;background:#fff;border:1px solid var(--line);border-radius:12px}
