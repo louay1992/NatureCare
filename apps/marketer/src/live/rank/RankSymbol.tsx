@@ -7,14 +7,16 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { AnimatedLogo } from "@naturecare/ui";
-import { restOf, scenePose, sweepPose, touchPose, upgradeFromPose, upgradeLeavePose, upgradePose, type Pose } from "./poses";
+import { isCore, restOf, scenePose, sweepPose, touchPose, upgradeFromPose, upgradeLeavePose, upgradePose, type Pose } from "./poses";
 import { SYMBOL_ART, type Layer, type RankColors, type Shape } from "./rankArt";
 import type { RankSymbol as Symbol } from "./rank";
 import type { SceneId } from "./scenes";
 
 /** The shared values one badge animates. `mode` 0 plays `scene` at `p`; 1 plays the upgrade at `up` (with `calm` 1,
- * reduced motion: the new symbol stays at rest and only cross-fades). */
+ * reduced motion: the new symbol stays at rest and only cross-fades). `hush` 0 keeps the motif back while the badge
+ * waits for its scene: the ring and the core stay (poses.ts CORE), exactly the first frame of every scene. */
 export type RankMotion = {
+  hush: SharedValue<number>;
   p: SharedValue<number>;
   scene: SharedValue<SceneId>;
   touch: SharedValue<number>;
@@ -81,7 +83,7 @@ function AnimatedLayer({ symbol, leaving, layer, size, colors, motion, id }: { s
   const style = useAnimatedStyle(() => {
     const q = poseOf(symbol, leaving, part, motion);
     const t = leaving ? touchPose(symbol, part, 0) : touchPose(symbol, part, motion.touch.get());
-    let o = q.o, r = q.r + t.r;
+    let o = leaving || isCore(symbol, part) ? q.o : q.o * motion.hush.get(), r = q.r + t.r;
     if (part === "rimLight" && !leaving) {
       const w = sweepPose(symbol, part, motion.sweep.get());
       if (w.o > o) { o = w.o; r = w.r; }

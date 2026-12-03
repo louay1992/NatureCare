@@ -14,8 +14,9 @@ export type StageApi = {
   active: boolean;
   /** Counts page visits, so a badge measures itself again on each one. */
   visit: number;
-  /** This visit's entrance is still to be decided: a candidate badge waits hidden (no flash of the rest pose before
-   * its scene starts from nothing), and appears quietly if the scene goes elsewhere. */
+  /** This visit's entrance is still to be decided: a candidate badge waits on its ring and core, the first frame of
+   * every scene (no flash of the rest pose before its scene), and its motif and name appear quietly if the scene goes
+   * elsewhere. */
   pending: boolean;
   /** Something is still to play in this visit (the entrance, or a confirmed upgrade): a badge that is off screen (the
    * page scrolled away) keeps looking until it is seen, then joins. */

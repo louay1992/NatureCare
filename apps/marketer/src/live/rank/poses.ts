@@ -21,6 +21,24 @@ export const PARTS = {
 } as const satisfies Record<RankSymbol, readonly string[]>;
 export type PartId = (typeof PARTS)[RankSymbol][number];
 
+/** The parts that are always there: no scene starts from an empty disc. The ring and the symbol's core stay at rest
+ * through every scene and only the motif moves; the motif starts from nothing, so a badge can wait on its core alone
+ * before its scene (RankBadge) and the scene picks up from that frame. */
+export const CORE = {
+  twig: ["whole", "ring", "stem"],
+  flower: ["whole", "ring", "base", "center"],
+  wreath: ["whole", "ring", "halfR", "halfL", "knot"],
+  medal: ["whole", "rim", "logo"],
+} as const satisfies Record<RankSymbol, readonly string[]>;
+export function isCore(symbol: RankSymbol, part: string): boolean {
+  "worklet";
+  if (part === "whole" || part === "ring") return true;
+  if (symbol === "twig") return part === "stem";
+  if (symbol === "flower") return part === "base" || part === "center";
+  if (symbol === "wreath") return part === "halfR" || part === "halfL" || part === "knot";
+  return part === "rim" || part === "logo";
+}
+
 export const REST: Pose = { o: 1, x: 0, y: 0, s: 1, r: 0, d: 1 };
 const HIDDEN: Pose = { o: 0, x: 0, y: 0, s: 1, r: 0, d: 1 };
 /** Lights, the drop and the glow only exist while something happens; every other part is there at rest. */
@@ -238,13 +256,15 @@ function medalPose(scene: string, part: string, p: number): Pose {
 }
 
 /** Where `part` is at progress `p` of `scene`. p ≥ 1 is the rest pose. */
+/** The motif's first moment: whatever a scene does with a part, it rises from nothing over this much of the scene. */
+const MOTIF_IN = 0.08;
 export function scenePose(symbol: RankSymbol, scene: SceneId, part: string, p: number): Pose {
   "worklet";
   if (p >= 1) return restOf(part);
-  if (symbol === "twig") return twigPose(scene, part, p);
-  if (symbol === "flower") return flowerPose(scene, part, p);
-  if (symbol === "wreath") return wreathPose(scene, part, p);
-  return medalPose(scene, part, p);
+  if (isCore(symbol, part)) return REST;
+  const q = symbol === "twig" ? twigPose(scene, part, p) : symbol === "flower" ? flowerPose(scene, part, p)
+    : symbol === "wreath" ? wreathPose(scene, part, p) : medalPose(scene, part, p);
+  return p < MOTIF_IN ? { ...q, o: q.o * (p / MOTIF_IN) } : q;
 }
 
 /** The rank name: a whole word or phrase, faded in, or revealed with a mask that keeps the letters joined (`d`). */
@@ -310,10 +330,12 @@ export function upgradeFromPose(u: number, adjacent: boolean): Pose {
 export function upgradePose(symbol: RankSymbol, part: string, u: number, adjacent: boolean): Pose {
   "worklet";
   if (u >= 1) return restOf(part);
-  if (!adjacent) {
-    // Compressed first scene of the new rank, after the old symbol has gone.
+  if (!adjacent || symbol === "twig") {
+    // Compressed first scene of the new rank, after the old symbol has gone. Its core is there from the scene's first
+    // frame, so it fades in only as the old symbol dissolves.
     const first = symbol === "twig" ? "firstLeaf" : symbol === "flower" ? "bloom" : symbol === "wreath" ? "complete" : "crowning";
-    return scenePose(symbol, first, part, seg(u, 0.25, 0.95));
+    const q = scenePose(symbol, first, part, seg(u, 0.25, 0.95));
+    return { ...q, o: q.o * seg(u, 0.2, 0.34) };
   }
   if (symbol === "flower") {
     const k = petalIndex(part);
@@ -344,7 +366,7 @@ export function upgradePose(symbol: RankSymbol, part: string, u: number, adjacen
     if (part === "glint") return P(bell(seg(u, 0.86, 1)), 0, 0, mix(0.5, 1.1, seg(u, 0.86, 1)));
     return restOf(part);
   }
-  return scenePose(symbol, "firstLeaf", part, seg(u, 0.25, 0.95));
+  return restOf(part);
 }
 
 /** The previous symbol, part by part, on its way out during one growth step (`to` is the new symbol):

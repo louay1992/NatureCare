@@ -7,7 +7,7 @@ import { adjacentSymbols, previousRank, rankA11yLabel, rankOf, rankTiers, symbol
 import { nextScene, RANK_SCENES, RANK_TIMING, sceneTitle, type SceneId } from "../src/live/rank/scenes.ts";
 import { acknowledge, emptyMemory, heldRank, lastScene, memoryKey, pendingUpgrade, rankShift, readMemory, reconcile, rememberScene, wasHigher } from "../src/live/rank/memory.ts";
 import { initialStage, stageReducer, type StageEvent, type StageState } from "../src/live/rank/stage.ts";
-import { PARTS, REST, restOf, scenePose, touchPose, titlePose, upgradeFromPose, upgradeLeavePose, upgradePose, upgradeTitle, type Pose } from "../src/live/rank/poses.ts";
+import { CORE, PARTS, REST, restOf, scenePose, touchPose, titlePose, upgradeFromPose, upgradeLeavePose, upgradePose, upgradeTitle, type Pose } from "../src/live/rank/poses.ts";
 
 const defaults: RankTier[] = [
   { id: 1, title: "بداية", threshold: 0, benefits: "" },
@@ -293,6 +293,20 @@ const close = (a: Pose, b: Pose, label: string) => {
   for (const k of ["o", "x", "y", "s", "r", "d"] as const) assert.ok(Math.abs(a[k] - b[k]) < 1e-6, `${label}: ${k} ${a[k]} ≠ ${b[k]}`);
 };
 const finite = (q: Pose, label: string) => { for (const v of Object.values(q)) assert.ok(Number.isFinite(v), label + " is finite"); };
+
+test("no scene starts from an empty disc: the ring and the core are there at rest, only the motif moves", () => {
+  for (const symbol of ["twig", "flower", "wreath", "medal"] as const) {
+    const core: readonly string[] = CORE[symbol];
+    for (const scene of RANK_SCENES[symbol]) for (const part of PARTS[symbol]) {
+      if (core.includes(part)) for (let p = 0; p <= 1.0001; p += 0.05) close(scenePose(symbol, scene, part, p), REST, `${scene}: ${part} stays at rest`);
+      // The motif starts from nothing in every scene of the symbol, so the badge can wait on the core alone.
+      else assert.equal(scenePose(symbol, scene, part, 0).o, 0, `${scene}: ${part} starts from nothing`);
+    }
+    // An upgrade never shows the new symbol over the old one on its first frame (a jump included).
+    for (const part of PARTS[symbol]) for (const adjacent of [true, false])
+      if (part !== "whole") assert.equal(upgradePose(symbol, part, 0, adjacent).o, 0, `upgrade to ${symbol}: ${part} hidden at the start`);
+  }
+});
 
 test("every scene, touch and upgrade settles on the same complete badge at rest", () => {
   for (const symbol of ["twig", "flower", "wreath", "medal"] as const) {

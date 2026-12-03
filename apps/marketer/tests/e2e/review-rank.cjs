@@ -138,10 +138,27 @@ async function runRankReview({ page, shot, fixture, out }) {
   if (!(process.env.DESIGN_THEME === "night" || process.env.DESIGN_TEXT_SIZE === "larger")) assert.equal(base, 0, "the badge in the hidden «حسابي» tab has not played");
   await page.waitForTimeout(600);
   assert.equal((await read(page, account)).plays, base, "nothing plays in the hidden tab");
-  // First visit: one entrance of the flower (متألقة), the name and the balance never move.
+  // First visit: one entrance of the flower (متألقة), the name and the balance never move. While the stage decides,
+  // the badge waits on its ring and core: some of the symbol shows in every frame, never a blank badge.
+  await page.evaluate((s) => {
+    const frames = (window.__rankWait = []);
+    const tick = () => {
+      const e = document.querySelector(s);
+      const phase = e?.getAttribute("data-rank-phase");
+      if (e && e.getBoundingClientRect().width > 0) frames.push(Math.max(0, ...[...e.querySelectorAll("svg")].map((g) => {
+        let o = 1;
+        for (let n = g; n && n !== e.parentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+        return o;
+      })));
+      if (phase !== "entrance") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, sel(account));
   await tab("حسابي").click();
   await page.locator(sel(account)).scrollIntoViewIfNeeded();
   await waitPhase(page, account, "entrance");
+  const waited = await page.evaluate(() => window.__rankWait);
+  assert.ok(waited.length > 0 && waited.every((o) => o > 0.5), `the badge is never blank before its scene (${JSON.stringify(waited)})`);
   const first = await read(page, account);
   assert.equal(first.symbol, "flower");
   assert.ok(SCENES.flower.includes(first.scene), "a scene of متألقة: " + first.scene);

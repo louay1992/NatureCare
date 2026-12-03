@@ -120,11 +120,11 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const colors = useMemo(() => rankColors(palette, theme, tone, symbol), [palette, theme, tone, symbol]);
   const disc = DISC[size];
 
-  const p = useSharedValue(1), sceneValue = useSharedValue<SceneId>(RANK_SCENES[symbol][0]), touchValue = useSharedValue(0),
+  const hush = useSharedValue(1), p = useSharedValue(1), sceneValue = useSharedValue<SceneId>(RANK_SCENES[symbol][0]), touchValue = useSharedValue(0),
     sweep = useSharedValue(0), up = useSharedValue(1), mode = useSharedValue(0), adjacent = useSharedValue(true), calm = useSharedValue(0);
   // One stable object, so the memoised symbol art never re-renders for it.
-  const motion = useMemo<RankMotion>(() => ({ p, scene: sceneValue, touch: touchValue, sweep, up, mode, adjacent, calm }),
-    [p, sceneValue, touchValue, sweep, up, mode, adjacent, calm]);
+  const motion = useMemo<RankMotion>(() => ({ hush, p, scene: sceneValue, touch: touchValue, sweep, up, mode, adjacent, calm }),
+    [hush, p, sceneValue, touchValue, sweep, up, mode, adjacent, calm]);
   const [shownScene, setShownScene] = useState<SceneId | null>(null);
   const [plays, setPlays] = useState(0);
   const [from, setFrom] = useState<RankFrom | null>(null);
@@ -176,6 +176,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const playScene = useCallback((scene: SceneId, staged: boolean, token: number, done?: Play["done"]) => {
     const id = begin("entrance", staged, token, done);
     setShownScene(scene);
+    cancelAnimation(motion.hush);
+    motion.hush.set(1); // the scene's first frame is the waiting frame: the motif starts from nothing
     motion.mode.set(0);
     motion.scene.set(scene);
     if (live.current.reduced) {
@@ -199,6 +201,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const { rank: current, reduced: calm, impact: tap } = live.current;
     if (!current) return;
     const id = begin("upgrade", staged, token, done);
+    cancelAnimation(motion.hush);
+    motion.hush.set(1);
     setFrom(previous);
     setShownScene(null);
     motion.adjacent.set(adjacentSymbols(previous.symbol, current.symbol));
@@ -318,14 +322,18 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   }, [looking, check]);
   useEffect(() => () => { if (slot) live.current.stage?.gone(slot); }, [slot]);
 
-  // ---- waiting hidden while this visit's entrance is decided (no flash of the rest pose) ----
-  const veiled = staged && !!rank && stage!.pending && settledVisit !== visitKey && phase === "rest";
-  const wasVeiled = useRef(veiled);
+  // ---- waiting on its core while this visit's entrance is decided ----
+  // The ring, the core and the frame stay (never a blank badge); only the motif and the name wait, which is exactly the
+  // first frame of every scene, so the scene picks up from it and the rest pose never flashes first. An upgrade still to
+  // play starts from the complete old rank, so nothing waits then.
+  const veiled = staged && !!rank && stage!.pending && !held && settledVisit !== visitKey && phase === "rest";
+  const wasVeiled = useRef(false);
   useLayoutEffect(() => {
-    // The scene went elsewhere (or nothing plays): appear quietly.
-    if (wasVeiled.current && !veiled && !playing.current) setFadeKey((k) => k + 1);
+    if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); }
+    // The scene went elsewhere (or nothing plays): the motif and the name appear quietly.
+    else if (wasVeiled.current && !playing.current) motion.hush.set(withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
     wasVeiled.current = veiled;
-  }, [veiled]);
+  }, [veiled]); // eslint-disable-line react-hooks/exhaustive-deps -- shared values are stable
   useEffect(() => {
     if (!veiled) return;
     // Not on screen or never chosen: never stay hidden.
@@ -339,7 +347,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const titleStyle = useAnimatedStyle(() => {
     if (motion.mode.get() === 1) return { opacity: swapOf(motion.up.get(), motion.calm.get() === 1).after, transform: [{ translateY: 0 }, { scale: 1 }] };
     const t = titlePose(symbol, motion.scene.get(), motion.p.get());
-    return { opacity: t.o, transform: [{ translateY: t.y }, { scale: t.s }] };
+    return { opacity: t.o * motion.hush.get(), transform: [{ translateY: t.y }, { scale: t.s }] };
   });
   const oldTitleStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).before : 0 }));
   // «وصلتِ إلى …» is wiped in from the right as a whole line, opaque, so the line it covers (the team, or the caption)
@@ -349,7 +357,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const lineStyle = useAnimatedStyle(() => ({ opacity: motion.calm.get() === 1 ? lineD.get() : lineD.get() > 0.001 ? 1 : 0 }));
   // The caption it replaces is gone by the time half of the line is shown.
   const captionStyle = useAnimatedStyle(() => ({ opacity: 1 - clamp01(lineD.get() * (motion.calm.get() === 1 ? 1 : 2)) }));
-  const sprigStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).o }));
+  const sprigStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).o * motion.hush.get() }));
   const band = Math.max(8, disc * 0.3);
   const shineStyle = useAnimatedStyle(() => {
     let q = motion.mode.get() === 1 ? (motion.calm.get() === 1 ? { o: 0, d: 0 } : upgradePose(symbol, "shine", motion.up.get(), motion.adjacent.get()))
@@ -420,18 +428,17 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   </View>;
   const label = onPress === null ? `رتبتك ${shownTitle}` : rankA11yLabel({ tier: { title: shownTitle } });
   const fade = fadeKey > 0 ? FadeIn.duration(RANK_TIMING.fade).reduceMotion(ReduceMotion.Never) : undefined;
-  const hidden = veiled ? { opacity: 0 } : null;
 
   let body: React.ReactNode;
   if (size === "compact") {
     body = <Animated.View style={[styles.pill, { backgroundColor: colors.frameFill, borderWidth: symbol === "medal" ? 1.5 : 1 }, frameStyle]}>
-      <Animated.View key={fadeKey} entering={fade} style={[styles.pillInner, hidden]}>
+      <Animated.View key={fadeKey} entering={fade} style={styles.pillInner}>
         {symbolView}
         <View style={styles.shrink}>{title}</View>
       </Animated.View>
     </Animated.View>;
   } else if (size === "large") {
-    body = <Animated.View key={fadeKey} entering={fade} style={[styles.largeRow, hidden]}>
+    body = <Animated.View key={fadeKey} entering={fade} style={styles.largeRow}>
       {symbolView}
       <View style={styles.flex}>
         <View>
@@ -447,7 +454,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
       </View>
     </Animated.View>;
   } else {
-    body = <Animated.View key={fadeKey} entering={fade} style={[styles.heroColumn, hidden]}>
+    body = <Animated.View key={fadeKey} entering={fade} style={styles.heroColumn}>
       {symbolView}
       <View style={styles.heroTitle}>{title}</View>
       {sprig}
