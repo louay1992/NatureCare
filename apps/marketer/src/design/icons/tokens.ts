@@ -25,6 +25,8 @@ export const iconTiming = {
   problem: 1100,
   /** Notifications arriving within this window of the last ring answer together: no second ring, the count of all. */
   batchWindow: 5000,
+  /** Coming back to a place counts as a new visit after this long away (or after the background, or a launch). */
+  revisitAfter: 30_000,
   /** After the style is switched, entrances are skipped for this long (nothing replays all at once). */
   quietAfterSwitch: 900,
   /** A flying thumbnail lands in the bag after this long (CartFly). The bag receives on landing, not before. */

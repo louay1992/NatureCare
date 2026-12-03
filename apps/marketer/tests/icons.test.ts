@@ -6,7 +6,7 @@ import { defaultAppearance, iconStyles, readAppearance, type AppearanceOptions }
 import { appearanceKey, createAppearanceStore, type AppearanceStorage } from "../src/design/appearanceStore.ts";
 import { appearanceFields } from "../src/live/storefront/draftFields.ts";
 import { draftChanges } from "../../../packages/naturecare-ui/src/draft.ts";
-import { createEntranceMemory } from "../src/design/icons/memory.ts";
+import { createEntranceMemory, createVisitTracker } from "../src/design/icons/memory.ts";
 import { badgeText, badgeWidth } from "../src/design/icons/badge.ts";
 import { BAG_HINT_MS, bagReducer, initialBag, type BagEvent, type BagState } from "../src/design/icons/bag.ts";
 import { BELL_BATCH_MS, bellMode, bellReducer, initialBell, type BellState } from "../src/design/icons/bell.ts";
@@ -124,6 +124,35 @@ test("an icon enters once per real visit, not on re-render, refresh, sheet close
   assert.equal(memory.claim("home:4", "gear"), false, "the same account keeps its memory");
   memory.setAccount("u2");
   assert.equal(memory.claim("home:4", "gear"), true, "switching account forgets it");
+});
+
+test("a real visit: a launch, a return from the background, or coming back after half a minute (not tab hopping)", () => {
+  let now = 0;
+  const visits = createVisitTracker(() => now, iconTiming.revisitAfter);
+  let changes = 0;
+  visits.subscribe(() => { changes += 1; });
+  assert.equal(visits.count("home"), 0);
+  visits.arrive("home");
+  assert.equal(visits.count("home"), 1, "the launch is the first visit");
+  visits.arrive("home");
+  assert.equal(visits.count("home"), 1, "a re-render or refresh is the same visit");
+  visits.leave("home");
+  now += 5_000;
+  visits.arrive("home");
+  assert.equal(visits.count("home"), 1, "hopping to another tab and back is the same visit");
+  visits.leave("home");
+  now += iconTiming.revisitAfter;
+  visits.arrive("home");
+  assert.equal(visits.count("home"), 2, "coming back after a while is a new visit");
+  visits.background();
+  now += 1;
+  visits.arrive("home");
+  assert.equal(visits.count("home"), 3, "coming back from the background is a new visit");
+  visits.arrive("cart");
+  assert.equal(visits.count("cart"), 1, "places count apart");
+  assert.equal(changes, 4);
+  visits.clear();
+  assert.equal(visits.count("home"), 0, "a new account starts again");
 });
 
 test("badge text is the real count up to 99+, in a box that never clips it", () => {

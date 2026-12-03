@@ -4,7 +4,7 @@
 // event → state → motion → settle map. Inside the checkout the same bag waits, confirms or refuses an order send.
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Path } from "react-native-svg";
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { interpolateColor, useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { bags, dash, familyStroke, tintOpacity } from "./glyphs";
 import { bagReducer, initialBag, type BagMotion, type BagShape, type BagState } from "./bag";
@@ -210,35 +210,31 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
   const body = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() * unit }, { translateY: lift.get() * unit }, { rotate: `${tilt.get()}deg` },
     { scaleX: 1 + 0.06 * squash.get() }, { scaleY: 1 - 0.08 * squash.get() }] }));
   const handleStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${handle.get()}deg` }, { scaleY: opening.get() }] }));
-  const weightStyle = useAnimatedStyle(() => ({ opacity: weight.get() }));
-  const leafStyle = useAnimatedStyle(() => ({ opacity: 1 - check.get() }));
-  const alarmStyle = useAnimatedStyle(() => ({ opacity: alarm.get() }));
-  // While the order is sending, the outline steps back so the travelling path reads as the waiting state.
-  const outlineStyle = useAnimatedStyle(() => ({ opacity: 1 - 0.55 * busy.get() }));
+  // Two layers only (the handle, and the body with everything drawn on it); the body's weight, the refusal tint and the
+  // waiting state are paint changes of the same path, so a list of bags stays cheap to draw.
+  const danger = palette.danger;
+  const bodyProps = useAnimatedProps(() => ({
+    stroke: interpolateColor(alarm.get(), [0, 1], [color, danger]),
+    fill: interpolateColor(alarm.get(), [0, 1], [color, danger]),
+    fillOpacity: tintOpacity * (1 + weight.get()),
+    strokeOpacity: 1 - 0.55 * busy.get(),
+  }));
+  const leafProps = useAnimatedProps(() => ({ opacity: 1 - check.get() }));
   const checkDash = dash(drawing.checkLength);
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: checkDash.hidden * (1 - check.get()) }));
   const travelProps = useAnimatedProps(() => ({ strokeDashoffset: travel.get(), strokeOpacity: busy.get() }));
   return (
     <IconFrame size={size} testID={testID}>
       <Animated.View style={[{ position: "absolute", width: size, height: size, transformOrigin: "50% 88%" }, body]}>
-        <Part size={size} style={weightStyle}>
-          <Path d={drawing.body} fill={color} fillOpacity={tintOpacity} />
-        </Part>
         <Part size={size} origin={drawing.origin} style={handleStyle}>
           <Path d={drawing.handle} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round"
             fill={shape === "box" ? color : "none"} fillOpacity={shape === "box" ? tintOpacity : 0} />
         </Part>
-        <Part size={size} style={outlineStyle}>
-          <Path d={drawing.body} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
-          {drawing.details && <Path d={drawing.details} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />}
-        </Part>
-        <Part size={size} style={leafStyle}>
-          <Path d={drawing.leaf} fill={palette.gold} stroke={color} strokeWidth={1} strokeLinejoin="round" />
-        </Part>
-        <Part size={size} style={alarmStyle}>
-          <Path d={drawing.body} stroke={palette.danger} strokeWidth={familyStroke} strokeLinejoin="round" fill={palette.danger} fillOpacity={0.12} />
-        </Part>
         <Part size={size}>
+          <Drawn d={drawing.body} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color}
+            fillOpacity={tintOpacity * (full ? 2 : 1)} animatedProps={bodyProps} />
+          {drawing.details && <Path d={drawing.details} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />}
+          <Drawn d={drawing.leaf} fill={palette.gold} stroke={color} strokeWidth={1} strokeLinejoin="round" opacity={order === "sent" ? 0 : 1} animatedProps={leafProps} />
           <Drawn d={drawing.body} stroke={color} strokeWidth={familyStroke + 0.5} strokeLinecap="round" strokeLinejoin="round"
             strokeDasharray={`${drawing.outline * 0.28} ${drawing.outline * 0.72}`} strokeDashoffset={0} strokeOpacity={order === "sending" ? 1 : 0} animatedProps={travelProps} />
           <Drawn d={drawing.check} stroke={accent ?? palette.success} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"

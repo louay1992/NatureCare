@@ -9,7 +9,7 @@ export { EyeGlyph, EyeDemo } from "./EyeIcon";
 export { IconBadge, type BadgeBeat } from "./IconBadge";
 export { IconRuntime, useAppActive, useEntrance, useFirstVisible, useIconMotion, useIconStyle, useSignal, useVisit } from "./runtime";
 export { bagHints, preferenceSaves, pushStatus, resetIconSignals } from "./signals";
-export { entranceMemory } from "./memory";
+export { entranceMemory, visitTracker } from "./memory";
 export { iconTiming, staggerDelay } from "./tokens";
 export { badgeText } from "./badge";
 export { bellMode, type BellMode } from "./bell";

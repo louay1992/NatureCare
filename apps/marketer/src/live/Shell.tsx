@@ -479,9 +479,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   });
   const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
-  // Real visits for the animated icons' entrances: each return to the home tab, each arrival in the cart.
-  const homeVisit = useVisit(!top && tab === "home");
-  const cartVisit = useVisit(top?.k === "cart");
+  // Real visits for the animated icons' entrances: a launch, a return from the background, or coming back after a while.
+  const homeVisit = useVisit("home", !top && tab === "home");
+  const cartVisit = useVisit("cart", top?.k === "cart");
   const unreadCount = activity?.unread ?? 0;
   // The header's three icons enter as one wave: what carries news first (unread, a filled bag), the gear last.
   const headerOrder = [unreadCount > 0 && "bell", cartCount > 0 && "bag", "gear", unreadCount === 0 && "bell", cartCount === 0 && "bag"].filter(Boolean);

@@ -3,7 +3,7 @@
 // appears only when that save resolves. See gear.ts for the event → state → motion → settle map.
 import React, { useEffect, useReducer, useRef } from "react";
 import { Circle, Path } from "react-native-svg";
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { interpolateColor, useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { dash, gear, familyStroke, tintOpacity } from "./glyphs";
 import { gearReducer, initialGear, type GearMotion } from "./gear";
@@ -14,6 +14,7 @@ import { useEntrance, useIconMotion, useSignal } from "./runtime";
 import { useIconTimers } from "./timers";
 
 const Check = Animated.createAnimatedComponent(Path);
+const Hub = Animated.createAnimatedComponent(Circle);
 /** Saves already shown by a gear that came back to the screen after they finished (shown once). */
 const recalled = new Set<number>();
 
@@ -142,19 +143,22 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
     }
   }, [saves, recall, save]);
   const recalledOnMount = useRef(false);
+  const delayAtMount = useRef(delay);
   useEffect(() => {
     if (!recall || recalledOnMount.current) return;
     recalledOnMount.current = true;
     const last = preferenceSaves.state.get();
     if (last.phase === "saved" && !recalled.has(last.id) && Date.now() - last.at < iconTiming.recentSave) {
       recalled.add(last.id);
-      // After its entrance (the frame turns, then the hub becomes the check).
-      timers.after(delay + iconTiming.entrance, () => {
+      // After its entrance (the frame turns, then the hub becomes the check). Its own timer: a motion's timers are
+      // cleared by the next motion, the entrance included.
+      const timer = setTimeout(() => {
         dispatch({ type: "saveStart", id: last.id });
         dispatch({ type: "saveEnd", id: last.id, ok: true });
-      });
+      }, delayAtMount.current + iconTiming.entrance);
+      return () => clearTimeout(timer);
     }
-  }, [recall, delay, timers]);
+  }, [recall]);
   useEffect(() => {
     if (!adjusts) return;
     return preferenceSaves.adjusted.on(() => dispatch({ type: "adjust" }));
@@ -197,7 +201,12 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
 
   const frame = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
   const hubStyle = useAnimatedStyle(() => ({ opacity: hubShown.get(), transform: [{ scale: hub.get() }] }));
-  const alarmStyle = useAnimatedStyle(() => ({ opacity: alarm.get() * hubShown.get(), transform: [{ scale: hub.get() }] }));
+  // The refusal tints the hub itself (a paint change), so the gear keeps four layers.
+  const gold = palette.gold, danger = palette.danger, dangerSoft = palette.dangerSoft;
+  const hubProps = useAnimatedProps(() => ({
+    fill: interpolateColor(alarm.get(), [0, 1], [gold, dangerSoft]),
+    stroke: interpolateColor(alarm.get(), [0, 1], [color, danger]),
+  }));
   const loadingStyle = useAnimatedStyle(() => ({ opacity: loading.get(), transform: [{ rotate: `${loadingTurn.get()}deg` }] }));
   const checkDash = dash(gear.checkLength);
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: checkDash.hidden * (1 - check.get()) }));
@@ -212,10 +221,7 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
           strokeDasharray={`${gear.loadingLength * 0.3} ${gear.loadingLength * 0.7}`} />
       </Part>
       <Part size={size} style={hubStyle}>
-        <Circle cx={12} cy={12} r={gear.hubRadius} stroke={color} strokeWidth={stroke} fill={palette.gold} />
-      </Part>
-      <Part size={size} style={alarmStyle}>
-        <Circle cx={12} cy={12} r={gear.hubRadius} stroke={palette.danger} strokeWidth={stroke} fill={palette.dangerSoft} />
+        <Hub cx={12} cy={12} r={gear.hubRadius} stroke={color} strokeWidth={stroke} fill={palette.gold} animatedProps={hubProps} />
       </Part>
       <Part size={size}>
         <Check d={gear.check} stroke={palette.success} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"
