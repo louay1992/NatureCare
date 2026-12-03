@@ -137,7 +137,7 @@ async function runClubReview({ page, shot, fixture, out }) {
     const firstTop = await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).evaluate((e) => e.getBoundingClientRect().top);
     assert.ok(firstTop < (await page.evaluate(() => window.innerHeight)) - 110, `the first reward starts on the first screen (top ${Math.round(firstTop)})`);
   }
-  await page.getByLabel("رصيدك 130 نقطة متاحة", { exact: true }).waitFor();
+  await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor();
   await snap("02-store");
   await noHorizontalOverflow("store");
   await page.getByText("بقيت 3 قطع فقط", { exact: true }).scrollIntoViewIfNeeded();

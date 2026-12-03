@@ -95,3 +95,20 @@ test("ready vouchers are counted in Arabic, with the dual", async () => {
   assert.equal(readyVouchersLine(11), "11 قسيمة جاهزة للاستخدام");
   assert.equal(readyVouchersLine(2, ""), "قسيمتان جاهزتان");
 });
+
+test("the hidden-amounts mask catches every way an admin writes money, and nothing else", async () => {
+  const { maskMoney } = await import("../src/live/storefront/club.ts");
+  const masked = (text: string) => maskMoney(text, true);
+  for (const [text, want] of [
+    ["25,000 ليرة", "•••• ل.س"], ["25,000 ليرات", "•••• ل.س"], ["جائزة 50 ألف ليرة سورية", "جائزة •••• ل.س"], ["25,000 ليرةً", "•••• ل.س"],
+    ["ل.س 25,000", "•••• ل.س"], ["SYP 25,000", "•••• ل.س"], ["S.P. 5000", "•••• ل.س"],
+    ["25,000 ل. س", "•••• ل.س"], ["25,000 ل س", "•••• ل.س"], ["25000 SYP", "•••• ل.س"],
+    ["25 ألف", "•••• ل.س"], ["1.5 مليون ليرة", "•••• ل.س"], ["٢٥٬٠٠٠ ل.س", "•••• ل.س"], ["25 000 ل.س", "•••• ل.س"],
+    ["قسيمة 25,000 ل.س تُضاف إلى الرصيد", "قسيمة •••• ل.س تُضاف إلى الرصيد"],
+    ["طلب 104 بقيمة 86,000 ل.س", "طلب 104 بقيمة •••• ل.س"],
+  ]) assert.equal(masked(text), want, text);
+  // Points, order numbers, dates and words that merely contain «لس» stay as they are.
+  for (const text of ["130 نقطة", "طلب #42", "تحديث جائزتك #42", "2 كانون الأول 2026", "2026/12/03", "نقاط طلب 103", "مجلس 5 أعضاء", "3 لسنة", "بقيت 3 قطع فقط"])
+    assert.equal(masked(text), text, text);
+  assert.equal(maskMoney("25,000 ليرة", false), "25,000 ليرة", "shown amounts are untouched");
+});
