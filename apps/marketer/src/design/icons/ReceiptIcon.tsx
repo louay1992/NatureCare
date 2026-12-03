@@ -2,7 +2,8 @@
 // leftwards (Arabic reading order; the glyph itself is not mirrored).
 //   enter (once per visit)   → the paper settles and its lines are drawn in sequence (≤ 460 ms).
 //   press                    → the foot of the paper lifts a little and comes back (110 / 170 ms). No redraw.
-//   inside the pickups (PickupStateMark), from the request as the server sent it:
+//   inside the pickups (PickupStateMark), from the request as the server sent it, drawn once its container stands
+//   (the detail sheet has risen, or the paid receipt's paper has landed: the container first, then its content):
 //     waiting   → the first line drawn, the second half-way: it is on its way.
 //     approved  → every line drawn: assigned and being carried out.
 //     executed  → the last line gives way to a drawn check, only for a request that is really paid.
@@ -16,7 +17,7 @@ import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type Shar
 import { usePalette } from "../Theme";
 import { dash, familyStroke, tintOpacity } from "./glyphs";
 import { receipt } from "./glyphs-account";
-import { receiptPose, type PickupStage, type ReceiptPose } from "./account-states";
+import { accountTiming, receiptPose, type PickupStage, type ReceiptPose } from "./account-states";
 import { IconFrame, Part, ease, halt, later, sequence } from "./parts";
 import { press, release, useRowIcon, type RowIconProps } from "./account-kit";
 import { useIconMotion } from "./runtime";
@@ -94,7 +95,11 @@ export function ReceiptIcon(props: RowIconProps) {
 
 /** The stage of a pickup request inside «طلبات القبض» (the detail sheet). Draws its stage when it appears, and moves
  *  only what differs when the stage changes while it is open. */
-export function PickupStateMark({ stage, size = 28, color, testID = "brand-pickup-stage" }: { stage: PickupStage; size?: number; color: string; testID?: string }) {
+export function PickupStateMark({ stage, size = 28, color, on = "sheet", testID = "brand-pickup-stage" }: {
+  stage: PickupStage; size?: number; color: string; testID?: string;
+  /** Where it stands: the detail sheet (drawn once it has risen) or the paid receipt's paper (once it has landed). */
+  on?: "sheet" | "receipt";
+}) {
   const { reduced, active } = useIconMotion();
   const target = receiptPose(stage);
   const v = useReceiptValues(reduced ? target : { ...target, lines: [0, 0, 0], check: 0, cross: 0 });
@@ -102,8 +107,9 @@ export function PickupStateMark({ stage, size = 28, color, testID = "brand-picku
   useEffect(() => {
     if (reduced || !active) { v.set(target); first.current = false; return; }
     halt(...v.all);
-    // The lines first (right to left), then the stage's mark: a check only after the lines of a paid request.
-    const base = first.current ? 60 : 0;
+    // The lines first (right to left), then the stage's mark: a check only after the lines of a paid request. Opening,
+    // it waits for its container to stand; a later change of stage (a live cancel) redraws at once.
+    const base = first.current ? (on === "receipt" ? accountTiming.receiptLand : accountTiming.sheetRise) : 0;
     first.current = false;
     target.lines.forEach((value, i) => v.lines[i].set(later(base + i * 60, ease(value, 200))));
     v.paper.set(ease(target.outline, 200));

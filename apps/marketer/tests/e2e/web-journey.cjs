@@ -380,6 +380,8 @@ const server = http.createServer((q, r) => {
     return;
   }
   if (process.env.REVIEW_ICONS_ACCOUNT === "1") {
+    // ACCOUNT_LAYOUT=1: the account rows with a long name (the layout review).
+    if (process.env.ACCOUNT_LAYOUT === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
     await require("./review-icons-account.cjs").runAccountIconsReview({ page, shot, out, fixture: accountIconsReview });
     assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
     return;

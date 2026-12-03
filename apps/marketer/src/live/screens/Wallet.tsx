@@ -263,7 +263,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         {selected.status === "paid" ? <>
           <Receipt title={selected.withdrawal?.request_no ? `إيصال طلب القبض رقم ${selected.withdrawal.request_no}` : "إيصال صرف طلب القبض"}
             number={selected.withdrawal?.request_no ?? "—"} rows={receiptRows}
-            mark={animatedIcons && selected.withdrawal ? <PickupStateMark stage={pickupStage(selected.withdrawal)} size={34} color={color.brand} /> : undefined} />
+            mark={animatedIcons && selected.withdrawal ? <PickupStateMark stage={pickupStage(selected.withdrawal)} size={34} color={color.brand} on="receipt" /> : undefined} />
           <Button title="مشاركة الإيصال" variant="secondary" disabled={hidden} onPress={() => void Share.share({
             message: [`إيصال NatureCare · طلب القبض ${selected.withdrawal?.request_no ?? ""}`,
               ...receiptRows.map((row) => `${row.label} — ${row.value}`)].join("\n"),
