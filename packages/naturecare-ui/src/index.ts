@@ -53,3 +53,5 @@ export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePi
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
+export { GoalBar, HatchSwatch, goalBarTiming } from "./GoalBar";
+export type { GoalBarProps } from "./GoalBar";
