@@ -23,7 +23,7 @@ import { PumpCounter } from "@naturecare/ui";
 // drags the card with it; past the catch the card starts to turn, and letting go turns it over into the pickup composer.
 // The tag can be caught mid-swing, and a tap opens it too (touch and screen readers).
 
-const EARNINGS = new Set(["order_profit", "admin_reward", "team_reward_in", "deposit", "admin_deposit"]);
+const EARNINGS = new Set(["order_profit", "admin_reward", "team_reward_in", "challenge_share", "deposit", "admin_deposit"]);
 export function earnedLastMonth(statement: WalletStatement | null) {
   if (!statement) return 0;
   const since = Date.now() - 30 * 86400000;
