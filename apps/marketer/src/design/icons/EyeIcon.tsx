@@ -7,13 +7,16 @@ import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "re
 import { usePalette } from "../Theme";
 import { dash, eye, familyStroke, tintOpacity } from "./glyphs";
 import { iconTiming } from "./tokens";
-import { IconFrame, Part, glide, halt, later } from "./parts";
+import { IconFrame, Part, ease, glide, halt, later } from "./parts";
 import { useIconMotion } from "./runtime";
 
 const Slash = Animated.createAnimatedComponent(Path);
 
-export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID }: {
+export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID, pressed = false, entrance, pre = false }: {
   closed: boolean; size?: number; color: string; halo: string; delay?: number; testID?: string;
+  /** The «إخفاء المبالغ والأرباح» row (phase 2): the finger on the row, and the row's entrance once per visit (from a
+   *  nearly shut lid it opens, or closes and draws its line when the amounts are hidden). */
+  pressed?: boolean; entrance?: { seq: number; delay: number }; pre?: boolean;
 }) {
   const palette = usePalette();
   const { reduced, active } = useIconMotion();
@@ -27,6 +30,24 @@ export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID }: 
     lid.set(reduced || !active ? (closed ? 1 : 0) : later(delay, glide(closed ? 1 : 0, iconTiming.stateLong - 60)));
   }, [closed, reduced, active, delay, lid]);
   useEffect(() => () => halt(lid), [lid]);
+  const closedNow = useRef(closed);
+  React.useLayoutEffect(() => { closedNow.current = closed; });
+  React.useLayoutEffect(() => {
+    if (pre && !reduced) { halt(lid); lid.set(0.3); }
+  }, [pre, reduced, lid]);
+  useEffect(() => {
+    if (!entrance) return;
+    halt(lid);
+    const end = closedNow.current ? 1 : 0;
+    lid.set(entrance.delay < 0 || reduced || !active ? end : later(entrance.delay, glide(end, 380)));
+    // The entrance follows its own sequence number only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entrance?.seq]);
+  const squint = useSharedValue(1);
+  useEffect(() => {
+    if (reduced) return;
+    squint.set(ease(pressed ? 0.8 : 1, pressed ? iconTiming.press : iconTiming.release));
+  }, [pressed, reduced, squint]);
   const almond = useAnimatedStyle(() => {
     const t = lid.get();
     const fold = t < 0.4 ? 1 - (t / 0.4) * 0.88 : 0.12 + ((t - 0.4) / 0.6) * 0.88;
@@ -34,7 +55,7 @@ export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID }: 
   });
   const pupil = useAnimatedStyle(() => {
     const t = Math.min(1, lid.get() / 0.3);
-    return { opacity: 1 - t, transform: [{ scale: 1 - 0.4 * t }] };
+    return { opacity: 1 - t, transform: [{ scale: (1 - 0.4 * t) * squint.get() }] };
   });
   const slashDash = dash(eye.slashLength);
   const slash = useAnimatedProps(() => ({ strokeDashoffset: slashDash.hidden * (1 - Math.min(1, Math.max(0, (lid.get() - 0.3) / 0.6))) }));

@@ -11,7 +11,16 @@
 // RECORD_MOTION=1 with PLUS_TOUR=1 for a paced motion video.
 const assert = require("node:assert/strict");
 
-const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+// The history groups by Damascus day and the review expects «اليوم» for the events of the last six hours. Just after
+// midnight there, those hours fall on yesterday, so their ages shrink to fit the Damascus day so far, in the same order;
+// older events and future dates keep theirs (nothing changes in the daytime).
+const damascusHours = (() => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hourCycle: "h23", hour: "2-digit",
+    minute: "2-digit", second: "2-digit" }).formatToParts(new Date()).map((part) => [part.type, Number(part.value)]));
+  return parts.hour + parts.minute / 60 + parts.second / 3600;
+})();
+const squeeze = Math.min(1, (damascusHours * 0.9) / 6);
+const hoursAgo = (h) => new Date(Date.now() - (h > 0 && h <= 6 ? h * squeeze : h) * 3600000).toISOString();
 const days = (d) => hoursAgo(-d * 24);
 const TIERS = [
   { id: 1, title: "بداية", threshold: 0, benefits: "" },
