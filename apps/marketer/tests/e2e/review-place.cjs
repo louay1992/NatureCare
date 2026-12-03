@@ -46,8 +46,20 @@ const DATASETS = {
 };
 const DATA = process.env.PLACE_DATA || "usual";
 
+// Minutes since midnight in Damascus, the day the app's «earlier today» check uses (recentCustomerOrder).
+function minutesIntoDamascusDay(at = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hourCycle: "h23", hour: "2-digit",
+    minute: "2-digit", second: "2-digit" }).formatToParts(at).map((part) => [part.type, Number(part.value)]));
+  return parts.hour * 60 + parts.minute + parts.second / 60;
+}
+
 function createPlaceFixture() {
-  const now = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60000).toISOString();
+  // The orders of the last five hours (403, 402 and 401, the customer's order «earlier today») must fall on today's
+  // Damascus day whatever the hour of the run: just after midnight there, five hours ago is yesterday and the second-order
+  // question never comes. Their ages shrink to fit the day so far, in the same order; older orders keep theirs.
+  const today = minutesIntoDamascusDay();
+  const squeeze = Math.min(1, (today * 0.9) / 300);
+  const now = (minutesAgo = 0) => new Date(Date.now() - (minutesAgo <= 300 ? minutesAgo * squeeze : minutesAgo) * 60000).toISOString();
   const places = DATASETS[DATA];
   const provinces = Object.keys(places).map((name, i) => ({ id: "pv" + i, name }));
   const areas = provinces.flatMap((province) => places[province.name].map((name, i) => ({ id: `${province.id}-a${i}`, name, province_id: province.id, delivery_fee: 5000 })));

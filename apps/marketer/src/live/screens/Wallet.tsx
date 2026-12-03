@@ -19,6 +19,9 @@ import { confirmOnDevice } from "../authProtection";
 import { useFeedback } from "../../design/Feedback";
 import { MoneyFlowIcon } from "../storefront/MoneyFlowIcon";
 import { walletFlow } from "../storefront/walletFlow";
+import { useIconStyle } from "../../design/icons";
+import { PickupStateMark } from "../../design/icons/ReceiptIcon";
+import { pickupStage } from "../../design/icons/account-states";
 import { formatDate, formatMoney, formatDay } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -48,6 +51,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
 }) {
   const color = usePalette();
   const styles = useStyles();
+  // «متحرّك وتفاعلي»: the request's stage drawn by the family's receipt (paid only when the server says it is paid).
+  const animatedIcons = useIconStyle() === "animated";
   const [editing, setEditing] = useState<Withdrawal>();
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -257,7 +262,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         {submitted && <Banner tone="success" message="تم إرسال طلب القبض" animate={false} />}
         {selected.status === "paid" ? <>
           <Receipt title={selected.withdrawal?.request_no ? `إيصال طلب القبض رقم ${selected.withdrawal.request_no}` : "إيصال صرف طلب القبض"}
-            number={selected.withdrawal?.request_no ?? "—"} rows={receiptRows} />
+            number={selected.withdrawal?.request_no ?? "—"} rows={receiptRows}
+            mark={animatedIcons && selected.withdrawal ? <PickupStateMark stage={pickupStage(selected.withdrawal)} size={34} color={color.brand} on="receipt" /> : undefined} />
           <Button title="مشاركة الإيصال" variant="secondary" disabled={hidden} onPress={() => void Share.share({
             message: [`إيصال NatureCare · طلب القبض ${selected.withdrawal?.request_no ?? ""}`,
               ...receiptRows.map((row) => `${row.label} — ${row.value}`)].join("\n"),
@@ -265,7 +271,10 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         </> : selected.withdrawal ? <Card>
           {selected.withdrawal.request_no != null && <Row label="رقم الطلب" value={String(selected.withdrawal.request_no)} />}
           {!!selected.state && <View style={styles.statusRow}>
-            <Txt>الحالة</Txt><StateBadge label={selected.state} meaning={pickupMeaning(selected.status, selected.withdrawal?.cancelled_by_owner)} align="auto" />
+            <Txt>الحالة</Txt>{animatedIcons ? <View style={styles.stageMark}>
+              <PickupStateMark stage={pickupStage(selected.withdrawal)} size={28} color={color.brand} />
+              <StateBadge label={selected.state} meaning={pickupMeaning(selected.status, selected.withdrawal?.cancelled_by_owner)} align="auto" />
+            </View> : <StateBadge label={selected.state} meaning={pickupMeaning(selected.status, selected.withdrawal?.cancelled_by_owner)} align="auto" />}
           </View>}
           {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
           {!!destination && <Row label="منطقة التسليم" value={destination} />}
@@ -374,5 +383,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   recordText: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   statusRow: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
+  stageMark: { ...rtlRow, gap: space.sm },
   net: { backgroundColor: color.brandSoft, padding: space.sm, borderRadius: radius.sm },
 }));
