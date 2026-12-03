@@ -115,6 +115,19 @@ async function noHorizontalOverflow(page, where) {
 }
 
 // ---- the app ----
+/** Samples «رتبتي»'s symbol on every frame from now until its scene starts: whether it waits on its core. */
+const watchSheetBadge = (page) => page.evaluate(() => {
+  const frames = (window.__sheetFrames = []);
+  const t0 = performance.now();
+  const tick = () => {
+    const e = document.querySelector('[data-testid="rank-sheet-badge"]');
+    const phase = e?.getAttribute("data-rank-phase");
+    if (e) frames.push({ phase, veiled: e.getAttribute("data-rank-veiled") });
+    if (phase !== "entrance" && performance.now() - t0 < 3000) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+});
+
 /** How long after the tap «رتبتي» appears, in ms: the click and the sheet's heading, both timed inside the page. */
 async function sheetDelay(page, click) {
   await page.evaluate(() => {
@@ -244,9 +257,16 @@ async function runRankReview({ page, shot, fixture, out }) {
   assertSettled(await stopWatching(page), "a later visit to «حسابي»");
   assert.equal((await read(page, account)).plays, played, "a later visit in the session never plays the entrance");
   // At rest the touch reaction is seen first: «رتبتي» opens a beat after the tap (at once with reduced motion).
+  // Until its scene starts, «رتبتي»'s symbol waits on its core (the scene's first frame), never complete at rest first;
+  // with reduced motion it shows settled at once.
+  await watchSheetBadge(page);
   const restDelay = await sheetDelay(page, () => page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click());
   if (!reduced) assert.ok(restDelay >= 110, `a tap at rest opens «رتبتي» after the touch reaction: ${restDelay} ms`);
   await waitPhase(page, "rank-sheet-badge", "entrance", 2000);
+  const before = (await page.evaluate(() => window.__sheetFrames)).filter((f) => f.phase !== "entrance");
+  assert.ok(before.length > 3, `«رتبتي»'s symbol was sampled before its scene (${before.length} frames)`);
+  assert.deepEqual(before.filter((f) => f.veiled !== (reduced ? "0" : "1")).slice(0, 3), [],
+    reduced ? "with reduced motion «رتبتي»'s symbol shows settled at once" : "«رتبتي»'s symbol waits on its core until its scene starts");
   const replay = (await read(page, "rank-sheet-badge")).scene;
   assert.notEqual(replay, sheetScene, "the tap replays the next scene, never the one played last");
   await waitPhase(page, "rank-sheet-badge", "rest", 3000);

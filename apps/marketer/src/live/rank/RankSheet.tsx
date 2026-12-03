@@ -73,9 +73,11 @@ function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank
     if (loaded) updateRankMemory(account, (m) => rememberScene(m, rank.tier.id, scene));
     setPlay((p) => ({ token: p.token + 1, scene }));
   };
-  // The sheet opens from a tap on the badge: its symbol replays the scene once the sheet has arrived.
+  // The sheet opens from a tap on the badge: its symbol replays the scene once the sheet has arrived, waiting on its core
+  // until then (never the complete symbol first).
+  const [due] = useState(() => scenePlays(rankSession, account, "sheet", "tap"));
   useEffect(() => {
-    if (!scenePlays(rankSession, account, "sheet", "tap")) return;
+    if (!due) return;
     const t = setTimeout(watch, SHEET_ARRIVES);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening
@@ -84,7 +86,8 @@ function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank
     : keepUnit(`تبقّى ${pointsCount(rank.remaining)} إنجاز للوصول إلى ${rank.next!.title}`);
   return <>
     <View style={styles.hero}>
-      <RankBadge rank={rank} size="hero" tone="surface" onPress={null} caption="رتبتك الحالية" playToken={play.token} scene={play.scene} testID="rank-sheet-badge" />
+      <RankBadge rank={rank} size="hero" tone="surface" onPress={null} caption="رتبتك الحالية" playToken={play.token} scene={play.scene}
+        waiting={due && play.token === 0} testID="rank-sheet-badge" />
     </View>
     <View style={styles.block}>
       <View style={[rtlRow, styles.between]}>

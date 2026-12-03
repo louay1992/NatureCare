@@ -87,6 +87,9 @@ export type RankBadgeProps = {
   /** Plays `scene` (or the next scene of the rank) each time this changes. Outside a stage only. */
   playToken?: number;
   scene?: SceneId;
+  /** Outside a stage: a scene is about to play («رتبتي» opening from a tap), so the motif and the name wait on the core,
+   * exactly the scene's first frame, instead of showing at rest first. Reduced motion shows it settled instead. */
+  waiting?: boolean;
   /** Plays the upgrade from this rank (once per `upgradeToken`), for «رتبتي»'s review and a level-up popup. */
   upgradeFrom?: RankFrom | null;
   upgradeToken?: number;
@@ -104,7 +107,7 @@ export type RankBadgeProps = {
 };
 
 export function RankBadge({ rank, size = "compact", tone = "surface", slot, priority = 1, loading = false, failed = false, onPress, caption,
-  playToken, scene: chosenScene, upgradeFrom, upgradeToken, onUpgradeEnd, touchToken, reduced: reducedProp, under, style, testID }: RankBadgeProps) {
+  playToken, scene: chosenScene, waiting = false, upgradeFrom, upgradeToken, onUpgradeEnd, touchToken, reduced: reducedProp, under, style, testID }: RankBadgeProps) {
   const palette = usePalette();
   const theme = useThemeName();
   const textScale = useTextScale();
@@ -121,7 +124,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const colors = useMemo(() => rankColors(palette, theme, tone, symbol), [palette, theme, tone, symbol]);
   const disc = DISC[size];
 
-  const hush = useSharedValue(1), p = useSharedValue(1), sceneValue = useSharedValue<SceneId>(RANK_SCENES[symbol][0]), touchValue = useSharedValue(0),
+  // A badge that mounts waiting for its scene starts with its motif held back (never painted once at rest first).
+  const hush = useSharedValue(waiting && !reduced ? 0 : 1), p = useSharedValue(1), sceneValue = useSharedValue<SceneId>(RANK_SCENES[symbol][0]), touchValue = useSharedValue(0),
     sweep = useSharedValue(0), up = useSharedValue(1), mode = useSharedValue(0), adjacent = useSharedValue(true), calm = useSharedValue(0);
   // One stable object, so the memoised symbol art never re-renders for it.
   const motion = useMemo<RankMotion>(() => ({ hush, p, scene: sceneValue, touch: touchValue, sweep, up, mode, adjacent, calm }),
@@ -285,8 +289,9 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   }, [mine?.token, mine?.scene]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- manual plays (outside a stage) ----
+  // Before paint, so a badge that waited on its core goes straight into its scene.
   const lastManual = useRef<SceneId | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!playToken || !rank) return;
     const scene = chosenScene && RANK_SCENES[rank.symbol].includes(chosenScene) ? chosenScene : nextScene(rank.symbol, lastManual.current);
     lastManual.current = scene;
@@ -352,7 +357,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   // The ring, the core and the frame stay (never a blank badge); only the motif and the name wait, which is exactly the
   // first frame of every scene, so the scene picks up from it and the rest pose never flashes first. An upgrade still to
   // play starts from the complete old rank, so nothing waits then.
-  const veiled = staged && !!rank && stage!.pending && !held && settledVisit !== visitKey && phase === "rest";
+  const veiled = !!rank && phase === "rest"
+    && (staged ? stage!.pending && !held && settledVisit !== visitKey : waiting && !reduced);
   const wasVeiled = useRef(false);
   useLayoutEffect(() => {
     if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); hushed.current = true; }
