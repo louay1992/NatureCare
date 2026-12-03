@@ -6,7 +6,7 @@ import { Circle, Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { dash, bell, familyStroke, tintOpacity } from "./glyphs";
-import { bellReducer, initialBell, type BellMode, type BellState, type NoticeIdentity } from "./bell";
+import { bellBeat, bellReducer, initialBell, initialBellBeat, type BellBeatMemory, type BellMode, type BellState, type NoticeIdentity } from "./bell";
 import { iconAmplitude, iconTiming } from "./tokens";
 import { IconFrame, Part, ease, glide, halt, later, sequence, weigh } from "./parts";
 import { useEntrance, useIconMotion } from "./runtime";
@@ -24,22 +24,23 @@ export function useBell({ notices, unread, mode, visit, item = "bell" }: {
     if (notices) dispatch({ type: "notices", notices, unread, at: Date.now() });
   }, [notices, unread]);
   useEffect(() => { dispatch({ type: "mode", mode, at: Date.now() }); }, [mode]);
-  useEntrance(visit, item, () => dispatch({ type: "enter", at: Date.now() }));
+  // The entrance waits for the first list of notices: entering before it would bow over a count still at 0, and the
+  // short ring for what is waiting would never play at launch (round-2 review).
+  useEntrance(notices ? visit : undefined, item, () => dispatch({ type: "enter", at: Date.now() }));
   return { state, press: () => dispatch({ type: "press", at: Date.now() }), enter: () => dispatch({ type: "enter", at: Date.now() }) };
 }
 
-/** The badge's beat for each bell motion: one pulse for an arrival, one more when a burst settles, a tick for a read. */
+/** The badge's beat for each bell motion (bellBeat): one pulse per burst, a tick for a read. */
 export function useBellBeat(state: BellState) {
-  const timers = useIconTimers();
   const [beat, setBeat] = useState<BadgeBeat>();
   const next = useRef(0);
+  const memory = useRef<BellBeatMemory>(initialBellBeat);
   useEffect(() => {
     if (!state.seq) return;
-    const give = (kind: BadgeBeat["kind"]) => { next.current += 1; setBeat({ kind, seq: next.current }); };
-    if (state.motion === "arrive" || state.motion === "quiet") { timers.clear(); give("pulse"); }
-    else if (state.motion === "batch") { timers.clear(); timers.after(320, () => give("pulse")); }
-    else if (state.motion === "readOne") give("tick");
-  }, [state.seq, state.motion, timers]);
+    const answer = bellBeat(memory.current, { motion: state.motion, burstAt: state.burstAt }, Date.now());
+    memory.current = answer.memory;
+    if (answer.beat) { next.current += 1; setBeat({ kind: answer.beat, seq: next.current }); }
+  }, [state.seq, state.motion, state.burstAt]);
   return beat;
 }
 

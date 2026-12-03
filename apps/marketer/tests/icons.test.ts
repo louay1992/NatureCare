@@ -9,7 +9,7 @@ import { draftChanges } from "../../../packages/naturecare-ui/src/draft.ts";
 import { createEntranceMemory, createVisitTracker } from "../src/design/icons/memory.ts";
 import { badgeText, badgeWidth } from "../src/design/icons/badge.ts";
 import { BAG_HINT_MS, bagReducer, initialBag, type BagEvent, type BagState } from "../src/design/icons/bag.ts";
-import { BELL_BATCH_MS, bellMode, bellReducer, initialBell, type BellState } from "../src/design/icons/bell.ts";
+import { BELL_BATCH_MS, bellBeat, bellMode, bellReducer, initialBell, initialBellBeat, type BellState } from "../src/design/icons/bell.ts";
 import { gearReducer, initialGear } from "../src/design/icons/gear.ts";
 import { createSaveTracker } from "../src/design/icons/signals.ts";
 import { iconStagger, iconTiming, staggerDelay } from "../src/design/icons/tokens.ts";
@@ -318,4 +318,24 @@ test("the family's drawing: an eight-tooth gear (one tooth = 45°), measured len
   const d = dash(8.92);
   assert.equal(d.array, "8.92 11.92");
   assert.ok(d.hidden > 8.92, "the hidden offset puts the dash and its round cap before the start");
+});
+
+test("bell badge: one pulse per burst, never a second beat when the burst settles (round-2 review)", () => {
+  let memory = initialBellBeat;
+  let answer = bellBeat(memory, { motion: "arrive", burstAt: 10_000 }, 10_000);
+  assert.equal(answer.beat, "pulse", "the arrival pulses");
+  memory = answer.memory;
+  for (const at of [10_200, 10_350, 12_000]) {
+    answer = bellBeat(memory, { motion: "batch", burstAt: 10_000 }, at);
+    assert.equal(answer.beat, undefined, "the rest of the burst only updates the count");
+    memory = answer.memory;
+  }
+  answer = bellBeat(memory, { motion: "arrive", burstAt: 15_001 }, 15_001);
+  assert.equal(answer.beat, "pulse", "the next burst pulses again");
+  assert.equal(bellBeat(initialBellBeat, { motion: "batch", burstAt: 10_000 }, 11_000).beat, "pulse", "a badge that missed the arrival still pulses once");
+  memory = bellBeat(initialBellBeat, { motion: "quiet", burstAt: 0 }, 0).memory;
+  assert.equal(bellBeat(memory, { motion: "quiet", burstAt: 0 }, 400).beat, undefined, "muted arrivals pulse once per window");
+  assert.equal(bellBeat(memory, { motion: "quiet", burstAt: 0 }, BELL_BATCH_MS).beat, "pulse");
+  assert.equal(bellBeat(memory, { motion: "readOne", burstAt: 0 }, 1).beat, "tick");
+  assert.equal(bellBeat(memory, { motion: "ring", burstAt: 0 }, 1).beat, undefined, "the entrance ring is the badge's appearance, not a pulse");
 });
