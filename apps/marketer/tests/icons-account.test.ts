@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  accountTiming, alertMode, alertsReducer, balanceBeat, cardSlots, changedKnobs, customersAdded, dotPath, eyeStep, initialAlerts,
+  accountTiming, alertMode, alertsReducer, balanceBeat, beatAllowed, cardSlots, changedKnobs, customersAdded, dotPath, eyeStep, initialAlerts,
   initialLogout, initialRefresh, liftedSlots, logoutReducer, pickupStage, profileMotion, receiptPose, refreshReducer, refreshTurning,
   ROW_WAVE, rowStagger, themeDot, type AlertState, type LogoutEvent, type LogoutState, type RefreshState,
 } from "../src/design/icons/account-states.ts";
@@ -98,6 +98,14 @@ test("wallet: a pulse for a real balance change while shown; never while hidden,
   assert.deepEqual(balanceBeat(120000, 150000, false), { pulse: true, seen: 150000 });
   assert.deepEqual(balanceBeat(150000, 90000, true), { pulse: false, seen: 90000 }, "hidden amounts give no hint, and showing later replays nothing");
   assert.deepEqual(balanceBeat(90000, undefined, false), { pulse: false, seen: 90000 }, "no balance read: nothing");
+});
+
+test("a burst of changes gives one wallet pulse or one customers plus (batched events never re-trigger the effect)", () => {
+  assert.equal(beatAllowed(undefined, 1000), true, "the first change of a visit beats");
+  assert.equal(beatAllowed(1000, 1000 + 400), false, "the live update right after a refresh does not restart it");
+  assert.equal(beatAllowed(1000, 1000 + accountTiming.burst - 1), false);
+  assert.equal(beatAllowed(1000, 1000 + accountTiming.burst), true, "a later, separate change beats again");
+  assert.ok(accountTiming.burst >= 3000, "one window at least as long as a refresh and its echo");
 });
 
 test("customers, protection, sliders, palette: motion only for real changes", () => {

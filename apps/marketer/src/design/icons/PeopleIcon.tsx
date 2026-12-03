@@ -3,14 +3,15 @@
 //   enter (once per visit) → the front person settles, then the second steps in from behind (≤ 440 ms).
 //   press                  → the front person steps forward (grows a little about the feet), the other gives way.
 //   customer added         → the plus is drawn beside them and the front person hops once (≤ 420 ms), the plus stays a
-//                            moment and fades. Several at once give one plus. Reduced motion: the plus shown still.
+//                            moment and fades. Several at once, or in one burst, give one plus (at most one per
+//                            accountTiming.burst). Reduced motion: the plus shown still.
 import React, { useEffect, useRef } from "react";
 import { Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { dash, familyStroke, tintOpacity } from "./glyphs";
 import { people } from "./glyphs-account";
-import { accountTiming, customersAdded } from "./account-states";
+import { accountTiming, beatAllowed, customersAdded } from "./account-states";
 import { IconFrame, Part, ease, halt, later, sequence } from "./parts";
 import { holdStill, press, release, useRowIcon, type RowIconProps } from "./account-kit";
 
@@ -41,11 +42,16 @@ export function PeopleIcon(props: RowIconProps & { customers?: readonly string[]
   }, 440);
 
   const seen = useRef<ReadonlySet<string> | undefined>(undefined);
+  const beat = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!customers) return;
     const { added, seen: next } = customersAdded(seen.current, customers);
     seen.current = next;
     if (!added) return;
+    // Customers added in one burst give one plus; the plus never restarts for the rest of them.
+    const now = Date.now();
+    if (!beatAllowed(beat.current, now)) return;
+    beat.current = now;
     if (reduced) { holdStill(timers, accountTiming.hold + 300, () => plus.set(1), () => plus.set(0)); return; }
     when(() => {
       timers.clear();

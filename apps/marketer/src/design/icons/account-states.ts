@@ -37,7 +37,15 @@ export const accountTiming = {
   /** A plus, a check or a warning stays this long before the icon returns to rest. */
   hold: 700,
   problem: 1100,
+  /** Changes that arrive together (a refresh, then the live update of the same balance) give one pulse or one plus:
+   *  at most one per this window, like the bell's burst rule. */
+  burst: 5000,
 } as const;
+
+/** One beat per burst: a wallet pulse or a customers plus plays only if the last one is at least a window old. */
+export function beatAllowed(last: number | undefined, now: number) {
+  return last === undefined || now - last >= accountTiming.burst;
+}
 
 /** Rows entering together: 80 ms after the first, then 60 ms between each (one wave down the visible rows). From the
  *  sixth row on, the rest arrive with the sixth: the wave never makes the last rows wait (≤ 320 ms of delay). */

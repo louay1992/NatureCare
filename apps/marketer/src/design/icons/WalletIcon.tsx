@@ -3,7 +3,8 @@
 //   press                  → the clasp opens while the finger is down; it shuts on release (170 ms).
 //   balance changed        → one pulse: the clasp opens, the body takes it in, the clasp shuts (≤ 430 ms). Only for a
 //                            real change between two balances the server sent, and only while amounts are shown: hidden
-//                            amounts give no hint of a change. The figures never count or move.
+//                            amounts give no hint of a change. The figures never count or move. Changes that arrive
+//                            together give one pulse (at most one per accountTiming.burst).
 //   reduced motion         → still; the amount beside it changes on its own.
 import React, { useEffect, useRef } from "react";
 import { Circle, Path } from "react-native-svg";
@@ -11,7 +12,7 @@ import { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { familyStroke, tintOpacity } from "./glyphs";
 import { wallet } from "./glyphs-account";
-import { balanceBeat } from "./account-states";
+import { balanceBeat, beatAllowed } from "./account-states";
 import { IconFrame, Part, ease, glide, halt, later, sequence } from "./parts";
 import { press, release, useRowIcon, type RowIconProps } from "./account-kit";
 
@@ -38,10 +39,15 @@ export function WalletIcon(props: RowIconProps & { balance?: number; hidden?: bo
   }, 520);
 
   const seen = useRef<number | undefined>(undefined);
+  const pulsed = useRef<number | undefined>(undefined);
   useEffect(() => {
     const beat = balanceBeat(seen.current, balance, hidden);
     seen.current = beat.seen;
     if (!beat.pulse || reduced) return;
+    // Changes in one burst give one pulse (the long effect never restarts for the rest of them).
+    const now = Date.now();
+    if (!beatAllowed(pulsed.current, now)) return;
+    pulsed.current = now;
     when(() => {
       halt(clasp, lift);
       clasp.set(sequence(ease(OPEN, 140), later(60, glide(1, 220))));
