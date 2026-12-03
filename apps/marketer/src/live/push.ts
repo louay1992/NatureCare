@@ -14,6 +14,30 @@ import { vault } from "./vault";
 // (after sign-out or account switch) is ignored.
 type Device = { id: string; secret: string; token?: string; owner?: string; binding?: string; pendingUnbind?: boolean };
 const KEY = "device";
+// Taps already opened in this run: the last response is read again whenever the listener is set up, and must not reopen it.
+const opened = new Set<string>();
+
+// The web app opens a tier push's link (/marketer.html?club=goals&celebrate=…). Only the club destination is taken from
+// the address (it shows nothing private and the celebration still follows her own programme), and the address is cleaned
+// so a reload or Back never replays it.
+function listenWebLink(onOpen: (target: NotificationDestination) => void) {
+  const web = globalThis as unknown as { location?: Location; history?: History; addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
+  const read = () => {
+    const location = web.location;
+    if (!location?.search) return;
+    const target = notificationDestination("/marketer" + location.search);
+    if (target?.kind !== "club") return;
+    try {
+      const url = new URL(location.href);
+      for (const name of ["club", "celebrate", "notification"]) url.searchParams.delete(name);
+      web.history?.replaceState(web.history.state, "", url.pathname + url.search + url.hash);
+    } catch { /* the address stays; the once-only memory still holds */ }
+    onOpen(target);
+  };
+  read();
+  web.addEventListener?.("popstate", read);
+  return () => web.removeEventListener?.("popstate", read);
+}
 export const pushConfigured = Platform.OS === "android" && !!Constants.expoConfig?.extra?.firebaseConfigured;
 
 async function device(): Promise<Device> {
@@ -111,7 +135,7 @@ export const push = {
     return push.listenDestinations((target) => { if (target.kind === "order") onOpen(target.id); }, onReceived);
   },
   listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
-    if (Platform.OS === "web") return () => {};
+    if (Platform.OS === "web") return listenWebLink(onOpen);
     let active = true;
     const stopTracking = tracking.listen(onOpen, onReceived);
     const received = Notifications.addNotificationReceivedListener((n) => {
@@ -119,8 +143,14 @@ export const push = {
     });
     const open = (data: unknown) => void push.acceptedDestination(data)
       .then((target) => { if (active && target) onOpen(target); }).catch(() => {});
-    const tapped = Notifications.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data));
-    void Notifications.getLastNotificationResponseAsync().then((r) => r && open(r.notification.request.content.data)).catch(() => {});
+    const respond = (r: Notifications.NotificationResponse) => {
+      const id = r.notification.request.identifier + ":" + r.actionIdentifier;
+      if (opened.has(id)) return;
+      opened.add(id);
+      open(r.notification.request.content.data);
+    };
+    const tapped = Notifications.addNotificationResponseReceivedListener(respond);
+    void Notifications.getLastNotificationResponseAsync().then((r) => r && respond(r)).catch(() => {});
     return () => {
       active = false;
       stopTracking();

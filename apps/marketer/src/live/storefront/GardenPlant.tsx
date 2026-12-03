@@ -63,7 +63,7 @@ export type PlantColors = {
   water: string; pollen: string; seed: string; mound: string;
 };
 
-export const GardenPlant = memo(function GardenPlant({ form, origin, width, height, colors, script, token, reduced, silhouette, faded, onBloom }: {
+export const GardenPlant = memo(function GardenPlant({ form, origin, width, height, colors, script, token, reduced, silhouette, faded, onBloom, onStage }: {
   form: PlantForm;
   origin: Origin;
   width: number;
@@ -79,6 +79,8 @@ export const GardenPlant = memo(function GardenPlant({ form, origin, width, heig
   faded?: boolean;
   /** Called on the UI clock the moment this plant's pollen bursts (the celebrated tier only). */
   onBloom?: () => void;
+  /** Reports the visible stage as it changes (0 seed, 1 sprout, 2 stem, 3 leaves, 4 bud, 5 flower; garden.ts stageOf). */
+  onStage?: (stage: number) => void;
 }) {
   const settledNear = !script.steps.length && near(script.from);
   const life = useSharedValue(script.from);
@@ -135,6 +137,12 @@ export const GardenPlant = memo(function GardenPlant({ form, origin, width, heig
   useAnimatedReaction(() => burst.get() > 0, (on, was) => {
     if (on && !was && onBloom) scheduleOnRN(onBloom);
   }, [onBloom]);
+  useAnimatedReaction(() => {
+    const v = life.get();
+    return v >= 1 ? 5 : v >= 0.5 ? 4 : v >= 0.18 ? 3 : v >= 0.08 ? 2 : v > 0 ? 1 : 0;
+  }, (stage, was) => {
+    if (onStage && stage !== was) scheduleOnRN(onStage, stage);
+  }, [onStage]);
 
   // What it will become, as a quiet silhouette. Static, computed once.
   const outline = useMemo(() => {

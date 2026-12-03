@@ -262,6 +262,10 @@ async function runClubReview({ page, shot, fixture, out }) {
     cap: null, reason: "شكراً لمشاركتكِ في حملة كانون الأول", issued_at: new Date().toISOString(), expires_at: days(14), state: "active", status: "active" });
   await back();
   await openClub();
+  // The empty state had dropped her to «بداية»; back at «متألقة», the regained tier is celebrated once (on «أهدافي»).
+  await page.getByTestId("tier-celebration").waitFor({ timeout: 15000 });
+  await button("متابعة").click();
+  await page.getByTestId("tier-celebration").waitFor({ state: "detached" });
   await tab("أهدافي").click();
   await page.getByLabel("قسيمة جديدة", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("قسيمة جديدة", { exact: true }).count(), 1, "only the voucher issued since the last visit is new");

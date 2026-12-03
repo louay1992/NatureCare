@@ -44,7 +44,7 @@ import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
-import { ProgrammeScreen } from "./screens/Programme";
+import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
@@ -68,7 +68,7 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme" };
+  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -416,6 +416,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setLayers([{ k: "order", id: target.id }]);
           } else if (target.kind === "pickup") {
             void openWallet("pickups", target.id).catch(() => {});
+          } else if (target.kind === "club") {
+            // A new club tier: the club opens on «أهدافي» and celebrates it, unless this phone already did.
+            setLayers([{ k: "programme", focus: { tab: "goals", celebrate: target.celebrate, at: Date.now() } }]);
           } else push({ k: "activity" });
           void refresh().catch(() => {});
           void refreshActivity().catch(() => {});
@@ -630,7 +633,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder} />}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
+              focus={top.focus} covered={notificationVisible} />}
 
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}

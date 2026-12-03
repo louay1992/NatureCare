@@ -46,6 +46,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
+const celebrationReview = process.env.REVIEW_CELEBRATION === "1" ? require("./review-celebration.cjs").createCelebrationFixture() : null;
 const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-drafts.cjs").createDraftsFixture() : null;
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
@@ -99,6 +100,7 @@ const server = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
+    if (celebrationReview?.route(r, u, j)) return;
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
     if (paymentReview?.route(r, u, j)) return;
@@ -321,6 +323,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_CLUB === "1") {
     await require("./review-club.cjs").runClubReview({ page, shot, fixture: clubReview, out });
     assert.deepEqual(errors, [], "club review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_CELEBRATION === "1") {
+    await require("./review-celebration.cjs").runCelebrationReview({ page, shot, fixture: celebrationReview, out });
+    assert.deepEqual(errors, [], "level celebration review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_COMPOSER_KEYBOARD === "1") {

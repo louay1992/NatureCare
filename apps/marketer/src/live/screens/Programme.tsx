@@ -29,6 +29,7 @@ import Animated, {
   ReduceMotion,
   withTiming,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import {
@@ -61,6 +62,17 @@ import { ServerError } from "../api";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
+import { TierCelebration } from "../storefront/TierCelebration";
+import {
+  CELEBRATE_AFTER_BLOOM,
+  CELEBRATE_AFTER_STILL,
+  celebrated,
+  celebrationDue,
+  readMemory,
+  readTierUp,
+  type CelebrationMemory,
+} from "../storefront/celebration";
+import type { GardenTier } from "../storefront/garden";
 import { VoucherList, VoucherSheet } from "../storefront/GoalVouchers";
 import { ClubSettings } from "../storefront/ClubSettings";
 import { AnimatedChevron, ClubSkeleton, Collapsible, FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, RewardTag, tabular } from "../storefront/ClubParts";
@@ -86,6 +98,14 @@ import {
   type PointsFilter,
 } from "../storefront/pointsHistory";
 type Claim = Programme["claims"][number];
+/** Opened from a tier push (or its web link): the club on «أهدافي», celebrating `celebrate` unless this phone already did. */
+export type ClubFocus = { tab: "goals"; celebrate?: number; at: number };
+/** When the garden is shown but its bloom never reports (it could not draw), the popup still comes. */
+const CELEBRATE_FALLBACK = 6000;
+/** Without a garden (hidden in her preferences) the popup follows the switch to «أهدافي» after a breath. */
+const CELEBRATE_WITHOUT_GARDEN = 600;
+const sameMemory = (a: CelebrationMemory | null | undefined, b: CelebrationMemory | null | undefined) =>
+  (a?.tier ?? null) === (b?.tier ?? null) && (a?.crossing ?? null) === (b?.crossing ?? null);
 type Pending = {
   id: string;
   reward: string;
@@ -184,6 +204,8 @@ export function ProgrammeScreen({
   name = "",
   onChange,
   onNewOrder,
+  focus,
+  covered = false,
 }: {
   owner: string;
   hidden: boolean;
@@ -191,6 +213,10 @@ export function ProgrammeScreen({
   onChange?: () => void;
   /** Starts a new order (the garden's growing plant offers it). */
   onNewOrder?: () => void;
+  /** A tier push she opened: «أهدافي», and its celebration if still owed. A new `at` re-applies it (the club already open). */
+  focus?: ClubFocus;
+  /** The notifications panel is over the club: a celebration waits until it closes. */
+  covered?: boolean;
 }) {
   const c = usePalette(),
     s = useStyles(),
@@ -200,7 +226,7 @@ export function ProgrammeScreen({
     largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2,
     notify = useNotify();
   const [data, setData] = useState<Programme | null>(),
-    [tab, setTab] = useState<keyof typeof tabs>("store"),
+    [tab, setTab] = useState<keyof typeof tabs>(() => (focus ? "goals" : "store")),
     [filter, setFilter] = useState<RewardFilter>("all"),
     [search, setSearch] = useState(""),
     [searchOpen, setSearchOpen] = useState(false);
@@ -227,11 +253,22 @@ export function ProgrammeScreen({
   // Voucher ids she had seen before this visit (device-local): null before her first visit, undefined while loading.
   const [seenVouchers, setSeenVouchers] = useState<string[] | null>(),
     [arrived, setArrived] = useState<ReadonlySet<string>>(() => new Set());
+  // The level celebration: what this phone last celebrated (undefined while it loads), the moment the owed tier's flower
+  // opened in the garden, and the window itself (kept while it leaves).
+  const [memory, setMemory] = useState<CelebrationMemory | null>(),
+    [bloomed, setBloomed] = useState<number | null>(null),
+    [party, setParty] = useState<{ tier: GardenTier; open: boolean } | null>(null);
+  const reduced = useReducedMotion();
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null),
+    place = useRef({ y: 0, view: 0, section: -1, card: -1, cardHeight: 0, want: false }),
+    stored = useRef<CelebrationMemory | null | undefined>(undefined);
   const running = useRef(false),
     mounted = useRef(true),
     generation = useRef(0),
+    focusAt = useRef(focus?.at),
     key = "claim." + owner,
     seenKey = "club.vouchers.seen." + owner,
+    celebrateKey = "club.celebrated." + owner,
     hasClub = data?.club_schema === 1,
     level = data ? clubLevel(data) : null,
     target = data?.target;
@@ -293,6 +330,80 @@ export function ProgrammeScreen({
       clearInterval(timer);
     };
   }, [key, seenKey]);
+  // The celebration memory is read on its own: a refresh (a push opened while the club loads) never discards it.
+  useEffect(() => {
+    let live = true;
+    void vault.get<unknown>(celebrateKey).then(readMemory, () => null).then((value) => {
+      if (!live) return;
+      stored.current = value;
+      setMemory(value);
+    });
+    return () => { live = false; };
+  }, [celebrateKey]);
+  useEffect(() => {
+    if (memory === undefined || sameMemory(memory, stored.current)) return;
+    stored.current = memory;
+    if (memory) void vault.set(celebrateKey, memory).catch(() => {});
+  }, [memory, celebrateKey]);
+  // A push opened: «أهدافي» at once, and the newest programme when the club was already open (a first load reads it).
+  const [focusSeen, setFocusSeen] = useState(focus?.at);
+  if (focus && focus.at !== focusSeen) {
+    setFocusSeen(focus.at);
+    setTab("goals");
+  }
+  useEffect(() => {
+    if (!focus || focusAt.current === focus.at) return;
+    focusAt.current = focus.at;
+    void refresh();
+    // Only a new opening re-applies the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.at]);
+  // Once per tier up (celebration.ts), derived during render: the tier owed now (none while its window is up), and where
+  // nothing is owed, the memory to keep (a first visit, a fall back, a crossing adopted), stored by the effect above.
+  const requested = focus?.celebrate ?? null;
+  const decision = useMemo(() => (data && hasClub && memory !== undefined
+    ? celebrationDue({ tiers: data.tiers, levelPoints: data.level_points ?? 0, tierUp: readTierUp(data.tier_up), memory, now, requested })
+    : null), [data, hasClub, memory, now, requested]);
+  if (decision && !decision.due && !party && decision.memory && !sameMemory(decision.memory, memory)) setMemory(decision.memory);
+  const owed = party ? null : decision?.due ?? null, owedId = owed?.id ?? null;
+  // A tier owed switches to «أهدافي». Leaving «أهدافي» forgets the bloom: coming back replays it before the window.
+  const [seen, setSeen] = useState<{ owed: number | null; tab: string }>({ owed: null, tab });
+  if (seen.owed !== owedId || seen.tab !== tab) {
+    setSeen({ owed: owedId, tab });
+    if (owedId != null && seen.owed !== owedId) setTab("goals");
+    if (bloomed != null && (seen.owed !== owedId || tab !== "goals")) setBloomed(null);
+  }
+  const gardenShown = tab === "goals" && hasClub && !!data?.tiers?.length && data?.preferences?.garden !== "hide";
+  useEffect(() => {
+    if (!owed || tab !== "goals" || covered) return;
+    const wait = bloomed === owed.id ? (reduced ? CELEBRATE_AFTER_STILL : CELEBRATE_AFTER_BLOOM)
+      : gardenShown ? CELEBRATE_FALLBACK : CELEBRATE_WITHOUT_GARDEN;
+    const timer = setTimeout(() => { if (mounted.current) setParty({ tier: owed, open: true }); }, wait);
+    return () => clearTimeout(timer);
+  }, [owed, tab, covered, bloomed, gardenShown, reduced]);
+  const onCelebrate = useCallback((tier: GardenTier) => setBloomed(tier.id), []);
+  // The level card (and its garden) scrolls into view when a celebration starts below the fold; never past its top.
+  const revealGarden = useCallback(() => {
+    const p = place.current;
+    if (!p.want || p.section < 0 || p.card < 0 || !p.view) return;
+    p.want = false;
+    const top = p.section + p.card, bottom = top + p.cardHeight;
+    let y = p.y;
+    if (bottom > y + p.view - space.md) y = bottom - p.view + space.md;
+    if (top < y + space.md) y = top - space.md;
+    y = Math.max(0, y);
+    if (Math.abs(y - p.y) > 1) scroller.current?.scrollTo({ y, animated: !reduced });
+  }, [reduced]);
+  useEffect(() => {
+    if (owedId == null) return;
+    place.current.want = true;
+    revealGarden();
+  }, [owedId, revealGarden]);
+  useEffect(() => { if (tab !== "goals") place.current.card = -1; }, [tab]);
+  function shown(tier: GardenTier) {
+    notify(true);
+    setMemory(celebrated(tier, readTierUp(data?.tier_up), memory ?? null));
+  }
   // Once «أهدافي» shows the vouchers, remember them as seen for the next visit. «جديدة» stays for this visit.
   const voucherIds = data?.vouchers?.map((v) => v.id).join(",");
   useEffect(() => {
@@ -436,8 +547,12 @@ export function ProgrammeScreen({
   const affordable = tab === "store" && filter === "available";
   return (
     <ScrollView
+      ref={scroller}
       contentContainerStyle={s.page}
       keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={64}
+      onScroll={(e) => { place.current.y = e.nativeEvent.contentOffset.y; }}
+      onLayout={(e) => { place.current.view = e.nativeEvent.layout.height; revealGarden(); }}
       refreshControl={
         <RefreshControl
           refreshing={loading && !firstLoad}
@@ -548,6 +663,7 @@ export function ProgrammeScreen({
             key={tab}
             entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
             style={s.section}
+            onLayout={(e) => { place.current.section = e.nativeEvent.layout.y; revealGarden(); }}
           >
             {tab === "store" && (
               <>
@@ -623,6 +739,7 @@ export function ProgrammeScreen({
             {tab === "goals" && (
               <>
                 {hasClub && (
+                  <View onLayout={(e) => { place.current.card = e.nativeEvent.layout.y; place.current.cardHeight = e.nativeEvent.layout.height; revealGarden(); }}>
                   <Card>
                     <View style={s.row}>
                       <Trophy color={c.goldInk} size={26} aria-hidden />
@@ -671,9 +788,12 @@ export function ProgrammeScreen({
                         memoryKey={owner}
                         header={false}
                         onNewOrder={onNewOrder}
+                        celebrate={owed}
+                        onCelebrate={onCelebrate}
                       />
                     )}
                   </Card>
+                  </View>
                 )}
                 <VoucherList data={data} now={now} hidden={hidden} busy={busy} fresh={fresh} arrived={arrived}
                   onUse={onUseVoucher} onArrived={onArrived} />
@@ -1016,6 +1136,12 @@ export function ProgrammeScreen({
       {settings && data && (
         <ClubSettings preferences={data.preferences} close={() => setSettings(false)}
           accept={(next) => { ++generation.current; accept(next); }} />
+      )}
+      {party && data?.tiers && (
+        <TierCelebration tier={party.tier} tiers={data.tiers} visible={party.open && !covered}
+          onShown={() => shown(party.tier)}
+          onClose={() => setParty((current) => current && { ...current, open: false })}
+          onHidden={() => { setParty(null); setBloomed(null); }} />
       )}
     </ScrollView>
   );

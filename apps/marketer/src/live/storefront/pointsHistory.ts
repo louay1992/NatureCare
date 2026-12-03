@@ -48,6 +48,13 @@ export function programmeDateOnly(iso: string, now = Date.now()) {
   const p = damascusParts(at);
   return `${p.d} ${months[p.m - 1]}${p.y === damascusParts(now).y ? "" : ` ${p.y}`}`.replace(/ /g, NB);
 }
+/** «2 كانون الأول 2026» on the Damascus clock, always with the year (a share card is read later and elsewhere). */
+export function programmeDateFull(iso: string) {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "—";
+  const p = damascusParts(at);
+  return `${p.d} ${months[p.m - 1]} ${p.y}`.replace(/ /g, NB);
+}
 /** «1 كانون الأول · 23:48» on the Damascus clock, kept on one line; the year only when it is not the current one. */
 export function programmeDate(iso: string, now = Date.now()) {
   const at = Date.parse(iso);

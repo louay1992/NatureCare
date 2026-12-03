@@ -1,4 +1,6 @@
-export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" };
+export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" }
+  /** A new club tier: the club opens on «أهدافي» and celebrates `celebrate` (a tier id) unless this phone already did. */
+  | { kind: "club"; tab: "goals"; celebrate?: number };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Parse only internal marketer destinations. Account and device binding are checked before this is called.
@@ -11,6 +13,12 @@ export function notificationDestination(value: unknown): NotificationDestination
     if (order && !pickup && uuid.test(order)) return { kind: "order", id: order };
     if (pickup && !order && uuid.test(pickup)) return { kind: "pickup", id: pickup };
     if (order || pickup) return null;
+    const club = url.searchParams.get("club");
+    if (club != null) {
+      if (club !== "goals") return null;
+      const tier = url.searchParams.get("celebrate");
+      return tier && /^[1-9][0-9]{0,8}$/.test(tier) ? { kind: "club", tab: "goals", celebrate: Number(tier) } : { kind: "club", tab: "goals" };
+    }
     return url.searchParams.get("notification") === "1" ? { kind: "activity" } : null;
   } catch { return null; }
 }

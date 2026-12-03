@@ -2,8 +2,9 @@
 // tier on the right). Reached tiers are in bloom, the tier she is earning grows with her points and opens the moment
 // she reaches it, and the tiers after it wait as faint outlines. It moves only for a reason: the growing plant grows
 // once on arrival, a drop of water falls when points were gained since she last looked, a new tier opens with gold
-// pollen, a success haptic and a toast, and a deduction folds a leaf back, honestly. Reduced motion shows the final
-// state, crossfading only the plants that changed.
+// pollen (then the host's celebration window, or a success haptic and a toast when it has none), and a deduction folds
+// a leaf back, honestly. Reduced motion shows the final state, crossfading only the plants that changed. A tier the
+// host still owes a celebration (`celebrate`) blooms in place even when the garden saw those points before.
 //
 // It stays in the app (not packages/naturecare-ui) because it draws from the app's theme palettes, the club data and
 // the app's Sheet.
@@ -54,7 +55,7 @@ const alpha = (hex: string, a: number) => {
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
-function plantColors(c: Palette, night: boolean, species: Species): PlantColors {
+export function plantColors(c: Palette, night: boolean, species: Species): PlantColors {
   const light = night ? c.ink : c.surface;
   const cream = night ? c.goldInk : c.goldSoft;
   const flower: Record<Species, [string, string, string, string]> = {
@@ -233,6 +234,8 @@ export function ClubGarden({
   onPlantPress,
   onNewOrder,
   header = true,
+  celebrate,
+  onCelebrate,
 }: {
   progress: number;
   compact?: boolean;
@@ -249,6 +252,11 @@ export function ClubGarden({
   onNewOrder?: () => void;
   /** False when the host card already shows the tier, its progress and what is left (no duplicate header or caption). */
   header?: boolean;
+  /** A tier owed a celebration (decided by the host, once per tier up): it blooms in place, from just below its threshold
+   *  when the garden already saw these points (a push opened later, the club entered after the bloom was missed). */
+  celebrate?: GardenTier | null;
+  /** Called at the bloom of a new tier (the pollen burst) instead of the built-in haptic and toast. */
+  onCelebrate?: (tier: GardenTier) => void;
 }) {
   const c = usePalette(), corners = useCorners(), night = useThemeName() === "night";
   const reduced = useReducedMotion();
@@ -275,7 +283,12 @@ export function ClubGarden({
   const latest = useRef({ points, tiers: gardenTiers, tiersKey });
   const settled = useRef<number | null>(null), pending = useRef<GardenTier | null>(null), localFired = useRef(new Set<number>());
   const target = useRef<{ token: number; to: number } | null>(null), tokens = useRef(0);
+  const owed = useRef(club ? celebrate ?? null : null), forcedFor = useRef<number | null>(null), celebrateRef = useRef(onCelebrate);
   useEffect(() => { latest.current = { points, tiers: gardenTiers, tiersKey }; }, [points, gardenTiers, tiersKey]);
+  useEffect(() => {
+    owed.current = club ? celebrate ?? null : null;
+    celebrateRef.current = onCelebrate;
+  }, [club, celebrate, onCelebrate]);
   const firedSet = useCallback(() => {
     if (!key) return localFired.current;
     let set = firedTiers.get(key);
@@ -285,7 +298,15 @@ export function ClubGarden({
   const begin = useCallback((from: number | null, arrive: boolean) => {
     const { points: to, tiers: list, tiersKey: signature } = latest.current;
     const fired = firedSet();
-    const raw = gardenScripts(from, to, list, arrive);
+    // An owed celebration blooms in place once: from just below its threshold when these points were already seen.
+    let start = from;
+    const owe = owed.current;
+    if (owe && forcedFor.current !== owe.id && to >= owe.threshold && list.some((t) => t.id === owe.id)) {
+      forcedFor.current = owe.id;
+      fired.delete(owe.id);
+      if (start == null || start >= owe.threshold) start = owe.threshold - 1;
+    }
+    const raw = gardenScripts(start, to, list, arrive);
     // A tier she fell back below can be celebrated again when she regains it.
     for (const plant of raw.after) if (plant.status !== "bloomed") fired.delete(plant.tier.id);
     const timeline = carryCelebration(raw, pending.current, fired);
@@ -313,6 +334,15 @@ export function ClubGarden({
     if (!play || (play.to === points && play.tiersKey === tiersKey)) return;
     begin(settled.current, false);
   }, [points, tiersKey, play, begin]);
+  // A celebration owed after the garden has started (a push opened while she is on «أهدافي»): bloom it now.
+  const owedId = club ? celebrate?.id ?? null : null;
+  useEffect(() => {
+    if (owedId == null) { forcedFor.current = null; return; }
+    if (!play || forcedFor.current === owedId || play.timeline.celebrate?.tier.id === owedId) return;
+    begin(settled.current, false);
+    // Only a new owed tier restarts the timeline.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owedId]);
   // The timeline settles on the UI clock; unmounting cancels it and nothing is recorded.
   const clock = useSharedValue(0);
   const remember = useCallback((to: number) => {
@@ -346,6 +376,7 @@ export function ClubGarden({
     fired.add(party.id);
     pending.current = null;
     if (target.current) remember(target.current.to);
+    if (celebrateRef.current) { celebrateRef.current(party); return; }
     notify(true);
     toast.show({ title: `أزهر مستوى جديد: ${party.title}`, meaning: "done" });
   }, [party, notify, toast, firedSet, remember]);

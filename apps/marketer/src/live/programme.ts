@@ -20,6 +20,8 @@ export type PointAdjustment = { id: string; points: number; reason: string; crea
 export type VoucherOrder = { id: string; order_no: number; created_at: string; delivered_at?: string | null; base: number | string };
 export type Programme = {
   club_schema?:number; level_days?:number; level_points?:number; expected?:number; reserved?:number; next_expiry?:string|null;
+  /** The latest club tier crossing (club_tier_push migration): the celebration's server anchor. */
+  tier_up?:{id:number;tier_id:number;at:string}|null;
   preferences?:{target_reward:string|null;garden:"show"|"compact"|"hide";account_target?:boolean;expiry_reminders:boolean;remind_days:number};
   tiers?:{id:number;title:string;threshold:number;benefits:string}[];favourites?:string[];target?:Reward|null;
   available: number; expiring: number; debt: number; rewards: Reward[]; goals: Goal[];
