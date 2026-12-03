@@ -308,6 +308,19 @@ test("no scene starts from an empty disc: the ring and the core are there at res
   }
 });
 
+test("the medal's emblem arrives with its gold rim: the rim's dark fill never shows on its own", () => {
+  const check = (pose: (part: string, t: number) => Pose, label: string) => {
+    for (let t = 0; t <= 1.0001; t += 0.01) {
+      const rim = pose("rim", t), logo = pose("logo", t);
+      assert.ok(logo.o >= rim.o - 1e-9, `${label}@${t.toFixed(2)}: emblem ${logo.o} under rim ${rim.o}`);
+      assert.ok(logo.s >= rim.s - 1e-9, `${label}@${t.toFixed(2)}: emblem smaller than its rim`);
+    }
+  };
+  check((part, u) => upgradePose("medal", part, u, true), "wreath → medal");
+  check((part, u) => upgradePose("medal", part, u, false), "jump to medal");
+  for (const scene of RANK_SCENES.medal) check((part, p) => scenePose("medal", scene, part, p), scene);
+});
+
 test("every scene, touch and upgrade settles on the same complete badge at rest", () => {
   for (const symbol of ["twig", "flower", "wreath", "medal"] as const) {
     for (const scene of RANK_SCENES[symbol]) {

@@ -359,9 +359,9 @@ export function upgradePose(symbol: RankSymbol, part: string, u: number, adjacen
   }
   if (symbol === "medal") {
     if (part === "segUR" || part === "segLR" || part === "segUL" || part === "segLL") { const v = eo(seg(u, 0.3, 0.55)); return P(seg(u, 0.3, 0.42), 0, 0, mix(0.94, 1, v)); }
-    if (part === "rim") { const v = eo(seg(u, 0.35, 0.6)); return P(v, 0, 0, mix(0.9, 1, v)); }
+    // The gold rim and the emblem arrive as one piece, so the rim's dark fill never shows without the emblem in it.
+    if (part === "rim" || part === "logo") { const v = eo(seg(u, 0.35, 0.6)); return P(v, 0, 0, mix(0.9, 1, v)); }
     if (part === "ribbon") return P(eo(seg(u, 0.45, 0.65)));
-    if (part === "logo") { const v = eo(seg(u, 0.5, 0.76)); return P(seg(u, 0.5, 0.58), 0, mix(-4, 0, v), mix(0.7, 1, v)); }
     if (part === "rimLight") { const v = seg(u, 0.72, 1); return P(0.95 * bell(v), 0, 0, 1, mix(-30, -330, eio(v)), v); }
     if (part === "glint") return P(bell(seg(u, 0.86, 1)), 0, 0, mix(0.5, 1.1, seg(u, 0.86, 1)));
     return restOf(part);
