@@ -16,6 +16,8 @@ import { usePalette } from "../Theme";
 import { GearIcon } from "./GearIcon";
 import { EyeGlyph } from "./EyeIcon";
 import { useIconStyle } from "./runtime";
+// Account and preference icons (brief §8, phase 2): their names, options and glyphs live in account-brand.tsx.
+import { AccountBrandIcon, isAccountIcon, type AccountIconOptions } from "./account-brand";
 
 export type ClassicIcon = { lucide: LucideIcon } | { draw: () => React.ReactNode };
 
@@ -38,7 +40,7 @@ type Shared = {
 };
 export type GearOptions = { name: "settings"; saves?: boolean; recall?: boolean; adjusts?: boolean; demo?: number };
 export type EyeOptions = { name: "eye"; closed: boolean };
-export type BrandIconProps = Shared & (GearOptions | EyeOptions);
+export type BrandIconProps = Shared & (GearOptions | EyeOptions | AccountIconOptions);
 export type BrandIconName = BrandIconProps["name"];
 
 export function BrandIcon(props: BrandIconProps) {
@@ -58,6 +60,8 @@ function ClassicRender({ classic, size = 20, color, strokeWidth, fill }: BrandIc
 function AnimatedBrandIcon(props: BrandIconProps) {
   const palette = usePalette();
   const halo = props.halo ?? palette.surface;
+  // Account and preference icons (phase 2).
+  if (isAccountIcon(props)) return <AccountBrandIcon {...props} halo={halo} />;
   switch (props.name) {
     case "settings":
       return <GearIcon size={props.size} color={props.color} pressed={props.pressed} visit={props.visit} delay={props.delay}
