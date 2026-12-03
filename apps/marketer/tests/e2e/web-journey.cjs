@@ -78,6 +78,8 @@ Object.assign(club, { voucher_schema: 1, vouchers: [
 ] });
 // «اللقب الحي» (review-rank.cjs): the club with the four default ranks and level points it changes during the review.
 const rankReview = process.env.REVIEW_RANK === "1" ? require("./review-rank.cjs").createRankFixture(club) : null;
+// «نمط الأيقونات» phase 2 (review-icons-products.cjs): products, tab bar and preview tools in both icon styles.
+const iconsProductsReview = process.env.REVIEW_ICONS_PRODUCTS === "1" ? require("./review-icons-products.cjs").createIconsProductsFixture(catalog) : null;
 const voucherCalls = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
@@ -118,6 +120,7 @@ const server = http.createServer((q, r) => {
     if (paymentReview?.route(r, u, j)) return;
     if (placeReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
+    if (iconsProductsReview?.route(r, u, j)) return;
     if (iconsReview?.route(r, u, j)) return;
     if (accountIconsReview?.route(r, u, j, { catalog, orders: () => orders })) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
@@ -384,6 +387,11 @@ const server = http.createServer((q, r) => {
     if (process.env.ACCOUNT_LAYOUT === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
     await require("./review-icons-account.cjs").runAccountIconsReview({ page, shot, out, fixture: accountIconsReview });
     assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_ICONS_PRODUCTS === "1") {
+    await require("./review-icons-products.cjs").runIconsProductsReview({ page, shot, out });
+    assert.deepEqual(errors, [], "products, tab bar and preview icons review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {

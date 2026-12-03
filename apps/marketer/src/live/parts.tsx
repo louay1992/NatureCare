@@ -11,7 +11,7 @@ import { radius, space, touch } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { timing } from "../design/motion";
 import { CartMark } from "../design/CartMark";
-import { BagGlyph, IconBadge, bagBeat, useBag, useIconStyle } from "../design/icons";
+import { BagGlyph, IconBadge, bagBeat, bagTarget, useBag, useIconStyle } from "../design/icons";
 import { orderStatusLabel, type Product } from "./model";
 import { orderMeaning, type Meaning } from "./storefront/meaning";
 
@@ -113,11 +113,18 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
   const impact = useImpact();
   const landed = bag.impact.motion === "add" ? bag.impact.seq : 0;
   React.useEffect(() => { if (landed) impact(false); }, [landed, impact]);
+  // The flying thumbnail lands inside this drawing (Shell measures it), not in the middle of the button and its label.
+  const drawing = React.useRef<React.ComponentRef<typeof View>>(null);
+  React.useEffect(() => {
+    const view = drawing.current;
+    bagTarget.set(view);
+    return () => bagTarget.release(view);
+  }, []);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
       style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
-        <View style={{ width: 30, height: 30, alignItems: "center", justifyContent: "center" }}>
+        <View ref={drawing} collapsable={false} style={{ width: 30, height: 30, alignItems: "center", justifyContent: "center" }}>
           <BagGlyph state={bag.state} impact={bag.impact} shape={icon} size={26} color={color.brand} pressed={pressed} delay={delay} testID="brand-icon-bag" />
         </View>
         {!compact && <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
