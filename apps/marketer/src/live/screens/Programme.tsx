@@ -58,6 +58,9 @@ import {
   type RewardRecipient,
 } from "../programme";
 import { ServerError } from "../api";
+import { RankStage } from "../rank/RankStage";
+import { RankBadge } from "../rank/RankBadge";
+import { rankOf } from "../rank/rank";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
@@ -184,10 +187,13 @@ export function ProgrammeScreen({
   name = "",
   onChange,
   onNewOrder,
+  initialTab = "store",
 }: {
   owner: string;
   hidden: boolean;
   name?: string;
+  /** The tab it opens on: «أهدافي» when she comes from «رتبتي». */
+  initialTab?: "store" | "goals";
   onChange?: () => void;
   /** Starts a new order (the garden's growing plant offers it). */
   onNewOrder?: () => void;
@@ -200,7 +206,7 @@ export function ProgrammeScreen({
     largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2,
     notify = useNotify();
   const [data, setData] = useState<Programme | null>(),
-    [tab, setTab] = useState<keyof typeof tabs>("store"),
+    [tab, setTab] = useState<keyof typeof tabs>(initialTab),
     [filter, setFilter] = useState<RewardFilter>("all"),
     [search, setSearch] = useState(""),
     [searchOpen, setSearchOpen] = useState(false);
@@ -235,6 +241,8 @@ export function ProgrammeScreen({
     hasClub = data?.club_schema === 1,
     level = data ? clubLevel(data) : null,
     target = data?.target;
+  // The living rank (level points over the rolling window, never the balance), in the hero and the level card.
+  const rank = useMemo(() => (hasClub ? rankOf(data) : null), [data, hasClub]);
   const gardenProgress = target?.available_now
       ? rewardProgress(data!.available, target)
       : (level?.progress ?? 0);
@@ -435,6 +443,8 @@ export function ProgrammeScreen({
   const firstLoad = data === undefined;
   const affordable = tab === "store" && filter === "available";
   return (
+    <RankStage account={owner} active rank={rank} trusted={!!rank} loading={firstLoad && loading} failed={firstLoad && !loading && !!error}
+      retry={() => void refresh()} onGoals={() => setTab("goals")}>
     <ScrollView
       contentContainerStyle={s.page}
       keyboardShouldPersistTaps="handled"
@@ -448,7 +458,7 @@ export function ProgrammeScreen({
     >
       {/* Compact hero: the balance as a pump counter, the tier and its progress, what is reserved or expected, one action. */}
       <LinearGradient colors={[c.heroFrom, c.heroTo]} style={s.hero}>
-        <View style={[s.row, { alignItems: "center", flexWrap: "nowrap" }]}>
+        <View style={[s.row, { alignItems: "center", flexWrap: "nowrap", zIndex: 2 }]}>
           <PopOnChange value={data?.available ?? -1} style={s.heroTile}>
             <Star color={heroAccent} fill={data && data.available > 0 ? heroAccent : "none"} size={24} strokeWidth={1.7} aria-hidden />
           </PopOnChange>
@@ -461,11 +471,10 @@ export function ProgrammeScreen({
               {!!data && <Txt kind="small" tone="onHero" aria-hidden importantForAccessibility="no" style={{ paddingBottom: 6 }}>{pointsUnit(data.available)}</Txt>}
             </View>
           </View>
-          {hasClub && !!level?.current && (
-            <PopOnChange value={level.current.title} style={[s.tierChip, { borderColor: heroAccent }]}>
-              <Trophy size={14} color={heroAccent} strokeWidth={2} aria-hidden />
-              <Txt kind="caption" tone="onHero" numberOfLines={1} style={{ fontFamily: "ArabicBold", flexShrink: 1 }}>{level.current.title}</Txt>
-            </PopOnChange>
+          {!!rank && (
+            <View style={s.rankSlot}>
+              <RankBadge rank={rank} tone="hero" slot="hero" priority={1} style={{ alignSelf: "center" }} testID="rank-badge-hero" />
+            </View>
           )}
         </View>
         {/* Spendable points only: achievement (tier) progress lives in the goals tab, so 130 never reads as needing 860. */}
@@ -625,15 +634,22 @@ export function ProgrammeScreen({
                 {hasClub && (
                   <Card>
                     <View style={s.row}>
-                      <Trophy color={c.goldInk} size={26} aria-hidden />
-                      <View style={s.flex}>
-                        <Txt kind="caption" tone="soft">
-                          مستواكِ خلال آخر {data.level_days} يوماً
-                        </Txt>
-                        <Txt kind="title">
-                          {level?.current?.title ?? "بداية"}
-                        </Txt>
-                      </View>
+                      {rank ? (
+                        <RankBadge rank={rank} size="large" tone="surface" slot="level" priority={2} style={s.flex}
+                          caption={`مستواكِ خلال آخر ${data.level_days} يوماً`} testID="rank-badge-level" />
+                      ) : (
+                        <>
+                          <Trophy color={c.goldInk} size={26} aria-hidden />
+                          <View style={s.flex}>
+                            <Txt kind="caption" tone="soft">
+                              مستواكِ خلال آخر {data.level_days} يوماً
+                            </Txt>
+                            <Txt kind="title">
+                              {level?.current?.title ?? "بداية"}
+                            </Txt>
+                          </View>
+                        </>
+                      )}
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="تفضيلات نادي NatureCare"
@@ -1018,6 +1034,7 @@ export function ProgrammeScreen({
           accept={(next) => { ++generation.current; accept(next); }} />
       )}
     </ScrollView>
+    </RankStage>
   );
 }
 const useStyles = themedStyles((c, corners) =>
@@ -1025,8 +1042,7 @@ const useStyles = themedStyles((c, corners) =>
     page: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
     hero: { padding: space.lg, gap: space.sm, borderRadius: corners.lg },
     heroTile: { width: 44, height: 44, borderRadius: corners.md, alignItems: "center", justifyContent: "center", backgroundColor: c.heroFrom },
-    tierChip: { ...rtlRow, gap: space.xs, alignItems: "center", flexShrink: 1, maxWidth: "40%", minHeight: 28, paddingHorizontal: space.sm,
-      borderRadius: radius.pill, borderWidth: 1, borderColor: c.gold },
+    rankSlot: { flexShrink: 1, maxWidth: "46%", alignItems: "center" },
     heroAction: { ...rtlRow, gap: space.sm, alignItems: "center", justifyContent: "center", alignSelf: "flex-start", minHeight: 40,
       paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: c.onHero, borderCurve: "continuous" },
     heroMetrics: {
