@@ -2,7 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
-import { ArrowDownToLine, CircleCheck, RefreshCw } from "lucide-react-native";
+import { ArrowDownToLine, CircleCheck, RefreshCw, Sparkles } from "lucide-react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -12,10 +12,12 @@ import { radius, space } from "../../design/tokens";
 import { Sheet } from "../storefront/controls";
 import { PreviewController } from "./controller";
 import previewLabels from "./labels.json";
+import { RankGallery } from "../rank/RankGallery";
 
 function Tools() {
   const color = usePalette();
   const [confirming, setConfirming] = useState(false);
+  const [gallery, setGallery] = useState(false);
   const [controller] = useState(() => new PreviewController({
     enabled: () => Platform.OS !== "web" && Updates.isEnabled,
     check: Updates.checkForUpdateAsync,
@@ -34,7 +36,10 @@ function Tools() {
       <Button small icon={RefreshCw} loading={busy} title={state.phase === "ready" ? "تطبيق المعاينة" : "جلب آخر تعديل"}
         variant={state.phase === "ready" ? "primary" : "secondary"}
         style={{ maxWidth: "100%" }} onPress={state.phase === "ready" ? () => setConfirming(true) : () => { void controller.check(); }} />
+      {/* Review of the living rank badge: every rank, scene, touch and upgrade (no account data). */}
+      <Button small icon={Sparkles} variant="ghost" title="معرض اللقب الحي" style={{ maxWidth: "100%" }} onPress={() => setGallery(true)} />
     </View>
+    {gallery && <RankGallery onClose={() => setGallery(false)} />}
     {state.phase !== "idle" && <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, paddingBottom: space.xs }}>
       {state.phase === "current" && <MotionIcon icon={CircleCheck} size={16} color={color.success} selected />}
       <Txt kind="caption" tone={state.phase === "error" ? "danger" : "soft"} accessibilityLiveRegion="polite" style={{ flex: 1 }}>{state.message}</Txt>

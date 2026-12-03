@@ -72,6 +72,10 @@ jobs:
           REVIEW_CELEBRATION=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=800 node tests/e2e/web-journey.cjs dist out/shots/review-celebration
           REVIEW_CELEBRATION=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-celebration-night
           REVIEW_CELEBRATION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-celebration-landscape
+      - name: Living rank badge (one play per session and place, the upgrade once and only on screen, stable layout, long name, large text)
+        run: |
+          REVIEW_RANK=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-rank
+          REVIEW_RANK=1 RANK_LONG_NAME=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-rank-night
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

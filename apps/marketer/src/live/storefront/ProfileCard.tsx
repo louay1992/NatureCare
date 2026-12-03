@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Coins, Eye, EyeOff, SlidersHorizontal, TrendingUp, UserRound, Wallet } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { usePalette, useCorners, useTextScale, themedStyles } from "../../design/Theme";
@@ -15,10 +15,17 @@ import type { Profile } from "../model";
 import type { Overview } from "../overview";
 import { IconButton, rtlRow } from "./controls";
 import type { AccountCardOptions } from "./accountCard";
+import { RankBadge } from "../rank/RankBadge";
+import type { Rank } from "../rank/rank";
 
-export function ProfileCard({ profile, photo, overview, options, hidden, locked, expected, wallet, points, customize, toggleHidden, preview = false }: {
+/** Her living rank on the identity card: the rank, or why it is not there yet. */
+export type RankView = { rank: Rank | null; loading: boolean; failed: boolean };
+
+export function ProfileCard({ profile, photo, overview, options, hidden, locked, expected, wallet, points, customize, toggleHidden, preview = false, rank }: {
   profile: Profile; photo?: string; overview: Overview; options: AccountCardOptions; hidden: boolean; locked: boolean; expected: number;
   preview?: boolean; wallet: () => void; points: () => void; customize?: () => void; toggleHidden?: () => void;
+  /** The living rank under her name. The card's own preview shows it at rest. */
+  rank?: RankView;
 }) {
   const color = usePalette();
   const corners = useCorners();
@@ -26,6 +33,9 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
   const { width, fontScale } = useWindowDimensions();
   const textScale = useTextScale();
   const mask = hidden || locked;
+  // The team line gives way to the badge's floating «وصلتِ إلى …» and comes back once it has gone.
+  const underRank = useSharedValue(0);
+  const teamStyle = useAnimatedStyle(() => ({ opacity: 1 - underRank.get() }));
   const pending = overview.loading ? "جارٍ التحميل…" : "غير متاح";
   const money = (amount?: number) => mask ? "••••" : amount == null ? pending : formatMoney(amount);
   const detailed = options.style !== "minimal";
@@ -54,7 +64,10 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
   </View>;
   const identity = <View style={styles.identity}>
     <View style={[styles.avatar, { backgroundColor: color.brandSoft }]}>{photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" accessibilityLabel="الصورة الشخصية" /> : <UserRound size={24} color={color.brand} aria-hidden />}</View>
-    <View style={styles.flex}><Txt kind={profileFirst ? "heading" : "body"} tone="onHero" style={styles.bold}>{profile.name}</Txt><Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></View>
+    <View style={styles.flex}><Txt kind={profileFirst ? "heading" : "body"} tone="onHero" style={styles.bold}>{profile.name}</Txt>
+      {rank && <RankBadge rank={rank.rank} loading={rank.loading} failed={rank.failed} tone="hero" slot={preview ? undefined : "account"} priority={1}
+        onPress={preview ? null : undefined} style={styles.rank} under={underRank} testID={preview ? "rank-badge-card-preview" : "rank-badge-account"} />}
+      <Animated.View style={teamStyle}><Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></Animated.View></View>
   </View>;
   return <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
   <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.hero, { borderRadius: corners.xl }]}>
@@ -79,7 +92,9 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
 }
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   hero: { borderRadius: corners.xl, padding: space.lg, gap: space.sm },
-  heading: { ...rtlRow, gap: space.xs }, identity: { ...rtlRow, gap: space.md }, flex: { flex: 1, minWidth: 0 },
+  // Above the rows after it, so the badge's «وصلتِ إلى …» line can float over them without moving anything.
+  heading: { ...rtlRow, gap: space.xs, zIndex: 2 }, identity: { ...rtlRow, gap: space.md }, flex: { flex: 1, minWidth: 0 },
+  rank: { marginVertical: 3 },
   avatar: { width: touch, height: touch, borderRadius: radius.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   walletMetrics: { borderTopWidth: 1, borderColor: color.heroMuted + "26", paddingTop: space.md },
   metrics: { ...rtlRow, alignItems: "stretch", gap: space.sm },
