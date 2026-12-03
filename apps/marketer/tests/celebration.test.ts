@@ -137,7 +137,7 @@ test("the new-level notice in her notification centre opens «أهدافي», li
   const { clubNoticeFocus, CLUB_TIER_NOTICE } = await import("../src/live/storefront/notificationDestination.ts");
   const { readFileSync } = await import("node:fs");
   // The title the server writes for a crossing (club_tier_push migration) is the one the app recognises.
-  const migration = readFileSync(new URL("../../../supabase/migrations/20261202230000_club_tier_push.sql", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../../../supabase/migrations/20261203020000_club_tier_push.sql", import.meta.url), "utf8");
   assert.ok(migration.includes(`'points','${CLUB_TIER_NOTICE}'`), "the migration writes the notice the app recognises");
   assert.equal(clubNoticeFocus({ kind: "points", title: CLUB_TIER_NOTICE }), "goals");
   assert.equal(clubNoticeFocus({ kind: "points", title: "عادت جائزتك المفضلة" }), null);
