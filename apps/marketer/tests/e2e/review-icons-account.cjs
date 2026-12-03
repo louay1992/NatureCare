@@ -421,6 +421,25 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     return;
   }
   await signIn();
+  // The floating NatureCare Plus mark rests over the account rows and lives on its own (a first-time introduction beside
+  // it, scenes between gaps). The pixel proofs below compare the rows across the round trip, so the mark is set still
+  // through her own preference first (in «تفضيلات NatureCare Plus»), which also answers the introduction for good.
+  const holdPortalStill = async () => {
+    await tab("حسابي").click();
+    const later = page.getByTestId("portal-intro").getByRole("button", { name: "لاحقاً", exact: true });
+    if (await later.isVisible().catch(() => false)) await later.click();
+    await row("NatureCare Plus").click();
+    await tab("مستواي").click();
+    await button("تفضيلات NatureCare Plus").click();
+    await page.getByRole("radio", { name: "ثابتة", exact: true }).click();
+    await button("مراجعة التغييرات").click();
+    await button("اعتماد التفضيلات").click();
+    await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
+    await button("رجوع").click();
+    await page.getByTestId("plus-mark").waitFor({ state: "detached" });
+    await page.getByTestId("portal-intro").waitFor({ state: "detached" });
+  };
+  await holdPortalStill();
   if (night) {
     await openAppearance();
     await page.getByRole("radio", { name: "ليلي", exact: true }).click();
