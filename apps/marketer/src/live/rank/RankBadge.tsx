@@ -1,0 +1,495 @@
+// «اللقب الحي»: the marketer's rank as a living badge (هويتك تكبر مع إنجازك). One component for «حسابي» (compact, on the
+// identity card), the club (compact in the hero, large in the level card), «رتبتي» (hero) and a level-up popup.
+//
+// - Inside a <RankStage> with a `slot`, the stage decides when it plays: one entrance per real page visit, in one place
+//   on the screen, and a confirmed upgrade once. Outside a stage it plays only what it is given (`playToken`,
+//   `upgradeFrom`), for «رتبتي», the review gallery and a level-up popup.
+// - Every frame is computed on the UI thread from one clock (poses.ts); React renders only when a play starts or ends.
+// - A touch: the symbol answers the press (a leaf bows, petals open, the wreath draws together, the medal tilts) and the
+//   tap opens «رتبتي». A tap mid-scene closes the scene at once and opens «رتبتي»; a tap during an upgrade skips it.
+// - Reduced motion: the badge appears with a short fade and the upgrade is a cross-fade; nothing travels or turns.
+// - The space is reserved: loading and failure keep the badge's frame, and the upgrade line floats over the page, so no
+//   name or balance ever moves.
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, AppState, Dimensions, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import Animated, {
+  cancelAnimation, Easing, FadeIn, interpolateColor, ReduceMotion, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue,
+  withSequence, withTiming, type DerivedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { usePalette, useTextScale, useThemeName } from "../../design/Theme";
+import { useImpact } from "../../design/Feedback";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
+import { font, radius, scale, space, touch as touchSize } from "../../design/tokens";
+import { MaskReveal } from "../../design/MaskReveal";
+import { useRankStage } from "./context";
+import { scenePose, sweepPose, titlePose, upgradePose, upgradeTitle } from "./poses";
+import { adjacentSymbols, previousRank, rankA11yLabel, rankKey, type Rank, type RankFrom, type RankSymbol } from "./rank";
+import { rankColors, SPRIG, type RankColors, type RankTone } from "./rankArt";
+import { RankSymbolArt, type RankMotion } from "./RankSymbol";
+import { nextScene, RANK_SCENES, RANK_TIMING, type SceneId } from "./scenes";
+
+export type RankBadgeSize = "compact" | "large" | "hero";
+type ViewRef = React.ComponentRef<typeof View>;
+type Phase = "rest" | "entrance" | "upgrade";
+type Play = { id: number; kind: "entrance" | "upgrade"; staged: boolean; token: number; done?: (completed: boolean) => void };
+
+const DISC: Record<RankBadgeSize, number> = { compact: 28, large: 64, hero: 104 };
+const LINEAR = { easing: Easing.linear, reduceMotion: ReduceMotion.Never } as const;
+const clamp01 = (n: number) => {
+  "worklet";
+  return n < 0 ? 0 : n > 1 ? 1 : n;
+};
+/** The old name gives way to the new one; with reduced motion the old name fades out, then the new one in, and the line simply fades. */
+function swapOf(u: number, calm: boolean) {
+  "worklet";
+  if (!calm) return upgradeTitle(u);
+  return { before: 1 - clamp01(u / 0.05), after: clamp01((u - 0.05) / 0.06), line: clamp01(u / 0.06) * (1 - clamp01((u - 0.92) / 0.08)) };
+}
+
+/** A rank title: Arabic in the app's face, «NatureCare» in the wordmark face, one line or wrapping as a whole. */
+export function RankTitle({ title, style, lines }: { title: string; style: StyleProp<TextStyle>; lines?: number }) {
+  const size = (StyleSheet.flatten(style)?.fontSize ?? 16) as number;
+  return <Text maxFontSizeMultiplier={1.6} numberOfLines={lines} style={[{ writingDirection: "rtl" }, style]}>
+    {title.split(/(NatureCare)/).map((part, i) => part === "NatureCare"
+      ? <Text key={i} style={{ fontFamily: font.wordmark, fontSize: Math.round(size * 0.94), writingDirection: "ltr" }}>{part}</Text>
+      : part)}
+  </Text>;
+}
+
+function Sprig({ colors, width, progress }: { colors: RankColors; width: number; progress: DerivedValue<number> }) {
+  const height = (width / SPRIG.width) * SPRIG.height;
+  return <MaskReveal progress={progress}>
+    <Svg width={width} height={height} viewBox={`0 0 ${SPRIG.width} ${SPRIG.height}`}>
+      {SPRIG.shapes.map((s, i) => s.kind === "path"
+        ? <Path key={i} d={s.d} fill={s.fill ? colors[s.fill] : "none"} stroke={s.stroke ? colors[s.stroke] : undefined}
+          strokeWidth={s.stroke ? s.width ?? 1 : undefined} strokeLinecap="round" />
+        : null)}
+    </Svg>
+  </MaskReveal>;
+}
+
+export type RankBadgeProps = {
+  rank: Rank | null;
+  size?: RankBadgeSize;
+  tone?: RankTone;
+  /** Joins the screen's <RankStage> under this name; the stage decides when it plays. */
+  slot?: string;
+  /** The larger, clearer place wins when the badge is shown twice on one screen. */
+  priority?: number;
+  /** The rank is still loading: the badge keeps its place with a quiet placeholder. */
+  loading?: boolean;
+  /** The rank could not be read: the badge says so and opens «رتبتي» to try again. */
+  failed?: boolean;
+  /** The tap. Default: opens «رتبتي» from the stage. `null`: the symbol only answers the touch («رتبتي» itself). */
+  onPress?: (() => void) | null;
+  /** Large: the line above the name (it gives way to «وصلتِ إلى …» during an upgrade). Hero: the line under it. */
+  caption?: string;
+  /** Plays `scene` (or the next scene of the rank) each time this changes. Outside a stage only. */
+  playToken?: number;
+  scene?: SceneId;
+  /** Plays the upgrade from this rank (once per `upgradeToken`), for «رتبتي»'s review and a level-up popup. */
+  upgradeFrom?: RankFrom | null;
+  upgradeToken?: number;
+  /** The upgrade ended: `completed` false when it was interrupted (the app went to the background). */
+  onUpgradeEnd?: (completed: boolean) => void;
+  /** Plays the touch reaction each time this changes (review gallery). */
+  touchToken?: number;
+  /** Overrides the system's reduced-motion setting (review gallery). */
+  reduced?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+};
+
+export function RankBadge({ rank, size = "compact", tone = "surface", slot, priority = 1, loading = false, failed = false, onPress, caption,
+  playToken, scene: chosenScene, upgradeFrom, upgradeToken, onUpgradeEnd, touchToken, reduced: reducedProp, style, testID }: RankBadgeProps) {
+  const palette = usePalette();
+  const theme = useThemeName();
+  const textScale = useTextScale();
+  const systemReduced = useReducedMotion();
+  const reduced = reducedProp ?? systemReduced;
+  const impact = useImpact();
+  const stage = useRankStage();
+  const staged = !!stage && !!slot;
+  const symbol: RankSymbol = rank?.symbol ?? "twig";
+  const colors = useMemo(() => rankColors(palette, theme, tone, symbol), [palette, theme, tone, symbol]);
+  const disc = DISC[size];
+
+  const p = useSharedValue(1), sceneValue = useSharedValue<SceneId>(RANK_SCENES[symbol][0]), touchValue = useSharedValue(0),
+    sweep = useSharedValue(0), up = useSharedValue(1), mode = useSharedValue(0), adjacent = useSharedValue(true), calm = useSharedValue(0);
+  // One stable object, so the memoised symbol art never re-renders for it.
+  const motion = useMemo<RankMotion>(() => ({ p, scene: sceneValue, touch: touchValue, sweep, up, mode, adjacent, calm }),
+    [p, sceneValue, touchValue, sweep, up, mode, adjacent, calm]);
+  const [phase, setPhase] = useState<Phase>("rest");
+  const [shownScene, setShownScene] = useState<SceneId | null>(null);
+  const [plays, setPlays] = useState(0);
+  const [from, setFrom] = useState<RankFrom | null>(null);
+  const [fadeKey, setFadeKey] = useState(0);
+  const fromColors = useMemo(() => (from ? rankColors(palette, theme, tone, from.symbol) : colors), [from, palette, theme, tone, colors]);
+
+  const playing = useRef<Play | null>(null);
+  const seq = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const buzz = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The latest props for callbacks that outlive a render (the UI thread's end of a play, timers).
+  const live = useRef({ reduced, symbol, rank, stage, impact, onUpgradeEnd });
+  useLayoutEffect(() => { live.current = { reduced, symbol, rank, stage, impact, onUpgradeEnd }; });
+  const root = useRef<ViewRef>(null);
+  /** The focusable part: «رتبتي» returns focus here when it closes. */
+  const press = useRef<ViewRef>(null);
+  const mounted = useRef(true);
+
+  // ---- plays ----
+  const end = useCallback((id: number, completed = true) => {
+    const current = playing.current;
+    if (!current || current.id !== id) return;
+    playing.current = null;
+    clearTimeout(timer.current);
+    clearTimeout(buzz.current);
+    cancelAnimation(motion.p);
+    cancelAnimation(motion.up);
+    motion.p.set(1);
+    motion.up.set(1);
+    motion.mode.set(0);
+    motion.calm.set(0);
+    if (mounted.current) { setFrom(null); setPhase("rest"); }
+    current.done?.(completed);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- shared values are stable
+
+  const begin = useCallback((kind: Play["kind"], staged: boolean, token: number, done?: Play["done"]) => {
+    if (playing.current) end(playing.current.id, false);
+    const id = ++seq.current;
+    playing.current = { id, kind, staged, token, done };
+    cancelAnimation(motion.touch);
+    cancelAnimation(motion.sweep);
+    motion.touch.set(0);
+    motion.sweep.set(0);
+    setPhase(kind);
+    setPlays((n) => n + 1);
+    return id;
+  }, [end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const playScene = useCallback((scene: SceneId, staged: boolean, token: number, done?: Play["done"]) => {
+    const id = begin("entrance", staged, token, done);
+    setShownScene(scene);
+    motion.mode.set(0);
+    motion.scene.set(scene);
+    if (live.current.reduced) {
+      // Reduced motion: the complete badge, with a short fade.
+      motion.p.set(1);
+      setFadeKey((k) => k + 1);
+      timer.current = setTimeout(() => end(id), RANK_TIMING.fade);
+      return;
+    }
+    const duration = RANK_TIMING.scene[scene];
+    motion.p.set(0);
+    motion.p.set(withTiming(1, { duration, ...LINEAR }, (finished) => {
+      "worklet";
+      if (finished) scheduleOnRN(end, id, true);
+    }));
+    // The UI thread's callback ends the play; this covers a lost callback.
+    timer.current = setTimeout(() => end(id), duration + 600);
+  }, [begin, end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const playUpgrade = useCallback((previous: RankFrom, staged: boolean, token: number, done?: Play["done"]) => {
+    const { rank: current, reduced: calm, impact: tap } = live.current;
+    if (!current) return;
+    const id = begin("upgrade", staged, token, done);
+    setFrom(previous);
+    setShownScene(null);
+    motion.adjacent.set(adjacentSymbols(previous.symbol, current.symbol));
+    motion.calm.set(calm ? 1 : 0);
+    motion.mode.set(1);
+    motion.up.set(0);
+    const duration = RANK_TIMING.upgrade;
+    motion.up.set(withTiming(1, { duration, ...LINEAR }, (finished) => {
+      "worklet";
+      if (finished) scheduleOnRN(end, id, true);
+    }));
+    timer.current = setTimeout(() => end(id), duration + 600);
+    // One light tap as the new name takes over (the app's haptics preference decides), and the words for a screen reader.
+    buzz.current = setTimeout(() => tap(), calm ? 0 : duration * 0.52);
+    AccessibilityInfo.announceForAccessibility(`وصلتِ إلى ${current.tier.title}`);
+  }, [begin, end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Closes what is playing quickly (a tap): the remaining motion runs in a fifth of a second. */
+  const settle = useCallback(() => {
+    const current = playing.current;
+    if (!current) return;
+    const id = current.id;
+    const value = current.kind === "entrance" ? motion.p : motion.up;
+    value.set(withTiming(1, { duration: RANK_TIMING.settle, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }, (finished) => {
+      "worklet";
+      if (finished) scheduleOnRN(end, id, true);
+    }));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => end(id), RANK_TIMING.settle + 400);
+  }, [end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pressIn = useCallback(() => {
+    if (playing.current || live.current.reduced) return;
+    motion.touch.set(withTiming(1, { duration: 150, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pressOut = useCallback(() => {
+    if (playing.current || live.current.reduced) return;
+    motion.touch.set(withTiming(0, { duration: 230, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.Never }));
+    const s = live.current.symbol;
+    if (s === "wreath" || s === "medal") { motion.sweep.set(0); motion.sweep.set(withTiming(1, { duration: RANK_TIMING.sweep, ...LINEAR })); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The visit the badge has settled for: played, or shown quietly because the scene went elsewhere.
+  const visitKey = stage ? (stage.active ? stage.visit : stage.visit + 1) : 0;
+  const [settledVisit, setSettledVisit] = useState(-1);
+
+  // ---- the stage's command ----
+  const mine = staged && stage!.command?.slot === slot ? stage!.command : null;
+  useLayoutEffect(() => {
+    const current = playing.current;
+    if (!mine) { if (current?.staged) end(current.id, false); return; }
+    if (current?.staged && current.token === mine.token) return;
+    const finish = (completed: boolean) => { if (completed) live.current.stage?.finish(slot!, mine.token); };
+    if (mine.mode === "upgrade" && mine.upgrade && live.current.rank) playUpgrade(previousRank(live.current.rank, mine.upgrade), true, mine.token, finish);
+    else if (mine.mode === "entrance" && mine.scene) playScene(mine.scene, true, mine.token, finish);
+    setSettledVisit(visitKey);
+  }, [mine?.token, mine?.scene]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- manual plays (outside a stage) ----
+  const lastManual = useRef<SceneId | null>(null);
+  useEffect(() => {
+    if (!playToken || !rank) return;
+    const scene = chosenScene && RANK_SCENES[rank.symbol].includes(chosenScene) ? chosenScene : nextScene(rank.symbol, lastManual.current);
+    lastManual.current = scene;
+    playScene(scene, false, 0);
+  }, [playToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!upgradeFrom || !rank) return;
+    playUpgrade(upgradeFrom, false, 0, (completed) => live.current.onUpgradeEnd?.(completed));
+  }, [upgradeToken, upgradeFrom?.position, upgradeFrom?.symbol, rankKey(rank)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!touchToken || playing.current) return;
+    const quick = live.current.reduced;
+    if (quick) return;
+    motion.touch.set(withSequence(withTiming(1, { duration: 150, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
+      withTiming(0, { duration: 230, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.Never })));
+    if (symbol === "wreath" || symbol === "medal") { motion.sweep.set(0); motion.sweep.set(withTiming(1, { duration: RANK_TIMING.sweep, ...LINEAR })); }
+  }, [touchToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The app in the background: whatever plays stops at rest (the stage replays an unfinished upgrade later).
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (status) => { if (status !== "active" && playing.current) end(playing.current.id, false); });
+    return () => sub.remove();
+  }, [end]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+      clearTimeout(buzz.current);
+      cancelAnimation(motion.p); cancelAnimation(motion.up); cancelAnimation(motion.touch); cancelAnimation(motion.sweep);
+      playing.current = null;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- on screen? (a stage badge joins only while it is visible with a rank) ----
+  const check = useCallback(() => {
+    const s = live.current.stage;
+    if (!s || !slot) return;
+    const r = live.current.rank;
+    if (!r || !s.active) { s.gone(slot); return; }
+    root.current?.measureInWindow((x, y, w, h) => {
+      if (!mounted.current) return;
+      const win = Dimensions.get("window");
+      const visible = w > 0 && h > 0 && y < win.height && y + h > 0 && x < win.width && x + w > 0;
+      if (visible) s.ready(slot, priority, r); else s.gone(slot);
+    });
+  }, [slot, priority]);
+  useEffect(() => { check(); }, [check, stage?.active, stage?.visit, rankKey(rank)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While something is still to play and the page may have scrolled, look again a few times a second (a cheap
+  // measurement; joining again with the same values changes nothing). It stops once the scene or the upgrade has played.
+  const looking = staged && !!rank && !!stage?.active && !!stage?.waiting;
+  useEffect(() => {
+    if (!looking) return;
+    const id = setInterval(check, 250);
+    return () => clearInterval(id);
+  }, [looking, check]);
+  useEffect(() => () => { if (slot) live.current.stage?.gone(slot); }, [slot]);
+
+  // ---- waiting hidden while this visit's entrance is decided (no flash of the rest pose) ----
+  const veiled = staged && !!rank && stage!.pending && settledVisit !== visitKey && phase === "rest";
+  const wasVeiled = useRef(veiled);
+  useLayoutEffect(() => {
+    // The scene went elsewhere (or nothing plays): appear quietly.
+    if (wasVeiled.current && !veiled && !playing.current) setFadeKey((k) => k + 1);
+    wasVeiled.current = veiled;
+  }, [veiled]);
+  useEffect(() => {
+    if (!veiled) return;
+    // Not on screen or never chosen: never stay hidden.
+    const t = setTimeout(() => setSettledVisit(visitKey), 450);
+    return () => clearTimeout(t);
+  }, [veiled, visitKey]);
+
+  // ---- animated styles ----
+  const titleD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : titlePose(symbol, motion.scene.get(), motion.p.get()).d));
+  const sprigD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).d));
+  const titleStyle = useAnimatedStyle(() => {
+    if (motion.mode.get() === 1) return { opacity: swapOf(motion.up.get(), motion.calm.get() === 1).after, transform: [{ translateY: 0 }, { scale: 1 }] };
+    const t = titlePose(symbol, motion.scene.get(), motion.p.get());
+    return { opacity: t.o, transform: [{ translateY: t.y }, { scale: t.s }] };
+  });
+  const oldTitleStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).before : 0 }));
+  // «وصلتِ إلى …» is wiped in from the right as a whole line, opaque, so the line it covers (the team, or the caption)
+  // never shows through it; with reduced motion it simply fades.
+  const lineD = useDerivedValue(() => (motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).line : 0));
+  const lineReveal = useDerivedValue(() => (motion.calm.get() === 1 ? 1 : lineD.get()));
+  const lineStyle = useAnimatedStyle(() => ({ opacity: motion.calm.get() === 1 ? lineD.get() : lineD.get() > 0.001 ? 1 : 0 }));
+  // The caption it replaces is gone by the time half of the line is shown.
+  const captionStyle = useAnimatedStyle(() => ({ opacity: 1 - clamp01(lineD.get() * (motion.calm.get() === 1 ? 1 : 2)) }));
+  const sprigStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).o }));
+  const band = Math.max(8, disc * 0.3);
+  const shineStyle = useAnimatedStyle(() => {
+    let q = motion.mode.get() === 1 ? (motion.calm.get() === 1 ? { o: 0, d: 0 } : upgradePose(symbol, "shine", motion.up.get(), motion.adjacent.get()))
+      : scenePose(symbol, motion.scene.get(), "shine", motion.p.get());
+    const w = sweepPose(symbol, "shine", motion.sweep.get());
+    if (w.o > q.o) q = w;
+    // From the right edge (where Arabic starts) to the left.
+    return { opacity: q.o, transform: [{ translateX: disc - q.d * (disc + band) }, { rotate: "18deg" }] };
+  });
+  const frameStyle = useAnimatedStyle(() => {
+    const after = motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).after : 1;
+    return { borderColor: interpolateColor(after, [0, 1], [fromColors.ornament, colors.ornament]) };
+  });
+
+  // ---- what it shows ----
+  const ink = colors.text;
+  const typeRole = size === "compact" ? scale.caption : scale.title;
+  const titleText: TextStyle = {
+    fontFamily: font.bold, fontSize: Math.round(typeRole.size * textScale), lineHeight: Math.round(typeRole.line * textScale), color: ink,
+    textAlign: size === "hero" ? "center" : "right",
+  };
+  const captionText: TextStyle = {
+    fontFamily: font.regular, fontSize: Math.round(scale.caption.size * textScale), lineHeight: Math.round(scale.caption.line * textScale),
+    color: colors.subtitle, textAlign: size === "hero" ? "center" : "right", writingDirection: "rtl",
+  };
+  const reachedLine = rank ? `وصلتِ إلى ${rank.tier.title}` : "";
+  const dataSet = { dataSet: { rankPhase: phase, rankScene: shownScene ?? "", rankPlays: String(plays), rankSymbol: rank ? symbol : "", rankVeiled: veiled ? "1" : "0" } };
+  const open = onPress === undefined ? () => live.current.stage?.open(press) : onPress;
+
+  if (!rank) {
+    if (!loading && !failed) return null;
+    // A quiet placeholder of the same size: nothing moves when the rank arrives.
+    const label = loading ? "جارٍ تحميل رتبتك" : "تعذّر تحميل رتبتك، عرض التفاصيل";
+    const canOpen = failed && !!stage && onPress !== null;
+    return <View ref={root} collapsable={false} testID={testID} style={[size === "compact" ? styles.compactRoot : styles.root, style]}>
+      <Pressable disabled={!canOpen} accessibilityRole={canOpen ? "button" : "text"} accessibilityLabel={label}
+        onPress={canOpen ? () => stage!.open(press) : undefined} ref={press} hitSlop={size === "compact" ? { top: 8, bottom: 8 } : undefined}
+        style={size === "compact" ? [styles.pill, { backgroundColor: colors.frameFill, borderColor: alphaLine(colors) }] : styles.largeRow}>
+        <View style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: colors.disc }} />
+        {loading
+          ? <View style={{ width: size === "compact" ? 56 : 120, height: Math.round(typeRole.size * textScale * 0.7), marginVertical: Math.round(typeRole.size * textScale * 0.25), borderRadius: radius.sm, backgroundColor: colors.disc }} />
+          : <Text maxFontSizeMultiplier={1.6} style={[captionText, { color: colors.subtitle }]}>الرتبة غير متاحة</Text>}
+      </Pressable>
+    </View>;
+  }
+
+  const title = <View>
+    <MaskReveal progress={titleD}>
+      <Animated.View style={titleStyle}><RankTitle title={rank.tier.title} style={titleText} lines={size === "compact" ? 1 : undefined} /></Animated.View>
+    </MaskReveal>
+    {from && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, oldTitleStyle]}>
+      <RankTitle title={from.title} style={titleText} lines={1} />
+    </Animated.View>}
+  </View>;
+  const symbolView = <View style={{ width: disc, height: disc }}>
+    <RankSymbolArt key={symbol} symbol={symbol} size={disc} colors={colors} motion={motion} />
+    {from && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <RankSymbolArt symbol={from.symbol} size={disc} colors={fromColors} bare motion={motion} leaving={symbol} />
+    </View>}
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: disc / 2, overflow: "hidden" }]}>
+      <Animated.View style={[{ position: "absolute", top: -disc * 0.3, left: 0, width: band, height: disc * 1.6, backgroundColor: "rgba(255,255,255,0.42)" }, shineStyle]} />
+    </View>
+  </View>;
+  const sprig = size !== "compact" && <View style={[styles.ornament, size === "hero" && { alignSelf: "center" }]}>
+    {symbol === "twig" && <Animated.View style={sprigStyle}><Sprig colors={colors} width={size === "hero" ? 60 : 48} progress={sprigD} /></Animated.View>}
+  </View>;
+  const label = onPress === null ? `رتبتك ${rank.tier.title}` : rankA11yLabel(rank);
+  const fade = fadeKey > 0 ? FadeIn.duration(RANK_TIMING.fade).reduceMotion(ReduceMotion.Never) : undefined;
+  const hidden = veiled ? { opacity: 0 } : null;
+
+  let body: React.ReactNode;
+  if (size === "compact") {
+    body = <Animated.View style={[styles.pill, { backgroundColor: colors.frameFill, borderWidth: symbol === "medal" ? 1.5 : 1 }, frameStyle]}>
+      <Animated.View key={fadeKey} entering={fade} style={[styles.pillInner, hidden]}>
+        {symbolView}
+        <View style={styles.shrink}>{title}</View>
+      </Animated.View>
+    </Animated.View>;
+  } else if (size === "large") {
+    body = <Animated.View key={fadeKey} entering={fade} style={[styles.largeRow, hidden]}>
+      {symbolView}
+      <View style={styles.flex}>
+        <View>
+          <Animated.View style={captionStyle}><Text maxFontSizeMultiplier={1.6} style={captionText}>{caption ?? " "}</Text></Animated.View>
+          {from && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lineStyle]}>
+            <MaskReveal progress={lineReveal}>
+              <RankTitle title={reachedLine} style={[captionText, { fontFamily: font.bold, color: tone === "hero" ? colors.gold : palette.goldInk }]} lines={1} />
+            </MaskReveal>
+          </Animated.View>}
+        </View>
+        {title}
+        {sprig}
+      </View>
+    </Animated.View>;
+  } else {
+    body = <Animated.View key={fadeKey} entering={fade} style={[styles.heroColumn, hidden]}>
+      {symbolView}
+      <View style={styles.heroTitle}>{title}</View>
+      {sprig}
+      {!!caption && <Text maxFontSizeMultiplier={1.6} style={captionText}>{caption}</Text>}
+    </Animated.View>;
+  }
+
+  return <View ref={root} collapsable={false} onLayout={check} testID={testID} {...(dataSet as object)}
+    style={[size === "compact" ? styles.compactRoot : styles.root, style]}>
+    <Pressable ref={press} accessibilityRole={onPress === null ? "image" : "button"} accessibilityLabel={label}
+      hitSlop={size === "compact" ? { top: Math.max(0, (touchSize - 32) / 2), bottom: Math.max(0, (touchSize - 32) / 2) } : undefined}
+      onPressIn={pressIn} onPressOut={pressOut}
+      onPress={() => {
+        const current = playing.current;
+        if (current?.kind === "upgrade") { settle(); return; } // a tap skips the upgrade (it counts as seen)
+        if (current) { settle(); open?.(); return; } // mid-scene: close it at once and open the details
+        live.current.impact();
+        open?.();
+      }}
+      style={({ pressed }) => [size === "compact" ? styles.compactPress : null, reduced && pressed ? { opacity: 0.82 } : null]}>
+      {body}
+    </Pressable>
+    {from && size === "compact" && <Animated.View pointerEvents="none" style={[styles.bubbleSpace, lineStyle]}>
+      <MaskReveal progress={lineReveal} style={styles.bubbleMask}>
+        <View style={[styles.bubble, { backgroundColor: colors.bubble }]}>
+          <RankTitle title={reachedLine} lines={1} style={[captionText, { fontFamily: font.bold, color: colors.bubbleInk }]} />
+        </View>
+      </MaskReveal>
+    </Animated.View>}
+  </View>;
+}
+
+const alphaLine = (colors: RankColors) => colors.ring;
+
+const styles = StyleSheet.create({
+  root: { alignSelf: "stretch" },
+  compactRoot: { alignSelf: "flex-end", zIndex: 3, maxWidth: "100%" },
+  compactPress: { maxWidth: "100%" },
+  pill: { flexDirection: "row-reverse", alignItems: "center", gap: space.xs + 2, minHeight: 32, paddingVertical: 1, paddingRight: 1, paddingLeft: space.md - 2, borderRadius: radius.pill, borderWidth: 1, overflow: "hidden", maxWidth: "100%" },
+  pillInner: { flexDirection: "row-reverse", alignItems: "center", gap: space.xs + 2, flexShrink: 1 },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  flex: { flex: 1, minWidth: 0 },
+  largeRow: { flexDirection: "row-reverse", alignItems: "center", gap: space.md },
+  heroColumn: { alignItems: "center", gap: space.xs },
+  heroTitle: { alignSelf: "stretch", alignItems: "center", marginTop: space.xs },
+  ornament: { height: 10, justifyContent: "center", alignItems: "flex-end" },
+  bubbleSpace: { position: "absolute", top: "100%", right: 0, width: 260, alignItems: "flex-end", paddingTop: space.xs, zIndex: 4 },
+  bubble: { paddingHorizontal: space.md, paddingVertical: 2, borderRadius: radius.pill, maxWidth: 260 },
+  bubbleMask: { borderRadius: radius.pill, maxWidth: 260 },
+});

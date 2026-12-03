@@ -1,0 +1,124 @@
+// The stage of the living rank badge for one screen: it decides which badge plays (stage.ts), keeps the per-account
+// rank memory (store.ts) shared by every screen, records the rank quietly on a first load or a drop, raises a confirmed
+// upgrade once, picks the next entrance scene and holds «رتبتي». Screens wrap their content in <RankStage>; each badge
+// joins it with a `slot` and a priority (the larger badge wins when two are on one screen).
+//
+// Nothing plays from a rank that is not trusted (still loading, or the last refresh failed and the rank shown is from
+// before): the badge shows it at rest.
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type RefObject } from "react";
+import { AccessibilityInfo, AppState, Platform, type View } from "react-native";
+import { acknowledge, lastScene, reconcile, rememberScene, wasHigher } from "./memory";
+import { rankKey, type Rank } from "./rank";
+import { nextScene, type SceneId } from "./scenes";
+import { initialStage, stageReducer } from "./stage";
+import { RankStageContext, type RankCommand } from "./context";
+import { updateRankMemory, useRankMemory } from "./store";
+import { RankSheet } from "./RankSheet";
+
+type ViewRef = ComponentRef<typeof View>;
+
+export { updateRankMemory, useRankMemory } from "./store";
+export { useRankStage } from "./context";
+
+/** Returns keyboard and screen-reader focus to the badge that opened «رتبتي». */
+export function focusBack(target: RefObject<ViewRef | null> | undefined) {
+  const node = target?.current;
+  if (!node) return;
+  if (Platform.OS === "web") (node as unknown as { focus?: () => void }).focus?.();
+  else AccessibilityInfo.sendAccessibilityEvent(node, "focus");
+}
+
+export function RankStage({ account, active, rank, trusted, loading = false, failed = false, retry, onGoals, children }: {
+  account: string;
+  /** The page is visible: a real visit (navigation), never a re-render, a refresh or a sheet closing. */
+  active: boolean;
+  rank: Rank | null;
+  /** The rank comes from a successful, current read. */
+  trusted: boolean;
+  loading?: boolean;
+  failed?: boolean;
+  retry?: () => void;
+  /** «أهدافي»: her goals and how the level is computed. */
+  onGoals?: () => void;
+  children: React.ReactNode;
+}) {
+  const { memory, loaded } = useRankMemory(account);
+  const [state, dispatch] = useReducer(stageReducer, undefined, initialStage);
+  const key = rankKey(rank);
+  const latest = useRef({ rank });
+  const stateRef = useRef(state);
+  useEffect(() => { latest.current = { rank }; stateRef.current = state; });
+
+  // A real page visit starts when the page becomes visible; hiding it ends the visit.
+  useEffect(() => { dispatch({ type: active ? "visit" : "leave" }); }, [active]);
+  // In the background nothing plays; back in the foreground nothing replays (an unfinished upgrade resumes).
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (status) => dispatch({ type: status === "active" ? "foreground" : "background" }));
+    return () => sub.remove();
+  }, []);
+  // The rank memory: a first load or a drop is recorded quietly, and only by the page on screen (a hidden page may hold
+  // an older snapshot); a climb above everything celebrated is an upgrade, recorded once it has been seen.
+  useEffect(() => {
+    if (!rank || !loaded || !trusted) return;
+    const next = reconcile(memory, rank, active);
+    if (next.upgrade) dispatch({ type: "upgrade", ...next.upgrade });
+    else dispatch({ type: "noUpgrade" }); // the rank fell back before the upgrade was seen: nothing to celebrate
+    if (next.memory !== memory) updateRankMemory(account, (m) => reconcile(m, rank, active).memory);
+  }, [account, key, loaded, memory, trusted, active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Decide on the next frame, so badges that mount in the same commit are all candidates (the larger one wins).
+  useEffect(() => {
+    if (!loaded || !trusted) return;
+    const frame = requestAnimationFrame(() => dispatch({ type: "resolve" }));
+    return () => cancelAnimationFrame(frame);
+  }, [loaded, trusted, state.slots, state.active, state.paused, state.upgrade, state.player, state.visit]);
+
+  // The scene for this play: never the one played last for this rank, remembered per account and rank.
+  // Picked once per play (derived state): remembering it changes the memory, which must not pick again.
+  const player = state.player;
+  const [picked, setPicked] = useState<{ token: number; scene: SceneId | null }>({ token: -1, scene: null });
+  let scene = player?.mode === "entrance" && picked.token === player.token ? picked.scene : null;
+  if (player?.mode === "entrance" && picked.token !== player.token) {
+    scene = nextScene(player.symbol, lastScene(memory, player.tier, player.symbol));
+    setPicked({ token: player.token, scene });
+  }
+  useEffect(() => {
+    if (player && scene) updateRankMemory(account, (m) => rememberScene(m, player.tier, scene));
+  }, [account, player, scene]);
+
+  const ready = useCallback((slot: string, priority: number, r: Rank) =>
+    dispatch({ type: "ready", slot, priority, symbol: r.symbol, tier: r.tier.id }), []);
+  const gone = useCallback((slot: string) => dispatch({ type: "gone", slot }), []);
+  const finish = useCallback((slot: string, token: number) => {
+    // Acknowledge the upgrade once it has been seen to the end (or skipped by a tap): it never plays again.
+    const current = stateRef.current.player;
+    if (current?.mode === "upgrade" && current.slot === slot && current.token === token && latest.current.rank) {
+      const shown = latest.current.rank;
+      updateRankMemory(account, (m) => acknowledge(m, shown));
+    }
+    dispatch({ type: "finished", slot, token });
+  }, [account]);
+
+  // «رتبتي»
+  const [sheet, setSheet] = useState(false);
+  const opener = useRef<RefObject<ViewRef | null> | undefined>(undefined);
+  const open = useCallback((from?: RefObject<ViewRef | null>) => { opener.current = from; setSheet(true); }, []);
+  const close = useCallback(() => {
+    setSheet(false);
+    const target = opener.current;
+    setTimeout(() => focusBack(target), 60);
+  }, []);
+
+  const command = useMemo<RankCommand | null>(() => player ? { slot: player.slot, mode: player.mode, token: player.token, scene, upgrade: player.upgrade } : null, [player, scene]);
+  const dropped = !!rank && loaded && wasHigher(memory, rank);
+  // The prop turns true one render before the visit is dispatched: already pending then, so nothing flashes.
+  const pending = active && trusted && loaded && !!rank && !state.paused && !(state.active && state.entranceDone);
+  const waiting = pending || (state.active && !state.paused && trusted && !!state.upgrade && state.player?.mode !== "upgrade");
+  const value = useMemo(() => ({ account, active: state.active, visit: state.visit, pending, waiting, command, ready, gone, finish, open, rank, dropped }),
+    [account, state.active, state.visit, pending, waiting, command, ready, gone, finish, open, rank, dropped]);
+  return <RankStageContext.Provider value={value}>
+    {children}
+    {sheet && <RankSheet account={account} rank={rank} loading={loading} failed={failed} dropped={dropped} retry={retry}
+      onGoals={onGoals} onClose={close} />}
+  </RankStageContext.Provider>;
+}
