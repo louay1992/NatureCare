@@ -108,7 +108,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   // `since` (the interaction; a screenshot is taken somewhere inside its window). Past the strip, with `settle`, the
   // frames go on (not composed) until two in a row are identical, at most 4 s after the interaction: the report gives
   // the interaction → settled time from them. Loops that run while a request runs are not settled (settle: false).
-  const strip = async (n, box, count = 8, every = 70, { since, settle = true } = {}) => {
+  const strip = async (n, box, count = 8, every = 70, { since, settle = true, composed = true } = {}) => {
     const trigger = since ?? Date.now();
     const dir = path.join(framesRoot, n);
     fs.mkdirSync(dir, { recursive: true });
@@ -132,7 +132,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
         await take();
       }
     }
-    await compose(n, frames);
+    if (composed) await compose(n, frames);
     let still = taken.length - 1;
     while (still > 0 && await differing(taken[still - 1].buffer, taken.at(-1).buffer) === 0) still -= 1;
     const endedStill = taken.length < 2 || await differing(taken.at(-2).buffer, taken.at(-1).buffer) === 0;
@@ -191,6 +191,23 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   };
   // Whole CSS pixels, so crops of one frame line up exactly.
   const whole = (box) => { const x = Math.floor(box.x), y = Math.floor(box.y); return { x, y, width: Math.ceil(box.x + box.width) - x, height: Math.ceil(box.y + box.height) - y }; };
+  // Parts of the frames of one strip (the same instants), each composed as its own strip. Boxes in whole CSS pixels.
+  const cropStrip = async (n, frames, outer, inner) => {
+    const scale = (await sharp(frames[0]).metadata()).width / outer.width;
+    const crops = await Promise.all(frames.map((b) => sharp(b).extract({ left: Math.round((inner.x - outer.x) * scale), top: Math.round((inner.y - outer.y) * scale),
+      width: Math.round(inner.width * scale), height: Math.round(inner.height * scale) }).png().toBuffer()));
+    await compose(n, crops);
+    return crops;
+  };
+  // Whether an icon stands inside the account's visible scroll area now (its middle, as the row stage counts it).
+  const onScreen = (id) => page.evaluate((testid) => {
+    const icon = [...document.querySelectorAll(`[data-testid="${testid}"]`)].find((el) => el.offsetParent);
+    let node = icon;
+    while (node && !(node.scrollHeight > node.clientHeight + 4 && getComputedStyle(node).overflowY !== "visible")) node = node.parentElement;
+    if (!icon || !node) return false;
+    const i = icon.getBoundingClientRect(), v = node.getBoundingClientRect();
+    return i.top + i.height / 2 >= v.top && i.top + i.height / 2 <= v.bottom;
+  }, `brand-icon-${id}`);
   const moving = async (frames) => { let most = 0; for (let i = 1; i < frames.length; i++) most = Math.max(most, await difference(frames[i - 1], frames[i])); return most; };
   const row = (label) => button(label);
   const iconOf = (id) => testId(`brand-icon-${id}`).first();
@@ -536,17 +553,35 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   // The refresh icon where it is now (an error banner above the tabs moves the rows), and its red (the warning mark).
   const refreshRed = async () => redPixels(await page.screenshot({ clip: await iconBox(iconOf("refresh"), 8) }));
   assert.equal(await redPixels(refreshRest), 0, "no warning before any refresh");
+  // Scrolled to the end, «العملاء» stands at the top of the screen: the new customer's plus plays during this refresh,
+  // as soon as her orders arrive (the wallet row is off screen: its pulse waits until she sees it). One strip holds
+  // both icons at the same instants.
+  const customersSeen = await onScreen("customers");
+  const customersBox = whole(await iconBox(iconOf("customers"), 8));
+  const loadingBox = customersSeen ? whole(await union([iconOf("refresh"), iconOf("customers")], 8)) : whole(refreshBox);
+  const customersRest = customersSeen ? await page.screenshot({ clip: customersBox }) : null;
   const answered = catalogAnswer();
   let pressedAt = Date.now();
   await refreshRow.click();
-  await page.waitForTimeout(300);
-  const loading = await strip(name("07-refresh-loading"), refreshBox, reduced ? 3 : 8, 90, { since: pressedAt, settle: false });
-  if (reduced) assert.ok(await moving(loading) < 0.002, "reduced motion: no turning while loading");
-  else assert.ok(await moving(loading) > 0.002, "the arrows turn while the request runs");
+  await page.waitForTimeout(customersSeen ? 60 : 300);
+  const loadingFrames = await strip(name("07-refresh-loading-with-customers"), loadingBox, reduced ? 6 : 12, 90, { since: pressedAt, settle: false, composed: false });
+  const loading = await cropStrip(name("07-refresh-loading"), loadingFrames, loadingBox, whole(refreshBox));
+  // The first frames hold her press (a push); the turning is judged from 300 ms on.
+  const turning = loading.filter((_, i) => report.strips[name("07-refresh-loading-with-customers")].frames[i].captureWindowMs[0] >= 300);
+  if (reduced) assert.ok(await moving(turning) < 0.002, "reduced motion: no turning while loading");
+  else assert.ok(await moving(turning) > 0.002, "the arrows turn while the request runs");
   // From the moment the request answers: the arrows stop on a half turn, fade back, the check is drawn and held
   // (reduced motion: the check shown still, then the arrows again).
   await answered;
-  await strip(name("08-refresh-success"), refreshBox, reduced ? 6 : 18, 90, { since: Date.now() });
+  const successFrames = await strip(name("08-refresh-success-with-customers"), loadingBox, reduced ? 6 : 18, 90, { since: Date.now(), composed: false });
+  await cropStrip(name("08-refresh-success"), successFrames, loadingBox, whole(refreshBox));
+  if (customersSeen) {
+    // The plus, from her press through the end of the refresh (the frames of both strips, in order).
+    const plusFrames = await cropStrip(name("07b-customer-plus-during-refresh"), [...loadingFrames, ...successFrames], loadingBox, customersBox);
+    const most = Math.max(...await Promise.all(plusFrames.map((frame) => difference(customersRest, frame))));
+    report.customerPlus = { seenDuringRefresh: true, mostDifferenceFromRest: most };
+    assert.ok(most > 0.01, `the new customer gives the plus while «العملاء» is on screen (${(most * 100).toFixed(1)}% of the icon)`);
+  }
   await page.waitForTimeout(1200);
   const afterLoad = await page.screenshot({ clip: refreshBox });
   await page.waitForTimeout(400);
@@ -611,20 +646,19 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   assert.equal(await refreshRed(), 0, "and the real refresh ends without one");
   fixture.catalogDelay = 0;
   mark("refresh pressed twice in one frame: one request, the second press turned away shows nothing (no warning in any frame)");
-  // The balance pulse and the customer plus played when those rows were seen again.
+  // The balance pulse waited for the wallet row to be seen again; the customer plus does not replay.
   const seenAgain = Date.now();
   await scrollAccount(0);
   await page.waitForTimeout(30);
-  const inView = async (locator) => { const b = await locator.boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height - 90; };
-  if (await inView(iconOf("customers"))) await strip(name("10-wallet-pulse-and-customer-plus"), await union([iconOf("wallet"), iconOf("customers")], 8), reduced ? 4 : 16, 70, { since: seenAgain });
-  else {
-    await strip(name("10-wallet-pulse"), await iconBox(iconOf("wallet"), 8), reduced ? 2 : 10, 60, { since: seenAgain });
-    const customersAt = Date.now();
-    await row("العملاء").scrollIntoViewIfNeeded();
-    await strip(name("10b-customer-plus"), await iconBox(iconOf("customers"), 8), reduced ? 4 : 16, 70, { since: customersAt });
-  }
+  const pulse = await strip(name("10-wallet-pulse"), await iconBox(iconOf("wallet"), 8), reduced ? 2 : 10, 60, { since: seenAgain });
+  if (!reduced) assert.ok(await moving(pulse) > 0.002, "the balance that changed while the wallet row was off screen pulses when she sees it");
+  const customersAt = Date.now();
+  await row("العملاء").scrollIntoViewIfNeeded();
+  const again10 = await strip(name(customersSeen ? "10b-customers-seen-again-no-replay" : "10b-customer-plus"), await iconBox(iconOf("customers"), 8), reduced ? 4 : 12, 70, { since: customersAt });
+  if (customersSeen) assert.ok(await moving(again10) < 0.001, "the plus played once (during the refresh); seeing the row again replays nothing");
+  else if (!reduced) assert.ok(await moving(again10) > 0.002, "the plus waited for «العملاء» to be seen");
   await page.waitForTimeout(1200);
-  mark("a real balance change pulses the wallet (amounts shown); a new customer gives the plus, once");
+  mark(`a real balance change pulses the wallet when she sees it (amounts shown); a new customer gives the plus once, ${customersSeen ? "during the refresh while «العملاء» was on screen, never again" : "when «العملاء» is first seen"}`);
 
   // 6) Hidden amounts: masked in the very frame the switch turns on, the eye moves after. Two proofs: the text of every
   // animation frame (sampled in the page), and pixels: for this step the viewport is made tall, so one screenshot holds
