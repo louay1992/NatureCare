@@ -436,6 +436,8 @@ export interface PickupRow {
   requested_at: string;
   assigned_at?: string | null;
   decided_at?: string | null;
+  handoff_from?: string | null;
+  handoff_note?: string | null;
   custody_before?: number | null;
   custody_after?: number | null;
 }

@@ -21,6 +21,7 @@ import {
   paymentLabels,
   prepaidPaid,
   orderShareText,
+  statusNoteRequired,
 } from "../domain/model";
 import { WalletPaidNote } from "./WalletNote";
 import { PaymentPills } from "./PaymentSheets";
@@ -93,14 +94,17 @@ export function StatusForm({
   order,
   onSave,
   busy,
+  initial,
 }: {
   order: Order;
   onSave: (status: Status, note: string) => void;
   busy: boolean;
+  /** Opened from a card's «إلغاء الطلب»: the status is chosen and the reason field waits. */
+  initial?: Status;
 }) {
   const { colors, s } = useTheme();
   const [chosen, setChosen] = useState<Status | null>(
-      statusActions.includes(order.status) ? order.status : null,
+      initial ?? (statusActions.includes(order.status) ? order.status : null),
     ),
     [note, setNote] = useState(order.captain_note || ""),
     [error, setError] = useState("");
@@ -139,8 +143,9 @@ export function StatusForm({
         onChangeText={setNote}
         multiline
         placeholderTextColor={colors.muted}
+        autoFocus={initial === "cancelled"}
         placeholder={
-          chosen === "other" ? "اكتب الملاحظة (مطلوبة)" : "ملاحظة (اختياري)"
+          chosen === "cancelled" ? "سبب الإلغاء (مطلوب)" : chosen && statusNoteRequired(chosen) ? "اكتب الملاحظة (مطلوبة)" : "ملاحظة (اختياري)"
         }
         style={[s.input, { height: 105, textAlignVertical: "top" }]}
       />
@@ -149,8 +154,8 @@ export function StatusForm({
         label="حفظ"
         disabled={busy || !chosen}
         onPress={() => {
-          if (chosen === "other" && !note.trim()) {
-            setError("اكتب الملاحظة");
+          if (chosen && statusNoteRequired(chosen) && !note.trim()) {
+            setError(chosen === "cancelled" ? "اكتب سبب الإلغاء" : "اكتب الملاحظة");
             return;
           }
           if (chosen) onSave(chosen, note);

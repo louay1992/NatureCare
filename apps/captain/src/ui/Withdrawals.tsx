@@ -14,6 +14,9 @@ import { withdrawalCheck, withdrawalStages } from "../domain/operations";
 import type { Preferences } from "../domain/preferences";
 import type { Withdrawal, WithdrawalBook, WithdrawalReceipt } from "../domain/types";
 import { ListLoading } from "./Loading";
+import { PeerRecipientMark } from "./PeerMotion";
+
+type Peer = { id: string; name: string };
 
 type Stage = keyof typeof withdrawalStages;
 
@@ -25,7 +28,8 @@ export function WithdrawalsScreen({
   busy,
   refresh,
   onStage,
-  onReturn,
+  onCancel,
+  onAssign,
   onDeliver,
   hideBalance,
   onOpenAccount,
@@ -37,7 +41,8 @@ export function WithdrawalsScreen({
   busy: boolean;
   refresh?: Refresh;
   onStage: (w: Withdrawal, stage: Stage, note: string) => Promise<void>;
-  onReturn: (w: Withdrawal, reason: string) => Promise<void>;
+  onCancel: (w: Withdrawal, reason: string) => Promise<void>;
+  onAssign: (w: Withdrawal, peer: Peer, note: string) => Promise<void>;
   onDeliver: (w: Withdrawal) => Promise<WithdrawalReceipt | void>;
   hideBalance: boolean;
   onOpenAccount?: () => void;
@@ -156,6 +161,7 @@ export function WithdrawalsScreen({
               {w.state === "delivered" ? `سُلّم ${date(w.decided_at || w.requested_at)} · أجرتك ${money(w.fee, currency)}` : `ملغى ${date(w.decided_at || w.requested_at)}`}
               {w.state === "delivered" && w.custody_after != null ? ` · العهدة ${money(Number(w.custody_before), currency)} ← ${money(Number(w.custody_after), currency)}` : ""}
             </Text>
+            {w.state === "cancelled" && !!w.stage_note && <Text style={{ fontSize: 14 }}>السبب: «{w.stage_note}»</Text>}
           </Card>
         ) : (
           <Leaving key={w.id} on={leaving === w.id}>
@@ -167,7 +173,8 @@ export function WithdrawalsScreen({
               readonly={readonly}
               busy={busy || !!leaving}
               onStage={async (x, st, note) => { await onStage(x, st, note); void load(filter); }}
-              onReturn={async (x, reason) => { await onReturn(x, reason); void load(filter); }}
+              onCancel={async (x, reason) => { await onCancel(x, reason); void load(filter); }}
+              onAssign={async (x, peer, note) => { await onAssign(x, peer, note); void load(filter); }}
               onDeliver={deliver}
             />
           </Leaving>
@@ -220,7 +227,8 @@ function WithdrawalCard({
   readonly,
   busy,
   onStage,
-  onReturn,
+  onCancel,
+  onAssign,
   onDeliver,
 }: {
   w: Withdrawal;
@@ -230,22 +238,33 @@ function WithdrawalCard({
   readonly: boolean;
   busy: boolean;
   onStage: (w: Withdrawal, stage: Stage, note: string) => Promise<void>;
-  onReturn: (w: Withdrawal, reason: string) => Promise<void>;
+  onCancel: (w: Withdrawal, reason: string) => Promise<void>;
+  onAssign: (w: Withdrawal, peer: Peer, note: string) => Promise<void>;
   onDeliver: (w: Withdrawal, from?: { x: number; y: number }) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
   const cardRef = useRef<React.ElementRef<typeof View>>(null);
-  const [mode, setMode] = useState<"none" | "stage" | "return" | "deliver">("none"),
+  const [mode, setMode] = useState<"none" | "stage" | "cancel" | "assign" | "deliver">("none"),
     [note, setNote] = useState(""),
-    [pending, setPending] = useState(false);
+    [pending, setPending] = useState(false),
+    [peers, setPeers] = useState<Peer[] | null | undefined>(undefined),
+    [peer, setPeer] = useState<Peer | null>(null),
+    [peersError, setPeersError] = useState("");
+  const close = () => { setMode("none"); setNote(""); setPeer(null); };
+  // The colleagues are read when the hand-over opens, so the list is never stale.
+  const openAssign = () => {
+    setMode("assign");
+    setNote("");
+    setPeer(null);
+    setPeers(undefined);
+    setPeersError("");
+    api.withdrawalPeers().then(setPeers, (e: Error) => { setPeers(null); setPeersError(e.message || "تعذّر تحميل الكباتن"); });
+  };
   const check = withdrawalCheck(w, custody);
   const act = (work: () => Promise<unknown>) => {
     setPending(true);
     void work()
-      .then(() => {
-        setMode("none");
-        setNote("");
-      })
+      .then(close)
       .catch(() => {})
       .finally(() => setPending(false));
   };
@@ -276,13 +295,22 @@ function WithdrawalCard({
         </View>
       </View>
       <Text style={s.muted}>أجرتك {money(w.fee, currency)} · طُلب {date(w.requested_at)}</Text>
+      {!!w.handoff_from && (
+        <View testID={"withdrawal-handoff-" + w.request_no} style={[s.notice, { borderColor: colors.primary, gap: 2 }]}>
+          <View style={[s.row, { gap: 6 }]}>
+            <Icon name="truck" size={16} color={colors.primary} />
+            <Text style={{ fontWeight: "700", color: colors.primary, flex: 1 }}>أسنده إليك {w.handoff_from}</Text>
+          </View>
+          {!!w.handoff_note && <Text>«{w.handoff_note}»</Text>}
+        </View>
+      )}
       {!!w.stage_note && <Text>«{w.stage_note}»</Text>}
       {!check.allowed && (
         <View style={[s.notice, { borderColor: colors.red }]} accessibilityRole="alert">
           <Text style={{ fontWeight: "700", color: colors.red }}>لا يمكن التسليم الآن</Text>
           <Text>
             عهدتك {money(custody, currency)} أقل من المبلغ الكامل {money(w.amount, currency)}. ينقصك {money(check.missing, currency)}.
-            سلّم الطلب بعد تحصيل المزيد أو أرجعه للإدارة.
+            سلّم الطلب بعد تحصيل المزيد، أو أسنده لكابتن آخر من محافظتك.
           </Text>
         </View>
       )}
@@ -317,11 +345,55 @@ function WithdrawalCard({
           <TextInput value={note} onChangeText={setNote} maxLength={300} placeholder="ملاحظة (مطلوبة لـ«ملاحظة»)" placeholderTextColor={colors.muted} style={s.input} accessibilityLabel="ملاحظة الحالة" />
           <Button label="رجوع" outline onPress={() => setMode("none")} />
         </View>
-      ) : mode === "return" ? (
-        <View style={{ gap: 8 }}>
-          <TextInput value={note} onChangeText={setNote} maxLength={300} placeholder="سبب الإرجاع للإدارة" placeholderTextColor={colors.muted} style={s.input} accessibilityLabel="سبب الإرجاع" />
-          <Button label="إرجاع للإدارة" icon="undo" disabled={pending || !note.trim()} onPress={() => act(() => onReturn(w, note))} />
-          <Button label="رجوع" outline onPress={() => setMode("none")} />
+      ) : mode === "cancel" ? (
+        <View style={{ gap: 8 }} testID={"withdrawal-cancel-form-" + w.request_no}>
+          <Text style={{ fontWeight: "700" }}>إلغاء طلب القبض</Text>
+          <Text style={s.muted}>يعود المبلغ إلى رصيد {w.name}، وتصل الإدارة رسالة بالسبب.</Text>
+          <TextInput value={note} onChangeText={setNote} maxLength={300} autoFocus placeholder="سبب الإلغاء (مطلوب)" placeholderTextColor={colors.muted}
+            style={s.input} accessibilityLabel="سبب الإلغاء" testID={"withdrawal-cancel-reason-" + w.request_no} />
+          <Button label={pending ? "جارٍ الإلغاء…" : "تأكيد الإلغاء"} icon="xc" color={colors.red} disabled={readonly || pending || !note.trim()}
+            testID={"withdrawal-cancel-confirm-" + w.request_no} onPress={() => act(() => onCancel(w, note))} />
+          <Button label="رجوع" outline disabled={pending} onPress={close} />
+        </View>
+      ) : mode === "assign" ? (
+        <View style={{ gap: 8 }} testID={"withdrawal-assign-form-" + w.request_no}>
+          <Text style={{ fontWeight: "700" }}>إسناد لكابتن من محافظتك</Text>
+          {peers === undefined ? (
+            <ListLoading label="جارٍ تحميل الكباتن" count={2} lines={1} />
+          ) : peers === null ? (
+            <View style={{ gap: 6 }}>
+              <Text accessibilityRole="alert" style={{ color: colors.red }}>{peersError}</Text>
+              <Button label="إعادة المحاولة" outline onPress={openAssign} />
+            </View>
+          ) : !peers.length ? (
+            <Empty title="لا كباتن آخرون في محافظتك" detail="لا يوجد كابتن فعّال آخر في محافظتك الآن. يمكنك إلغاء الطلب بسبب واضح." />
+          ) : (
+            <View accessibilityRole="radiogroup" style={{ gap: 6 }}>
+              {peers.map((c) => {
+                const on = peer?.id === c.id;
+                return (
+                  <Pressable key={c.id} testID={"withdrawal-peer-" + c.id} accessibilityRole="radio" accessibilityLabel={c.name}
+                    aria-checked={on} accessibilityState={{ checked: on, disabled: pending }} disabled={pending} onPress={() => setPeer(c)}
+                    style={({ pressed }) => [s.card, s.row, { padding: 8, minHeight: 56, borderColor: on ? colors.primary : colors.border,
+                      backgroundColor: on ? colors.soft : colors.card, opacity: pressed ? 0.8 : 1 }]}>
+                    <PeerRecipientMark name={c.name} selected={on} size={40} />
+                    <Text style={{ fontSize: 17, fontWeight: "700", flex: 1 }}>{c.name}</Text>
+                    {on && <Icon name="checkc" size={18} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          {!!peers?.length && (
+            <>
+              <TextInput value={note} onChangeText={setNote} maxLength={300} multiline placeholder="ملاحظة للكابتن (مطلوبة)" placeholderTextColor={colors.muted}
+                style={[s.input, { minHeight: 72, textAlignVertical: "top" }]} accessibilityLabel="ملاحظة للكابتن" testID={"withdrawal-assign-note-" + w.request_no} />
+              <Button label={pending ? "جارٍ الإسناد…" : peer ? `إسناد إلى ${peer.name}` : "اختر كابتنًا"} icon="truck"
+                disabled={readonly || pending || !peer || !note.trim()} testID={"withdrawal-assign-confirm-" + w.request_no}
+                onPress={() => peer && act(() => onAssign(w, peer, note))} />
+            </>
+          )}
+          <Button label="رجوع" outline disabled={pending} onPress={close} />
         </View>
       ) : mode === "deliver" ? (
         <View style={{ gap: 8 }}>
@@ -353,10 +425,12 @@ function WithdrawalCard({
             testID={"withdrawal-deliver-" + w.request_no}
             onPress={() => setMode("deliver")}
           />
+          {/* Three outlined buttons share a 360 row: text only, so each label reads in full (roadmap ع5). */}
           <View style={s.row}>
-            {/* Two outlined buttons share a 360 row: text only, so «إرجاع للإدارة» reads in full (roadmap ع5). */}
             <Button style={{ flex: 1 }} label="الحالة" outline disabled={readonly || busy} onPress={() => setMode("stage")} />
-            <Button style={{ flex: 1 }} label="إرجاع للإدارة" outline disabled={readonly || busy} onPress={() => setMode("return")} />
+            <Button style={{ flex: 1 }} label="إسناد" outline disabled={readonly || busy} testID={"withdrawal-assign-" + w.request_no} onPress={openAssign} />
+            <Button style={{ flex: 1 }} label="إلغاء" outline color={colors.red} disabled={readonly || busy} testID={"withdrawal-cancel-" + w.request_no}
+              onPress={() => { setNote(""); setMode("cancel"); }} />
           </View>
         </View>
       )}

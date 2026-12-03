@@ -168,6 +168,8 @@ type Overlay =
       kind: "details" | "status" | "price";
       order: Order;
       priceMode?: "request" | "direct";
+      /** The status sheet opened on «ملغى» from a card, waiting for the reason. */
+      initial?: Status;
     }
   | { kind: "notifications"; anchor?: Anchor }
   | { kind: "basket" }
@@ -876,6 +878,11 @@ function AppContent() {
       setOverlay({ kind: "shipping", order: o });
       return;
     }
+    // A cancellation always says why: a card's «إلغاء الطلب» opens the status sheet on «ملغى» with the reason field.
+    if (status === "cancelled" && !note.trim()) {
+      setOverlay({ kind: "status", order: o, initial: "cancelled" });
+      return;
+    }
     if (!orderActionAllowed(o, status)) {
       show(
         status === "assigned"
@@ -950,7 +957,7 @@ function AppContent() {
               : "استرجاع الطلب",
         message:
           status === "cancelled"
-            ? "هل تريد إلغاء هذا الطلب؟"
+            ? `هل تريد إلغاء هذا الطلب؟ السبب: «${note.trim()}»`
             : "استرجاع هذا الطلب ليعود «جديدًا»؟",
         delivery: status === "delivered" ? o : undefined,
         label:
@@ -1692,7 +1699,8 @@ function AppContent() {
           hideBalance={prefs.hideBalance}
           refresh={refreshControl}
           onStage={(w, stage, note) => run(() => api.withdrawalStage(w.id, stage, note), "حُفظت حالة طلب القبض", false)}
-          onReturn={(w, reason) => run(() => api.returnWithdrawal(w.id, reason), "أُعيد طلب القبض للإدارة", false)}
+          onCancel={(w, reason) => run(() => api.cancelWithdrawal(w.id, reason), "أُلغي طلب القبض وعاد المبلغ لرصيد المسوّقة", false)}
+          onAssign={(w, peer, note) => run(() => api.assignWithdrawal(w.id, peer.id, note), `أُسند طلب القبض إلى ${peer.name}`, false)}
           onOpenAccount={() => navigate("account")}
           onDeliver={async (w) => {
             try {
@@ -2259,6 +2267,7 @@ function AppContent() {
           <StatusForm
             key={overlay.order.id}
             order={overlay.order}
+            initial={overlay.initial}
             busy={model.busy || model.readonly}
             onSave={(status, note) => changeStatus(overlay.order, status, note)}
           />

@@ -161,7 +161,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
 
   await t.test('a captain cancel before the hand-off works and a delivery order is not a shipping order',async()=>{
    o3=await place(id(43),[{product_id:id(1),qty:1,profit:10}],shipArea);
-   await as('cap1');await one('select cancel_order($1,null)',[o3]);
+   await as('cap1');await one('select cancel_order($1,$2)',[o3,'الزبون ألغى']);
    assert.equal((await order(o3)).status,'cancelled');
    await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[(await raw("select id from orders where fulfillment_type='delivery' limit 1"))[0].id,'ZZ-9999',id(97)]),/ليس طلب شحن/);
   });

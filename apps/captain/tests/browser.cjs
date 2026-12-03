@@ -465,8 +465,18 @@ const http = require("node:http");
     } else if (p.endsWith("/captain_deliver_withdrawal") || p.endsWith("/captain_confirm_pickup")) {
       const w = withdrawals.open.find((x) => x.id === body.p_id);
       const receipt = { request_no: w.request_no, name: w.name, amount: w.amount, fee: w.fee, net: w.net, custody_before: withdrawals.custody, custody_after: withdrawals.custody - w.amount, delivered_at: now() };
-      withdrawals = { custody: receipt.custody_after, fees_total: w.fee, open: [], done: [{ ...receipt, id: w.id, area: w.area }] };
+      withdrawals = { ...withdrawals, custody: receipt.custody_after, fees_total: w.fee, open: withdrawals.open.filter((x) => x.id !== w.id), done: [{ ...receipt, id: w.id, area: w.area }] };
       result = receipt;
+    } else if (p.endsWith("/captain_cancel_withdrawal")) {
+      // Owner, 2 December 2026: the captain cancels a pickup with a reason instead of returning it to the administration.
+      const w = withdrawals.open.find((x) => x.id === body.p_id);
+      withdrawals = { ...withdrawals, open: withdrawals.open.filter((x) => x.id !== body.p_id), cancelled: [...(withdrawals.cancelled || []), { ...w, stage_note: body.p_reason, decided_at: now() }] };
+      result = {};
+    } else if (p.endsWith("/captain_withdrawal_peers")) {
+      result = [{ id: "c2", name: "نور" }, { id: "c3", name: "رامي" }];
+    } else if (p.endsWith("/captain_assign_withdrawal")) {
+      withdrawals = { ...withdrawals, open: withdrawals.open.filter((x) => x.id !== body.p_id) };
+      result = {};
     } else if (p.endsWith("/captain_sale_submit")) {
       const items = body.p_items.map((i, n) => {
         const product = catalog.find((c) => c.id === i.product_id);
@@ -529,7 +539,8 @@ const http = require("node:http");
       else if (name === "captain_seen_decision") { o.decisions = o.decisions.map((d) => ({ ...d, seen: true })); result = o.decisions[0]; }
       else if (name === "captain_save_settings") { o.settings = { ...o.settings, ...body.p_data }; for (const k of Object.keys(body.p_data)) if (k.endsWith("_default")) delete o.settings[k.replace("_default", "")], delete o.settings[k]; result = o.settings; }
       else if (name === "captain_pickups") {
-        const rows = [...withdrawals.open.map((w) => ({ ...w, state: w.stage || "new" })), ...(withdrawals.done || []).map((d) => ({ ...d, state: "delivered", requested_at: d.delivered_at, decided_at: d.delivered_at }))];
+        const rows = [...withdrawals.open.map((w) => ({ ...w, state: w.stage || "new" })), ...(withdrawals.done || []).map((d) => ({ ...d, state: "delivered", requested_at: d.delivered_at, decided_at: d.delivered_at })),
+          ...(withdrawals.cancelled || []).map((d) => ({ ...d, state: "cancelled" }))];
         const counts = {}; for (const r of rows) counts[r.state] = (counts[r.state] || 0) + 1;
         const shown = rows.filter((r) => body.p_state === "all" || r.state === body.p_state);
         result = { custody: withdrawals.custody, currency: "ل.س", counts, total: shown.length, rows: shown };
@@ -1609,6 +1620,12 @@ const http = require("node:http");
     await page.getByRole("button", { name: "طلبات القبض معك (1)", exact: true }).click();
     await page.getByTestId("withdrawal-7").waitFor();
     await page.getByText("95,000 ل.س", { exact: true }).waitFor();
+    // Two more pickups reach him while he pays this one: one a colleague handed him with a note, one he will hand on.
+    withdrawals.open = [...withdrawals.open,
+      { id: "w8", revision: 1, request_no: 8, name: "سلمى", phone: "0900000202", area: "المزة", amount: 40000, fee: 2000, net: 38000, stage: null, stage_note: null,
+        requested_at: now(), assigned_at: now(), handoff_from: "نور", handoff_note: "المسوّقة تنتظر بعد الخامسة" },
+      { id: "w9", revision: 1, request_no: 9, name: "هبة", phone: "0900000203", area: "كفرسوسة", amount: 30000, fee: 1500, net: 28500, stage: null, stage_note: null,
+        requested_at: now(), assigned_at: now() }];
     await page.screenshot({ path: path.join(out, "withdrawal.png") });
     await page.getByTestId("withdrawal-deliver-7").click();
     await page.getByTestId("withdrawal-hold-7").getByText("اسحب لتأكيد تسليم المبلغ", { exact: true }).waitFor();
@@ -1627,6 +1644,39 @@ const http = require("node:http");
     const deliveredCash = calls.filter((c) => c.path.endsWith(legacyPickup ? "/captain_deliver_withdrawal" : "/captain_confirm_pickup"));
     assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net, deliveredCash[0].body.p_revision], [1, 95000, legacyPickup ? undefined : 3]);
     await page.screenshot({ path: path.join(out, "withdrawal-receipt.png") });
+    await page.getByRole("button", { name: "تم", exact: true }).click();
+    // A handed-over pickup says who handed it and why (owner, 2 December 2026).
+    await page.getByTestId("withdrawal-handoff-8").getByText("أسنده إليك نور", { exact: true }).waitFor();
+    await page.getByTestId("withdrawal-handoff-8").getByText("«المسوّقة تنتظر بعد الخامسة»", { exact: true }).waitFor();
+    // Cancelling replaces «إرجاع للإدارة», and never goes without a written reason.
+    assert.equal(await page.getByRole("button", { name: "إرجاع للإدارة" }).count(), 0, "return to the administration is gone");
+    await page.getByTestId("withdrawal-cancel-8").click();
+    await page.getByTestId("withdrawal-cancel-form-8").waitFor();
+    await page.getByTestId("withdrawal-cancel-confirm-8").click({ force: true });
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_cancel_withdrawal")).length, 0, "no reason, no cancellation");
+    await page.getByTestId("withdrawal-cancel-reason-8").fill("المسوّقة طلبت الإلغاء هاتفياً");
+    await page.screenshot({ path: path.join(out, "withdrawal-cancel.png") });
+    await page.getByTestId("withdrawal-cancel-confirm-8").click();
+    await page.getByText("أُلغي طلب القبض وعاد المبلغ لرصيد المسوّقة", { exact: true }).waitFor();
+    assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_cancel_withdrawal")).map((c) => [c.body.p_id, c.body.p_reason]), [["w8", "المسوّقة طلبت الإلغاء هاتفياً"]]);
+    await page.getByTestId("withdrawal-8").waitFor({ state: "detached" });
+    // Handing a pickup on: a colleague of his province and a note for him, both required.
+    await page.getByTestId("withdrawal-assign-9").click();
+    await page.getByTestId("withdrawal-peer-c3").waitFor();
+    await page.getByTestId("withdrawal-assign-note-9").fill("أنا خارج المنطقة اليوم");
+    await page.getByTestId("withdrawal-assign-confirm-9").click({ force: true });
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_assign_withdrawal")).length, 0, "no colleague chosen, nothing is sent");
+    await page.getByTestId("withdrawal-peer-c3").click();
+    await page.getByRole("button", { name: "إسناد إلى رامي", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "withdrawal-assign.png") });
+    await page.getByTestId("withdrawal-assign-confirm-9").click();
+    await page.getByText("أُسند طلب القبض إلى رامي", { exact: true }).waitFor();
+    assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_assign_withdrawal")).map((c) => [c.body.p_id, c.body.p_captain, c.body.p_note]), [["w9", "c3", "أنا خارج المنطقة اليوم"]]);
+    await page.getByTestId("withdrawal-9").waitFor({ state: "detached" });
+    // The cancelled pickup stays in «ملغى» with its reason.
+    await page.getByTestId("pickup-filter-cancelled").click();
+    await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
+    await page.getByTestId("pickup-filter-all").click();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();

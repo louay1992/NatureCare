@@ -188,8 +188,13 @@ window.supabase={createClient:()=>({
 
   // 7) Cancel: the order shows it was cancelled by the administration, and management actions disappear.
   await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
+  // A cancellation always says why (owner, 2 December 2026): an empty reason stays in the dialog.
+  await page.locator('#confirm [data-action="confirm-yes"]').click();
+  assert.equal(await page.locator('#prompt-error').textContent(),'اكتب الملاحظة أولاً.');
+  await page.locator('#prompt-note').fill('الزبون ألغى هاتفياً');
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await sheet.locator('.detail-status .flag.admin-cancel').waitFor();
+  assert.equal((await page.evaluate(()=>window.calls.filter(c=>c[0]==='cancel_order').pop()[1])).p_note,'الزبون ألغى هاتفياً');
   assert.equal(await sheet.getByRole('button',{name:'تعديل الطلب'}).count(),0);
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
   await rows.filter({hasText:'#101'}).locator('.status-pill',{hasText:'ألغته الإدارة'}).waitFor();

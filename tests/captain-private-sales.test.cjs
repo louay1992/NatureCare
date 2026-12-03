@@ -65,7 +65,7 @@ test('captain private sales: submit, reserve, deliver, cancel, profits',async t=
 
   await t.test('cancel releases the reservation; a cancelled private order cannot come back',async()=>{
    await as('cap1');const open=(await one('select working_orders(10,$1)',[id(2)])).find(x=>x.order_source==='captain_sale'&&x.status==='in_delivery');
-   await one('select cancel_order($1,null)',[open.id]);
+   await one('select cancel_order($1,$2)',[open.id,'الزبون ألغى']);
    assert.deepEqual(await held(open.id),[]);
    await assert.rejects(one('select restore_order($1,null)',[open.id]),/أنشئ طلبًا جديدًا/);
    await as('cap2');await assert.rejects(one('select deliver_order($1,null)',[first.order_id]),/غير مسموح/);

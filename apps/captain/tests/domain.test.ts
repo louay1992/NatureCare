@@ -16,6 +16,7 @@ import {
   leaseAge,
   mapLink,
   orderActionAllowed,
+  statusNoteRequired,
 } from "../src/domain/model.ts";
 import {
   pickingRows,
@@ -351,4 +352,11 @@ test("3.5.5: the ledger offers wallet order fees as a filter with a delivery ico
   assert.equal(ledgerIcon("wallet_delivery_fee"), "truck");
   assert.equal(ledgerIcon("payment_reversal"), "undo");
   assert.equal(ledgerIcon("admin_payment"), "wallet");
+});
+
+test("cancelling an order and «other» need a written note; the other statuses do not", () => {
+  assert.deepEqual(
+    (["assigned", "in_delivery", "no_answer", "closed", "other", "cancelled", "delivered"] as const).filter(statusNoteRequired),
+    ["other", "cancelled"],
+  );
 });

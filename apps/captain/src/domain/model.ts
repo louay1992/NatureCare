@@ -200,6 +200,10 @@ export function filterOrders(
           : Date.parse(b.created_at) - Date.parse(a.created_at),
     );
 }
+/** «ملاحظة» and cancelling need a written note (owner, 2 December 2026: a cancellation always says why). */
+export function statusNoteRequired(status: Status): boolean {
+  return status === "other" || status === "cancelled";
+}
 export function primaryAction(status: Status): Status | null {
   return status === "assigned" ||
     ["no_answer", "closed", "other"].includes(status)
