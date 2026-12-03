@@ -5,6 +5,7 @@
 //   Products  chosen → the basket's handles tip and settle, the body answers.
 //   My orders chosen → the clip lifts and the lines are written in turn, each from the reading start (right).
 //   Account   chosen → the person forms: the head, then the shoulders from the centre outward.
+//   (While a part draws on, its whole shape shows faintly beneath it, so the tab she chose never goes blank.)
 //   Active (any)     → a calm highlight: a deeper tint and the tab's gold detail (door, leaf, clip, head) fade in.
 //   New order press  → the button gives and rebounds a little while its plus turns a quarter; the route opens at once.
 // Reduced motion: the active state shows by colour, weight and label only; nothing moves.
@@ -27,6 +28,16 @@ const W = productTiming.selectDelay;
 const jump = (to: number) => withTiming(to, { duration: 0, reduceMotion: ReduceMotion.System });
 const ARect = Animated.createAnimatedComponent(Rect);
 const ACircle = Animated.createAnimatedComponent(Circle);
+/** How strongly a part's whole shape shows beneath it while it draws on (and each draw starts part-way, below), so
+ *  the tab she chose keeps most of its ink in every frame. */
+const traceOpacity = 0.55;
+
+/** The faint whole shape under a part that draws on (`drawn` < 1): the icon stays readable while it forms; at rest
+ *  (`drawn` = 1) it is not drawn, so the resting icon is unchanged. */
+function Trace({ d, drawn, color, width }: { d: string; drawn: SharedValue<number>; color: string; width: number }) {
+  const props = useAnimatedProps(() => ({ opacity: drawn.get() < 1 ? traceOpacity : 0 }));
+  return <APath d={d} stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" opacity={0} animatedProps={props} />;
+}
 
 export type TabName = "home" | "products" | "orders" | "account";
 
@@ -80,7 +91,7 @@ function HomeGlyph({ size = 21, color, strokeWidth = familyStroke, active, play,
   const unit = size / 24;
   const roof = useSharedValue(1), lift = useSharedValue(0);
   const reduced = usePlay(play, fresh, () => {
-    roof.set(later(w, sequence(jump(0.15), ease(1, 200))));
+    roof.set(later(w, sequence(jump(0.3), ease(1, 200))));
     lift.set(later(w, sequence(ease(-1.1, 100), ease(0, 200))));
   }, () => { halt(roof, lift); roof.set(1); lift.set(0); }, [roof, lift]);
   const on = useHighlight(active, reduced, wait);
@@ -99,6 +110,7 @@ function HomeGlyph({ size = 21, color, strokeWidth = familyStroke, active, play,
         <APath d={house.door} stroke={color} strokeWidth={strokeWidth * 0.8} strokeLinejoin="round" fill={palette.gold} fillOpacity={lit} animatedProps={doorProps} />
       </Part>
       <Part size={size}>
+        {[house.roofLeft, house.roofRight].map((d) => <Trace key={`trace-${d}`} d={d} drawn={roof} color={color} width={strokeWidth} />)}
         {([[house.roofLeft, roofLeft], [house.roofRight, roofRight]] as const).map(([d, props]) => <APath key={d} d={d} stroke={color} strokeWidth={strokeWidth}
           strokeLinecap="round" strokeDasharray={`${half} ${half + 3}`} strokeDashoffset={0} animatedProps={props} />)}
       </Part>
@@ -144,7 +156,7 @@ function OrdersGlyph({ size = 21, color, strokeWidth = familyStroke, active, pla
   const lines = [l0, l1, l2];
   const reduced = usePlay(play, fresh, () => {
     clip.set(later(w, sequence(ease(0.7, 70), ease(0, 130))));
-    lines.forEach((l, i) => l.set(later(w, sequence(jump(0), later(40 + i * 50, ease(1, 150))))));
+    lines.forEach((l, i) => l.set(later(w, sequence(jump(0.15), later(40 + i * 50, ease(1, 150))))));
   }, () => { halt(clip, ...lines); clip.set(0); lines.forEach((l) => l.set(1)); }, [clip, ...lines]);
   const on = useHighlight(active, reduced, wait);
   const clipY = clipboard.clip.y;
@@ -169,6 +181,7 @@ function ClipLine({ index, written, color, width }: { index: number; written: Sh
   const props = useAnimatedProps(() => ({ strokeDashoffset: (length + 1.5) * (1 - written.get()), opacity: Math.min(1, written.get() * 8) }));
   return <>
     <Circle cx={clipboard.bulletX} cy={clipboard.bullets[index]} r={1} fill={color} />
+    <Trace d={clipboard.lines[index]} drawn={written} color={color} width={width} />
     <APath d={clipboard.lines[index]} stroke={color} strokeWidth={width} strokeLinecap="round" strokeDasharray={`${length} ${length + 3}`}
       strokeDashoffset={0} animatedProps={props} />
   </>;
@@ -179,25 +192,28 @@ function AccountGlyph({ size = 21, color, strokeWidth = familyStroke, active, pl
   const palette = usePalette();
   const head = useSharedValue(1), shoulders = useSharedValue(1);
   const reduced = usePlay(play, fresh, () => {
-    head.set(later(w, sequence(jump(0.1), ease(1, 200))));
-    shoulders.set(later(w, sequence(jump(0), later(60, ease(1, 200)))));
+    head.set(later(w, sequence(jump(0.35), ease(1, 200))));
+    shoulders.set(later(w, sequence(jump(0.2), later(60, ease(1, 200)))));
   }, () => { halt(head, shoulders); head.set(1); shoulders.set(1); }, [head, shoulders]);
   const on = useHighlight(active, reduced, wait);
   const headLength = person.headLength, half = person.shoulderHalf;
   const headProps = useAnimatedProps(() => ({ strokeDashoffset: (headLength + 1.5) * (1 - head.get()) }));
   const leftShoulder = useAnimatedProps(() => ({ strokeDashoffset: (half + 1.5) * (1 - shoulders.get()), opacity: Math.min(1, shoulders.get() * 8) }));
   const rightShoulder = useAnimatedProps(() => ({ strokeDashoffset: (half + 1.5) * (1 - shoulders.get()), opacity: Math.min(1, shoulders.get() * 8) }));
-  const bodyProps = useAnimatedProps(() => ({ fillOpacity: (tintOpacity + (weightOpacity - tintOpacity) * on.get()) * shoulders.get() }));
+  // The body's tint stays (half of it) while the shoulders form, then fills in with them.
+  const bodyProps = useAnimatedProps(() => ({ fillOpacity: (tintOpacity + (weightOpacity - tintOpacity) * on.get()) * (0.5 + 0.5 * shoulders.get()) }));
   const faceProps = useAnimatedProps(() => ({ fillOpacity: 0.9 * on.get() }));
   const lit = useFirst(active ? 1 : 0);
   return (
     <IconFrame size={size} testID={testID}>
       <Part size={size}>
         <APath d={person.body} fill={color} fillOpacity={tintOpacity + (weightOpacity - tintOpacity) * lit} animatedProps={bodyProps} />
+        {[person.shoulderLeft, person.shoulderRight].map((d) => <Trace key={`trace-${d}`} d={d} drawn={shoulders} color={color} width={strokeWidth} />)}
         {([[person.shoulderLeft, leftShoulder], [person.shoulderRight, rightShoulder]] as const).map(([d, props]) => <APath key={d} d={d} stroke={color}
           strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={`${half} ${half + 3}`} strokeDashoffset={0} animatedProps={props} />)}
         <Circle {...person.headCircle} fill={color} fillOpacity={tintOpacity} />
         <ACircle {...person.headCircle} fill={palette.gold} fillOpacity={0.9 * lit} animatedProps={faceProps} />
+        <Trace d={person.head} drawn={head} color={color} width={strokeWidth} />
         <APath d={person.head} stroke={color} strokeWidth={strokeWidth} strokeDasharray={`${headLength} ${headLength + 3}`} strokeDashoffset={0} animatedProps={headProps} />
       </Part>
     </IconFrame>

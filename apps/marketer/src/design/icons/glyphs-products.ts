@@ -155,6 +155,8 @@ export const orderPlus = "M12 6.6v10.8M6.6 12h10.8";
 export const fetchArrows = {
   arcs: "M4.6 12a7.4 7.4 0 0 1 12.6-5.2L19.2 8.6M19.4 12a7.4 7.4 0 0 1-12.6 5.2L4.8 15.4",
   heads: "M19.4 4v4.8h-4.8M4.6 20v-4.8h4.8",
+  /** One arc and its head (the first of each above): held in full ink while a fetch waits under reduced motion. */
+  lead: "M4.6 12a7.4 7.4 0 0 1 12.6-5.2L19.2 8.6M19.4 4v4.8h-4.8",
   dot: { cx: 12, cy: 12, r: 1.7 },
   check: "M9 12.2l2 2 4-4.3",
   checkLength: 8.7,

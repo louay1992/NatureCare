@@ -2,11 +2,13 @@
 // «جلب آخر تعديل» (FetchGlyph) follows the preview controller's real phases (fetchReducer, products.ts):
 //   a fetch begins       → a short pull against the turn; if it is still running after 120 ms the arrows turn (the only
 //                          loop here, and only while the fetch really runs; stopped in the background).
-//   up to date or ready  → they finish on the next half turn (they look the same) and the gold dot becomes a check,
-//                          held for a moment, then the dot again. Never a check before the controller's answer.
+//   up to date or ready  → they finish on the next half turn (they look the same) and the resting dot (the family's
+//                          tint: it marks no state) becomes a check, held for a moment, then the dot again. Never a
+//                          check before the controller's answer.
 //   failed               → they stop with a small objection and the dot turns to the warning colour; the line under
 //                          the button says why.
-//   reduced motion       → no turning: faded arrows while waiting, then the check or the warning, still.
+//   reduced motion       → no turning: while waiting the arrows fade and one arc stays in full ink (a still partial
+//                          turn), then the check or the warning, still.
 // «معرض اللقب الحي» (SparklesGlyph): the two sparkles glow in turn, once on entrance (a real visit) or on a press; the
 // gallery opens at once. A press during the glow never restarts it. The same sparkles mark the catalogue's marketing
 // collections: only the chip being chosen glows, once.
@@ -100,10 +102,11 @@ export function FetchGlyph({ size = 19, color, phase, testID }: { size?: number;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
   useEffect(() => () => halt(turn, dim, check, alarm), [turn, dim, check, alarm]);
-  const arrows = useAnimatedStyle(() => ({ opacity: reduced ? 1 - 0.45 * dim.get() : 1, transform: [{ rotate: `${turn.get()}deg` }] }));
+  const arrows = useAnimatedStyle(() => ({ opacity: reduced ? 1 - 0.7 * dim.get() : 1, transform: [{ rotate: `${turn.get()}deg` }] }));
+  // Reduced motion, waiting: one arc and its head stay in full ink over the faded pair.
+  const leadStyle = useAnimatedStyle(() => ({ opacity: reduced ? dim.get() : 0, transform: [{ rotate: `${turn.get()}deg` }] }));
   const dotStyle = useAnimatedStyle(() => ({ opacity: (1 - check.get()) * (1 - 0.4 * dim.get()), transform: [{ scale: 1 - 0.25 * Math.max(dim.get(), check.get()) }] }));
-  const gold = palette.gold;
-  // The warning is a dot of the warning colour over the gold one (opacity; colours animated as props do not reach
+  // The warning is a dot of the warning colour over the resting one (opacity; colours animated as props do not reach
   // react-native-svg on the web export).
   const alarmProps = useAnimatedProps(() => ({ opacity: alarm.get() }));
   const checkLength = fetchArrows.checkLength;
@@ -114,8 +117,11 @@ export function FetchGlyph({ size = 19, color, phase, testID }: { size?: number;
         <Path d={fetchArrows.arcs} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" />
         <Path d={fetchArrows.heads} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" />
       </Part>
+      <Part size={size} style={leadStyle}>
+        <Path d={fetchArrows.lead} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" />
+      </Part>
       <Part size={size} style={dotStyle}>
-        <Circle {...fetchArrows.dot} fill={gold} stroke={color} strokeWidth={1} />
+        <Circle {...fetchArrows.dot} fill={color} fillOpacity={tintOpacity} stroke={color} strokeWidth={1} />
         <ACircle {...fetchArrows.dot} fill={palette.danger} stroke={color} strokeWidth={1} opacity={0} animatedProps={alarmProps} />
       </Part>
       <Part size={size}>

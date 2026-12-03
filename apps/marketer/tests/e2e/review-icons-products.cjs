@@ -5,17 +5,20 @@
 //      and stops; with ICONS_BASELINE=<dir> each capture must match that baseline (baselines are named by theme only).
 //      At its end the review restores the same state (no favourite, an empty cart, no filter, the grid) and takes the
 //      classic captures again: after the classic → animated → classic round trip not one pixel may differ.
-//   2. «متحرّك وتفاعلي»: only the chosen tab moves, its icon stays readable while the marker travels, and the active tab
-//      replays nothing; the new-order button opens at once; the lens sweeps on entrance and focus and stays still while
+//   2. «متحرّك وتفاعلي»: after the switch (during a visit) no placeholder lid enters behind the tab bar or the toolbar;
+//      only the chosen tab moves, its icon keeps at least 60% of its resting strokes in every frame (while the marker
+//      travels and while it draws on), and the active tab replays nothing; the new-order button opens at once; the lens sweeps on entrance and focus and stays still while
 //      typing; the clear empties the field, then the × erases; the filters open, tune, stay tuned and clear; grid ↔ list
 //      morphs and keeps the first product on screen; «الكل» reacts alone; gold marks a state only; the heart fills at
-//      once and celebrates only once the save resolves, empties, and rolls back on a refused save; placeholders enter
+//      once and celebrates only after the save's own write (timed on the frames' clock), empties, and rolls back on a
+//      refused save; placeholders enter
 //      once, on screen, soon after the scroll settles, never again on scrolling back; the quick add draws its check the
 //      moment the card is back, its words changing with it; the thumbnail lands inside the bag drawing; the preview
 //      fetch follows its waiting and results (a preview export with a simulated driver) and the sparkles glow on
 //      entrance and press. Under reduced motion the same states show, still, and the report says so.
 //   REVIEW_ICONS_PRODUCTS=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: DESIGN_THEME=night, REDUCED_MOTION=1 (still states), ICONS_SCREENCAST=1 (frames for a motion recording).
+// Strips record each frame's time (report `frames`); `<strip>-icon-4x` files are the same frames cropped to the icon.
 // A preview export (EXPO_PUBLIC_MARKETER_PREVIEW=1, with TEST_SERVER_URL set to its server) adds the preview tools.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -64,9 +67,35 @@ async function runIconsProductsReview({ page, shot, out }) {
     return { x, y, width: Math.min(view.width - x, right - x), height: Math.min(view.height - y, bottom - y) };
   };
   const clip = async (n, box) => { const file = path.join(out, n + ".png"); await page.screenshot({ path: file, clip: box }); return file; };
-  // Frames of a motion at real size (deviceScaleFactor 2; `zoom` enlarges them further, pixel for pixel), side by side,
-  // each labelled with its time since the first (also kept in the report).
-  const strip = async (n, box, count = 8, every = 60, { zoom = 1 } = {}) => {
+  // Frames side by side, each labelled with its time since the first; `zoom` enlarges them pixel for pixel.
+  const writeStrip = async (n, frames, times, zoom = 1) => {
+    const shown = zoom === 1 ? frames : await Promise.all(frames.map(async (frame) => {
+      const size = await sharp(frame).metadata();
+      return sharp(frame).resize(size.width * zoom, size.height * zoom, { kernel: "nearest" }).png().toBuffer();
+    }));
+    const meta = await sharp(shown[0]).metadata();
+    const gap = 8, label = 34;
+    const ink = night ? "#e8f0ea" : "#14301f";
+    // A time (ms since the first frame) or a word naming the frame.
+    const fontSize = Math.min(20, Math.max(9, Math.floor(meta.width / 4)));
+    const text = (t) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${meta.width}" height="${label}"><text x="50%" y="24" font-family="sans-serif" font-size="${fontSize}" text-anchor="middle" fill="${ink}">${typeof t === "number" ? `+${t} ms` : t}</text></svg>`);
+    await sharp({ create: { width: shown.length * (meta.width + gap) - gap, height: meta.height + label, channels: 4, background: night ? "#0f1611" : "#ffffff" } })
+      .composite([...shown.map((input, i) => ({ input, left: i * (meta.width + gap), top: 0 })),
+        ...times.map((t, i) => ({ input: text(t), left: i * (meta.width + gap), top: meta.height }))]).png().toFile(path.join(out, n + ".png"));
+    console.log("capture:", n);
+  };
+  // A part of a frame taken of `frameBox` (both in page coordinates).
+  const cropOf = async (frame, region, frameBox) => {
+    const meta = await sharp(frame).metadata();
+    const k = meta.width / frameBox.width;
+    const left = Math.max(0, Math.round((region.x - frameBox.x) * k)), top = Math.max(0, Math.round((region.y - frameBox.y) * k));
+    const width = Math.min(meta.width - left, Math.round(region.width * k)), height = Math.min(meta.height - top, Math.round(region.height * k));
+    return sharp(frame).extract({ left, top, width, height }).png().toBuffer();
+  };
+  // Frames of a motion at real size (deviceScaleFactor 2), side by side, with their times (also kept in the report).
+  // `icon`: the same frames cropped to the icon, written as a separate file (`<name>-icon-4x`) at 4× (2 × the device
+  // scale, pixel for pixel).
+  const strip = async (n, box, count = 8, every = 60, { zoom = 1, icon = null } = {}) => {
     const frames = [], times = [];
     const start = Date.now();
     for (let i = 0; i < count; i++) {
@@ -75,18 +104,8 @@ async function runIconsProductsReview({ page, shot, out }) {
       if (i < count - 1) await page.waitForTimeout(every);
     }
     report.frames[n] = times;
-    const shown = zoom === 1 ? frames : await Promise.all(frames.map(async (frame) => {
-      const size = await sharp(frame).metadata();
-      return sharp(frame).resize(size.width * zoom, size.height * zoom, { kernel: "nearest" }).png().toBuffer();
-    }));
-    const meta = await sharp(shown[0]).metadata();
-    const gap = 8, label = 34;
-    const ink = night ? "#e8f0ea" : "#14301f";
-    const text = (t) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${meta.width}" height="${label}"><text x="50%" y="24" font-family="sans-serif" font-size="20" text-anchor="middle" fill="${ink}">+${t} ms</text></svg>`);
-    await sharp({ create: { width: shown.length * (meta.width + gap) - gap, height: meta.height + label, channels: 4, background: night ? "#0f1611" : "#ffffff" } })
-      .composite([...shown.map((input, i) => ({ input, left: i * (meta.width + gap), top: 0 })),
-        ...times.map((t, i) => ({ input: text(t), left: i * (meta.width + gap), top: meta.height }))]).png().toFile(path.join(out, n + ".png"));
-    console.log("capture:", n);
+    await writeStrip(n, frames, times, zoom);
+    if (icon) await writeStrip(`${n}-icon-4x`, await Promise.all(frames.map((frame) => cropOf(frame, icon, box))), times, 2);
     return frames;
   };
   const difference = async (a, b) => {
@@ -138,6 +157,50 @@ async function runIconsProductsReview({ page, shot, out }) {
     });
     return most;
   }, id);
+  // Every rendered frame, in the page: each placeholder's lid, and the share of it seen in the list (below the list's
+  // top, above the tab bar's top) when its lid first lifts. Runs until `__sightRun` is cleared.
+  const watchSight = () => page.evaluate(() => {
+    window.__sight = new Map();
+    window.__sightRun = true;
+    const start = performance.now();
+    const scrollerOf = (el) => { let node = el.parentElement; while (node && !(node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY))) node = node.parentElement; return node; };
+    const tick = () => {
+      const bar = document.querySelector('[data-testid="bottom-navigation"]')?.getBoundingClientRect();
+      document.querySelectorAll('[data-testid="brand-icon-box"]').forEach((el) => {
+        const lid = el.querySelector('rect[x="3.7"]');
+        const r = el.getBoundingClientRect();
+        if (!lid || !r.width) return;
+        const list = scrollerOf(el)?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+        const top = Math.max(0, list.top), bottom = Math.min(list.bottom, bar && bar.height ? bar.top : Infinity, innerHeight);
+        const seen = Math.round(Math.max(0, Math.min(bottom, r.bottom) - Math.max(top, r.top)) / r.height * 100) / 100;
+        const lift = 6.4 - Number(lid.getAttribute("y"));
+        const key = el.closest('[aria-label]')?.getAttribute("aria-label") ?? "?";
+        const was = window.__sight.get(key) ?? { lift: 0, atLift: null, at: null, seen };
+        const first = was.atLift === null && lift > 0.2;
+        window.__sight.set(key, { lift: Math.max(was.lift, Math.round(lift * 100) / 100), atLift: first ? seen : was.atLift, at: first ? Math.round(performance.now() - start) : was.at, seen });
+      });
+      if (window.__sightRun) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const readSight = () => page.evaluate(() => Object.fromEntries(window.__sight));
+  // Scrolls the catalogue's list so the first placeholder below the visible list shows `share` of its height above the
+  // tab bar (`key` names it on later calls); returns where it is.
+  const placeBehindBar = (share, key = null) => page.evaluate(({ share, key }) => {
+    const scrollerOf = (el) => { let node = el.parentElement; while (node && !(node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY))) node = node.parentElement; return node; };
+    const icons = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].filter((el) => el.getBoundingClientRect().width > 0);
+    const scroller = icons.length ? scrollerOf(icons[0]) : null;
+    if (!scroller) return null;
+    const bar = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
+    const bottom = Math.min(scroller.getBoundingClientRect().bottom, bar.top, innerHeight);
+    const named = (el) => el.closest('[aria-label]')?.getAttribute("aria-label") ?? "?";
+    const target = key ? icons.find((el) => named(el) === key) : icons.filter((el) => el.getBoundingClientRect().top >= bottom).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+    if (!target) return null;
+    const r = target.getBoundingClientRect();
+    scroller.scrollBy({ top: Math.round(r.top - (bottom - share * r.height)), behavior: "instant" });
+    const after = target.getBoundingClientRect();
+    return { key: named(target), seen: Math.round(Math.max(0, Math.min(bottom, after.bottom) - after.top) / after.height * 100) / 100, box: { x: after.x - 12, y: after.y - 12, width: after.width + 24, height: after.height + 24 }, bar: bar.top };
+  }, { share, key });
   const moved = async (box, wait = 90) => { const a = await page.screenshot({ clip: box }); await page.waitForTimeout(wait); const b = await page.screenshot({ clip: box }); return difference(a, b); };
   // The phone's encrypted storage on the web uses WebCrypto: a review switch makes the next writes refused.
   const patchStorage = () => page.evaluate(() => {
@@ -308,6 +371,9 @@ async function runIconsProductsReview({ page, shot, out }) {
   await chooseStyle("animated");
   await testId("brand-icon-tab-account").first().waitFor();
   mark("the animated style is chosen: the tab bar draws the family's tabs");
+  // A switch during a visit: the catalogue stayed mounted from the classic captures. From here every lid is recorded
+  // with the share of it seen in the list when it first lifts.
+  await watchSight();
   // Gold marks a state only: the lens at rest has no glint, the view toggle is one ink, the filter knob is not gold
   // without filters (the «الكل» chip is checked below, when another chip is chosen).
   await tab("المنتجات").click();
@@ -316,6 +382,36 @@ async function runIconsProductsReview({ page, shot, out }) {
   report.restingGold = { lens: await restingGold("brand-icon-search"), view: await restingGold("brand-icon-view"), filters: await restingGold("brand-icon-filters") };
   for (const [part, weight] of Object.entries(report.restingGold)) assert.ok(weight !== null && weight <= 0.01, `no gold at rest on the ${part} (${weight})`);
   mark("gold marks a state only: none at rest on the lens, the view toggle or the filters without a filter");
+
+  // The list area and the tab bar's top were measured at the switch: a placeholder resting mostly behind the tab bar
+  // keeps its lid closed, and enters only once at least 60% of it is seen; no lid enters behind the toolbar or the bar.
+  {
+    const partial = await placeBehindBar(0.3);
+    assert.ok(partial, "a placeholder below the visible list to place behind the tab bar");
+    assert.ok(partial.seen >= 0.1 && partial.seen <= 0.5, `the placeholder rests mostly behind the tab bar (${partial.seen} of it seen)`);
+    await page.waitForTimeout(900);
+    const whileBehind = (await readSight())[partial.key];
+    await clip(name("18-switch-placeholder-behind-bar"), { x: 0, y: Math.max(0, partial.box.y - 40), width: view.width, height: Math.min(view.height, partial.bar + 90) - Math.max(0, partial.box.y - 40) });
+    assert.ok(whileBehind && whileBehind.lift < 0.05, `behind the tab bar its lid stays closed (${JSON.stringify(whileBehind)})`);
+    const shown = await placeBehindBar(1.15, partial.key);
+    await strip(name("18b-switch-placeholder-enters"), shown.box, reduced ? 2 : 9, 45, { zoom: 2 });
+    await page.waitForTimeout(900);
+    const sight = await readSight();
+    await page.evaluate(() => { window.__sightRun = false; });
+    const lifted = Object.entries(sight).filter(([, l]) => l.lift > 0.5);
+    report.switchLids = { behindBar: { key: partial.key, seen: partial.seen, lift: whileBehind.lift }, shown: { seen: shown.seen }, lids: sight };
+    if (reduced) assert.equal(lifted.length, 0, "reduced motion: no lid moves after the switch");
+    else assert.ok(sight[partial.key]?.lift > 0.5, `once seen (${shown.seen}), it enters (${JSON.stringify(sight[partial.key])})`);
+    for (const [key, l] of lifted) assert.ok(l.atLift >= 0.58, `${key}: its lid first lifted with ${l.atLift} of it seen in the list (at least 0.6)`);
+    await page.evaluate(() => {
+      const icon = document.querySelector('[data-testid="brand-icon-box"]');
+      let node = icon?.parentElement; while (node && !(node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
+      node?.scrollTo({ top: 0, behavior: "instant" });
+    });
+    await page.waitForTimeout(700);
+    mark(says(`after a switch during a visit: a placeholder ${Math.round(partial.seen * 100)}% above the tab bar keeps its lid closed, and enters once seen; every lid first lifted with at least 60% of it in the list (${lifted.map(([k, l]) => `${k} ${l.atLift}`).join("، ")})`,
+      `after a switch during a visit (reduced): no lid moves, behind the tab bar or in view`));
+  }
 
   // The tab bar: only the chosen tab moves; tapping the active tab replays nothing.
   const tabNames = { home: "الرئيسية", products: "المنتجات", orders: "طلباتي", account: "حسابي" };
@@ -337,10 +433,10 @@ async function runIconsProductsReview({ page, shot, out }) {
       const diff = await difference(before[other], await page.screenshot({ clip: boxes[other] }));
       assert.ok(diff < 0.001, `choosing ${key}: the ${other} tab does not move (${(diff * 100).toFixed(3)}%)`);
     }
-    // The chosen icon never disappears while the marker travels to it (its ink follows the marker): until its own
-    // draw-on motion starts (when the marker reaches it, plus selectDelay) and after that motion, every frame keeps at
-    // least half of the strokes it shows at rest on the marker. The wait mirrors markerArrival (products.ts): the
-    // marker's edge meets the icon's on its 330 ms ease-out cubic glide.
+    // The chosen icon never goes blank: while the marker travels to it (its ink follows the marker) and while it draws
+    // on (its whole shape shows faintly beneath), every frame keeps at least 60% of the strokes it shows at rest on the
+    // marker. The motion's start is reported for reading the frames: it mirrors markerArrival (products.ts), the
+    // marker's edge meeting the icon's on its 330 ms ease-out cubic glide, plus selectDelay.
     const from = boxes[previous], to = boxes[key];
     const distance = Math.abs((from.x + from.width / 2) - (to.x + to.width / 2)), reach = 44 / 2 + 21 / 2;
     const arrival = reduced || distance <= reach ? 0 : Math.round(330 * (1 - Math.cbrt(reach / distance)));
@@ -348,12 +444,10 @@ async function runIconsProductsReview({ page, shot, out }) {
     const rest = await inkEdges(await page.screenshot({ clip: barBox }), icon, barBox);
     const during = await Promise.all(frames.map((frame) => inkEdges(frame, icon, barBox)));
     const times = report.frames[name(`10-tab-${key}`)];
-    // A frame shows the page a little after its time (the tap's round trip, the capture itself): 60 ms of margin.
-    const checked = times.map((t, i) => (reduced || t + 60 < wait || t > wait + 360 ? i : -1)).filter((i) => i >= 0);
-    report.tabInk[`${previous}→${key}`] = { distance: Math.round(distance), arrival, motionStarts: wait, rest, frames: during, times, checked: checked.map((i) => times[i]) };
-    assert.ok(checked.length >= 2, `frames before and after the motion were checked (${previous}→${key})`);
-    for (const i of checked) assert.ok(during[i] >= rest * 0.5,
-      `choosing ${key} from ${previous}: the icon stays readable at +${times[i]} ms (${during[i]} of ${rest} stroke edges; its motion starts at ${wait} ms)`);
+    const least = Math.min(...during);
+    report.tabInk[`${previous}→${key}`] = { distance: Math.round(distance), arrival, motionStarts: wait, rest, frames: during, times, least: Math.round(least / rest * 100) / 100 };
+    during.forEach((edges, i) => assert.ok(edges >= rest * 0.6,
+      `choosing ${key} from ${previous}: the icon stays readable at +${times[i]} ms (${edges} of ${rest} stroke edges; its motion starts at ${wait} ms)`));
     assert.ok(frames.length >= 2);
     previous = key;
   }
@@ -371,7 +465,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   report.activeTabAgain = { at60ms: replay, at400ms: replay400 };
   assert.ok(replay < 0.001, `tapping the active tab replays nothing at 60 ms (${(replay * 100).toFixed(3)}%)`);
   assert.ok(replay400 < 0.001, `tapping the active tab replays nothing at 400 ms (${(replay400 * 100).toFixed(3)}%)`);
-  mark(says("tabs: only the chosen tab moves (the others identical before and after); its icon stays readable in every frame while the marker travels, near or far; tapping the active tab replays nothing (60 and 400 ms)",
+  mark(says(`tabs: only the chosen tab moves (the others identical before and after); its icon keeps at least 60% of its resting strokes in every frame, while the marker travels and while it draws on (least ${Math.min(...Object.values(report.tabInk).map((t) => t.least))}); tapping the active tab replays nothing (60 and 400 ms)`,
     "tabs (reduced): the chosen tab changes by colour and weight only, readable in every frame; the others stay identical; tapping the active tab changes nothing (60 and 400 ms)"));
 
   // The new-order button: presses, rebounds, its plus turns; the route opens at once.
@@ -616,10 +710,10 @@ async function runIconsProductsReview({ page, shot, out }) {
   assert.ok(report.restingGold.allChipChosen >= 0.9, `«الكل» chosen: its top layer is gold (${report.restingGold.allChipChosen})`);
   const collection = page.getByRole("button", { name: "مجموعة مختارات الشتاء", exact: true });
   await collection.click();
-  await strip(name("33-collection-sparkles"), await union([collection.locator('[data-testid="brand-icon-sparkles"]')], 3), reduced ? 2 : 10, 40, { zoom: 2 });
+  await strip(name("33-collection-sparkles"), await union([collection], 6), reduced ? 2 : 10, 40, { icon: await union([collection.locator('[data-testid="brand-icon-sparkles"]')], 3) });
   await collection.click();
   await page.waitForTimeout(500);
-  mark(says("«الكل»: its layers spread and gather when chosen, alone, and its top layer turns gold (grey while another chip is chosen); a collection's sparkles glow once when chosen (frames at 4×)",
+  mark(says("«الكل»: its layers spread and gather when chosen, alone, and its top layer turns gold (grey while another chip is chosen); a collection's sparkles glow once when chosen (icon frames at 4× in the -icon-4x file)",
     "«الكل» (reduced): chosen shows by its gold top layer, still (grey while another chip is chosen); a collection's sparkles stay still"));
 
   // The heart: fill, empty, and a refused save that rolls back.
@@ -633,6 +727,20 @@ async function runIconsProductsReview({ page, shot, out }) {
     const start = performance.now();
     const button = [...document.querySelectorAll('[aria-label="إضافة إلى المفضلة"]')].find((el) => el.getBoundingClientRect().width > 0);
     const glyph = button?.querySelector('[data-testid="brand-icon-heart"]');
+    // On the same clock as the frames: the tap, and the save's storage write (vault.set ends with it; the save's promise
+    // resolves right after it, so nothing can answer the save before this time).
+    window.__heartAt = { tap: null, saved: null };
+    button?.addEventListener("pointerdown", () => { window.__heartAt.tap ??= Math.round(performance.now() - start); }, { capture: true, once: true });
+    if (!window.__setItemWatch) {
+      window.__setItemWatch = true;
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        const result = original.call(this, key, value);
+        if (window.__heartWatch && String(key).includes("prefs.") && window.__heartAt.saved === null) window.__heartAt.saved = Math.round(performance.now() - window.__heartWatch);
+        return result;
+      };
+    }
+    window.__heartWatch = start;
     const num = (el, name) => { const v = el?.getAttribute(name); return v == null ? null : Number(v); };
     const tick = () => {
       if (!glyph) return;
@@ -646,15 +754,17 @@ async function runIconsProductsReview({ page, shot, out }) {
   await strip(name("34-heart-fill"), heartBox, reduced ? 3 : 14, 60);
   await page.getByRole("button", { name: "إزالة من المفضلة", exact: true }).first().waitFor();
   await page.waitForTimeout(800);
-  const heartLog = await page.evaluate(() => window.__heart);
+  const { log: heartLog, at: heartAt } = await page.evaluate(() => { const at = window.__heartAt; window.__heartWatch = null; return { log: window.__heart, at }; });
   await savePlan("ok");
   report.heartFill = heartLog;
+  // All on one clock (ms after the recorder started): the tap, the fill complete, the save written, the shine's start.
   const filledAt = heartLog.find((f) => f.fill !== null && f.fill >= 0.95)?.t;
-  const shineAt = heartLog.find((f) => f.shine !== null && f.shine >= 0.5)?.t;
-  report.heartTimes = { saveDelay, filledAt, shineAt };
-  assert.ok(filledAt !== undefined && filledAt < saveDelay - 150, `the heart fills at once, before the save resolves (filled at ${filledAt} ms)`);
-  assert.ok(shineAt !== undefined && shineAt >= saveDelay - 20, `the gold shine waits for the save (${shineAt} ms; the save took ${saveDelay})`);
-  assert.ok(heartLog.filter((f) => f.t < saveDelay - 20).every((f) => (f.shine ?? 0) <= 0.05), "no shine while the save is pending");
+  const shineStarts = heartLog.find((f) => f.shine !== null && f.shine > 0.02)?.t;
+  report.heartTimes = { saveDelay, tap: heartAt.tap, filledAt, saved: heartAt.saved, shineStarts, fillsAfterTap: filledAt - heartAt.tap, savedAfterTap: heartAt.saved - heartAt.tap, shineAfterSaved: shineStarts - heartAt.saved };
+  assert.ok(heartAt.tap !== null && heartAt.saved !== null && filledAt !== undefined && shineStarts !== undefined, `the tap, the fill, the save and the shine were all seen (${JSON.stringify(report.heartTimes)})`);
+  assert.ok(heartAt.saved - heartAt.tap >= saveDelay - 20, `the save resolved after its delay (${heartAt.saved - heartAt.tap} ms after the tap)`);
+  assert.ok(filledAt - heartAt.tap <= 300 && filledAt < heartAt.saved, `the heart fills at once: ${filledAt - heartAt.tap} ms after the tap, before the save (${heartAt.saved - heartAt.tap} ms)`);
+  assert.ok(shineStarts >= heartAt.saved, `the gold shine starts only after the save resolved (${shineStarts - heartAt.saved} ms after it)`);
   await page.waitForTimeout(600);
   await firstHeart().click();
   await strip(name("35-heart-empty"), heartBox, reduced ? 2 : 6, 50);
@@ -666,14 +776,19 @@ async function runIconsProductsReview({ page, shot, out }) {
   await shot(name("36b-heart-refused-toast"));
   await savePlan("ok");
   assert.equal(await firstHeart().getAttribute("aria-label"), "إضافة إلى المفضلة", "the refused favourite rolled back");
-  mark(says(`heart: fills at once on add (${report.heartTimes.filledAt} ms), the elastic beat and the gold shine only once the save resolves (${report.heartTimes.shineAt} ms, save ${report.heartTimes.saveDelay} ms); empties on remove; a refused save rolls back with a refusal and the reason`,
-    `heart (reduced): full at once on add, the gold shine only once the save resolves (${report.heartTimes.shineAt} ms, save ${report.heartTimes.saveDelay} ms); outlined on remove; a refused save goes back with the warning tint and the reason, still`));
+  const ht = report.heartTimes;
+  mark(says(`heart: fills at once on add (full ${ht.fillsAfterTap} ms after the tap), the elastic beat and the gold shine only once the save resolves (saved ${ht.savedAfterTap} ms after the tap, the shine ${ht.shineAfterSaved} ms after that); empties on remove; a refused save rolls back with a refusal and the reason`,
+    `heart (reduced): full at once on add (${ht.fillsAfterTap} ms after the tap), the gold shine only once the save resolves (saved ${ht.savedAfterTap} ms after the tap, the shine ${ht.shineAfterSaved} ms after that); outlined on remove; a refused save goes back with the warning tint and the reason, still`));
 
   // Quick add: the check only after a real add, after the bag, and on screen.
   const product = "زيت الأرغان";
   const quick = button(`إضافة سريعة: ${product}`);
   await quick.scrollIntoViewIfNeeded();
   const quickBox = await union([quick], 4);
+  // The glyph itself at its drawn size (18 dp): the plus before the add, the check after (see «37b»).
+  const quickGlyph = async () => union([page.getByRole("button", { name: new RegExp(`^(إضافة سريعة|تعديل السلة): ${product}$`) }).first().locator('[data-testid="brand-icon-boxAdd"]')], 0);
+  const glyphBox = await quickGlyph();
+  const plusFrame = await page.screenshot({ clip: glyphBox });
   await quick.click();
   await button("أضيفي إلى السلة").click();
   await page.getByRole("button", { name: "السلة، 1 قطعة", exact: true }).waitFor();
@@ -703,6 +818,14 @@ async function runIconsProductsReview({ page, shot, out }) {
   await page.waitForTimeout(800);
   const quickLog = await page.evaluate(() => window.__quick);
   report.quickAdd = quickLog;
+  {
+    const checkBox = await quickGlyph();
+    const checkFrame = await page.screenshot({ clip: checkBox });
+    report.quickGlyph = { plus: { width: glyphBox.width, height: glyphBox.height }, check: { width: checkBox.width, height: checkBox.height } };
+    assert.ok(Math.abs(glyphBox.width - 18) <= 0.5 && Math.abs(checkBox.width - 18) <= 0.5, `the quick-add glyph is drawn at 18 dp (${glyphBox.width}, ${checkBox.width})`);
+    // Real size (2 px per dp) and 4× (pixel for pixel), the plus beside the check.
+    for (const [file, zoom] of [["37b-quick-glyph-18dp", 1], ["37c-quick-glyph-18dp-4x", 2]]) await writeStrip(name(file), [plusFrame, checkFrame], ["plus", "check"], zoom);
+  }
   const goneAt = quickLog.find((f) => !f.sheet)?.t;
   const wordsAt = quickLog.find((f) => f.words === "تعديل السلة")?.t;
   const drawn = quickLog.find((f) => f.offset !== null)?.offset;
@@ -766,20 +889,24 @@ async function runIconsProductsReview({ page, shot, out }) {
     const fetchButton = () => page.getByRole("button", { name: /^(جلب آخر تعديل|تطبيق المعاينة)$/ }).first();
     const fetchBox = await union([fetchButton()], 4);
     const fetchIcon = async () => union([fetchButton().locator('[data-testid="brand-icon-fetch"]')], 3);
-    const idleFrame = await page.screenshot({ clip: fetchBox });
+    // At rest the fetch icon has no gold (its dot rests in the family's tint; the check and the warning mark states).
+    report.restingGold.fetch = await restingGold("brand-icon-fetch");
+    assert.ok(report.restingGold.fetch !== null && report.restingGold.fetch <= 0.01, `no gold at rest on the fetch tool (${report.restingGold.fetch})`);
+    const iconBox = await fetchIcon();
+    const idleFrame = await page.screenshot({ clip: fetchBox }), idleIcon = await page.screenshot({ clip: iconBox });
     await previewPlan("fail", 1000);
     await fetchButton().click();
     await page.waitForTimeout(300);
-    const waitingFrame = await page.screenshot({ clip: fetchBox });
-    // Idle and waiting side by side (under reduced motion: two still states that must read differently).
-    const fm = await sharp(idleFrame).metadata();
-    await sharp({ create: { width: fm.width * 2 + 8, height: fm.height, channels: 4, background: night ? "#0f1611" : "#ffffff" } })
-      .composite([{ input: idleFrame, left: 0, top: 0 }, { input: waitingFrame, left: fm.width + 8, top: 0 }]).png().toFile(path.join(out, name("40b-fetch-idle-waiting.png")));
-    report.fetchIdleVsWaiting = await difference(idleFrame, waitingFrame);
-    assert.ok(report.fetchIdleVsWaiting > 0.002, `waiting reads differently from idle (${(report.fetchIdleVsWaiting * 100).toFixed(2)}%)`);
+    const waitingFrame = await page.screenshot({ clip: fetchBox }), waitingIcon = await page.screenshot({ clip: iconBox });
+    // Idle and waiting side by side (under reduced motion: two still states that must read differently): the icon at
+    // 4× (40b) and the whole button at real size (40c).
+    await writeStrip(name("40b-fetch-idle-waiting"), [idleIcon, waitingIcon], ["idle", "waiting"], 2);
+    await writeStrip(name("40c-fetch-idle-waiting-button"), [idleFrame, waitingFrame], ["idle", "waiting"]);
+    report.fetchIdleVsWaiting = { icon: await difference(idleIcon, waitingIcon), button: await difference(idleFrame, waitingFrame) };
+    assert.ok(report.fetchIdleVsWaiting.icon > 0.04, `waiting reads differently from idle (${(report.fetchIdleVsWaiting.icon * 100).toFixed(1)}% of the icon)`);
     await strip(name("40-fetch-waiting"), fetchBox, reduced ? 2 : 8, 70);
     await page.getByText("تعذّر جلب المعاينة", { exact: false }).waitFor();
-    await strip(name("41-fetch-failed"), await fetchIcon(), reduced ? 2 : 10, 50, { zoom: 2 });
+    await strip(name("41-fetch-failed"), await union([fetchButton()], 4), reduced ? 2 : 10, 50, { icon: await fetchIcon() });
     await page.waitForTimeout(1300);
     const idle = await moved(fetchBox, 150);
     assert.ok(idle < 0.002, `no loop once the fetch failed (${(idle * 100).toFixed(3)}%)`);
@@ -789,7 +916,7 @@ async function runIconsProductsReview({ page, shot, out }) {
     const spinning = await moved(fetchBox, 120);
     if (!reduced) assert.ok(spinning > 0.002, "the arrows turn while the fetch runs");
     await page.getByText("هذه أحدث معاينة متوافقة مع نسختك", { exact: true }).waitFor();
-    await strip(name("42-fetch-current-check"), await fetchIcon(), reduced ? 2 : 10, 60, { zoom: 2 });
+    await strip(name("42-fetch-current-check"), await union([fetchButton()], 4), reduced ? 2 : 10, 60, { icon: await fetchIcon() });
     await page.waitForTimeout(1500);
     const rested = await moved(fetchBox, 150);
     assert.ok(rested < 0.002, "after the result the icon rests");
@@ -797,19 +924,19 @@ async function runIconsProductsReview({ page, shot, out }) {
     await fetchButton().click();
     await page.getByRole("button", { name: "تطبيق المعاينة", exact: true }).waitFor();
     await strip(name("43-fetch-ready"), await union([fetchButton()], 4), reduced ? 2 : 8, 70);
-    mark(says("fetch: the arrows wait with the real fetch, end with a check (up to date, ready) or an objection (failed); no loop after the result (icon frames at 4×)",
-      "fetch (reduced): no turning: faded arrows while waiting (idle and waiting side by side read differently), then the check or the objection, still"));
+    mark(says("fetch: no gold at rest; the arrows wait with the real fetch, end with a check (up to date, ready) or an objection (failed); no loop after the result (icon frames at 4× in the -icon-4x files)",
+      "fetch (reduced): no gold at rest; no turning: while waiting the arrows fade and one arc stays in full ink (idle and waiting side by side at 4×), then the check or the objection, still"));
     const sparkle = button("معرض اللقب الحي");
     const sparkleBox = await union([sparkle], 4);
     await sparkle.hover();
     await page.mouse.down();
-    await strip(name("44-sparkles-press"), await union([sparkle.locator('[data-testid="brand-icon-sparkles"]')], 3), reduced ? 2 : 10, 45, { zoom: 2 });
+    await strip(name("44-sparkles-press"), sparkleBox, reduced ? 2 : 10, 45, { icon: await union([sparkle.locator('[data-testid="brand-icon-sparkles"]')], 3) });
     await page.mouse.up();
     await page.getByRole("heading", { name: "معرض اللقب الحي", exact: true }).first().waitFor();
     await page.keyboard.press("Escape").catch(() => {});
     await page.getByRole("button", { name: /^(إغلاق|رجوع)$/ }).first().click().catch(() => {});
     await page.waitForTimeout(600);
-    mark(says("sparkles: the two glow in turn on the press (icon frames at 4×); the gallery opens at once", "sparkles (reduced): still; the gallery opens at once"));
+    mark(says("sparkles: the two glow in turn on the press (icon frames at 4× in the -icon-4x file); the gallery opens at once", "sparkles (reduced): still; the gallery opens at once"));
   }
 
   // A launch with the animated style saved: the current tab plays once, the sparkles glow once.
