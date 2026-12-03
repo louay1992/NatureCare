@@ -46,24 +46,26 @@ const DATASETS = {
 };
 const DATA = process.env.PLACE_DATA || "usual";
 
-// Entries meant for "today" stay inside today's Damascus day whatever hour the journey runs at (two hours ago is
-// yesterday at 01:00 in Damascus): their offsets shrink, in order, to fit the part of the day that has passed.
-function todayShare(span) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hour: "numeric", minute: "numeric", hourCycle: "h23" })
-    .formatToParts(new Date()).map((p) => [p.type, p.value]));
-  return Math.max(0.001, Math.min(1, (Number(parts.hour) * 60 + Number(parts.minute) - 1) / span));
+// Minutes since midnight in Damascus, the day the app's «earlier today» check uses (recentCustomerOrder).
+function minutesIntoDamascusDay(at = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hourCycle: "h23", hour: "2-digit",
+    minute: "2-digit", second: "2-digit" }).formatToParts(at).map((part) => [part.type, Number(part.value)]));
+  return parts.hour * 60 + parts.minute + parts.second / 60;
 }
 
 function createPlaceFixture() {
-  const now = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60000).toISOString();
-  // Order 401 (five hours ago) is the customer's order "earlier today" that the review step asks about.
-  const share = todayShare(5 * 60);
+  // The orders of the last five hours (403, 402 and 401, the customer's order «earlier today») must fall on today's
+  // Damascus day whatever the hour of the run: just after midnight there, five hours ago is yesterday and the second-order
+  // question never comes. Their ages shrink to fit the day so far, in the same order; older orders keep theirs.
+  const today = minutesIntoDamascusDay();
+  const squeeze = Math.min(1, (today * 0.9) / 300);
+  const now = (minutesAgo = 0) => new Date(Date.now() - (minutesAgo <= 300 ? minutesAgo * squeeze : minutesAgo) * 60000).toISOString();
   const places = DATASETS[DATA];
   const provinces = Object.keys(places).map((name, i) => ({ id: "pv" + i, name }));
   const areas = provinces.flatMap((province) => places[province.name].map((name, i) => ({ id: `${province.id}-a${i}`, name, province_id: province.id, delivery_fee: 5000 })));
   const areaId = (province, name) => areas.find((a) => a.name === name && a.province_id === provinces.find((p) => p.name === province).id).id;
   const order = (id, no, minutesAgo, phone, name, province, area) => ({ id, order_no: no, status: "delivered", customer_name: name, customer_phone: phone,
-    customer_address: area, created_at: now(minutesAgo * share), delivery_fee: 5000, items_total: 50000, total: 55000, assignment_reason: null, province, area,
+    customer_address: area, created_at: now(minutesAgo), delivery_fee: 5000, items_total: 50000, total: 55000, assignment_reason: null, province, area,
     area_id: areaId(province, area), items: [{ product_id: "p1", name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] });
   const state = {
     areaId, quotes: [], submits: [],

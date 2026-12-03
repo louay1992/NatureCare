@@ -6,14 +6,16 @@ import { Row, Txt } from "./kit";
 import { space } from "./tokens";
 import { themedStyles } from "./Theme";
 
-export function Receipt({ title, number, rows, children }: {
+export function Receipt({ title, number, rows, children, mark }: {
   title: string; number: string | number; rows: { label: string; value: string; strong?: boolean }[];
   children?: React.ReactNode;
+  /** Replaces the drawn check at the top (the animated icon family's paid receipt). */
+  mark?: React.ReactNode;
 }) {
   const styles = useStyles();
   return <Animated.View entering={FadeInDown.duration(700).reduceMotion(ReduceMotion.System)} style={styles.paper}>
     <View style={styles.heading}>
-      <SuccessCheck size={32} />
+      {mark ?? <SuccessCheck size={32} />}
       <Txt kind="heading" accessibilityRole="header">{title}</Txt>
       <Txt kind="title" tone="brand">{String(number)}</Txt>
     </View>

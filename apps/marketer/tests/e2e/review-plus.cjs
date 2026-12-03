@@ -11,16 +11,17 @@
 // RECORD_MOTION=1 with PLUS_TOUR=1 for a paced motion video.
 const assert = require("node:assert/strict");
 
-const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+// The history groups by Damascus day and the review expects «اليوم» for the events of the last six hours. Just after
+// midnight there, those hours fall on yesterday, so their ages shrink to fit the Damascus day so far, in the same order;
+// older events and future dates keep theirs (nothing changes in the daytime).
+const damascusHours = (() => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hourCycle: "h23", hour: "2-digit",
+    minute: "2-digit", second: "2-digit" }).formatToParts(new Date()).map((part) => [part.type, Number(part.value)]));
+  return parts.hour + parts.minute / 60 + parts.second / 3600;
+})();
+const squeeze = Math.min(1, (damascusHours * 0.9) / 6);
+const hoursAgo = (h) => new Date(Date.now() - (h > 0 && h <= 6 ? h * squeeze : h) * 3600000).toISOString();
 const days = (d) => hoursAgo(-d * 24);
-// Entries meant for "today" stay inside today's Damascus day whatever hour the journey runs at (two hours ago is
-// yesterday at 01:00 in Damascus): their offsets shrink, in order, to fit the part of the day that has passed.
-function todayShare(span) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hour: "numeric", minute: "numeric", hourCycle: "h23" })
-    .formatToParts(new Date()).map((p) => [p.type, p.value]));
-  return Math.max(0.001, Math.min(1, (Number(parts.hour) * 60 + Number(parts.minute) - 1) / span));
-}
-const todayHoursAgo = (h) => hoursAgo(h * todayShare(5 * 60));
 const TIERS = [
   { id: 1, title: "بداية", threshold: 0, benefits: "" },
   { id: 2, title: "متألقة", threshold: 500, benefits: "" },
@@ -53,13 +54,13 @@ function plusClub() {
         issued_at: hoursAgo(20 * 24), expires_at: hoursAgo(6 * 24), state: "used", status: "used", used_at: hoursAgo(12 * 24), amount: "15000.00" },
     ],
     voucher_orders: [{ id: "vo-1", order_no: 105, created_at: hoursAgo(30), delivered_at: hoursAgo(10), base: "240000.00" }],
-    point_adjustments: [{ id: "adj-add", points: 50, reason: "تعويض نقاط طلب 98", created_at: todayHoursAgo(3), expires_at: days(180), remaining: 50, applied: 0, debt_added: 0 }],
+    point_adjustments: [{ id: "adj-add", points: 50, reason: "تعويض نقاط طلب 98", created_at: hoursAgo(3), expires_at: days(180), remaining: 50, applied: 0, debt_added: 0 }],
     lots: [
-      { order_id: "o-103", order_no: 103, earned: 45, remaining: 45, earned_at: todayHoursAgo(5), expires_at: days(200) },
+      { order_id: "o-103", order_no: 103, earned: 45, remaining: 45, earned_at: hoursAgo(5), expires_at: days(200) },
       { order_id: "o-99", order_no: 99, earned: 30, remaining: 15, earned_at: hoursAgo(80), expires_at: days(12) },
     ],
     claims: [
-      { id: "claim-43", request_no: 43, reward_name: "حقيبة عرض المنتجات", cost: 200, state: "pending", stage: "pending", kind: "gift", created_at: todayHoursAgo(2), events: [{ stage: "pending", at: todayHoursAgo(2) }] },
+      { id: "claim-43", request_no: 43, reward_name: "حقيبة عرض المنتجات", cost: 200, state: "pending", stage: "pending", kind: "gift", created_at: hoursAgo(2), events: [{ stage: "pending", at: hoursAgo(2) }] },
       { id: "claim-42", request_no: 42, reward_name: "سيروم فيتامين سي", cost: 180, state: "pending", stage: "preparing", kind: "product", created_at: hoursAgo(28),
         recipient_name: "ليلى حسن", phone: "0933123456", address: "المزة، بجانب الحديقة، بناء 5",
         events: [{ stage: "pending", at: hoursAgo(28) }, { stage: "preparing", at: hoursAgo(6) }] },
@@ -72,8 +73,8 @@ function plusClub() {
 function createPlusFixture() {
   const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [], delay: 0, redeemMode: "ok", redeems: [] };
   state.notices = [
-    { id: "n-claim", kind: "points", title: "تحديث جائزتك #42", body: "سيروم فيتامين سي · قيد التجهيز", created_at: todayHoursAgo(1), read_at: null },
-    { id: "n-voucher", kind: "points", title: "حصلتِ على قسيمة", body: "قسيمة جديدة في حسابك", created_at: todayHoursAgo(2), read_at: null },
+    { id: "n-claim", kind: "points", title: "تحديث جائزتك #42", body: "سيروم فيتامين سي · قيد التجهيز", created_at: hoursAgo(1), read_at: null },
+    { id: "n-voucher", kind: "points", title: "حصلتِ على قسيمة", body: "قسيمة جديدة في حسابك", created_at: hoursAgo(2), read_at: null },
   ];
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();

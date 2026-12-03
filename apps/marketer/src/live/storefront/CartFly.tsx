@@ -25,7 +25,7 @@ export function CartFly({ flight, done }: { flight: CartFlight; done: () => void
     ], opacity: 1 - t * t };
   });
   if (reduce) return null;
-  return <Animated.View pointerEvents="none" accessible={false} style={[styles.thumbnail, {
+  return <Animated.View testID="cart-flight" pointerEvents="none" accessible={false} style={[styles.thumbnail, {
     left: flight.origin.x, top: flight.origin.y, width: flight.origin.size, height: flight.origin.size,
     backgroundColor: color.brandSoft,
   }, style]}>

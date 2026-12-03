@@ -5,6 +5,8 @@ import { Check, Minus } from "lucide-react-native";
 import { usePalette } from "./Theme";
 import { timing } from "./motion";
 import { touch } from "./tokens";
+import { useIconStyle } from "./icons/runtime";
+import { SwitchMark } from "./icons/SupportIcons";
 
 type Props = Pick<SwitchProps, "value" | "onValueChange" | "disabled" | "accessibilityLabel" | "accessibilityState" | "trackColor">;
 
@@ -12,6 +14,8 @@ type Props = Pick<SwitchProps, "value" | "onValueChange" | "disabled" | "accessi
 // both the displayed switch and its accessible state unchanged; animation never commits a setting.
 export function FlexSwitch({ value = false, onValueChange, disabled = false, accessibilityLabel, accessibilityState, trackColor }: Props) {
   const color = usePalette();
+  // «متحرّك وتفاعلي»: the knob's mark is the family's (the check is drawn when it turns on); classic keeps lucide's.
+  const animatedMark = useIconStyle() === "animated";
   const [focused, setFocused] = useState(false);
   const position = useSharedValue(value ? 1 : 0);
   const stretch = useSharedValue(0);
@@ -40,7 +44,8 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
     style={({ pressed }) => [styles.target, focused && { borderColor: color.brand }, (pressed || disabled) && styles.dimmed]}>
     <Animated.View pointerEvents="none" style={[styles.track, track, { borderColor: value ? trackColor?.true ?? color.brand : color.fieldLine }]}>
       <Animated.View style={[styles.knob, { backgroundColor: color.surface, borderWidth: 1, borderColor: color.fieldLine }, knob]}>
-        {value ? <Check size={13} color={color.brand} strokeWidth={2.5} /> : <Minus size={12} color={color.inkSoft} />}
+        {animatedMark ? <SwitchMark on={value} color={color.brand} offColor={color.inkSoft} />
+          : value ? <Check size={13} color={color.brand} strokeWidth={2.5} /> : <Minus size={12} color={color.inkSoft} />}
       </Animated.View>
     </Animated.View>
   </Pressable>;
