@@ -20,6 +20,7 @@ import type { PlusTarget } from "../place";
 import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } from "./memory";
 import { portalCapsule } from "./events";
 import { PlusPortal, type PortalHandle } from "./PlusPortal";
+import { onPortalScene } from "../../preview/portalScenes";
 
 /** The room the four main lists leave for the resting mark (portalInset), read by their scroll containers. */
 export const PortalInset = createContext({ top: 0, bottom: 0 });
@@ -98,6 +99,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
     return () => { shown.remove(); hidden.remove(); clearTimeout(quietTimer.current); };
   }, []);
+
+  // The preview's scene gallery (preview builds only; «تقليل الحركة» still wins there).
+  useEffect(() => (process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" ? onPortalScene((id) => { if (!reduced) portal.current?.play(id); }) : undefined), [reduced]);
 
   useImperativeHandle(ref, () => ({
     touched() {
