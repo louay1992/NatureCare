@@ -8,7 +8,8 @@
 //   one new notice        → arrive: a clearer ring and one pulse of the badge.
 //   new notice, muted     → quiet: app alerts are off, so nothing rings; the badge pulses once (owner's lead decision).
 //   several in a burst    → batch: within 5 s of the last ring, nothing rings again; the badge shows the count of all
-//                           of them and pulses once when the burst settles (at most one ring per 5 s).
+//                           of them. The arrival's pulse is the burst's only pulse (at most one ring and one pulse per
+//                           5 s); muted arrivals pulse at most once per 5 s too. See bellBeat.
 //   press                 → press: a tangible tip of the dome; the centre opens at once.
 //   one read              → readOne: a light tick of the badge.
 //   all read              → readAll: the badge shrinks away and the bell settles.
@@ -77,6 +78,28 @@ export function bellReducer(state: BellState, event: BellEvent): BellState {
       // The same list read again, or a count that changed without a new notice: the badge shows it, nothing rings.
       return { ...state, seen, unread };
     }
+  }
+}
+
+/** What the badge last answered: the burst it pulsed for and when. */
+export type BellBeatMemory = { burst: number; at: number };
+export const initialBellBeat: BellBeatMemory = { burst: 0, at: Number.NEGATIVE_INFINITY };
+
+/** The badge's beat for a bell motion: one pulse per burst (the arrival's), none for the rest of that burst; a muted
+ *  arrival pulses at most once per window; a read ticks. A burst whose arrival this badge never saw (it mounted
+ *  mid-burst) still gets its one pulse. Pure, so the "one pulse" rule is tested with node. */
+export function bellBeat(memory: BellBeatMemory, state: Pick<BellState, "motion" | "burstAt">, now: number): { beat?: "pulse" | "tick"; memory: BellBeatMemory } {
+  switch (state.motion) {
+    case "arrive":
+      return { beat: "pulse", memory: { burst: state.burstAt, at: now } };
+    case "batch":
+      return state.burstAt > 0 && memory.burst === state.burstAt ? { memory } : { beat: "pulse", memory: { burst: state.burstAt, at: now } };
+    case "quiet":
+      return now - memory.at < BELL_BATCH_MS ? { memory } : { beat: "pulse", memory: { burst: memory.burst, at: now } };
+    case "readOne":
+      return { beat: "tick", memory };
+    default:
+      return { memory };
   }
 }
 
