@@ -2,9 +2,11 @@
 // on screen in a real visit, once, in one light wave over the rows that are visible together (80 ms, then 60 ms apart,
 // top to bottom, the rest with the sixth). A row below the fold waits until she scrolls to it; scrolling back never
 // replays anything; a row the screen hides is not visible. A state motion of a row that is off screen waits until the
-// row is seen (`seen`). Only rows still waiting for one of these are measured, at most every 160 ms while she scrolls;
-// once every row has entered and nothing waits, scrolling measures nothing. Nothing here runs in classic.
+// row is seen (`seen`). Only rows still waiting for one of these are measured, at most every 160 ms while she scrolls
+// or the window changes size (rotation, split screen: rows can come into view without a scroll); once every row has
+// entered and nothing waits, this measures nothing. Nothing here runs in classic.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { Dimensions } from "react-native";
 import { entranceMemory } from "./memory";
 import { rowStagger } from "./account-states";
 
@@ -37,6 +39,7 @@ export function createRowStage() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let again = false;
+  let windowWatch: { remove: () => void } | undefined;
   const waiting = (entry: Entry) => !!entry.pending || (!!visit && !entranceMemory.seen(visit, entry.item));
   async function run() {
     if (running) { again = true; return; }
@@ -81,6 +84,8 @@ export function createRowStage() {
       schedule(16);
       // Once more after the layout has settled (a tab that was hidden is laid out on this frame).
       setTimeout(() => schedule(0), 160);
+      // A window that changes size can bring waiting rows into view without any scroll: measure them then too.
+      windowWatch ??= Dimensions.addEventListener("change", () => { schedule(160); setTimeout(() => schedule(0), 400); });
     },
     /** A state motion of a row: now if it is on screen, else when it first is. */
     when(entry: Entry, motion: () => void) {
@@ -89,7 +94,7 @@ export function createRowStage() {
     },
     /** A scroll, a layout or a size change: measure the rows that still wait (at most every 160 ms). */
     tick() { schedule(160); },
-    stop() { if (timer) clearTimeout(timer); timer = undefined; entries.clear(); },
+    stop() { if (timer) clearTimeout(timer); timer = undefined; entries.clear(); windowWatch?.remove(); windowWatch = undefined; },
   };
 }
 

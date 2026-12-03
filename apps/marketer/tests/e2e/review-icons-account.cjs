@@ -324,6 +324,25 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
       await page.screenshot({ path: path.join(out, shotName(`${style}-full`) + ".png") });
       console.log("capture:", shotName(`${style}-full`));
       const geometry = await page.evaluate(measure, titles);
+      if (style === "animated") {
+        // No row icon was left waiting when the window grew: a scroll event (which wakes any row still waiting to be
+        // seen) changes none of them.
+        const icons = await page.locator('[data-testid^="brand-icon-"]').all();
+        const boxes = [];
+        for (const icon of icons) if (await icon.isVisible()) boxes.push({ id: await icon.getAttribute("data-testid"), box: whole(await iconBox(icon, 2)) });
+        const before = await Promise.all(boxes.map((b) => page.screenshot({ clip: b.box })));
+        await page.evaluate(() => {
+          const target = [...document.querySelectorAll('[aria-label="تسجيل الخروج"]')].find((el) => el.offsetParent);
+          let node = target.parentElement;
+          while (node && !["auto", "scroll"].includes(getComputedStyle(node).overflowY)) node = node.parentElement;
+          node?.dispatchEvent(new Event("scroll"));
+        });
+        await page.waitForTimeout(900);
+        const woken = [];
+        for (const [i, b] of boxes.entries()) if (await difference(before[i], await page.screenshot({ clip: b.box })) > 0.001) woken.push(b.id);
+        report.layoutIconsWaiting = { checked: boxes.length, woken };
+        assert.deepEqual(woken, [], `after the window grew, no row icon waited in its starting pose (${boxes.length} checked)`);
+      }
       for (const [key, title] of [["notifications", "إشعارات الطلبات"], ["expected-profit", "ربح الطلبات الجارية"], ["wallet", "الرصيد المتاح"], ["refresh", "تحديث بيانات الحساب والكتالوج"]]) {
         const box = await page.evaluate((text) => {
           const leaf = [...document.querySelectorAll("div, span")].find((el) => el.childElementCount === 0 && el.textContent === text && el.offsetParent);
