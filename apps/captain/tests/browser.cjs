@@ -68,7 +68,7 @@ const http = require("node:http");
     {claim_id:"club-moved",request_no:902,revision:1,stage:"with_captain",reward_name:"بطاقة هدية",recipient_name:"هبة عمر",phone:"0933000002",address:"المالكي",updated_at:daysAgo(0.3),events:[]},
     {claim_id:"club-lost",request_no:903,revision:4,stage:"with_captain",reward_name:"زيت الأرغان",recipient_name:"رنا يوسف",phone:"0933000003",address:"الميدان",product_id:"p3",updated_at:daysAgo(0.2),events:[]},
   ];
-  let clubDeliveries=0,clubStale=true;
+  let clubDeliveries=0,clubStale=true,clubDown=false;
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
   let owner = "u1",
@@ -347,7 +347,7 @@ const http = require("node:http");
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
-    else if (p.endsWith("/captain_club_rewards")) result=clubTasks.filter((t)=>!t.moved);
+    else if (p.endsWith("/captain_club_rewards")) { if (clubDown) return route.abort("failed"); result=clubTasks.filter((t)=>!t.moved); }
     else if (p.endsWith("/club_reward_action")) {
       // The server's checks (club_reward_action): his own task only, at the revision he reviewed, recorded once.
       assert.equal(body.p_action,"deliver");
@@ -2187,18 +2187,25 @@ const http = require("node:http");
     // The console edits the reward while he confirms: refused (stale), the changed address is shown and marked, and
     // he confirms again at the new revision. Success only after the server's answer.
     await club.getByTestId("club-task-900").click();
-    await clubSheet.getByTestId("club-free-note").getByText("الجائزة مجانية للمسوّقة: لا تحصّل أي مبلغ.",{exact:true}).waitFor();
-    await clubSheet.getByText("أكّد بعد أن تستلم ليلى حسن الهدية بيدها. يخرج المنتج من مخزونك مرة واحدة عند تأكيد التسليم.",{exact:true}).waitFor();
+    await clubSheet.getByTestId("club-free-note").getByText("الجائزة مجانية للمستلمة: لا تحصّل أي مبلغ.",{exact:true}).waitFor();
+    await clubSheet.getByTestId("club-free-note").getByText("يخرج المنتج من مخزونك مرة واحدة عند تأكيد التسليم.",{exact:true}).waitFor();
+    // What is confirmed sits right above the control, and the control names the action.
+    await clubSheet.getByText("أكّد بعد أن تستلم ليلى حسن الهدية بيدها.",{exact:true}).waitFor();
+    await clubSheet.getByTestId("club-confirm").getByText("اضغط مطوّلًا لتأكيد التسليم",{exact:true}).waitFor();
     await clubSheet.getByText("تسليم باليد في عنوان المسوّقة",{exact:true}).waitFor();
     const clubHold=clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/});
     await clubHold.click({delay:300});assert.equal(clubDeliveries,0,"a short press cannot deliver a physical prize");
     await clubHold.click({delay:3200});
     await clubSheet.getByTestId("club-refusal").getByText("تغيّرت بيانات الجائزة",{exact:true}).waitFor();
+    assert.equal(norm(await clubSheet.getByTestId("club-changed-fields").innerText()),"تغيّر: عنوان التسليم","the note names what changed");
     await clubSheet.getByText("المزة، شارع الجلاء",{exact:true}).waitFor();
     await clubSheet.getByText("عدّلتها الإدارة",{exact:true}).waitFor();
     assert.equal(clubDeliveries,0,"a stale confirmation records nothing");
     assert.equal(await clubSheet.getByText("تم تسليم الجائزة #900",{exact:true}).count(),0);
+    assert.equal(await clubSheet.getByTestId("club-confirm").count(),0,"confirming again waits until he has reviewed the change");
+    await clubSheet.getByTestId("club-back-link").waitFor();
     await page.screenshot({path:path.join(out,"club-stale-refusal.png")});
+    await clubSheet.getByRole("button",{name:"راجعت التعديل",exact:true}).click();
     await clubHold.click({delay:3200});
     await clubSheet.getByText("تم تسليم الجائزة #900",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
     assert.equal(calls.filter((c)=>c.path.endsWith("/club_reward_action")).at(-1).body.p_revision,3,"confirmed at the revision he reviewed");
@@ -2223,6 +2230,17 @@ const http = require("node:http");
     await clubSheet.waitFor({state:"detached"});
     assert.equal(await club.getByTestId("club-task-902").count(),0);
     assert.equal(norm(await club.getByTestId("club-ready-count").innerText()),"0");
+    // A refresh that fails says so in the summary's status line, with the last good update; nothing below moves.
+    const tabsY=async()=>(await club.getByRole("tablist").boundingBox()).y;
+    const tabsBefore=await tabsY();
+    clubDown=true;
+    await club.getByTestId("club-refresh").click();
+    await club.getByTestId("club-refresh-error").getByText(/^تعذّر التحديث دون اتصال\s+آخر تحديث /).waitFor();
+    assert.equal(await tabsY(),tabsBefore,"the failure does not push the list");
+    await club.getByTestId("club-task-901").waitFor();
+    clubDown=false;
+    await club.getByRole("button",{name:"إعادة محاولة التحديث",exact:true}).click();
+    await club.getByTestId("club-refresh-error").waitFor({state:"detached"});
     await club.getByRole("tab",{name:"المسلّمة",exact:true}).click();
     await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByTestId("club-task-903").waitFor();
@@ -2531,7 +2549,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; «جوائز NatureCare Plus»: Plus mark, ready-first order, preparing task without confirmation, empty delivered, short-hold prevention, stale refusal with the changed address marked and a re-confirmation at the new revision, lost answer recovered from the server, reassigned refusal and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; «جوائز NatureCare Plus»: Plus mark, ready-first order, preparing task without confirmation, empty delivered, short-hold prevention, stale refusal naming and marking the changed address, confirm held until reviewed, re-confirmation at the new revision, lost answer recovered from the server, reassigned refusal, failed refresh in the summary line without moving the list, and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

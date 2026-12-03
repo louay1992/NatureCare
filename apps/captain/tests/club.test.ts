@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clubBucket, clubCounts, clubRefusal, clubRows, clubStages, clubTimeline, deliveryOutcome, rewardKind, type ClubRewardTask } from "../src/domain/club.ts";
+import { clubBucket, clubChanges, clubCounts, clubFieldNames, clubRefusal, clubRows, clubStages, clubTimeline, deliveryOutcome, rewardKind, type ClubRewardTask } from "../src/domain/club.ts";
 
 const task = (no: number, stage: ClubRewardTask["stage"], updated: string, extra: Partial<ClubRewardTask> = {}): ClubRewardTask => ({
   claim_id: "c" + no, request_no: no, revision: 1, stage, reward_name: "هدية " + no, recipient_name: "ليلى", phone: "0933", address: "المزة",
@@ -61,4 +61,13 @@ test("NatureCare Plus rewards: only a `fulfilled` answer is a delivery", () => {
   const odd = deliveryOutcome({ stage: "with_captain" });
   assert.ok(odd !== "delivered" && odd.kind === "state");
   assert.notEqual(deliveryOutcome(null), "delivered");
+});
+
+test("NatureCare Plus rewards: a stale refusal names what the console changed", () => {
+  const before = { reward_name: "هدية", recipient_name: "ليلى", phone: "0933", address: "المزة", delivery_method: "باليد" };
+  assert.deepEqual(clubChanges(before, { ...before, address: "المزة، شارع الجلاء", phone: "0944" }), ["phone", "address"]);
+  assert.deepEqual(clubChanges(before, { ...before }), []);
+  assert.equal(clubFieldNames.address, "عنوان التسليم");
+  assert.match(clubRefusal("تغير طلب الجائزة").detail, /حُدّثت البيانات أمامك/);
+  assert.doesNotMatch(clubRefusal("تغير استحقاق جائزة التحدي").title, /التحدي/, "the title says what it means, not the console's term");
 });

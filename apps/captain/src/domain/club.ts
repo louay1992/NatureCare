@@ -85,9 +85,9 @@ export function clubRefusal(message: string, network = false): ClubRefusal {
   if (/ليس معك/.test(m))
     return { kind: "reassigned", title: "حُوّلت هذه الجائزة إلى كابتن آخر", detail: "لم يُسجَّل أي تسليم باسمك. لا تسلّم الهدية، وراجع الإدارة إن كانت معك.", retry: "refresh" };
   if (/تغير طلب الجائزة|تغيّر طلب الجائزة/.test(m))
-    return { kind: "stale", title: "تغيّرت بيانات الجائزة", detail: "عدّلتها الإدارة بعد أن فتحتها، فلم يُسجَّل التسليم. حدّثنا البيانات أمامك؛ راجعها ثم أكّد من جديد.", retry: "review" };
+    return { kind: "stale", title: "تغيّرت بيانات الجائزة", detail: "عدّلتها الإدارة بعد أن فتحتها، فلم يُسجَّل التسليم. حُدّثت البيانات أمامك؛ راجعها ثم أكّد من جديد.", retry: "review" };
   if (/استحقاق/.test(m))
-    return { kind: "eligibility", title: "تغيّر استحقاق جائزة التحدي", detail: "بعد مرتجعات المسوّقة لم تعد الجائزة مستحقة الآن. لا تسلّمها وراجع الإدارة.", retry: "refresh" };
+    return { kind: "eligibility", title: "لم تعد الجائزة مستحقة الآن", detail: "هذه جائزة هدف حققته المسوّقة، وبعد مرتجعات طلباتها لم يعد الهدف محققاً. لا تسلّمها، وراجع الإدارة.", retry: "refresh" };
   if (/غير متاح في حالة/.test(m))
     return { kind: "state", title: "لم تعد الجائزة جاهزة للتسليم", detail: "تغيّرت حالتها لدى الإدارة، فلم يُسجَّل التسليم.", retry: "refresh" };
   if (/مخزون/.test(m))
@@ -102,4 +102,11 @@ export function deliveryOutcome(result: Pick<ClubRewardTask, "stage"> | null | u
   if (result?.stage === "rejected")
     return { kind: "cancelled", title: "ألغت الإدارة هذه الجائزة", detail: "لم يُسجَّل تسليم. لا تسلّم الهدية، وأعدها إلى الإدارة إن كانت معك.", retry: "refresh" };
   return clubRefusal("الإجراء غير متاح في حالة الجائزة الحالية");
+}
+/** The fields a captain can see change while he confirms, named for the stale refusal («تغيّر: عنوان التسليم»). */
+export const clubFieldNames: Record<string, string> = {
+  reward_name: "اسم الجائزة", recipient_name: "اسم المستلمة", phone: "رقم المستلمة", address: "عنوان التسليم", delivery_method: "طريقة الاستلام",
+};
+export function clubChanges(before: Partial<ClubRewardTask>, after: Partial<ClubRewardTask>) {
+  return Object.keys(clubFieldNames).filter((k) => String(before[k as keyof ClubRewardTask] ?? "") !== String(after[k as keyof ClubRewardTask] ?? ""));
 }
