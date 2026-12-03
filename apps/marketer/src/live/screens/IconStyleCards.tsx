@@ -6,7 +6,7 @@
 // Motion: choosing «متحرّك وتفاعلي» plays its preview once (explanation); «تشغيل المعاينة» plays it again on demand. The
 // four icons start 160 ms apart (gear, bell, bag, eye), each with its own character; nothing loops. The gear also turns
 // one tooth whenever another appearance choice changes (adjust). Under reduced motion the preview shows the end states.
-import React, { useEffect, useReducer, useState } from "react";
+import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Check, Eye, Play, Settings } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion, ZoomIn } from "react-native-reanimated";
@@ -19,7 +19,7 @@ import { CartMark } from "../../design/CartMark";
 import { useReducedMotionSetting } from "../../design/motion";
 import { BagGlyph, BellGlyph, EyeDemo, GearIcon, IconBadge, bagBeat, iconTiming } from "../../design/icons";
 import { bagReducer, initialBag } from "../../design/icons/bag";
-import { bellReducer, initialBell } from "../../design/icons/bell";
+import { BELL_BATCH_MS, bellReducer, initialBell } from "../../design/icons/bell";
 import type { BagShape } from "../../design/icons/bag";
 import { rtlRow } from "../storefront/controls";
 
@@ -44,6 +44,17 @@ export function IconStyleCards({ value, saved, busy, cartShape, onChange }: {
     const timer = setTimeout(() => setPlaying(false), reduced ? 400 : GAP * 3 + 1500);
     return () => clearTimeout(timer);
   }, [playing, demo, reduced]);
+  // The counts both cards show. Each play adds one notice, then one piece, in both cards at the same moment: the
+  // classic card changes in place, the animated one with its motion, so the two always show the same states.
+  const [counts, setCounts] = useState<PreviewCounts>(PREVIEW);
+  useEffect(() => {
+    if (!demo) return;
+    const timers = [
+      setTimeout(() => setCounts((c) => ({ ...c, unread: c.unread + 1 })), GAP),
+      setTimeout(() => setCounts((c) => ({ ...c, pieces: c.pieces + 1 })), GAP * 2),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [demo]);
   const play = () => { setDemo((n) => n + 1); setPlaying(true); };
   // Choosing the animated style shows what it does, once per choice.
   const choose = (style: IconStyle) => {
@@ -55,7 +66,7 @@ export function IconStyleCards({ value, saved, busy, cartShape, onChange }: {
       <Txt kind="heading" accessibilityRole="header">نمط الأيقونات</Txt>
       <View style={styles.cards} accessibilityRole="radiogroup" accessibilityLabel="نمط الأيقونات">
         {order.map((style) => <StyleCard key={style} style={style} selected={value === style} savedHere={saved === style && value !== saved}
-          busy={busy} demo={style === "animated" ? demo : 0} cartShape={cartShape} onPress={() => choose(style)} />)}
+          busy={busy} demo={style === "animated" ? demo : 0} counts={counts} cartShape={cartShape} onPress={() => choose(style)} />)}
       </View>
       <View style={styles.playRow}>
         <Button small variant="ghost" icon={Play} title={playing ? "تُعرض المعاينة…" : reduced ? "عرض الحالات" : "تشغيل المعاينة"}
@@ -68,8 +79,8 @@ export function IconStyleCards({ value, saved, busy, cartShape, onChange }: {
   );
 }
 
-function StyleCard({ style, selected, savedHere, busy, demo, cartShape, onPress }: {
-  style: IconStyle; selected: boolean; savedHere: boolean; busy: boolean; demo: number; cartShape: BagShape; onPress: () => void;
+function StyleCard({ style, selected, savedHere, busy, demo, counts, cartShape, onPress }: {
+  style: IconStyle; selected: boolean; savedHere: boolean; busy: boolean; demo: number; counts: PreviewCounts; cartShape: BagShape; onPress: () => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -80,7 +91,8 @@ function StyleCard({ style, selected, savedHere, busy, demo, cartShape, onPress 
       disabled={busy} onPress={onPress} testID={`icon-style-${style}`}
       style={({ pressed }) => [styles.card, selected && styles.cardSelected, pressed && styles.pressed]}>
       <View style={[styles.strip, selected && styles.stripSelected]} aria-hidden>
-        {style === "classic" ? <ClassicStrip shape={cartShape} /> : <AnimatedStrip demo={demo} shape={cartShape} halo={selected ? color.surface : color.surfaceAlt} />}
+        {style === "classic" ? <ClassicStrip counts={counts} shape={cartShape} />
+          : <AnimatedStrip demo={demo} counts={counts} shape={cartShape} halo={selected ? color.surface : color.surfaceAlt} />}
       </View>
       <View style={styles.titleRow}>
         <View style={[styles.mark, selected && styles.markOn]}>
@@ -104,10 +116,11 @@ function StyleCard({ style, selected, savedHere, busy, demo, cartShape, onPress 
 
 /** The four icons of the preview in the same states in both cards: the gear at rest, the bell with 2 unread, the bag
  *  holding 2 pieces, the eye open (amounts shown). Only the drawing and its motion differ. */
-const PREVIEW = { unread: 2, pieces: 2 } as const;
+type PreviewCounts = { unread: number; pieces: number };
+const PREVIEW: PreviewCounts = { unread: 2, pieces: 2 };
 
 /** The current icons, as they are in the app (static: classic icons only answer a press). */
-function ClassicStrip({ shape }: { shape: BagShape }) {
+function ClassicStrip({ counts, shape }: { counts: PreviewCounts; shape: BagShape }) {
   const color = usePalette();
   const styles = useStyles();
   return <>
@@ -120,11 +133,11 @@ function ClassicStrip({ shape }: { shape: BagShape }) {
         <Path d="M5 11L3 8M35 11l2-3" stroke={color.brand} strokeWidth={2} strokeLinecap="round" />
         <Circle cx={29} cy={8} r={3} fill={color.gold} />
       </Svg>
-      <View style={[styles.miniBadge, styles.classicBadge, { backgroundColor: color.danger }]}><Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.classicCount, { color: color.surface }]}>{PREVIEW.unread}</Txt></View>
+      <View style={[styles.miniBadge, styles.classicBadge, { backgroundColor: color.danger }]}><Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.classicCount, { color: color.surface }]}>{counts.unread}</Txt></View>
     </View>
     <View style={styles.cell}>
-      <CartMark count={PREVIEW.pieces} icon={shape} />
-      <View style={[styles.miniBadge, styles.classicBadge, { backgroundColor: color.brand }]}><Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.classicCount, { color: color.onBrand }]}>{PREVIEW.pieces}</Txt></View>
+      <CartMark count={counts.pieces} icon={shape} />
+      <View style={[styles.miniBadge, styles.classicBadge, { backgroundColor: color.brand }]}><Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.classicCount, { color: color.onBrand }]}>{counts.pieces}</Txt></View>
     </View>
     <View style={styles.cell}><Eye size={20} strokeWidth={1.8} color={color.brand} /></View>
   </>;
@@ -132,25 +145,29 @@ function ClassicStrip({ shape }: { shape: BagShape }) {
 
 /** The family's icons, playing their preview: the gear enters and adjusts, one new notice rings the bell, the bag
  *  receives one product, the eye hides and shows again. One step per play; synthetic events, never her data. */
-function AnimatedStrip({ demo, shape, halo }: { demo: number; shape: BagShape; halo: string }) {
+function AnimatedStrip({ demo, counts, shape, halo }: { demo: number; counts: PreviewCounts; shape: BagShape; halo: string }) {
   const color = usePalette();
   const styles = useStyles();
   const notices = (count: number) => Array.from({ length: count }, (_, i) => ({ id: "demo-" + i, read_at: null }));
-  const [bell, ring] = useReducer(bellReducer, undefined, () => ({ ...initialBell(PREVIEW.unread), seen: new Set(notices(PREVIEW.unread).map((n) => n.id)) }));
-  const [bag, fill] = useReducer(bagReducer, undefined, () => initialBag(PREVIEW.pieces, PREVIEW.pieces));
+  // Mounted again (a theme or text size change), it starts from the counts both cards already show, without motion.
+  const [bell, ring] = useReducer(bellReducer, undefined, () => ({ ...initialBell(counts.unread), seen: new Set(notices(counts.unread).map((n) => n.id)) }));
+  const [bag, fill] = useReducer(bagReducer, undefined, () => initialBag(counts.pieces, counts.pieces));
   const [beat, setBeat] = useState(0);
+  // The preview's own clock: every play is a fresh arrival that rings, however soon she plays it again.
+  const arrivals = useRef(0);
+  const shown = useRef(counts);
   useEffect(() => {
-    if (!demo) return;
-    const timers = [
-      // Exactly one more notice per play (2 → 3 → 4), so the badge never jumps.
-      setTimeout(() => {
-        ring({ type: "notices", notices: notices(PREVIEW.unread + demo), unread: PREVIEW.unread + demo, at: Date.now() });
-        setBeat((b) => b + 1);
-      }, GAP),
-      setTimeout(() => fill({ type: "observe", count: PREVIEW.pieces + demo, lines: PREVIEW.pieces + demo, at: Date.now() }), GAP * 2),
-    ];
-    return () => timers.forEach(clearTimeout);
-  }, [demo]);
+    if (counts.unread === shown.current.unread) return;
+    shown.current = { ...shown.current, unread: counts.unread };
+    arrivals.current += 1;
+    ring({ type: "notices", notices: notices(counts.unread), unread: counts.unread, at: arrivals.current * (BELL_BATCH_MS + 1) });
+    setBeat((b) => b + 1);
+  }, [counts.unread]);
+  useEffect(() => {
+    if (counts.pieces === shown.current.pieces) return;
+    shown.current = { ...shown.current, pieces: counts.pieces };
+    fill({ type: "observe", count: counts.pieces, lines: counts.pieces, at: Date.now() });
+  }, [counts.pieces]);
   const impact = bag.seq ? { seq: bag.seq, motion: bag.motion } : undefined;
   return <>
     <View style={styles.cell}><GearIcon size={22} color={color.brand} demo={demo} adjusts saves testID="preview-gear" /></View>
