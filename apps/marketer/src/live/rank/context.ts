@@ -3,7 +3,7 @@
 import { createContext, useContext, type ComponentRef, type RefObject } from "react";
 import type { View } from "react-native";
 import type { RankUpgrade } from "./memory";
-import type { Rank } from "./rank";
+import type { Rank, RankFrom } from "./rank";
 import type { SceneId } from "./scenes";
 import type { StageMode } from "./stage";
 
@@ -27,6 +27,9 @@ export type StageApi = {
   /** Opens «رتبتي»; focus returns to `from` when it closes. */
   open: (from?: RefObject<ComponentRef<typeof View> | null>) => void;
   rank: Rank | null;
+  /** A confirmed upgrade has not played yet: the rank she last saw, which every badge keeps showing until the upgrade
+   * plays in its place (the new rank never appears at rest first). */
+  held: RankFrom | null;
   /** She held a higher rank before on this device: «رتبتي» explains the rolling window. */
   dropped: boolean;
 };

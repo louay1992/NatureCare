@@ -71,7 +71,7 @@ export function rankOf(data: RankSource | null | undefined): Rank | null {
 }
 
 /** What a screen reader says for the badge. */
-export const rankA11yLabel = (rank: Pick<Rank, "tier">) => `رتبتك ${rank.tier.title}، عرض التفاصيل`;
+export const rankA11yLabel = (rank: { tier: Pick<RankTier, "title"> }) => `رتبتك ${rank.tier.title}، عرض التفاصيل`;
 /** A stable key of the rank shown (tier and position), for memoising. */
 export const rankKey = (rank: Rank | null | undefined) => (rank ? `${rank.tier.id}:${rank.position}:${rank.tier.title}` : "");
 

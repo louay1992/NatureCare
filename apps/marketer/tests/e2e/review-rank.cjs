@@ -189,6 +189,18 @@ async function runRankReview({ page, shot, fixture, out }) {
   } else await waitPhase(page, account, "rest", 800);
 
   // A confirmed upgrade (متألقة → محترفة) plays once in place; nothing moves; a refresh does not replay it.
+  // Every frame from the refresh until the upgrade starts still shows متألقة: the new rank never appears at rest first.
+  await page.evaluate((s) => {
+    const frames = (window.__rankFrames = []);
+    const tick = () => {
+      const e = document.querySelector(s);
+      const phase = e?.getAttribute("data-rank-phase");
+      if (e) frames.push({ phase, symbol: e.getAttribute("data-rank-symbol"),
+        fresh: [...e.querySelectorAll("div,span")].some((n) => n.childElementCount === 0 && n.textContent === "محترفة") });
+      if (phase !== "upgrade") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, sel(account));
   fixture.points = 1600;
   await refresh();
   // The refresh row is at the foot of «حسابي»: the badge is off screen, so the upgrade waits until she sees it.
@@ -200,6 +212,10 @@ async function runRankReview({ page, shot, fixture, out }) {
   }
   await page.locator(sel(account)).scrollIntoViewIfNeeded();
   await waitPhase(page, account, "upgrade", 5000);
+  const frames = await page.evaluate(() => window.__rankFrames);
+  const early = frames.filter((f) => f.phase !== "upgrade" && (f.fresh || f.symbol !== "flower"));
+  assert.ok(frames.length > 10, `the frames before the upgrade were sampled (${frames.length})`);
+  assert.deepEqual(early.slice(0, 3), [], `the new rank never shows before its upgrade (${early.length} of ${frames.length} frames)`);
   await page.getByText("وصلتِ إلى محترفة", { exact: true }).waitFor({ timeout: 1800 });
   await snap("05-account-upgrade");
   await steady(page, targets, reduced ? 600 : 1200, "account upgrade");

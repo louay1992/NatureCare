@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adjacentSymbols, previousRank, rankA11yLabel, rankOf, rankTiers, symbolAt, type RankTier } from "../src/live/rank/rank.ts";
 import { nextScene, RANK_SCENES, RANK_TIMING, sceneTitle, type SceneId } from "../src/live/rank/scenes.ts";
-import { acknowledge, emptyMemory, lastScene, memoryKey, pendingUpgrade, rankShift, readMemory, reconcile, rememberScene, wasHigher } from "../src/live/rank/memory.ts";
+import { acknowledge, emptyMemory, heldRank, lastScene, memoryKey, pendingUpgrade, rankShift, readMemory, reconcile, rememberScene, wasHigher } from "../src/live/rank/memory.ts";
 import { initialStage, stageReducer, type StageEvent, type StageState } from "../src/live/rank/stage.ts";
 import { PARTS, REST, restOf, scenePose, touchPose, titlePose, upgradeFromPose, upgradeLeavePose, upgradePose, upgradeTitle, type Pose } from "../src/live/rank/poses.ts";
 
@@ -144,6 +144,24 @@ test("upgrade: the first load only records, a real upgrade plays once, a drop is
   assert.equal(adjacentSymbols("wreath", "medal"), true);
   assert.equal(adjacentSymbols("twig", "medal"), false, "a jump dissolves and replays the new rank's first scene");
   assert.equal(adjacentSymbols("flower", "flower"), false, "two tiers sharing a symbol (six tiers) are not a growth step");
+});
+
+test("while an upgrade waits to play, the badge keeps the rank she last saw: the new rank never shows at rest first", () => {
+  const at = (points: number) => rankOf(club(points))!;
+  const seen = acknowledge(emptyMemory(), at(600));
+  // A refresh brings محترفة: until the upgrade plays, the badge still shows متألقة (its title, its flower).
+  assert.deepEqual(heldRank(seen, at(1600)), { title: "متألقة", symbol: "flower", position: 1 });
+  assert.deepEqual(heldRank(seen, at(3100)), { title: "متألقة", symbol: "flower", position: 1 }, "a jump also starts from the rank she last saw");
+  // Once the upgrade has played (acknowledged), the new rank shows.
+  const celebrated = acknowledge(seen, at(1600));
+  assert.equal(heldRank(celebrated, at(1600)), null);
+  // Nothing is held on a first load, the same rank, a drop, or a climb back to a rank already celebrated.
+  assert.equal(heldRank(emptyMemory(), at(1600)), null);
+  assert.equal(heldRank(seen, at(700)), null);
+  assert.equal(heldRank(seen, at(0)), null);
+  assert.equal(heldRank(acknowledge(celebrated, at(900)), at(1600)), null);
+  // A tier removed since has no name to show: nothing is held (the upgrade still plays from its symbol).
+  assert.equal(heldRank({ v: 1, ack: { tier: 99, position: 0, peak: 0, peakTier: 99 }, scenes: {} }, at(600)), null);
 });
 
 test("only the page on screen records the rank, so two pages with different snapshots never fight over it", () => {

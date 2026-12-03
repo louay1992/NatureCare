@@ -112,7 +112,11 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const impact = useImpact();
   const stage = useRankStage();
   const staged = !!stage && !!slot;
-  const symbol: RankSymbol = rank?.symbol ?? "twig";
+  const [phase, setPhase] = useState<Phase>("rest");
+  // Until a confirmed upgrade plays here, the badge keeps the rank she last saw: the new rank never shows at rest first.
+  const held = staged && phase !== "upgrade" && !!rank && stage!.held && stage!.rank?.position === rank.position ? stage!.held : null;
+  const symbol: RankSymbol = held?.symbol ?? rank?.symbol ?? "twig";
+  const shownTitle = held?.title ?? rank?.tier.title ?? "";
   const colors = useMemo(() => rankColors(palette, theme, tone, symbol), [palette, theme, tone, symbol]);
   const disc = DISC[size];
 
@@ -121,7 +125,6 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   // One stable object, so the memoised symbol art never re-renders for it.
   const motion = useMemo<RankMotion>(() => ({ p, scene: sceneValue, touch: touchValue, sweep, up, mode, adjacent, calm }),
     [p, sceneValue, touchValue, sweep, up, mode, adjacent, calm]);
-  const [phase, setPhase] = useState<Phase>("rest");
   const [shownScene, setShownScene] = useState<SceneId | null>(null);
   const [plays, setPlays] = useState(0);
   const [from, setFrom] = useState<RankFrom | null>(null);
@@ -393,9 +396,11 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     </View>;
   }
 
+  // Keyed by the name: a new name mounts with its first frame computed from what plays now (an upgrade starts with it
+  // hidden), never painted once at rest first.
   const title = <View>
-    <MaskReveal progress={titleD}>
-      <Animated.View style={titleStyle}><RankTitle title={rank.tier.title} style={titleText} lines={size === "compact" ? 1 : undefined} /></Animated.View>
+    <MaskReveal key={shownTitle} progress={titleD}>
+      <Animated.View style={titleStyle}><RankTitle title={shownTitle} style={titleText} lines={size === "compact" ? 1 : undefined} /></Animated.View>
     </MaskReveal>
     {from && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, oldTitleStyle]}>
       <RankTitle title={from.title} style={titleText} lines={1} />
@@ -413,7 +418,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const sprig = size !== "compact" && <View style={[styles.ornament, size === "hero" && { alignSelf: "center" }]}>
     {symbol === "twig" && <Animated.View style={sprigStyle}><Sprig colors={colors} width={size === "hero" ? 60 : 48} progress={sprigD} /></Animated.View>}
   </View>;
-  const label = onPress === null ? `رتبتك ${rank.tier.title}` : rankA11yLabel(rank);
+  const label = onPress === null ? `رتبتك ${shownTitle}` : rankA11yLabel({ tier: { title: shownTitle } });
   const fade = fadeKey > 0 ? FadeIn.duration(RANK_TIMING.fade).reduceMotion(ReduceMotion.Never) : undefined;
   const hidden = veiled ? { opacity: 0 } : null;
 

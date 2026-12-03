@@ -7,7 +7,7 @@
 // before): the badge shows it at rest.
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type RefObject } from "react";
 import { AccessibilityInfo, AppState, Platform, type View } from "react-native";
-import { acknowledge, lastScene, reconcile, rememberScene, wasHigher } from "./memory";
+import { acknowledge, heldRank, lastScene, reconcile, rememberScene, wasHigher } from "./memory";
 import { rankKey, type Rank } from "./rank";
 import { nextScene, type SceneId } from "./scenes";
 import { initialStage, stageReducer } from "./stage";
@@ -111,11 +111,14 @@ export function RankStage({ account, active, rank, trusted, loading = false, fai
 
   const command = useMemo<RankCommand | null>(() => player ? { slot: player.slot, mode: player.mode, token: player.token, scene, upgrade: player.upgrade } : null, [player, scene]);
   const dropped = !!rank && loaded && wasHigher(memory, rank);
+  // Until a confirmed upgrade plays, every badge keeps the rank she last saw. Read from the memory in this render, so the
+  // render that brings the new rank already holds it (the stage's own upgrade state only follows in an effect).
+  const held = useMemo(() => (rank && loaded && trusted ? heldRank(memory, rank) : null), [rank, loaded, trusted, memory]);
   // The prop turns true one render before the visit is dispatched: already pending then, so nothing flashes.
   const pending = active && trusted && loaded && !!rank && !state.paused && !(state.active && state.entranceDone);
   const waiting = pending || (state.active && !state.paused && trusted && !!state.upgrade && state.player?.mode !== "upgrade");
-  const value = useMemo(() => ({ account, active: state.active, visit: state.visit, pending, waiting, command, ready, gone, finish, open, rank, dropped }),
-    [account, state.active, state.visit, pending, waiting, command, ready, gone, finish, open, rank, dropped]);
+  const value = useMemo(() => ({ account, active: state.active, visit: state.visit, pending, waiting, command, ready, gone, finish, open, rank, held, dropped }),
+    [account, state.active, state.visit, pending, waiting, command, ready, gone, finish, open, rank, held, dropped]);
   return <RankStageContext.Provider value={value}>
     {children}
     {sheet && <RankSheet account={account} rank={rank} loading={loading} failed={failed} dropped={dropped} retry={retry}

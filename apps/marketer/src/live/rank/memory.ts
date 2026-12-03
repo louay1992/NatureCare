@@ -7,7 +7,7 @@
 // - `scenes`: the last entrance scene per rank, so the rotation never repeats the same scene directly.
 // This memory is presentation only: the rank itself always comes from the server data.
 import { RANK_SCENES, isScene, type SceneId } from "./scenes.ts";
-import { symbolAt, type Rank, type RankSymbol } from "./rank.ts";
+import { previousRank, symbolAt, type Rank, type RankFrom, type RankSymbol } from "./rank.ts";
 
 export type RankAck = { tier: number; position: number; peak: number; peakTier: number };
 export type RankMemory = { v: 1; ack: RankAck | null; scenes: Record<string, SceneId> };
@@ -46,6 +46,16 @@ export function pendingUpgrade(memory: RankMemory, rank: RankRef): RankUpgrade |
   const ack = memory.ack;
   if (!ack || rank.position <= ack.peak) return null;
   return { from: ack.tier, fromPosition: ack.position, to: rank.tier.id, toPosition: rank.position };
+}
+
+/** What a badge shows until a confirmed upgrade plays: the rank she last saw, so the new rank never appears at rest
+ * before its upgrade. Once the upgrade has played (acknowledged) nothing is held. A tier removed since has no name to
+ * show, so nothing is held then. */
+export function heldRank(memory: RankMemory, rank: Pick<Rank, "tier" | "position" | "tiers" | "count">): RankFrom | null {
+  const upgrade = pendingUpgrade(memory, rank);
+  if (!upgrade) return null;
+  const from = previousRank(rank, upgrade);
+  return from.title ? from : null;
 }
 
 /** Record the rank shown now (after the upgrade played, or quietly on a first load or a drop). */
