@@ -990,8 +990,16 @@ const server = http.createServer((q, r) => {
   await meter.getByText("المتاح للقبض", { exact: true }).waitFor();
   await meter.getByText(/^من أصل 70,425\sل\.س$/).waitFor();
   {
-    const above = await meter.boundingBox();
-    const field = await amount.boundingBox();
+    // The meter's fold takes its height from its content's first layout after the step mounts (and glides 200 ms on a
+    // re-measure, e.g. once the drums' font settles); until then its clipped content overlaps what follows. Judge the
+    // settled layout, not the first frame (a slow runner measured mid-way).
+    let above, field;
+    for (const end = Date.now() + 3000; ;) {
+      above = await meter.boundingBox();
+      field = await amount.boundingBox();
+      if (above.y + above.height <= field.y || Date.now() > end) break;
+      await page.waitForTimeout(100);
+    }
     assert.ok(above.y + above.height <= field.y, "the meter sits above the amount field");
   }
   assert.equal(await page.getByText("المتاح بعد الحجز", { exact: true }).count(), 0, "the amount step no longer repeats the available row");
