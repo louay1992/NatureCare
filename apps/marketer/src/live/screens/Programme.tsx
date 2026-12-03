@@ -68,7 +68,7 @@ import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
 import { LevelSection } from "../plus/LevelSection";
 import { NearestStepCard, SinceVisitCard } from "../plus/Summary";
-import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep } from "../plus/summary";
+import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, type VisitEvent } from "../plus/summary";
 import { GoalsIntro, InvestIntro } from "../plus/Intros";
 import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
@@ -264,9 +264,7 @@ export function ProgrammeScreen({
     let live = true;
     const visitKey = plusVisitKey(owner);
     void vault.get<unknown>(visitKey).then((raw) => readVisit(raw), () => null).then((previous) => {
-      if (!live) return;
-      setLastVisit(previous);
-      void vault.set(visitKey, Date.now()).catch(() => {});
+      if (live) setLastVisit(previous);
     });
     return () => { live = false; };
   }, [owner]);
@@ -599,6 +597,25 @@ export function ProgrammeScreen({
   // «خطوتكِ الأقرب» and «منذ زيارتكِ», from the server's answer only (never from a copy that is not current).
   const step = useMemo(() => (stale ? null : nearestStep(data, now, hidden)), [data, stale, now, hidden]);
   const visitEvents = useMemo(() => (stale || !lastVisit ? [] : sinceVisit(data, lastVisit, now)), [data, stale, lastVisit, now]);
+  // This visit counts for the next «منذ زيارتكِ» only once she has really seen the programme (a current answer from the
+  // server), so a visit that failed to load or stayed offline never swallows what happened since the one before.
+  const visitKept = useRef(false);
+  useEffect(() => {
+    if (visitKept.current || lastVisit === undefined || !data || stale) return;
+    visitKept.current = true;
+    void vault.set(plusVisitKey(owner), Date.now()).catch(() => {});
+  }, [data, stale, lastVisit, owner]);
+  function openVisit(event: VisitEvent) {
+    if (event.kind === "voucher") { choose("rewards", "vouchers"); return; }
+    if (event.kind === "level") { choose("rewards", "level"); return; }
+    if (event.kind === "claim") {
+      const found = data?.claims.find((x) => "claim:" + x.id === event.key);
+      if (found) { setSelected(found); return; }
+      choose("rewards", "claims");
+      return;
+    }
+    choose("rewards", "history");
+  }
   function takeStep(next: NearestStep) {
     if (next.action.type === "section") { choose("rewards", next.action.section); return; }
     if (next.action.type === "claimGoal") {
@@ -675,7 +692,7 @@ export function ProgrammeScreen({
                 onSectionsLayout={(y) => { layout.current.sections = y; }}
                 summary={<>
                   {step && <NearestStepCard step={step} onPress={takeStep} />}
-                  <SinceVisitCard events={visitEvents} />
+                  <SinceVisitCard events={visitEvents} onOpen={openVisit} />
                 </>}
                 level={<LevelSection data={data} hasClub={hasClub} rank={rank} owner={owner} now={now} hidden={hidden} busy={busy} pending={!!pending}
                   gardenProgress={gardenProgress} personalTarget={!!target?.available_now} owed={owed}
