@@ -32,7 +32,7 @@ export function focusBack(target: RefObject<ViewRef | null> | undefined) {
 export function RankStage({ account, place, active, rank, trusted, loading = false, failed = false, retry, onGoals, children }: {
   account: string;
   /** The placement, for the owner's rule: its entrance plays on its first appearance in the session. */
-  place: "account" | "club";
+  place: "account" | "club" | "plus";
   /** The page is visible: a real visit (navigation), never a re-render, a refresh or a sheet closing. */
   active: boolean;
   rank: Rank | null;

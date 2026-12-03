@@ -371,7 +371,7 @@ async function runRankReview({ page, shot, fixture, out }) {
 
   // The club: its first appearance in the session plays in the hero; the level card in «أهدافي» stays quiet (one place
   // per visit). A tap mid-scene closes the scene at once and opens «رتبتي» at once.
-  await button("نادي NatureCare · النقاط والمكافآت").click();
+  await button("NatureCare Plus").click();
   await waitPhase(page, "rank-badge-hero", "entrance", 6000);
   assert.equal((await read(page, "rank-badge-hero")).symbol, "wreath");
   if (!reduced) {
@@ -501,7 +501,7 @@ async function runRankTour({ page, fixture }) {
     await tab("حسابي").click();
     await waitPhase(page, account, "entrance", 6000); await waitPhase(page, account, "rest", 4000); await pause(600);
     // The club's first appearance in the session: the hero greets her; «أهدافي» shows the larger badge, quiet.
-    await button("نادي NatureCare · النقاط والمكافآت").click();
+    await button("NatureCare Plus").click();
     await waitPhase(page, "rank-badge-hero", "entrance", 6000); await waitPhase(page, "rank-badge-hero", "rest", 4000); await pause(900);
     await tab("أهدافي").click(); await pause(1400);
     // The larger badge: its touch, «رتبتي» replaying the scene, the motion again on request, then «أهدافي وطريقة الحساب».

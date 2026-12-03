@@ -67,7 +67,7 @@ export const homeCardFields: DraftField<HomeCardsDraft>[] = [
   { key: "goal", label: "الهدف الشهري", get: (v) => goalDigits(v.goal), show: (v) => goalDigits(v.goal) ? ordersCount(Number(goalDigits(v.goal))) : "بلا هدف" },
 ];
 
-/** «تفضيلات نادي NatureCare»; defaults are the server's. */
+/** «تفضيلات NatureCare Plus»; defaults are the server's. */
 export type ClubPrefs = { garden: "show" | "compact" | "hide"; expiry_reminders: boolean; account_target: boolean; remind_days: number };
 export const gardenLabels = { show: "عرض كامل", compact: "عرض مختصر", hide: "إخفاء الحديقة" } as const;
 export const remindDays = [3, 7, 14, 30] as const;

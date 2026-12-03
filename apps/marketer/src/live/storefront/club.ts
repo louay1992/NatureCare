@@ -22,6 +22,17 @@ export function offerBadge(reward: Pick<Reward, "badge">): OfferBadge | null {
   const badge = reward.badge;
   return badge === "featured" || badge === "new" || badge === "limited" ? badge : null;
 }
+/** Any amount of money written in a text («25,000 ل.س», «٢٥٬٠٠٠ ل.س»), for masking it while amounts are hidden. */
+const MONEY = /[0-9٠-٩][0-9٠-٩,.٬٫]*\s*ل\.س/g;
+/** A text with every amount of money masked while amounts are hidden or the wallet is locked (an admin's reward name, a
+ * goal's prize, a history line). */
+export const maskMoney = (text: string, hidden: boolean) => (hidden ? text.replace(MONEY, "•••• ل.س") : text);
+/** The name of a reward (or of a request for it) as shown and read out: while amounts are hidden a cash reward is only
+ * «رصيد للمحفظة», and any amount left in another name is masked. Used for every title, row, label and sheet. */
+export function rewardLabel(name: string, kind: string | null | undefined, hidden: boolean) {
+  if (!hidden) return name;
+  return kind === "cash" ? "رصيد للمحفظة" : maskMoney(name, true);
+}
 /** The honest stock line of a limited offer: the real remaining quantity, or that it ran out. */
 export function stockLine(quantity: number) {
   const left = Math.max(0, Math.floor(Number(quantity) || 0));
