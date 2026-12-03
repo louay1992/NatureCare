@@ -226,7 +226,8 @@ snapshot('home-bar')
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
-tap('الإعدادات والمزيد')
+# «حسابي» opens the hub from its store button «متجرك» (3.6 banking redesign; was «الإعدادات والمزيد»).
+tap('متجرك')
 tap('جوائز المسوّقات')
 find('لا جوائز مسندة إليك الآن', timeout=60)
 find('تحديث الجوائز')
