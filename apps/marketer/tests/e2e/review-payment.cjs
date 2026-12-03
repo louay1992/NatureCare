@@ -169,10 +169,11 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555666");
   await button("التالي").click();
+  // The place sheet (owner, 3 December 2026): the governorate tile, then the area; the sheet goes down after «غرس الدبوس».
   await button("اختاري المحافظة").click();
-  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
-  await button("اختاري المنطقة").click();
+  await button("دمشق").click();
   await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.getByTestId("delivery-mode").waitFor();
   await visible("عنوان نقطة الاستلام في الشارع").waitFor();
   await shot("payment-04-delivery-choice");
@@ -252,10 +253,11 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await page.fill('input[aria-label="اسم الزبون"]', "عادل المصري");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0955777888");
   await button("التالي").click();
+  // The place sheet (owner, 3 December 2026): the governorate tile, then the area; the sheet goes down after «غرس الدبوس».
   await button("اختاري المحافظة").click();
-  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
-  await button("اختاري المنطقة").click();
+  await button("دمشق").click();
   await page.getByRole("radio", { name: "قدسيا", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.getByTestId("shipping-notice").waitFor();
   await visible("شحن عبر زاجل").waitFor();
   await visible("تحمل شركة الشحن الطلب إلى فرعها، ويستلمه الزبون من هناك ويدفع نقداً للشركة أو بشام كاش مسبقاً. لا حاجة لعنوان في الشارع.").waitFor();

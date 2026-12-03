@@ -48,3 +48,8 @@ export { pumpMeterModel, meterCrossing } from "./meter";
 export type { MeterMark, PumpMeterModel } from "./meter";
 export { pumpFigure } from "./drum";
 export { slideRules } from "./slide";
+export { PlacePicker, placeTiming } from "./PlacePicker";
+export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePicker";
+export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
+export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
+export { isLight } from "./color";
