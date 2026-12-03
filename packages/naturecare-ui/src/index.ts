@@ -53,3 +53,17 @@ export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePi
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
+// Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
+// request's events, a code to copy, a balance before and after, a count she chooses, and a subscription bar.
+export { TransferRoute } from "./TransferRoute";
+export type { TransferRouteProps, TransferAccount } from "./TransferRoute";
+export { StageTrack } from "./StageTrack";
+export type { StageTrackProps, StagePart, StageTone } from "./StageTrack";
+export { Timeline } from "./Timeline";
+export type { TimelineItem } from "./Timeline";
+export { CopyCode, readableCode } from "./CopyCode";
+export { BalanceShift } from "./BalanceShift";
+export type { BalanceShiftTone } from "./BalanceShift";
+export { CountStepper } from "./CountStepper";
+export type { CountStepperProps } from "./CountStepper";
+export { ShareBar } from "./ShareBar";

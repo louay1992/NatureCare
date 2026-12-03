@@ -1,0 +1,334 @@
+// Shared pieces of the investment screens: money as text, the page frame, pressable cards, figure tiles, the loading
+// and failure states, the amount field and the receipt paper. Layout is right-to-left by hand, colours come from the
+// active theme only, and every amount shown here is a server value passed in by its screen.
+import React, { useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Svg, { Path, Rect } from "react-native-svg";
+import { ChevronLeft, CloudOff, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react-native";
+import { SkeletonBlock, StateGlyph, StatePanel } from "@naturecare/ui";
+import { Banner, Button, Field, Txt } from "../../design/kit";
+import { BrandLoading } from "../../design/BrandLoading";
+import { SuccessCheck } from "../../design/SuccessCheck";
+import { formatAmount, formatDate, keepUnit } from "../../design/format";
+import { ReduceMotion, timing, useReducedMotionSetting } from "../../design/motion";
+import { themedStyles, useCorners, usePalette, useTextScale } from "../../design/Theme";
+import { shadow, space, touch } from "../../design/tokens";
+import { useFeedback } from "../../design/Feedback";
+import { Photo, safeUrl } from "../parts";
+import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
+import { MASK } from "./view";
+
+export const rtl = { flexDirection: "row-reverse", alignItems: "center" } as const;
+export const tabular = { fontVariant: ["tabular-nums" as const] };
+
+/** An amount with the server's currency label, figure and unit kept on one line; «••••» while amounts are hidden. */
+export const money = (amount: number | null | undefined, currency: string, hidden = false) =>
+  hidden ? MASK : amount == null || !Number.isFinite(Number(amount)) ? "—" : `${formatAmount(Number(amount))} ${currency}`;
+/** For screen readers: «المبلغ مخفي» instead of the dots. */
+export const spokenMoney = (amount: number | null | undefined, currency: string, hidden = false) => (hidden ? "المبلغ مخفي" : money(amount, currency));
+export const when = (iso: string | null | undefined) => (iso ? formatDate(iso) : "—");
+export { keepUnit };
+
+// ---- Page -------------------------------------------------------------------------------------------------------
+/** A screen of the section: its scrolling content, an optional action bar at the foot, pull to refresh. */
+export function Page({ children, footer, refreshing = false, onRefresh, testID, scrollRef, contentStyle }: {
+  children: React.ReactNode; footer?: React.ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string;
+  scrollRef?: React.ComponentProps<typeof ScrollView>["ref"]; contentStyle?: StyleProp<ViewStyle>;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} testID={testID}>
+      <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={[styles.page, contentStyle]} keyboardShouldPersistTaps="handled"
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} /> : undefined}>
+        {children}
+      </ScrollView>
+      {!!footer && <View style={styles.footer}>{footer}</View>}
+    </KeyboardAvoidingView>
+  );
+}
+
+export function SectionTitle({ title, note, action }: { title: string; note?: string; action?: React.ReactNode }) {
+  return (
+    <View style={[rtl, { gap: space.sm, alignItems: "flex-end" }]}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+        {!!note && <Txt kind="caption" tone="soft">{note}</Txt>}
+      </View>
+      {action}
+    </View>
+  );
+}
+
+// ---- Press feedback: one family for every tappable card ------------------------------------------------------------
+/** A card that answers the finger (0.97 on press-in, back on release) and commits on release. */
+export function PressCard({ children, onPress, label, hint, disabled = false, style, testID, selected }: {
+  children: React.ReactNode; onPress: () => void; label: string; hint?: string; disabled?: boolean; style?: StyleProp<ViewStyle>; testID?: string; selected?: boolean;
+}) {
+  const feedback = useFeedback();
+  const styles = useStyles();
+  const scale = useSharedValue(1);
+  const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  return (
+    <Animated.View style={press}>
+      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled, selected }} disabled={disabled}
+        onPressIn={() => scale.set(timing(0.97, 100))} onPressOut={() => scale.set(timing(1, 140))} pressRetentionOffset={12}
+        onPress={() => { feedback(); onPress(); }} style={[styles.card, disabled && { opacity: 0.55 }, style]}>
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** A row that leads somewhere: an icon tile, a title with a line under it, an optional trailing node, the way forward. */
+export function EntryRow({ icon: Icon, title, body, trailing, onPress, testID, disabled, hint }: {
+  icon: LucideIcon; title: string; body?: string; trailing?: React.ReactNode; onPress: () => void; testID?: string; disabled?: boolean; hint?: string;
+}) {
+  const color = usePalette();
+  const corners = useCorners();
+  return (
+    <PressCard onPress={onPress} label={[title, body].filter(Boolean).join("، ")} hint={hint} testID={testID} disabled={disabled}>
+      <View style={[rtl, { gap: space.md }]}>
+        <View style={{ width: 44, height: 44, borderRadius: corners.md, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" }}>
+          <Icon size={22} color={color.brand} strokeWidth={1.8} aria-hidden />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <Txt style={{ fontFamily: "ArabicBold" }}>{title}</Txt>
+          {!!body && <Txt kind="caption" tone="soft">{body}</Txt>}
+        </View>
+        {trailing}
+        <ChevronLeft size={20} color={color.inkFaint} aria-hidden />
+      </View>
+    </PressCard>
+  );
+}
+
+// ---- Figures ----------------------------------------------------------------------------------------------------
+/** One figure of the wallet's details: its own tile, its own label and what it is. Never drawn as cash to spend. */
+export function FigureTile({ icon: Icon, label, value, note, tone = "plain", testID, spoken }: {
+  icon: LucideIcon; label: string; value: string; note: string; tone?: "plain" | "gold" | "success"; testID?: string; spoken?: string;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const ink = tone === "gold" ? color.goldInk : tone === "success" ? color.success : color.brand;
+  const soft = tone === "gold" ? color.goldSoft : tone === "success" ? color.successSoft : color.brandSoft;
+  return (
+    <View testID={testID} accessible accessibilityLabel={`${label}: ${spoken ?? value}. ${note}`} style={styles.tile}>
+      <View style={[rtl, { gap: space.sm }]}>
+        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: soft, alignItems: "center", justifyContent: "center" }}>
+          <Icon size={16} color={ink} strokeWidth={2} aria-hidden />
+        </View>
+        <Txt kind="small" tone="soft" style={{ flex: 1 }} numberOfLines={2}>{label}</Txt>
+      </View>
+      <Txt style={[{ fontFamily: "ArabicBold", fontSize: 17, lineHeight: 26 }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Txt>
+      <Txt kind="caption" tone="faint">{note}</Txt>
+    </View>
+  );
+}
+
+/** A label and its value inside a card; the value keeps its line and wraps under the label when the screen is narrow. */
+export function Line({ label, value, strong = false, tone = "ink", ltr = false, testID, note }: {
+  label: string; value: string; strong?: boolean; tone?: "ink" | "success" | "danger" | "gold" | "soft"; ltr?: boolean; testID?: string; note?: string;
+}) {
+  return (
+    <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${note ? "، " + note : ""}`} style={{ gap: 1 }}>
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: space.md, rowGap: 0 }}>
+        <Txt kind="small" tone="soft" style={{ flexShrink: 1 }}>{label}</Txt>
+        <Txt selectable={ltr} tone={tone === "ink" ? "ink" : tone} style={[strong && { fontFamily: "ArabicBold", fontSize: 18 }, tabular, { textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }]}>{value}</Txt>
+      </View>
+      {!!note && <Txt kind="caption" tone="faint">{note}</Txt>}
+    </View>
+  );
+}
+
+export function Divider({ dashed = false }: { dashed?: boolean }) {
+  const color = usePalette();
+  return <View style={{ borderTopWidth: 1, borderStyle: dashed ? "dashed" : "solid", borderColor: dashed ? color.lineStrong : color.line }} />;
+}
+
+/** A plain surface for grouped content (not pressable). */
+export function Panel({ children, style, testID, tone = "plain" }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string; tone?: "plain" | "soft" | "gold" }) {
+  const color = usePalette();
+  const styles = useStyles();
+  return <View testID={testID} style={[styles.panel, tone === "soft" && { backgroundColor: color.surfaceAlt, borderColor: color.surfaceAlt }, tone === "gold" && { backgroundColor: color.goldSoft, borderColor: color.goldSoft }, style]}>{children}</View>;
+}
+
+/** A calm line of terms or context with a small mark: never a warning colour, never a promise. */
+export function TermLine({ text, tone = "neutral" }: { text: string; tone?: "neutral" | "gold" }) {
+  const color = usePalette();
+  return (
+    <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 9, backgroundColor: tone === "gold" ? color.gold : color.lineStrong }} />
+      <Txt kind="small" tone="soft" style={{ flex: 1 }}>{text}</Txt>
+    </View>
+  );
+}
+
+// ---- Product thumbnail ---------------------------------------------------------------------------------------------
+/** The product's picture, or NatureCare's own box-and-leaf when it has none. */
+export function Thumb({ uri, name, size = 64 }: { uri: string | null | undefined; name: string; size?: number }) {
+  const color = usePalette();
+  const corners = useCorners();
+  if (safeUrl(uri)) return <View style={{ width: size, height: size }}><Photo uri={uri} label={`صورة ${name}`} height={size} fit="cover" /></View>;
+  return (
+    <View accessible={false} style={{ width: size, height: size, borderRadius: corners.md, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size * 0.6} height={size * 0.6} viewBox="0 0 48 48" aria-hidden>
+        <Rect x={10} y={18} width={28} height={24} rx={5} fill={color.goldSoft} stroke={color.gold} strokeWidth={1.8} />
+        <Path d="M10 26 H38" stroke={color.gold} strokeWidth={1.8} />
+        <Path d="M24 18 C24 10 29 6 35 5 C35 12 31 17 24 18 Z" fill={color.brand} />
+        <Path d="M24 18 C23 13 20 10 15 9 C15 14 19 17 24 18 Z" fill={color.success} opacity={0.85} />
+      </Svg>
+    </View>
+  );
+}
+
+// ---- Loading, failure, refresh -----------------------------------------------------------------------------------
+/** Rows shaped like the list that is loading: an icon tile, two lines, an amount. */
+export function RowsSkeleton({ count = 4, testID = "invest-skeleton" }: { count?: number; testID?: string }) {
+  const styles = useStyles();
+  return (
+    <View testID={testID} accessible accessibilityLabel="جارٍ التحميل" accessibilityState={{ busy: true }} style={{ gap: space.md }}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={[styles.panel, rtl, { gap: space.md }]}>
+          <SkeletonBlock width={44} height={44} radius={12} />
+          <View style={{ flex: 1, gap: 8 }}><SkeletonBlock width="62%" height={14} /><SkeletonBlock width="40%" height={11} /></View>
+          <SkeletonBlock width={70} height={16} />
+        </View>
+      ))}
+    </View>
+  );
+}
+/** A detail screen while it loads: a heading block, then rows of label and value. */
+export function DetailSkeleton({ rows = 5 }: { rows?: number }) {
+  const styles = useStyles();
+  return (
+    <View testID="invest-skeleton" accessible accessibilityLabel="جارٍ التحميل" accessibilityState={{ busy: true }} style={{ gap: space.md }}>
+      <View style={[styles.panel, { gap: 10, alignItems: "center" }]}><SkeletonBlock width={56} height={56} radius={28} /><SkeletonBlock width="50%" height={16} /><SkeletonBlock width="34%" height={12} /></View>
+      <View style={[styles.panel, { gap: 14 }]}>
+        {Array.from({ length: rows }, (_, i) => <View key={i} style={[rtl, { justifyContent: "space-between" }]}><SkeletonBlock width="34%" height={12} /><SkeletonBlock width="28%" height={14} /></View>)}
+      </View>
+    </View>
+  );
+}
+
+/** The first read failed: what happened in plain words, and one way out. Offline has its own picture and words. */
+export function LoadProblem({ message, connection, onRetry, busy = false, testID = "invest-problem" }: { message: string; connection: boolean; onRetry: () => void; busy?: boolean; testID?: string }) {
+  const color = usePalette();
+  return (
+    <StatePanel testID={testID} tone={connection ? "neutral" : "problem"}
+      icon={connection ? <CloudOff size={28} color={color.brand} strokeWidth={1.8} /> : <TriangleAlert size={28} color={color.danger} strokeWidth={1.8} />}
+      title={connection ? "لا يوجد اتصال الآن" : "تعذّر التحميل"}
+      body={connection ? "لم نتمكن من الوصول إلى الخادم. تحققي من الإنترنت ثم أعيدي المحاولة؛ لا يُعرض أي رقم غير مؤكد." : message}
+      action={<Button small variant="secondary" icon={RefreshCw} title="إعادة المحاولة" loading={busy} onPress={onRetry} />} />
+  );
+}
+/** A refresh failed while content is on screen: the content stays, marked as possibly not current. */
+export function StaleNote({ message, onRetry }: { message?: string; onRetry: () => void }) {
+  return <Banner tone="warning" message={`${message || "تعذّر التحديث."} المعروض آخر ما وصل، وقد لا يكون محدّثاً.`} action={{ title: "إعادة المحاولة", onPress: onRetry }} />;
+}
+/** General waiting with the NatureCare mark (a receipt opening, a pending operation being checked): no long entrance. */
+export function Waiting({ label }: { label: string }) {
+  return <View style={{ paddingVertical: space.xxl, alignItems: "center" }}><BrandLoading compact label={label} size={44} /></View>;
+}
+
+// ---- Amount field ------------------------------------------------------------------------------------------------
+type InputNode = { setSelection?: (start: number, end: number) => void; setSelectionRange?: (start: number, end: number) => void };
+/** The amount as she types it, grouped by thousands with the currency at the box's end; the form keeps the plain figure. */
+export function AmountInput({ raw, onRaw, label, currency, error, hint, editable = true, onSubmit, inputRef, testID }: {
+  raw: string; onRaw: (raw: string) => void; label: string; currency: string; error?: string; hint?: string; editable?: boolean; onSubmit?: () => void;
+  inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>; testID?: string;
+}) {
+  const textScale = useTextScale();
+  const own = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const ref = inputRef ?? own;
+  const [shown, setShown] = useState(() => ({ text: formatAmountText(rawAmountText(raw)), caret: null as number | null }));
+  if (rawAmountText(shown.text) !== rawAmountText(raw)) setShown({ text: formatAmountText(rawAmountText(raw)), caret: null });
+  useEffect(() => {
+    if (shown.caret == null) return;
+    const node = ref.current as unknown as InputNode | null;
+    if (node?.setSelection) node.setSelection(shown.caret, shown.caret);
+    else node?.setSelectionRange?.(shown.caret, shown.caret);
+  }, [shown, ref]);
+  return <Field testID={testID} label={label} ltr suffix={currency} value={shown.text} keyboardType="decimal-pad" inputMode="decimal" inputRef={ref}
+    onChangeText={(next) => { const typed = amountTyping(shown.text, next); setShown({ text: typed.text, caret: typed.caret }); onRaw(typed.raw); }}
+    returnKeyType="done" submitBehavior="submit" onSubmitEditing={onSubmit} maxLength={20} editable={editable} placeholder="0"
+    style={{ fontSize: Math.round(26 * textScale), fontWeight: "700", textAlign: "right" }} error={error} hint={hint} />;
+}
+
+// ---- Receipt -----------------------------------------------------------------------------------------------------
+/**
+ * The paper of a confirmed operation: its mark, title and reference, then its lines. `fresh` (the server has just
+ * confirmed it in this visit) draws the check once and lets the paper settle in; a receipt reopened from a list is
+ * simply there, with a still mark. Nothing is celebrated twice.
+ */
+export function ReceiptPaper({ fresh, title, reference, status, children, testID, mark = "done" }: {
+  fresh: boolean; title: string; reference: string; status?: React.ReactNode; children: React.ReactNode; testID?: string; mark?: "done" | "attention" | "info";
+}) {
+  const styles = useStyles();
+  const body = (
+    <>
+      <View style={{ alignItems: "center", gap: space.xs }}>
+        {fresh && mark === "done" ? <SuccessCheck size={44} /> : <StateGlyph meaning={mark} size={44} play={false} />}
+        <Txt kind="heading" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
+        <Txt selectable tone="brand" style={{ fontFamily: "ArabicBold", fontSize: 18, writingDirection: "ltr", textAlign: "center", letterSpacing: 0.4 }} accessibilityLabel={`المرجع ${reference}`}>{reference}</Txt>
+        {status}
+      </View>
+      <View style={styles.perforation} />
+      {children}
+    </>
+  );
+  if (!fresh) return <View testID={testID} style={styles.paper}>{body}</View>;
+  return <Animated.View testID={testID} entering={FadeInDown.duration(700).reduceMotion(ReduceMotion.System)} style={styles.paper}>{body}</Animated.View>;
+}
+
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
+  flex: { flex: 1 },
+  page: { padding: space.lg, paddingBottom: space.xxl, gap: space.md },
+  footer: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  card: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, minHeight: touch, ...shadow.card },
+  panel: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  tile: { flexBasis: "47%", flexGrow: 1, minWidth: 140, backgroundColor: color.surface, borderRadius: corners.md, borderWidth: 1, borderColor: color.line, padding: space.md, gap: 4 },
+  paper: { backgroundColor: color.surface, padding: space.xl, gap: space.md, borderWidth: 1, borderColor: color.lineStrong, borderRadius: corners.lg, overflow: "hidden" },
+  perforation: { borderTopWidth: 1, borderStyle: "dashed", borderColor: color.lineStrong, marginVertical: space.xs },
+}));
+
+// ---- A write whose answer never arrived ---------------------------------------------------------------------------
+/** The pending operation, said plainly, with the one safe way forward (the same call, the same UUID) and a way out. */
+export function PendingPanel({ title, children, busy, onVerify, onDrop, verifyTitle = "التحقق من العملية وإكمالها", error, testID = "invest-pending-write" }: {
+  title: string; children: React.ReactNode; busy: boolean; onVerify: () => void; onDrop: () => void; verifyTitle?: string; error?: string; testID?: string;
+}) {
+  const styles = useStyles();
+  return (
+    <View testID={testID} style={{ gap: space.md }}>
+      <Banner tone="warning" animate={false} message="لم يصلنا ردّ الخادم. لم نعرض أي نتيجة لأنها غير مؤكدة. التحقق يسأل عن العملية نفسها برقمها، ولا يكرّرها." />
+      <View style={styles.panel}>
+        <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+        {children}
+        <Divider dashed />
+        <TermLine text="إن كانت العملية قد نُفِّذت يعرض التحقق نتيجتها، وإن لم تصل تُنفَّذ الآن مرة واحدة فقط." />
+      </View>
+      {!!error && <Banner tone="danger" message={error} />}
+      <Button title={verifyTitle} loading={busy} onPress={onVerify} />
+      <Button variant="ghost" title="لا أريد إكمالها" disabled={busy} onPress={onDrop} />
+    </View>
+  );
+}
+
+// ---- Busy without a known length ------------------------------------------------------------------------------------
+/** A thin bar at the foot of a row that is really busy (an upload in flight): a segment sweeping across, with no
+ * percentage, because none is known. It exists only while the work runs; reduced motion draws it still. */
+export function BusyBar() {
+  const color = usePalette();
+  const reduced = useReducedMotionSetting();
+  return (
+    <View pointerEvents="none" accessible={false} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: color.line, overflow: "hidden" }}>
+      <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, width: "40%", backgroundColor: color.brand },
+        reduced ? { left: "30%", opacity: 0.6 } : { left: 0, ...sweep }]} />
+    </View>
+  );
+}
+const sweep = {
+  animationName: { from: { transform: [{ translateX: "250%" }] }, to: { transform: [{ translateX: "-100%" }] } },
+  animationDuration: 1400, animationIterationCount: "infinite", animationTimingFunction: "ease-in-out",
+} as const;

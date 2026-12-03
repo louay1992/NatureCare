@@ -1,0 +1,379 @@
+// Investment centre of the console: the controller wired to the console session (same pattern as console-shipping.js).
+// It reads and calls only the functions of docs/investment/server-contract.md (section 5). Money, stock, eligibility
+// and limits are server decisions: nothing here shows a balance, a success or a profit before the server answered,
+// and every write carries a client UUID that is repeated unchanged after a lost reply.
+import {number as N} from './console-model.js';
+import {blankInvest, investPage, INVEST_TABS} from './console-invest-views.js';
+import * as sheets from './console-invest-sheets.js';
+import {damascusTime} from './console-sales-programme.js';
+
+export {blankInvest, investPage};
+export const INVEST_ROUTES = ['investments'];
+// list key -> [function, argument style]
+const LISTS = {
+  deposits: ['invest_admin_deposits', 'filters'], wallets: ['invest_admin_wallets', 'filters'], transfers: ['invest_admin_transfers', 'filters'],
+  positions: ['invest_admin_positions', 'filters'], campaigns: ['invest_admin_campaigns', 'filters'], sales: ['invest_admin_sales', 'filters'],
+  log: ['invest_admin_log', 'filters'], settlements: ['invest_admin_settlements', 'offset'], baskets: ['invest_admin_baskets', 'none'], coverage: ['invest_admin_coverage', 'none'],
+};
+const ATTENTION = {
+  shamcash_review: ['deposits', {channel: 'shamcash', status: 'pending_review'}], cash_pending: ['deposits', {channel: 'captain_cash', status: 'pending'}],
+  sales_review: ['sales', {attribution: 'review'}], uncovered_products: ['coverage', null], disputed_links: ['sales', {link_status: 'disputed'}],
+};
+const STALE = 'تغيّر هذا السجل على الخادم منذ فتحته. هذه حالته الآن: راجعها ثم قرّر من جديد.';
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
+
+export function investController(ctx) {
+  const {state, backend, sheet} = ctx;
+  const s = () => state.invest;
+  const seq = {}, shown = new Map();
+  let timer = null, sheetRead = 0, open = null;
+  const fresh = (key, session) => { const mine = seq[key] = (seq[key] || 0) + 1; return () => mine === seq[key] && session === ctx.session(); };
+
+  async function call(name, args = {}) {
+    const r = await backend.client.rpc(name, args);
+    if (!r.error) return r.data;
+    const code = String(r.error.code || ''), missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(r.error.message || '');
+    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : r.error.message || 'تعذّر تنفيذ العملية.');
+    e.code = code; e.missing = missing; e.stale = code === 'NC409';
+    throw e;
+  }
+
+  // ---- painting ------------------------------------------------------------------------------------------------
+  function paint() {
+    if (state.route !== 'investments') return;
+    const active = document.activeElement, key = active?.dataset?.invFilter, start = key && active.type === 'search' ? active.selectionStart : null;
+    const setting = !key && active?.name && active.closest?.('#inv-settings-form') ? active.name : null;
+    ctx.render();
+    if (key) { const el = document.querySelector(`[data-inv-filter="${key}"]`); el?.focus({preventScroll: true}); if (start != null) el?.setSelectionRange?.(start, start); }
+    else if (setting) document.querySelector(`#inv-settings-form [name="${setting}"]:not([type=radio]),#inv-settings-form [name="${setting}"]:checked`)?.focus({preventScroll: true});
+  }
+  // Called by the console after each repaint of this route: one-shot motion flags, and totals that changed roll from
+  // the figure that was on screen to the server's new figure, ending exactly on it.
+  function painted(root) {
+    const st = s(); st.enter = ''; st.changed = '';
+    for (const el of root.querySelectorAll('[data-inv-roll]')) {
+      const key = el.dataset.invRoll, to = Number(el.dataset.invValue), from = shown.get(key);
+      shown.set(key, to);
+      if (from == null || from === to || reduced() || !Number.isFinite(to)) continue;
+      const began = performance.now();
+      const step = now => {
+        if (!el.isConnected) return;
+        const t = Math.min(1, (now - began) / 480);
+        el.textContent = N(t < 1 ? Math.round(from + (to - from) * (1 - Math.pow(1 - t, 4))) : to);
+        if (t < 1) requestAnimationFrame(step);
+      };
+      el.textContent = N(from); requestAnimationFrame(step);
+    }
+  }
+
+  // ---- reading -------------------------------------------------------------------------------------------------
+  function failed(e) { if (e.missing) s().missing = true; return e.message; }
+  async function loadOverview(session) {
+    const st = s(), mine = fresh('overview', session);
+    try { const o = await call('invest_admin_overview'); if (mine()) { st.overview = o; if (o?.settings && !Object.keys(st.draft).length) st.settings = o.settings; st.error = ''; st.missing = false; } }
+    catch (e) { if (mine()) st.error = failed(e); }
+  }
+  async function loadList(key, session = ctx.session()) {
+    const l = s()[key], [name, style] = LISTS[key], mine = fresh(key, session);
+    l.loading = true; paint();
+    try {
+      const r = await call(name, style === 'filters' ? {p_filters: {...l.filters}, p_offset: l.offset} : style === 'offset' ? {p_offset: l.offset} : {});
+      if (!mine()) return;
+      l.rows = r?.rows || []; l.total = Number(r?.total ?? l.rows.length); l.currency = r?.currency; l.loaded = true; l.error = '';
+      if (key === 'baskets') l.enabled = Boolean(r?.enabled);
+    } catch (e) { if (mine()) l.error = failed(e); }
+    finally { if (mine()) { l.loading = false; paint(); } }
+  }
+  async function loadSettings(session = ctx.session()) {
+    const st = s(), mine = fresh('settings', session);
+    try { const v = await call('invest_admin_settings', {p_settings: null}); if (mine()) { st.settings = v; st.error = ''; } }
+    catch (e) { if (mine()) st.error = failed(e); }
+    finally { if (mine()) paint(); }
+  }
+  async function loadPreview(session = ctx.session()) {
+    const l = s().settlements, mine = fresh('preview', session);
+    l.previewLoading = true; l.previewError = ''; paint();
+    try { const p = await call('invest_admin_settlement_preview', {p_mode: l.mode}); if (mine()) l.preview = p; }
+    catch (e) { if (mine()) l.previewError = failed(e); }
+    finally { if (mine()) { l.previewLoading = false; paint(); } }
+  }
+  function loadTab(session = ctx.session()) {
+    const st = s(), tab = st.tab;
+    if (tab === 'overview') return Promise.resolve();
+    if (tab === 'wallets') return loadList(st.walletView === 'transfers' ? 'transfers' : 'wallets', session);
+    if (tab === 'settings') return loadSettings(session);
+    if (tab === 'settlements') return Promise.all([loadList('settlements', session), loadPreview(session)]);
+    return loadList(tab, session);
+  }
+  async function load() {
+    if (!state.user || state.route !== 'investments') return;
+    const st = s(), session = ctx.session();
+    st.loading = true; paint();
+    await Promise.all([loadOverview(session), loadTab(session)]);
+    if (session === ctx.session()) { st.loading = false; paint(); }
+  }
+  function openTab(tab, filters = null, key = tab) {
+    const st = s();
+    if (!INVEST_TABS.some(t => t[0] === tab)) return;
+    if (filters && st[key]?.filters) { for (const k of Object.keys(st[key].filters)) st[key].filters[k] = ''; Object.assign(st[key].filters, filters); st[key].offset = 0; }
+    st.tab = tab; st.enter = 'tab'; st.settingsNotice = '';
+    paint();
+    document.querySelector('.inv-nav')?.scrollIntoView({block: 'nearest'});
+    return loadTab();
+  }
+
+  // ---- settings draft ------------------------------------------------------------------------------------------
+  const NUMBERS = ['cash_deposit_min', 'cash_deposit_max', 'shamcash_min', 'shamcash_max'], NULLABLE = ['cash_deposit_max', 'shamcash_max', 'shamcash_code', 'shamcash_name', 'shamcash_instructions'];
+  function setting(el) {
+    const st = s(), key = el.name; if (!st.settings || !key) return;
+    let v = el.type === 'checkbox' ? el.checked : el.value.trim();
+    if (NUMBERS.includes(key)) v = v === '' ? (NULLABLE.includes(key) ? null : 0) : Number(v);
+    else if (v === '' && NULLABLE.includes(key)) v = null;
+    if (v === (st.settings[key] ?? (NULLABLE.includes(key) ? null : v))) delete st.draft[key]; else st.draft[key] = v;
+    const bar = document.querySelector('[data-inv-savebar]'), dirty = Object.keys(st.draft).length > 0;
+    if (!bar) return;
+    bar.classList.toggle('is-dirty', dirty);
+    bar.querySelectorAll('button').forEach(b => { b.disabled = !dirty; });
+    if (dirty) bar.querySelector('.inv-savebar-state').textContent = 'تغييرات غير محفوظة';
+    ctx.setDirty(false);
+  }
+
+  // ---- writing -------------------------------------------------------------------------------------------------
+  const showError = (form, message) => { const p = form.querySelector('[data-inv-error]'); if (p) { p.textContent = message; p.focus({preventScroll: true}); } else ctx.notify(message); };
+  // The UUID of one intent: made when the form was drawn, repeated as it is after a lost reply, and replaced only
+  // when the administrator changed what is being sent (a different intent).
+  function intent(form, payload) {
+    const sent = JSON.stringify(payload);
+    if (!form.dataset.request || (form.dataset.sent && form.dataset.sent !== sent)) form.dataset.request = crypto.randomUUID();
+    form.dataset.sent = sent;
+    return form.dataset.request;
+  }
+  async function run(form, job) {
+    if (ctx.isBusy()) return null;
+    const submit = form.querySelector('[type=submit]'), label = submit?.innerHTML, controls = [...form.querySelectorAll('input,select,textarea,button')].filter(c => !c.disabled);
+    showError(form, '');
+    if (!await ctx.verifyAccess()) return null;
+    ctx.setBusy(true); form.setAttribute('aria-busy', 'true'); controls.forEach(c => { c.disabled = true; });
+    if (submit) submit.innerHTML = '<svg class="icon inv-wait" aria-hidden="true"><use href="/console-assets/icons.svg#leaf"></use></svg><span>جارٍ التنفيذ…</span>';
+    const restore = () => { if (!form.isConnected) return; form.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); if (submit) submit.innerHTML = label; };
+    try { const out = await job(); ctx.setBusy(false); return {out}; }
+    catch (e) { ctx.setBusy(false); restore(); return {error: e}; }
+  }
+  const receipt = (title, lines, text) => ctx.openSheet(sheets.receiptSheet(title, lines, text));
+  async function finish(done, key, changed) {
+    ctx.setDirty(false); await ctx.closeSheet(); ctx.notify(done);
+    s().changed = changed || ''; void loadOverview(ctx.session()); if (key) void loadList(key);
+  }
+
+  async function saveSettings(form) {
+    const st = s(), saved = st.settings, patch = {...st.draft};
+    if (!saved || !Object.keys(patch).length) return;
+    const v = {...saved, ...patch};
+    if (v.shamcash_enabled && (!v.shamcash_code || !v.shamcash_name)) return showError(form, 'لتفعيل شام كاش أدخل رمز الاستلام واسم الحساب المستلم.');
+    for (const [min, max, title] of [['cash_deposit_min', 'cash_deposit_max', 'الإيداع النقدي'], ['shamcash_min', 'shamcash_max', 'شام كاش']])
+      if (v[max] != null && !(Number(v[max]) > 0 && Number(v[max]) >= Number(v[min] || 0))) return showError(form, `حدود ${title}: الحد الأقصى يجب أن يكون أكبر من صفر ولا يقل عن الحد الأدنى.`);
+    const r = await run(form, () => call('invest_admin_settings', {p_settings: {...patch, revision: saved.revision}}));
+    if (!r) return;
+    if (r.error) {
+      if (!r.error.stale) return showError(form, r.error.message);
+      // Someone else saved first: show the server's values, keep nothing local, and let the administrator decide again.
+      st.draft = {}; st.settingsNotice = 'حُفظت إعدادات أحدث من جهة أخرى قبل حفظك، فلم يُحفظ تعديلك. هذه القيم الحالية على الخادم: راجعها ثم عدّل واحفظ من جديد.';
+      await loadSettings(); return void loadOverview(ctx.session());
+    }
+    st.settings = r.out; st.draft = {}; st.settingsNotice = '';
+    if (st.overview) st.overview.settings = r.out;
+    paint(); ctx.notify('حُفظت إعدادات الاستثمار على الخادم.'); void loadOverview(ctx.session());
+  }
+
+  // ---- deposits ------------------------------------------------------------------------------------------------
+  async function show(title, read, draw) {
+    const mine = ++sheetRead;
+    ctx.openSheet(sheets.loadingSheet(title));
+    try { const row = await read(); if (mine === sheetRead && sheet.open) draw(row); }
+    catch (e) { if (mine === sheetRead && sheet.open) ctx.openSheet(sheets.failedSheet(title, failed(e))); }
+  }
+  const openDeposit = (id, notice = '') => show('طلب إيداع', () => call('invest_admin_deposit', {p_id: id}), d => { open = {kind: 'deposit', row: d}; ctx.openSheet(sheets.depositSheet(d, {notice})); });
+  function choose(target, html) {
+    const box = sheet.querySelector('[data-inv-decision]'); if (!box) return;
+    target.parentElement.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-selected', String(t === target)));
+    target.parentElement.querySelectorAll('[aria-pressed]').forEach(t => t.setAttribute('aria-pressed', String(t === target)));
+    box.innerHTML = html; box.classList.remove('is-entering'); void box.offsetWidth; box.classList.add('is-entering');
+    box.querySelector('input,select,textarea')?.focus({preventScroll: true});
+    box.scrollIntoView({block: 'nearest', behavior: reduced() ? 'auto' : 'smooth'});
+  }
+  // The proof is private: a signed link for one minute, accepted only from the storage origin.
+  async function openProof() {
+    const d = open?.row, out = sheet.querySelector('[data-inv-proof]'), mine = sheetRead;
+    if (!d?.proof?.path || !out) return;
+    out.textContent = 'جارٍ تجهيز رابط خاص…';
+    try {
+      if (!await ctx.verifyAccess()) return void (out.textContent = '');
+      const r = await backend.client.storage.from(d.proof.bucket || 'invest-deposit-proofs').createSignedUrl(d.proof.path, 60);
+      if (mine !== sheetRead || !out.isConnected) return;
+      const url = r.data?.signedUrl ? new URL(r.data.signedUrl) : null, home = new URL(window.DELIVERY_CONFIG.supabaseUrl);
+      if (r.error || !url || url.origin !== home.origin || !['http:', 'https:'].includes(url.protocol)) throw Error('تعذّر تجهيز رابط الإثبات.');
+      out.innerHTML = '<a class="button text" target="_blank" rel="noopener noreferrer">فتح المرفق الآن</a><small>رابط خاص صالح لدقيقة واحدة.</small>';
+      out.querySelector('a').href = url.href;
+      setTimeout(() => { if (out.isConnected && mine === sheetRead) out.textContent = 'انتهت صلاحية الرابط. اطلبه من جديد.'; }, 55000);
+    } catch (e) { if (out.isConnected) out.textContent = e.message || 'تعذّر تجهيز رابط الإثبات.'; }
+  }
+  async function decideShamcash(form) {
+    const d = open?.row, kind = form.dataset.kind; if (!d) return;
+    const value = Number(form.elements.amount?.value), reference = form.elements.reference?.value.trim() || null, text = form.elements.note?.value.trim() || null;
+    if (kind === 'confirm' && !(value > 0)) return showError(form, 'اكتب المبلغ الذي وصل فعلاً إلى حساب الاستلام.');
+    if (kind === 'confirm' && !reference) return showError(form, 'اكتب مرجع التحويل كما يظهر في كشف الحساب.');
+    if (kind !== 'confirm' && !text) return showError(form, kind === 'reject' ? 'اكتب سبب الرفض.' : 'اكتب السؤال الموجَّه إلى صاحبة الطلب.');
+    const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_amount: kind === 'confirm' ? value : null, p_reference: kind === 'confirm' ? reference : null, p_note: kind === 'confirm' ? null : text};
+    const r = await run(form, () => call('invest_admin_shamcash_decide', {...payload, p_request: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return r.error.stale ? openDeposit(d.id, STALE) : showError(form, r.error.message);
+    const out = r.out || {};
+    if (kind !== 'confirm') return finish(kind === 'reject' ? 'رُفض الطلب. لم يُردّ أي مبلغ خارج التطبيق.' : 'أُرسل طلب التوضيح إلى صاحبة الطلب.', 'deposits', d.id);
+    s().changed = d.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('deposits');
+    receipt('تم اعتماد الإيداع', [['الطلب', sheets.codeText(out.reference || d.reference)], ['صاحبة الطلب', sheets.text(out.user_name || d.user_name)], ['المبلغ المعتمد', sheets.money(out.confirmed_amount, out.currency || d.currency)],
+      ['الحالة على الخادم', sheets.text(out.status_label || 'معتمد')]], 'أضاف الخادم المبلغ المعتمد إلى محفظة صاحبة الطلب بقيد واحد لا يتكرر.');
+  }
+
+  async function actOnCash(form) {
+    const d = open?.row, kind = form.dataset.kind; if (!d) return;
+    const captain = form.elements.captain?.value, reason = form.elements.reason?.value.trim();
+    if (kind === 'assign' && !captain) return showError(form, 'اختر الكابتن الذي سيستلم المبلغ.');
+    if (kind !== 'assign' && !reason) return showError(form, kind === 'cancel' ? 'اكتب سبب الإلغاء.' : 'اكتب سبب العكس.');
+    const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_payload: kind === 'assign' ? {captain_id: captain} : {reason}};
+    const r = await run(form, () => call('invest_admin_cash_deposit', {...payload, p_request: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return r.error.stale ? openDeposit(d.id, STALE) : showError(form, r.error.message);
+    const out = r.out || {};
+    if (kind === 'cancel') return finish('أُلغي طلب الإيداع. لم يُكتب أي قيد.', 'deposits', d.id);
+    s().changed = d.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('deposits');
+    // Assigning keeps the request open: show the server's new state in place.
+    if (kind === 'assign') { open = {kind: 'deposit', row: out}; ctx.notify('أُسند الطلب.'); return ctx.openSheet(sheets.depositSheet(out)); }
+    receipt('تم عكس الإيداع', [['الطلب', sheets.codeText(out.reference || d.reference)], ['صاحبة الطلب', sheets.text(out.user_name || d.user_name)], ['المبلغ المعكوس', sheets.money(out.confirmed_amount ?? d.confirmed_amount, out.currency || d.currency)],
+      ['الحالة على الخادم', sheets.text(out.status_label || '—')]], 'كتب الخادم قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن، مرة واحدة.');
+  }
+
+  // ---- campaigns -----------------------------------------------------------------------------------------------
+  const lookups = () => ({products: state.data.products || [], warehouses: state.data.warehouses || [], currency: s().settings?.currency || s().overview?.currency});
+  const drawCampaign = (c, notice = '') => { open = {kind: 'campaign', row: c}; ctx.openSheet(sheets.campaignSheet(c, {notice, settings: s().settings})); };
+  const openCampaign = (id, notice = '') => show('فرصة جماعية', () => call('invest_admin_campaign', {p_id: id}), c => drawCampaign(c, notice));
+  function editCampaign(c) { open = {kind: 'campaign-edit', row: c, id: c?.id || crypto.randomUUID()}; ctx.openSheet(sheets.campaignForm(c, lookups())); }
+  const whole = v => Number.isInteger(v) && v > 0;
+  function campaignValues(form) {
+    const f = form.elements, n = k => f[k].value === '' ? null : Number(f[k].value), picked = [...form.querySelectorAll('[name=warehouse]:checked')].map(i => i.value);
+    return {title: f.title.value.trim(), note: f.note.value.trim() || null, product_id: f.product_id.value || null, batch_qty: n('batch_qty'), shares_total: n('shares_total'), unit_cost: n('unit_cost'), unit_profit: n('unit_profit'),
+      min_shares: n('min_shares'), max_shares: n('max_shares'), opens_at: f.opens_at.value, closes_at: f.closes_at.value, warehouse_ids: picked.length ? picked : null};
+  }
+  async function saveCampaign(form) {
+    const c = open?.row, v = campaignValues(form), m = sheets.campaignMath(v);
+    const problem = !v.title ? 'اكتب عنوان الفرصة.' : !v.product_id ? 'اختر منتج الدفعة.' : !whole(v.batch_qty) ? 'قطع الدفعة عدد صحيح أكبر من صفر.' : !whole(v.shares_total) ? 'عدد الحصص عدد صحيح أكبر من صفر.'
+      : !(v.unit_cost > 0) ? 'كلفة القطعة مبلغ أكبر من صفر.' : !(v.unit_profit >= 0) || v.unit_profit === null ? 'اكتب الربح الثابت للقطعة.' : !whole(v.min_shares) ? 'أدنى حصص للمكتتبة عدد صحيح أكبر من صفر.'
+      : !whole(v.max_shares) || v.max_shares < v.min_shares ? 'أقصى حصص للمكتتبة لا يقل عن الأدنى.' : v.max_shares > v.shares_total ? 'أقصى حصص للمكتتبة لا يتجاوز عدد الحصص.' : !v.closes_at ? 'حدّد موعد إغلاق الاكتتاب.'
+      : !m?.exact ? 'سعر الحصة لا يخرج بكسر من منزلتين: غيّر عدد الحصص أو كلفة القطعة.' : '';
+    if (problem) return showError(form, problem);
+    let data;
+    try { data = {...v, opens_at: damascusTime(v.opens_at), closes_at: damascusTime(v.closes_at)}; } catch (e) { return showError(form, e.message); }
+    if (data.opens_at && data.closes_at <= data.opens_at) return showError(form, 'موعد الإغلاق يجب أن يكون بعد موعد الفتح.');
+    const id = open.id, r = await run(form, () => call('invest_admin_campaign_save', {p_id: id, p_revision: c?.revision ?? 0, p_data: data}));
+    if (!r) return;
+    if (r.error) return r.error.stale ? openCampaign(id, STALE) : showError(form, r.error.message);
+    s().changed = id; ctx.setDirty(false); ctx.notify('حُفظت المسودة على الخادم.'); void loadList('campaigns');
+    drawCampaign(r.out);
+  }
+  async function actOnCampaign(form) {
+    const c = open?.row, kind = form.dataset.kind, reason = form.elements.reason?.value.trim(); if (!c) return;
+    if (form.elements.reason && !reason) return showError(form, 'اكتب السبب.');
+    const payload = {p_id: c.id, p_revision: c.revision, p_action: kind, p_payload: reason ? {reason} : {}};
+    const r = await run(form, () => call('invest_admin_campaign_action', {...payload, p_request: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return r.error.stale ? openCampaign(c.id, STALE) : showError(form, r.error.message);
+    s().changed = c.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('campaigns');
+    ctx.notify({open: 'فُتح الاكتتاب.', activate: 'فُعّلت الدفعة.', cancel: 'أُلغيت الفرصة ورُدّت الاكتتابات.', close: 'أُقفلت الفرصة.'}[kind] || 'تم.');
+    drawCampaign(r.out || c);
+  }
+
+  // ---- wallets -------------------------------------------------------------------------------------------------
+  const openStatement = (user, offset = 0, notice = '') => show('كشف محفظة الاستثمار', () => call('invest_admin_statement', {p_user: user, p_offset: offset}),
+    st => { open = {kind: 'statement', user, offset, row: st}; ctx.openSheet(sheets.statementSheet(st, {notice, offset})); });
+  async function adjust(form) {
+    const user = open?.user, f = form.elements, value = Number(f.amount.value), reason = f.reason.value.trim(); if (!user) return;
+    if (!(value > 0)) return showError(form, 'اكتب مبلغاً أكبر من صفر.');
+    if (!reason) return showError(form, 'اكتب سبب التصحيح.');
+    const payload = {p_user: user, p_amount: f.direction.value === 'debit' ? -value : value, p_reason: reason};
+    const r = await run(form, () => call('invest_admin_adjust', {...payload, p_id: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return showError(form, r.error.message);
+    s().changed = user; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets');
+    return openStatement(user, 0, 'سُجّل قيد التصحيح على الخادم. هذا الكشف بعده.');
+  }
+
+  // ---- settlements ---------------------------------------------------------------------------------------------
+  function confirmSettle() {
+    const l = s().settlements;
+    if (!s().settings?.settlement_enabled || !l.preview || l.previewLoading) return;
+    open = {kind: 'settle', mode: l.mode}; ctx.openSheet(sheets.settleSheet(l.preview, l.mode));
+  }
+  async function runSettle(form) {
+    const payload = {p_mode: form.dataset.mode === 'now' ? 'now' : 'closed_days'};
+    const r = await run(form, () => call('invest_admin_run_settlement', {...payload, p_request: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return showError(form, r.error.message);
+    const out = r.out || {};
+    s().changed = out.id || ''; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('settlements'); void loadPreview();
+    receipt('تمت التسوية', sheets.runLines(out, s().settlements.preview?.currency), 'كتب الخادم هذه المبالغ في المحافظ: الأصل المسترد والربح المحقق منفصلان، وكل ربط دُفع مرة واحدة.');
+  }
+
+  // ---- events --------------------------------------------------------------------------------------------------
+  async function click(action, value, target) {
+    const st = s();
+    switch (action) {
+      case 'inv-tab': return openTab(value);
+      case 'inv-retry': st.missing = false; return load();
+      case 'inv-open': {
+        if (value.startsWith('att:')) { const [tab, filters] = ATTENTION[value.slice(4)] || []; return tab && openTab(tab, filters); }
+        const [tab, status] = value.split(':');
+        return openTab(tab, status ? {status} : null);
+      }
+      case 'inv-filter': { const [key, name, v = ''] = value.split(':'); st[key].filters[name] = v; st[key].offset = 0; return loadList(key); }
+      case 'inv-page': { const [key, way] = value.split(':'), l = st[key]; l.offset = Math.max(0, l.offset + (way === 'next' ? 50 : -50)); return loadList(key); }
+      case 'inv-wallet-view': st.walletView = value === 'transfers' ? 'transfers' : 'wallets'; paint(); return loadList(st.walletView);
+      case 'inv-statement': return openStatement(value);
+      case 'inv-statement-page': return open?.kind === 'statement' && openStatement(open.user, Math.max(0, open.offset + (value === 'next' ? 50 : -50)));
+      case 'inv-adjust': return open?.kind === 'statement' && choose(target, sheets.adjustForm(open.row?.currency));
+      case 'inv-settle-run': return confirmSettle();
+      case 'inv-settle-mode': st.settlements.mode = value === 'now' ? 'now' : 'closed_days'; return loadPreview();
+      case 'inv-settings-reset': st.draft = {}; st.settingsNotice = ''; return paint();
+      case 'inv-deposit': return openDeposit(value);
+      case 'inv-proof': return openProof();
+      case 'inv-decision': return open?.kind === 'deposit' && choose(target, sheets.decisionForm(open.row, value));
+      case 'inv-campaign': return openCampaign(value);
+      case 'inv-campaign-new': return editCampaign(null);
+      case 'inv-campaign-edit': return open?.kind === 'campaign' && editCampaign(open.row);
+      case 'inv-campaign-action': return open?.kind === 'campaign' && choose(target, sheets.campaignActionForm(open.row, value));
+      case 'inv-cash-action': return open?.kind === 'deposit' && choose(target, sheets.cashForm(open.row, value, state.data.captains));
+    }
+  }
+  function filter(input, now = false) {
+    const [key, name] = (input.dataset.invFilter || '').split(':'), l = s()[key];
+    if (!l) return;
+    l.filters[name] = input.value.trim(); l.offset = 0;
+    clearTimeout(timer);
+    if (now) return loadList(key);
+    timer = setTimeout(() => loadList(key), 350);
+  }
+  async function submit(form) {
+    if (form.id === 'inv-settings-form') return saveSettings(form);
+    if (form.id === 'inv-decide-form') return decideShamcash(form);
+    if (form.id === 'inv-cash-form') return actOnCash(form);
+    if (form.id === 'inv-campaign-form') return saveCampaign(form);
+    if (form.id === 'inv-settle-form') return runSettle(form);
+    if (form.id === 'inv-adjust-form') return adjust(form);
+    if (form.id === 'inv-campaign-action-form') return actOnCampaign(form);
+  }
+  function sheetInput(target) {
+    const form = target.closest('form'); if (!form) return;
+    if (form.id === 'inv-campaign-form') { const out = form.querySelector('[data-inv-campaign-preview]'); if (out) out.innerHTML = sheets.campaignPreview(campaignValues(form), lookups().currency); }
+    if (form.id === 'inv-decide-form' && target.name === 'amount') { const hint = form.querySelector('[data-inv-differs]'), declared = Number(target.dataset.declared); if (hint) hint.textContent = target.value !== '' && Number.isFinite(declared) && Number(target.value) !== declared ? `يختلف عن المبلغ المصرَّح به (${N(declared)}). يُعتمد ما تكتبه أنت.` : ''; }
+  }
+  function reset() { clearTimeout(timer); for (const k of Object.keys(seq)) seq[k]++; sheetRead++; open = null; shown.clear(); }
+  return {load, click, filter, submit, setting, sheetInput, painted, reset};
+}

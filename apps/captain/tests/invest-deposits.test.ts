@@ -4,8 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  amountText, confirmOutcome, custodyChange, declineOutcome, declineReasons, depositChanges, depositCounts, depositFieldNames, depositLook,
-  depositRefusal, depositTabs, depositWaiting, differenceWords, investNoticeKind, openTotal, parseAmount, receiptOf, receivedCheck, validDepositPage,
+  amountText, confirmOutcome, custodyChange, declineCheck, declineOutcome, declineReasons, depositChanges, depositCounts, depositEntry, depositFieldNames,
+  depositLook, depositRefusal, depositTabs, depositWaiting, differenceWords, investNoticeKind, locateDeposit, openTotal, parseAmount, receiptOf,
+  receiptShareText, receivedCheck, validDepositPage,
   type InvestDepositPage, type InvestDepositRow,
 } from "../src/domain/invest-deposits.ts";
 import { expectedFailure } from "../src/domain/errors.ts";
@@ -190,4 +191,54 @@ test("wallet deposits: its notifications have their own category", () => {
   assert.equal(investNoticeKind("invest_deposit_cancelled"), true);
   assert.equal(investNoticeKind("invest_settlement"), false, "the captain never sees participations or profits");
   assert.equal(investNoticeKind("payment"), false);
+});
+
+test("wallet deposits: «تعذّر الاستلام» needs a written reason, checked before it is sent", () => {
+  assert.deepEqual(declineCheck("  "), { ok: false, reason: null, message: "اكتب سبب تعذّر الاستلام." });
+  assert.equal(declineCheck("لا").ok, false, "two letters are not a reason");
+  assert.deepEqual(declineCheck("  لم تردّ على الاتصال  "), { ok: true, reason: "لم تردّ على الاتصال", message: "" });
+  const long = declineCheck("س".repeat(301));
+  assert.deepEqual([long.ok, long.message], [false, "السبب طويل؛ اختصره في 300 حرف."]);
+});
+
+test("wallet deposits: the entry points appear only once the server has deposits for this captain", () => {
+  // Function missing or the section off: nothing changes anywhere in the app.
+  assert.deepEqual(depositEntry(undefined), { visible: false, open: 0 });
+  assert.deepEqual(depositEntry(null), { visible: false, open: 0 });
+  // The section is on but this captain never had a deposit: still nothing new on his screens.
+  assert.deepEqual(depositEntry(page([], { counts: { open: 0, done: 0 } })), { visible: false, open: 0 });
+  assert.deepEqual(depositEntry(page([row(31)])), { visible: true, open: 1 });
+  assert.deepEqual(depositEntry(page([], { counts: { open: 0, done: 2 } })), { visible: true, open: 0 }, "finished deposits keep the way in to their receipts");
+});
+
+test("wallet deposits: after a refusal or a lost reply the request is found as the server has it now", () => {
+  const open = page([row(31, { revision: 2 })]);
+  const done = page([row(30, { status: "confirmed" })], { counts: { open: 1, done: 1 } });
+  assert.equal(locateDeposit("d31", open, done)?.revision, 2);
+  assert.equal(locateDeposit("d30", open, done)?.status, "confirmed");
+  assert.equal(locateDeposit("d99", open, done), null, "read in full and not there: no longer his");
+  // A list that could not be re-read, or one with more pages than were read, proves nothing.
+  assert.equal(locateDeposit("d99", open, undefined), undefined);
+  assert.equal(locateDeposit("d99", null, done), undefined);
+  assert.equal(locateDeposit("d99", page([row(31)], { total: 40 }), done), undefined);
+});
+
+test("wallet deposits: the shared receipt names what was handed over and never the captain's custody", () => {
+  const text = receiptShareText({
+    id: "d31", deposit_no: 31, reference: "NC-DEP-31", name: "ريم العلي", requested: 200000, received: 150000, difference: -50000,
+    difference_reason: "لم يتوفر كامل المبلغ", currency: "ل.س", custody_before: 350000, custody_after: 500000, confirmed_at: "2026-12-03T09:30:00Z",
+  });
+  assert.match(text, /NC-DEP-31/);
+  assert.match(text, /وصل استلام إيداع/);
+  assert.match(text, /ريم العلي/);
+  assert.match(text, /المبلغ المطلوب: 200,000/);
+  assert.match(text, /المبلغ المستلم: 150,000/);
+  assert.match(text, /أقل من المطلوب بـ 50,000/);
+  assert.match(text, /لم يتوفر كامل المبلغ/);
+  assert.doesNotMatch(text, /350,000|500,000|عهد/);
+  const same = receiptShareText({
+    id: "d32", deposit_no: 32, reference: "NC-DEP-32", name: "هبة", requested: 100000, received: 100000, difference: 0, difference_reason: null,
+    currency: "ل.س", custody_before: 0, custody_after: 100000, confirmed_at: "2026-12-03T09:30:00Z",
+  });
+  assert.doesNotMatch(same, /الفرق|المطلوب بـ/);
 });

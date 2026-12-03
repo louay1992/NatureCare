@@ -92,6 +92,7 @@ export function HoldToConfirm({
   label,
   disabled = false,
   testID,
+  icon = "checkc",
 }: {
   prefs: Preferences;
   pending: boolean;
@@ -102,6 +103,8 @@ export function HoldToConfirm({
   label?: string;
   disabled?: boolean;
   testID?: string;
+  /** The button's mark: the check for a hand-over; another meaning (cash coming in) names its own. */
+  icon?: string;
 }) {
   const { colors, s } = useTheme();
   const progress = useAnimatedValue(0);
@@ -170,7 +173,7 @@ export function HoldToConfirm({
     return (
       <Button
         label={pending ? pendingLabel : action}
-        icon="checkc"
+        icon={icon}
         onPress={commit}
         disabled={off}
         testID={testID}
@@ -247,7 +250,7 @@ export function HoldToConfirm({
           transform: [{ scaleX: progress }],
         }}
       />
-      <Icon name="checkc" color="#fff" size={20} />
+      <Icon name={icon} color="#fff" size={20} />
       <View style={{ flexShrink: 1, alignItems: "center" }}>
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.buttonText, { color: "#fff", fontSize: 16 }]}>
           {pending ? pendingLabel : label ?? "اضغط مطوّلًا ل" + action}

@@ -9,7 +9,7 @@ import type { Direction } from "./types.ts";
 export type InvestRoute =
   | { k: "hub" }
   | { k: "transfer"; direction?: Direction; amount?: number; reason?: string }
-  | { k: "transferReceipt"; id: string }
+  | { k: "transferReceipt"; id: string; fresh?: boolean }
   | { k: "statement" }
   | { k: "depositNew"; channel?: "cash" | "shamcash" }
   | { k: "deposits" }

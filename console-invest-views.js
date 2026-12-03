@@ -152,7 +152,7 @@ function deposits(st) {
     const review = d.status === 'pending_review', differs = d.confirmed_amount != null && Number(d.confirmed_amount) !== Number(d.amount);
     return `<tr${st.changed === d.id ? ' class="is-changed"' : ''}>${cell('الطلب', `${code(d.reference)}<small>${date(d.created_at)}</small>`)}${cell('صاحبة الطلب', person(d))}${cell('القناة', E(CHANNELS[d.channel] || d.channel || '—'))}
      ${cell('المبلغ', amount(d.amount, d.currency) + (differs ? `<small>المعتمد ${N(d.confirmed_amount)}</small>` : ''), 'inv-end')}
-     ${cell('الحالة', pill(DEPOSIT_STATES, d.status, d.status_label) + (Number(d.duplicates) ? `<span class="inv-flag">${icon('warning-circle')}مرجع مكرر في ${N(d.duplicates)} طلب آخر</span>` : ''))}
+     ${cell('الحالة', pill(DEPOSIT_STATES, d.status, d.status_label) + (d.reversed ? `<span class="inv-flag calm">${icon('arrows-clockwise')}صُحّح بقيد عكسي</span>` : '') + (Number(d.duplicates) ? `<span class="inv-flag">${icon('warning-circle')}مرجع مكرر في ${N(d.duplicates)} طلب آخر</span>` : ''))}
      ${cell('', act(review ? 'مراجعة' : 'التفاصيل', 'inv-deposit', d.id, review ? 'secondary' : 'text'))}</tr>`;
   };
   return panel('طلبات الإيداع', 'لا يُضاف مبلغ إلى أي محفظة قبل تأكيد الكابتن أو اعتماد الإدارة.', tools,

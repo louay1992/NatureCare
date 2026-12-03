@@ -5,7 +5,7 @@
 // or profits. Nothing here decides money: these rules read what the server sent, check what the captain typed before
 // it is sent (a courtesy; the server checks again), and put refusals in his words.
 // The opposite of a pickup request («طلب قبض»): there cash leaves his custody to a marketer, here cash enters it.
-import { ascii, money } from "./model.ts";
+import { ascii, date, money } from "./model.ts";
 
 export type InvestDepositStatus = "pending" | "confirmed" | "declined" | "cancelled";
 export type InvestDepositState = "open" | "done";
@@ -193,6 +193,46 @@ export function declineOutcome(row: InvestDepositRow | null | undefined): Invest
 }
 /** Ready reasons for «تعذّر الاستلام»; he can also write his own. */
 export const declineReasons = ["لم تردّ على الاتصال", "طلبت تأجيل الموعد", "المبلغ غير جاهز معها", "العنوان غير واضح"];
+/** Before «تعذّر الاستلام» is sent: the reason the server requires, trimmed. */
+export function declineCheck(text: string): { ok: boolean; reason: string | null; message: string } {
+  const why = String(text ?? "").trim();
+  if (why.length < 3) return { ok: false, reason: null, message: "اكتب سبب تعذّر الاستلام." };
+  if (why.length > 300) return { ok: false, reason: null, message: "السبب طويل؛ اختصره في 300 حرف." };
+  return { ok: true, reason: why, message: "" };
+}
+
+/** Whether the app shows its ways into «إيداعات المحفظة» at all, and how many wait. An older server, a switched-off
+ *  section, or a captain who never had a deposit: nothing new appears anywhere. */
+export function depositEntry(page: InvestDepositPage | null | undefined): { visible: boolean; open: number } {
+  if (!page) return { visible: false, open: 0 };
+  const open = Math.max(0, Number(page.counts.open) || 0), done = Math.max(0, Number(page.counts.done) || 0);
+  return { visible: open + done > 0, open };
+}
+
+/** The request as the server has it now, from freshly read lists. null: both lists were read in full and it is in
+ *  neither (no longer his). undefined: not known (a list could not be read, or has more pages than were read). */
+export function locateDeposit(id: string, open: InvestDepositPage | null | undefined, done: InvestDepositPage | null | undefined): InvestDepositRow | null | undefined {
+  const found = open?.rows.find((r) => r.id === id) ?? done?.rows.find((r) => r.id === id);
+  if (found) return found;
+  const whole = (p: InvestDepositPage | null | undefined) => !!p && p.offset === 0 && p.rows.length >= p.total;
+  return whole(open) && whole(done) ? null : undefined;
+}
+
+/** The receipt as text to send to the requester: what she asked for, what was taken, the difference and its reason.
+ *  The captain's own custody is never part of it. */
+export function receiptShareText(r: InvestDepositReceipt) {
+  const lines = [
+    `NatureCare · ${r.reference}`, "وصل استلام إيداع محفظة", `صاحبة الطلب: ${r.name}`,
+    `المبلغ المطلوب: ${money(r.requested, r.currency)}`, `المبلغ المستلم: ${money(r.received, r.currency)}`,
+  ];
+  if (cents(r.difference)) {
+    lines.push(`الفرق: ${differenceWords(r.difference, r.currency)}`);
+    if (r.difference_reason) lines.push(`سبب الفرق: ${r.difference_reason}`);
+  }
+  const at = date(r.confirmed_at);
+  if (at) lines.push(at);
+  return lines.join("\n");
+}
 
 /** What a captain can see change while he confirms, named for the stale notice («تغيّر: المبلغ المطلوب»). */
 export const depositFieldNames: Record<string, string> = {
