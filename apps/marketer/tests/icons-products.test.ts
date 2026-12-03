@@ -8,7 +8,7 @@ import {
   initialAdd, initialFetch, initialFilters, initialHeart, initialTabs, inArea, markerArrival, productSprings, settleGap, sightCheck, productTiming, restingTurn, restoreFavorite, tabPlay,
   tabReducer, type FetchPhase, type TabMotion,
 } from "../src/design/icons/products.ts";
-import { addBox, clipboard, house, layers, productBox, sliders, trackSpans, viewRects } from "../src/design/icons/glyphs-products.ts";
+import { addBox, clipboard, house, layers, layoutRects, productBox, sliders, trackSpans, viewRects } from "../src/design/icons/glyphs-products.ts";
 import { bags } from "../src/design/icons/glyphs.ts";
 import { iconTiming } from "../src/design/icons/tokens.ts";
 
@@ -348,6 +348,11 @@ test("every moving part stays inside the icon's box, and the drawings' measured 
   for (const rect of [...viewRects.grid, ...viewRects.list]) {
     assert.ok(rect.x - stroke >= 0 && rect.y - stroke >= 0 && rect.x + rect.width + stroke <= 24 && rect.y + rect.height + stroke <= 24);
   }
+  // A line of text (list rows, the cards' captions) reads at the family's stroke with its outline, never as a slab.
+  for (const rect of [...viewRects.list, ...layoutRects.rail].filter((r) => r.height < 1)) {
+    assert.ok(rect.height <= 0.3 && rect.rx <= rect.height / 2, `a text line is a hairline, at most 0.3 more than the stroke (${rect.height})`);
+  }
+  assert.equal([...viewRects.list, ...layoutRects.rail].filter((r) => r.height < 1).length, 4, "both list rows and both captions are lines");
   assert.equal(Math.round(Math.hypot(12 - 3.4, 10.4 - 3.4) * 100) / 100, house.roofHalf);
   assert.deepEqual(clipboard.lines.map((d) => { const m = d.match(/M([\d.]+) [\d.]+H([\d.]+)/)!; return Math.round((Number(m[1]) - Number(m[2])) * 100) / 100; }), clipboard.lineLengths);
   assert.ok(bags.basket.handle, "the tab basket is the cart's own basket drawing");

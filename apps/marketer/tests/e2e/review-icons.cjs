@@ -18,6 +18,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { restingGold } = require("./resting-gold.cjs");
 
 function createIconsFixture(catalog) {
   const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -634,6 +635,14 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await page.waitForTimeout(1200);
   await clip(name("13-animated-header-rest"), animatedHeader);
   assert.equal(await bellBadge().innerText(), "2");
+  // Gold marks a state only: at rest the gear's hub, the bell's clapper and the bag's leaf wear their own ink's tint.
+  report.restingGold = {};
+  for (const part of ["settings", "bell", "bag"]) {
+    const weight = await restingGold(page, `[data-testid="brand-icon-${part}"]`);
+    report.restingGold[part] = weight;
+    assert.ok(weight !== null && weight <= 0.01, `no gold at rest on the header ${part} (${weight})`);
+  }
+  mark("gold marks a state only: none at rest on the header gear, bell or bag");
   // Finger up: each header icon goes back with a timed 170 ms strong ease-out (iconTiming.release). A tap opens its
   // screen at once and the header icon leaves with the home screen, so the release is filmed on a press she slides off:
   // down on the icon, held in its pressed pose, moved onto the title and lifted there (no tap: nothing opens). Frames
