@@ -174,8 +174,12 @@ test('Club tier push',async t=>{
    assert.deepEqual(triggers,['naturecare_private.marketer_point_lots:club_tier_push','naturecare_private.marketer_point_adjustments:club_tier_push_adjustment']);
    await anon();
    await assert.rejects(db.query('select * from naturecare_private.marketer_club_tier_ups'),/permission denied/);
+   // The programme (with her crossing) is for a signed-in marketer only; the wrapped version is callable by no client.
+   await assert.rejects(db.query('select public.marketer_programme()'),/permission denied/);
+   await assert.rejects(db.query('select public.marketer_programme_before_tier_push()'),/permission denied/);
    await as('Mira');
    await assert.rejects(db.query('select naturecare_private.club_tier_crossing($1,1)',[mira]),/permission denied/);
+   await assert.rejects(db.query('select public.marketer_programme_before_tier_push()'),/permission denied/);
   });
  }finally{await db.close();}
 });
