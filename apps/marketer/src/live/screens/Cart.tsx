@@ -455,7 +455,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
           {/* One sheet chooses both (owner, 3 December 2026): search over every area, the governorates, «غرس الدبوس». */}
           <PlacePicker provinces={catalog.provinces} areas={catalog.areas} province={sales.province} area={sales.area} suggestions={placeIdeas}
             provinceError={fieldError && !sales.province ? "اختاري المحافظة" : undefined} areaError={fieldError && !sales.area ? "اختاري المنطقة" : undefined}
-            onChange={(province, area) => { setFieldError(""); sales.setPlace(province, area); }} onHaptic={kitHaptic} bottomInset={insets.bottom} />
+            onPicking={() => setFieldError("")} onChange={(province, area) => sales.setPlace(province, area)} onHaptic={kitHaptic} bottomInset={insets.bottom} />
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />

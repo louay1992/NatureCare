@@ -35,6 +35,9 @@ export type PlacePickerProps = {
   area: string;
   /** Called once the sheet has gone down, with both the governorate and the area. */
   onChange: (province: string, area: string) => void;
+  /** The moment an area is chosen, while the sheet still covers the form: clear the form's errors here, so the sheet goes
+   * down onto a calm form and the values land where they stay (not on a form still saying «اختاري…» that then jumps). */
+  onPicking?: () => void;
   suggestions?: readonly PlaceSuggestion[];
   labels?: Partial<PlaceLabels>;
   provinceError?: string;
@@ -82,8 +85,8 @@ function usePinColors() {
   return { fill, pin: light ? theme.onBrand : theme.gold, dot: light ? fill : theme.heroFrom };
 }
 
-export function PlacePicker({ provinces, areas, province, area, onChange, suggestions = [], labels, provinceError, areaError, onHaptic, bottomInset = 0, onOpen,
-  ref, testID }: PlacePickerProps) {
+export function PlacePicker({ provinces, areas, province, area, onChange, onPicking, suggestions = [], labels, provinceError, areaError, onHaptic, bottomInset = 0,
+  onOpen, ref, testID }: PlacePickerProps) {
   const words = { ...defaultLabels, ...labels };
   const [open, setOpen] = useState<{ start?: string } | null>(null);
   const flat = !provinces.length;
@@ -99,7 +102,7 @@ export function PlacePicker({ provinces, areas, province, area, onChange, sugges
       <PlaceField area label={words.area} placeholder={words.chooseArea} value={areaName} error={areaError} delay={flat ? 0 : placeTiming.landStagger}
         onPress={() => show("area")} />
       {open && <PlaceSheet provinces={provinces} areas={areas} province={province} area={area} suggestions={suggestions} words={words} start={open.start}
-        bottomInset={bottomInset} onHaptic={onHaptic} onClose={() => setOpen(null)} onPick={onChange} />}
+        bottomInset={bottomInset} onHaptic={onHaptic} onClose={() => setOpen(null)} onPicking={onPicking} onPick={onChange} />}
     </View>
   );
 }
@@ -156,9 +159,9 @@ type Move = "forward" | "back" | "fade";
 type Flight = { id: string; name: string; from: LayoutRectangle; panel: number; to?: LayoutRectangle };
 const paneKey = (pane: Pane) => pane.kind === "province" ? "p:" + pane.id : pane.kind;
 
-function PlaceSheet({ provinces, areas, province, area, suggestions, words, start, bottomInset, onHaptic, onClose, onPick }: {
+function PlaceSheet({ provinces, areas, province, area, suggestions, words, start, bottomInset, onHaptic, onClose, onPicking, onPick }: {
   provinces: readonly PlaceProvince[]; areas: readonly PlaceArea[]; province: string; area: string; suggestions: readonly PlaceSuggestion[]; words: PlaceLabels;
-  start?: string; bottomInset: number; onHaptic?: HapticHandler; onClose: () => void; onPick: (province: string, area: string) => void;
+  start?: string; bottomInset: number; onHaptic?: HapticHandler; onClose: () => void; onPicking?: () => void; onPick: (province: string, area: string) => void;
 }) {
   const theme = useUITheme();
   const { px } = useType();
@@ -271,6 +274,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const pick = (chosen: PlaceArea) => {
     if (planting || closing.current) return;
     setPlanting(chosen.id);
+    onPicking?.();
     later(() => onHaptic?.("light"), reduced ? 0 : 160);
     later(() => close(() => onPick(chosen.province_id ?? "", chosen.id)), reduced ? 240 : placeTiming.plant);
   };

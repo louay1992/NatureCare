@@ -4,7 +4,7 @@
 // counts, a search over every area that forgives how Arabic is typed, the empty result, a governorate's areas under
 // letter headers, «غرس الدبوس» and the values landing in both fields, the order sent with that area, and the next
 // order starting empty again. Ten governorates and about fifty areas stand in for the twenty and two hundred to come.
-// REVIEW_PLACE=1 [DESIGN_THEME=night] [REDUCED_MOTION=1] node tests/e2e/web-journey.cjs <web export> <evidence directory>
+// REVIEW_PLACE=1 [DESIGN_THEME=night] [DESIGN_TEXT_SIZE=larger] [REDUCED_MOTION=1] node tests/e2e/web-journey.cjs <web export> <evidence directory>
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -89,7 +89,7 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   const search = page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true });
   const reduced = process.env.REDUCED_MOTION === "1";
   const report = { scope: "React Native Web; synthetic RPC responses; no production calls", viewport: page.viewportSize(), reducedMotion: reduced,
-    theme: process.env.DESIGN_THEME || "nature", checks: [] };
+    theme: process.env.DESIGN_THEME || "nature", textSize: process.env.DESIGN_TEXT_SIZE || "normal", checks: [] };
   const mark = (check) => { report.checks.push(check); console.log("place-review:", check); };
   // A frame in the middle of a motion (the journey's shot waits for screens to settle).
   const frame = async (name) => { console.log("capture:", name); await page.screenshot({ path: path.join(out, name + ".png") }); };
@@ -102,10 +102,11 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
-  if (process.env.DESIGN_THEME === "night") {
+  if (process.env.DESIGN_THEME === "night" || process.env.DESIGN_TEXT_SIZE === "larger") {
     await page.getByRole("tab", { name: "حسابي", exact: true }).click();
     await button("مظهر التطبيق").click();
-    await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (process.env.DESIGN_THEME === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
     await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
@@ -221,12 +222,16 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   mark("a governorate: its header pill, letter headers for eighteen areas and none for five; its search keeps to its areas, answers from the other governorates when it finds none, and an empty result leads back to the governorates");
 
   // 5) «غرس الدبوس»: the row plants the pin, the sheet goes down, both fields fill.
+  const skipped = page.getByText("اختاري المحافظة والمنطقة.", { exact: true });
+  assert.equal(await skipped.count(), 1, "the error from step 1 is still on the form behind the sheet");
   await radio("كفرسوسة").click();
   if (!reduced) {
     await page.waitForTimeout(180); await frame("place-06a-pin-falling");
     await page.waitForTimeout(160); await frame("place-06b-planted");
   }
   await sheet.waitFor({ state: "detached" });
+  // Cleared at the tap, under the sheet: it goes down onto a calm form, not one still saying «اختاري…» that then jumps.
+  assert.equal(await skipped.count(), 0, "the error is gone before the sheet goes down");
   await page.waitForTimeout(420);
   assert.deepEqual(await fields(), ["دمشق", "كفرسوسة"], "one tap fills the governorate and the area");
   await shot("place-07-landed");
