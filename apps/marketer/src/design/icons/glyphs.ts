@@ -73,9 +73,10 @@ export const bags: Record<"bag" | "basket" | "box", BagDrawing> = {
   },
   basket: {
     body: "M3.8 10h16.4l-1.6 8.7a2 2 0 0 1-2 1.6H7.4a2 2 0 0 1-2-1.6L3.8 10Z",
-    details: "M8.9 13.1v3.9M15.1 13.1v3.9",
+    // The slats keep to the sides so the leaf in the middle stays clear at 24 dp.
+    details: "M7.7 13.2v3.5M16.3 13.2v3.5",
     handle: "M7.2 10l3.2-5.2M16.8 10l-3.2-5.2",
-    leaf: "M11 17.1c-.2-1.6.7-2.8 2.3-3 .2 1.6-.7 2.8-2.3 3Z",
+    leaf: "M11.1 17.2c-.2-1.6.7-2.8 2.3-3 .2 1.6-.7 2.8-2.3 3Z",
     origin: "50% 41.7%",
     check: "M9.2 14.9l1.9 1.9 3.7-4",
     checkLength: 8.14,
