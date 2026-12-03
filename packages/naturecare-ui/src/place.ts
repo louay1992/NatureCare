@@ -67,12 +67,12 @@ export function comparePlaceNames(a: string, b: string) {
 }
 export const sortPlaces = <T extends { name: string }>(list: readonly T[]) => [...list].sort((a, b) => comparePlaceNames(a.name, b.name));
 
-/** The letter a place is listed under: its first letter after «ال», with every alef under «أ». */
+/** The letter a place is listed under: its first letter after «ال», with every alef under «أ»; a name that starts with
+ * anything else (a digit, a Latin letter) under one «#», which sorts after the Arabic letters. */
 export function letterOf(name: string) {
   const first = bareName(name)[0] ?? "";
   if (first === "ا") return "أ";
-  if (/[0-9]/.test(first)) return "#";
-  return first;
+  return first && ALPHABET.includes(first) ? first : "#";
 }
 /** Letter sections for a long list (more than `min` places); a short list reads better without headers. */
 export function groupByLetter<T extends { name: string }>(list: readonly T[], min = 12): { letter: string; items: T[] }[] | null {
