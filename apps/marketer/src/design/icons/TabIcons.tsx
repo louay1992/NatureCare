@@ -10,7 +10,7 @@
 // Reduced motion: the active state shows by colour, weight and label only; nothing moves.
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Circle, Path, Rect } from "react-native-svg";
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { bags, familyStroke, tintOpacity, weightOpacity } from "./glyphs";
 import { clipboard, house, orderPlus, person } from "./glyphs-products";
@@ -20,8 +20,11 @@ import { useEntrance, useIconMotion, useVisit } from "./runtime";
 import { useChange } from "./ProductIcons";
 
 const APath = Animated.createAnimatedComponent(Path);
-/** Each tab's motion starts this long after the bar's marker reaches it (`wait`, BottomNav's markerArrival). */
+/** Each tab's motion starts this long after the bar's marker reaches it (`wait`, BottomNav's markerArrival). Until it
+ *  starts, the icon keeps its whole drawing (a part is undrawn only as its own motion begins, on the marker). */
 const W = productTiming.selectDelay;
+/** A part's start pose, taken at once when its motion begins. */
+const jump = (to: number) => withTiming(to, { duration: 0, reduceMotion: ReduceMotion.System });
 const ARect = Animated.createAnimatedComponent(Rect);
 const ACircle = Animated.createAnimatedComponent(Circle);
 
@@ -77,8 +80,7 @@ function HomeGlyph({ size = 21, color, strokeWidth = familyStroke, active, play,
   const unit = size / 24;
   const roof = useSharedValue(1), lift = useSharedValue(0);
   const reduced = usePlay(play, fresh, () => {
-    roof.set(0.15);
-    roof.set(later(w, ease(1, 200)));
+    roof.set(later(w, sequence(jump(0.15), ease(1, 200))));
     lift.set(later(w, sequence(ease(-1.1, 100), ease(0, 200))));
   }, () => { halt(roof, lift); roof.set(1); lift.set(0); }, [roof, lift]);
   const on = useHighlight(active, reduced, wait);
@@ -142,7 +144,7 @@ function OrdersGlyph({ size = 21, color, strokeWidth = familyStroke, active, pla
   const lines = [l0, l1, l2];
   const reduced = usePlay(play, fresh, () => {
     clip.set(later(w, sequence(ease(0.7, 70), ease(0, 130))));
-    lines.forEach((l, i) => { l.set(0); l.set(later(w + 40 + i * 50, ease(1, 150))); });
+    lines.forEach((l, i) => l.set(later(w, sequence(jump(0), later(40 + i * 50, ease(1, 150))))));
   }, () => { halt(clip, ...lines); clip.set(0); lines.forEach((l) => l.set(1)); }, [clip, ...lines]);
   const on = useHighlight(active, reduced, wait);
   const clipY = clipboard.clip.y;
@@ -177,10 +179,8 @@ function AccountGlyph({ size = 21, color, strokeWidth = familyStroke, active, pl
   const palette = usePalette();
   const head = useSharedValue(1), shoulders = useSharedValue(1);
   const reduced = usePlay(play, fresh, () => {
-    head.set(0.1);
-    head.set(later(w, ease(1, 200)));
-    shoulders.set(0);
-    shoulders.set(later(w + 60, ease(1, 200)));
+    head.set(later(w, sequence(jump(0.1), ease(1, 200))));
+    shoulders.set(later(w, sequence(jump(0), later(60, ease(1, 200)))));
   }, () => { halt(head, shoulders); head.set(1); shoulders.set(1); }, [head, shoulders]);
   const on = useHighlight(active, reduced, wait);
   const headLength = person.headLength, half = person.shoulderHalf;

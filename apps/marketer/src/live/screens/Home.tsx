@@ -166,9 +166,9 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
                 style={({ pressed }) => [styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }, pressed && styles.pressed]}>
                 {({ pressed }) => <>
                   <View style={styles.categoryPhoto}>{picture ? <Image source={picture} contentFit="cover" style={StyleSheet.absoluteFill} />
-                    : <BrandIcon name="box" item={category.id} classic={{ draw: () => <Package color={color.brand} size={24} aria-hidden /> }} size={24} color={color.brand} />}</View>
+                    : <BrandIcon name="box" item={category.id} classic={{ draw: () => <Package color={color.brand} size={24} aria-hidden /> }} size={24} color={color.brand} testID="brand-icon-box-category" />}</View>
                   <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length === 1 ? "منتج واحد" : `${products.length} منتجات`}</Txt></View>
-                  <BrandIcon name="arrow" pressed={pressed} classic={{ draw: () => <ArrowLeft color={color.brand} size={16} /> }} size={16} color={color.brand} />
+                  <BrandIcon name="arrow" pressed={pressed} classic={{ draw: () => <ArrowLeft color={color.brand} size={16} /> }} size={16} color={color.brand} testID="brand-icon-arrow-category" />
                 </>}
               </Pressable>;
             })}

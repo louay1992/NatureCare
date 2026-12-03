@@ -23,7 +23,7 @@ function CategoryPhoto({ image, fallback, label, style }: { image?: string; fall
   return <View style={[styles.picture, style]}>
     {source ? <Image key={source} source={source} style={StyleSheet.absoluteFill} contentFit="cover"
       accessibilityLabel={label} cachePolicy="memory-disk" onError={() => setFailed((previous) => [...previous, source])} />
-      : <BrandIcon name="layers" selected={false} classic={{ draw: () => <Layers3 size={28} color={color.brand} /> }} size={28} color={color.brand} />}
+      : <BrandIcon name="layers" selected={false} classic={{ draw: () => <Layers3 size={28} color={color.brand} /> }} size={28} color={color.brand} testID="brand-icon-layers-category" />}
   </View>;
 }
 
@@ -76,13 +76,13 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
     <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery}
       onFocus={animated ? () => setFocusCount((count) => count + 1) : undefined}
       leading={({ ink }) => <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={18} strokeWidth={1.8} color={ink} aria-hidden /> }}
-        size={18} color={ink} />} />
+        size={18} color={ink} testID="brand-icon-search-categories" />} />
     <View style={styles.toolbar}>
       <Pressable accessibilityRole="button" accessibilityLabel="كل المنتجات" onPress={() => browse("")}
         style={({ pressed }) => [styles.allProducts, pressed && styles.pressed]}>
         {({ pressed }) => <>
           <BrandIcon name="layers" selected={false} pressed={pressed} classic={{ draw: () => <ShoppingBag size={18} color={color.brand} aria-hidden /> }}
-            size={18} color={color.brand} />
+            size={18} color={color.brand} testID="brand-icon-layers-all-products" />
           <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
           <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} pressed={pressed} />
@@ -92,7 +92,7 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
         {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Pressable key={option} accessible importantForAccessibility="yes" accessibilityRole="radio"
           accessibilityLabel={layouts[option]} accessibilityState={{ checked: option === layout }} aria-checked={option === layout} onPress={() => setLayout(option)}
           style={({ pressed }) => [styles.layoutOption, option === layout && styles.layoutSelected, pressed && styles.pressed]}>
-          {({ pressed }) => <BrandIcon name="layout" layout={option} selected={option === layout} size={18} color={option === layout ? color.onBrand : color.inkSoft}
+          {({ pressed }) => <BrandIcon name="layout" layout={option} selected={option === layout} size={18} color={option === layout ? color.onBrand : color.inkSoft} testID={`brand-icon-layout-${option}`}
             classic={{ draw: () => <MotionIcon icon={layoutIcons[option]} selected={option === layout} pressed={pressed}
               size={18} color={option === layout ? color.onBrand : color.inkSoft} /> }} />}
         </Pressable>)}

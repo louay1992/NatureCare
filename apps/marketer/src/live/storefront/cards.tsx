@@ -130,15 +130,17 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   // «متحرّك وتفاعلي»: the button's words change with its drawn mark (an add made behind the sheet shows both together
   // when she is back); the accessible name above changes at once. «كلاسيكي» keeps its words on the cart, as before.
+  // The mark is kept with its product: a list cell reused for another product shows that product's words at once.
   const animated = useIconStyle() === "animated";
-  const [mark, setMark] = useState(inCart);
-  const shown = animated ? mark : inCart;
+  const [mark, setMark] = useState({ item: product.id, inCart });
+  const shown = animated && mark.item === product.id ? mark.inCart : inCart;
+  const onMark = (value: boolean) => setMark({ item: product.id, inCart: value });
   const favoriteButton = <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
     selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)}
     brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />;
   // `drawn`: the animated mark's size (its badge reads at 18 on the card); the classic icon keeps `size`.
   const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
-    size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={setMark} />;
+    size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
   if (compact) {
     // A dense row: about seven products per screen instead of two.
     return (

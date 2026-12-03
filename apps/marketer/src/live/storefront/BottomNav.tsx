@@ -62,7 +62,7 @@ function trayOutline(width: number, height: number) {
  *  marker reaches it, and a tab the marker passes over stays readable on it. */
 function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center: number; children: React.ReactNode }) {
   const styles = useStyles();
-  const window = useAnimatedStyle(() => {
+  const opening = useAnimatedStyle(() => {
     const { x, scale, opacity } = pill.get();
     return { opacity, transform: [{ translateX: x - center }, { scale }] };
   });
@@ -71,7 +71,7 @@ function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center
     const { x, scale } = pill.get();
     return { transform: [{ scale: 1 / Math.max(scale, 0.01) }, { translateX: center - x }] };
   });
-  return <Animated.View pointerEvents="none" style={[styles.inkWindow, window]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
+  return <Animated.View pointerEvents="none" style={[styles.inkWindow, opening]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
 }
 
 function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress }: {

@@ -9,7 +9,7 @@ import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 
-import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -65,12 +65,18 @@ export function SearchClear({ query, clear }: { query: string; clear: () => void
   const { reduced, active } = useIconMotion();
   const [erasing, setErasing] = useState(0);
   const gone = useSharedValue(0);
-  const fade = useAnimatedStyle(() => ({ opacity: 1 - gone.get(), transform: [{ scale: 1 - 0.4 * gone.get() }] }));
+  // The × fades as it turns, holding its ink early (opacity falls with the square) so the turn reads over the field.
+  const fade = useAnimatedStyle(() => {
+    const g = gone.get();
+    return { opacity: 1 - g * g, transform: [{ scale: 1 - 0.4 * g }] };
+  });
   useEffect(() => {
     if (!erasing) return;
+    // Started in the same commit as the ×'s turn (ClearGlyph's `clears`), so the two run together.
+    gone.set(withTiming(1, { duration: eraseMs - 10, easing: Easing.linear, reduceMotion: ReduceMotion.System }));
     const timer = setTimeout(() => setErasing(0), eraseMs);
     return () => clearTimeout(timer);
-  }, [erasing]);
+  }, [erasing, gone]);
   useEffect(() => { if (query) { cancelAnimation(gone); gone.set(0); } }, [query, gone]);
   if (!animated) return query ? <IconButton icon={X} label="مسح البحث" onPress={clear} /> : null;
   const shown = Boolean(query);
@@ -81,7 +87,6 @@ export function SearchClear({ query, clear }: { query: string; clear: () => void
       <IconButton icon={X} label="مسح البحث" brand={{ name: "clear", size: 20, color: color.ink, clears: erasing }} onPress={() => {
         clear();
         if (reduced || !active) return;
-        gone.set(withTiming(1, { duration: eraseMs - 10, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
         setErasing((count) => count + 1);
       }} />
     </Animated.View>
