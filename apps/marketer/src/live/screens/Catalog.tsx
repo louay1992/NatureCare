@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
+import Animated from "react-native-reanimated";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles, X } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -11,6 +12,7 @@ import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBou
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
+import { BrandIcon, catalogueSight, clearExit, createListPlace, useIconStyle, useVisit } from "../../design/icons";
 
 function Filters({ filters, display, close, apply, countResults }: {
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
@@ -61,8 +63,10 @@ function Filters({ filters, display, close, apply, countResults }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, here = true }: {
   loading?: boolean;
+  /** The catalogue is on screen, not under a sheet or another screen (its icons enter and answer only then). */
+  here?: boolean;
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -105,6 +109,21 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current);
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, display.sort]);
+  // «متحرّك وتفاعلي»: the visit of the catalogue (entrances once per real visit), its focus and filter events, and
+  // which products are on screen (list icons enter on first visibility only, never off screen).
+  const animated = useIconStyle() === "animated";
+  const visit = useVisit("products", here);
+  const visitKey = visit ? `products:${visit}` : undefined;
+  const [focusCount, setFocusCount] = useState(0);
+  const [applied, setApplied] = useState(0);
+  // Grid ↔ list keeps her place: the first product on screen stays the first one after the change of columns
+  // (createListPlace); the same report tells the animated icons what is on screen.
+  const [place] = useState(() => createListPlace(catalogueSight, columns));
+  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken<Product[]>[] }) =>
+    place.viewable(viewableItems.filter((token) => token.isViewable && token.item).map((token) => ({ index: token.index, ids: token.item.map((product) => product.id) }))));
+  useEffect(() => { place.setHere(here); }, [here, place]);
+  useEffect(() => { place.setColumns(columns); }, [columns, place]);
+  useEffect(() => () => catalogueSight.clear(), []);
   const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
 
   if (loading && !catalog.products.length) return <CatalogSkeleton kind="products" productView={display.view} />;
@@ -113,15 +132,22 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View>
       <View style={styles.searchArea}>
         <View style={styles.searchBox}>
-          <Search size={20} color={color.inkSoft} />
+          <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
+            focus={focusCount} visit={visitKey} />
           <TextInput accessibilityLabel="بحث" placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} returnKeyType="search"
+            onFocus={animated ? () => setFocusCount((count) => count + 1) : undefined}
             placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
-          {Boolean(query) && <IconButton icon={X} label="مسح البحث" onPress={() => setQuery("")} />}
+          {Boolean(query) && (animated
+            ? <Animated.View exiting={clearExit}><IconButton icon={X} label="مسح البحث" onPress={() => setQuery("")}
+              brand={{ name: "clear", size: 20, color: color.ink }} /></Animated.View>
+            : <IconButton icon={X} label="مسح البحث" onPress={() => setQuery("")} />)}
         </View>
         <IconButton icon={SlidersHorizontal} label={active ? `الفلاتر والترتيب، ${active} مفعّلة` : "الفلاتر والترتيب"}
-          selected={active > 0} onPress={() => setChoosing(true)} />
+          selected={active > 0} onPress={() => setChoosing(true)}
+          brand={{ name: "filters", size: 20, color: active > 0 ? color.brand : color.ink, halo: active > 0 ? color.brandSoft : color.surface, active, open: choosing, applied }} />
         <IconButton icon={display.view === "grid" ? List : Grid2X2} label={display.view === "grid" ? "عرض القائمة" : "عرض الشبكة"}
-          onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })} />
+          onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })}
+          brand={{ name: "view", size: 20, color: color.ink, shows: display.view === "grid" ? "list" : "grid" }} />
       </View>
       {/* One row: "all", the marketing collections (gold, with a mark), then the categories. */}
       <View>
@@ -130,7 +156,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           return (
             <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={`مجموعة ${item.name}`}
               onPress={() => setCollection(chosen ? "" : item.id)} style={({ pressed }) => [styles.collection, chosen && styles.collectionActive, pressed && styles.pressed]}>
-              <Sparkles size={15} color={chosen ? color.onBrand : color.warning} />
+              <BrandIcon name="sparkles" classic={{ draw: () => <Sparkles size={15} color={chosen ? color.onBrand : color.warning} /> }} size={15}
+                color={chosen ? color.onBrand : color.warning} selected={chosen} />
               <Txt kind="small" tone={chosen ? "onBrand" : "ink"} style={styles.bold} numberOfLines={1}>{item.name}</Txt>
             </Pressable>
           );
@@ -154,6 +181,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View style={styles.flex}>
       {!scrollToolbar && toolbar}
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
+        initialScrollIndex={place.startRow(columns, rows.length)}
+        viewabilityConfig={viewability} onViewableItemsChanged={onViewable}
         keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={
@@ -166,17 +195,19 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
               <View key={item.id} style={styles.cell}>
                 <ProductTile product={item} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
                   hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[item.id]} open={open}
-                  toggleFavorite={toggleFavorite} quickAdd={quickAdd} />
+                  toggleFavorite={toggleFavorite} quickAdd={quickAdd} visit={visitKey} here={here} />
               </View>
             ))}
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
         )} />
       {choosing && <Filters filters={filters} display={display} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds).length} close={() => setChoosing(false)}
-        apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setChoosing(false); }} />}
+        apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setChoosing(false); setApplied((count) => count + 1); }} />}
     </View>
   );
 }
+
+const viewability = { itemVisiblePercentThreshold: 40 } as const;
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   collection: { ...rtlRow, minHeight: touch, gap: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.goldSoft },

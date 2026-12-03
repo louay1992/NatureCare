@@ -27,7 +27,7 @@ import { confirmOnDevice } from "./authProtection";
 import type { Protection } from "./screens/Protection";
 import { useSales } from "./sales";
 import { CartButton, CartStateMark, needsFollowUp } from "./parts";
-import { IconRuntime, bagHints, staggerDelay, useVisit } from "../design/icons";
+import { IconRuntime, bagHints, bagTarget, favoriteHints, flightClock, flightTarget, restoreFavorite, staggerDelay, useVisit } from "../design/icons";
 import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
@@ -117,11 +117,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   function animateCart(origin?: CartOrigin) {
     if (!origin || !cartTarget.current || !rootView.current) return;
     bagHints.emit({ type: "flight", at: Date.now() });
-    cartTarget.current.measureInWindow((x, y, width) => {
+    flightClock.started(Date.now());
+    // «متحرّك وتفاعلي»: the bag's own drawing is the target, so the thumbnail lands inside the bag, not between it and
+    // «السلة». Classic keeps the button as its target, exactly as before (flightTarget).
+    const drawing = bagTarget.get();
+    (drawing ?? cartTarget.current).measureInWindow((x, y, width, height) => {
       rootView.current?.measureInWindow((left, top) => {
         if (!mounted.current) return;
         setFlight({ origin: { ...origin, x: origin.x - left, y: origin.y - top },
-          x: x - left + width / 2 - origin.size / 2, y: y - top });
+          ...flightTarget({ x, y, width, height }, { left, top }, origin.size, drawing ? "drawing" : "button") });
       });
     });
   }
@@ -537,7 +541,19 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       else go(destination.value);
     }
   }
-  const toggleFav = (id: string) => savePrefs({ ...prefs, favorites: prefs.favorites.includes(id) ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] });
+  const toggleFav = (id: string) => {
+    const wasOn = prefs.favorites.includes(id);
+    const next = { ...prefs, favorites: wasOn ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] };
+    setPrefs(next);
+    // The heart follows the list at once (a reversible choice). A save that fails puts that product back as it was
+    // (every other change kept), and says so; the animated heart rolls back with a refusal.
+    persistPreferences(next).catch(() => {
+      if (!mounted.current) return;
+      favoriteHints.emit({ type: "failed", id, at: Date.now() });
+      setPrefs((current) => ({ ...current, favorites: restoreFavorite(current.favorites, id, wasOn) }));
+      toast.show({ title: "تعذّر حفظ المفضلة", message: "بقي المنتج كما كان. حاولي مجدداً.", meaning: "problem", durationMs: 3200 });
+    });
+  };
 
   function closeLogout() {
     setLogoutOpen(false);
@@ -619,7 +635,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             browse={browse} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top && browsingProducts ? "flex" : "none" }}>
-          <CatalogScreen key={catalogueVisit} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && browsingProducts && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} openCategories={() => setBrowsingProducts(false)} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />

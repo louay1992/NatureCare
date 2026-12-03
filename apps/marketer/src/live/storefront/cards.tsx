@@ -14,6 +14,7 @@ import { thumbOf } from "../parts";
 import { categoryCover } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
+import { BrandIcon } from "../../design/icons";
 import { customerPriceRange, type PriceDisplay } from "./pricing";
 
 export const mediaInfo = {
@@ -44,9 +45,12 @@ export function Categories({ places, selected, select, includeAll = true, lead }
           <Pressable key={place.id} accessibilityRole="button" accessibilityState={{ selected: active }}
             accessibilityLabel={place.name} onPress={() => select(place.id)}
             style={({ pressed }) => [styles.category, active && styles.categoryActive, pressed && styles.pressed]}>
-            {uri ? <Image source={uri} recyclingKey={uri} cachePolicy="memory-disk" contentFit="cover" style={styles.categoryImage} />
-              : !place.id ? <Layers3 size={16} color={color.brand} /> : null}
-            <Txt kind="small" tone={active ? "brand" : "ink"} style={active && styles.bold} numberOfLines={1}>{place.name}</Txt>
+            {({ pressed }) => <>
+              {uri ? <Image source={uri} recyclingKey={uri} cachePolicy="memory-disk" contentFit="cover" style={styles.categoryImage} />
+                : !place.id ? <BrandIcon name="layers" classic={{ draw: () => <Layers3 size={16} color={color.brand} /> }} size={16} color={color.brand}
+                  selected={active} pressed={pressed} /> : null}
+              <Txt kind="small" tone={active ? "brand" : "ink"} style={active && styles.bold} numberOfLines={1}>{place.name}</Txt>
+            </>}
           </Pressable>
         );
         return includeAll && index === 0 && lead ? <React.Fragment key="all">{chip}{lead}</React.Fragment> : chip;
@@ -55,7 +59,7 @@ export function Categories({ places, selected, select, includeAll = true, lead }
   );
 }
 
-function TileImage({ uri, name, compact }: { uri?: string; name: string; compact: boolean }) {
+function TileImage({ uri, name, compact, item, visit }: { uri?: string; name: string; compact: boolean; item: string; visit?: string }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
@@ -67,7 +71,8 @@ function TileImage({ uri, name, compact }: { uri?: string; name: string; compact
           cachePolicy="memory-disk" contentFit="cover" allowDownscaling
           transition={reduced ? 0 : 120} onError={() => fail(true)} style={StyleSheet.absoluteFill} />
       ) : (
-        <Box size={26} strokeWidth={1.3} color={color.inkFaint} />
+        <BrandIcon name="box" classic={{ draw: () => <Box size={26} strokeWidth={1.3} color={color.inkFaint} /> }} size={26} color={color.inkFaint}
+          item={item} visit={visit} />
       )}
       <NightDim />
     </View>
@@ -102,7 +107,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   );
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd }: {
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true }: {
   product: Product;
   compact: boolean;
   favorite: boolean;
@@ -113,6 +118,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   open: (product: Product) => void;
   toggleFavorite: (id: string) => void;
   quickAdd: (product: Product) => void;
+  /** The catalogue's visit and whether it is on screen («متحرّك وتفاعلي»: the placeholder enters, the add answers). */
+  visit?: string;
+  here?: boolean;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -121,14 +129,17 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const QuickIcon = inCart ? Check : PackagePlus;
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   const favoriteButton = <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
-    selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)} />;
+    selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)}
+    brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />;
+  const quickIcon = (size: number, halo: string, pressed: boolean) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
+    size={size} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} />;
   if (compact) {
     // A dense row: about seven products per screen instead of two.
     return (
       <View style={[styles.tile, styles.row]}>
         <Pressable accessibilityRole="button" accessibilityLabel={product.name} onPress={() => open(product)}
           style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
-          <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact />
+          <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <PointCampaign product={product} compact/><ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
@@ -137,7 +148,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         </Pressable>
         <View style={styles.rowActions}>
           {favoriteButton}
-          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)} style={[styles.rowQuick, { backgroundColor: color.brandSoft }]}><QuickIcon size={19} color={color.brand} /><Txt kind="caption" tone="brand">{inCart ? "تعديل" : "أضيفي"}</Txt></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)} style={[styles.rowQuick, { backgroundColor: color.brandSoft }]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{inCart ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
         </View>
       </View>
     );
@@ -146,7 +157,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     <View style={styles.tile}>
       <Pressable accessibilityRole="button" accessibilityLabel={product.name} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
-        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} />
+        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit} />
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
           <PointCampaign product={product} compact/><ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
@@ -156,8 +167,10 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <View style={styles.tileFooter}>
         <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)}
           style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
-          <QuickIcon size={16} color={color.brand} aria-hidden />
-          <Txt kind="caption" tone="brand" style={styles.bold}>{inCart ? "تعديل السلة" : "إضافة سريعة"}</Txt>
+          {({ pressed }) => <>
+            {quickIcon(16, color.surface, pressed)}
+            <Txt kind="caption" tone="brand" style={styles.bold}>{inCart ? "تعديل السلة" : "إضافة سريعة"}</Txt>
+          </>}
         </Pressable>
         {media.size > 0 && (
           <View style={styles.formats} accessible accessibilityLabel={Object.entries(mediaInfo).filter(([key]) => media.has(key)).map(([, info]) => info.label).join("، ")}>

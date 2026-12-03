@@ -13,6 +13,7 @@ import { coverOf } from "../parts";
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
+import { BrandIcon } from "../../design/icons";
 
 function CategoryPhoto({ image, fallback, label, style }: { image?: string; fallback?: string; label: string; style?: StyleProp<ViewStyle> }) {
   const color = usePalette();
@@ -57,13 +58,15 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
       styles.tile, layout === "list" ? styles.listTile : layout === "rail" ? { width: railWidth } : single ? styles.wide : styles.grid,
       pressed && styles.pressed,
     ]}>
-    <CategoryPhoto key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
-      style={layout === "list" ? styles.thumb : undefined} />
-    <View style={styles.text}>
-      <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
-      <Txt kind="caption" tone="soft">{item.count === 1 ? "منتج واحد" : `${item.count} منتجات`}</Txt>
-    </View>
-    {layout === "list" && <ArrowLeft color={color.brand} size={18} />}
+    {({ pressed }) => <>
+      <CategoryPhoto key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
+        style={layout === "list" ? styles.thumb : undefined} />
+      <View style={styles.text}>
+        <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
+        <Txt kind="caption" tone="soft">{item.count === 1 ? "منتج واحد" : `${item.count} منتجات`}</Txt>
+      </View>
+      {layout === "list" && <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft color={color.brand} size={18} /> }} size={18} color={color.brand} pressed={pressed} />}
+    </>}
   </Pressable>);
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     {offersEntry}
@@ -71,10 +74,12 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
     <View style={styles.toolbar}>
       <Pressable accessibilityRole="button" accessibilityLabel="كل المنتجات" onPress={() => browse("")}
         style={({ pressed }) => [styles.allProducts, pressed && styles.pressed]}>
-        <ShoppingBag size={18} color={color.brand} aria-hidden />
-        <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
-        <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
-        <ArrowLeft size={16} color={color.brand} aria-hidden />
+        {({ pressed }) => <>
+          <ShoppingBag size={18} color={color.brand} aria-hidden />
+          <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
+          <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
+          <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} pressed={pressed} />
+        </>}
       </Pressable>
       <View style={styles.control} accessible accessibilityRole="radiogroup" accessibilityLabel="طريقة عرض التصنيفات">
         {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Pressable key={option} accessible importantForAccessibility="yes" accessibilityRole="radio"

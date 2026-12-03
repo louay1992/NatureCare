@@ -105,6 +105,7 @@ export function Button({
   loadingIcon,
   completedIcon,
   glyph,
+  brandIcon,
 }: {
   title: string;
   onPress: () => void;
@@ -124,6 +125,9 @@ export function Button({
   completedIcon?: React.ReactNode;
   /** Shown instead of the send plane at rest (a refusal of the animated family after a failed send). */
   glyph?: React.ReactNode;
+  /** The animated family's icon in place of both the lucide icon and the spinner, one instance through loading, so its
+   *  motion can follow the real wait and result. */
+  brandIcon?: (state: { pressed: boolean; ink: string }) => React.ReactNode;
 }) {
   const color = usePalette();
   const look = useLook();
@@ -187,8 +191,9 @@ export function Button({
         {accent && <LinearGradient pointerEvents="none" colors={[color.onHero, "transparent"]} start={{ x: 1, y: 0 }}
           end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: 0.18 }]} />}
         {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
-        {loading && (loadingIcon ?? <ActivityIndicator color={l.fg} size="small" />)}
-        {Icon && !loading && !completed && <MotionIcon icon={Icon} pressed={pressed} size={19} color={l.fg} aria-hidden />}
+        {brandIcon && !completed && brandIcon({ pressed, ink: l.fg })}
+        {!brandIcon && loading && (loadingIcon ?? <ActivityIndicator color={l.fg} size="small" />)}
+        {!brandIcon && Icon && !loading && !completed && <MotionIcon icon={Icon} pressed={pressed} size={19} color={l.fg} aria-hidden />}
         {completed && (completedIcon ?? <SuccessCheck size={24} ink={l.fg} />)}
         {!(send && loading) && <Text
           maxFontSizeMultiplier={1.5}

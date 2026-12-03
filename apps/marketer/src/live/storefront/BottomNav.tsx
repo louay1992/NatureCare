@@ -12,6 +12,7 @@ import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
 import { liquidOutline, navigationCenter, navigationTarget } from "./navigationGeometry";
 import { MotionIcon } from "../../design/MotionIcon";
+import { BrandIcon, OrderPlusGlyph, orderPress, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
 
 export const tabLabels = {
   home: "الرئيسية",
@@ -52,7 +53,10 @@ function trayOutline(width: number, height: number) {
   ].join(" ");
 }
 
-function NavTab({ Icon, label, active, disabled, attention, floating, onPress }: {
+function NavTab({ name, Icon, label, active, disabled, attention, floating, play, onPress }: {
+  name: Tab;
+  /** «متحرّك وتفاعلي»: changes only when this tab is chosen (useTabMotion); the icon plays then, once. */
+  play: number;
   Icon: LucideIcon;
   label: string;
   active: boolean;
@@ -82,7 +86,8 @@ function NavTab({ Icon, label, active, disabled, attention, floating, onPress }:
     >
       {({ pressed }) => <>
         <Animated.View style={[styles.iconFrame, iconStyle, floating && active && styles.hiddenIcon]}>
-          <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} />
+          <BrandIcon name="tab" tab={name} active={active} play={play} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75}
+            classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />
           {attention && <View style={styles.dot} />}
         </Animated.View>
         <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel]}>{label}</Txt>
@@ -113,6 +118,11 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const dragOrigin = useSharedValue(0);
   const visibility = useSharedValue(current >= 0 ? 1 : 0);
   const press = useSharedValue(0);
+  // «متحرّك وتفاعلي»: only the tab being chosen plays; the new-order button rebounds and its plus turns.
+  const animatedIcons = useIconStyle() === "animated";
+  const tabMotion = useTabMotion(selected);
+  const rebound = useSharedValue(0);
+  const turn = useSharedValue(0);
   const swipe = useMemo(() => {
     const reset = () => cursor.set(timing(navigationCenter(layout.width, current), 230));
     return PanResponder.create({
@@ -157,8 +167,10 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     return { opacity: cross * visibility.get(), transform: [{ translateX: center - markerWidth / 2 }, { scale: 0.8 + cross * 0.2 }] };
   });
   const ActiveIcon = tabs[current]?.Icon ?? House;
+  // The floating marker keeps the last chosen tab while none is selected, so coming back to it replays nothing.
+  const markerTab = (tabs[current]?.key ?? tabMotion.last ?? "home") as Tab;
   const actionMotion = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 - press.get() * 0.09 }, { rotate: `${press.get() * 10}deg` }],
+    transform: animatedIcons ? [{ scale: 1 - press.get() * 0.06 + rebound.get() * 0.03 }] : [{ scale: 1 - press.get() * 0.09 }, { rotate: `${press.get() * 10}deg` }],
   }));
 
   return (
@@ -175,7 +187,8 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
               </Svg> }
             </View>
             <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.marker, mode === "curve" && styles.circleMarker, mode === "compact" && styles.shortMarker, marker]}>
-              {mode === "curve" && <><ActiveIcon size={23} strokeWidth={2.25} color={color.heroFrom} />
+              {mode === "curve" && <><BrandIcon name="tab" tab={markerTab} active play={tabPlay(tabMotion, markerTab)} fresh size={23} strokeWidth={2.25} color={color.heroFrom}
+                classic={{ draw: () => <ActiveIcon size={23} strokeWidth={2.25} color={color.heroFrom} /> }} />
                 {selected === "orders" && attention && <View style={styles.dot} />}</>}
             </Animated.View>
           </>
@@ -184,7 +197,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
           {tabs.map(({ key, Icon }, index) => (
             <Fragment key={key}>
               {index === 2 && <View style={styles.gap} />}
-              <NavTab Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
+              <NavTab name={key} play={tabPlay(tabMotion, key)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
                 floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)} />
             </Fragment>
           ))}
@@ -195,13 +208,13 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             accessibilityLabel="إنشاء طلب جديد"
             accessibilityState={{ disabled: orderDisabled }}
             disabled={orderDisabled}
-            onPressIn={() => press.set(timing(1, 100))}
-            onPressOut={() => press.set(timing(0, 210))}
+            onPressIn={() => { if (animatedIcons) orderPress.down(press); else press.set(timing(1, 100)); }}
+            onPressOut={() => { if (animatedIcons) orderPress.up(press, rebound, turn); else press.set(timing(0, 210)); }}
             onPress={() => { feedback(); newOrder(); }}
             style={[styles.action, mode === "compact" && styles.compactActionBody, orderDisabled && styles.pressed]}
           >
             <Animated.View style={[styles.actionCircle, mode === "compact" && styles.smallCircle, actionMotion]}>
-              <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />
+              {animatedIcons ? <OrderPlusGlyph size={28} color={inkOnAccent} turn={turn} /> : <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />}
             </Animated.View>
             <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.actionLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.5) }, mode === "compact" && styles.compactActionLabel]}>طلب جديد</Txt>
           </Pressable>
