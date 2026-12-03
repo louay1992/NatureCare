@@ -1,0 +1,155 @@
+// The Plus portal in the app (owner's brief 1.2): its memory on this phone, when it shows, and what it announces. The
+// shell places it over the four main tabs and draws the flight into Plus; this host decides the rest, so a touch, the
+// keyboard or a new event re-render only this small part, never the shell and its tabs.
+//
+// Visibility (the engine's portalVisibility): shown on «الرئيسية», «المنتجات», «طلباتي» and «حسابي»; hidden on every
+// other screen (order entry, the cart, checkout, a product, Plus itself), under the notifications centre, a sheet, a
+// toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
+// so scrolling and typing are never accompanied.
+import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Keyboard } from "react-native";
+import {
+  DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
+} from "@naturecare/ui";
+import { useReducedMotionSetting } from "../../../design/motion";
+import { useImpact } from "../../../design/Feedback";
+import { vault } from "../../vault";
+import type { Notice } from "../../storefront/activity";
+import type { Programme } from "../../programme";
+import type { PlusTarget } from "../place";
+import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } from "./memory";
+import { portalCapsule } from "./events";
+import { PlusPortal, type PortalHandle } from "./PlusPortal";
+
+/** The room the four main lists leave for the resting mark (portalInset), read by their scroll containers. */
+export const PortalInset = createContext({ top: 0, bottom: 0 });
+export const usePortalInset = () => useContext(PortalInset);
+
+/** How long a capsule stays beside the mark before it counts as announced (a tap announces it at once). */
+const CAPSULE_SHOWN = 7000;
+
+/** The portal's memory for this account on this phone: read once (the mark waits for it, so it never jumps from the
+ * default place to hers), written in order, and a failed write reported once so the shell can say so. */
+export function usePortalMemory(owner: string) {
+  const key = portalKey(owner);
+  const [state, setState] = useState<{ key: string; memory: PortalMemory; ready: boolean }>({ key, memory: DEFAULT_MEMORY, ready: false });
+  const [failed, setFailed] = useState(0);
+  const writes = useRef(Promise.resolve());
+  const latest = useRef(state.memory);
+  useEffect(() => {
+    let live = true;
+    void vault.get<unknown>(key).then(readMemory, () => DEFAULT_MEMORY).then((memory) => {
+      if (!live) return;
+      latest.current = memory;
+      setState({ key, memory, ready: true });
+    });
+    return () => { live = false; };
+  }, [key]);
+  const update = useCallback((change: (memory: PortalMemory) => PortalMemory) => {
+    const next = change(latest.current);
+    if (next === latest.current) return;
+    latest.current = next;
+    setState((current) => ({ ...current, memory: next }));
+    const write = writes.current.then(() => vault.set(key, next));
+    writes.current = write.catch(() => {});
+    write.catch(() => setFailed((n) => n + 1));
+  }, [key]);
+  const memory = state.key === key ? state.memory : DEFAULT_MEMORY;
+  return { memory, ready: state.key === key && state.ready, update, failed };
+}
+
+export type PortalHostHandle = {
+  /** A touch on the content: quiet for a moment. */
+  touched(): void;
+  /** Where Plus closes back to (the logo at its kept place, in the area's coordinates). */
+  restRect(): Rect | null;
+  /** The preview's scene gallery. */
+  play(id: SceneId): void;
+};
+
+export const PortalHost = React.forwardRef<PortalHostHandle, {
+  area: Size | null;
+  surface: PortalSurface;
+  overlay: boolean;
+  masked: boolean;
+  memory: PortalMemory;
+  ready: boolean;
+  update: (change: (memory: PortalMemory) => PortalMemory) => void;
+  notices: readonly Notice[] | null | undefined;
+  programme: Pick<Programme, "available" | "target"> | null | undefined;
+  /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one. */
+  open: (origin: Rect, target: PlusTarget | null, notice: string | null) => void;
+}>(function PortalHost({ area, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
+  const reduced = useReducedMotionSetting();
+  const impact = useImpact();
+  const portal = useRef<PortalHandle>(null);
+  const [keyboard, setKeyboard] = useState(false);
+  const [interacting, setInteracting] = useState(false);
+  const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
+    return () => { shown.remove(); hidden.remove(); clearTimeout(quietTimer.current); };
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    touched() {
+      clearTimeout(quietTimer.current);
+      setInteracting(true);
+      quietTimer.current = setTimeout(() => setInteracting(false), PORTAL_MOTION.quietAfter);
+    },
+    restRect: () => portal.current?.restRect() ?? null,
+    play: (id) => portal.current?.play(id),
+  }), []);
+
+  const visibility = ready ? portalVisibility({ surface, keyboard, overlay, locked: false, interacting }) : "hidden";
+  const spot = memory.spot ?? DEFAULT_SPOT;
+
+  // One real event at a time, announced once: it counts as announced after it has been beside the visible mark for a
+  // while, or when she taps it. Nothing is announced before the first-time introduction is answered.
+  const [now] = useState(() => Date.now());
+  const capsule = useMemo(() => (memory.intro ? portalCapsule({ notices, programme, seen: memory.seen, now }) : null), [memory.intro, memory.seen, notices, programme, now]);
+  const capsuleKey = capsule?.key;
+  useEffect(() => {
+    if (!capsuleKey || visibility !== "shown" || masked) return;
+    const timer = setTimeout(() => update((m) => withSeen(m, capsuleKey)), CAPSULE_SHOWN);
+    return () => clearTimeout(timer);
+  }, [capsuleKey, visibility, masked, update]);
+
+  const moveBy = useCallback((action: "left" | "right" | "reset") => {
+    update((m) => ({ ...m, spot: action === "reset" ? null : spotOnSide(m.spot ?? DEFAULT_SPOT, action) }));
+    AccessibilityInfo.announceForAccessibility(action === "reset" ? "عاد الشعار إلى موضعه الافتراضي" : action === "left" ? "نُقل الشعار إلى اليسار" : "نُقل الشعار إلى اليمين");
+  }, [update]);
+
+  return (
+    <PlusPortal ref={portal} area={area} visibility={visibility} masked={masked} personality={memory.personality} reduced={reduced} spot={spot} reserved={NO_ZONES}
+      capsule={capsule ? {
+        key: capsule.key, label: capsule.label,
+        onPress: () => {
+          update((m) => withSeen(m, capsule.key));
+          const origin = portal.current?.restRect();
+          if (origin) open(origin, capsule.target, capsule.notice);
+        },
+      } : null}
+      intro={ready && !memory.intro ? {
+        onEnter: () => {
+          update((m) => ({ ...m, intro: true }));
+          const origin = portal.current?.restRect();
+          if (origin) open(origin, null, null);
+        },
+        onLater: () => update((m) => ({ ...m, intro: true })),
+      } : null}
+      dragHint={!memory.hint} onDragHintShown={() => update((m) => ({ ...m, hint: true }))}
+      onOpen={(origin) => {
+        if (!memory.intro) update((m) => ({ ...m, intro: true }));
+        open(origin, null, null);
+      }}
+      onMove={(next: PortalSpot) => update((m) => ({ ...m, spot: next }))}
+      onLift={() => impact()}
+      onMoveBy={moveBy} />
+  );
+});
+
+/** No reserved zone inside the area today: the order button and the navigation bar sit below it, the top bar above it. */
+const NO_ZONES: readonly Rect[] = [];

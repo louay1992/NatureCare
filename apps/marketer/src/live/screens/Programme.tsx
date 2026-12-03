@@ -18,8 +18,9 @@ import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type
 import { CloudOff, Gift, Star, Target, TrendingUp } from "lucide-react-native";
 import { SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
-import Animated from "react-native-reanimated";
-import { useReducedMotionSetting } from "../../design/motion";
+import Animated, { FadeInUp } from "react-native-reanimated";
+import { PORTAL_MOTION } from "@naturecare/ui";
+import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { Banner, Button } from "../../design/kit";
 import { useCorners, usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
@@ -73,6 +74,10 @@ type Claim = Programme["claims"][number];
 /** Tab and section content: from 40% to full opacity on mount (a Reanimated CSS animation, painted from the first frame
  * on every platform). */
 const softIn = (ms: number) => ({ animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: ms, animationTimingFunction: "ease-out" }) as const;
+/** Plus arriving from the floating portal: the membership card, the tabs and the content rise into place one after the
+ * other (50 ms apart, 200 ms each, 10 dp) as the portal's surface melts away over them. */
+const portalArrival = (step: number) =>
+  FadeInUp.delay(step * PORTAL_MOTION.stagger).duration(200).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
 /** «مكافآتي»'s section, keyed by section: it fades in only once she changed section inside this tab (the tab's own fade
  * already carries the first one). */
 function SectionFade({ section, reduced, children }: { section: string; reduced: boolean; children: React.ReactNode }) {
@@ -120,6 +125,7 @@ export function ProgrammeScreen({
   focus,
   covered = false,
   cached,
+  arrival,
 }: {
   owner: string;
   hidden: boolean;
@@ -134,6 +140,8 @@ export function ProgrammeScreen({
   /** The programme as last read in this session (the account overview): shown, marked as not current, if Plus cannot
    * read it now. Never celebrated from. */
   cached?: Programme | null;
+  /** Opened from the floating portal (with motion): the content arrives in turn under the portal's surface. */
+  arrival?: "portal";
 }) {
   const c = usePalette(),
     s = useStyles(),
@@ -186,6 +194,19 @@ export function ProgrammeScreen({
     [party, setParty] = useState<{ tier: GardenTier; open: boolean } | null>(null);
   // The system setting, read again from the browser on the web export (Reanimated's hook may miss it there).
   const reduced = useReducedMotionSetting();
+  // The portal's arrival plays for the first moment only (what mounts later, a tab or a section, has its own fade), and
+  // the first tab's own fade gives way to it.
+  const [byPortal] = useState(arrival === "portal");
+  const [arriving, setArriving] = useState(byPortal);
+  useEffect(() => {
+    if (!arriving) return;
+    const timer = setTimeout(() => setArriving(false), 700);
+    return () => clearTimeout(timer);
+  }, [arriving]);
+  const [firstTab] = useState(nav.place.tab);
+  const [tabChanged, setTabChanged] = useState(false);
+  if (!tabChanged && nav.place.tab !== firstTab) setTabChanged(true);
+  const enter = (step: number) => (arriving ? portalArrival(step) : undefined);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null),
     layout = useRef({ y: 0, view: 0, tabs: -1, section: -1, sections: -1, card: -1, cardHeight: 0, want: false }),
     stored = useRef<CelebrationMemory | null | undefined>(undefined);
@@ -584,12 +605,14 @@ export function ProgrammeScreen({
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => void refresh()} tintColor={c.brand} />}
     >
-      <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
-        onPoints={() => choose("rewards")} onLevel={() => choose("goals")} bench={leadId != null || !!party} />
+      <Animated.View entering={enter(0)}>
+        <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
+          onPoints={() => choose("rewards")} onLevel={() => choose("goals")} bench={leadId != null || !!party} />
+      </Animated.View>
       {placeReady && (
-        <View onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
+        <Animated.View entering={enter(1)} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={TABS} value={tab} onChange={(next) => choose(next)} />
-        </View>
+        </Animated.View>
       )}
       {/* What concerns every tab: a copy that is not current, a failed refresh, the redeem waiting for its answer. */}
       {!firstLoad && !!error && (
@@ -604,7 +627,8 @@ export function ProgrammeScreen({
       {placeReady && (
         // The arriving tab starts at 40% and settles in 160 ms (a CSS animation on mount: no layout animation, so nothing is
         // lifted or offset while the page scrolls): never an empty frame, and no leaving copy that could still take a tap.
-        <Animated.View key={tab} style={[s.section, !reduced && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
+        <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined}
+          style={[s.section, !reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
           {tab === "invest" && <InvestIntro />}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade

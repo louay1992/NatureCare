@@ -48,6 +48,11 @@ import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
 import { noticePlace } from "./plus/place";
 import { PlusMark } from "./plus/PlusMark";
+import type { PlusTarget } from "./plus/place";
+import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from "./plus/portal/PortalHost";
+import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
+import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, pointOf, portalInset, type PortalSurface, type Rect } from "@naturecare/ui";
+import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -70,7 +75,7 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus };
+  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -156,6 +161,20 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [queuedId, setQueuedId] = useState<string>();
   const [checking, setChecking] = useState(false);
   const toast = useToast();
+  // NatureCare Plus's floating portal (plus/portal): its memory on this phone, the area it floats in (the content between
+  // the top bar and the navigation bar, in the root's coordinates), and the flight into Plus and back.
+  const portal = usePortalMemory(owner);
+  const portalHost = useRef<PortalHostHandle>(null);
+  const [portalArea, setPortalArea] = useState<{ width: number; height: number; y: number } | null>(null);
+  const [headerBottom, setHeaderBottom] = useState(64);
+  const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
+  const plusFlightRef = useRef<FlightHandle>(null);
+  const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
+  const setPlusFlight = useCallback((plan?: FlightPlan, focus?: ClubFocus) => {
+    plusFlightNow.current = plan ? { plan, covered: false, focus } : null;
+    setPlusFlightState(plan);
+  }, []);
+  const motionReduced = useReducedMotionSetting();
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
   const shippingOrders = useShippingOrders(updatedAt);
@@ -193,6 +212,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefKey = "prefs." + owner;
   const lastLayer = layers[layers.length - 1];
+  const layersNow = useRef(layers);
+  layersNow.current = layers;
   const notificationVisible = lastLayer?.k === "activity";
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
   const push = useCallback((l: Layer) => setLayers((ls) =>
@@ -203,15 +224,31 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const last = current[current.length - 1];
     return last?.k !== "wallet" || last.view === view ? current : [...current.slice(0, -1), { ...last, view }];
   }), []);
+  // Plus opened from the portal closes back into it: the surface shrinks to the mark's kept place while the logo flies
+  // home from the header (from wherever it is, when Back comes during the way in). Reduced motion: a plain fade.
+  const closeIntoPortal = useCallback(() => {
+    const last = layers[layers.length - 1];
+    if (last?.k !== "programme" || last.via !== "portal" || layers.length !== 1 || motionReduced || !portalArea) return;
+    const rest = portalHost.current?.restRect();
+    if (!rest) return;
+    const mark = plusMarkPlace?.width === viewportWidth ? plusMarkPlace : plusMarkEstimate(viewportWidth);
+    const flying = plusFlightNow.current?.plan.dir === "open" ? plusFlightRef.current?.current() : undefined;
+    const logoTo = { ...rest, y: rest.y + portalArea.y };
+    const veil = { x: 0, y: headerBottom, width: portalArea.width, height: portalArea.y + portalArea.height - headerBottom };
+    setPlusFlight({ id: Date.now(), dir: "close", logoFrom: flying ?? mark.logo, logoTo, wordFrom: mark.word, wordTo: wordAbove(logoTo), veilFrom: veil, veilTo: logoTo });
+  }, [layers, motionReduced, portalArea, viewportWidth, headerBottom, setPlusFlight]);
   const pop = useCallback(() => {
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
+    closeIntoPortal();
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
     if (confirmationId || queuedId) { setConfirmationId(undefined); setQueuedId(undefined); setLayers([]); setTab("orders"); }
     else setLayers((ls) => ls.slice(0, -1));
-  }, [confirmationId, queuedId, layers]);
+  }, [confirmationId, queuedId, layers, closeIntoPortal]);
   const go = (t: Tab) => {
     if (layers.some((layer) => layer.k === "wallet")) setUpdatedAt(Date.now());
     setConfirmationId(undefined); setQueuedId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false);
+    // A tab chosen during a flight ends it: the portal is back at once and nothing opens behind her.
+    if (plusFlightNow.current) setPlusFlight(undefined);
   };
   const browse = (id: string) => { setCategory(id); setBrowsingProducts(true); go("products"); };
   const openCheckout = () => {
@@ -436,12 +473,23 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {
+      // Back on the way into Plus, before it is there: the flight returns to the portal from where it is.
+      const flying = plusFlightNow.current;
+      if (flying?.plan.dir === "open" && !flying.covered) { plusFlightRef.current?.reverse(); return true; }
       if (layers.length) { pop(); return true; }
       if (tab !== "home") { setTab("home"); return true; }
       return false;
     });
     return () => h.remove();
   }, [layers.length, tab, pop]);
+  // Leaving the app mid-flight ends it at once (where it was going, or back where it came from).
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => { if (state !== "active") plusFlightRef.current?.finish(); });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (portal.failed) toast.show({ title: "تعذّر حفظ مكان الشعار على الهاتف", message: "يبقى في مكانه الآن، وقد يعود إلى موضعه السابق عند فتح التطبيق مجدداً.", meaning: "problem" });
+  }, [portal.failed, toast]);
 
   async function confirm() {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
@@ -469,6 +517,50 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") retry(); });
     return () => { clearInterval(timer); sub.remove(); };
   }, [sales.pending, reload]);
+
+  // ---- NatureCare Plus from the portal ----
+  /** The portal opens Plus from the mark's rectangle (the area's coordinates): the surface grows from there over the
+   * content, the logo flies to the Plus header, and Plus mounts under the surface once it covers the content. */
+  function openFromPortal(origin: Rect, target: PlusTarget | null, notice: string | null) {
+    if (notice) void readNotice(notice).then(() => refreshActivity()).catch(() => {});
+    const focus = target ? { ...target, at: Date.now() } : undefined;
+    if (motionReduced || !portalArea || layersNow.current.length || plusFlightNow.current) {
+      if (!layersNow.current.length) push({ k: "programme", focus, via: "portal" });
+      return;
+    }
+    const logoFrom = { ...origin, y: origin.y + portalArea.y };
+    const mark = plusMarkPlace?.width === viewportWidth ? plusMarkPlace : plusMarkEstimate(viewportWidth);
+    const veil = { x: 0, y: headerBottom, width: portalArea.width, height: portalArea.y + portalArea.height - headerBottom };
+    setPlusFlight({ id: Date.now(), dir: "open", logoFrom, logoTo: mark.logo, wordFrom: wordAbove(logoFrom), wordTo: mark.word, veilFrom: logoFrom, veilTo: veil }, focus);
+  }
+  const plusCovered = useCallback((id: number) => {
+    const flying = plusFlightNow.current;
+    if (flying?.plan.id !== id) return;
+    flying.covered = true;
+    // Something else opened during the flight (a tap that went through): Plus does not open behind it.
+    if (layersNow.current.length) { setPlusFlight(undefined); return; }
+    push({ k: "programme", focus: flying.focus, via: "portal" });
+  }, [push, setPlusFlight]);
+  const plusLanded = useCallback((id: number) => {
+    if (plusFlightNow.current?.plan.id === id) setPlusFlight(undefined);
+  }, [setPlusFlight]);
+  /** The Plus header reports where its logo and word sit: the flight on its way lands there, and the next one starts
+   * from the right place. */
+  const placePlusMark = useCallback((logo: Rect, word: Rect) => {
+    rootView.current?.measureInWindow((left, top) => {
+      const shift = (r: Rect) => ({ ...r, x: r.x - left, y: r.y - top });
+      plusMarkPlace = { width: viewportWidth, logo: shift(logo), word: shift(word) };
+      if (plusFlightNow.current?.plan.dir === "open") plusFlightRef.current?.retarget(plusMarkPlace.logo, plusMarkPlace.word);
+    });
+  }, [viewportWidth]);
+  const portalSurface: PortalSurface = top ? (top.k === "programme" ? "plus" : "layer") : tab;
+  // Hidden under anything that is over the tabs: the notifications centre, a sheet or panel, the quick product, a toast
+  // at the bottom, the cart's flight.
+  const portalOverlay = notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || !!quick || !!repeat || !!pricing ||
+    emptyCartHint || (!!added && tab === "products") || !!flight;
+  const portalSpot = portal.memory.spot ?? DEFAULT_SPOT;
+  const listInset = useMemo(() => (portalArea && portal.ready ? portalInset(pointOf(portalSpot, boundsOf(portalArea)), portalArea) : NO_INSET),
+    [portalArea, portal.ready, portalSpot]);
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
@@ -550,7 +642,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   return (
     <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
-      <View style={styles.header}>
+      <View style={styles.header} onLayout={(e) => setHeaderBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         <View style={styles.headerTitle}>
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
           {!top && tab === "home" ? (
@@ -563,7 +655,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             </>
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
-            <View style={styles.flex}><PlusMark compact={viewportWidth < 380} /></View>
+            <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlight?.dir === "open"} onPlaced={placePlusMark} /></View>
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
@@ -584,7 +676,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} onLayout={(e) => { const { width, height, y } = e.nativeEvent.layout; setPortalArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
+      <PortalInset.Provider value={listInset}>
+      <View style={{ flex: 1 }} onTouchStart={() => portalHost.current?.touched()}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
           <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
@@ -628,7 +722,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {top && top.k !== "activity" && (
           // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
           // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
-          <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)}
+          <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
+            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : screenTransition(prefs.storefront.transition)}
             exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
@@ -645,7 +740,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
-              focus={top.focus} covered={notificationVisible} cached={overview.programme} />}
+              focus={top.focus} covered={notificationVisible} cached={overview.programme} arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} />}
 
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
@@ -680,6 +775,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           </Animated.View>
         )}
       </View>
+      </PortalInset.Provider>
+      <PortalHost ref={portalHost} area={portalArea} surface={portalSurface} overlay={portalOverlay} masked={!!plusFlight}
+        memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
+      </View>
       {!!added && !top && tab === "products" && (
         <Animated.View entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.toast}>
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
@@ -694,6 +793,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           markAll={async () => { await readNotice(null); await refreshActivity(); }} />
       </NotificationCenter>}
       {flight && <CartFly key={flight.origin.x + ":" + flight.origin.y + ":" + cartCount} flight={flight} done={clearFlight} />}
+      {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
       {quick && (
         <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)}
@@ -740,6 +840,22 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     </View></FeedbackProvider>
   );
 }
+
+/** Plus from the portal with reduced motion: a plain crossfade, no flight. */
+const PORTAL_FADE = FadeIn.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const NO_INSET = { top: 0, bottom: 0 } as const;
+/** Where the Plus header's logo and word last were (the root's coordinates), for this window width. */
+let plusMarkPlace: { width: number; logo: Rect; word: Rect } | null = null;
+/** Before the Plus header has been laid out once: its logo and word from the header's own layout (16 dp padding, the
+ * 48 dp back button, an 8 dp gap, the 40 dp logo, or 36 dp below 380 dp, centred in the 64 dp bar). The first flight is
+ * retargeted to the measured place as soon as the header reports it. */
+function plusMarkEstimate(width: number) {
+  const size = width < 380 ? 36 : 40;
+  const logo = { x: width - space.lg - 48 - space.sm - size, y: 32 - size / 2, width: size, height: size };
+  return { width, logo, word: { x: logo.x - space.sm - 34, y: 32 - 20, width: 34, height: 15 } };
+}
+/** The portal's word «Plus» above a logo rectangle. */
+const wordAbove = (logo: Rect): Rect => ({ x: logo.x + logo.width / 2 - PORTAL_FRAME.wordWidth / 2, y: logo.y - PORTAL_FRAME.gap - 18, width: PORTAL_FRAME.wordWidth, height: 18 });
 
 function screenTransition(mode: StorefrontOptions["transition"]) {
   const transition = { fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode];

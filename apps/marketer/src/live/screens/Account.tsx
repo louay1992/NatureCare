@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { usePortalInset } from "../plus/portal/PortalHost";
 import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
@@ -76,6 +77,8 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
 }) {
+  // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
+  const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
@@ -108,7 +111,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
     <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
-    <RankScrollView contentContainerStyle={styles.page}>
+    <RankScrollView contentContainerStyle={[styles.page, { paddingTop: space.md + inset.top, paddingBottom: space.xl + inset.bottom }]}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}

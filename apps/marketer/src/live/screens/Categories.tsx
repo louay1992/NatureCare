@@ -1,5 +1,6 @@
 import { RtlRail } from "../storefront/RtlRail";
 import React, { useMemo, useState } from "react";
+import { usePortalInset } from "../plus/portal/PortalHost";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { ArrowLeft, Grid2X2, Layers3, List, Rows3, Search, ShoppingBag } from "lucide-react-native";
@@ -33,6 +34,8 @@ export type CategoryLayout = keyof typeof layouts;
 export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false, offersEntry }: {
   offersEntry?: React.ReactNode; loading?: boolean; catalog: Catalog; layout: CategoryLayout; setLayout: (layout: CategoryLayout) => void; browse: (category: string) => void;
 }) {
+  // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
+  const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
@@ -65,7 +68,7 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
     </View>
     {layout === "list" && <ArrowLeft color={color.brand} size={18} />}
   </Pressable>);
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: space.lg + inset.top, paddingBottom: space.lg + inset.bottom }]}>
     {offersEntry}
     <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery} />
     <View style={styles.toolbar}>

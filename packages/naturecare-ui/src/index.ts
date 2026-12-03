@@ -53,3 +53,7 @@ export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePi
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
+export { PORTAL_FRAME, PORTAL_MOTION, DEFAULT_SPOT, REST as PORTAL_REST, SCENES, SCENE_FAMILIES, buildScene, familyOf, pickScene, sceneGap, scenesFor, boundsOf, extentsOf,
+  pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, spotOnSide, sceneRoom, portalInset, portalStep, lagOf, tiltOf, lagRoom, settleMs, portalVisibility } from "./portal";
+export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
+  PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility } from "./portal";
