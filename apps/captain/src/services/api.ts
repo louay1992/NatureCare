@@ -26,6 +26,7 @@ import type {
   PaymentMethod,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
+import type { MethodQuote } from "../domain/shipping";
 import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
@@ -44,7 +45,8 @@ import type {
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 
-export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null };
+export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
+  fulfillment?: "shipping"; collection_fee?: number | null };
 /** A refusal that carries what changed (an order revision, a round), so the screen can show the difference. */
 export { expectedFailure };
 export class ConflictError extends Error {
@@ -151,6 +153,10 @@ const methods = {
   // Door delivery and Sham Cash (20261202150000). A server without them answers "not found": null / undefined.
   async confirmPayment(order: string, request: string) {
     return unwrap<PaymentResult>(await client.rpc("captain_confirm_payment", { p_order: order, p_request: request }));
+  },
+  /** What a change of method would do to the order: fee and total before and after (server 20261202220000). */
+  async paymentMethodQuote(order: string, method: PaymentMethod) {
+    return unwrap<MethodQuote>(await client.rpc("captain_payment_method_quote", { p_order: order, p_method: method }));
   },
   async changePaymentMethod(order: string, method: PaymentMethod, note: string, request: string) {
     return unwrap<PaymentResult>(await client.rpc("captain_change_payment_method", { p_order: order, p_method: method, p_note: note.trim() || null, p_request: request }));

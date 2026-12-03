@@ -10,7 +10,8 @@ window.calls=[];
 const answer=data=>Promise.resolve({data,error:null}),failure=message=>Promise.resolve({data:null,error:{message}});
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const P=uuid(900),A=uuid(901),C1=uuid(1),W1=uuid(3);
-const settings={supervisor_min:5,supervisor_max:15,door_delivery_enabled:false,door_delivery_fee:0,shamcash_enabled:false};
+const settings={supervisor_min:5,supervisor_max:15,door_delivery_enabled:false,door_delivery_fee:0,shamcash_enabled:false,
+ delivery_payment_methods:['cash'],shipping_payment_methods:['cash','shamcash_prepaid'],shipping_shamcash_code:null,shipping_shamcash_name:null};
 let account=null;
 const base={customer_address:'المزة، شارع 1',province_id:P,province:'دمشق',area_id:A,area:'المزة',created_at:'2026-12-02T08:00:00Z',status_at:'2026-12-02T08:00:00Z',order_source:'marketer_app',
  captain_id:C1,captain:'سامي',captain_phone:'0944000001',team_no:7,team:'فريق الشام',team_code:'SHAM2026',marketer:'ميرا',items_count:1,products:[{name:'ورد',qty:1}]};
@@ -46,7 +47,14 @@ window.supabase={createClient:()=>({
   if(name==='admin_products')return answer([{id:uuid(10),name:'ورد',price:45000}]);
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_team_filters')return answer({supervisors:[],managers:[],deputies:[]});
-  if(name==='admin_save_checkout_settings'){if(args.p_door_enabled&&!args.p_door_fee)return failure('حدّد أجرة التوصيل لباب المنزل قبل تفعيله');Object.assign(settings,{door_delivery_enabled:args.p_door_enabled,door_delivery_fee:args.p_door_fee,shamcash_enabled:args.p_shamcash_enabled});return answer({door_enabled:settings.door_delivery_enabled,door_fee:settings.door_delivery_fee,shamcash_enabled:settings.shamcash_enabled,prepaid_ready:null});}
+  if(name==='admin_save_checkout_settings'){if(args.p_door_enabled&&!args.p_door_fee)return failure('حدّد أجرة التوصيل لباب المنزل قبل تفعيله');Object.assign(settings,{door_delivery_enabled:args.p_door_enabled,door_delivery_fee:args.p_door_fee},args.p_shamcash_enabled==null?{}:{shamcash_enabled:args.p_shamcash_enabled});return answer({door_enabled:settings.door_delivery_enabled,door_fee:settings.door_delivery_fee,shamcash_enabled:settings.shamcash_enabled,prepaid_ready:null});}
+  if(name==='admin_save_payment_settings'){
+   if(!args.p_delivery.length||!args.p_shipping.length)return failure('أبقِ طريقة دفع واحدة على الأقل لكل نوع من الطلبات');
+   if(args.p_shipping.length===1&&args.p_shipping[0]==='shamcash_prepaid'&&!args.p_shipping_code)return failure('أضف رمز شام كاش لطلبات الشحن قبل جعل الدفع المسبق طريقتها الوحيدة');
+   Object.assign(settings,{delivery_payment_methods:args.p_delivery,shipping_payment_methods:args.p_shipping,shipping_shamcash_code:args.p_shipping_code,shipping_shamcash_name:args.p_shipping_code?args.p_shipping_name:null,
+    shamcash_enabled:args.p_delivery.some(m=>m!=='cash')});
+   return answer({delivery_methods:settings.delivery_payment_methods,shipping_methods:settings.shipping_payment_methods,shipping_code:settings.shipping_shamcash_code,shipping_account_name:settings.shipping_shamcash_name});
+  }
   if(name==='admin_captain_payment_accounts')return answer(account?[account]:[]);
   if(name==='admin_save_captain_payment_account'){account={captain_id:args.p_captain,code:args.p_code,account_name:args.p_name,updated_at:'2026-12-02T11:00:00Z'};return answer(account);}
   if(name==='admin_payment_breakdown')return answer(breakdown);
@@ -82,22 +90,44 @@ window.supabase={createClient:()=>({
   const lastCall=name=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).pop()?.[1],name);
   const shot=name=>page.screenshot({path:path.join(out,name+'.png'),fullPage:false});
 
-  // 1) Settings: the card says both options are off; the editor refuses a door option without a fee, then saves.
+  // 1) Settings: door delivery off and cash only for delivery orders; shipping offers cash to the company and prepaid,
+  // which waits for the administration's code. The door editor refuses a door option without a fee, then saves.
   await page.goto(origin+'/console#settings');
   const card=page.getByTestId('checkout-settings');
   await card.waitFor();
-  assert.match(await card.textContent(),/التوصيل لباب المنزل[\s\S]*غير متاح[\s\S]*الدفع بشام كاش[\s\S]*غير متاح/);
-  await card.getByRole('button',{name:'ضبط التوصيل والدفع'}).click();
+  assert.match(await card.textContent(),/التوصيل لباب المنزل[\s\S]*غير متاح[\s\S]*الدفع في طلبات التوصيل[\s\S]*نقداً عند الاستلام[\s\S]*الدفع في طلبات الشحن[\s\S]*نقداً لشركة الشحن[\s\S]*شام كاش مسبقاً[\s\S]*لم يُضف · الدفع المسبق للشحن معطّل/);
+  await card.getByRole('button',{name:'ضبط التوصيل لباب المنزل'}).click();
   await sheet.locator('[name=door_delivery_enabled]').check();
+  assert.equal(await sheet.locator('[name=shamcash_enabled]').count(),0,'payment methods have their own editor');
   await sheet.locator('button[type=submit]').click();
   await sheet.locator('#form-error',{hasText:'حدّد أجرة'}).waitFor();
   await sheet.locator('[name=door_delivery_fee]').fill('1500');
-  await sheet.locator('[name=shamcash_enabled]').check();
   await shot('console-checkout-settings-editor');
   await sheet.locator('button[type=submit]').click();
   await page.waitForFunction(()=>!document.querySelector('#sheet').open);
-  assert.deepEqual(await lastCall('admin_save_checkout_settings'),{p_door_enabled:true,p_door_fee:1500,p_shamcash_enabled:true});
+  assert.deepEqual(await lastCall('admin_save_checkout_settings'),{p_door_enabled:true,p_door_fee:1500,p_shamcash_enabled:null});
   await page.waitForFunction(()=>/متاح · أجرة إضافية/.test(document.querySelector('[data-testid="checkout-settings"]')?.textContent||''));
+
+  // The payment options shown in the apps: each kind keeps one method at least; prepaid-only shipping needs the code.
+  await card.getByRole('button',{name:'خيارات الدفع'}).click();
+  await sheet.getByTestId('shipping-methods-field').waitFor();
+  assert.equal(await sheet.locator('[name=shipping_shamcash_cod]').count(),0,'no Sham Cash on delivery for shipping');
+  await sheet.locator('[name=delivery_cash]').uncheck();
+  await sheet.locator('button[type=submit]').click();
+  await sheet.locator('#form-error',{hasText:'طريقة دفع واحدة'}).waitFor();
+  for(const m of ['delivery_cash','delivery_shamcash_cod','delivery_shamcash_prepaid'])await sheet.locator(`[name=${m}]`).check();
+  await sheet.locator('[name=shipping_cash]').uncheck();
+  await sheet.locator('button[type=submit]').click();
+  await sheet.locator('#form-error',{hasText:'أضف رمز شام كاش'}).waitFor();
+  await sheet.locator('[name=shipping_code]').fill('SC-SHIP-9001');
+  await sheet.locator('[name=shipping_name]').fill('NatureCare');
+  await shot('console-payment-settings-editor');
+  await sheet.locator('button[type=submit]').click();
+  await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  assert.deepEqual(await lastCall('admin_save_payment_settings'),{p_delivery:['cash','shamcash_cod','shamcash_prepaid'],p_shipping:['shamcash_prepaid'],p_shipping_code:'SC-SHIP-9001',p_shipping_name:'NatureCare'});
+  await page.waitForFunction(()=>/SC-SHIP-9001/.test(document.querySelector('[data-testid="checkout-settings"]')?.textContent||''));
+  assert.match(await card.getByTestId('delivery-methods').textContent(),/نقداً عند الاستلام[\s\S]*شام كاش عند الاستلام[\s\S]*شام كاش مسبقاً/);
+  assert.doesNotMatch(await card.getByTestId('shipping-methods').textContent(),/نقداً/,'shipping is prepaid only now');
   await card.scrollIntoViewIfNeeded();await shot('console-checkout-settings');
 
   // 2) A captain's Sham Cash code from his details.

@@ -11,11 +11,11 @@ import { AccessibilityInfo, Animated, BackHandler, Linking, Pressable, TextInput
 import Svg, { Path } from "react-native-svg";
 import { ScreenTransition, StateGlyph, ease, type TransitionKind } from "@naturecare/ui";
 import { Card, CopyButton, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, fitFont, toneColors, useTheme } from "./primitives";
-import { money } from "../domain/model";
+import { canChangePayment, money } from "../domain/model";
 import { api } from "../services/api";
 import {
   defaultBearer, failureReasons, isShipping, latinDigits, noOpsReason, normalizeWaybill, parseLoss, shippingOpRules, shippingOps, shippingStages,
-  defaultPickupReminderTemplate, stepIssue, trackingLink, waybillOk, type ShippingCompany, type ShippingDue, type ShippingOp, type StepIssue,
+  collectionLine, defaultPickupReminderTemplate, shippingAmounts, stepIssue, trackingLink, waybillOk, type ShippingAmounts, type ShippingCompany, type ShippingDue, type ShippingOp, type StepIssue,
 } from "../domain/shipping";
 import { cancelReasons, dueChip, groupOps, latestReceipt, needsReceiptUpdate, opFooterLabels, opTitles } from "../domain/shipping-flow";
 import type { ShippingReceipt } from "../domain/shipping-stock";
@@ -43,7 +43,7 @@ const noteIssueFields = ["reason", "note"];
 
 /** The officer's sheet for a shipping order: where the parcel is, and the next move the server allows. */
 export function ShippingSheet({
-  order, currency, readonly, onRun, onClose, onReassign, reassignAvailable = false, due, pickupTemplate, company: companyProp, phoneCountry, onReceiptUpdated,
+  order, currency, readonly, onRun, onClose, onReassign, onChangeMethod, reassignAvailable = false, due, pickupTemplate, company: companyProp, phoneCountry, onReceiptUpdated,
 }: {
   order: Order;
   currency: string;
@@ -54,6 +54,8 @@ export function ShippingSheet({
   onClose?: () => void;
   /** Opens the reassign screen (Engineer C). The entry card shows only when `reassignAvailable` is true. */
   onReassign?: () => void;
+  /** Opens «تغيير طريقة الدفع» (cash to the company or Sham Cash prepaid), offered until the hand-off. */
+  onChangeMethod?: () => void;
   reassignAvailable?: boolean;
   /** The server's due state of this order (header chip; «ذكّر الزبون بالاستلام» for `pickup`). */
   due?: { state: ShippingDue["state"]; days: number } | null;
@@ -120,8 +122,12 @@ export function ShippingSheet({
   const available = isShipping(order) ? shippingOps(order) : [];
   const stage = stageNow ? shippingStages[stageNow] : null;
   const link = trackingLink(company?.tracking_url, order.waybill_no);
-  const cod = Number(order.cod_amount ?? Number(order.items_total) + Number(order.delivery_fee));
-  const amountText = money(cod, currency);
+  // Every amount of the order (products, shipping, the collection fee, the total) and what the company collects: the
+  // total with cash, nothing when the customer paid the administration in advance by Sham Cash.
+  const amounts = shippingAmounts(order);
+  const cod = Number(order.cod_amount ?? amounts.due);
+  const amountText = money(amounts.prepaid ? amounts.total : cod, currency);
+  const prepaidWaiting = amounts.prepaid && !amounts.paid;
   const rule = op ? shippingOpRules[op] : null;
   const saving = phase === "saving";
   const locked = saving || uploading;
@@ -253,14 +259,22 @@ export function ShippingSheet({
         <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700" }}>{order.customer_name} · #{order.order_no}</Text>
       </View>
       {/* The amount sits in the header (one card, not two), so the next step is visible without scrolling. */}
-      <View accessible accessibilityLabel={`المبلغ على الزبون للشركة ${amountText}. لا تستلمه ولا يُسجَّل في عهدتك.`} style={{ gap: 0 }}>
+      <View accessible accessibilityLabel={`${amounts.headline} ${amountText}. ${amounts.prepaid ? "لا تحصّل الشركة شيئاً." : "لا تستلمه ولا يُسجَّل في عهدتك."}`} style={{ gap: 0 }}>
         <View style={[s.row, { alignItems: "baseline" }]}>
-          <Text style={[s.muted, { flex: 1 }]}>يدفعه الزبون للشركة</Text>
+          <Text style={[s.muted, { flex: 1 }]}>{amounts.headline}</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
             style={{ fontWeight: "700", fontSize: fitFont(amountText, 22), lineHeight: 30, fontVariant: ["tabular-nums"] }}>{amountText}</Text>
         </View>
-        <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>لا تستلمه ولا يُسجَّل في عهدتك؛ تحصّله الشركة وتحوّله للإدارة.</Text>
+        <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{amounts.prepaid
+          ? prepaidWaiting ? "يحوّله الزبون لرمز شام كاش الإدارة، وتؤكده الإدارة قبل تسليم الشحنة للشركة. لا تحصّل الشركة شيئاً." : "أكّدت الإدارة الدفع؛ لا تحصّل الشركة شيئاً من الزبون."
+          : "لا تستلمه ولا يُسجَّل في عهدتك؛ تحصّله الشركة وتحوّله للإدارة."}</Text>
       </View>
+      <AmountRows amounts={amounts} currency={currency} />
+      {onChangeMethod && !readonly && canChangePayment(order) ? (
+        <View style={[s.row, { justifyContent: "flex-start" }]}>
+          <PillButton testID="shipping-change-method" kind="outline" icon="swap" label="تغيير طريقة الدفع" onPress={onChangeMethod} />
+        </View>
+      ) : null}
       {stage ? (
         <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}${chip ? "، " + chip.label : ""}`} accessibilityLiveRegion="polite" style={[s.row, { flexWrap: "wrap" }]}>
           <StatusBadge label={stage.label} tone={stage.tone} />
@@ -307,7 +321,7 @@ export function ShippingSheet({
         <View style={s.row}>
           <ShippingGlyph name={stageNow ? stageGlyph[stageNow] : "truck"} size={22} color={colors.primary} />
           <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontWeight: "700", fontSize: 15, lineHeight: 22 }}>{order.customer_name} · #{order.order_no}</Text>
-          <Text accessibilityLabel={`المبلغ على الزبون للشركة ${amountText}`} numberOfLines={1} style={{ fontWeight: "700", fontSize: 15, lineHeight: 22, fontVariant: ["tabular-nums"], flexShrink: 0 }}>{amountText}</Text>
+          <Text accessibilityLabel={`${amounts.headline} ${amountText}`} numberOfLines={1} style={{ fontWeight: "700", fontSize: 15, lineHeight: 22, fontVariant: ["tabular-nums"], flexShrink: 0 }}>{amountText}</Text>
         </View>
         {stage ? (
           <View accessible accessibilityLabel={`مرحلة الشحنة: ${stage.label}`} style={[s.row, { flexWrap: "wrap" }]}>
@@ -364,9 +378,12 @@ export function ShippingSheet({
     <View style={{ gap: 12 }}>
       <StepHeader title={opTitles[op]} glyph={rule.glyph} tone={rule.tone} onBack={back} disabled={locked} />
       <Text style={s.muted}>{rule.hint}</Text>
+      {op === "handoff" && prepaidWaiting ? (
+        <Text accessibilityRole="alert" style={[s.muted, { color: colors.warning }]}>الزبون اختار الدفع المسبق بشام كاش ولم تؤكده الإدارة بعد؛ لا تسلّم الشحنة للشركة قبل تأكيد الدفع.</Text>
+      ) : null}
       <View pointerEvents={fieldsLocked ? "none" : "auto"} style={{ gap: 12, opacity: fieldsLocked ? 0.6 : 1 }}>
         {rule.form === "confirm" ? (
-          <ConfirmFields order={order} amountText={amountText} infoOk={infoOk} amountOk={amountOk} onInfo={setInfoOk} onAmount={setAmountOk}
+          <ConfirmFields order={order} amounts={amounts} currency={currency} amountText={amountText} infoOk={infoOk} amountOk={amountOk} onInfo={setInfoOk} onAmount={setAmountOk}
             error={issue?.field === "confirm" ? issue.message : ""} shake={fieldShake.x} locked={fieldsLocked} />
         ) : null}
         {rule.form === "waybill" ? (
@@ -408,7 +425,7 @@ export function ShippingSheet({
       <Card style={{ gap: 8, backgroundColor: colors.soft }}>
         <Text style={{ fontWeight: "700" }}>{opTitles[op]}</Text>
         {op === "delivery_failed" || op === "cancel_by_customer" ? <Line label="السبب" value={note.trim()} /> : null}
-        {op === "deliver" ? <Line label="المبلغ" value={amountText} /> : null}
+        {op === "deliver" ? <Line label="المبلغ" value={amounts.prepaid ? "مدفوع مسبقاً بشام كاش" : amountText} /> : null}
         {op === "receive_return" ? (
           <>
             <Line label="الحالة" value="تم إرجاعه، الزبون لم يستلم" />
@@ -503,6 +520,33 @@ function StepHeader({ title, glyph, tone, onBack, disabled }: { title: string; g
       <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.fill, alignItems: "center", justifyContent: "center" }}>
         <ShippingGlyph name={glyph} size={22} color={t.ink} />
       </View>
+    </View>
+  );
+}
+
+/** The order's amounts, line by line: products, shipping fee, the collection fee (on both), the total and the payment. */
+function AmountRows({ amounts, currency }: { amounts: ShippingAmounts; currency?: string }) {
+  const { s } = useTheme();
+  // Sham Cash prepaid carries a collection fee of 0, shown with its reason (owner, 2 December 2026).
+  const fee = collectionLine({ collection_fee: amounts.collection, payment_method: amounts.prepaid ? "shamcash_prepaid" : "cash" });
+  const rows: [string, string, boolean?, string?][] = [
+    ["قيمة المنتجات", money(amounts.products, currency)],
+    ["أجرة الشحن", money(amounts.shipping, currency)],
+    ...(fee ? [["رسوم التحصيل", money(fee.amount, currency), false, fee.amount ? undefined : fee.note] as [string, string, boolean, string?]] : []),
+    ["الإجمالي", money(amounts.total, currency), true],
+    ["الدفع", amounts.method],
+  ];
+  return (
+    <View testID="shipping-amounts" style={{ gap: 2 }}>
+      {rows.map(([label, value, strong, note]) => (
+        <View key={label} accessible accessibilityLabel={`${label} ${value}${note ? "، " + note : ""}`}>
+          <View style={[s.row, { alignItems: "baseline" }]}>
+            <Text style={[s.muted, { flex: 1, fontSize: 13, lineHeight: 20 }]}>{label}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }}>{value}</Text>
+          </View>
+          {note ? <Text testID="shipping-collection-note" style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{note}</Text> : null}
+        </View>
+      ))}
     </View>
   );
 }
@@ -648,8 +692,9 @@ function AnimatedCheck({ progress, color, width = 2.6 }: { progress: Animated.Va
 }
 
 /** The confirm move: the customer's details and the amount to read out, and TWO explicit checks (info right, amount confirmed). */
-function ConfirmFields({ order, amountText, infoOk, amountOk, onInfo, onAmount, error, shake, locked }: {
-  order: Order; amountText: string; infoOk: boolean; amountOk: boolean; onInfo: (v: boolean) => void; onAmount: (v: boolean) => void; error: string; shake: Animated.Value; locked: boolean;
+function ConfirmFields({ order, amounts, currency, amountText, infoOk, amountOk, onInfo, onAmount, error, shake, locked }: {
+  order: Order; amounts: ShippingAmounts; currency?: string; amountText: string; infoOk: boolean; amountOk: boolean; onInfo: (v: boolean) => void; onAmount: (v: boolean) => void;
+  error: string; shake: Animated.Value; locked: boolean;
 }) {
   const { colors, s } = useTheme();
   return (
@@ -659,13 +704,14 @@ function ConfirmFields({ order, amountText, infoOk, amountOk, onInfo, onAmount, 
         {order.customer_phone ? <Line label="الهاتف" value={order.customer_phone} ltr /> : null}
         {order.customer_address ? <Line label="العنوان" value={order.governorate && order.customer_address && !order.customer_address.includes(order.governorate) ? `${order.governorate}، ${order.customer_address}` : order.customer_address} /> : null}
         <View style={[s.row, { alignItems: "baseline" }]}>
-          <Text style={[s.muted, { minWidth: 72 }]}>المبلغ</Text>
+          <Text style={[s.muted, { minWidth: 72 }]}>الإجمالي</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontWeight: "700", fontSize: fitFont(amountText, 22), fontVariant: ["tabular-nums"] }}>{amountText}</Text>
         </View>
+        <AmountRows amounts={amounts} currency={currency} />
       </Card>
       <Animated.View style={{ gap: 8, transform: [{ translateX: shake }] }}>
         <CheckRow testID="shipping-check-info" on={infoOk} label="المعلومات صحيحة" detail="الاسم والهاتف والعنوان كما قالها الزبون" onToggle={() => { onInfo(!infoOk); buzz("select"); }} disabled={locked} />
-        <CheckRow testID="shipping-check-amount" on={amountOk} label="المبلغ مؤكد" detail={`الزبون وافق على دفع ${amountText} للشركة`} onToggle={() => { onAmount(!amountOk); buzz("select"); }} disabled={locked} />
+        <CheckRow testID="shipping-check-amount" on={amountOk} label="المبلغ مؤكد" detail={amounts.prepaid ? `الزبون وافق على ${amountText} ويدفعه بشام كاش مسبقاً` : `الزبون وافق على دفع ${amountText} للشركة مع رسوم التحصيل`} onToggle={() => { onAmount(!amountOk); buzz("select"); }} disabled={locked} />
         <FieldError message={error} />
       </Animated.View>
     </View>

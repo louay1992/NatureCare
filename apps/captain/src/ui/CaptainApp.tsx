@@ -998,11 +998,14 @@ function AppContent() {
     show(note || eta ? "الطلب الآن قيد التوصيل، وحُفظت خطتك" : "الطلب الآن قيد التوصيل");
   }
   /** Applies a payment result to the order in the snapshot; a confirmation asked by a delivery continues to it. */
-  function paymentSaved(o: Order, r: PaymentResult, forDelivery = false) {
-    const next: Order = { ...o, payment_method: r.method, payment_status: r.status, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null) };
+  function paymentSaved(o: Order, r: PaymentResult, forDelivery = false, message?: string) {
+    const next: Order = { ...o, payment_method: r.method, payment_status: r.status, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null),
+      ...(r.fulfillment === "shipping" && r.collection_fee !== undefined ? { collection_fee: r.collection_fee } : {}) };
     setOverlay(null);
-    show(r.status === "paid" ? "تم تأكيد الدفع؛ لا تحصيل عند الباب" : r.changed === false ? "لم تتغير طريقة الدفع" : "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
+    show(r.status === "paid" ? "تم تأكيد الدفع؛ لا تحصيل عند الباب" : r.changed === false ? "لم تتغير طريقة الدفع" : message || "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
     if (forDelivery && r.status === "paid") return next;
+    // A shipping order's total and stage follow the method on the server (its fee, a new confirmation): read them back.
+    if (r.fulfillment === "shipping") { void model.refresh(); return null; }
     void model.mutate(async () => null, (snap) => ({ ...snap, orders: snap.orders.map((x) => (x.id === o.id ? { ...x, ...next } : x)) }))
       .catch(() => void model.refresh());
     return null;
@@ -2059,6 +2062,7 @@ function AppContent() {
           onClose={() => setOverlay(null)}
           onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${opTitles[op]}: تم`, false)}
           onReassign={() => setOverlay({ kind: "reassign", order: o })}
+          onChangeMethod={model.readonly ? undefined : () => setOverlay({ kind: "payment-method", order: o })}
           reassignAvailable={Boolean(shippingMatches[o.id]?.length)}
           due={shippingDue.map[o.id] ?? null}
           pickupTemplate={prefs.pickupReminderTemplate}
@@ -2109,7 +2113,7 @@ function AppContent() {
               const paid = paymentSaved(o, r, overlay.forDelivery);
               if (paid) changeStatus(paid, "delivered");
             }} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
-        : <PaymentMethodSheet key={o.id} order={o} onClose={close} onDone={(r) => paymentSaved(o, r)} />;
+        : <PaymentMethodSheet key={o.id} order={o} currency={currency} onClose={close} onDone={(r, message) => paymentSaved(o, r, false, message)} />;
     }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);

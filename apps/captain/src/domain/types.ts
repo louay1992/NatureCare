@@ -58,6 +58,9 @@ export interface Order {
   shipping_stage?: ShippingStage | null;
   waybill_no?: string | null;
   cod_amount?: number | null;
+  /** The company's collection fee on products and shipping together, inside `total` (20261202210000): paid by the
+   *  customer with cash; 0 when paid in advance; null when the company has no fee bands. */
+  collection_fee?: number | null;
   cod_state?: "not_due" | "due_from_carrier" | "settled" | "written_off";
   return_loss_bearer?: "naturecare" | "captain" | null;
   return_loss_amount?: number | null;

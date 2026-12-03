@@ -8,7 +8,7 @@ import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submis
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
 import { createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
-import type { CheckoutOptions, OptionsPacket, PaymentCode } from "./storefront/checkoutOptions";
+import type { CheckoutOptions, OptionsPacket, PaymentCode, PaymentMethod } from "./storefront/checkoutOptions";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -158,6 +158,7 @@ export const service = {
     () => requestRpc("marketer_order_revisions", { p_order: order }), readOrderRevisions,
   ), signal),
   // With a delivery and payment choice the order goes through the v2 functions (20261202150000); without one, as before.
+  // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
   quote: (province: string, area: string, items: Item[], options?: OptionsPacket) =>
     options
       ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: items, p_options: options })
@@ -176,7 +177,9 @@ export const service = {
     if (!data || typeof data !== "object") return null;
     const o = data as CheckoutOptions;
     return { door_enabled: o.door_enabled === true, door_fee: Number(o.door_fee) || 0, shamcash_enabled: o.shamcash_enabled === true,
-      prepaid_ready: typeof o.prepaid_ready === "boolean" ? o.prepaid_ready : null };
+      prepaid_ready: typeof o.prepaid_ready === "boolean" ? o.prepaid_ready : null,
+      ...(Array.isArray(o.methods) ? { methods: o.methods.filter((m): m is PaymentMethod => m === "cash" || m === "shamcash_cod" || m === "shamcash_prepaid") } : {}),
+      ...(o.fulfillment === "shipping" ? { fulfillment: "shipping" as const, shipping_company: typeof o.shipping_company === "string" ? o.shipping_company : null } : {}) };
   },
   /** The captain's Sham Cash code for her own prepaid order, while it waits for the payment. */
   paymentCode: (order: string) => rpc<PaymentCode>("commerce_order_payment_code", { p_order: order }),

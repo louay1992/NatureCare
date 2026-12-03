@@ -1,6 +1,9 @@
 // Door delivery and Sham Cash payments (owner batch, 2 December 2026; server 20261202150000), against synthetic
 // server answers only: order tags, the door choice and its fee confirmation, the home address, each payment method,
-// the review, the prepaid code with copy and WhatsApp, and «تم الدفع» after the captain confirms.
+// the review, the prepaid code with copy and WhatsApp, and «تم الدفع» after the captain confirms. Then a shipping area
+// (servers 20261202200000 and 20261202210000): the company in place of the delivery choice, no street address, a payment
+// step with cash to the company (its collection fee on products and shipping) or Sham Cash in advance to the
+// administration's code, never Sham Cash on delivery; and a shipping order's amounts in its detail.
 // REVIEW_PAYMENT=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -14,11 +17,16 @@ function createPaymentFixture() {
   const base = { customer_phone: "0933111222", customer_address: "المزة - شارع الجلاء", customer_note: null, assignment_reason: null,
     province: "دمشق", area: "المزة", area_id: "a1", adjustments: [], created_at: now() };
   const order = (o) => { o.items_total = o.items.reduce((a, i) => a + i.unit_price * i.qty, 0); o.total = o.items_total + o.delivery_fee; return o; };
+  // The company's collection fee bands, on products and shipping together (as shipping_fee_for).
+  const collect = (amount) => (amount > 50000 ? 1500 : 1000);
+  const shipPay = (method, status, collection) => ({ delivery_mode: "street", door_fee: 0, area_fee: 7000, method, status, fulfillment: "shipping",
+    collection_fee: collection, method_label: method === "cash" ? "نقداً لشركة الشحن عند الاستلام" : "شام كاش مسبقاً" });
   const state = {
     quotes: [], submits: [], codeReads: 0, paidAfterSubmit: false,
     options: { door_enabled: true, door_fee: 1500, shamcash_enabled: true },
     catalog: { categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }],
-      areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }, { id: "a2", name: "دمّر", province_id: "pr1", delivery_fee: 6000 }],
+      areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }, { id: "a2", name: "دمّر", province_id: "pr1", delivery_fee: 6000 },
+        { id: "a3", name: "قدسيا", province_id: "pr1", delivery_fee: 7000 }],
       products: [{ id: "p1", name: "كريم مرطّب", category_id: "c1", description: "كريم يومي", price: 45000, max_profit: 5000, max_order_qty: 6, media: [] }] },
     orders: [
       order({ ...base, id: "d1", order_no: 301, status: "assigned", customer_name: "سلمى الحلبي", delivery_fee: 6500, items: [line("p1", "كريم مرطّب", 1, 50000, 5000)],
@@ -27,6 +35,8 @@ function createPaymentFixture() {
         payment: pay("door", "shamcash_cod", "due", 1500) }),
       order({ ...base, id: "d3", order_no: 303, status: "assigned", customer_name: "هبة يوسف", delivery_fee: 5000, items: [line("p1", "كريم مرطّب", 1, 45000, 0)],
         payment: pay("street", "shamcash_prepaid", "paid") }),
+      ((o) => { o.total += 1500; return o; })(order({ ...base, id: "d4", order_no: 304, status: "assigned", customer_name: "سامر الحمصي", customer_address: "", area: "قدسيا", area_id: "a3",
+        delivery_fee: 7000, items: [line("p1", "كريم مرطّب", 1, 46000, 1000)], payment: shipPay("cash", "due", 1500) })),
     ],
   };
   const find = (id) => state.orders.find((o) => o.id === id);
@@ -36,15 +46,29 @@ function createPaymentFixture() {
     if (name === "commerce_catalog") { j(state.catalog); return true; }
     if (name === "marketer_order_history" || name === "commerce_my_orders") { j(state.orders); return true; }
     if (name === "commerce_my_order_events") { j([{ status: "assigned", at: now(), kind: "created" }]); return true; }
+    if (name === "marketer_shipping_orders") { j(state.orders.filter((o) => o.payment?.fulfillment === "shipping").map((o) => ({ order_id: o.id, stage: "awaiting_handoff",
+      company: "زاجل", waybill_no: null, has_notice: false, update_pending: false, returned_unclaimed: false, reassigned: false }))); return true; }
     if (name === "commerce_checkout_options") {
       const area = body().p_area;
-      j({ ...state.options, prepaid_ready: area ? area === "a1" : null });
+      if (area === "a3") j({ door_enabled: false, door_fee: 0, shamcash_enabled: true, prepaid_ready: true, methods: ["cash", "shamcash_prepaid"], fulfillment: "shipping",
+        shipping_company: "زاجل" });
+      else j({ ...state.options, prepaid_ready: area ? area === "a1" : null });
       return true;
     }
     if (name === "commerce_quote_order_v2") {
       const input = body(); state.quotes.push(input);
       const items = input.p_items.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 45000 + i.profit, profit: i.profit }));
       const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
+      if (input.p_area === "a3") {
+        // As the server: a shipping area takes the street only, cash to the company or Sham Cash in advance, and names its company.
+        const method = input.p_options.payment_method;
+        if (input.p_options.delivery_mode !== "street" || !["cash", "shamcash_prepaid"].includes(method)) { r.fulfill({ status: 400, contentType: "application/json",
+          body: JSON.stringify({ code: "P0001", message: "طلب الشحن لا يُدفع بشام كاش عند الاستلام؛ اختاري الدفع نقداً لشركة الشحن أو شام كاش مسبقاً" }) }); return true; }
+        const collection = method === "cash" ? collect(itemsTotal + 7000) : 0;
+        j({ revision: "v2-shipping-" + method, items_total: itemsTotal, area_fee: 7000, door_fee: 0, delivery_fee: 7000, total: itemsTotal + 7000 + collection, delivery_mode: "street",
+          payment_method: method, payment_status: method === "cash" ? "due" : "awaiting", fulfillment: "shipping", shipping_company: "زاجل", collection_fee: collection, items });
+        return true;
+      }
       const door = input.p_options.delivery_mode === "door" ? 1500 : 0;
       j({ revision: "v2-" + input.p_options.delivery_mode + "-" + input.p_options.payment_method, items_total: itemsTotal, area_fee: 5000, door_fee: door,
         delivery_fee: 5000 + door, total: itemsTotal + 5000 + door, delivery_mode: input.p_options.delivery_mode, payment_method: input.p_options.payment_method, items });
@@ -54,11 +78,14 @@ function createPaymentFixture() {
       const packet = body(); state.submits.push(packet);
       const id = "n-" + packet.p_request.slice(0, 8);
       if (!find(id)) {
-        const door = packet.p_options.delivery_mode === "door" ? 1500 : 0;
-        state.orders.unshift(order({ ...base, id, order_no: 310, status: "assigned", customer_name: packet.p_customer.name, customer_phone: packet.p_customer.phone,
-          customer_address: packet.p_customer.address, delivery_fee: 5000 + door,
+        const door = packet.p_options.delivery_mode === "door" ? 1500 : 0, ship = packet.p_area === "a3", fee = ship ? 7000 : 5000 + door;
+        const method = packet.p_options.payment_method, status = method === "shamcash_prepaid" ? "awaiting" : "due";
+        const placed = order({ ...base, id, order_no: 310 + state.submits.length - 1, status: "assigned", customer_name: packet.p_customer.name, customer_phone: packet.p_customer.phone,
+          customer_address: packet.p_customer.address, delivery_fee: fee,
           items: packet.p_items.map((i) => line(i.product_id, "كريم مرطّب", i.qty, 45000 + i.profit, i.profit)),
-          payment: pay(packet.p_options.delivery_mode, packet.p_options.payment_method, packet.p_options.payment_method === "shamcash_prepaid" ? "awaiting" : "due", door) }));
+          payment: ship ? shipPay(method, status, 0) : pay(packet.p_options.delivery_mode, method, status, door) });
+        if (ship && method === "cash") { placed.payment.collection_fee = collect(placed.total); placed.total += placed.payment.collection_fee; }
+        state.orders.unshift(placed);
       }
       j(id);
       return true;
@@ -67,9 +94,11 @@ function createPaymentFixture() {
       state.codeReads++;
       const o = find(body().p_order);
       const open = o.payment.status === "awaiting";
+      // A shipping order is paid to the administration's code; a delivery order to its captain's.
+      const admin = o.payment.fulfillment === "shipping";
       j({ order_id: o.id, order_no: o.order_no, total: o.total, customer_name: o.customer_name, customer_phone: o.customer_phone, status: o.payment.status,
-        paid_at: o.payment.status === "paid" ? now() : null, order_status: o.status, available: open,
-        code: open ? "SC-7781-4410" : null, account_name: open ? "سامي الكابتن" : null });
+        paid_at: o.payment.status === "paid" ? now() : null, order_status: o.status, available: open, payee: admin ? "administration" : "captain",
+        code: open ? (admin ? "SC-SHIP-9001" : "SC-7781-4410") : null, account_name: open ? (admin ? "NatureCare" : "سامي الكابتن") : null });
       return true;
     }
     return false;
@@ -210,6 +239,97 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   assert.equal(await page.getByTestId("prepaid-code").count(), 0, "the code is hidden once paid");
   await shot("payment-14-paid");
   mark("after the captain's confirmation the card shows «تم الدفع» and hides the code");
+
+  // 5) A shipping area: the company in place of the delivery choice and the street address, then its own payment step.
+  await button("العودة إلى طلباتي").click();
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await button("كل المنتجات").click().catch(() => {});
+  await button("كريم مرطّب").first().click();
+  await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
+  await button("أضيفي إلى السلة").click();
+  await button("عرض السلة").click();
+  await button("إتمام الطلب").click();
+  await page.fill('input[aria-label="اسم الزبون"]', "عادل المصري");
+  await page.fill('input[aria-label="رقم موبايل الزبون"]', "0955777888");
+  await button("التالي").click();
+  await button("اختاري المحافظة").click();
+  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
+  await button("اختاري المنطقة").click();
+  await page.getByRole("radio", { name: "قدسيا", exact: true }).click();
+  await page.getByTestId("shipping-notice").waitFor();
+  await visible("شحن عبر زاجل").waitFor();
+  await visible("تحمل شركة الشحن الطلب إلى فرعها، ويستلمه الزبون من هناك ويدفع نقداً للشركة أو بشام كاش مسبقاً. لا حاجة لعنوان في الشارع.").waitFor();
+  assert.equal(await page.getByTestId("delivery-mode").count(), 0, "no street or door choice in a shipping area");
+  assert.equal(await page.getByText("عنوان نقطة الاستلام في الشارع", { exact: true }).filter({ visible: true }).count(), 0, "no street address");
+  await visible("الشحن").waitFor();
+  await shot("payment-15-shipping-place");
+  await button("التالي: طريقة الدفع").click();
+  await page.getByTestId("payment-method").waitFor();
+  await page.getByRole("radio", { name: /^نقداً لشركة الشحن/ }).waitFor();
+  await page.getByRole("radio", { name: /^شام كاش مسبقاً/ }).waitFor();
+  assert.equal(await page.getByRole("radio", { name: /عند الاستلام،/ }).filter({ visible: true }).count(), 0, "no Sham Cash on delivery for shipping");
+  assert.equal(await page.getByTestId("shamcash-timing").count(), 0);
+  // Each card carries a lit note on the collection fee that glows again and again (still under reduced motion).
+  assert.equal(await page.getByTestId("ship-pay-cash-glow").innerText(), "تُضاف رسوم تحصيل للطلب");
+  assert.equal(await page.getByTestId("ship-pay-prepaid-glow").innerText(), "لا تُحسب رسوم تحصيل للطلب");
+  const halo = () => page.getByTestId("ship-pay-cash-glow-halo").evaluate((el) => Number(getComputedStyle(el).opacity));
+  const glows = [await halo()];
+  for (let i = 0; i < 4; i++) { await page.waitForTimeout(450); glows.push(await halo()); }
+  if (report.reducedMotion) assert.ok(glows.every((g) => Math.abs(g - glows[0]) < 0.01 && g > 0.1), "reduced motion: lit and still " + glows);
+  else assert.ok(Math.max(...glows) - Math.min(...glows) > 0.08, "the note glows again and again " + glows);
+  await shot("payment-16-shipping-payment");
+  await button("مراجعة السعر وأجرة الشحن").click();
+  await visible("يدفعه الزبون لشركة الشحن").waitFor();
+  await visible("أجرة الشحن").waitFor();
+  await visible("رسوم التحصيل").waitFor();
+  await visible("تحسبها شركة الشحن على قيمة المنتجات وأجرة الشحن معاً (53,000 ل.س).").waitFor();
+  await visible("54,500 ل.س").waitFor();
+  await visible("نقداً لشركة الشحن عند الاستلام").waitFor();
+  await visible("قدسيا · شحن عبر زاجل").waitFor();
+  assert.equal(await page.getByText("أجرة التوصيل", { exact: true }).filter({ visible: true }).count(), 0, "no delivery wording");
+  assert.equal(fixture.quotes.at(-1).p_area, "a3");
+  assert.deepEqual(fixture.quotes.at(-1).p_options, { delivery_mode: "street", payment_method: "cash" }, "cash to the company is chosen first, without a tap");
+  await shot("payment-17-shipping-review-cash");
+  mark("shipping cash: the collection fee is computed on products and shipping (53,000) and added to what the customer pays the company (54,500)");
+
+  await button("تعديل البيانات").click();
+  await page.getByRole("radio", { name: /^شام كاش مسبقاً/ }).click();
+  await visible("بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب.").waitFor();
+  await button("مراجعة السعر وأجرة الشحن").click();
+  await visible("يحوّله الزبون مسبقاً بشام كاش").waitFor();
+  await visible("53,000 ل.س").waitFor();
+  // Paid in advance: the collection fee is shown as 0, with why and what a later change to cash would do.
+  assert.match(await page.getByTestId("collection-row").innerText(), /رسوم التحصيل\s*0\s*ل\.س/);
+  await visible("لا تُحسب رسوم التحصيل مع الدفع المسبق بشام كاش. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب.").waitFor();
+  assert.deepEqual(fixture.quotes.at(-1).p_options, { delivery_mode: "street", payment_method: "shamcash_prepaid" });
+  await shot("payment-18-shipping-review-prepaid");
+  await button("تأكيد وإرسال الطلب").click();
+  await visible("شحن عبر زاجل · من فرع الشركة").waitFor();
+  await page.getByTestId("prepaid-code").waitFor();
+  assert.equal(await page.getByTestId("prepaid-code").innerText(), "SC-SHIP-9001");
+  await visible("رمز شام كاش للإدارة (طلبات الشحن)").waitFor();
+  const shipped = fixture.submits.at(-1);
+  assert.equal(fixture.submits.length, 2);
+  assert.equal(shipped.p_revision, "v2-shipping-shamcash_prepaid");
+  assert.deepEqual(shipped.p_options, { delivery_mode: "street", payment_method: "shamcash_prepaid" });
+  assert.equal(shipped.p_customer.address, "", "a shipping order goes without a street address");
+  await button("إرسال الرمز للزبون عبر واتساب").click();
+  await page.waitForFunction(() => window.__opened.length > 1);
+  const shipText = decodeURIComponent((await page.evaluate(() => window.__opened.at(-1))).split("text=")[1]);
+  assert.match(shipText, /SC-SHIP-9001/); assert.match(shipText, /تؤكد الإدارة الدفع وتُشحن طلبيتك/); assert.match(shipText, /53,000/);
+  await shot("payment-19-shipping-sent-prepaid");
+  await visible("0 ل.س · لا تُحسب مع الدفع المسبق").waitFor();
+  mark("shipping prepaid: collection fee 0 with its reason, v2 with street and prepaid, the administration's code on the receipt and in the customer's message");
+
+  // 6) A shipping order's detail: products, shipping fee, collection fee and the total the company collects.
+  await button("العودة إلى طلباتي").click();
+  await button("طلب 304، سامر الحمصي، شحن، بانتظار التسليم لشركة الشحن").click().catch(async () => { await page.getByRole("button", { name: /^طلب 304،/ }).first().click(); });
+  await visible("رسوم التحصيل").waitFor();
+  await visible("يدفعه الزبون لشركة الشحن").waitFor();
+  await visible("54,500 ل.س").waitFor();
+  await visible("نقداً لشركة الشحن عند الاستلام").waitFor();
+  await shot("payment-20-shipping-detail");
+  mark("shipping order detail: products, shipping fee, collection fee 1,500 and the total 54,500 the company collects");
 
   fs.writeFileSync(path.join(out, "payment-review.json"), JSON.stringify(report, null, 2));
 }

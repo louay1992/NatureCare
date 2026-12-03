@@ -80,9 +80,16 @@ export function prepaidPaid(o: Partial<Pick<Order, "payment_method" | "payment_s
 export function awaitingPayment(o: Partial<Pick<Order, "payment_method" | "payment_status" | "status">>) {
   return o.payment_method === "shamcash_prepaid" && o.payment_status !== "paid" && !["delivered", "cancelled", "returned"].includes(o.status ?? "");
 }
-/** The captain may change the method while the order is open and not paid in advance. */
-export function canChangePayment(o: Pick<Order, "status" | "order_source"> & Partial<Pick<Order, "payment_method" | "payment_status">>) {
+/** The captain may change the method while the order is open and not paid in advance; a shipping order only until it is
+ *  handed to the company, which takes it with its amount (server 20261202210000). */
+export function canChangePayment(o: Pick<Order, "status" | "order_source"> & Partial<Pick<Order, "payment_method" | "payment_status" | "fulfillment_type" | "shipping_stage">>) {
+  if (o.fulfillment_type === "shipping" && !["awaiting_confirmation", "awaiting_handoff"].includes(o.shipping_stage ?? "")) return false;
   return !!o.payment_method && openStatuses.includes(o.status) && !["personal_wallet", "captain_sale"].includes(o.order_source ?? "") && !prepaidPaid(o);
+}
+/** «تأكيد الدفع» is the captain's for a payment to his own account; a shipping order is paid to the administration's code,
+ *  so the administration confirms it. */
+export function officerConfirms(o: Partial<Pick<Order, "payment_method" | "payment_status" | "status" | "fulfillment_type">>) {
+  return awaitingPayment(o) && o.fulfillment_type !== "shipping";
 }
 /** The line under the amount on a card. */
 export function collectLabel(o: Pick<Order, "order_source" | "status"> & Partial<Pick<Order, "payment_method" | "payment_status">>, open: boolean) {
