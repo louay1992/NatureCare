@@ -36,7 +36,7 @@ export function useBellBeat(state: BellState) {
   useEffect(() => {
     if (!state.seq) return;
     const give = (kind: BadgeBeat["kind"]) => { next.current += 1; setBeat({ kind, seq: next.current }); };
-    if (state.motion === "arrive") { timers.clear(); give("pulse"); }
+    if (state.motion === "arrive" || state.motion === "quiet") { timers.clear(); give("pulse"); }
     else if (state.motion === "batch") { timers.clear(); timers.after(320, () => give("pulse")); }
     else if (state.motion === "readOne") give("tick");
   }, [state.seq, state.motion, timers]);
@@ -61,6 +61,7 @@ export function BellGlyph({ state, size = 20, color, pressed = false, delay = 0,
   const slash = useSharedValue(state.mode === "muted" ? 1 : 0);
   const warn = useSharedValue(state.mode === "denied" ? 1 : 0);
   const ringUntil = useRef(0);
+  const lastMode = useRef(state.mode);
 
   const swing = (amplitudes: number[], ms: number[], wait = 0) => {
     halt(dome, clapper);
@@ -82,37 +83,46 @@ export function BellGlyph({ state, size = 20, color, pressed = false, delay = 0,
         swing([-g, 2, 0], [160, 150, 170], delay);
         break;
       case "ring":
-        swing([-r, r * 0.85, -r * 0.5, r * 0.22, 0], [90, 120, 110, 100, 170], delay);
+        // 480 ms: a short ring for what is waiting.
+        swing([-r, r * 0.7, -r * 0.3, 0], [90, 115, 105, 170], delay);
         break;
       case "arrive":
-        swing([-a, a * 0.9, -a * 0.55, a * 0.3, -a * 0.1, 0], [90, 125, 115, 105, 95, 170]);
+        // 440 ms: clearer than the entrance, still a state change, not a show.
+        swing([-a, a * 0.75, -a * 0.35, 0], [80, 110, 100, 150]);
         break;
       case "batch":
-        // The ring of the burst keeps going; only a bell that is still rings a little.
-        if (Date.now() > ringUntil.current) swing([-r, r * 0.7, -r * 0.3, 0], [90, 115, 105, 160]);
+      case "quiet":
+        // A burst within the window, or an arrival while app alerts are muted: the badge answers, the bell does not ring.
         break;
       case "readAll":
-        swing([-4, 0], [120, 220]);
+        swing([-4, 0], [120, 200]);
         break;
-      case "mode":
+      case "mode": {
+        const from = lastMode.current;
         halt(slash, warn);
-        slash.set(ease(state.mode === "muted" ? 1 : 0, 260));
-        warn.set(state.mode === "denied" ? weigh(1) : ease(0, 160));
-        if (state.mode !== "on") swing([-6, 0], [120, 240]);
+        slash.set(ease(state.mode === "muted" ? 1 : 0, from === "muted" ? 200 : 260));
+        // From muted to refused: the slash leaves first, then the warning comes (never half of each at once).
+        const wait = from === "muted" && state.mode === "denied" ? 380 : 0;
+        warn.set(state.mode === "denied" ? later(wait, weigh(1)) : ease(0, 160));
+        if (state.mode !== "on") swing([-6, 0], [120, 220]);
         break;
+      }
       default:
         break;
     }
   };
   const playRef = useRef(play);
   useEffect(() => { playRef.current = play; });
-  useEffect(() => { if (state.seq) playRef.current(); }, [state.seq]);
+  useEffect(() => {
+    if (state.seq) playRef.current();
+    lastMode.current = state.mode;
+  }, [state.seq, state.mode]);
 
   // Press: a tangible tip of the dome, the clapper answering. The centre opens at once.
   useEffect(() => {
     if (reduced) return;
-    if (pressed) { halt(dome, clapper); dome.set(ease(-8, iconTiming.press)); clapper.set(ease(-12, iconTiming.press + 30)); }
-    else if (Date.now() > ringUntil.current) { dome.set(weigh(0, "swing")); clapper.set(later(iconTiming.lag, weigh(0, "swing"))); }
+    if (pressed) { halt(dome, clapper); dome.set(ease(-8, iconTiming.press)); clapper.set(later(iconTiming.lag / 2, ease(-8, iconTiming.press))); }
+    else if (Date.now() > ringUntil.current) { dome.set(ease(0, iconTiming.release)); clapper.set(later(iconTiming.lag / 2, ease(0, iconTiming.release))); }
   }, [pressed, reduced, dome, clapper]);
 
   useEffect(() => {
@@ -127,7 +137,13 @@ export function BellGlyph({ state, size = 20, color, pressed = false, delay = 0,
   useEffect(() => () => halt(dome, clapper, slash, warn), [dome, clapper, slash, warn]);
 
   const domeStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${dome.get()}deg` }] }));
-  const clapperStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${clapper.get()}deg` }] }));
+  // The clapper lags the dome but never leaves its mouth: its angle stays within clapperSlack° of the dome's.
+  const slack = iconAmplitude.clapperSlack;
+  const clapperStyle = useAnimatedStyle(() => {
+    const d = dome.get();
+    const offset = Math.max(-slack, Math.min(slack, clapper.get() - d));
+    return { transform: [{ rotate: `${d + offset}deg` }] };
+  });
   const slashDash = dash(bell.slashLength);
   const slashProps = useAnimatedProps(() => ({ strokeDashoffset: slashDash.hidden * (1 - slash.get()) }));
   const slashHalo = useAnimatedProps(() => ({ strokeDashoffset: slashDash.hidden * (1 - slash.get()) }));

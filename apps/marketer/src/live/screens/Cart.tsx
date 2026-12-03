@@ -12,7 +12,7 @@ import { useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { BrandLoading } from "../../design/BrandLoading";
 import { ValuePulse } from "../../design/ValuePulse";
 import { MotionIcon } from "../../design/MotionIcon";
-import { BagGlyph, bagHints, iconTiming, useIconStyle, type OrderSend } from "../../design/icons";
+import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/icons";
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -249,11 +249,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // «متحرّك وتفاعلي»: the send button waits, confirms and refuses with the family's bag. The check appears only on the
   // confirmation, which exists only once the server created the order; a failed send shows the bag objecting.
   const animatedIcons = useIconStyle() === "animated";
+  // A failed send keeps the bag's warning mark on the button until she sends again (beside the reason above it).
   const [sendFailed, setSendFailed] = useState(false);
-  const failTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(failTimer.current), []);
-  const sendBag = (order: OrderSend) => animatedIcons
-    ? <BagGlyph state={{ count: sales.cart.length }} order={order} shape={cartShape} size={26} color={color.onBrand} accent={color.onBrand} testID={`brand-order-${order}`} />
+  const sendBag = (order?: OrderSend) => animatedIcons
+    ? <BagGlyph state={{ count: sales.cart.length }} order={order} shape={cartShape} size={26} color={color.onBrand} accent={color.onBrand} testID={`brand-order-${order ?? "ready"}`} />
     : undefined;
   const c = sales.customer;
   const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
@@ -353,16 +352,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     } catch (e) { setFieldError((e as Error).message); }
   }
   async function send() {
-    clearTimeout(failTimer.current);
     setSendFailed(false);
     setPrepaidSent(!wallet && !!q?.payment_method && choice.payment === "shamcash_prepaid");
     setSentShipping(!wallet && q?.fulfillment === "shipping" ? shippingLine(q) : "");
     const sent = await confirm();
     // Not sent (refused, cancelled or no answer): the bag objects for a moment beside the reason above.
-    if (sent === false && animatedIcons) {
-      setSendFailed(true);
-      failTimer.current = setTimeout(() => setSendFailed(false), iconTiming.problem + 400);
-    }
+    if (sent === false && animatedIcons) setSendFailed(true);
   }
   if (confirmationId && confirmationWallet) {
     const placed = walletOrders?.find((order) => order.id === confirmationId);
@@ -560,7 +555,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />
           </> : <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
-            loadingIcon={sendBag("sending")} glyph={sendFailed ? sendBag("failed") : undefined}
+            loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
             disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>

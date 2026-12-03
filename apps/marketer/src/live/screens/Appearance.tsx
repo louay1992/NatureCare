@@ -28,7 +28,7 @@ export function Appearance({ current, preview, save, close, cartShape = "bag" }:
   const [sample, setSample] = useState("ناتشر كير");
   const [samplePressed, setSamplePressed] = useState(false);
   // Every choice previews at once; discarding or undoing returns the preview to what is applied.
-  const appearance = useDraft(current, appearanceFields, { save, onChange: preview, fallbackError: "تعذّر حفظ المظهر على هذا الهاتف. حاولي مجدداً." });
+  const appearance = useDraft(current, appearanceFields, { save, onChange: preview, fallbackError: "تعذّر حفظ المظهر لحسابك، وبقي المظهر السابق كما هو. أعيدي المحاولة." });
   const draft = appearance.draft;
   const busy = appearance.busy;
   const update = appearance.set;
