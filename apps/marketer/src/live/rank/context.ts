@@ -21,6 +21,9 @@ export type StageApi = {
   /** Something is still to play in this visit (the entrance, or a confirmed upgrade): a badge that is off screen (the
    * page scrolled away) keeps looking until it is seen, then joins. */
   waiting: boolean;
+  /** Called whenever the screen's scroll view scrolls or changes size while something is still to play (RankScrollView),
+   * so a badge looks again whether it is on screen; returns the way to stop. */
+  look: (again: () => void) => () => void;
   command: RankCommand | null;
   ready: (slot: string, priority: number, rank: Rank) => void;
   gone: (slot: string) => void;

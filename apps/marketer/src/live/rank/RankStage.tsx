@@ -6,8 +6,8 @@
 //
 // Nothing plays from a rank that is not trusted (still loading, or the last refresh failed and the rank shown is from
 // before): the badge shows it at rest.
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type RefObject } from "react";
-import { AccessibilityInfo, AppState, Platform, type View } from "react-native";
+import React, { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type RefObject } from "react";
+import { AccessibilityInfo, AppState, Platform, ScrollView, type View } from "react-native";
 import { acknowledge, heldRank, lastScene, markPlayed, reconcile, rememberScene, scenePlays, wasHigher } from "./memory";
 import { rankKey, type Rank } from "./rank";
 import { nextScene, type SceneId } from "./scenes";
@@ -109,6 +109,14 @@ export function RankStage({ account, place, active, rank, trusted, loading = fal
     dispatch({ type: "finished", slot, token });
   }, [account]);
 
+  // The screen's scroll view tells the badges to look again (RankScrollView), only while something is still to play.
+  const lookers = useRef(new Set<() => void>());
+  const look = useCallback((again: () => void) => {
+    lookers.current.add(again);
+    return () => { lookers.current.delete(again); };
+  }, []);
+  const poke = useCallback(() => lookers.current.forEach((again) => again()), []);
+
   // «رتبتي»
   const [sheet, setSheet] = useState(false);
   const opener = useRef<RefObject<ViewRef | null> | undefined>(undefined);
@@ -127,11 +135,27 @@ export function RankStage({ account, place, active, rank, trusted, loading = fal
   // The prop turns true one render before the visit is dispatched: already pending then, so nothing flashes.
   const pending = due && active && trusted && loaded && !!rank && !state.paused && !(state.active && state.entranceDone);
   const waiting = pending || (state.active && !state.paused && trusted && !!state.upgrade && state.player?.mode !== "upgrade");
-  const value = useMemo(() => ({ account, active: state.active, visit: state.visit, pending, waiting, command, ready, gone, finish, open, rank, held, dropped }),
-    [account, state.active, state.visit, pending, waiting, command, ready, gone, finish, open, rank, held, dropped]);
-  return <RankStageContext.Provider value={value}>
+  const value = useMemo(() => ({ account, active: state.active, visit: state.visit, pending, waiting, look, command, ready, gone, finish, open, rank, held, dropped }),
+    [account, state.active, state.visit, pending, waiting, look, command, ready, gone, finish, open, rank, held, dropped]);
+  return <RankPoke.Provider value={poke}><RankStageContext.Provider value={value}>
     {children}
     {sheet && <RankSheet account={account} rank={rank} loading={loading} failed={failed} dropped={dropped} retry={retry}
       onGoals={onGoals} onClose={close} />}
-  </RankStageContext.Provider>;
+  </RankStageContext.Provider></RankPoke.Provider>;
+}
+
+const RankPoke = React.createContext<(() => void) | null>(null);
+
+/** The screen's scroll view inside a <RankStage>. While a badge still has something to play (this visit's entrance, or
+ * an upgrade), scrolling and a change in the content's size make it look again whether it is on screen, so nothing
+ * polls; otherwise it is a plain ScrollView with no scroll events. */
+export function RankScrollView(props: React.ComponentProps<typeof ScrollView>) {
+  const poke = useContext(RankPoke);
+  const stage = useContext(RankStageContext);
+  const watch = !!poke && !!stage?.active && stage.waiting;
+  if (!watch) return <ScrollView {...props} />;
+  const again = <A extends unknown[]>(own?: (...args: A) => void) => (...args: A) => { own?.(...args); poke!(); };
+  return <ScrollView {...props} scrollEventThrottle={props.scrollEventThrottle || 100}
+    onScroll={again(props.onScroll)} onScrollEndDrag={again(props.onScrollEndDrag)} onMomentumScrollEnd={again(props.onMomentumScrollEnd)}
+    onContentSizeChange={again(props.onContentSizeChange)} />;
 }

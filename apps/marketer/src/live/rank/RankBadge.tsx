@@ -41,6 +41,8 @@ type Play = { id: number; kind: "entrance" | "upgrade"; staged: boolean; token: 
 
 const DISC: Record<RankBadgeSize, number> = { compact: 28, large: 64, hero: 104 };
 const LINEAR = { easing: Easing.linear, reduceMotion: ReduceMotion.Never } as const;
+/** When a badge with something to play looks again as the visit starts (ms): the screen's slide-in lasts 190 ms. */
+const LOOK_AGAIN = [120, 300, 600];
 
 /** A rank title: Arabic in the app's face, «NatureCare» in the wordmark face, one line or wrapping as a whole. */
 export function RankTitle({ title, style, lines }: { title: string; style: StyleProp<TextStyle>; lines?: number }) {
@@ -317,13 +319,16 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     });
   }, [slot, priority]);
   useEffect(() => { check(); }, [check, stage?.active, stage?.visit, rankKey(rank)]); // eslint-disable-line react-hooks/exhaustive-deps
-  // While something is still to play and the page may have scrolled, look again a few times a second (a cheap
-  // measurement; joining again with the same values changes nothing). It stops once the scene or the upgrade has played.
+  // While something is still to play, look again when the page scrolls or its content changes size (RankScrollView), when
+  // the window changes, and a few times as the visit starts (a page sliding in, a layout settling, move the badge without
+  // a scroll). Joining again with the same values changes nothing; it all stops once the scene or the upgrade has played.
   const looking = staged && !!rank && !!stage?.active && !!stage?.waiting;
   useEffect(() => {
     if (!looking) return;
-    const id = setInterval(check, 250);
-    return () => clearInterval(id);
+    const stop = live.current.stage?.look(check);
+    const window = Dimensions.addEventListener("change", check);
+    const settling = LOOK_AGAIN.map((ms) => setTimeout(check, ms));
+    return () => { stop?.(); window.remove(); settling.forEach(clearTimeout); };
   }, [looking, check]);
   useEffect(() => () => { if (slot) live.current.stage?.gone(slot); }, [slot]);
 

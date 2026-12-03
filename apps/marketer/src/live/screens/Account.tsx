@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
@@ -10,7 +10,7 @@ import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
 import { avatarUrl, marketerAccount } from "../account";
 import { ProfileCard, type RankView } from "../storefront/ProfileCard";
-import { RankStage } from "../rank/RankStage";
+import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
 import type { AccountCardOptions } from "../storefront/accountCard";
 import type { Overview } from "../overview";
@@ -105,7 +105,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, profile, o
   const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
     <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
-    <ScrollView contentContainerStyle={styles.page}>
+    <RankScrollView contentContainerStyle={styles.page}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openProgramme}
@@ -134,7 +134,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, profile, o
       {cardOpen && <CardSettings current={storefront.accountCard} save={saveCard} close={() => setCardOpen(false)}
         preview={(options) => <ProfileCard preview profile={profile} photo={photo} overview={overview} options={options} rank={rankView} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />} />}
-    </ScrollView>
+    </RankScrollView>
     </RankStage>
   );
 }

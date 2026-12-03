@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -58,7 +57,7 @@ import {
   type RewardRecipient,
 } from "../programme";
 import { ServerError } from "../api";
-import { RankStage } from "../rank/RankStage";
+import { RankScrollView, RankStage } from "../rank/RankStage";
 import { RankBadge } from "../rank/RankBadge";
 import { rankOf } from "../rank/rank";
 import { vault } from "../vault";
@@ -445,7 +444,7 @@ export function ProgrammeScreen({
   return (
     <RankStage account={owner} place="club" active rank={rank} trusted={!!rank} loading={firstLoad && loading} failed={firstLoad && !loading && !!error}
       retry={() => void refresh()} onGoals={() => setTab("goals")}>
-    <ScrollView
+    <RankScrollView
       contentContainerStyle={s.page}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -1033,7 +1032,7 @@ export function ProgrammeScreen({
         <ClubSettings preferences={data.preferences} close={() => setSettings(false)}
           accept={(next) => { ++generation.current; accept(next); }} />
       )}
-    </ScrollView>
+    </RankScrollView>
     </RankStage>
   );
 }
