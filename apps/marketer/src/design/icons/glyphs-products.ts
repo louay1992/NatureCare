@@ -56,6 +56,18 @@ export const viewRects: { grid: Box4[]; list: Box4[] } = {
   ],
 };
 
+/** The categories' layouts (grid, cards side by side, list), four parts each, right first (the reading start). */
+export const layoutRects: { grid: Box4[]; rail: Box4[]; list: Box4[] } = {
+  grid: viewRects.grid,
+  rail: [
+    { x: 12.6, y: 4, width: 7.8, height: 11.4, rx: 1.9 },
+    { x: 3.6, y: 4, width: 7.8, height: 11.4, rx: 1.9 },
+    { x: 12.6, y: 17.8, width: 7.8, height: 1.8, rx: 0.9 },
+    { x: 3.6, y: 17.8, width: 7.8, height: 1.8, rx: 0.9 },
+  ],
+  list: viewRects.list,
+};
+
 /** «الكل»: three layers. The top layer (gold) carries the others. */
 export const layers = {
   top: "M12 3.6 20.2 7.7 12 11.8 3.8 7.7Z",
@@ -90,10 +102,12 @@ export const addBox = {
   lid: { x: 2.4, y: 4.4, width: 13.6, height: 3.4, rx: 0.9 },
   body: "M3.6 7.8h11.2v7.4a1.6 1.6 0 0 1-1.6 1.6H5.2a1.6 1.6 0 0 1-1.6-1.6V7.8Z",
   slot: "M7.6 10.6h3.2",
-  badge: { cx: 17.4, cy: 17.2, r: 4.6 },
-  plus: "M17.4 15v4.4M15.2 17.2h4.4",
-  check: "M15.3 17.4l1.4 1.4 2.9-3.1",
-  checkLength: 6.22,
+  // The badge and its mark read at the card's 18 px: a larger badge, a longer plus and check, a firmer stroke.
+  badge: { cx: 17, cy: 16.8, r: 5.4 },
+  plus: "M17 14.2v5.2M14.4 16.8h5.2",
+  check: "M14.53 17.03l1.65 1.65 3.4-3.64",
+  checkLength: 7.31,
+  mark: 2,
   lift: 1.6,
 } as const;
 

@@ -20,7 +20,7 @@ import { useEntrance, useIconMotion, useVisit } from "./runtime";
 import { useChange } from "./ProductIcons";
 
 const APath = Animated.createAnimatedComponent(Path);
-/** Each tab's motion waits for the bar's marker to (mostly) arrive under it. */
+/** Each tab's motion starts this long after the bar's marker reaches it (`wait`, BottomNav's markerArrival). */
 const W = productTiming.selectDelay;
 const ARect = Animated.createAnimatedComponent(Rect);
 const ACircle = Animated.createAnimatedComponent(Circle);
@@ -36,7 +36,7 @@ export function useTabMotion(selected: TabName | null) {
   return state;
 }
 
-type GlyphProps = { size?: number; color: string; strokeWidth?: number; active: boolean; play: number; fresh?: boolean; testID?: string };
+type GlyphProps = { size?: number; color: string; strokeWidth?: number; active: boolean; play: number; fresh?: boolean; wait?: number; testID?: string };
 
 export function TabGlyph({ name, ...props }: GlyphProps & { name: TabName }) {
   if (name === "home") return <HomeGlyph {...props} />;
@@ -45,10 +45,12 @@ export function TabGlyph({ name, ...props }: GlyphProps & { name: TabName }) {
   return <AccountGlyph {...props} />;
 }
 
-/** The calm highlight of the active tab: 0 → 1 over 220 ms (still under reduced motion). */
-function useHighlight(active: boolean, reduced: boolean) {
+/** The calm highlight of the active tab: 0 → 1 over 220 ms once the marker has reached it (still under reduced motion). */
+function useHighlight(active: boolean, reduced: boolean, wait = 0) {
   const on = useSharedValue(active ? 1 : 0);
-  useEffect(() => { on.set(reduced ? (active ? 1 : 0) : active ? later(productTiming.highlightDelay, ease(1, 220)) : ease(0, 160)); }, [active, reduced, on]);
+  const arrival = useRef(wait);
+  useEffect(() => { arrival.current = wait; });
+  useEffect(() => { on.set(reduced ? (active ? 1 : 0) : active ? later(arrival.current + productTiming.highlightDelay, ease(1, 220)) : ease(0, 160)); }, [active, reduced, on]);
   useEffect(() => () => halt(on), [on]);
   return on;
 }
@@ -69,16 +71,17 @@ function usePlay(play: number, fresh: boolean | undefined, motion: () => void, s
 /** First paint of a value the animated props own afterwards (never re-sent on a re-render). */
 const useFirst = <T,>(value: T) => useState(value)[0];
 
-function HomeGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, testID }: GlyphProps) {
+function HomeGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, wait = 0, testID }: GlyphProps) {
+  const w = wait + W;
   const palette = usePalette();
   const unit = size / 24;
   const roof = useSharedValue(1), lift = useSharedValue(0);
   const reduced = usePlay(play, fresh, () => {
     roof.set(0.15);
-    roof.set(later(W, ease(1, 200)));
-    lift.set(later(W, sequence(ease(-1.1, 100), ease(0, 200))));
+    roof.set(later(w, ease(1, 200)));
+    lift.set(later(w, sequence(ease(-1.1, 100), ease(0, 200))));
   }, () => { halt(roof, lift); roof.set(1); lift.set(0); }, [roof, lift]);
-  const on = useHighlight(active, reduced);
+  const on = useHighlight(active, reduced, wait);
   const half = house.roofHalf;
   // One animated-props object per drawn element (Reanimated drives one view per object).
   const roofLeft = useAnimatedProps(() => ({ strokeDashoffset: (half + 1.5) * (1 - roof.get()) }));
@@ -101,16 +104,17 @@ function HomeGlyph({ size = 21, color, strokeWidth = familyStroke, active, play,
   );
 }
 
-function BasketGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, testID }: GlyphProps) {
+function BasketGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, wait = 0, testID }: GlyphProps) {
+  const w = wait + W;
   const palette = usePalette();
   const unit = size / 24;
   const b = bags.basket;
   const handle = useSharedValue(0), dip = useSharedValue(0);
   const reduced = usePlay(play, fresh, () => {
-    handle.set(later(W, sequence(ease(-12, 110), ease(0, 190))));
-    dip.set(later(W + 40, sequence(ease(0.8, 90), ease(0, 170))));
+    handle.set(later(w, sequence(ease(-12, 110), ease(0, 190))));
+    dip.set(later(w + 40, sequence(ease(0.8, 90), ease(0, 170))));
   }, () => { halt(handle, dip); handle.set(0); dip.set(0); }, [handle, dip]);
-  const on = useHighlight(active, reduced);
+  const on = useHighlight(active, reduced, wait);
   const handleStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${handle.get()}deg` }] }));
   const bodyStyle = useAnimatedStyle(() => ({ transform: [{ translateY: dip.get() * unit }] }));
   const bodyProps = useAnimatedProps(() => ({ fillOpacity: tintOpacity + (weightOpacity - tintOpacity) * on.get() }));
@@ -130,16 +134,17 @@ function BasketGlyph({ size = 21, color, strokeWidth = familyStroke, active, pla
   );
 }
 
-function OrdersGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, testID }: GlyphProps) {
+function OrdersGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, wait = 0, testID }: GlyphProps) {
+  const w = wait + W;
   const palette = usePalette();
   const clip = useSharedValue(0);
   const l0 = useSharedValue(1), l1 = useSharedValue(1), l2 = useSharedValue(1);
   const lines = [l0, l1, l2];
   const reduced = usePlay(play, fresh, () => {
-    clip.set(later(W, sequence(ease(0.7, 70), ease(0, 130))));
-    lines.forEach((l, i) => { l.set(0); l.set(later(W + 40 + i * 50, ease(1, 150))); });
+    clip.set(later(w, sequence(ease(0.7, 70), ease(0, 130))));
+    lines.forEach((l, i) => { l.set(0); l.set(later(w + 40 + i * 50, ease(1, 150))); });
   }, () => { halt(clip, ...lines); clip.set(0); lines.forEach((l) => l.set(1)); }, [clip, ...lines]);
-  const on = useHighlight(active, reduced);
+  const on = useHighlight(active, reduced, wait);
   const clipY = clipboard.clip.y;
   const clipProps = useAnimatedProps(() => ({ y: clipY - clip.get(), fillOpacity: on.get() }));
   const boardProps = useAnimatedProps(() => ({ fillOpacity: tintOpacity + (weightOpacity - tintOpacity) * on.get() }));
@@ -167,16 +172,17 @@ function ClipLine({ index, written, color, width }: { index: number; written: Sh
   </>;
 }
 
-function AccountGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, testID }: GlyphProps) {
+function AccountGlyph({ size = 21, color, strokeWidth = familyStroke, active, play, fresh, wait = 0, testID }: GlyphProps) {
+  const w = wait + W;
   const palette = usePalette();
   const head = useSharedValue(1), shoulders = useSharedValue(1);
   const reduced = usePlay(play, fresh, () => {
     head.set(0.1);
-    head.set(later(W, ease(1, 200)));
+    head.set(later(w, ease(1, 200)));
     shoulders.set(0);
-    shoulders.set(later(W + 60, ease(1, 200)));
+    shoulders.set(later(w + 60, ease(1, 200)));
   }, () => { halt(head, shoulders); head.set(1); shoulders.set(1); }, [head, shoulders]);
-  const on = useHighlight(active, reduced);
+  const on = useHighlight(active, reduced, wait);
   const headLength = person.headLength, half = person.shoulderHalf;
   const headProps = useAnimatedProps(() => ({ strokeDashoffset: (headLength + 1.5) * (1 - head.get()) }));
   const leftShoulder = useAnimatedProps(() => ({ strokeDashoffset: (half + 1.5) * (1 - shoulders.get()), opacity: Math.min(1, shoulders.get() * 8) }));

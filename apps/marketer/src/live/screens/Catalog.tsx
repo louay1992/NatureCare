@@ -1,8 +1,7 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
-import Animated from "react-native-reanimated";
-import { Grid2X2, List, Search, SlidersHorizontal, Sparkles, X } from "lucide-react-native";
+import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -10,9 +9,9 @@ import { collectionProducts, type Catalog, type Item, type Product } from "../mo
 import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
-import { IconButton, Sheet, rtlRow } from "../storefront/controls";
+import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
-import { BrandIcon, catalogueSight, clearExit, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
+import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 
 function Filters({ filters, display, close, apply, countResults }: {
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
@@ -132,9 +131,12 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     if (scrollToolbar || !bar.current) { catalogueSight.setList(top, top + height); return; }
     bar.current.measureInWindow((_bx, barTop, _bw, barHeight) => catalogueSight.setList(barTop + barHeight, top + height));
   });
+  // A switch to the animated style during a visit brings no layout event: measure the area the moment it turns on.
+  const measureOnSwitch = useEffectEvent(() => measureArea());
+  useEffect(() => { if (animated) measureOnSwitch(); }, [animated]);
   const [settle] = useState(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    return (then: () => void) => { clearTimeout(timer); timer = setTimeout(then, productTiming.grace); };
+    return (then: () => void) => { clearTimeout(timer); timer = setTimeout(then, productTiming.scrollSettle); };
   });
   const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
 
@@ -149,10 +151,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           <TextInput accessibilityLabel="بحث" placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} returnKeyType="search"
             onFocus={animated ? () => setFocusCount((count) => count + 1) : undefined}
             placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
-          {Boolean(query) && (animated
-            ? <Animated.View exiting={clearExit}><IconButton icon={X} label="مسح البحث" onPress={() => setQuery("")}
-              brand={{ name: "clear", size: 20, color: color.ink }} /></Animated.View>
-            : <IconButton icon={X} label="مسح البحث" onPress={() => setQuery("")} />)}
+          <SearchClear query={query} clear={() => setQuery("")} />
         </View>
         <IconButton icon={SlidersHorizontal} label={active ? `الفلاتر والترتيب، ${active} مفعّلة` : "الفلاتر والترتيب"}
           selected={active > 0} onPress={() => setChoosing(true)}

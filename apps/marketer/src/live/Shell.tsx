@@ -27,7 +27,7 @@ import { confirmOnDevice } from "./authProtection";
 import type { Protection } from "./screens/Protection";
 import { useSales } from "./sales";
 import { CartButton, CartStateMark, needsFollowUp } from "./parts";
-import { IconRuntime, bagHints, bagTarget, favoriteHints, flightClock, flightTarget, restoreFavorite, staggerDelay, useVisit } from "../design/icons";
+import { IconRuntime, bagHints, bagTarget, favoriteHints, flightTarget, restoreFavorite, staggerDelay, useVisit } from "../design/icons";
 import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
@@ -117,7 +117,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   function animateCart(origin?: CartOrigin) {
     if (!origin || !cartTarget.current || !rootView.current) return;
     bagHints.emit({ type: "flight", at: Date.now() });
-    flightClock.started(Date.now());
     // «متحرّك وتفاعلي»: the bag's own drawing is the target, so the thumbnail lands inside the bag, not between it and
     // «السلة». Classic keeps the button as its target, exactly as before (flightTarget).
     const drawing = bagTarget.get();
@@ -545,9 +544,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const wasOn = prefs.favorites.includes(id);
     const next = { ...prefs, favorites: wasOn ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] };
     setPrefs(next);
-    // The heart follows the list at once (a reversible choice). A save that fails puts that product back as it was
-    // (every other change kept), and says so; the animated heart rolls back with a refusal.
-    persistPreferences(next).catch(() => {
+    // The heart follows the list at once (a reversible choice); the animated one shows success only when the save
+    // resolves. A save that fails puts that product back as it was (every other change kept), and says so; the
+    // animated heart rolls back with a refusal.
+    persistPreferences(next).then(() => {
+      if (mounted.current) favoriteHints.emit({ type: "saved", id, on: !wasOn, at: Date.now() });
+    }, () => {
       if (!mounted.current) return;
       favoriteHints.emit({ type: "failed", id, at: Date.now() });
       setPrefs((current) => ({ ...current, favorites: restoreFavorite(current.favorites, id, wasOn) }));

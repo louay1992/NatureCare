@@ -7,17 +7,17 @@
 // change of state ≤ 450 ms (chained steps added up, a spring counted at its perceived duration), the finger lifting is
 // a timed 170 ms strong ease-out, the only spring is the short swing below, and a tab chosen (hundreds of times a day)
 // moves parts only, in ≤ 320 ms.
-import { iconTiming } from "./tokens.ts";
 
 export const productTiming = {
   press: 110,
   release: 170,
   /** A tab chosen: one short part motion, the bar never replays. */
   select: 300,
-  /** It starts once the bar's marker has mostly reached the tab (the marker glides 330 ms, ease-out): before that
-   *  the tab's ink sits on the dark bar and the motion would not be seen. */
+  /** The bar's marker glides to the chosen tab in this long (ease-out cubic). */
+  markerTravel: 330,
+  /** Counted from the marker's arrival at the tab (markerArrival), not from the tap: the motion plays on the marker. */
   selectDelay: 90,
-  /** The active tab's gold detail and deeper tint arrive with the marker, never as a lone dot before it. */
+  /** The active tab's gold detail and deeper tint, also counted from the marker's arrival, never a lone dot before it. */
   highlightDelay: 130,
   /** A short change of state (a fill, a knob, a lid). */
   state: 340,
@@ -32,6 +32,8 @@ export const productTiming = {
   problem: 1100,
   /** A fetch shorter than this never shows the loop (one push, then the result). */
   grace: 120,
+  /** A list scroll is settled once no scroll event came for this long (the placeholders then look once). */
+  scrollSettle: 90,
   /** One turn of the arrows while a real fetch runs (the only loop of this part). */
   spin: 900,
   /** A new focus of the search field sweeps again only after this long. */
@@ -39,8 +41,6 @@ export const productTiming = {
   /** Items appearing together in a list: this much apart, the first few only. */
   listStagger: 70,
   listStaggerCount: 5,
-  /** The card's add answers after the bag has received the product (its landing and settle). */
-  bagSettle: 380,
 } as const;
 
 /** The only spring of this part (the lead's phase-1 review): a short, low swing. */
@@ -50,25 +50,44 @@ export const productSprings = { swing: { duration: 300, dampingRatio: 0.75 } } a
 export const FAVORITE_HINT_MS = 1500;
 
 // ---- The favourite heart ---------------------------------------------------------------------------------------
-// Event → state → motion → settle (HeartGlyph plays the motion):
-//   added (the list now holds it)       → fill: the outline draws, the heart fills with one short elastic, rests full.
-//   removed                             → empty: the fill drains with a small give, rests outlined.
+// Event → state → motion → settle (HeartGlyph plays the motion). Success is shown only once it is true:
+//   added (the list now holds it)        → fill: the outline draws and the heart fills at once (a reversible choice),
+//                                           no elastic, no shine yet (pending).
+//   the save of that list resolved        → saved: one short elastic beat and the gold shine; rests full and shining.
+//     (A save that resolves before the list reaches the heart is kept, and the add plays fill and saved together.)
+//   removed                              → empty: the fill drains with a small give, rests outlined.
 //   the save failed, the list rolled back → rollback: back to what it was with a small refusal, no elastic.
-//   a list cell reused for another product, a render, a refresh → nothing moves.
-export type HeartMotion = "none" | "fill" | "empty" | "rollback";
-export type HeartState = { item: string; on: boolean; motion: HeartMotion; seq: number; failUntil: number };
+//   a list cell reused for another product, a render, a refresh, a save of an older choice → nothing moves.
+export type HeartMotion = "none" | "fill" | "saved" | "fillSaved" | "empty" | "rollback";
+export type HeartState = {
+  item: string; on: boolean; saved: boolean; motion: HeartMotion; seq: number; failUntil: number;
+  /** A save that resolved before the list reached this heart. */
+  early: { on: boolean; at: number } | null;
+};
 export type HeartEvent =
   | { type: "observe"; item: string; on: boolean; at: number }
-  | { type: "failed"; at: number };
+  | { type: "failed"; at: number }
+  | { type: "saved"; on: boolean; at: number };
 
-export const initialHeart = (item: string, on: boolean): HeartState => ({ item, on, motion: "none", seq: 0, failUntil: 0 });
+export const initialHeart = (item: string, on: boolean): HeartState => ({ item, on, saved: on, motion: "none", seq: 0, failUntil: 0, early: null });
 
 export function heartReducer(state: HeartState, event: HeartEvent): HeartState {
   if (event.type === "failed") return { ...state, failUntil: event.at + FAVORITE_HINT_MS };
+  if (event.type === "saved") {
+    // Only a saved add shows anything; a saved removal, or the save of an older choice, moves nothing.
+    if (!event.on) return state;
+    if (!state.on) return { ...state, early: { on: true, at: event.at } };
+    if (state.saved) return state;
+    return { ...state, saved: true, motion: "saved", seq: state.seq + 1, early: null };
+  }
   if (event.item !== state.item) return { ...initialHeart(event.item, event.on), seq: state.seq };
   if (event.on === state.on) return state;
-  const motion: HeartMotion = event.at <= state.failUntil ? "rollback" : event.on ? "fill" : "empty";
-  return { ...state, on: event.on, motion, seq: state.seq + 1, failUntil: motion === "rollback" ? 0 : state.failUntil };
+  const seq = state.seq + 1;
+  // A rollback ends on what the saved list still holds.
+  if (event.at <= state.failUntil) return { ...state, on: event.on, saved: event.on, motion: "rollback", seq, failUntil: 0, early: null };
+  if (!event.on) return { ...state, on: false, saved: false, motion: "empty", seq, early: null };
+  const confirmed = state.early !== null && state.early.on && event.at - state.early.at <= FAVORITE_HINT_MS;
+  return { ...state, on: true, saved: confirmed, motion: confirmed ? "fillSaved" : "fill", seq, early: null };
 }
 
 /** The favourites after a failed save of one of them: that product back to what it was, every other change kept. */
@@ -80,11 +99,13 @@ export function restoreFavorite(list: readonly string[], id: string, wasOn: bool
 // ---- Quick add on a product card (box and badge) -----------------------------------------------------------------
 // Event → state → motion → settle (AddGlyph plays the motion):
 //   the product entered the cart (a real add) → accept: the lid closes on it, the plus becomes a drawn check (the
-//     edit state). Played while the card is on screen; an add made behind a sheet or another screen plays when she
-//     comes back to it, once.
-//   the product left the cart                 → release: the check becomes the plus again.
+//     edit state). Played while the card is on screen; an add made behind a sheet or another screen plays the moment
+//     she is back (the sheet gone), once. The card's visible words change with the check (AddGlyph's onMark); its
+//     accessible name changes at once.
+//   the product left the cart                 → release: the check becomes the plus again (quiet: removed while away,
+//     the plus is back without a motion).
 //   press                                     → the badge answers under the finger; the sheet opens at once.
-export type AddMotion = "none" | "accept" | "release";
+export type AddMotion = "none" | "accept" | "release" | "quiet";
 export type AddState = { item: string; inCart: boolean; pending: boolean; motion: AddMotion; seq: number };
 export type AddEvent = { type: "observe"; item: string; inCart: boolean; here: boolean };
 
@@ -94,18 +115,13 @@ export function addReducer(state: AddState, event: AddEvent): AddState {
   if (event.item !== state.item) return { ...initialAdd(event.item, event.inCart), seq: state.seq };
   if (event.inCart !== state.inCart) {
     if (event.inCart && !event.here) return { ...state, inCart: true, pending: true };
-    if (!event.here) return { ...state, inCart: event.inCart, pending: false };
+    // Removed while away: the card is back at the plus when she returns, without a motion (an add never shown has
+    // nothing to undo).
+    if (!event.here) return state.pending ? { ...state, inCart: false, pending: false } : { ...state, inCart: false, motion: "quiet", seq: state.seq + 1 };
     return { ...state, inCart: event.inCart, pending: false, motion: event.inCart ? "accept" : "release", seq: state.seq + 1 };
   }
   if (event.here && state.pending && state.inCart) return { ...state, pending: false, motion: "accept", seq: state.seq + 1 };
   return state;
-}
-
-/** How long the card waits before answering, so it never plays over the bag receiving the same product. */
-export function afterBag(now: number, lastFlight: number) {
-  if (!lastFlight) return 0;
-  const quietAt = lastFlight + iconTiming.flight + productTiming.bagSettle;
-  return Math.max(0, quietAt - now);
 }
 
 // ---- Bottom tab bar ---------------------------------------------------------------------------------------------
@@ -120,6 +136,14 @@ export function tabReducer(state: TabMotion, event: TabEvent): TabMotion {
   if (event.type === "enter") return state.last ? { ...state, tab: state.last, seq: state.seq + 1 } : state;
   if (event.tab == null || event.tab === state.last) return state;
   return { last: event.tab, tab: event.tab, seq: state.seq + 1 };
+}
+
+/** When the bar's sliding marker reaches a tab's icon: its edge meets the icon's edge after `distance` px of travel
+ *  (`reach` = half the marker plus half the icon), on its ease-out cubic glide. 0 when it is already there. */
+export function markerArrival(distance: number, reach: number, duration: number = productTiming.markerTravel) {
+  if (distance <= reach) return 0;
+  const progress = 1 - reach / distance;
+  return Math.round(duration * (1 - Math.cbrt(1 - progress)));
 }
 
 /** The play number a tab's icon receives: its own selections only, never another tab's. */
@@ -207,9 +231,10 @@ export function createSight() {
   let version = 0;
   let claims = 0;
   let active = false;
+  let settled = false;
   let list: Area = { top: 0, bottom: Number.POSITIVE_INFINITY };
   const listeners = new Set<() => void>();
-  const emit = () => { version += 1; claims = 0; listeners.forEach((listener) => listener()); };
+  const emit = (scroll = false) => { version += 1; claims = 0; settled = scroll; listeners.forEach((listener) => listener()); };
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -236,9 +261,12 @@ export function createSight() {
       active = false;
       emit();
     },
-    /** A scroll has settled: icons that have not entered yet measure themselves again. */
-    tick() { if (active) emit(); },
+    /** A scroll has settled: icons that have not entered yet measure themselves again (once is enough: the rows are
+     *  placed and still). */
+    tick() { if (active) emit(true); },
     version: () => version,
+    /** The latest report is a settled scroll (not a layout or a new set of rows). */
+    settled: () => settled,
     active: () => active,
     /** Where the list's rows are seen in the window (below its toolbar, the list's own bottom). */
     setList(top: number, bottom: number) { list = { top, bottom }; },
@@ -264,11 +292,12 @@ export function inArea(top: number, height: number, area: Area) {
   return Math.min(area.bottom, top + height) - Math.max(area.top, top) >= height * 0.6;
 }
 
-/** One measurement of a list icon. Two measurements `settleGap` apart must agree (a list still placing its rows moves
- *  them); then it enters if it is seen, and waits for the next report or settled scroll if not. */
+/** One measurement of a list icon. On a layout or a new set of rows (or the icon's mount), two measurements
+ *  `settleGap` apart must agree (a list still placing its rows moves them). After a settled scroll, an icon already
+ *  placed (`still`) needs one. Then it enters if it is seen, and waits for the next report or settled scroll if not. */
 export const settleGap = 120;
-export function sightCheck(previous: number | null, top: number, height: number, area: Area): "enter" | "skip" | "again" {
-  if (previous === null || Math.abs(top - previous) >= 2) return "again";
+export function sightCheck(previous: number | null, top: number, height: number, area: Area, still = false): "enter" | "skip" | "again" {
+  if (!still && (previous === null || Math.abs(top - previous) >= 2)) return "again";
   return inArea(top, height, area) ? "enter" : "skip";
 }
 

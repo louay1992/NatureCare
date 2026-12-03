@@ -23,6 +23,7 @@ import { HomeTrackingCard } from "../storefront/HomeTrackingCard";
 import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
+import { BrandIcon } from "../../design/icons";
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   const color = usePalette();
@@ -160,11 +161,15 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
             {catalog.categories.map((category) => {
               const products = catalog.products.filter((item) => item.category_id === category.id);
               const picture = category.image_url ?? (products[0] && coverOf(products[0]));
+              // Plain shortcuts to a category (no chosen state): the family's drawings, the arrow nudging under the finger.
               return <Pressable key={category.id} accessibilityRole="button" accessibilityLabel={category.name} onPress={() => browse(category.id)}
                 style={({ pressed }) => [styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }, pressed && styles.pressed]}>
-                <View style={styles.categoryPhoto}>{picture ? <Image source={picture} contentFit="cover" style={StyleSheet.absoluteFill} /> : <Package color={color.brand} size={24} aria-hidden />}</View>
-                <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length === 1 ? "منتج واحد" : `${products.length} منتجات`}</Txt></View>
-                <ArrowLeft color={color.brand} size={16} />
+                {({ pressed }) => <>
+                  <View style={styles.categoryPhoto}>{picture ? <Image source={picture} contentFit="cover" style={StyleSheet.absoluteFill} />
+                    : <BrandIcon name="box" item={category.id} classic={{ draw: () => <Package color={color.brand} size={24} aria-hidden /> }} size={24} color={color.brand} />}</View>
+                  <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length === 1 ? "منتج واحد" : `${products.length} منتجات`}</Txt></View>
+                  <BrandIcon name="arrow" pressed={pressed} classic={{ draw: () => <ArrowLeft color={color.brand} size={16} /> }} size={16} color={color.brand} />
+                </>}
               </Pressable>;
             })}
           </RtlRail>

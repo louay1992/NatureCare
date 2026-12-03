@@ -1,7 +1,7 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
-import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
@@ -12,7 +12,7 @@ import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
 import { liquidOutline, navigationCenter, navigationTarget } from "./navigationGeometry";
 import { MotionIcon } from "../../design/MotionIcon";
-import { BrandIcon, OrderPlusGlyph, orderPress, tabBarTop, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
+import { BrandIcon, OrderPlusGlyph, markerArrival, orderPress, productTiming, tabBarTop, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
 
 export const tabLabels = {
   home: "الرئيسية",
@@ -34,6 +34,10 @@ const actionWidth = 74;
 const actionSize = 53;
 const markerWidth = 44;
 const markerHeight = 29;
+const tabIconSize = 21;
+/** The marker reaches a tab's icon when their edges meet. */
+const markerReach = markerWidth / 2 + tabIconSize / 2;
+type Pill = { x: number; scale: number; opacity: number };
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 // Five labels share a phone's width: with the larger app text they cap at 14 so «طلب جديد» and its neighbours keep a gap.
 const navLabelSize = (scale: number) => Math.min(14, Math.round(13 * scale));
@@ -53,10 +57,32 @@ function trayOutline(width: number, height: number) {
   ].join(" ");
 }
 
-function NavTab({ name, Icon, label, active, disabled, attention, floating, play, onPress }: {
+/** «متحرّك وتفاعلي»: the tab's ink follows the sliding marker. The light ink is always drawn (it vanishes on the light
+ *  marker); the dark ink only through a window that moves with the marker. A far tab's icon never disappears before the
+ *  marker reaches it, and a tab the marker passes over stays readable on it. */
+function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center: number; children: React.ReactNode }) {
+  const styles = useStyles();
+  const window = useAnimatedStyle(() => {
+    const { x, scale, opacity } = pill.get();
+    return { opacity, transform: [{ translateX: x - center }, { scale }] };
+  });
+  // The drawing inside stays where the tab is: the window's own move and scale, undone.
+  const inside = useAnimatedStyle(() => {
+    const { x, scale } = pill.get();
+    return { transform: [{ scale: 1 / Math.max(scale, 0.01) }, { translateX: center - x }] };
+  });
+  return <Animated.View pointerEvents="none" style={[styles.inkWindow, window]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
+}
+
+function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress }: {
   name: Tab;
   /** «متحرّك وتفاعلي»: changes only when this tab is chosen (useTabMotion); the icon plays then, once. */
   play: number;
+  /** «متحرّك وتفاعلي»: when the marker reaches this tab, after the tap (its motion counts from there). */
+  wait: number;
+  /** «متحرّك وتفاعلي»: the sliding marker and this tab's centre on the bar; null in «كلاسيكي». */
+  pill: SharedValue<Pill> | null;
+  center: number;
   Icon: LucideIcon;
   label: string;
   active: boolean;
@@ -86,8 +112,15 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
     >
       {({ pressed }) => <>
         <Animated.View style={[styles.iconFrame, iconStyle, floating && active && styles.hiddenIcon]}>
-          <BrandIcon name="tab" tab={name} active={active} play={play} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75}
-            classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />
+          {pill && !floating ? <>
+            <BrandIcon name="tab" tab={name} active={false} play={0} size={tabIconSize} color={color.heroMuted} strokeWidth={1.75} testID={`brand-icon-tab-${name}-rest`}
+              classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={false} size={tabIconSize} color={color.heroMuted} strokeWidth={1.75} /> }} />
+            <MarkerInk pill={pill} center={center}>
+              <BrandIcon name="tab" tab={name} active={active} play={play} wait={wait} size={tabIconSize} color={color.heroFrom} strokeWidth={active ? 2.25 : 1.75}
+                classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={tabIconSize} color={color.heroFrom} strokeWidth={active ? 2.25 : 1.75} /> }} />
+            </MarkerInk>
+          </> : <BrandIcon name="tab" tab={name} active={active} play={play} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75}
+            classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />}
           {attention && <View style={styles.dot} />}
         </Animated.View>
         <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel]}>{label}</Txt>
@@ -122,8 +155,17 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const animatedIcons = useIconStyle() === "animated";
   const dock = useRef<React.ComponentRef<typeof View>>(null);
   const tabMotion = useTabMotion(selected);
+  // «متحرّك وتفاعلي»: how far the marker travels to the tab just chosen, so its motion waits for the marker's arrival.
+  const [travel, setTravel] = useState({ index: current, last: current, wait: 0 });
+  if (travel.index !== current) {
+    const from = travel.index >= 0 ? travel.index : travel.last;
+    const distance = current >= 0 && from >= 0 && layout.width > 0 ? Math.abs(navigationCenter(layout.width, current) - navigationCenter(layout.width, from)) : 0;
+    setTravel({ index: current, last: current >= 0 ? current : from, wait: markerArrival(distance, markerReach) });
+  }
   const rebound = useSharedValue(0);
   const turn = useSharedValue(0);
+  // «متحرّك وتفاعلي» turned on during a session brings no layout event: the bar measures itself the moment it does.
+  useEffect(() => { if (animatedIcons) dock.current?.measureInWindow((_x, top) => tabBarTop.set(top)); }, [animatedIcons]);
   const swipe = useMemo(() => {
     const reset = () => cursor.set(timing(navigationCenter(layout.width, current), 230));
     return PanResponder.create({
@@ -147,7 +189,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   useEffect(() => {
     if (current >= 0 && layout.width > 0) {
       const target = navigationCenter(layout.width, current);
-      cursor.set(measuredWidth.current ? timing(target, 330) : target);
+      cursor.set(measuredWidth.current ? timing(target, productTiming.markerTravel) : target);
       measuredWidth.current = layout.width;
     }
     visibility.set(timing(current >= 0 ? 1 : 0, 180));
@@ -159,6 +201,11 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     const start = cell * 2;
     return interpolate(center, [start - 16, start + 4, start + actionWidth - 4, start + actionWidth + 16], [1, 0, 0, 1], Extrapolation.CLAMP);
   };
+  const pill = useDerivedValue<Pill>(() => {
+    const center = cursor.get();
+    const cross = crossGap(center);
+    return { x: center, scale: 0.8 + cross * 0.2, opacity: cross * visibility.get() };
+  });
   const outline = useAnimatedProps(() => ({
     d: liquidOutline(layout.width, layout.height, cursor.get(), 32 * crossGap(cursor.get()) * visibility.get()),
   }));
@@ -200,7 +247,8 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
           {tabs.map(({ key, Icon }, index) => (
             <Fragment key={key}>
               {index === 2 && <View style={styles.gap} />}
-              <NavTab name={key} play={tabPlay(tabMotion, key)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
+              <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
+                center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
                 floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)} />
             </Fragment>
           ))}
@@ -245,6 +293,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   pressed: { opacity: 0.6 },
   marker: { position: "absolute", top: trayTop + 5, left: 0, width: markerWidth, height: markerHeight, borderRadius: radius.pill, backgroundColor: color.heroMuted },
   iconFrame: { width: markerWidth, height: markerHeight, alignItems: "center", justifyContent: "center" },
+  inkWindow: { position: "absolute", top: 0, left: 0, width: markerWidth, height: markerHeight, borderRadius: radius.pill, overflow: "hidden" },
+  inkLayer: { width: markerWidth, height: markerHeight, alignItems: "center", justifyContent: "center" },
   label: { textAlign: "center", color: color.heroMuted },
   activeLabel: { fontFamily: font.bold, color: color.onHero },
   dot: { position: "absolute", top: 2, right: 7, width: 7, height: 7, borderRadius: 4, backgroundColor: color.gold },

@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  FAVORITE_HINT_MS, addReducer, afterBag, createListPlace, createSight, fetchBusy, fetchReducer, filterReducer, flightTarget, heartReducer,
-  initialAdd, initialFetch, initialFilters, initialHeart, initialTabs, inArea, productSprings, settleGap, sightCheck, productTiming, restingTurn, restoreFavorite, tabPlay,
+  FAVORITE_HINT_MS, addReducer, createListPlace, createSight, fetchBusy, fetchReducer, filterReducer, flightTarget, heartReducer,
+  initialAdd, initialFetch, initialFilters, initialHeart, initialTabs, inArea, markerArrival, productSprings, settleGap, sightCheck, productTiming, restingTurn, restoreFavorite, tabPlay,
   tabReducer, type FetchPhase, type TabMotion,
 } from "../src/design/icons/products.ts";
 import { addBox, clipboard, house, layers, productBox, sliders, trackSpans, viewRects } from "../src/design/icons/glyphs-products.ts";
@@ -47,6 +47,62 @@ test("favourite rollback on failure: the heart goes back with a refusal, never a
   let late = heartReducer(initialHeart("p3", false), { type: "failed", at: 0 });
   late = heartReducer(late, { type: "observe", item: "p3", on: true, at: FAVORITE_HINT_MS + 1 });
   assert.equal(late.motion, "fill", "an old failure never colours a later choice");
+});
+
+test("favourite: success shows only once the save resolves; a failed save never celebrates", () => {
+  // Added: the heart fills at once, pending (no beat, no shine).
+  let heart = heartReducer(initialHeart("p1", false), { type: "observe", item: "p1", on: true, at: 10 });
+  assert.equal(heart.motion, "fill");
+  assert.equal(heart.saved, false, "filled, but not saved yet: no shine");
+  const pending = heart.seq;
+  // The save resolved: the beat and the shine, once.
+  heart = heartReducer(heart, { type: "saved", on: true, at: 40 });
+  assert.equal(heart.motion, "saved");
+  assert.equal(heart.saved, true);
+  assert.equal(heart.seq, pending + 1);
+  const saved = heart.seq;
+  heart = heartReducer(heart, { type: "saved", on: true, at: 60 });
+  assert.equal(heart.seq, saved, "a second save of the same list is not an event");
+  // A failed add: filled, then rolled back, and the saved step never came.
+  let failed = heartReducer(initialHeart("p2", false), { type: "observe", item: "p2", on: true, at: 10 });
+  failed = heartReducer(failed, { type: "failed", at: 30 });
+  failed = heartReducer(failed, { type: "observe", item: "p2", on: false, at: 31 });
+  assert.equal(failed.motion, "rollback");
+  assert.equal(failed.saved, false);
+  // A failed removal rolls back to full and shining: the saved list still holds it.
+  let kept = heartReducer(initialHeart("p3", true), { type: "observe", item: "p3", on: false, at: 10 });
+  assert.equal(kept.saved, false);
+  kept = heartReducer(kept, { type: "failed", at: 20 });
+  kept = heartReducer(kept, { type: "observe", item: "p3", on: true, at: 21 });
+  assert.equal(kept.motion, "rollback");
+  assert.equal(kept.saved, true);
+  // A saved removal, or the save of an older add while she has removed it since, moves nothing.
+  let off = heartReducer(initialHeart("p4", true), { type: "observe", item: "p4", on: false, at: 10 });
+  const offSeq = off.seq;
+  off = heartReducer(off, { type: "saved", on: false, at: 20 });
+  assert.equal(off.seq, offSeq);
+  let back = heartReducer(initialHeart("p5", false), { type: "observe", item: "p5", on: true, at: 10 });
+  back = heartReducer(back, { type: "observe", item: "p5", on: false, at: 20 });
+  const backSeq = back.seq;
+  back = heartReducer(back, { type: "saved", on: false, at: 30 });
+  assert.equal(back.seq, backSeq);
+});
+
+test("favourite: a save that resolves before the list reaches the heart plays fill and success together", () => {
+  let heart = heartReducer(initialHeart("p1", false), { type: "saved", on: true, at: 10 });
+  assert.equal(heart.seq, 0, "nothing to show before the heart holds the product");
+  heart = heartReducer(heart, { type: "observe", item: "p1", on: true, at: 12 });
+  assert.equal(heart.motion, "fillSaved");
+  assert.equal(heart.saved, true);
+  // An old early save never colours a later add.
+  let stale = heartReducer(initialHeart("p2", false), { type: "saved", on: true, at: 0 });
+  stale = heartReducer(stale, { type: "observe", item: "p2", on: true, at: FAVORITE_HINT_MS + 1 });
+  assert.equal(stale.motion, "fill");
+  assert.equal(stale.saved, false);
+  // Recycled for a product that is already a favourite: it rests saved (shining), still.
+  const reused = heartReducer(heart, { type: "observe", item: "p7", on: true, at: 20 });
+  assert.equal(reused.motion, "none");
+  assert.equal(reused.saved, true);
 });
 
 test("favourite: a list cell reused for another product shows that product still (no fill, no empty)", () => {
@@ -93,11 +149,26 @@ test("quick add: the check only after a real add, and on screen; an add behind a
   assert.equal(recycled.inCart, true);
 });
 
-test("quick add waits for the bag to receive the product, so the two never play at once", () => {
-  assert.equal(afterBag(5000, 0), 0, "no flight: at once");
-  const started = 10_000;
-  assert.equal(afterBag(started + 100, started), iconTiming.flight + productTiming.bagSettle - 100);
-  assert.equal(afterBag(started + 2000, started), 0, "long landed: at once");
+test("quick add: removed from the cart while away, the plus is back quietly (never a stale check)", () => {
+  let add = addReducer(initialAdd("p1", true), { type: "observe", item: "p1", inCart: true, here: false });
+  add = addReducer(add, { type: "observe", item: "p1", inCart: false, here: false });
+  assert.equal(add.motion, "quiet", "the check goes, without a motion behind the screen");
+  assert.equal(add.inCart, false);
+  const quiet = add.seq;
+  add = addReducer(add, { type: "observe", item: "p1", inCart: false, here: true });
+  assert.equal(add.seq, quiet, "and nothing plays when she is back");
+});
+
+test("tab bar: the chosen tab's motion counts from the marker reaching it, near or far", () => {
+  const reach = 44 / 2 + 21 / 2;
+  assert.equal(markerArrival(0, reach), 0, "already there");
+  assert.equal(markerArrival(reach, reach), 0);
+  const near = markerArrival(71, reach), far = markerArrival(287, reach);
+  assert.ok(near > 0 && far > near, "a far tab waits longer than its neighbour");
+  assert.ok(far < productTiming.markerTravel, "always before the marker ends its glide");
+  // At that moment the marker's edge meets the icon's: ease-out cubic, 1 - (1 - t)^3.
+  const covered = (ms: number, distance: number) => distance * (1 - (1 - ms / productTiming.markerTravel) ** 3);
+  for (const distance of [71, 158, 287]) assert.ok(Math.abs(distance - covered(markerArrival(distance, reach), distance) - reach) < 1.5);
 });
 
 test("only the selected tab animates: never the whole bar, never the active tab again", () => {
@@ -240,12 +311,17 @@ test("a list icon enters only on screen: a catalogue mounted out of sight and ro
   assert.equal(sightCheck(120, 300, 26, seen), "again", "the row moved: measure again");
   assert.equal(sightCheck(300.5, 300, 26, seen), "enter", "still and seen: it enters");
   assert.equal(sightCheck(1400, 1400, 26, seen), "skip", "still and not seen: it waits for the next report or settled scroll");
+  // After a settled scroll, an icon whose row is placed looks once.
+  assert.equal(sightCheck(null, 300, 26, seen, true), "enter", "a settled scroll: one measurement is enough");
+  assert.equal(sightCheck(null, 1400, 26, seen, true), "skip");
   assert.ok(settleGap <= 150, "the check adds little to the entrance");
   // Icons entering on one report are staggered; a settled scroll is a new report; a covered list asks nothing.
   const before = sight.version();
   assert.deepEqual([sight.nextDelay(), sight.nextDelay()], [0, productTiming.listStagger]);
+  assert.equal(sight.settled(), false, "a list report is a layout: two measurements");
   sight.tick();
   assert.equal(sight.version(), before + 1);
+  assert.equal(sight.settled(), true, "a settled scroll: one");
   assert.equal(sight.nextDelay(), 0, "each report starts its own stagger");
   hidden.setHere(false);
   assert.equal(sight.active(), false);
@@ -262,6 +338,8 @@ test("every moving part stays inside the icon's box, and the drawings' measured 
   assert.ok(bottom(layers.bottom) + 0.7 + stroke <= 24, "the bottom layer spread stays inside");
   assert.ok(productBox.lid.y - productBox.lift - stroke >= 0, "the placeholder's lid lifts inside the box");
   assert.ok(addBox.lid.y - addBox.lift - stroke >= 0, "the quick add's lid too");
+  const popped = addBox.badge.r * 1.12 + 1.6 / 2;
+  assert.ok(addBox.badge.cx + popped <= 24 && addBox.badge.cy + popped <= 24, "the quick add's badge pops inside the box");
   for (const pose of [sliders.free, sliders.tuned]) for (const x of pose) {
     const spans = trackSpans(x);
     assert.ok(x - sliders.knob >= sliders.from && x + sliders.knob <= sliders.to, "a knob stays on its track");

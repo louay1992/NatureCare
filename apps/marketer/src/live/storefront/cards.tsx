@@ -14,7 +14,7 @@ import { thumbOf } from "../parts";
 import { categoryCover } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
-import { BrandIcon } from "../../design/icons";
+import { BrandIcon, useIconStyle } from "../../design/icons";
 import { customerPriceRange, type PriceDisplay } from "./pricing";
 
 export const mediaInfo = {
@@ -128,11 +128,17 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
+  // «متحرّك وتفاعلي»: the button's words change with its drawn mark (an add made behind the sheet shows both together
+  // when she is back); the accessible name above changes at once. «كلاسيكي» keeps its words on the cart, as before.
+  const animated = useIconStyle() === "animated";
+  const [mark, setMark] = useState(inCart);
+  const shown = animated ? mark : inCart;
   const favoriteButton = <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
     selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)}
     brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />;
-  const quickIcon = (size: number, halo: string, pressed: boolean) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
-    size={size} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} />;
+  // `drawn`: the animated mark's size (its badge reads at 18 on the card); the classic icon keeps `size`.
+  const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
+    size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={setMark} />;
   if (compact) {
     // A dense row: about seven products per screen instead of two.
     return (
@@ -148,7 +154,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         </Pressable>
         <View style={styles.rowActions}>
           {favoriteButton}
-          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)} style={[styles.rowQuick, { backgroundColor: color.brandSoft }]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{inCart ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)} style={[styles.rowQuick, { backgroundColor: color.brandSoft }]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
         </View>
       </View>
     );
@@ -168,8 +174,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)}
           style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
           {({ pressed }) => <>
-            {quickIcon(16, color.surface, pressed)}
-            <Txt kind="caption" tone="brand" style={styles.bold}>{inCart ? "تعديل السلة" : "إضافة سريعة"}</Txt>
+            {quickIcon(16, color.surface, pressed, 18)}
+            <Txt kind="caption" tone="brand" style={styles.bold}>{shown ? "تعديل السلة" : "إضافة سريعة"}</Txt>
           </>}
         </Pressable>
         {media.size > 0 && (

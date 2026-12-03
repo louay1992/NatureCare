@@ -14,7 +14,7 @@ export { iconTiming, staggerDelay } from "./tokens";
 export { badgeText } from "./badge";
 export { bellMode, type BellMode } from "./bell";
 // Phase 2: products, tab bar and preview tools.
-export { ArrowGlyph, clearExit } from "./ProductIcons";
+export { ArrowGlyph } from "./ProductIcons";
 export { OrderPlusGlyph, orderPress, useTabMotion, type TabName } from "./TabIcons";
-export { catalogueSight, createListPlace, flightTarget, productTiming, restoreFavorite, tabPlay } from "./products";
-export { bagTarget, favoriteHints, flightClock, tabBarTop } from "./signals-products";
+export { catalogueSight, createListPlace, flightTarget, markerArrival, productTiming, restoreFavorite, tabPlay } from "./products";
+export { bagTarget, favoriteHints, tabBarTop } from "./signals-products";

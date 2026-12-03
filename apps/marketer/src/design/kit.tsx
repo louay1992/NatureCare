@@ -218,6 +218,7 @@ export function Field({
   ltr = false,
   inputRef,
   icon: Icon,
+  leading,
   hideLabel = false,
   suffix,
   ...props
@@ -234,6 +235,8 @@ export function Field({
   ltr?: boolean;
   inputRef?: React.ComponentProps<typeof TextInput>["ref"];
   icon?: LucideIcon;
+  /** Draws the leading icon in place of `icon` (the animated icon family), from the field's focus and its ink. */
+  leading?: (state: { focus: boolean; ink: string }) => React.ReactNode;
 }) {
   const color = usePalette();
   const corners = useCorners();
@@ -263,7 +266,8 @@ export function Field({
           gap: space.sm,
         }}
       >
-        {Icon && <Icon size={18} strokeWidth={1.8} color={focus ? color.brand : color.inkFaint} aria-hidden />}
+        {leading ? leading({ focus, ink: focus ? color.brand : color.inkFaint })
+          : Icon && <Icon size={18} strokeWidth={1.8} color={focus ? color.brand : color.inkFaint} aria-hidden />}
         <TextInput
           {...props}
           ref={inputRef}
