@@ -2,8 +2,10 @@
 //  1. A first visit remembers the tier she holds (no popup for the starting point).
 //  2. A real tier up (480 → 520 points, a server crossing in `tier_up`): entering the club on «المتجر» switches to
 //     «أهدافي», the garden blooms in place, then the popup: the tier, its benefits, the next tier, «شاركي إنجازك» and
-//     «متابعة». The plant replays inside it (its stage reaches the open flower, holds, then starts again from the seed).
-//  3. «شاركي إنجازك» hands the browser's share a PNG card (saved as evidence); the popup stays.
+//     «متابعة». The plant replays inside it (its stage reaches the open flower, holds, then starts again from the seed):
+//     it enters hidden on the seed, never on the open flower, and never leaves the hero between replays.
+//  3. «شاركي إنجازك» hands the browser's share a PNG card (saved as evidence); the popup stays. No replay starts while
+//     the share is open; back from it, the replay cut short starts again from the seed.
 //  4. Never again for that tier: a revisit, «أهدافي» itself and a reload.
 //  5. A tier push's link for a tier already celebrated lands on «أهدافي» with no popup, and the address is cleaned.
 //  6. A push's link for a new tier opens the club on «أهدافي» and celebrates it (closed with Escape, the web's Back).
@@ -114,6 +116,29 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
     assert.ok(box && box.x >= 0 && box.x + box.width <= w + 1 && box.y >= 0 && box.y + box.height <= h + 1, `the popup fits ${w}×${h}`);
   };
   const closed = () => celebration.waitFor({ state: "detached", timeout: 5000 });
+  // Every frame of the plant inside the popup: its stage, its replay and its own opacity (the ground beneath is apart).
+  const recordPlant = () => page.evaluate(() => {
+    window.__plant = [];
+    window.__plantStop = false;
+    const tick = () => {
+      const el = document.querySelector('[data-testid="tier-celebration"] [data-stage]');
+      if (el) window.__plant.push({ t: performance.now(), stage: Number(el.dataset.stage), cycle: Number(el.dataset.cycle), opacity: Number(getComputedStyle(el).opacity) });
+      if (!window.__plantStop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const plantFrames = () => page.evaluate(() => window.__plant);
+  const runs = (list) => list.reduce((acc, v) => {
+    if (acc.length && acc[acc.length - 1][0] === v) acc[acc.length - 1][1]++;
+    else acc.push([v, 1]);
+    return acc;
+  }, []).map(([v, n]) => `${v}×${n}`).join(" ");
+  // One replay's stages, from its seed on (the stage reported may lag the replay's start by a few frames).
+  const growth = (frames, cycle) => {
+    const stages = frames.filter((f) => f.cycle === cycle).map((f) => f.stage);
+    const seed = stages.indexOf(0);
+    return { seed, grows: seed >= 0 && stages.slice(seed).every((v, i, a) => i === 0 || v >= a[i - 1]), stages: runs(stages) };
+  };
 
   // Sign in (and the theme or text size under review).
   await login();
@@ -139,6 +164,7 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   fixture.points = 520;
   fixture.tierUp = { id: 41, tier_id: 2, at: new Date().toISOString() };
   const opened = Date.now();
+  await recordPlant();
   await openClub();
   await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label") === "أهدافي", null, { timeout: 5000 });
   await page.getByLabel("التقدم للمستوى التالي", { exact: true }).first().waitFor();
@@ -151,13 +177,11 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   if (reduced) {
     const still = await watchPlant(3000);
     assert.ok(still.length > 0 && still.every((s) => s.stage === 5), "reduced motion: the open flower, still");
+    const frames = await plantFrames();
+    assert.ok(frames.length && frames.every((f) => f.opacity >= 0.99 && f.cycle === 0), "reduced motion: shown at once, never dimmed or replayed");
   } else {
     // The replay: seed → open flower (stage 5) → held → back to the seed (the next cycle), while the popup is open.
-    const seen = await watchPlant(11000);
-    // Evidence of the open flower with its pollen (the next replay, captured as it opens).
-    await page.waitForFunction(() => document.querySelector('[data-testid="tier-celebration"] [data-stage="5"]'), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(out, `celebration-${tag}-02b-popup-bloom.png`) });
+    const seen = await watchPlant(10000);
     const bloom = seen.findIndex((s) => s.stage === 5);
     assert.ok(bloom >= 0, "the plant opens inside the popup: " + JSON.stringify(seen.map((s) => s.stage)));
     const firstCycle = seen[bloom].cycle;
@@ -167,11 +191,31 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
     assert.ok(held.length && held[held.length - 1].t - held[0].t >= 1200, "the open flower holds before the replay");
     const again = seen.findIndex((s, i) => i > replay && s.stage === 5);
     assert.ok(again > replay, "and opens again");
+    const frames = await plantFrames();
+    // It enters hidden, on the seed, and the first replay grows from it (it never opens on the flower and closes it).
+    assert.ok(frames.length && frames[0].stage === 0 && frames[0].opacity < 0.05, "the plant enters hidden on the seed: " + JSON.stringify(frames[0]));
+    const first = growth(frames, 1);
+    assert.ok(first.seed === 0 && first.grows, "the first replay grows from the seed: " + first.stages);
+    const cycles = [...new Set(frames.map((f) => f.cycle))].filter((c) => c > 0);
+    for (const c of cycles) {
+      const g = growth(frames, c);
+      assert.ok(g.grows && g.seed <= 5, `replay ${c} grows from the seed: ${g.stages}`);
+    }
+    // Between replays the plant dims to a floor and the seed comes back there: it is never out of sight.
+    const shown = frames.findIndex((f) => f.cycle === 1 && f.opacity >= 0.99);
+    const later = frames.slice(Math.max(0, shown));
+    const resets = later.filter((f, i) => i > 0 && f.cycle > later[i - 1].cycle).length;
+    const dimmest = Math.min(...later.map((f) => f.opacity));
+    assert.ok(shown >= 0 && resets >= 1 && dimmest >= 0.1,
+      `the plant stays in sight across ${resets} reset(s): the dimmest of ${later.length} frames is ${dimmest.toFixed(3)}`);
+    console.log(`celebration-review: replay 1 ${first.stages}; ${resets} reset(s), dimmest frame ${dimmest.toFixed(3)}`);
   }
 
-  // 3. Share: a PNG card through the browser's share; the popup stays.
-  await page.evaluate(() => {
+  // 3. Share: a PNG card through the browser's share; the popup stays. The share stays open longer than a replay.
+  const shareFor = reduced ? 400 : 6000;
+  await page.evaluate((hold) => {
     window.__shared = [];
+    window.__shareEnd = 0;
     navigator.canShare = (data) => !!data?.files?.length;
     navigator.share = async (data) => {
       const read = (f) => new Promise((resolve, reject) => {
@@ -182,9 +226,11 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
       });
       const files = await Promise.all((data.files || []).map(async (f) => ({ name: f.name, type: f.type, size: f.size, data: await read(f) })));
       window.__shared.push({ title: data.title, text: data.text, files });
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, hold));
+      window.__shareEnd = performance.now();
     };
-  });
+  }, shareFor);
+  const clicked = await page.evaluate(() => performance.now());
   await celebration.getByRole("button", { name: "شاركي إنجازك", exact: true }).click();
   await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 15000 });
   const shared = await page.evaluate(() => window.__shared[0]);
@@ -202,6 +248,32 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   fs.writeFileSync(path.join(out, `celebration-${tag}-share-card.png`), card);
   await celebration.getByRole("button", { name: "شاركي إنجازك", exact: true }).waitFor();
   assert.equal(await celebration.count(), 1, "the popup stays after sharing");
+  if (!reduced) {
+    // No replay is spent behind the share; back from it, the replay cut short starts again from the seed.
+    const ended = await page.evaluate(() => window.__shareEnd);
+    const during = (await plantFrames()).filter((f) => f.t >= clicked + 100 && f.t <= ended);
+    assert.ok(during.length > 30 && during.every((f) => f.cycle === during[0].cycle),
+      `the replay does not advance while the share is open (${Math.round(ended - clicked)} ms): ${runs(during.map((f) => f.cycle))}`);
+    const was = during[0].cycle;
+    await page.waitForFunction(([from, end]) => window.__plant.some((f) => f.t > end && f.cycle > from), [was, ended], { timeout: 3000 })
+      .catch(() => assert.fail("the replay cut short by the share starts again when she is back (shared at replay " + was + ")"));
+    // Evidence of the open flower with its pollen (the replay that starts again, captured as it opens).
+    await page.waitForFunction((c) => {
+      const replay = window.__plant.filter((f) => f.cycle === c);
+      const seed = replay.findIndex((f) => f.stage === 0);
+      return seed >= 0 && replay.slice(seed).some((f) => f.stage === 5);
+    }, was + 1, { timeout: 8000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(out, `celebration-${tag}-02b-popup-bloom.png`) });
+    const resumed = await plantFrames();
+    assert.equal(resumed.find((f) => f.t > ended && f.cycle > was).cycle, was + 1, "one replay starts again");
+    const restart = growth(resumed, was + 1);
+    assert.ok(restart.grows && restart.seed <= 5, "from the seed: " + restart.stages);
+    const dimmest = Math.min(...resumed.filter((f) => f.t >= clicked).map((f) => f.opacity));
+    assert.ok(dimmest >= 0.1, `and the plant stays in sight through the share and back (${dimmest.toFixed(3)})`);
+    console.log(`celebration-review: share open ${Math.round(ended - clicked)} ms at replay ${was}, ${during.length} frames, no replay started; replay ${was + 1}: ${restart.stages}`);
+  }
+  await page.evaluate(() => { window.__plantStop = true; });
   // A failed share explains itself in Arabic and keeps the popup.
   await page.evaluate(() => { navigator.share = async () => { throw new Error("share failed"); }; });
   await celebration.getByRole("button", { name: "شاركي إنجازك", exact: true }).click();

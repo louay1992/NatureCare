@@ -113,6 +113,12 @@ test("the popup follows the bloom: it opens once the petals have settled and the
   // A few replays (about half a minute), then the open flower rests: moving content does not run on indefinitely.
   assert.equal(loop.plays, 4);
   assert.ok(loop.plays * loop.cycle <= 30000);
+  // Between replays the plant never vanishes: it fades out (240 ms) to a floor, the seed takes its place there, and
+  // fades in (200 ms). The first replay fades in from hidden with the seed (160 ms).
+  assert.equal(loop.fade, 240);
+  assert.equal(loop.fadeIn, 200);
+  assert.equal(loop.firstIn, 160);
+  assert.ok(loop.floor >= 0.1 && loop.floor <= 0.25, "a visible floor, not zero");
 });
 
 test("a push for a new level opens «أهدافي» with that tier; anything else is refused", () => {

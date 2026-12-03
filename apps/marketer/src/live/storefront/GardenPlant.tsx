@@ -57,6 +57,9 @@ const timed = (to: number, duration: number, easing: Curve = EASE_OUT) =>
 const GRAVITY = Easing.in(Easing.quad);
 const near = (life: number) => life >= NEAR_AT * BLOOM_AT && life < 1;
 
+/** The ground the plant stands on. The level celebration draws it under a plant that dims between replays too. */
+export const moundEllipse = (origin: Origin) => ({ cx: origin.x, cy: origin.y + 2 * origin.s, rx: 15 * origin.s, ry: 3.2 * origin.s });
+
 export type PlantColors = {
   stem: string; leafFront: string; leafBack: string; vein: string; bud: string; budInner: string;
   petalBack: string; petalFront: string; petalEdge: string; center: string; ghost: string; glow: string;
@@ -109,7 +112,13 @@ export const GardenPlant = memo(function GardenPlant({ form, origin, width, heig
     }
     fade.set(1);
     if (!script.retarget) { life.set(script.from); ring.set(settledNear ? 1 : 0); }
-    const parts = lifeSegments(script, life.get()).map((seg) => withDelay(seg.wait, timed(seg.to, seg.ms, curves[seg.curve])));
+    // A sequence that opens with a wait holds the current value for it instead of starting with withDelay: inside
+    // withSequence, on a value that never animated, a leading withDelay plays the sequence's last step during its wait
+    // (Reanimated takes it as the previous animation), so the plant jumped to its final state and grew back into it.
+    const segments = lifeSegments(script, life.get()), start = life.get();
+    const parts = segments.flatMap((seg, i) => i === 0 && seg.wait > 0 && segments.length > 1
+      ? [timed(start, seg.wait, Easing.linear), timed(seg.to, seg.ms, curves[seg.curve])]
+      : [withDelay(seg.wait, timed(seg.to, seg.ms, curves[seg.curve]))]);
     if (parts.length) life.set(parts.length === 1 ? parts[0] : withSequence(...parts));
     // The gold ring arrives on its own once the growth has settled and leaves if the bud recedes. When the flower
     // opens it is left alone: the (1 - bloom) term retires it as the petals unfold.
@@ -178,7 +187,7 @@ export const GardenPlant = memo(function GardenPlant({ form, origin, width, heig
   return (
     <Animated.View style={crossfade}>
       <Svg width={width} height={height} accessible={false} aria-hidden>
-        <Ellipse cx={origin.x} cy={origin.y + 2 * origin.s} rx={15 * origin.s} ry={3.2 * origin.s} fill={colors.mound} />
+        <Ellipse {...moundEllipse(origin)} fill={colors.mound} />
         {outline && (
           // A soft solid silhouette, like a plant seen through morning mist: quieter behind the growing plant, a
           // little firmer for a tier further ahead.

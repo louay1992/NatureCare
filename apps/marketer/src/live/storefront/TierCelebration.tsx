@@ -1,9 +1,10 @@
 // «أزهر مستوى جديد»: the marketer's celebration of a new club tier, in the kit's Celebration window. The hero is the
 // tier's own plant from her garden (same species and colours), replaying its growth while the window is open: seed,
 // sprout, leaves, bud, the flower opening and a burst of gold pollen (the kit's gold ring breathes with each burst), the
-// open flower held for 1.6 s, then a soft fade and the next replay; after four replays the open flower rests. It pauses
-// while the app is in the background and resumes the replays left (never more than four). Reduced motion shows the open
-// flower, still.
+// open flower held for 1.6 s, then it dims (never out of sight, the ground stays) as the seed takes its place for the next
+// replay; after four replays the open flower rests. It pauses while she shares or the app is in the background, and when
+// she is back the replay that was cut short starts again from the seed (counted once, never more than four in all).
+// Reduced motion shows the open flower, still.
 //
 // «شاركي إنجازك» shares an image card drawn off screen and captured: the NatureCare identity (always the NatureCare
 // palette, whatever the app theme), the bloomed plant, «أزهر مستوى … في نادي NatureCare» and the day on the Damascus
@@ -13,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppState, Image, Platform, Share, StyleSheet, Text, View } from "react-native";
 import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Ellipse } from "react-native-svg";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Celebration, useToast, type CelebrationArtState } from "@naturecare/ui";
@@ -20,7 +22,7 @@ import { usePalette, useThemeName } from "../../design/Theme";
 import { schemes } from "../../design/palettes";
 import { font } from "../../design/tokens";
 import { EASE_OUT } from "../../design/motion";
-import { GardenPlant, type PlantColors } from "./GardenPlant";
+import { GardenPlant, moundEllipse, type PlantColors } from "./GardenPlant";
 import { plantColors } from "./ClubGarden";
 import { plantForm, type Origin, type PlantForm } from "./gardenArt";
 import { sortTiers, type GardenTier, type PlantScript } from "./garden";
@@ -30,6 +32,7 @@ const mark = require("../../../assets/marketer-mark.png");
 const SEED: PlantScript = { from: 0, steps: [] };
 const OPEN: PlantScript = { from: 1, steps: [] };
 const SHARE = { width: 360, height: 450, scale: 3 } as const;
+const fadeTo = (to: number, duration: number) => withTiming(to, { duration, easing: EASE_OUT, reduceMotion: ReduceMotion.Never });
 
 function useTierArt(tier: GardenTier, tiers: readonly GardenTier[]) {
   const sorted = useMemo(() => sortTiers(tiers), [tiers]);
@@ -117,8 +120,8 @@ export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidd
   }
 
   const art = useCallback((state: CelebrationArtState) => (
-    <CelebrationPlant form={form} colors={colors} height={state.heroHeight} entered={state.entered} reduced={state.reduced} onBurst={burst} />
-  ), [form, colors, burst]);
+    <CelebrationPlant form={form} colors={colors} height={state.heroHeight} entered={state.entered} reduced={state.reduced} paused={busy} onBurst={burst} />
+  ), [form, colors, busy, burst]);
 
   return (
     <>
@@ -133,17 +136,22 @@ export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidd
 }
 
 /** The tier's plant, replaying its growth while the window is open (a bloom → hold → fade → seed loop). */
-function CelebrationPlant({ form, colors, height, entered, reduced, onBurst }: {
-  form: PlantForm; colors: PlantColors; height: number; entered: boolean; reduced: boolean; onBurst: () => void;
+function CelebrationPlant({ form, colors, height, entered, reduced, paused, onBurst }: {
+  form: PlantForm; colors: PlantColors; height: number; entered: boolean; reduced: boolean;
+  /** Sharing: no replay starts or is spent behind the share sheet. */
+  paused: boolean;
+  onBurst: () => void;
 }) {
   const loop = useMemo(() => celebrationLoop(), []);
   const [token, setToken] = useState(0);
   const [stage, setStage] = useState(0);
   const [awake, setAwake] = useState(AppState.currentState !== "background");
-  const fade = useSharedValue(1);
-  // Replays count across a pause (the share sheet or the home screen): coming back finishes the remaining ones, and once
-  // all have played the open flower stays at rest instead of starting over.
+  // Hidden until the card has nearly landed; the first replay fades in with the seed. Reduced motion: shown at once.
+  const fade = useSharedValue(reduced ? 1 : 0);
+  // A replay counts once its hold is over. One cut short by a pause (the share sheet, the home screen) starts again from
+  // the seed when she is back and still counts once; when none are left the open flower stays at rest.
   const played = useRef(0);
+  const started = useRef(false);
   const width = Math.round(height * 0.9);
   const origin = useMemo<Origin>(() => ({ x: width / 2, y: height - 14, s: (height - 26) / 120 }), [width, height]);
   useEffect(() => {
@@ -151,30 +159,42 @@ function CelebrationPlant({ form, colors, height, entered, reduced, onBurst }: {
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (!entered || reduced || !awake || played.current >= loop.plays) return;
+    if (reduced) { cancelAnimation(fade); fade.set(1); return; }
+    if (!entered || played.current >= loop.plays) return;
+    // Paused, the plant stays in full view (a fade under way completes) and nothing new starts.
+    if (paused || !awake) { if (started.current) fade.set(fadeTo(1, loop.fadeIn)); return; }
     let alive = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      if (!alive) return;
+    const later = (ms: number, then: () => void) => { timers.push(setTimeout(() => { if (alive) then(); }, ms)); };
+    const play = (fadeIn: number) => {
       setToken((n) => n + 1);
-      fade.set(withTiming(1, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+      setStage(0);
+      fade.set(fadeTo(1, fadeIn));
       // The last replay rests on the open flower.
-      if (++played.current >= loop.plays) return;
-      timers.push(setTimeout(() => {
-        fade.set(withTiming(0, { duration: loop.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
-        timers.push(setTimeout(run, loop.fade));
-      }, loop.cycle - loop.fade));
+      later(loop.cycle - loop.fade, () => { if (++played.current < loop.plays) next(); });
     };
-    run();
-    return () => { alive = false; timers.forEach(clearTimeout); cancelAnimation(fade); fade.set(1); };
-  }, [entered, reduced, awake, loop, fade]);
+    // Between replays the plant dims to a visible floor (never to nothing) and the seed takes its place there.
+    const next = () => {
+      fade.set(fadeTo(loop.floor, loop.fade));
+      later(loop.fade, () => play(loop.fadeIn));
+    };
+    if (started.current) next();
+    else { started.current = true; play(loop.firstIn); }
+    return () => { alive = false; timers.forEach(clearTimeout); cancelAnimation(fade); };
+  }, [entered, reduced, paused, awake, loop, fade]);
   const style = useAnimatedStyle(() => ({ opacity: fade.get() }));
   const script = reduced ? OPEN : token > 0 ? loop.script : SEED;
   return (
-    <Animated.View style={style} {...({ dataSet: { stage: String(stage), cycle: String(token) } } as object)}>
-      <GardenPlant form={form} origin={origin} width={width} height={height} colors={colors} script={script} token={reduced ? -1 : token}
-        reduced={reduced} silhouette={false} onBloom={reduced ? undefined : onBurst} onStage={setStage} />
-    </Animated.View>
+    <View style={{ width, height }}>
+      {/* The ground stays in full view while the plant dims between replays. */}
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill} accessible={false} aria-hidden>
+        <Ellipse {...moundEllipse(origin)} fill={colors.mound} />
+      </Svg>
+      <Animated.View style={style} {...({ dataSet: { stage: String(stage), cycle: String(token) } } as object)}>
+        <GardenPlant form={form} origin={origin} width={width} height={height} colors={colors} script={script} token={reduced ? -1 : token}
+          reduced={reduced} silhouette={false} onBloom={reduced ? undefined : onBurst} onStage={setStage} />
+      </Animated.View>
+    </View>
   );
 }
 

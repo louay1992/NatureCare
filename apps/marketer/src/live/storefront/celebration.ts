@@ -89,8 +89,10 @@ export function shareCardCopy(tier: GardenTier, now: number) {
 }
 
 /** One replay of the plant in the popup: the seed sprouts, grows to a full bud, opens on linear time (the petal geometry
- * eases it) and bursts with gold pollen; the open flower holds, fades, and the next replay starts from the seed. After
- * `plays` replays (under half a minute) the open flower rests: moving content never runs on indefinitely. */
+ * eases it) and bursts with gold pollen; the open flower holds, then fades out (`fade`) to a visible `floor` where the
+ * seed takes its place and fades in (`fadeIn`): the plant never vanishes between replays. The first replay fades in from
+ * hidden with the seed (`firstIn`). After `plays` replays (under half a minute) the open flower rests: moving content
+ * never runs on indefinitely. */
 export function celebrationLoop() {
   const T = GARDEN_TIMING;
   const grow = { at: 240, ms: 1500 };
@@ -100,6 +102,6 @@ export function celebrationLoop() {
     steps: [{ at: grow.at, to: BLOOM_AT, ms: grow.ms, curve: "out" }, { at: open, to: 1, ms: T.bloom, curve: "linear" }],
     burst: open + T.burstAfter,
   };
-  const hold = 1600, fade = 280;
-  return { script, hold, fade, cycle: script.burst! + T.burst + hold + fade, plays: 4 };
+  const hold = 1600, fade = 240;
+  return { script, hold, fade, fadeIn: 200, firstIn: 160, floor: 0.15, cycle: script.burst! + T.burst + hold + fade, plays: 4 };
 }
