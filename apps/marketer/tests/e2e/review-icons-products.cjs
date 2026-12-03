@@ -467,21 +467,32 @@ async function runIconsProductsReview({ page, shot, out }) {
   await add.scrollIntoViewIfNeeded();
   const drawing = await testId("brand-icon-bag").boundingBox();
   const cartBox = await page.getByRole("button", { name: /^السلة/ }).first().boundingBox();
+  // Every rendered frame of the flight, recorded in the page (a sampler from here misses frames when the machine is busy).
+  if (!reduced) await page.evaluate(() => {
+    window.__flight = [];
+    let seen = false, frames = 0;
+    const tick = () => {
+      const el = document.querySelector('[data-testid="cart-flight"]');
+      if (el) { seen = true; const r = el.getBoundingClientRect(); window.__flight.push({ x: r.x, y: r.y, width: r.width, height: r.height, opacity: Number(getComputedStyle(el).opacity) }); }
+      else if (seen) return;
+      if (++frames < 900) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await add.click();
-  const path_ = [];
   if (!reduced) {
-    for (let i = 0; i < 40; i++) {
-      const rect = await page.evaluate(() => { const el = document.querySelector('[data-testid="cart-flight"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, opacity: Number(getComputedStyle(el).opacity) }; });
-      if (rect) path_.push(rect); else if (path_.length) break;
-      await page.waitForTimeout(12);
-    }
+    await page.waitForFunction(() => window.__flight.length > 0 && !document.querySelector('[data-testid="cart-flight"]'), null, { timeout: 4000 });
+    const path_ = await page.evaluate(() => window.__flight);
+    const centre = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    const inside = (p, pad = 3) => p.x >= drawing.x - pad && p.x <= drawing.x + drawing.width + pad && p.y >= drawing.y - pad && p.y <= drawing.y + drawing.height + pad;
     const visible = path_.filter((r) => r.opacity > 0.05);
-    const last = visible[visible.length - 1];
-    report.flight = { drawing, cartButton: cartBox, last };
-    assert.ok(last, "the thumbnail flew");
-    const cx = last.x + last.width / 2, cy = last.y + last.height / 2;
-    assert.ok(cx >= drawing.x - 3 && cx <= drawing.x + drawing.width + 3 && cy >= drawing.y - 3 && cy <= drawing.y + drawing.height + 3,
-      `the last visible thumbnail frame is inside the bag drawing (centre ${cx.toFixed(0)},${cy.toFixed(0)}; drawing ${JSON.stringify(drawing)})`);
+    const end = centre(path_[path_.length - 1]), last = visible.length ? centre(visible[visible.length - 1]) : null;
+    report.flight = { drawing, cartButton: cartBox, frames: path_.length, end, lastVisible: last };
+    assert.ok(last && path_.length >= 3, `the thumbnail flew (${path_.length} frames)`);
+    // It ends in the drawing, and its last visible frames are already over it (not over the middle of the button).
+    assert.ok(inside(end), `the flight ends inside the bag drawing (centre ${end.x.toFixed(0)},${end.y.toFixed(0)}; drawing ${JSON.stringify(drawing)})`);
+    assert.ok(last.x >= drawing.x - 3 && last.x <= drawing.x + drawing.width + 3 && last.y <= drawing.y + drawing.height + 3,
+      `the last visible thumbnail frame is over the bag drawing, dropping into it (centre ${last.x.toFixed(0)},${last.y.toFixed(0)})`);
   }
   await page.getByRole("button", { name: "السلة، 2 قطعة", exact: true }).waitFor();
   await page.waitForTimeout(500);
@@ -492,7 +503,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   await page.getByRole("button", { name: /^إزالة .* من السلة$/ }).first().waitFor({ state: "detached" });
   for (let i = 0; i < 3 && !(await search.isVisible()); i++) await button("رجوع").click();
   await search.waitFor();
-  mark(reduced ? "flight: none under reduced motion; the bag count changes in place" : "flight: the thumbnail's last visible frame is inside the bag drawing, not in the button's middle");
+  mark(reduced ? "flight: none under reduced motion; the bag count changes in place" : "flight: the thumbnail ends inside the bag drawing and its last visible frames are over it, not over the button's middle");
 
   // ---- The preview tools ----------------------------------------------------------------------------------------
   if (preview) {

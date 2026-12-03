@@ -472,10 +472,9 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000222");
   await page.click('[aria-label="التالي"]');
   await button("اختاري المحافظة").click();
-  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
-  await button("اختاري المنطقة").click();
-  await page.getByRole("textbox", { name: "بحث في المنطقة", exact: true }).fill("مزة");
-  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true }).fill("مزه");
+  await page.getByRole("radio", { name: "المزة، دمشق", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "شارع المزة بجانب الحديقة");
   await page.click('[aria-label="مراجعة السعر وأجرة التوصيل"]');
   await page.waitForSelector("text=المطلوب من الزبون");
