@@ -1070,8 +1070,11 @@ const server = http.createServer((q, r) => {
   // The fee and the minimum sit under the field, and the quick picks share one row that never wraps.
   await page.getByText(/^الحد الأدنى 5,000\sل\.س · الأجرة 2,000\sل\.س$/).waitFor();
   {
-    const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).boundingBox()));
-    assert.ok(chips.every((chip) => chip && Math.abs(chip.y - chips[0].y) < 1), "the quick picks share one row");
+    // Measured together in one frame: the meter's fold above can still be gliding (200 ms after a re-measure), which
+    // moves the whole row; three separate measurements on a slow runner then caught it at three heights.
+    const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).elementHandle()));
+    const tops = await page.evaluate((elements) => elements.map((element) => element.getBoundingClientRect().top), chips);
+    assert.ok(tops.every((top) => Math.abs(top - tops[0]) < 1), "the quick picks share one row");
   }
   // Thousands separators while typing; the plain figure is what the form keeps.
   await amount.fill("50000");
