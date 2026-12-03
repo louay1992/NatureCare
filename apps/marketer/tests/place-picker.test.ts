@@ -85,6 +85,19 @@ test("places sort alphabetically without «ال», and a long list is grouped by
   assert.deepEqual(sections.find((s) => s.letter === "م")!.items.map((a) => a.name), ["المزة", "مزة جبل"]);
 });
 
+test("a name that does not start with an Arabic letter is listed under one «#» header, after the Arabic letters", () => {
+  assert.equal(letterOf("Mezzeh Villas"), "#");
+  assert.equal(letterOf("mezzeh"), "#", "never a lowercase Latin header");
+  assert.equal(letterOf("17 نيسان"), "#");
+  assert.equal(letterOf("٨ آذار"), "#");
+  const mixed = [...areas, { id: "x1", name: "Mezzeh Villas", province_id: "dam" }, { id: "x2", name: "17 نيسان", province_id: "dam" },
+    { id: "x3", name: "Dummar", province_id: "dam" }];
+  const sections = groupByLetter(mixed)!;
+  assert.equal(sections.at(-1)!.letter, "#");
+  assert.equal(sections.filter((s) => s.letter === "#").length, 1);
+  assert.deepEqual(sections.at(-1)!.items.map((a) => a.name).sort(), ["17 نيسان", "Dummar", "Mezzeh Villas"]);
+});
+
 test("counts read as Arabic counted nouns", () => {
   assert.deepEqual([0, 1, 2, 3, 10, 11, 34, 103, 111].map(areaCountLabel),
     ["لا مناطق بعد", "منطقة واحدة", "منطقتان", "3 مناطق", "10 مناطق", "11 منطقة", "34 منطقة", "103 مناطق", "111 منطقة"]);

@@ -26,8 +26,12 @@ export type PlaceLabels = {
 };
 const defaultLabels: PlaceLabels = {
   province: "المحافظة", area: "المنطقة", chooseProvince: "اختاري المحافظة", chooseArea: "اختاري المنطقة", title: "أين يصل الطلب؟",
-  search: "ابحثي عن منطقة أو محافظة", searchIn: (name) => `ابحثي في مناطق ${name}`, suggestions: "اقتراحات", provinces: "المحافظات",
+  search: "ابحثي عن منطقة أو محافظة", suggestions: "اقتراحات", provinces: "المحافظات",
+  // A long name would be cut mid-word in the field; it is already in the header pill just below.
+  searchIn: (name) => name.length > 20 ? "ابحثي في مناطق هذه المحافظة" : `ابحثي في مناطق ${name}`,
 };
+/** What the sheet says when the catalogue holds no delivery area at all (the console has not added any yet). */
+const NO_AREAS = { title: "لم تُضف مناطق التوصيل بعد", body: "أعيدي المحاولة لاحقاً،\nأو تواصلي مع الدعم." } as const;
 export type PlacePickerProps = {
   provinces: readonly PlaceProvince[];
   areas: readonly PlaceArea[];
@@ -156,7 +160,7 @@ function PlaceField({ label, placeholder, value, error, onPress, delay, area = f
 
 type Pane = { kind: "home" } | { kind: "province"; id: string } | { kind: "search"; query: string; scope?: string };
 type Move = "forward" | "back" | "fade";
-type Flight = { id: string; name: string; from: LayoutRectangle; panel: number; to?: LayoutRectangle };
+type Flight = { id: string; name: string; from: LayoutRectangle; panel: number; nameTop?: number; to?: LayoutRectangle };
 const paneKey = (pane: Pane) => pane.kind === "province" ? "p:" + pane.id : pane.kind;
 
 function PlaceSheet({ provinces, areas, province, area, suggestions, words, start, bottomInset, onHaptic, onClose, onPicking, onPick }: {
@@ -169,6 +173,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const { height } = useWindowDimensions();
   const { fill } = usePinColors();
   const flat = !provinces.length;
+  // No delivery area at all yet: the sheet says so and offers the way back, without a search over nothing.
+  const noAreas = !areas.length;
   const sorted = useMemo(() => sortPlaces(provinces), [provinces]);
   const byProvince = useMemo(() => {
     const map = new Map<string, PlaceArea[]>();
@@ -177,7 +183,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   }, [areas]);
   const counts = useMemo(() => new Map([...byProvince].map(([id, list]) => [id, list.length])), [byProvince]);
   const offered = useMemo(() => placeSuggestions(suggestions, areas), [suggestions, areas]);
-  const [mode, setMode] = useState<Pane>(start && !flat ? { kind: "province", id: start } : { kind: "home" });
+  const [mode, setMode] = useState<Pane>(start && !flat && !noAreas ? { kind: "province", id: start } : { kind: "home" });
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [planting, setPlanting] = useState<string | null>(null);
@@ -191,6 +197,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const fly = useRef(new Animated.Value(0)).current;
   const panel = useRef<React.ComponentRef<typeof View>>(null);
   const tiles = useRef(new Map<string, React.ComponentRef<typeof View>>());
+  // Where each tile's name sits (a long one takes two lines), so the flying name starts on its first line.
+  const nameTops = useRef(new Map<string, number>());
   const closing = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
@@ -255,7 +263,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     if (reduced || pane.kind !== "home" || !tile || !panel.current) { go(); return; }
     // The tile becomes the header pill: measured now, flown once the pill has its place.
     tile.measureInWindow((x: number, y: number, w: number, h: number) => panel.current?.measureInWindow((px0: number, py0: number, pw: number) => {
-      setFlight({ id, name, from: { x: x - px0, y: y - py0, width: w, height: h }, panel: pw });
+      setFlight({ id, name, from: { x: x - px0, y: y - py0, width: w, height: h }, panel: pw, nameTop: nameTops.current.get(id) });
       go();
     }));
   };
@@ -298,21 +306,23 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
       const list = byProvince.get(shown.id) ?? [];
       return (
         <View style={{ flex: 1 }}>
-          <View style={{ ...rtlRow, justifyContent: "space-between", paddingHorizontal: 16, minHeight: 48 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى المحافظات" onPress={back} disabled={!live} hitSlop={4}
+          {/* The pill gives way to the count: a long governorate name ends in «…» on one line, the count keeps its size. */}
+          <View style={{ ...rtlRow, justifyContent: "space-between", paddingHorizontal: 16, minHeight: 48, gap: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`رجوع إلى المحافظات، ${name}`} onPress={back} disabled={!live} hitSlop={4}
               onLayout={live ? (e) => landPill(e.nativeEvent.layout) : undefined}
-              style={({ pressed }) => ({ ...rtlRow, minHeight: 40, borderRadius: 20, backgroundColor: fill, paddingRight: 10, paddingLeft: 16, gap: 4,
+              style={({ pressed }) => ({ ...rtlRow, flexShrink: 1, minWidth: 0, minHeight: 40, borderRadius: 20, backgroundColor: fill, paddingRight: 10, paddingLeft: 16, gap: 4,
                 opacity: live && flight ? 0 : pressed ? 0.8 : 1 })}>
-              <BackGlyph color={theme.onBrand} />
-              <T size={16} bold color={theme.onBrand}>{name}</T>
+              <View style={{ flexShrink: 0 }}><BackGlyph color={theme.onBrand} /></View>
+              <T size={16} bold color={theme.onBrand} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</T>
             </Pressable>
-            <T size={13} color={theme.inkSoft}>{areaCountLabel(list.length)}</T>
+            <T size={13} color={theme.inkSoft} numberOfLines={1} style={{ flexShrink: 0 }}>{areaCountLabel(list.length)}</T>
           </View>
           <AreaList list={list} area={area} planting={live ? planting : null} onPick={choose} bottomInset={bottomInset}
             empty={<T size={15} color={theme.inkSoft} center style={{ paddingVertical: 24 }}>لا توجد مناطق في هذه المحافظة بعد.</T>} />
         </View>
       );
     }
+    if (noAreas) return <NoAreas onClose={() => close()} />;
     const ideas = !!offered.length && <View style={{ gap: 8 }}>
       <Caption>{words.suggestions}</Caption>
       <Suggestions list={offered} areas={areas} provinces={provinces} planting={live ? planting : null} onPick={choose} />
@@ -335,7 +345,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
                     borderColor: chosen ? theme.brand : theme.line, backgroundColor: chosen ? theme.brandSoft : theme.surface,
                     paddingVertical: 8, paddingRight: 14, paddingLeft: 30, justifyContent: "center" },
                     pressed && { transform: [{ scale: 0.97 }] }, flight?.id === p.id && { opacity: 0 }]}>
-                  <T size={16} bold numberOfLines={1}>{p.name}</T>
+                  <T size={16} bold numberOfLines={2} onLayout={(e) => nameTops.current.set(p.id, e.nativeEvent.layout.y)}>{p.name}</T>
                   <T size={12.5} color={theme.inkSoft}>{areaCountLabel(count)}</T>
                   <View style={{ position: "absolute", left: 8, top: 0, bottom: 0, justifyContent: "center", opacity: 0.7 }}><Chevron color={theme.inkSoft} /></View>
                 </Pressable>
@@ -380,7 +390,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
               </Pressable>
             </View>
           </View>
-          <View style={{ ...rtlRow, marginHorizontal: 16, marginBottom: 12, minHeight: 52, borderWidth: focused ? 2 : 1.5, borderColor: focused ? theme.brand : theme.fieldLine ?? theme.inkSoft,
+          {!noAreas && <View style={{ ...rtlRow, marginHorizontal: 16, marginBottom: 12, minHeight: 52, borderWidth: focused ? 2 : 1.5, borderColor: focused ? theme.brand : theme.fieldLine ?? theme.inkSoft,
             borderRadius: theme.radius.md, paddingHorizontal: focused ? 13.5 : 14, gap: 10, backgroundColor: theme.surface }}>
             <SearchGlyph color={theme.inkSoft} />
             <TextInput value={query} onChangeText={type} placeholder={placeholder} placeholderTextColor={theme.inkSoft} accessibilityLabel={placeholder}
@@ -392,7 +402,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
               style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceAlt }}>
               <CloseGlyph color={theme.inkSoft} size={16} />
             </Pressable>}
-          </View>
+          </View>}
           <View style={{ flex: 1, overflow: "hidden" }} onLayout={(e) => setBodyTop(e.nativeEvent.layout.y)}>
             {/* The pane on its way out is drawn only: not touched, not read twice by a screen reader. */}
             {leaving && <Animated.View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={[abs, leaveStyle]}>
@@ -400,7 +410,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
             </Animated.View>}
             <Animated.View key={paneKey(pane)} style={[abs, enterStyle]}>{renderPane(pane, true)}</Animated.View>
           </View>
-          {flight?.to && <FlyingTile flight={flight as Required<Flight>} fly={fly} fill={fill} />}
+          {flight?.to && <FlyingTile flight={flight as Flight & { to: LayoutRectangle }} fly={fly} fill={fill} />}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -409,12 +419,16 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
 
 // The tile's card and its name fly separately: the card stretches into the pill (a plain shape scales cleanly), the name
 // only travels, so the letters never stretch.
-function FlyingTile({ flight, fly, fill }: { flight: Required<Flight>; fly: Animated.Value; fill: string }) {
+function FlyingTile({ flight, fly, fill }: { flight: Flight & { to: LayoutRectangle }; fly: Animated.Value; fill: string }) {
   const theme = useUITheme();
+  const { px } = useType();
   const { from, to } = flight;
   const range = (a: number, b: number) => fly.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
   const nameRight = (r: LayoutRectangle, pad: number) => r.x + r.width - pad;
-  const nameMiddle = from.y + Math.max(8, (from.height - 43) / 2) + 12;
+  const half = Math.round(px(16) * 1.5) / 2;
+  const nameMiddle = from.y + (flight.nameTop ?? Math.max(8, (from.height - 43) / 2)) + half;
+  // The name flies on one line, as wide as the pill keeps it (its back arrow and padding take 50).
+  const nameWidth = Math.max(40, to.width - 50);
   // Drawn only (the pill underneath is the control a screen reader reaches).
   return (
     <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={abs}>
@@ -424,10 +438,10 @@ function FlyingTile({ flight, fly, fill }: { flight: Required<Flight>; fly: Anim
         <Animated.View style={[abs, { borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, opacity: range(1, 0) }]} />
         <Animated.View style={[abs, { borderRadius: to.height / 2, backgroundColor: fill, opacity: fly }]} />
       </Animated.View>
-      <Animated.View pointerEvents="none" style={{ position: "absolute", right: flight.panel - nameRight(to, 34), top: to.y + to.height / 2 - 12, height: 24, transform: [
+      <Animated.View pointerEvents="none" style={{ position: "absolute", right: flight.panel - nameRight(to, 34), top: to.y + to.height / 2 - half, maxWidth: nameWidth, transform: [
         { translateX: range(nameRight(from, 14) - nameRight(to, 34), 0) }, { translateY: range(nameMiddle - (to.y + to.height / 2), 0) }] }}>
-        <Animated.View style={{ opacity: range(1, 0) }}><T size={16} bold numberOfLines={1}>{flight.name}</T></Animated.View>
-        <Animated.View style={{ position: "absolute", right: 0, top: 0, opacity: fly }}><T size={16} bold numberOfLines={1} color={theme.onBrand}>{flight.name}</T></Animated.View>
+        <Animated.View style={{ opacity: range(1, 0) }}><T size={16} bold numberOfLines={1} style={{ maxWidth: nameWidth }}>{flight.name}</T></Animated.View>
+        <Animated.View style={{ position: "absolute", right: 0, top: 0, opacity: fly }}><T size={16} bold numberOfLines={1} color={theme.onBrand} style={{ maxWidth: nameWidth }}>{flight.name}</T></Animated.View>
       </Animated.View>
     </View>
   );
@@ -451,10 +465,11 @@ function AreaList({ list, area, planting, onPick, bottomInset, header, empty }: 
   const sections = useMemo<LetterSection[]>(() => !list.length ? []
     : groupByLetter(list)?.map((s) => ({ key: s.letter, letter: s.letter, data: s.items })) ?? [{ key: "all", letter: "", data: sortPlaces(list) }], [list]);
   // Reopened on her governorate, the list starts at her area, not at «أ»: the checked row is the answer to «what did I
-  // choose?» and it may sit two hundred rows down. Once, when the list first lays out; rows not measured yet are reached
-  // by an estimate and a second try.
+  // choose?» and it may sit two hundred rows down. Rows far down are drawn only when reached, so the first tries fail:
+  // each failure scrolls to an estimate of the row, lets the rows there be drawn, and tries again, for about a second.
+  // The list shows once it stands at her area (or after half a second whatever happens), so she never watches it jump.
   const listRef = useRef<SectionList<PlaceArea, LetterSection>>(null);
-  const aimed = useRef(false);
+  const reduced = useReduceMotion();
   const target = useMemo(() => {
     for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
       const at = sections[sectionIndex].data.findIndex((a) => a.id === area);
@@ -463,22 +478,76 @@ function AreaList({ list, area, planting, onPick, bottomInset, header, empty }: 
     }
     return null;
   }, [sections, area]);
+  const aimed = useRef(false);
   const tries = useRef(0);
-  const aim = () => { if (target) listRef.current?.scrollToLocation({ ...target, viewPosition: 0.35, animated: false }); };
+  const revealed = useRef(!target);
+  const shown = useRef(new Animated.Value(target ? 0 : 1)).current;
+  // While aiming, rows are drawn ten screens either side of where the list stands (React Native's default) and in large
+  // batches, so an estimate that falls short in a short list (landscape, larger text) still draws her row at once; then
+  // back to three screens and batches of ten.
+  const [wide, setWide] = useState(!!target);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
+  const reveal = () => {
+    if (revealed.current) return;
+    revealed.current = true;
+    Animated.timing(shown, { toValue: 1, duration: reduced ? 120 : 160, easing: ease.out, useNativeDriver: native }).start(() => setWide(false));
+  };
+  const aim = () => {
+    if (!target) return;
+    const before = tries.current;
+    listRef.current?.scrollToLocation({ ...target, viewPosition: 0.35, animated: false });
+    // A failed try reports itself at once (onScrollToIndexFailed, below); no report means the list stands at her area.
+    if (tries.current === before) reveal();
+  };
   return (
-    <SectionList ref={listRef} sections={sections} keyExtractor={(a) => a.id} stickySectionHeadersEnabled={false} initialNumToRender={14} windowSize={7}
-      onLayout={() => { if (aimed.current || !target) return; aimed.current = true; requestAnimationFrame(aim); }}
-      onScrollToIndexFailed={({ index, averageItemLength }) => {
-        if (tries.current++ > 3) return;
-        listRef.current?.getScrollResponder()?.scrollTo({ y: Math.max(0, index * averageItemLength - 120), animated: false });
-        setTimeout(aim, 60);
-      }}
-      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" extraData={`${area}|${planting ?? ""}`}
-      contentContainerStyle={{ paddingTop: 4, paddingBottom: 24 + bottomInset }} ListHeaderComponent={header} ListEmptyComponent={empty}
-      renderSectionHeader={({ section }) => section.letter ? <LetterHeader letter={section.letter} /> : null}
-      renderItem={({ item }) => <View style={{ paddingHorizontal: 16 }}>
-        <AreaRow area={item} label={item.name} chosen={item.id === area} planting={planting === item.id} onPick={onPick} />
-      </View>} />
+    <Animated.View style={{ flex: 1, opacity: shown }}>
+      <SectionList ref={listRef} sections={sections} keyExtractor={(a) => a.id} stickySectionHeadersEnabled={false} initialNumToRender={14} windowSize={wide ? 21 : 7} maxToRenderPerBatch={wide ? 80 : 10}
+        onLayout={() => {
+          if (aimed.current || !target) return;
+          aimed.current = true;
+          timers.current.push(setTimeout(reveal, 500));
+          requestAnimationFrame(aim);
+        }}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          if (++tries.current > 24) { reveal(); return; }
+          listRef.current?.getScrollResponder()?.scrollTo({ y: Math.max(0, index * averageItemLength - 120), animated: false });
+          timers.current.push(setTimeout(aim, 50));
+        }}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" extraData={`${area}|${planting ?? ""}`}
+        contentContainerStyle={{ paddingTop: 4, paddingBottom: 24 + bottomInset }} ListHeaderComponent={header} ListEmptyComponent={empty}
+        renderSectionHeader={({ section }) => section.letter ? <LetterHeader letter={section.letter} /> : null}
+        renderItem={({ item }) => <View style={{ paddingHorizontal: 16 }}>
+          <AreaRow area={item} label={item.name} chosen={item.id === area} planting={planting === item.id} onPick={onPick} />
+        </View>} />
+    </Animated.View>
+  );
+}
+
+// The catalogue holds no delivery area yet: the reason, what she can do, and the way back. The pin settles into its
+// circle once, the place mark with nowhere to be planted yet.
+function NoAreas({ onClose }: { onClose: () => void }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const settle = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(settle, { toValue: 1, duration: reduced ? 150 : 260, delay: reduced ? 0 : 140, easing: ease.out, useNativeDriver: native }).start();
+  }, [settle, reduced]);
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingBottom: 96, gap: 8 }}>
+      <View style={{ width: 76, height: 76, borderRadius: 38, marginBottom: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.brandSoft }}>
+        <Animated.View style={{ opacity: settle, transform: reduced ? [] : [{ translateY: settle.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }] }}>
+          <PinOutline size={34} color={theme.brand} />
+        </Animated.View>
+      </View>
+      <T size={18} bold center accessibilityRole="header">{NO_AREAS.title}</T>
+      <T size={15} color={theme.inkSoft} center>{NO_AREAS.body}</T>
+      <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى الطلب" onPress={onClose}
+        style={({ pressed }) => ({ marginTop: 10, minHeight: touch, minWidth: 160, paddingHorizontal: 22, borderRadius: touch / 2, alignItems: "center", justifyContent: "center",
+          backgroundColor: pressed ? theme.surfaceAlt : theme.surface, borderWidth: 1, borderColor: theme.line, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+        <T size={15} bold color={theme.brand}>رجوع إلى الطلب</T>
+      </Pressable>
+    </View>
   );
 }
 function LetterHeader({ letter }: { letter: string }) {
@@ -578,7 +647,7 @@ const AreaRow = memo(function AreaRow({ area, label, sub, range, chosen, plantin
           : <View style={{ opacity: result ? 1 : 0.55 }}><PinOutline size={result ? 20 : 18} color={result ? theme.brand : theme.inkSoft} /></View>)}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T size={16} bold={chosen && !planting && !on} color={on ? theme.onBrand : chosen && !planting ? theme.brand : theme.ink} numberOfLines={2}>
+        <T size={16} bold={chosen && !planting && !on} color={on ? theme.onBrand : chosen && !planting ? theme.brand : theme.ink} numberOfLines={3}>
           <Marked text={name} range={range} on={on} />
         </T>
         {result && <T size={13} color={on ? withAlpha(theme.onBrand, 0.85) : theme.inkSoft} numberOfLines={1}>{sub}</T>}
