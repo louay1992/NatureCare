@@ -8,6 +8,7 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push } from "../push";
+import { pushStatus } from "../../design/icons/signals";
 import { avatarUrl, marketerAccount } from "../account";
 import { ProfileCard, type RankView } from "../storefront/ProfileCard";
 import { RankScrollView, RankStage } from "../rank/RankStage";
@@ -197,7 +198,7 @@ function Notifications() {
   const running = useRef(false);
   useEffect(() => {
     let active = true;
-    const inspect = () => { void push.status().then((s) => active && setState(s)).catch(() => {}); };
+    const inspect = () => { void push.status().then((s) => { if (active) { setState(s); pushStatus.set(s); } }).catch(() => {}); };
     inspect();
     const listener = AppState.addEventListener("change", (status) => { if (status === "active") inspect(); });
     return () => { active = false; listener.remove(); };
@@ -216,7 +217,8 @@ function Notifications() {
     } finally {
       // Native cleanup can complete before a later surface update fails. Show the
       // actual binding, and retry the requested operation rather than flipping it.
-      await push.status().then(setState).catch(() => {});
+      // The animated bell shows the same state (muted, or refused by the phone).
+      await push.status().then((s) => { setState(s); pushStatus.set(s); }).catch(() => {});
       running.current = false;
       setBusy(false);
     }

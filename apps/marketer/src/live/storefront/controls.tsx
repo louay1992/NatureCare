@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
+import { BrandIcon, type BrandIconProps } from "../../design/icons";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
@@ -14,7 +15,9 @@ import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
 
-export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual }: {
+type BrandOptions = BrandIconProps extends infer P ? P extends unknown ? Omit<P, "classic" | "pressed"> : never : never;
+
+export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
@@ -22,7 +25,10 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   disabled?: boolean;
   dark?: boolean;
   filled?: boolean;
-  visual?: React.ReactNode;
+  /** Replaces the lucide icon: a drawn glyph, or a function of the press state (the animated icon family). */
+  visual?: React.ReactNode | ((state: { pressed: boolean; ink: string }) => React.ReactNode);
+  /** The icon in both styles (BrandIcon): «كلاسيكي» keeps exactly the lucide icon below; «متحرّك وتفاعلي» draws the family's. */
+  brand?: BrandOptions;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -40,8 +46,12 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
         (pressed || disabled) && styles.dimmed,
       ]}
     >
-      {({ pressed }) => visual ?? <MotionIcon icon={icon} size={20} strokeWidth={1.8} color={ink} pressed={pressed}
-        selected={selected} fill={filled ? ink : "none"} />}
+      {({ pressed }) => {
+        const classic = <MotionIcon icon={icon} size={20} strokeWidth={1.8} color={ink} pressed={pressed}
+          selected={selected} fill={filled ? ink : "none"} />;
+        if (brand) return <BrandIcon {...brand} classic={{ draw: () => classic }} pressed={pressed} />;
+        return (typeof visual === "function" ? visual({ pressed, ink }) : visual) ?? classic;
+      }}
     </Pressable>
   );
 }

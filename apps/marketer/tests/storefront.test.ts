@@ -183,12 +183,14 @@ test("contact links: a call for any number, WhatsApp only for a Syrian mobile, w
 
 
 test("appearance upgrades retain an old theme and accept a single serialized preferences object", () => {
-  assert.deepEqual(readAppearance("rose"), { theme: "rose", textSize: "normal", corners: "soft" });
+  // The icon style (3 December 2026) reads as classic for everything saved before it existed.
+  assert.deepEqual(readAppearance("rose"), { theme: "rose", textSize: "normal", corners: "soft", icons: "classic" });
   const saved = { theme: "night", textSize: "larger", corners: "crisp" };
-  assert.deepEqual(readAppearance(saved), saved);
-  assert.deepEqual(readAppearance(JSON.stringify(saved)), saved);
+  assert.deepEqual(readAppearance(saved), { ...saved, icons: "classic" });
+  assert.deepEqual(readAppearance(JSON.stringify(saved)), { ...saved, icons: "classic" });
+  assert.deepEqual(readAppearance({ ...saved, icons: "animated" }), { ...saved, icons: "animated" });
   assert.deepEqual(readAppearance({ theme: "unknown", textSize: "x", corners: null }),
-    { theme: "nature", textSize: "normal", corners: "soft" });
+    { theme: "nature", textSize: "normal", corners: "soft", icons: "classic" });
 });
 
 
