@@ -60,13 +60,15 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ owner = "", active = true, openGoals, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
+export function AccountScreen({ owner = "", active = true, openGoals, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
   active?: boolean;
-  /** «أهدافي» in the club, from «رتبتي». */
+  /** «أهدافي» in NatureCare Plus, from «رتبتي». */
   openGoals?: () => void;
+  /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
+  openRewards?: () => void;
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
   onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
@@ -98,7 +100,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, profile, o
       <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
       <SettingsRow icon={ReceiptText} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
-      <SettingsRow title="نادي NatureCare · النقاط والمكافآت" icon={Gift} onPress={openProgramme} />
+      <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} onPress={openProgramme} />
       {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
     </SettingsGroup>
   );
@@ -108,9 +110,9 @@ export function AccountScreen({ owner = "", active = true, openGoals, profile, o
     <RankScrollView contentContainerStyle={styles.page}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
-        hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openProgramme}
+        hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
-      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{overview.programme.target.name}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openProgramme}/></Card>}
+      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{overview.programme.target.name}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">

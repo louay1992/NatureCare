@@ -71,7 +71,7 @@ export function celebrated(tier: GardenTier, tierUp: TierUp | null | undefined, 
 export function celebrationCopy(tiers: readonly GardenTier[] | undefined, tier: GardenTier) {
   const sorted = sortTiers(tiers);
   const next = sorted[sorted.findIndex((t) => t.id === tier.id) + 1];
-  const body = tier.benefits?.trim() || "مستوى تقدير جديد في نادي NatureCare، يليق بإنجازكِ.";
+  const body = tier.benefits?.trim() || "مستوى تقدير جديد في NatureCare Plus، يليق بإنجازكِ.";
   const nextLine = next ? `القادم: ${next.title} · عند ${pointsWord(next.threshold)}` : "وصلتِ إلى أعلى مستوى تقدير";
   return {
     eyebrow: "أزهر مستوى جديد",
@@ -84,7 +84,7 @@ export function celebrationCopy(tiers: readonly GardenTier[] | undefined, tier: 
 
 /** The image she shares: the achievement and the day only (Damascus clock), never balances, money or phone numbers. */
 export function shareCardCopy(tier: GardenTier, now: number) {
-  const headline = `أزهر مستوى ${tier.title} في نادي NatureCare`;
+  const headline = `أزهر مستوى ${tier.title} في NatureCare Plus`;
   return { headline, date: programmeDateFull(new Date(now).toISOString()), message: `${headline} 🌸`, filename: "NatureCare-level.png" };
 }
 

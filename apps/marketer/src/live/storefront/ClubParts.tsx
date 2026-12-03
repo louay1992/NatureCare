@@ -62,8 +62,8 @@ export function FilterRail<T extends string>({ options, value, onChange }: { opt
   }, [target, x, w, shown]);
   const pill = useAnimatedStyle(() => ({ opacity: shown.get(), width: w.get(), transform: [{ translateX: x.get() }] }));
   return (
-    <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ ...rtlRow, gap: space.sm, paddingVertical: space.xs, position: "relative" }}>
-      <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: space.xs + 4, height: 40, borderRadius: radius.pill,
+    <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ ...rtlRow, gap: space.sm, position: "relative" }}>
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: 4, height: 40, borderRadius: radius.pill,
         borderCurve: "continuous", backgroundColor: c.brand }, pill]} />
       {options.map(([id, label]) => {
         const active = id === value;
@@ -214,7 +214,8 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
   );
 });
 
-/** The store while the club loads: the tab bar, the search field, the filters and two offer cards. */
+/** «مكافآتي» in NatureCare Plus while it loads, shaped like what arrives: the points card, the section row, the filters
+ * and the first rewards. */
 export function ClubSkeleton() {
   const theme = useUITheme();
   const corners = useCorners();
@@ -230,15 +231,30 @@ export function ClubSkeleton() {
     </View>
   );
   return (
-    <View accessible accessibilityLabel="جارٍ تحميل نادي NatureCare" style={{ gap: space.md }}>
-      <SkeletonBlock height={56} radius={corners.md} />
-      <SkeletonBlock height={52} radius={corners.md} />
+    <View accessible accessibilityLabel="جارٍ تحميل NatureCare Plus" style={{ gap: space.md }}>
+      <View style={{ backgroundColor: theme.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: theme.line, padding: space.lg, gap: space.md }}>
+        <View style={{ ...rtlRow, gap: space.sm }}>
+          <SkeletonBlock width={44} height={44} radius={corners.md} />
+          <View style={{ flex: 1, gap: 6, alignItems: "flex-end" }}>
+            <SkeletonBlock width={90} height={12} />
+            <SkeletonBlock width={110} height={30} radius={radius.sm} />
+          </View>
+          <SkeletonBlock width={112} height={40} radius={999} />
+        </View>
+        <View style={{ ...rtlRow, gap: space.sm }}>
+          <View style={{ flex: 1 }}><SkeletonBlock height={52} radius={corners.sm} /></View>
+          <View style={{ flex: 1 }}><SkeletonBlock height={52} radius={corners.sm} /></View>
+        </View>
+      </View>
+      <View style={{ ...rtlRow, justifyContent: "space-around", paddingVertical: space.sm }}>
+        {[0, 1, 2, 3].map((i) => <SkeletonBlock key={i} width={56} height={14} />)}
+      </View>
       <View style={{ ...rtlRow, gap: space.sm }}>
         <SkeletonBlock width={64} height={40} radius={999} />
         <SkeletonBlock width={96} height={40} radius={999} />
         <SkeletonBlock width={84} height={40} radius={999} />
       </View>
-      {[0, 1, 2, 3].map(offer)}
+      {[0, 1, 2].map(offer)}
     </View>
   );
 }

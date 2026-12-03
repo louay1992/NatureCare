@@ -7,7 +7,8 @@
 // Reduced motion shows the open flower, still.
 //
 // «شاركي إنجازك» shares an image card drawn off screen and captured: the NatureCare identity (always the NatureCare
-// palette, whatever the app theme), the bloomed plant, «أزهر مستوى … في نادي NatureCare» and the day on the Damascus
+// palette, whatever the app theme, with the NatureCare Plus mark: «Plus» above the original logo), the bloomed plant,
+// «أزهر مستوى … في NatureCare Plus» and the day on the Damascus
 // clock. Never balances, money, phone numbers or other private data. Waiting has its own state on the button; a failure
 // says so in Arabic and the window stays; on the web the image goes to the browser's share, or is downloaded.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -204,8 +205,8 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: Gard
     const p = schemes.nature.palette;
     const colors = useMemo(() => plantColors(p, false, form.species), [p, form.species]);
     const origin = useMemo<Origin>(() => ({ x: 90, y: 166, s: 1.18 }), []);
-    // «نادي NatureCare» stays on one line, the brand in its own wordmark face (as in the band above).
-    const brandAt = copy.headline.lastIndexOf(" NatureCare");
+    // «NatureCare Plus» stays on one line, the brand in its own wordmark face (as in the band above).
+    const brandAt = copy.headline.lastIndexOf(" NatureCare Plus");
     const lead = brandAt >= 0 ? copy.headline.slice(0, brandAt) + "\u00A0" : copy.headline;
     return (
       <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={styles.offscreen}>
@@ -213,7 +214,11 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: Gard
           <LinearGradient colors={[p.heroFrom, p.heroTo]} style={styles.band}>
             <View style={styles.brandRow}>
               <Image source={mark} style={styles.mark} onLoad={onReady} onError={onReady} accessibilityIgnoresInvertColors />
-              <Text style={[styles.wordmark, { color: p.goldSoft }]}>NatureCare</Text>
+              {/* The NatureCare Plus mark: the original wordmark with «Plus» smaller above it (plus/PlusMark.tsx). */}
+              <View style={styles.lockup}>
+                <Text style={[styles.plus, { color: p.gold }]}>Plus</Text>
+                <Text style={[styles.wordmark, { color: p.goldSoft }]}>NatureCare</Text>
+              </View>
             </View>
             <View style={[styles.medallion, { backgroundColor: "#faf4e5", borderColor: p.gold }]}>
               <GardenPlant form={form} origin={origin} width={180} height={180} colors={colors} script={OPEN} token={0} reduced silhouette={false} />
@@ -222,7 +227,7 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: Gard
           <View style={styles.copy}>
             <Text style={[styles.eyebrow, { color: p.goldInk, backgroundColor: p.goldSoft }]}>أزهر مستوى جديد</Text>
             <Text style={[styles.headline, { color: p.brandDeep }]}>
-              {lead}{brandAt >= 0 && <Text style={styles.headlineBrand}>NatureCare</Text>}
+              {lead}{brandAt >= 0 && <Text style={styles.headlineBrand}>{"NatureCare\u00A0Plus"}</Text>}
             </Text>
             <View style={[styles.rule, { backgroundColor: p.gold }]} />
             <Text style={[styles.date, { color: p.inkSoft }]}>{copy.date}</Text>
@@ -238,7 +243,9 @@ const styles = StyleSheet.create({
   band: { height: 268, alignItems: "center", paddingTop: 18, gap: 14 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   mark: { width: 34, height: 34, borderRadius: 8 },
-  wordmark: { fontFamily: font.wordmark, fontSize: 24, lineHeight: 32, letterSpacing: 0.3, writingDirection: "ltr" },
+  wordmark: { fontFamily: font.wordmark, fontSize: 24, lineHeight: 30, letterSpacing: 0.3, writingDirection: "ltr" },
+  lockup: { alignItems: "flex-end" },
+  plus: { fontFamily: font.wordmark, fontSize: 13, lineHeight: 15, letterSpacing: 1.8, writingDirection: "ltr" },
   medallion: { width: 196, height: 196, borderRadius: 98, borderWidth: 3, alignItems: "center", justifyContent: "center", overflow: "hidden", paddingTop: 4 },
   copy: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 8 },
   eyebrow: { fontFamily: font.bold, fontSize: 13, lineHeight: 20, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 999, overflow: "hidden", textAlign: "center", writingDirection: "rtl" },
