@@ -30,6 +30,8 @@ export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
 export { ChoiceCards } from "./Choice";
 export type { ChoiceOption } from "./Choice";
 export { StoreButton } from "./Brand";
+export { NatureCareFlower } from "./Flower";
+export { FLOWER_BACKING, FLOWER_GREEN, FLOWER_PETALS, FLOWER_VIEWBOX } from "./flower";
 export { changesCount, draftChanges, draftErrorMessage, draftProblem, undoChange, fieldChanged, sameSet, sameValue } from "./draft";
 export type { Change, DraftField } from "./draft";
 export { useDraft } from "./useDraft";

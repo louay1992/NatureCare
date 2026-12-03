@@ -67,7 +67,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
   active?: boolean;
-  /** «أهدافي» in NatureCare Plus, from «رتبتي». */
+  /** «مستواي» in NatureCare Plus (in «مكافآتي»), from «رتبتي». */
   openGoals?: () => void;
   /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
   openRewards?: () => void;

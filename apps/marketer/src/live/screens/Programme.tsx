@@ -1,8 +1,9 @@
 // NatureCare Plus (the route keeps its old name, `programme`, and this screen its old entry, ProgrammeScreen, so every
 // link to the club opens Plus). The marketer's own space for the club: a compact membership card, then three destinations
 // only, «مكافآتي — أهدافي — استثماري» (plus/PlusTabs.tsx). This file holds the data, the server actions and the
-// celebration; the pieces live in ../plus: the header, the tabs, «مكافآتي» (points, store, vouchers, claims, history),
-// «أهدافي» (the goals introduction and everything the club built there), «استثماري» (its introduction) and the sheets.
+// celebration; the pieces live in ../plus: the header, the tabs, «مكافآتي» (points, «خطوتكِ الأقرب», «منذ زيارتكِ», the
+// store, «مستواي» with the level, the garden and the challenges, vouchers, claims, history), the introduction pages of
+// «أهدافي» and «استثماري» (owner's brief 1.2: everything that works lives in «مكافآتي»), and the sheets.
 // The motion map is plus/motion.ts.
 //
 // - Where it opens (plus/place.ts): an explicit destination (a notification, the tier push, «رتبتي», a shortcut) wins;
@@ -65,7 +66,9 @@ import { focusPlace, openingPlace, plusPlaceKey, readPlace, type PlusFocus, type
 import { PlusHeader } from "../plus/PlusHeader";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
-import { GoalsTab } from "../plus/GoalsTab";
+import { LevelSection } from "../plus/LevelSection";
+import { NearestStepCard, SinceVisitCard } from "../plus/Summary";
+import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep } from "../plus/summary";
 import { GoalsIntro, InvestIntro } from "../plus/Intros";
 import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
@@ -99,12 +102,12 @@ const sessionCopies = new Map<string, Programme | null>();
 /** Logout: the account's place and copy leave with it (the device copy of the place is removed by App). */
 export const forgetPlusPlace = (owner: string) => { sessionPlaces.delete(owner); sessionCopies.delete(owner); };
 
-/** Where a link opens Plus: «أهدافي» (a tier push, celebrating `celebrate` unless this phone already did, or «رتبتي»), or
- * a section of «مكافآتي» (a reward request, a voucher, the history). A new `at` re-applies it while Plus is open. */
+/** Where a link opens Plus: a section of «مكافآتي» («مستواي» for a tier push, celebrating `celebrate` unless this phone
+ * already did, or for «رتبتي»; a reward request, a voucher, the history), or one of the two introduction tabs. A new `at` re-applies it while Plus is open. */
 export type ClubFocus = PlusFocus;
 /** When the garden is shown but its bloom never reports (it could not draw), the popup still comes. */
 const CELEBRATE_FALLBACK = 6000;
-/** Without a garden (hidden in her preferences) the popup follows the switch to «أهدافي» after a breath. */
+/** Without a garden (hidden in her preferences) the popup follows the switch to «مستواي» after a breath. */
 const CELEBRATE_WITHOUT_GARDEN = 600;
 const sameMemory = (a: CelebrationMemory | null | undefined, b: CelebrationMemory | null | undefined) =>
   (a?.tier ?? null) === (b?.tier ?? null) && (a?.crossing ?? null) === (b?.crossing ?? null);
@@ -252,6 +255,18 @@ export function ProgrammeScreen({
     });
     return () => { live = false; };
   }, [placeKey]);
+  // Her last visit (this phone, this account): «منذ زيارتكِ» lists what happened after it; this visit is kept for the next.
+  const [lastVisit, setLastVisit] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const visitKey = plusVisitKey(owner);
+    void vault.get<unknown>(visitKey).then((raw) => readVisit(raw), () => null).then((previous) => {
+      if (!live) return;
+      setLastVisit(previous);
+      void vault.set(visitKey, Date.now()).catch(() => {});
+    });
+    return () => { live = false; };
+  }, [owner]);
   // A link opened while Plus is open: its place at once (derived state), the newest programme in an effect below.
   const [focusSeen, setFocusSeen] = useState(focus?.at);
   const [wantClaim, setWantClaim] = useState<number | null>(focus?.tab === "rewards" ? focus.claimNo ?? null : null);
@@ -376,7 +391,7 @@ export function ProgrammeScreen({
   // Once per tier up (celebration.ts), derived during render: the tier owed now (none while its window is up, none from a
   // copy that is not current), and where nothing is owed, the memory to keep (a first visit, a fall back, a crossing
   // adopted), stored by the effect above.
-  const requested = focus?.tab === "goals" ? focus.celebrate ?? null : null;
+  const requested = focus?.tab === "rewards" ? focus.celebrate ?? null : null;
   const decision = useMemo(() => (data && hasClub && !stale && memory !== undefined
     ? celebrationDue({ tiers: data.tiers, levelPoints: data.level_points ?? 0, tierUp: readTierUp(data.tier_up), memory, now, requested })
     : null), [data, hasClub, stale, memory, now, requested]);
@@ -402,21 +417,22 @@ export function ProgrammeScreen({
     const before = leadId != null && memory ? data?.tiers?.find((t) => t.id === memory.tier) : undefined;
     return before && data ? rankOf({ ...data, level_points: before.threshold }) : rank;
   }, [leadId, memory, data, rank]);
-  // A tier owed switches to «أهدافي». Leaving «أهدافي» forgets the bloom: coming back replays it before the window.
-  const [seen, setSeen] = useState<{ owed: number | null; tab: string }>({ owed: null, tab });
-  if (seen.owed !== leadId || seen.tab !== tab) {
-    setSeen({ owed: leadId, tab });
-    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, place: { ...n.place, tab: "goals" } }));
-    if (bloomed != null && (seen.owed !== leadId || tab !== "goals")) setBloomed(null);
+  // A tier owed switches to «مكافآتي» › «مستواي». Leaving it forgets the bloom: coming back replays it before the window.
+  const levelShown = tab === "rewards" && place.section === "level";
+  const [seen, setSeen] = useState<{ owed: number | null; level: boolean }>({ owed: null, level: levelShown });
+  if (seen.owed !== leadId || seen.level !== levelShown) {
+    setSeen({ owed: leadId, level: levelShown });
+    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, place: { tab: "rewards", section: "level" } }));
+    if (bloomed != null && (seen.owed !== leadId || !levelShown)) setBloomed(null);
   }
-  const gardenShown = tab === "goals" && hasClub && !!data?.tiers?.length && data?.preferences?.garden !== "hide";
+  const gardenShown = levelShown && hasClub && !!data?.tiers?.length && data?.preferences?.garden !== "hide";
   useEffect(() => {
-    if (!owed || tab !== "goals" || covered) return;
+    if (!owed || !levelShown || covered) return;
     const wait = bloomed === owed.id ? (reduced ? CELEBRATE_AFTER_STILL : CELEBRATE_AFTER_BLOOM)
       : gardenShown ? CELEBRATE_FALLBACK : CELEBRATE_WITHOUT_GARDEN;
     const timer = setTimeout(() => { if (mounted.current) setParty({ tier: owed, open: true }); }, wait);
     return () => clearTimeout(timer);
-  }, [owed, tab, covered, bloomed, gardenShown, reduced]);
+  }, [owed, levelShown, covered, bloomed, gardenShown, reduced]);
   const onCelebrate = useCallback((tier: GardenTier) => setBloomed(tier.id), []);
   // The level card (and its garden) scrolls into view when a celebration starts below the fold; never past its top.
   const revealGarden = useCallback(() => {
@@ -435,7 +451,7 @@ export function ProgrammeScreen({
     layout.current.want = true;
     revealGarden();
   }, [owedId, revealGarden]);
-  useEffect(() => { if (tab !== "goals") layout.current.card = -1; }, [tab]);
+  useEffect(() => { if (!levelShown) layout.current.card = -1; }, [levelShown]);
   function shown(tier: GardenTier) {
     notify(true);
     setMemory(celebrated(tier, readTierUp(data?.tier_up), memory ?? null));
@@ -577,6 +593,19 @@ export function ProgrammeScreen({
       revealGarden();
     }, [revealGarden]);
 
+  // «خطوتكِ الأقرب» and «منذ زيارتكِ», from the server's answer only (never from a copy that is not current).
+  const step = useMemo(() => (stale ? null : nearestStep(data, now, hidden)), [data, stale, now, hidden]);
+  const visitEvents = useMemo(() => (stale || !lastVisit ? [] : sinceVisit(data, lastVisit, now)), [data, stale, lastVisit, now]);
+  function takeStep(next: NearestStep) {
+    if (next.action.type === "section") { choose("rewards", next.action.section); return; }
+    if (next.action.type === "claimGoal") {
+      const goal = data?.goals.find((g) => g.id === (next.action as { goal: string }).goal);
+      if (goal) claimGoal(goal);
+      return;
+    }
+    const reward = data?.target?.id === next.action.reward ? data.target : data?.rewards.find((r) => r.id === (next.action as { reward: string }).reward);
+    if (reward) review(reward);
+  }
   const firstLoad = data === undefined;
   const firstFailed = firstLoad && !loading && !!error;
   const waiting = (firstLoad && loading) || !placeReady;
@@ -595,7 +624,7 @@ export function ProgrammeScreen({
     // Nothing plays unseen under the notifications panel. A tier up upgrades the level card while its plant blooms,
     // before the celebration opens, so the card never names the tier she has left.
     <RankStage account={owner} place="plus" active={!covered} rank={rank} trusted={!!rank && !stale} loading={firstLoad && loading} failed={firstFailed}
-      retry={() => void refresh()} onGoals={() => go("goals")}>
+      retry={() => void refresh()} onGoals={() => go("rewards", "level")}>
     <RankScrollView
       ref={scroller}
       contentContainerStyle={s.page}
@@ -607,7 +636,7 @@ export function ProgrammeScreen({
     >
       <Animated.View entering={enter(0)}>
         <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
-          onPoints={() => choose("rewards")} onLevel={() => choose("goals")} bench={leadId != null || !!party} />
+          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party} />
       </Animated.View>
       {placeReady && (
         <Animated.View entering={enter(1)} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
@@ -639,19 +668,19 @@ export function ProgrammeScreen({
                 filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
                 historyFilter={historyFilter} setHistoryFilter={setHistoryFilter} offers={offers} favourites={favourites} days={days}
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
-                onGoals={() => choose("goals")} onClearTarget={() => void preference("target", null)}
-                onSectionsLayout={(y) => { layout.current.sections = y; }} />
+                onLevel={() => choose("rewards", "level")} onClearTarget={() => void preference("target", null)}
+                onSectionsLayout={(y) => { layout.current.sections = y; }}
+                summary={<>
+                  {step && <NearestStepCard step={step} onPress={takeStep} />}
+                  <SinceVisitCard events={visitEvents} />
+                </>}
+                level={<LevelSection data={data} hasClub={hasClub} rank={rank} owner={owner} now={now} hidden={hidden} busy={busy} pending={!!pending}
+                  gardenProgress={gardenProgress} personalTarget={!!target?.available_now} owed={owed}
+                  onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
+                  onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />} />
           </SectionFade>)}
-          {tab === "goals" && (waiting || firstFailed || !data ? <>
-            {waiting ? <SkeletonBlock height={220} radius={corners.lg} /> : firstFailed ? failedPanel : offPanel}
-            {/* The introduction needs no data: it stays whatever happens to the programme (after the state, never above it). */}
-            <GoalsIntro />
-          </> : (
-            <GoalsTab data={data} hasClub={hasClub} rank={rank} owner={owner} now={now} hidden={hidden} busy={busy} pending={!!pending}
-              gardenProgress={gardenProgress} personalTarget={!!target?.available_now} fresh={fresh} owed={owed}
-              onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
-              onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />
-          ))}
+          {/* «أهدافي»: an introduction page only (no figures, no data needed), whatever happens to the programme. */}
+          {tab === "goals" && <GoalsIntro />}
         </Animated.View>
       )}
       {!placeReady && <ClubSkeleton />}

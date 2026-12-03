@@ -41,7 +41,7 @@ export function RankStage({ account, place, active, rank, trusted, loading = fal
   loading?: boolean;
   failed?: boolean;
   retry?: () => void;
-  /** «أهدافي»: her goals and how the level is computed. */
+  /** «مستواي» in «مكافآتي»: her level, its challenges and how it is computed. */
   onGoals?: () => void;
   children: React.ReactNode;
 }) {

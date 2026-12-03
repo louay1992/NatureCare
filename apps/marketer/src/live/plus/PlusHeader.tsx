@@ -78,7 +78,7 @@ export function PlusHeader({ name, rank, data, loading, failed, onPoints, onLeve
             icon={<Star size={14} color={accent} fill={points ? accent : "none"} strokeWidth={1.8} aria-hidden />}
             text={points == null ? null : `${formatQty(points)} ${pointsUnit(points)}`}
             spoken={points == null ? "رصيد النقاط غير متاح الآن" : `رصيدكِ ${pointsCount(points)} متاحة`} />
-          <Chip loading={waiting} onPress={onLevel} hint="يفتح أهدافي"
+          <Chip loading={waiting} onPress={onLevel} hint="يفتح مستواي"
             icon={<Sprout size={14} color={accent} strokeWidth={1.8} aria-hidden />}
             text={level == null ? null : `${formatQty(level)} ${pointsUnit(level)} إنجاز`}
             spoken={level == null ? "نقاط الإنجاز غير متاحة الآن" : `نقاط الإنجاز ${pointsCount(level)}${days ? ` خلال آخر ${days} يوماً` : ""}`} />

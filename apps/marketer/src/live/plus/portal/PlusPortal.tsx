@@ -1,14 +1,16 @@
 // «نبض Plus»: the living NatureCare Plus portal (owner's brief 1.2, 3 December 2026). One floating mark over the four main
-// tabs: the original logo (the marketer's gold bag, live from the console with the bundled mark as fallback) and, above
-// it in its own layer, the word «Plus». The engine (packages/naturecare-ui/src/portal.ts) decides; this component plays.
+// tabs: the company's flower exactly as its logo draws it (eight connected leaves, no circle, no tile: owner, 3 December
+// 2026, «لوغو الشركة + PLUS، بدون اضافات») and, above it in its own layer, the word «PLUS». The engine
+// (packages/naturecare-ui/src/portal.ts) decides; this component plays.
 //
-// - Presence: «Plus» breathes, the logo catches a passing gloss, and between varied gaps the mark plays a scene on its own
-//   (hop, flip, spin, dance, a short tour, a greeting). The word reacts in its own way and always reads.
+// - Presence: «PLUS» breathes, now and then the flower turns by one leaf (45°, so it lands looking exactly as it started),
+//   and between varied gaps the mark plays a scene on its own (hop, flip, spin, dance, a short tour, a greeting). The word
+//   reacts in its own way and always reads.
 // - A tap opens Plus from where the mark is now, even mid-scene. A long press (350 ms) lifts it; then it follows the
 //   finger 1:1 from where it was held while «Plus» trails by the drag's speed and direction, and settles above it after
 //   the drop. The drop place is kept once; a cancelled drag goes back.
 // - The touch area is the logo itself, so it moves with what she sees. Nothing covers the screen.
-// - Reduced motion (the system), or «ثابتة»: no scene, no breathing; «Plus» stays exactly above the logo, a drag still
+// - Reduced motion (the system), or «ثابتة»: no scene, no breathing; «PLUS» stays exactly above the logo, a drag still
 //   moves it and the drop is final at once.
 //
 // Threads: the drag writes shared values from the touch responder (no React render per move); every curve and the word's
@@ -19,15 +21,13 @@ import Animated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
 import { Gift } from "lucide-react-native";
 import { scheduleOnRN } from "react-native-worklets";
 import {
   PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, lagOf, lagRoom, nearestFree, pickScene, pointOf, portalStep, sceneGap,
-  sceneRoom, settleMs, spotOf, tiltOf, type Bounds, type Personality, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot,
+  sceneRoom, settleMs, spotOf, tiltOf, withAlpha, NatureCareFlower, type Bounds, type Personality, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot,
   type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
 } from "@naturecare/ui";
-import { LiveBrandMark } from "../../BrandLogo";
 import { Button, Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
@@ -104,7 +104,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const press = useSharedValue(0);
   const shown = useSharedValue(0);
   const breath = useSharedValue(0);
-  const gloss = useSharedValue(0);
+  const turn = useSharedValue(0);
   const snap = useSharedValue(reduced ? 1 : 0);
   const limits = useSharedValue<Bounds>(bounds ?? { minX: 0, maxX: 0, minY: 0, maxY: 0 });
   useEffect(() => { if (bounds) limits.set(bounds); }, [bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -179,7 +179,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     clearTimer("fallback");
     for (const name of TRACKS) { cancelAnimation(v[name]); v[name].set(PORTAL_REST[name]); }
     dispatch({ type: "sceneEnd" });
-    if (sessionHistory.length % 2 === 0) gloss.set(withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 760, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System })));
+    // Every other scene, the flower turns by one leaf once it has landed: eight leaves, so 45° ends on the same picture.
+    if (sessionHistory.length % 2 === 0) turn.set(withSequence(withTiming(0, { duration: 0 }), withTiming(45, { duration: 900, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }), withTiming(0, { duration: 0 })));
     schedule(false);
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -419,10 +420,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     };
   });
 
-  // The ground shadow stays on the ground: it follows the mark sideways, shrinks while it is in the air and deepens
-  // when it is lifted. A plain dark ellipse whose opacity and scale move (never an animated elevation).
+  // The ground shadow only exists while the flower is off the ground: lifted by her finger, or in the air during a scene
+  // (the scene's shadow track drops below 1). At rest there is none, so the logo stands alone. A plain dark ellipse whose
+  // opacity and scale move (never an animated elevation).
   const shadowStyle = useAnimatedStyle(() => ({
-    opacity: shown.get() * (0.26 + lift.get() * 0.16) * Math.min(1.1, v.shadow.get()),
+    opacity: shown.get() * Math.min(0.3, lift.get() * 0.22 + Math.max(0, 1 - v.shadow.get()) * 0.6),
     transform: [
       { translateX: bx.get() + v.x.get() - LOGO * 0.4 },
       { translateY: by.get() + LOGO / 2 - 3 + lift.get() * 3 },
@@ -447,8 +449,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     };
   });
 
-  const glossStyle = useAnimatedStyle(() => ({ opacity: gloss.get() > 0 && gloss.get() < 1 ? 1 : 0, transform: [{ translateX: -LOGO + gloss.get() * LOGO * 2 }, { rotate: "18deg" }] }));
-  const wordShine = useAnimatedStyle(() => ({ opacity: 0.55 + breath.get() * 0.45 }));
+  const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
   const besideStyle = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateX: bx.get() }, { translateY: by.get() }] }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
@@ -461,9 +462,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}>
       <Animated.View pointerEvents="none" style={[styles.shadow, shadowStyle]} />
-      <Animated.View pointerEvents="none" testID="portal-word" style={[styles.word, { backgroundColor: c.surface, borderColor: c.gold }, wordStyle]}>
-        <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: radius.pill, backgroundColor: c.goldSoft }, wordShine]} />
-        <Text maxFontSizeMultiplier={1} numberOfLines={1} style={[styles.wordText, { color: c.goldInk }]}>Plus</Text>
+      <Animated.View pointerEvents="none" testID="portal-word" style={[styles.word, { backgroundColor: withAlpha(c.surface, 0.9) }, wordStyle]}>
+        <Text maxFontSizeMultiplier={1} numberOfLines={1} style={[styles.wordText, { color: c.brand }]}>PLUS</Text>
       </Animated.View>
       <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden ? "none" : "auto"}
         accessible accessibilityRole="button" accessibilityLabel="NatureCare Plus — المكافآت والنمو"
@@ -481,13 +481,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         onResponderGrant={onGrant} onResponderMove={onMove} onResponderRelease={onRelease}
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}
-        style={[styles.logo, { borderColor: c.surface, shadowColor: "#0b1a10" }, logoStyle]}>
-        <View style={styles.logoClip}>
-          <LiveBrandMark size={LOGO - 4} />
-          <Animated.View pointerEvents="none" style={[styles.gloss, glossStyle]}>
-            <LinearGradient colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.42)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-          </Animated.View>
-        </View>
+        style={[styles.logo, logoStyle]}>
+        <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} backing={c.surface} /></Animated.View>
       </Animated.View>
       {/* The drag hint rides with the mark (it never takes touches). The capsule and the introduction are laid out in the
           area itself, beside the kept place (they only show while the mark rests there), so Android delivers their taps. */}
@@ -528,18 +523,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
 });
 
 const styles = StyleSheet.create({
-  logo: {
-    position: "absolute", left: 0, top: 0, width: LOGO, height: LOGO, borderRadius: LOGO * 0.27, borderWidth: 2, borderCurve: "continuous",
-    shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 7,
-  },
-  logoClip: { flex: 1, borderRadius: LOGO * 0.25, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  gloss: { position: "absolute", top: -8, bottom: -8, left: 0, width: LOGO * 0.45 },
+  logo: { position: "absolute", left: 0, top: 0, width: LOGO, height: LOGO, alignItems: "center", justifyContent: "center" },
   shadow: { position: "absolute", left: 0, top: 0, width: LOGO * 0.8, height: 9, borderRadius: 5, backgroundColor: "#0b1a10" },
-  word: {
-    position: "absolute", left: 0, top: 0, width: WORD_W, height: WORD_H, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth * 2,
-    alignItems: "center", justifyContent: "center", overflow: "hidden",
+  // The word on the page's own surface (no border, no colour of its own), so it reads over a photo or a card the way the
+  // flower's white lines do; on the ivory page it is all but invisible.
+  word: { position: "absolute", left: 0, top: 0, width: WORD_W, height: WORD_H, borderRadius: WORD_H / 2, alignItems: "center", justifyContent: "center" },
+  wordText: {
+    fontFamily: font.wordmark, fontSize: 13, lineHeight: 16, letterSpacing: 1.4, writingDirection: "ltr", includeFontPadding: false,
   },
-  wordText: { fontFamily: font.wordmark, fontSize: 12, lineHeight: 15, letterSpacing: 1.4, writingDirection: "ltr", includeFontPadding: false },
   beside: { position: "absolute", left: 0, top: 0, width: 0, height: 0 },
   besideBox: { position: "absolute" },
   hint: { position: "absolute", left: -70, width: 140, alignItems: "center", paddingVertical: 4, borderRadius: radius.pill },

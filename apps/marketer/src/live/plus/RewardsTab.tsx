@@ -1,7 +1,8 @@
 // «مكافآتي» in NatureCare Plus: from the points to the reward in her hands, on the club's existing contracts
 // (programme.ts). A points card (what she can spend, prominent; what expires soon, what is reserved and what is expected
-// as plain details), then four secondary sections under one quiet underline row: the store (with «مكافأتي القادمة»),
-// «قسائمي», «استبدالاتي» and the points history grouped by Damascus day. The screen (screens/Programme.tsx) keeps the
+// as plain details), «خطوتكِ الأقرب» and «منذ زيارتكِ» (Summary.tsx, only when real), then five secondary sections under
+// one quiet underline row: the store (with «مكافأتي القادمة»), «مستواي» (the level, the garden and the challenges,
+// LevelSection.tsx), «قسائمي», «استبدالاتي» and the points history grouped by Damascus day. The screen (screens/Programme.tsx) keeps the
 // data, the filters and the sheets, so a tab switch never loses her search or her place.
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -40,7 +41,11 @@ export type RewardsTabProps = {
   fresh: ReadonlySet<string>; arrived: ReadonlySet<string>;
   onReview: (reward: Reward) => void; onFavourite: (reward: Reward) => void; onClaim: (id: string) => void;
   onUseVoucher: (voucher: GoalVoucher) => void; onArrived: (id: string) => void;
-  onGoals: () => void; onClearTarget: () => void;
+  onLevel: () => void; onClearTarget: () => void;
+  /** «خطوتكِ الأقرب» and «منذ زيارتكِ», above the sections. */
+  summary?: React.ReactNode;
+  /** «مستواي»: the level card, the garden and the challenges. */
+  level?: React.ReactNode;
   /** Where the sections row sits in the tab, so a new section can bring it back into view. */
   onSectionsLayout?: (y: number) => void;
 };
@@ -49,6 +54,7 @@ export function RewardsTab(p: RewardsTabProps) {
   const { section } = p;
   const sections: TabItem<RewardsSection>[] = [
     { key: "store", label: "المتجر" },
+    { key: "level", label: "مستواي" },
     { key: "vouchers", label: "قسائمي", dot: p.fresh.size > 0, hint: p.fresh.size > 0 ? "فيها قسيمة جديدة" : undefined },
     { key: "claims", label: "استبدالاتي" },
     { key: "history", label: "السجل" },
@@ -56,10 +62,12 @@ export function RewardsTab(p: RewardsTabProps) {
   return (
     <>
       <PointsCard {...p} />
+      {p.summary}
       <View onLayout={(e) => p.onSectionsLayout?.(e.nativeEvent.layout.y)}>
         <SectionTabs label="أقسام مكافآتي" items={sections} value={section} onChange={p.onSection} />
       </View>
       {section === "store" && <StoreSection {...p} />}
+      {section === "level" && p.level}
       {section === "vouchers" && <VouchersSection {...p} />}
       {section === "claims" && <ClaimsSection {...p} />}
       {section === "history" && <HistorySection {...p} />}
@@ -170,7 +178,7 @@ function NextReward({ data, onReview, setFilter, setSearch, onClearTarget, busy,
 }
 
 function StoreSection(p: RewardsTabProps) {
-  const { data, filter, setFilter, search, setSearch, searchOpen, setSearchOpen, offers, favourites, hasClub, busy, onReview, onFavourite, onGoals } = p;
+  const { data, filter, setFilter, search, setSearch, searchOpen, setSearchOpen, offers, favourites, hasClub, busy, onReview, onFavourite, onLevel } = p;
   const c = usePalette();
   const s = useStyles();
   const filtered = !!search.trim() || filter !== "all";
@@ -196,9 +204,9 @@ function StoreSection(p: RewardsTabProps) {
       {!offers.length && (
         <StatePanel tone="gold" icon={<Gift size={28} color={c.goldInk} strokeWidth={1.6} />}
           title={filtered ? "لا مكافآت تطابق بحثك" : "مكافآتكِ القادمة تبدأ هنا"}
-          body={filtered ? "غيّري كلمة البحث أو أعيدي عرض جميع الأقسام." : "تظهر هنا الجوائز التي تتيحها الإدارة. تابعي إنجازكِ وأهدافكِ في هذه الأثناء."}
-          action={<Button small variant="secondary" title={filtered ? "مسح البحث والفلاتر" : "اكتشفي أهدافكِ"}
-            onPress={filtered ? () => { setSearch(""); setFilter("all"); } : onGoals} />} />
+          body={filtered ? "غيّري كلمة البحث أو أعيدي عرض جميع الأقسام." : "تظهر هنا الجوائز التي تتيحها الإدارة. تابعي مستواكِ وتحدياتكِ في هذه الأثناء."}
+          action={<Button small variant="secondary" title={filtered ? "مسح البحث والفلاتر" : "تابعي مستواكِ"}
+            onPress={filtered ? () => { setSearch(""); setFilter("all"); } : onLevel} />} />
       )}
       <View style={s.list}>
         {offers.map((r) => (

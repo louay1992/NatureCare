@@ -341,6 +341,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "club review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_PORTAL === "1") {
+    await require("./review-portal.cjs").runPortalReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the Plus portal review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_PLUS === "1") {
     await require("./review-plus.cjs").runPlusReview({ page, shot, fixture: plusReview, out });
     assert.deepEqual(errors, [], "NatureCare Plus review has no browser runtime errors");

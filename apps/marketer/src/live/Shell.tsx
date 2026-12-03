@@ -460,8 +460,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           } else if (target.kind === "pickup") {
             void openWallet("pickups", target.id).catch(() => {});
           } else if (target.kind === "club") {
-            // A new club tier: the club opens on «أهدافي» and celebrates it, unless this phone already did.
-            setLayers([{ k: "programme", focus: { tab: "goals", celebrate: target.celebrate, at: Date.now() } }]);
+            // A new club tier: the club opens on «مستواي» in «مكافآتي» and celebrates it, unless this phone already did.
+            setLayers([{ k: "programme", focus: { tab: "rewards", section: "level", celebrate: target.celebrate, at: Date.now() } }]);
           } else push({ k: "activity" });
           void refresh().catch(() => {});
           void refreshActivity().catch(() => {});
@@ -713,7 +713,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </View>
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
-          <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "goals", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}

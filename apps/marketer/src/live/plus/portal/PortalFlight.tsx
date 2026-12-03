@@ -1,7 +1,7 @@
 // The way into NatureCare Plus and back out, carried by the mark itself (owner's brief 1.2 §6).
 //
 // Open (420 ms): the portal's surface grows from where the mark is now until it covers the content (the first 62%), then
-// melts away over Plus as its content arrives in turn; the logo flies on a short arc into the Plus header and «Plus»
+// melts away over Plus as its content arrives in turn; the flower flies on a short arc into the Plus header and «PLUS»
 // trails it a beat behind, landing above. Close (360 ms): the surface starts over the whole content and shrinks back to
 // the mark's kept place while the logo flies home from the header; the portal shows again exactly where it lands.
 // The flight is drawn over the app (pointer events off): nothing waits for it, and Back reverses it from where it is.
@@ -10,11 +10,10 @@ import React, { useEffect, useImperativeHandle } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { PORTAL_MOTION, type Rect } from "@naturecare/ui";
-import { LiveBrandMark } from "../../BrandLogo";
+import { NatureCareFlower, PORTAL_MOTION, withAlpha, type Rect } from "@naturecare/ui";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT } from "../../../design/motion";
-import { font, radius } from "../../../design/tokens";
+import { font } from "../../../design/tokens";
 
 export type FlightPlan = {
   id: number;
@@ -120,21 +119,13 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
     };
   });
 
-  // The logo moves as one 52 dp layer (translate and scale only): it leaves the portal with its ring and lands at the
-  // header's size without it (and the reverse on the way back).
+  // The flower moves as one 52 dp layer (translate and scale only) and lands at the header's size (the reverse on the
+  // way back). It is the same drawing at both ends, so nothing changes on it but its place and size.
   const logo = useAnimatedStyle(() => {
     const at = logoAt(t.get(), to.get().logo);
     return { transform: [{ translateX: at.x + at.width / 2 - SIZE / 2 }, { translateY: at.y + at.height / 2 - SIZE / 2 }, { scale: at.width / SIZE }] };
   });
-  // At the portal the mark sits 2 dp inside a surface ring; at the header it fills its place.
-  const atPortal = () => {
-    "worklet";
-    return open ? 1 - Math.min(1, t.get() / 0.35) : Math.max(0, (t.get() - 0.65) / 0.35);
-  };
-  const ring = useAnimatedStyle(() => ({ opacity: atPortal() }));
-  const inner = useAnimatedStyle(() => ({ transform: [{ scale: 1 - atPortal() * (4 / SIZE) }] }));
-
-  // «Plus» trails the logo a beat behind and lands above it; the pill gives way to the header's own word at the end.
+  // «PLUS» trails the flower a beat behind and gives way to the header's own word at the end.
   const word = useAnimatedStyle(() => {
     const k = Math.max(0, Math.min(1, (t.get() - 0.08) / 0.92));
     const target = to.get().word;
@@ -142,18 +133,20 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
     const cx = lerp(plan.wordFrom.x + plan.wordFrom.width / 2, target.x + target.width / 2, k);
     const cy = lerp(plan.wordFrom.y + plan.wordFrom.height / 2, target.y + target.height / 2, k) - arc;
     const end = open ? k : 1 - k;
-    return { opacity: open ? 1 - Math.max(0, (k - 0.75) / 0.25) : Math.min(1, k / 0.25), transform: [{ translateX: cx - 22 }, { translateY: cy - 9 }, { scale: lerp(1, 0.9, end) }] };
+    // It grows (or shrinks back) to the header word's size: 16 dp of line at the portal.
+    const header = open ? target : plan.wordFrom;
+    const big = Math.max(0.6, Math.min(2, header.height / 16));
+    return { opacity: open ? 1 - Math.max(0, (k - 0.75) / 0.25) : Math.min(1, k / 0.25), transform: [{ translateX: cx - 22 }, { translateY: cy - 9 }, { scale: lerp(1, big, end) }] };
   });
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Animated.View style={[styles.abs, { backgroundColor: c.ivory }, veil]} />
       <Animated.View style={[styles.logo, logo]}>
-        <Animated.View style={inner}><LiveBrandMark size={SIZE} /></Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.ring, { borderColor: c.surface }, ring]} />
+        <NatureCareFlower size={SIZE} backing={c.surface} />
       </Animated.View>
-      <Animated.View style={[styles.word, { backgroundColor: c.surface, borderColor: c.gold }, word]}>
-        <Text maxFontSizeMultiplier={1} style={[styles.wordText, { color: c.goldInk }]}>Plus</Text>
+      <Animated.View style={[styles.word, { backgroundColor: withAlpha(c.surface, 0.9) }, word]}>
+        <Text maxFontSizeMultiplier={1} style={[styles.wordText, { color: c.brand }]}>PLUS</Text>
       </Animated.View>
     </View>
   );
@@ -162,7 +155,8 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
 const styles = StyleSheet.create({
   abs: { position: "absolute" },
   logo: { position: "absolute", left: 0, top: 0, width: SIZE, height: SIZE, alignItems: "center", justifyContent: "center" },
-  ring: { borderRadius: SIZE * 0.27, borderWidth: 2 },
-  word: { position: "absolute", left: 0, top: 0, width: 44, height: 18, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: "center", justifyContent: "center" },
-  wordText: { fontFamily: font.wordmark, fontSize: 12, lineHeight: 15, letterSpacing: 1.4, writingDirection: "ltr", includeFontPadding: false },
+  word: { position: "absolute", left: 0, top: 0, width: 44, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  wordText: {
+    fontFamily: font.wordmark, fontSize: 13, lineHeight: 16, letterSpacing: 1.4, writingDirection: "ltr", includeFontPadding: false,
+  },
 });

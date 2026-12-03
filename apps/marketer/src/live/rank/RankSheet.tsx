@@ -109,7 +109,7 @@ function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank
     </Txt>
     <View style={styles.actions}>
       <Button title="شاهدي حركة اللقب" icon={Sparkles} variant="secondary" small onPress={watch} />
-      {onGoals && <Button title="أهدافي وطريقة الحساب" icon={Target} variant="ghost" small onPress={() => { close?.(); onGoals(); }} />}
+      {onGoals && <Button title="مستواي وطريقة الحساب" icon={Target} variant="ghost" small onPress={() => { close?.(); onGoals(); }} />}
     </View>
   </>;
 }

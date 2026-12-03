@@ -33,7 +33,7 @@ export function ClubSettings({ preferences, accept, close }: {
   return (
     <DraftSheet title="تفضيلات NatureCare Plus" draft={club} onClose={close} applyTitle="اعتماد التفضيلات"
       idle="لا يُحفظ شيء قبل مراجعة التغييرات.">
-      <PrefGroup title="حديقة إنجازك" caption="تنمو الحديقة مع طلباتك المسلّمة في «أهدافي».">
+      <PrefGroup title="حديقة إنجازك" caption="تنمو الحديقة مع طلباتك المسلّمة في «مستواي».">
         <PrefChoice icon={Flower2} title="طريقة العرض" value={draft.garden} disabled={busy} onChange={(garden) => set({ garden })}
           options={(Object.keys(gardenLabels) as ClubPrefs["garden"][]).map((key) => ({ key, label: gardenLabels[key] }))} />
       </PrefGroup>
