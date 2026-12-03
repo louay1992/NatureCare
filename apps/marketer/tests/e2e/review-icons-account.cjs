@@ -295,12 +295,15 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const refreshRow = row("تحديث بيانات الحساب والكتالوج");
   await refreshRow.waitFor();
   const refreshBox = await iconBox(iconOf("refresh"), 8);
+  const answered = page.waitForResponse((response) => response.url().includes("commerce_catalog"), { timeout: 15000 });
   await refreshRow.click();
   await page.waitForTimeout(300);
   const loading = await strip(name("07-refresh-loading"), refreshBox, reduced ? 3 : 8, 90);
   if (reduced) assert.ok(await moving(loading) < 0.002, "reduced motion: no turning while loading");
   else assert.ok(await moving(loading) > 0.002, "the arrows turn while the request runs");
-  // From the moment the request answers: the arrows stop on a half turn, fade back, the check is drawn and held.
+  // From the moment the request answers: the arrows stop on a half turn, fade back, the check is drawn and held
+  // (reduced motion: the check shown still, then the arrows again).
+  await answered;
   await strip(name("08-refresh-success"), refreshBox, reduced ? 6 : 18, 90);
   await page.waitForTimeout(1200);
   const afterLoad = await page.screenshot({ clip: refreshBox });

@@ -274,10 +274,16 @@ function Notifications() {
     const inspect = () => { void push.status().then((s) => { if (active) { setState(s); pushStatus.set(s); dispatchAlerts({ type: "status", mode: alertMode(s) }); } }).catch(() => {}); };
     inspect();
     const listener = AppState.addEventListener("change", (status) => { if (status === "active") inspect(); });
-    // Web reviews only (the browser has no notifications): the review stands in the phone's state.
+    // Web reviews only (the browser has no notifications): the review stands in the phone's state. The event carries
+    // it, as for the header bell (which sets the shared status itself, so this row never overwrites it).
     const web = globalThis as unknown as { addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
-    if (Platform.OS === "web") web.addEventListener?.(SIMULATED_PUSH_STATUS, inspect);
-    return () => { active = false; listener.remove(); if (Platform.OS === "web") web.removeEventListener?.(SIMULATED_PUSH_STATUS, inspect); };
+    const simulate = (event: Event) => {
+      const detail = (event as CustomEvent<{ configured?: unknown; bound?: unknown; permission?: unknown }>).detail;
+      const s = { configured: detail?.configured === true, bound: detail?.bound === true, permission: String(detail?.permission ?? "unavailable") };
+      if (active) { setState(s); dispatchAlerts({ type: "status", mode: alertMode(s) }); }
+    };
+    if (Platform.OS === "web") web.addEventListener?.(SIMULATED_PUSH_STATUS, simulate);
+    return () => { active = false; listener.remove(); if (Platform.OS === "web") web.removeEventListener?.(SIMULATED_PUSH_STATUS, simulate); };
   }, []);
   const toggle = async (enabled = !state?.bound) => {
     if (running.current) return;
