@@ -49,6 +49,8 @@ export type Deposit = {
   id: string; deposit_no: number; reference: string; channel: DepositChannel; status: DepositStatus | string; status_label: string;
   amount: number; confirmed_amount: number | null; currency: string; revision: number; created_at: string; updated_at: string; entry_id: string | null;
   can: { cancel: boolean; submit: boolean };
+  /** Set after an admin correction: the deposit keeps `confirmed`, and a `deposit_reversal` entry is in the statement. */
+  reversed?: null | { at: string; reason: string | null; entry_id: string | null };
   cash: null | {
     area_id: string; area: string; province: string; captain_name: string | null; captain_phone: string | null; contact_name: string; contact_phone: string;
     note: string | null; difference_reason: string | null; confirmed_at: string | null; decline_reason: string | null;

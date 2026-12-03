@@ -6,7 +6,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),http=require('nod
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fixture=`
 const session={user:{id:'admin-test',email:'admin@example.test'},access_token:'fixture'};
-window.invCalls=[];window.invFail={};window.invSigned=[];
+window.invCalls=[];window.invFail={};window.invSigned=[];window.invUploads=[];
 const CUR='ل.س',T='2026-12-03T08:00:00Z';
 const settings={revision:4,enabled:false,selected_enabled:true,collective_enabled:false,baskets_enabled:false,transfers_enabled:true,cash_deposit_enabled:true,cash_deposit_min:10000,cash_deposit_max:null,
  shamcash_enabled:false,shamcash_code:null,shamcash_name:null,shamcash_instructions:null,shamcash_qr_path:null,shamcash_min:0,shamcash_max:null,team_sales_policy:'exclude',settlement_enabled:false,
@@ -67,7 +67,7 @@ const admin={
  invest_admin_cash_deposit:a=>{const d=deposits.find(d=>d.id===a.p_id);if(a.p_revision!==d.revision)return stale('تغيّر الطلب منذ قراءته.');
   if(a.p_action==='assign'){d.cash.captain_name='ماهر';d.events=d.events.concat(ev('assigned','أُسند إلى الكابتن ماهر','admin'));}
   if(a.p_action==='cancel')Object.assign(d,{status:'cancelled',status_label:'أُلغي الطلب'});
-  if(a.p_action==='reverse'){Object.assign(d,{status_label:'عُكس الإيداع'});d.events=d.events.concat(ev('reversed','عُكس الإيداع بقيد تصحيح','admin',a.p_payload.reason));}
+  if(a.p_action==='reverse'){Object.assign(d,{status_label:'معتمد',reversed:{at:T,reason:a.p_payload.reason,entry_id:'e-rev-1'}});d.events=d.events.concat(ev('reversed','عُكس الإيداع بقيد تصحيح','admin',a.p_payload.reason));}
   d.revision++;return admin.invest_admin_deposit({p_id:d.id});},
  invest_admin_wallets:a=>page(wallets.filter(w=>has(a.p_filters.q,w.user_name,w.user_phone)),a),
  invest_admin_statement:()=>statement,
@@ -102,7 +102,7 @@ const goods=[{id:'p-1',name:'كريم الورد',category_id:'cat-1',category:'
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{const q={then:(ok,err)=>Promise.resolve({data:tables[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
- storage:{from:bucket=>({createSignedUrl:async(file,seconds)=>{window.invSigned.push({bucket,file,seconds});return {data:{signedUrl:new URL(DELIVERY_CONFIG.supabaseUrl).origin+'/storage/v1/object/sign/'+bucket+'/'+file+'?token=signed'},error:null};}})},
+ storage:{from:bucket=>({upload:async(path,file,options)=>{window.invUploads.push({bucket,path,type:file.type,size:file.size,upsert:Boolean(options&&options.upsert)});return {data:{path},error:null};},createSignedUrl:async(file,seconds)=>{window.invSigned.push({bucket,file,seconds});return {data:{signedUrl:new URL(DELIVERY_CONFIG.supabaseUrl).origin+'/storage/v1/object/sign/'+bucket+'/'+file+'?token=signed'},error:null};}})},
  rpc:async(name,args)=>{
   let data=[];
   if(name==='my_access')data={role:'full'};
@@ -131,7 +131,10 @@ let server,browser,page,sheet,body,origin;
 const calls=name=>page.evaluate(n=>window.invCalls.filter(c=>c.name===n).map(c=>c.args),name);
 const tab=name=>page.locator('.inv-nav').getByRole('tab',{name});
 const arrived=locator=>locator.waitFor({timeout:8000}).then(()=>true,()=>false);
-const shot=async name=>{if(shots){await fs.mkdir(shots,{recursive:true});await page.screenshot({path:path.join(shots,name+'.png'),fullPage:true});}};
+// A screenshot waits for the arrival motion to end (endless ones, like a skeleton sheen, are not waited for).
+const settled=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect&&a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))).then(()=>{}));
+// An open sheet is captured as the viewport: a full-page capture blends the top layer with the page behind it.
+const shot=async name=>{if(shots){await fs.mkdir(shots,{recursive:true});await settled();await page.screenshot({path:path.join(shots,name+'.png'),fullPage:!await sheet.isVisible()});}};
 before(async()=>{
  server=http.createServer(async(req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
@@ -376,5 +379,96 @@ test('participation: links and settlements are shown, and early close stays lock
  assert.equal(await sheet.locator('u').count(),0,'product names are text, never markup');
  await shot('13-position');
  await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
+ assert.deepEqual(errors,[]);
+});
+
+test('sales: exclusion reasons are written in plain Arabic, and an item under review gets a new attribution version',async()=>{
+ const fix=sheet.locator('#inv-attribution-form');
+ await tab('المبيعات والاستبعاد').click();
+ await body.locator('tr',{hasText:'#120'}).getByRole('button',{name:'التفاصيل'}).click();
+ assert.ok(await arrived(sheet.getByText('البيع من المستثمِرة نفسها، ومبيعاتها مستبعدة دائماً.')),'self-exclusion is explained');
+ assert.ok(await sheet.getByText('البيع من فريقها، وسياسة مشاركتها تستبعد مبيعات الفريق.').isVisible(),'team exclusion is explained');
+ assert.equal(await sheet.locator('b b').count(),0,'names are text, never markup');
+ assert.equal(await fix.count(),0,'no correction on an item that is not under review');
+ await shot('14-sale');
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
+ await body.locator('tr',{hasText:'#121'}).getByRole('button',{name:'مراجعة النسبة'}).click();
+ assert.ok(await arrived(fix),'an item under review offers the correction');
+ await fix.locator('[name=attribution]').selectOption('seller');
+ await fix.locator('[name=seller]').selectOption('u-31');
+ await fix.locator('[name=note]').fill('أكدت المشرفة صاحبة البيع');
+ await fix.getByRole('button',{name:'حفظ النسبة'}).click();
+ await sheet.waitFor({state:'hidden'});
+ const sent=(await calls('invest_admin_sale_attribution')).at(-1);
+ assert.match(sent.p_request,/^[0-9a-f-]{36}$/);
+ assert.deepEqual({...sent,p_request:''},{p_item:'oi-2',p_request:'',p_attribution:'seller',p_seller:'u-31',p_note:'أكدت المشرفة صاحبة البيع'});
+ assert.deepEqual(errors,[]);
+});
+
+test('baskets: marked as an optional extension that is off, and a basket takes two or three different products in whole pieces',async()=>{
+ const form=sheet.locator('#inv-basket-form'),save=form.getByRole('button',{name:'حفظ السلة'});
+ await tab('السلال').click();
+ assert.ok(await arrived(body.getByText('سلة العناية')),'baskets are listed');
+ assert.ok(await body.getByText('ميزة السلال مغلقة الآن').isVisible(),'the extension is stated as off');
+ await shot('15-baskets');
+ await page.getByRole('button',{name:'سلة جديدة'}).click();
+ assert.ok(await arrived(form),'the basket editor opens');
+ await form.locator('[name=title]').fill('سلة الشتاء');
+ await form.locator('[name=product_1]').selectOption('p-1');await form.locator('[name=pieces_1]').fill('2');
+ await save.click();
+ assert.match(await form.locator('[data-inv-error]').innerText(),/منتجين/,'one product is not a basket');
+ await form.locator('[name=product_2]').selectOption('p-1');await form.locator('[name=pieces_2]').fill('3');
+ await save.click();
+ assert.match(await form.locator('[data-inv-error]').innerText(),/مختلف/,'the same product twice is refused');
+ await form.locator('[name=product_2]').selectOption('p-2');
+ await save.click();
+ await sheet.waitFor({state:'hidden'});
+ const sent=(await calls('invest_admin_basket_save')).at(-1);
+ assert.match(sent.p_id,/^[0-9a-f-]{36}$/);assert.equal(sent.p_revision,0);
+ assert.deepEqual(sent.p_data,{title:'سلة الشتاء',note:null,status:'preview',items:[{product_id:'p-1',pieces:2},{product_id:'p-2',pieces:3}]});
+ assert.ok(await arrived(body.getByText('سلة الشتاء')),'the saved basket appears from the server');
+ assert.deepEqual(errors,[]);
+});
+
+// Red step (one new test, added before its production code): the studio has no investment tab yet, so this fails.
+test('product studio: the investment tab saves a new terms version on its own call, never through the product form',async()=>{
+ const panel=page.locator('form.product-studio [data-panel=invest]'),field=k=>panel.locator(`[data-inv-terms="${k}"]`),save=panel.getByRole('button',{name:'حفظ شروط الاستثمار'});
+ await tab('التغطية').click();
+ await body.locator('tr',{hasText:'كريم'}).getByRole('button',{name:'شروط المنتج'}).click();
+ assert.ok(await arrived(panel.getByText('الإصدار الحالي')),'the studio opens on the investment tab with the server terms');
+ assert.deepEqual((await calls('invest_admin_product')).at(-1),{p_product:'p-1'});
+ assert.equal(await panel.locator('[name]').count(),0,'investment fields never travel with the product form');
+ await field('min_pieces').fill('12');
+ await save.click();
+ assert.match(await panel.locator('[data-inv-error]').innerText(),/الحد الأعلى/,'limits out of order are refused before any call');
+ await field('min_pieces').fill('5');await field('unit_profit').fill('12000');await field('team_policy').selectOption('count');
+ await shot('17-product-terms');
+ await save.click();
+ assert.ok(await arrived(panel.getByText('حُفظ الإصدار 4')),'the new version comes back from the server');
+ const saves=await calls('invest_admin_save_product_terms');
+ assert.equal(saves.length,1);assert.match(saves[0].p_request,/^[0-9a-f-]{36}$/);assert.equal(saves[0].p_product,'p-1');
+ assert.deepEqual(saves[0].p_data,{enabled:true,paused:false,unit_cost:100000,unit_profit:12000,min_pieces:5,max_pieces:10,eligible_qty:100,reserve_qty:0,warehouse_ids:null,team_policy:'count',effective_at:null,note:null});
+ assert.equal((await calls('commerce_save_product')).length,0,'the product form was not submitted');
+ await page.locator('#sheet .sheet-head').getByRole('button',{name:'إغلاق'}).click();
+ await sheet.waitFor({state:'hidden'});
+ assert.deepEqual(errors,[]);
+});
+// Red step (one new test, added before its production code): the Sham Cash card has no QR upload yet, so this fails.
+test('settings: the Sham Cash QR image goes to the private bucket under a new channel/ name, and its path is saved with the settings',async()=>{
+ await tab('الإعدادات').click();
+ const form=page.locator('#inv-settings-form'),qr=form.locator('[data-inv-qr]'),file=qr.locator('input[type=file]');
+ assert.ok(await arrived(qr),'the QR block is part of the Sham Cash card');
+ await file.setInputFiles({name:'note.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});
+ assert.match(await form.locator('[data-inv-error]').innerText(),/JPEG أو PNG أو WebP/,'another file type is refused before any upload');
+ assert.equal(await page.evaluate(()=>window.invUploads.length),0);
+ await file.setInputFiles({name:'qr code.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
+ assert.ok(await arrived(qr.getByText('تُعتمد عند حفظ الإعدادات')),'the upload is stated as not saved yet');
+ const up=await page.evaluate(()=>window.invUploads);
+ assert.equal(up.length,1);assert.equal(up[0].bucket,'invest-deposit-proofs');assert.match(up[0].path,/^channel\/shamcash-qr-\d+\.png$/);assert.equal(up[0].upsert,false);
+ await form.getByRole('button',{name:'حفظ الإعدادات'}).click();
+ await page.waitForFunction(()=>window.invCalls.some(c=>c.name==='invest_admin_settings'&&c.args.p_settings&&'shamcash_qr_path' in c.args.p_settings));
+ const sent=(await calls('invest_admin_settings')).at(-1).p_settings;
+ assert.equal(sent.shamcash_qr_path,up[0].path,'the saved path is the uploaded object');
+ assert.deepEqual(Object.keys(sent).sort(),['revision','shamcash_qr_path']);
  assert.deepEqual(errors,[]);
 });

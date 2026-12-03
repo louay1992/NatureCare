@@ -48,12 +48,13 @@ export function popRoute(stack: Stack): Stack | null {
 export function replaceRoute(stack: Stack, route: InvestRoute): Stack {
   return { routes: [...stack.routes.slice(0, -1), route], move: rises(route) ? "rise" : "fade", turn: stack.turn + 1 };
 }
-/** Back to the nearest screen of this kind below the top, keeping what is under it; opens it over the root if absent. */
+/** Back to the nearest screen of this kind below the top, keeping what is under it. If absent it opens over the hub when
+ * the stack is rooted there, and alone otherwise: a finished form or its receipt is never left underneath. */
 export function returnTo(stack: Stack, route: InvestRoute): Stack {
   for (let index = stack.routes.length - 2; index >= 0; index--) {
     if (stack.routes[index].k === route.k) return { routes: stack.routes.slice(0, index + 1), move: "back", turn: stack.turn + 1 };
   }
-  return { routes: [stack.routes[0], route], move: "fade", turn: stack.turn + 1 };
+  return { routes: stack.routes[0].k === "hub" ? [stack.routes[0], route] : [route], move: "fade", turn: stack.turn + 1 };
 }
 
 const titles: Record<InvestRoute["k"], string> = {

@@ -41,21 +41,22 @@ export type InvestRootProps = {
   /** The host's Back (header arrow, hardware back) asks this first; true means the section used it. Without a host
    * (the supervisor's surface) the section listens to the hardware back itself. */
   registerBack?: (handler: (() => boolean) | null) => void;
+  /** What «back to the start» is called on a receipt when the section was opened from elsewhere (the financial wallet). */
+  homeTitle?: string;
 };
 
-export function InvestRoot({ owner, initial, hidden, requireVerification, onExit, registerBack }: InvestRootProps) {
+export function InvestRoot({ owner, initial, hidden, requireVerification, onExit, registerBack, homeTitle = "العودة إلى استثماري" }: InvestRootProps) {
   const styles = useStyles();
   const color = usePalette();
   const reading = useInvestGate(owner);
   const hide = useInvestHide(owner, hidden);
   const [stack, setStack] = useState<Stack>(() => startStack(initial));
   const stackRef = useRef(stack);
-  stackRef.current = stack;
   const [stamp, setStamp] = useState(0);
   const guard = useRef<BackGuard | null>(null);
   const setGuard = useCallback((next: BackGuard | null) => { guard.current = next; }, []);
   const exit = useRef(onExit);
-  exit.current = onExit;
+  useEffect(() => { stackRef.current = stack; exit.current = onExit; });
   const refresh = reading.refresh;
 
   const back = useCallback(() => {
@@ -65,13 +66,20 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
     setStack(next);
     return true;
   }, []);
-  const nav = useMemo<InvestNav>(() => ({
-    push: (route) => setStack((current) => pushRoute(current, route)),
-    pop: () => { const next = popRoute(stackRef.current); if (next) setStack(next); else exit.current(); },
-    replace: (route) => setStack((current) => replaceRoute(current, route)),
-    returnTo: (route) => setStack((current) => returnTo(current, route)),
-    exit: () => exit.current(),
-  }), []);
+  const push = useCallback((route: InvestRoute) => setStack((current) => pushRoute(current, route)), []);
+  // `onExit` is stable in both hosts, so the screens' navigation object changes only when the stack reaches or leaves its root.
+  const deep = stack.routes.length > 1;
+  const pop = useCallback(() => { if (deep) setStack((current) => popRoute(current) ?? current); else onExit(); }, [deep, onExit]);
+  const replace = useCallback((route: InvestRoute) => setStack((current) => replaceRoute(current, route)), []);
+  const goBackTo = useCallback((route: InvestRoute) => setStack((current) => returnTo(current, route)), []);
+  // «Back to استثماري»: the hub when this stack starts at it (a supervisor), otherwise out to where she came from
+  // (the «استثماري» tab of NatureCare Plus, or the financial wallet).
+  const rooted = stack.routes[0].k === "hub";
+  const goHome = useCallback(() => {
+    if (rooted) setStack((current) => (current.routes.length > 1 ? { routes: [current.routes[0]], move: "back", turn: current.turn + 1 } : current));
+    else onExit();
+  }, [rooted, onExit]);
+  const nav = useMemo<InvestNav>(() => ({ push, pop, replace, returnTo: goBackTo, exit: goHome }), [push, pop, replace, goBackTo, goHome]);
   useEffect(() => {
     if (registerBack) { registerBack(back); return () => registerBack(null); }
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { if (!back()) exit.current(); return true; });
@@ -80,11 +88,11 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
 
   const home = reading.home;
   const session = useMemo<InvestSession | null>(() => home ? {
-    owner, home, stale: reading.stale, hidden: hide.hidden, requireVerification, stamp,
+    owner, home, stale: reading.stale, hidden: hide.hidden, requireVerification, stamp, homeTitle,
     changed: () => { setStamp((n) => n + 1); void refresh(); },
     refreshHome: async () => { await refresh(); },
     nav,
-  } : null, [owner, home, reading.stale, hide.hidden, requireVerification, stamp, refresh, nav]);
+  } : null, [owner, home, reading.stale, hide.hidden, requireVerification, stamp, homeTitle, refresh, nav]);
 
   const top = topRoute(stack);
   const header = (

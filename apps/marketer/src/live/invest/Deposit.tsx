@@ -4,7 +4,7 @@
 // Sending a request never adds balance: every screen says so, and the wallet changes only when the server confirms.
 // Waiting for a captain or for verification is a calm, still state with the time of the request and a way to refresh:
 // never a spinner without an end, never a promised time. The app never asks for a Sham Cash password or login code.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Linking, Platform, Pressable, Share, View } from "react-native";
 import { Buffer } from "buffer";
 import * as ImagePicker from "expo-image-picker";
@@ -20,13 +20,14 @@ import { localPhone } from "../model";
 import { safeUrl, StateBadge } from "../parts";
 import { Sheet, useSheetClose } from "../storefront/controls";
 import { vault } from "../vault";
-import { investApi, uploadProof } from "./api";
-import { actorName, channelName, depositLabel, depositMeaning, depositOpen, eventMeaning, requestsCount } from "./labels";
+import { investApi, signedProofUrl, uploadProof } from "./api";
+import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
 import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when } from "./parts";
 import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, referenceProblem, writeOutcome } from "./rules";
 import { useBackGuard, useInvest, useLoaded } from "./session";
 import type { Deposit, DepositArea, DepositOptions } from "./types";
 import { depositNext, depositSteps, mergeRows, seenKey, type Step } from "./view";
+import { useCloseWhenFree } from "./Picker";
 import { usePendingWrite } from "./write";
 
 // Deposits the server has just returned in this visit: their screen opens on them at once.
@@ -292,10 +293,10 @@ export function DepositsScreen() {
       )}
       {rows.map((deposit) => (
         <PressCard key={deposit.id} testID={`invest-deposit-row-${deposit.deposit_no}`} onPress={() => { remember(deposit); nav.push({ k: "deposit", id: deposit.id }); }} style={{ padding: space.md, gap: space.sm }}
-          label={`طلب ${deposit.reference}، ${channelName(deposit.channel)}، ${hidden ? "المبلغ مخفي" : money(deposit.amount, deposit.currency)}، ${depositLabel(deposit.channel, deposit.status, deposit.status_label)}`} hint="يفتح الطلب">
+          label={`طلب ${deposit.reference}، ${channelName(deposit.channel)}، ${hidden ? "المبلغ مخفي" : money(deposit.amount, deposit.currency)}، ${depositShownLabel(deposit)}`} hint="يفتح الطلب">
           <View style={[rtl, { gap: space.sm, justifyContent: "space-between" }]}>
             <Txt selectable={false} style={{ fontFamily: "ArabicBold", writingDirection: "ltr" }}>{deposit.reference}</Txt>
-            <StateBadge label={depositLabel(deposit.channel, deposit.status, deposit.status_label)} meaning={depositMeaning(deposit.status)} align="auto" />
+            <StateBadge label={depositShownLabel(deposit)} meaning={depositShownMeaning(deposit)} align="auto" />
           </View>
           <View style={[rtl, { gap: space.sm, justifyContent: "space-between", alignItems: "flex-end" }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -319,7 +320,7 @@ export function DepositsScreen() {
 
 // ---- One request ----------------------------------------------------------------------------------------------------
 export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
-  const { owner, home, hidden, changed, nav } = useInvest();
+  const { owner, home, hidden, homeTitle, changed, nav } = useInvest();
   const color = usePalette();
   const toast = useToast();
   const notify = useNotify();
@@ -331,25 +332,26 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const [firstConfirmed, setFirstConfirmed] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const load = async (quiet = false) => {
-    if (!quiet) setLoading(true);
-    setFailure(null);
-    try {
-      const next = remember(await investApi.deposit(id));
-      if (alive.current) setDeposit(next);
+  const read = useCallback((): Promise<Deposit | null> => investApi.deposit(id).then(
+    (answer) => {
+      const next = remember(answer);
+      if (alive.current) { setDeposit(next); setFailure(null); setLoading(false); }
       return next;
-    } catch (problem) {
-      const known = problem as ServerError;
-      if (alive.current) setFailure({ message: known.message || "تعذّر فتح الطلب.", connection: !!known.connection });
+    },
+    (problem: ServerError) => {
+      if (alive.current) { setFailure({ message: problem?.message || "تعذّر فتح الطلب.", connection: !!problem?.connection }); setLoading(false); }
       return null;
-    } finally { if (alive.current) setLoading(false); }
-  };
+    },
+  ), [id]);
+  const load = (quiet = false) => { if (!quiet) setLoading(true); setFailure(null); return read(); };
   // A request opened from a list is read again quietly; one just created is already the server's answer.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!fresh || !justRead.has(id)) void load(justRead.has(id)); }, [id]);
+  useEffect(() => { if (!fresh || !justRead.has(id)) void read(); }, [id]);
   const status = deposit?.status;
+  const corrected = !!deposit && depositCorrected(deposit);
   useEffect(() => {
-    if (status !== "confirmed") return;
+    // A corrected deposit is never celebrated: what it added was taken back.
+    if (status !== "confirmed" || corrected) return;
     let current = true;
     const key = seenKey(owner, "deposit:" + id);
     void vault.get<string>(key).then((seen) => {
@@ -358,11 +360,11 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
       void vault.set(key, "confirmed").catch(() => {});
     }).catch(() => {});
     return () => { current = false; };
-  }, [status, owner, id]);
+  }, [status, corrected, owner, id]);
 
   if (!deposit) return <Page>{failure && !loading ? <LoadProblem connection={failure.connection} message={failure.message} onRetry={() => void load()} /> : <DetailSkeleton rows={6} />}</Page>;
   const currency = deposit.currency || home.currency;
-  const label = depositLabel(deposit.channel, deposit.status, deposit.status_label);
+  const label = depositShownLabel(deposit);
   const next = depositNext(deposit);
   const refresh = async () => { const before = deposit.status; const read = await load(); if (read && read.status !== before) changed(); };
   const onChanged = (updated: Deposit) => { setDeposit(remember(updated)); changed(); };
@@ -371,7 +373,16 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
   return (
     <Page testID="invest-deposit" refreshing={loading} onRefresh={() => void refresh()}>
       {!!failure && <StaleNote message={failure.connection ? "تعذّر الاتصال." : failure.message} onRetry={() => void load()} />}
-      {confirmed ? (
+      {corrected ? (
+        <ReceiptPaper testID="invest-deposit-corrected" fresh={false} mark="attention" title="صُحِّح هذا الإيداع" reference={deposit.reference}>
+          <Line label="أُضيف عند التأكيد" value={money(deposit.confirmed_amount ?? deposit.amount, currency, hidden)} />
+          <Line label="تاريخ التصحيح" value={when(deposit.reversed?.at)} ltr />
+          <Line label="سبب التصحيح" value={deposit.reversed?.reason?.trim() || "لم يُذكر سبب."} />
+          <Line label="القناة" value={channelName(deposit.channel)} />
+          <Divider dashed />
+          <TermLine text="صحّحت الإدارة هذا الإيداع بعد تأكيده: قيد «تصحيح إيداع» في سجل المحفظة يبيّن ما خُصم ورصيدكِ بعده." />
+        </ReceiptPaper>
+      ) : confirmed ? (
         <ReceiptPaper testID="invest-deposit-receipt" fresh={firstConfirmed} title={label} reference={deposit.reference}>
           <Line label="المبلغ المضاف إلى المحفظة" value={money(deposit.confirmed_amount ?? deposit.amount, currency, hidden)} strong tone="success" />
           {deposit.confirmed_amount != null && deposit.confirmed_amount !== deposit.amount && (
@@ -388,7 +399,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
               <Txt kind="caption" tone="soft">{channelName(deposit.channel)}</Txt>
               <Txt selectable testID="invest-deposit-reference" style={{ fontFamily: "ArabicBold", fontSize: 19, writingDirection: "ltr", textAlign: "right" }} accessibilityLabel={`رقم الطلب ${deposit.reference}`}>{deposit.reference}</Txt>
             </View>
-            <StateBadge label={label} meaning={depositMeaning(deposit.status)} align="auto" />
+            <StateBadge label={label} meaning={depositShownMeaning(deposit)} align="auto" />
           </View>
           <Txt kind="title" tone="brand" style={tabular} accessibilityLabel={`المبلغ ${hidden ? "مخفي" : money(deposit.amount, currency)}`}>{money(deposit.amount, currency, hidden)}</Txt>
           <StepsRail steps={depositSteps(deposit)} />
@@ -439,8 +450,8 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
       )}
       {confirmed && (
         <View style={{ gap: space.sm }}>
-          <Button title="العودة إلى استثماري" onPress={nav.exit} />
-          <Button variant="ghost" title="سجل المحفظة" onPress={() => nav.returnTo({ k: "statement" })} />
+          {corrected ? <Button title="عرض قيد التصحيح في السجل" onPress={() => nav.returnTo({ k: "statement" })} /> : <Button title={homeTitle} onPress={nav.exit} />}
+          {corrected ? <Button variant="ghost" title={homeTitle} onPress={nav.exit} /> : <Button variant="ghost" title="سجل المحفظة" onPress={() => nav.returnTo({ k: "statement" })} />}
         </View>
       )}
 
@@ -565,7 +576,16 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
       else setError(known.message || "تعذّر إرسال بيانات التحويل.");
     } finally { if (alive.current) setBusy(false); }
   }
-  const qr = safeUrl(sham.destination.qr_path) ? sham.destination.qr_path : null;
+  // The channel's QR image lives in the private bucket: it is shown through a short-lived signed address, and simply
+  // left out when that cannot be made (the code above stays the way to pay).
+  const qrPath = sham.destination.qr_path;
+  const [signed, setSigned] = useState<{ path: string; url: string } | null>(null);
+  useEffect(() => {
+    let current = true;
+    if (qrPath) void signedProofUrl(qrPath).then((url) => { if (current && safeUrl(url)) setSigned({ path: qrPath, url }); });
+    return () => { current = false; };
+  }, [qrPath]);
+  const qr = signed && signed.path === qrPath ? signed.url : null;
   return (
     <>
       {answering && <Banner tone="warning" animate={false} message={`مطلوب توضيح من الإدارة: ${sham.info_request || "راجعي بيانات التحويل وأعيدي إرسالها."}`} />}
@@ -601,8 +621,8 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
           {proof.state === "ready" && (
             <View testID="invest-proof-ready" style={[styles.proof, rtl]}>
               {proof.uri ? <Image source={{ uri: proof.uri }} style={styles.proofThumb} contentFit="cover" /> : <FileCheck2 size={22} color={color.success} strokeWidth={1.8} aria-hidden />}
-              <View style={{ flex: 1 }}><Txt kind="small" tone="success" style={{ fontFamily: "ArabicBold" }}>رُفعت الصورة</Txt><Txt kind="caption" tone="faint">خاصة بكِ وبالإدارة فقط.</Txt></View>
-              <Pressable accessibilityRole="button" accessibilityLabel="إزالة صورة الإشعار" hitSlop={8} onPress={() => setProof({ state: "none" })} style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ flex: 1 }}><Txt kind="small" tone="success" style={{ fontFamily: "ArabicBold" }}>رُفعت الصورة</Txt><Txt kind="caption" tone="faint">خاصة بكِ وبالإدارة فقط. تُرفق بالطلب عند الإرسال.</Txt></View>
+              <Pressable accessibilityRole="button" accessibilityLabel="عدم إرفاق هذه الصورة" accessibilityHint="لا تُرسل مع الطلب؛ يمكنكِ اختيار صورة أخرى" hitSlop={8} onPress={() => setProof({ state: "none" })} style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
                 <Trash2 size={20} color={color.inkSoft} strokeWidth={1.8} />
               </Pressable>
             </View>
@@ -629,27 +649,28 @@ function CancelSheet({ deposit, onClose, onDone, reload }: { deposit: Deposit; o
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const closer = useRef<(() => void) | null>(null);
+  // The sheet ignores a close asked while it is busy: the request waits for the render that clears `busy`.
+  const { closer, close } = useCloseWhenFree(busy);
   async function cancel() {
     setBusy(true); setError("");
     try {
       const updated = await investApi.depositCancel(deposit.id, reason.trim());
       onDone(updated);
-      closer.current?.();
+      close();
     } catch (failure) {
       const known = failure instanceof ServerError ? failure : new ServerError("", false, true);
       const outcome = writeOutcome(known);
       if (outcome === "lost") {
         // No answer: read the request instead of repeating the cancel.
         const current = await reload();
-        if (current && current.status === "cancelled") { onDone(current); closer.current?.(); return; }
+        if (current && current.status === "cancelled") { onDone(current); close(); return; }
         setError("لم يصلنا ردّ الخادم، والطلب ما زال كما هو. أعيدي المحاولة.");
       } else { setError(outcome === "moved" ? "تغيّر الطلب منذ عرضه؛ حدّثناه." : known.message || "تعذّر إلغاء الطلب."); if (outcome === "moved") void reload(); }
     } finally { setBusy(false); }
   }
   return (
     <Sheet title="إلغاء طلب الإيداع" busy={busy} onClose={onClose} closeRef={closer}
-      footer={<><Button variant="danger" title="تأكيد الإلغاء" loading={busy} onPress={() => void cancel()} /><Button variant="ghost" title="تراجع" disabled={busy} onPress={() => closer.current?.()} /></>}>
+      footer={<><Button variant="danger" title="تأكيد الإلغاء" loading={busy} onPress={() => void cancel()} /><Button variant="ghost" title="تراجع" disabled={busy} onPress={() => close()} /></>}>
       <Txt tone="soft">يُلغى الطلب {deposit.reference} ولا يتغيّر رصيدكِ. إن كنتِ سلّمتِ المبلغ أو حوّلتِه فعلاً فلا تلغي الطلب، وتواصلي مع الإدارة.</Txt>
       <Field label="سبب الإلغاء (اختياري)" value={reason} onChangeText={setReason} maxLength={200} multiline />
       {!!error && <Banner tone="danger" message={error} />}

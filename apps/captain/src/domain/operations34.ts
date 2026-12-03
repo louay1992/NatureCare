@@ -422,6 +422,16 @@ export function custodySteps(o: Pick<AccountOverview, "opening" | "closing" | "o
     { key: "closing", kind: "total", value: Number(o.closing) },
   ];
 }
+/** The period summary's line for wallet deposits: the server's net (what he took minus what the administration
+ *  corrected), named by its direction. null when there is nothing to tell (an older server, or a period without any). */
+export function investSummary(d: AccountOverview["invest_deposits"]): { title: string; sign: "" | "−"; amount: number; detail: string } | null {
+  const count = Number(d?.count ?? 0), total = Number(d?.total ?? 0);
+  if (!count && !total) return null;
+  if (total < 0)
+    return { title: "تصحيح إيداعات المحفظة", sign: "−", amount: -total,
+      detail: count ? `${count} إيداع استلمته، والتصحيحات أكبر منه في هذه الفترة` : "خرج من عهدتك بقيد تصحيح من الإدارة" };
+  return { title: "إيداعات المحفظة المستلمة", sign: "", amount: total, detail: `${count} إيداع · صافي ما دخل عهدتك منها` };
+}
 /** What the listed steps leave unexplained: closing − (opening + additions − subtractions), to the cent. Zero when the
  *  steps add up to the closing balance. */
 export function stepsGap(steps: CustodyStep[]) {
@@ -457,7 +467,7 @@ export function roundMoneyRows(money: RoundSummary["money"]): [string, number][]
   return [
     ["رصيد بداية الجولة", Number(money.opening)],
     ["+ التحصيل الفعلي", Number(money.collections)],
-    ...(deposits ? [["+ إيداعات المحفظة المستلمة", deposits] as [string, number]] : []),
+    ...(deposits ? [[deposits > 0 ? "+ إيداعات المحفظة المستلمة" : "− تصحيح إيداعات المحفظة", deposits] as [string, number]] : []),
     ...(money.peer_in == null ? [] : [["+ تحويلات الكباتن الواردة", Number(money.peer_in)], ["− تحويلات الكباتن الصادرة", -Number(money.peer_out || 0)]] as [string, number][]),
     ["− طلبات القبض المنفذة", -Number(money.pickups)],
     ["− التسديدات", -Number(money.payments)],

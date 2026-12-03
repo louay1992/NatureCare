@@ -32,6 +32,9 @@ export interface InvestDepositRow {
   custody_after?: number | null;
   confirmed_at?: string | null;
   decline_reason?: string | null;
+  /** The administration corrected this confirmed deposit later: the row stays `confirmed`, and his custody ledger got
+   *  an `invest_deposit_reversal` entry that took the amount out again. */
+  reversed?: boolean | null;
 }
 export interface InvestDepositPage {
   custody: number;
@@ -54,6 +57,8 @@ export interface InvestDepositReceipt {
   custody_before: number;
   custody_after: number;
   confirmed_at: string;
+  /** Known only from a list row (the confirmation's own answer is always a standing receipt). */
+  reversed?: boolean;
 }
 
 export const depositTabs: { key: InvestDepositState; label: string }[] = [
@@ -89,12 +94,16 @@ export function openTotal(page: InvestDepositPage | null | undefined): number | 
 export type DepositTone = "info" | "success" | "warning" | "danger" | "neutral";
 const looks: Record<InvestDepositStatus, { label: string; tone: DepositTone; icon: string }> = {
   pending: { label: "بانتظار الاستلام", tone: "info", icon: "hourglass" },
-  confirmed: { label: "تم استلام الإيداع", tone: "success", icon: "checkc" },
+  confirmed: { label: "تم الاستلام", tone: "success", icon: "checkc" },
   declined: { label: "تعذّر الاستلام", tone: "warning", icon: "xc" },
   cancelled: { label: "أُلغي الطلب", tone: "neutral", icon: "x" },
 };
-/** The state's badge: the server's own word, with the app's meaning (four meanings only) and icon. */
-export function depositLook(row: Pick<InvestDepositRow, "status" | "status_label">) {
+/** A confirmed deposit the administration corrected afterwards. */
+export const depositReversed = (row: Pick<InvestDepositRow, "status" | "reversed">) => row.status === "confirmed" && row.reversed === true;
+/** The state's badge: the server's own word, with the app's meaning (four meanings only) and icon. A corrected
+ *  deposit says so instead of «تم الاستلام»: the cash is no longer in his custody. */
+export function depositLook(row: Pick<InvestDepositRow, "status" | "status_label" | "reversed">) {
+  if (depositReversed(row)) return { label: "صحّحته الإدارة", tone: "warning" as DepositTone, icon: "undo" };
   const known = looks[row.status as InvestDepositStatus];
   if (!known) return { label: row.status_label || "حالة غير معروفة", tone: "neutral" as DepositTone, icon: "info" };
   return { ...known, label: row.status_label || known.label };
@@ -184,7 +193,7 @@ export function receiptOf(row: InvestDepositRow | null | undefined): InvestDepos
     id: row.id, deposit_no: row.deposit_no, reference: row.reference || "NC-DEP-" + row.deposit_no, name: row.name,
     requested: Number(row.amount), received: Number(row.received), difference: (cents(row.received) - cents(row.amount)) / 100,
     difference_reason: row.difference_reason || null, currency: row.currency, custody_before: Number(row.custody_before),
-    custody_after: Number(row.custody_after), confirmed_at: row.confirmed_at,
+    custody_after: Number(row.custody_after), confirmed_at: row.confirmed_at, reversed: depositReversed(row),
   };
 }
 /** The server answers a decline with the row as it now stands: only `declined` is a recorded decline. */
@@ -231,6 +240,7 @@ export function receiptShareText(r: InvestDepositReceipt) {
   }
   const at = date(r.confirmed_at);
   if (at) lines.push(at);
+  if (r.reversed) lines.push("صحّحت الإدارة هذا الإيداع بعد تسجيله.");
   return lines.join("\n");
 }
 
@@ -253,8 +263,10 @@ export type DepositRefusal = {
 };
 type Failure = { code?: string; message?: string; network?: boolean; access?: boolean };
 /** A refused or unanswered confirmation (or decline), in the captain's words. `now` is the request as the server has
- *  it after the refusal (null: no longer in his lists; undefined: not re-read). NC409 means it changed since he read
- *  it; NC403 that the section or the cash channel is off. Any other refusal shows the server's own Arabic message. */
+ *  it after the refusal (null: no longer in his lists; undefined: not re-read). What the record says now comes first,
+ *  whatever code the refusal carried: the server answers a request it moved to another captain with a plain «طلب
+ *  الإيداع غير موجود», a cancelled one with NC409. Then NC403 (the section or the cash channel is off) and NC409 (it
+ *  changed since he read it). Any other refusal shows the server's own Arabic message. */
 export function depositRefusal(error: Failure, now?: InvestDepositRow | null, action: "confirm" | "decline" = "confirm"): DepositRefusal {
   const m = error.message || "", code = String(error.code ?? "");
   const nothing = action === "confirm" ? "لم يُسجَّل أي استلام ولم تتغيّر عهدتك" : "لم يُسجَّل شيء";
@@ -266,25 +278,25 @@ export function depositRefusal(error: Failure, now?: InvestDepositRow | null, ac
         : "لم نتأكد بعد من تسجيل «تعذّر الاستلام». أعد المحاولة؛ لن يتكرر التسجيل.",
     };
   if (error.access) return { kind: "access", title: "لا تملك صلاحية هذا الإجراء الآن", detail: m || "سجّل الدخول من جديد ثم حاول.", retry: null };
+  if (now?.status === "cancelled")
+    return { kind: "gone", title: "أُلغي طلب الإيداع", retry: "refresh",
+      detail: `ألغته صاحبته أو الإدارة قبل أن يصل تأكيدك، و${nothing}. لا تستلم المبلغ؛ وإن كنت استلمته فأعده لها وراجع الإدارة.` };
+  if (now?.status === "confirmed")
+    return { kind: "gone", title: "هذا الإيداع مسجَّل من قبل", retry: "refresh",
+      detail: "سُجّل استلامه لدى الخادم ولن يُسجَّل مرتين. تجده في «المنتهية» مع وصله." };
+  if (now?.status === "declined")
+    return { kind: "gone", title: "سُجّل تعذّر استلام هذا الطلب من قبل", retry: "refresh", detail: "لم يتغيّر شيء الآن. تجده في «المنتهية» مع سببه." };
+  if (now === null)
+    return { kind: "gone", title: "لم يعد هذا الطلب معك", retry: "refresh",
+      detail: `أُسند إلى كابتن آخر أو أُغلق لدى الإدارة، و${nothing} باسمك. لا تستلم المبلغ؛ وإن كنت استلمته فراجع الإدارة.` };
+  if (code === "NC403")
+    return { kind: "off", title: "استلام إيداعات المحفظة متوقف الآن", detail: m || "أوقفت الإدارة هذه الخدمة أو لم تعد متاحة لحسابك.", retry: null };
   if (code === "NC409") {
     if (now && depositWaiting(now))
       return { kind: "stale", title: "تغيّر طلب الإيداع", retry: "review",
         detail: `عُدّل الطلب بعد أن فتحته، و${nothing}. حُدّثت البيانات أمامك؛ راجعها ثم قرّر من جديد.` };
-    if (now?.status === "cancelled")
-      return { kind: "gone", title: "أُلغي طلب الإيداع", retry: "refresh",
-        detail: `ألغته صاحبته أو الإدارة قبل أن يصل تأكيدك، و${nothing}. لا تستلم المبلغ؛ وإن كنت استلمته فأعده لها وراجع الإدارة.` };
-    if (now?.status === "confirmed")
-      return { kind: "gone", title: "هذا الإيداع مسجَّل من قبل", retry: "refresh",
-        detail: "سُجّل استلامه لدى الخادم ولن يُسجَّل مرتين. تجده في «المنتهية» مع وصله." };
-    if (now?.status === "declined")
-      return { kind: "gone", title: "سُجّل تعذّر استلام هذا الطلب من قبل", retry: "refresh", detail: "لم يتغيّر شيء الآن. تجده في «المنتهية» مع سببه." };
-    if (now === null)
-      return { kind: "gone", title: "لم يعد هذا الطلب معك", retry: "refresh",
-        detail: `أُسند إلى كابتن آخر أو أُغلق لدى الإدارة، و${nothing} باسمك. لا تستلم المبلغ؛ وإن كنت استلمته فراجع الإدارة.` };
     return { kind: "stale", title: "تغيّر طلب الإيداع", retry: "refresh", detail: `تغيّر الطلب بعد أن فتحته، و${nothing}. حدّث القائمة ثم راجعه.` };
   }
-  if (code === "NC403")
-    return { kind: "off", title: "استلام إيداعات المحفظة متوقف الآن", detail: m || "أوقفت الإدارة هذه الخدمة أو لم تعد متاحة لحسابك.", retry: null };
   return {
     kind: "other", title: action === "confirm" ? "تعذّر تسجيل الاستلام" : "تعذّر تسجيل أنك لم تستلم المبلغ",
     detail: m || "حاول مرة أخرى بعد قليل.", retry: "review",

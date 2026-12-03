@@ -103,6 +103,8 @@ import { StockHoldPanel } from "./StockHold";
 import { SupplyScreen } from "./Supply";
 import { holdsByOrder, type StockHold } from "../domain/supply";
 import {ClubRewards} from "./ClubRewards";
+import { InvestDepositsScreen } from "./InvestDeposits";
+import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
 import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, PlusTab, type Rect } from "./PrivateSale";
@@ -162,6 +164,7 @@ type Screen =
   | "withdrawals"
   | "profits"
   | "club-rewards"
+  | "invest-deposits"
   | "supply";
 type Overlay =
   | {
@@ -243,6 +246,7 @@ function AppContent() {
       "withdrawals",
       "profits",
       "club-rewards",
+      "invest-deposits",
       "finance-log",
       "statement",
       "round",
@@ -494,6 +498,10 @@ function AppContent() {
   const [peerBack, setPeerBack] = useState<Screen>("hub");
   // Stock holds: where the supply screen returns to, and a transfer to open on arrival («استلام المناقلة»).
   const [supplyBack, setSupplyBack] = useState<Screen>("orders");
+  // «إيداعات المحفظة» (investment section): the entry points exist only once the server has deposits for this captain,
+  // and the screen returns to where it was opened from (the day, «حسابي» or «متجرك»).
+  const invest = depositEntry(data?.investDeposits);
+  const [investBack, setInvestBack] = useState<Screen>("account");
   const [transferTarget, setTransferTarget] = useState<string | undefined>();
   const openSupply = (from: Screen) => { setOverlay(null); setSupplyBack(from); navigate("supply"); };
   const openTransfer = (id?: string) => { setOverlay(null); setTransferTarget(id); navigate("stock-transfers"); };
@@ -535,6 +543,8 @@ function AppContent() {
       setUpdatesBack(screen);
       dismissUpdate();
     }
+    if (to === "invest-deposits" && screen !== "invest-deposits")
+      setInvestBack((["home", "account", "hub", "orders"] as Screen[]).includes(screen) ? screen : "account");
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
   };
@@ -636,6 +646,10 @@ function AppContent() {
         setScreen(updatesBack);
         return true;
       }
+      if (screen === "invest-deposits") {
+        setScreen(investBack);
+        return true;
+      }
       const parent = backTarget(screen);
       if (!parent) return false;
       setScreen(parent as Screen);
@@ -651,6 +665,7 @@ function AppContent() {
     updatesBack,
     saleBack,
     supplyBack,
+    investBack,
     updatePrompt,
     dismissUpdate,
   ]);
@@ -1160,9 +1175,10 @@ function AppContent() {
       );
     });
   };
-  const menu = (label: string, icon: string, onPress: () => void) => (
+  const menu = (label: string, icon: string, onPress: () => void, testID?: string) => (
     <Pressable
       key={label}
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
@@ -1305,6 +1321,9 @@ function AppContent() {
               />
               {!!data.withdrawals?.open.length &&
                 menu(`طلبات القبض معك (${data.withdrawals.open.length})`, "cash", () => navigate("withdrawals"))}
+              {/* Cash to collect for a wallet: the opposite direction of a pickup, so its own mark and words. */}
+              {invest.open > 0 &&
+                menu(`إيداعات محفظة بانتظار استلامك (${invest.open})`, "walletin", () => navigate("invest-deposits"), "home-invest-deposits")}
             </>
           }
         />
@@ -1721,6 +1740,21 @@ function AppContent() {
       );
     } else if (screen === "club-rewards") {
       page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigate("hub")}/>;
+    } else if (screen === "invest-deposits") {
+      page = (
+        <InvestDepositsScreen
+          key={data.owner}
+          book={data.investDeposits}
+          currency={currency}
+          prefs={prefs}
+          readonly={model.readonly}
+          hideBalance={prefs.hideBalance}
+          backLabel={backLabelTo(investBack)}
+          onBack={() => navigate(investBack)}
+          onOpenAccount={() => navigate("account")}
+          onChanged={() => void model.refresh().catch(() => {})}
+        />
+      );
     } else if (screen === "profits") {
       page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
     } else if (screen === "account" && data.operations)
@@ -1738,12 +1772,14 @@ function AppContent() {
           onPickups={() => navigate("withdrawals")}
           onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
           pickupsOpen={badgeFor("withdrawals")}
+          onInvestDeposits={invest.visible ? () => navigate("invest-deposits") : undefined}
+          investOpen={invest.open}
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
         />
       );
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
       page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigate("account")} />;
     else if (screen === "round")
@@ -1781,6 +1817,8 @@ function AppContent() {
           )}
           <PrefGroup order={1} title="مع الفريق">
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
+            {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
+              badge={invest.open} onPress={() => navigate("invest-deposits")} />}
             {data.peerAvailable && <PrefAction icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
           </PrefGroup>
           <PrefGroup order={2} title="الحساب والتطبيق">
@@ -1817,6 +1855,7 @@ function AppContent() {
                 "cash",
                 () => navigate("withdrawals"),
               )}
+              {invest.visible && menu(invest.open ? `إيداعات المحفظة (${invest.open})` : "إيداعات المحفظة", "walletin", () => navigate("invest-deposits"), "account-invest-deposits")}
               {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
               {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
@@ -2199,6 +2238,7 @@ function AppContent() {
             onStockRequest={(id) => openPeer("stock", undefined, id)}
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
+            onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
@@ -2817,7 +2857,7 @@ function AppContent() {
               position: "absolute",
               // On «طلبات القبض» the custody counter and its falling amount sit at the bottom: the notice goes to the top there,
               // so the captain sees the old amount, the drop and the new custody (owner, 2 December 2026).
-              ...(overlay || screen === "withdrawals"
+              ...(overlay || screen === "withdrawals" || screen === "invest-deposits"
                 ? { top: insets.top + 10 }
                 : { bottom: insets.bottom + 90 }),
               left: 20,
@@ -2865,7 +2905,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 const screenDepth: Record<string, number> = {
   home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
   hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
-  settings: 2, preferences: 2, "club-rewards": 2,
+  settings: 2, preferences: 2, "club-rewards": 2, "invest-deposits": 2,
   updates: 3, diagnostics: 3,
 };
 export default function CaptainApp({

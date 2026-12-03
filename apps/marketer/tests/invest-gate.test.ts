@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { failedGate, gateView, investGateKey, leaderEntry, missingFunction, readGate } from "../src/live/invest/gate.ts";
+import { failedGate, gateView, investGateKey, leaderEntry, limitedHome, missingFunction, readGate } from "../src/live/invest/gate.ts";
 
 const wallet = { available: 0, held: 0, active_principal: 0, recovered_principal: 0, realized_profit: 0, withdrawable: 0, pending_deposits: 0, pending_deposit_count: 0 };
 const features = { selected: true, collective: true, baskets: false, transfers: true, cash_deposit: true, shamcash: false };
@@ -28,6 +28,20 @@ test("an open section is drawn from the server's answer, and an ineligible accou
   assert.deepEqual(refused, { k: "ineligible", reason: "الاستثمار متاح للمسوّقات المفعّلات فقط." });
   assert.equal(gateView(refused, true, false), "ineligible");
   assert.equal(readGate({ ...open, eligible: false, reason: " " }).k, "ineligible");
+});
+
+test("an account that is no longer eligible but still holds a wallet keeps a limited way in to its own money", () => {
+  const reason = "يتاح الاستثمار بعد تفعيل عضويتك في الفريق.";
+  const holding = readGate({ ...open, eligible: false, reason, wallet: { ...wallet, available: 25000 } });
+  assert.equal(holding.k, "open", "the server keeps transfers to the financial balance open to anyone holding a wallet");
+  assert.equal(holding.k === "open" && limitedHome(holding.home), true);
+  assert.equal(readGate({ ...open, eligible: false, reason, wallet: { ...wallet, active_principal: 100000 } }).k, "open");
+  assert.equal(readGate({ ...open, eligible: false, reason, wallet: { ...wallet, held: 5000 } }).k, "open");
+  assert.equal(readGate({ ...open, eligible: false, reason, wallet: { ...wallet, pending_deposits: 5000 } }).k, "open");
+  assert.equal(readGate({ ...open, eligible: false, reason, wallet: { ...wallet, realized_profit: 900 } }).k, "ineligible", "history alone opens nothing");
+  assert.equal(limitedHome(open), false);
+  // Switched off wins over everything: nothing of the section shows, whatever the wallet holds.
+  assert.deepEqual(readGate({ ...open, enabled: false, eligible: false, wallet: { ...wallet, available: 25000 } }), { k: "off" });
 });
 
 test("while the first answer is on its way the tab shows what this account last saw, never a guess", () => {

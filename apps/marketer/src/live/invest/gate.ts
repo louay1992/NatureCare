@@ -25,12 +25,23 @@ export const switchedOff = (failure: Failure) => failure.code === "NC403";
 const isOpen = (home: InvestHome): home is OpenHome =>
   !!home.wallet && !!home.features && !!home.financial && Number.isFinite(Number(home.wallet.available));
 
+/** Money or funded principal still sits in the wallet (an account that was eligible and no longer is). */
+const holdsWallet = (home: InvestHome) =>
+  !!home.wallet && [home.wallet.available, home.wallet.held, home.wallet.active_principal, home.wallet.pending_deposits].some((n) => Number(n) > 0);
+/**
+ * The account is no longer eligible but still holds a wallet: the server keeps `to_wallet` transfers and every read
+ * open to it, so the section opens for following what is hers and moving the available money out, and nothing else
+ * (no deposit, no new participation).
+ */
+export const limitedHome = (home: Pick<InvestHome, "eligible">) => home.eligible !== true;
+const ineligibleReason = (home: InvestHome) => (typeof home.reason === "string" && home.reason.trim()) || "هذا القسم غير متاح لحسابكِ حالياً.";
+
 /** What an answer of `invest_home()` means. Anything unreadable counts as off: nothing new is shown on a guess. */
 export function readGate(data: unknown): Gate {
   if (!data || typeof data !== "object") return { k: "off" };
   const home = data as InvestHome;
   if (home.enabled !== true) return { k: "off" };
-  if (home.eligible !== true) return { k: "ineligible", reason: (typeof home.reason === "string" && home.reason.trim()) || "هذا القسم غير متاح لحسابكِ حالياً." };
+  if (home.eligible !== true) return isOpen(home) && holdsWallet(home) ? { k: "open", home } : { k: "ineligible", reason: ineligibleReason(home) };
   return isOpen(home) ? { k: "open", home } : { k: "off" };
 }
 

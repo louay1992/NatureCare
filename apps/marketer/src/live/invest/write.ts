@@ -21,23 +21,23 @@ export function usePendingWrite<D extends object, R>({ storageKey, valid, call, 
   verify?: string | null;
 }) {
   // undefined: the phone has not answered yet whether a draft is waiting.
-  const [pending, setPending] = useState<PendingWrite<D> | null | undefined>(undefined);
+  const [stored, setStored] = useState<{ key: string; draft: PendingWrite<D> | null } | null>(null);
+  const pending = stored && stored.key === storageKey ? stored.draft : undefined;
+  const setPending = useCallback((draft: PendingWrite<D> | null) => setStored({ key: storageKey, draft }), [storageKey]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const alive = useRef(true);
   const running = useRef(false);
   const caller = useRef(call);
-  caller.current = call;
   const checker = useRef(valid);
-  checker.current = valid;
+  useEffect(() => { caller.current = call; checker.current = valid; });
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let current = true;
-    setPending(undefined);
-    void vault.get<unknown>(storageKey).then((stored) => { if (current) setPending(readDraft<D>(stored, checker.current)); })
+    void vault.get<unknown>(storageKey).then((held) => { if (current) setPending(readDraft<D>(held, checker.current)); })
       .catch(() => { if (current) setPending(null); });
     return () => { current = false; };
-  }, [storageKey]);
+  }, [storageKey, setPending]);
 
   /** `fields`: a new write. null: repeat the pending one with its own UUID. */
   const send = useCallback(async (fields: D | null): Promise<WriteResult<D, R>> => {
@@ -75,13 +75,13 @@ export function usePendingWrite<D extends object, R>({ storageKey, valid, call, 
     } finally {
       running.current = false;
     }
-  }, [storageKey, verify]);
+  }, [storageKey, verify, setPending]);
 
   /** She does not want the pending operation completed: the draft goes; if it had reached the server it shows in her lists. */
   const drop = useCallback(async () => {
     await vault.remove(storageKey).catch(() => {});
     if (alive.current) { setPending(null); setError(""); }
-  }, [storageKey]);
+  }, [storageKey, setPending]);
 
   return { pending, busy, error, setError, send, drop };
 }

@@ -177,3 +177,26 @@ test("ledger rows of a wallet deposit: their own icon, filter and reference", ()
   assert.deepEqual(ledgerKindChoices(false), ledgerKinds);
   assert.deepEqual(ledgerKindChoices(true).filter(([k]) => !ledgerKinds.some(([x]) => x === k)), [["invest_deposit", "إيداعات المحفظة"]]);
 });
+
+import { investSummary } from "../src/domain/operations34.ts";
+test("wallet deposits in the period's summary and the round: the server's net, named by its direction", () => {
+  // An older server, or a period without deposits: no line.
+  assert.equal(investSummary(undefined), null);
+  assert.equal(investSummary({ count: 0, total: 0 }), null);
+  assert.deepEqual(investSummary({ count: 2, total: 200000 }),
+    { title: "إيداعات المحفظة المستلمة", sign: "", amount: 200000, detail: "2 إيداع · صافي ما دخل عهدتك منها" });
+  // Only a correction falls in the period (the cash was taken earlier): it left his custody, and the line says so.
+  assert.deepEqual(investSummary({ count: 0, total: -120000 }),
+    { title: "تصحيح إيداعات المحفظة", sign: "−", amount: 120000, detail: "خرج من عهدتك بقيد تصحيح من الإدارة" });
+  // The period's corrections outweigh what he took in it.
+  assert.deepEqual(investSummary({ count: 1, total: -70000 }),
+    { title: "تصحيح إيداعات المحفظة", sign: "−", amount: 70000, detail: "1 إيداع استلمته، والتصحيحات أكبر منه في هذه الفترة" });
+  // Taken and corrected in full in the same period: nothing net, still told.
+  assert.deepEqual(investSummary({ count: 1, total: 0 }),
+    { title: "إيداعات المحفظة المستلمة", sign: "", amount: 0, detail: "1 إيداع · صافي ما دخل عهدتك منها" });
+  // The round's line follows the same direction, and the lines still add up to what is owed.
+  const money: RoundSummary["money"] = { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 230000, wallet_fees: 0, invest_deposits: -120000 };
+  const rows = roundMoneyRows(money);
+  assert.deepEqual(rows[2], ["− تصحيح إيداعات المحفظة", -120000]);
+  assert.equal(rows.reduce((n, [, v]) => n + v, 0), 230000);
+});

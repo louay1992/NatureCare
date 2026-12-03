@@ -47,6 +47,7 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
+const investReview = process.env.REVIEW_INVEST === "1" ? require("./invest-fixture.cjs").createInvestFixture(statement) : null;
 const celebrationReview = process.env.REVIEW_CELEBRATION === "1" ? require("./review-celebration.cjs").createCelebrationFixture() : null;
 const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-drafts.cjs").createDraftsFixture() : null;
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
@@ -110,6 +111,7 @@ const server = http.createServer((q, r) => {
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
+    if (investReview?.route(r, u, j)) return;
     if (celebrationReview?.route(r, u, j)) return;
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
@@ -346,6 +348,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_PLUS === "1") {
     await require("./review-plus.cjs").runPlusReview({ page, shot, fixture: plusReview, out });
     assert.deepEqual(errors, [], "NatureCare Plus review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_INVEST === "1") {
+    await require("./review-invest.cjs").runInvestReview({ page, shot, fixture: investReview, out });
+    assert.deepEqual(errors, [], "investment section review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_CELEBRATION === "1") {

@@ -32,7 +32,7 @@ import { api, AccessError, NetworkError, RefusalError } from "../services/api";
 import { date, money, phone } from "../domain/model";
 import {
   amountText, confirmOutcome, custodyChange, declineCheck, declineOutcome, declineReasons, depositChanges, depositFieldNames, depositLook, depositRefusal,
-  depositTabs, depositWaiting, differenceWords, locateDeposit, openTotal, parseAmount, receiptOf, receiptShareText, receivedCheck,
+  depositReversed, depositTabs, depositWaiting, differenceWords, locateDeposit, openTotal, parseAmount, receiptOf, receiptShareText, receivedCheck,
   type DepositRefusal, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState,
 } from "../domain/invest-deposits";
 import type { Preferences } from "../domain/preferences";
@@ -164,7 +164,8 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   backLabel?: string;
   onBack?: () => void;
   onOpenAccount?: () => void;
-  /** The server recorded a receipt or a decline: the rest of the app (home card, account) reads again. */
+  /** The server's counts or custody changed (a receipt, a decline, a request cancelled or moved): the rest of the app
+   *  (home card, badges, account) reads again. */
   onChanged?: () => void;
 }) {
   const { colors, s } = useTheme();
@@ -188,7 +189,6 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     [busy, setBusy] = useState(false),
     [refusal, setRefusal] = useState<DepositRefusal | null>(null),
     [refusals, setRefusals] = useState(0),
-    [reviewed, setReviewed] = useState(false),
     [changed, setChanged] = useState<string[]>([]),
     [receipt, setReceipt] = useState<InvestDepositReceipt | null>(null),
     [fresh, setFresh] = useState(false),
@@ -203,7 +203,8 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   const draft = useRef<Draft | null>(null);
   const closeSheet = useRef<(() => void) | null>(null);
   const root = useRef<React.ElementRef<typeof View>>(null);
-  const amounts = useRef(new Map<string, Measurable>());
+  // Where each waiting card draws its amount (the start of the flight): one stable registry, filled by the cards.
+  const [amounts] = useState(() => new Map<string, Measurable>());
   const m = useCallback((n: number) => (hideBalance ? "••••" : money(n, currency)), [hideBalance, currency]);
 
   const load = useCallback(async (state: InvestDepositState, offset = 0): Promise<InvestDepositPage | null | undefined> => {
@@ -235,6 +236,16 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     void Promise.resolve().then(() => load("open"));
     return () => { mounted.current = false; };
   }, [load]);
+  // Whatever this screen learns from the server (a receipt, a decline, a request cancelled or moved meanwhile) is told
+  // to the rest of the app once, so the «اليوم» card, the badges and «حسابي» follow.
+  const told = useRef(book ? `${book.counts.open}/${book.counts.done}/${book.custody}` : "");
+  useEffect(() => {
+    if (!meta) return;
+    const key = `${meta.counts.open}/${meta.counts.done}/${meta.custody}`;
+    if (key === told.current) return;
+    told.current = key;
+    onChanged?.();
+  }, [meta, onChanged]);
   const changeTab = (next: InvestDepositState) => {
     if (next === tab) return;
     setTab(next);
@@ -260,17 +271,18 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     AccessibilityInfo.announceForAccessibility?.(words);
   };
   const refuse = (next: DepositRefusal, fields: string[] = []) => {
-    setRefusal(next); setRefusals((n) => n + 1); setReviewed(false); setChanged(fields); signal("error", next.title);
+    setRefusal(next); setRefusals((n) => n + 1); setChanged(fields); signal("error", next.title);
     // A request that changed or is gone is looked at again from its details, never from the decline step.
     if (next.kind !== "network" && next.kind !== "other") setStep("review");
   };
+  // A refusal he can answer by correcting what he typed leaves once he types: the hint under it speaks again.
+  const edited = () => { if (refusal?.kind === "other") setRefusal(null); };
   const open = (task: InvestDepositRow, index: number) => {
     setSnapshot(task); setOpenId(task.id); setHeld(depositWaiting(task) ? { row: task, index } : null);
     setStep("review"); setAmount(grouped(Number(amountText(task.amount)))); setReason(""); setWhy("");
-    setRefusal(null); setChanged([]); setReviewed(false); setDeclined(null);
+    setRefusal(null); setChanged([]); setDeclined(null);
     const done = depositWaiting(task) ? null : receiptOf(task);
     setReceipt(done); setFresh(false);
-    draft.current = null;
   };
 
   /** The server's outcome, put in the lists at once (its own figures), so nothing looks as if it did not happen even if
@@ -286,18 +298,16 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   };
   const received = (r: InvestDepositReceipt, task: InvestDepositRow, reread: boolean) => {
     setRefusal(null); setChanged([]); setReceipt(r); setFresh(true); setShown(r.custody_before);
-    settle({ ...task, status: "confirmed", status_label: "تم استلام الإيداع", received: r.received, difference_reason: r.difference_reason,
+    settle({ ...task, status: "confirmed", status_label: "تم الاستلام", reversed: false, received: r.received, difference_reason: r.difference_reason,
       custody_before: r.custody_before, custody_after: r.custody_after, confirmed_at: r.confirmed_at }, r.custody_after);
     signal("success", `تم استلام الإيداع ${r.reference}، ${money(r.received, currency)}`);
     if (reread) { void load("open"); void load("done"); }
-    onChanged?.();
   };
   const notReceived = (row: InvestDepositRow, reread: boolean) => {
     setRefusal(null); setChanged([]); setDeclined(row);
     settle(row);
     signal("note", `سُجّل تعذّر استلام الإيداع ${row.reference}`);
     if (reread) { void load("open"); void load("done"); }
-    onChanged?.();
   };
 
   /** Sends a confirmation or a decline. A failure of any kind re-reads both lists first: the server's record decides
@@ -338,6 +348,8 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           setSnapshot(now);
           if (fields.includes("amount")) { setAmount(grouped(Number(amountText(now.amount)))); setReason(""); }
         }
+        // Cancelled or already recorded: the sheet shows the request as the server has it now, not the form he filled.
+        if (next.kind === "gone" && now) setSnapshot(now);
         refuse(next, fields);
       }
     } finally {
@@ -359,7 +371,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
       if (now && depositWaiting(now)) {
         setSnapshot(now);
         if (fields.includes("amount")) { setAmount(grouped(Number(amountText(now.amount)))); setReason(""); }
-      }
+      } else if (now) setSnapshot(now);
       refuse(depositRefusal({ code: "NC409" }, now, draft.current?.action ?? "confirm"), fields);
     } finally {
       running.current = false;
@@ -371,7 +383,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
    *  flies to the custody counter, and the counter rolls up to the server's figure under «+amount». */
   const closed = () => {
     const done = fresh ? receipt : null, id = openId, unknown = refusal?.kind === "network";
-    setOpenId(null); setSnapshot(null); setStep("review"); setRefusal(null); setChanged([]); setReviewed(false);
+    setOpenId(null); setSnapshot(null); setStep("review"); setRefusal(null); setChanged([]);
     setReceipt(null); setFresh(false); setDeclined(null);
     draft.current = null;
     // Closed without knowing whether the server recorded it: the lists are read again so the truth shows.
@@ -383,7 +395,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
       setFlyer(null); setShown(null);
       if (delta > 0) setGain({ id: Date.now(), amount: delta, landed });
     };
-    const from = amounts.current.get(id), frame = root.current as unknown as Measurable | null;
+    const from = amounts.get(id), frame = root.current as unknown as Measurable | null;
     if (!motion || !from || !frame || !fab || delta <= 0) { setHeld(null); land(false); return; }
     frame.measureInWindow((rx, ry) => {
       from.measureInWindow((x, y, width) => {
@@ -460,7 +472,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
                         <Stagger index={i} group={"invest-deposits-" + tab}>
                           {tab === "open" ? (
                             <TaskCard task={row} currency={currency} density={prefs.cardDensity} contacts={prefs.cardContacts} onOpen={() => open(row, i)}
-                              amountRef={(node) => { if (node) amounts.current.set(row.id, node); else amounts.current.delete(row.id); }} />
+                              amountRef={(node) => { if (node) amounts.set(row.id, node); else amounts.delete(row.id); }} />
                           ) : (
                             <DoneRow row={row} currency={currency} m={m} onOpen={() => open(row, i)} />
                           )}
@@ -516,7 +528,6 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           why={why}
           refusal={refusal}
           refusalKey={refusals}
-          reviewed={reviewed}
           changed={changed}
           receipt={receipt}
           fresh={fresh}
@@ -524,14 +535,14 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           m={m}
           closeRef={closeSheet}
           onClose={closed}
-          onAmount={setAmount}
-          onReason={setReason}
-          onWhy={setWhy}
+          onAmount={(text) => { setAmount(text); edited(); }}
+          onReason={(text) => { setReason(text); edited(); }}
+          onWhy={(text) => { setWhy(text); edited(); }}
           onStep={setStep}
           onConfirm={(value, note) => void send({ action: "confirm", task: current, received: value, reason: note })}
           onDecline={(note) => void send({ action: "decline", task: current, reason: note })}
           onResend={() => { if (draft.current) void send(draft.current); }}
-          onReviewed={() => setReviewed(true)}
+          onReviewed={() => setRefusal(null)}
           onRecheck={() => void recheck(current)}
         />
       )}
@@ -664,7 +675,7 @@ function TaskCard({ task, currency, density, contacts, onOpen, amountRef }: {
           {!dense && <View style={{ height: 1, backgroundColor: colors.border }} />}
           <View style={[s.row, { gap: 8 }]}>
             <Text numberOfLines={1} style={[s.muted, { flex: 1 }]}>المطلوب استلامه</Text>
-            <View ref={amountRef as React.Ref<View>} collapsable={false}>
+            <View ref={amountRef as React.ComponentProps<typeof View>["ref"]} collapsable={false}>
               <Text style={{ fontWeight: "700", fontSize: dense ? 17 : 20, lineHeight: dense ? 29 : 34, fontVariant: ["tabular-nums"] }}>{money(task.amount, currency)}</Text>
             </View>
           </View>
@@ -717,21 +728,23 @@ function DoneRow({ row, currency, m, onOpen }: { row: InvestDepositRow; currency
   const look = depositLook(row);
   const r = receiptOf(row);
   const confirmed = row.status === "confirmed";
+  const reversed = depositReversed(row);
   const idle = row.status === "declined" || row.status === "cancelled";
   const label = `${look.label}، ${row.reference}، ${row.name}، ` + (r
-    ? `استلمت ${money(r.received, currency)}، العهدة قبل ${m(r.custody_before)} وبعد ${m(r.custody_after)}`
+    ? `استلمت ${money(r.received, currency)}، العهدة قبل ${m(r.custody_before)} وبعد ${m(r.custody_after)}` + (reversed ? "، ثم خرج المبلغ من عهدتك بقيد تصحيح" : "")
     : `${money(row.amount, currency)}` + (idle ? "، لم يُستلم مبلغ" : ""));
   return (
     <Animated.View style={{ transform: [{ scale: press.scale }] }}>
       <Pressable testID={"invest-done-" + row.deposit_no} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={r ? "يفتح وصل الاستلام" : "يفتح تفاصيل الطلب"}
         onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={onOpen} style={[s.card, { padding: 14 }]}>
         <View style={[s.row, { gap: 12, alignItems: "flex-start" }]}>
-          <DepositMark size={40} tone={look.tone} icon={confirmed ? "walletin" : look.icon} />
+          <DepositMark size={40} tone={look.tone} icon={confirmed && !reversed ? "walletin" : look.icon} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={[s.row, { gap: 8 }]}>
               <Text numberOfLines={1} style={{ flex: 1, fontWeight: "700" }}>{row.name}</Text>
-              <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"], color: confirmed ? colors.green : colors.muted }}>
-                {confirmed && row.received != null ? plus(money(row.received, currency)) : money(row.amount, currency)}
+              {/* A corrected deposit no longer counts: its amount is struck, never a green «+». */}
+              <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"], color: confirmed && !reversed ? colors.green : colors.muted, textDecorationLine: reversed ? "line-through" : "none" }}>
+                {confirmed && row.received != null ? (reversed ? money(row.received, currency) : plus(money(row.received, currency))) : money(row.amount, currency)}
               </Text>
             </View>
             <Text numberOfLines={1} style={[s.muted, { fontSize: 12, lineHeight: 20 }]}>
@@ -739,12 +752,17 @@ function DoneRow({ row, currency, m, onOpen }: { row: InvestDepositRow; currency
             </Text>
             {r && (
               <Text testID={"invest-done-custody-" + row.deposit_no} style={{ fontSize: 13, lineHeight: 22, fontVariant: ["tabular-nums"] }}>
-                العهدة {m(r.custody_before)} ← <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{m(r.custody_after)}</Text>
+                {reversed ? "عند الاستلام: " : ""}العهدة {m(r.custody_before)} ← <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{m(r.custody_after)}</Text>
               </Text>
             )}
             {r && r.difference !== 0 && (
               <Text style={{ fontSize: 13, lineHeight: 22, color: colors.warning, fontWeight: "700" }}>
                 {differenceWords(r.difference, currency)}{r.difference_reason ? <Text style={{ fontSize: 13, lineHeight: 22, color: colors.text }}> · «{r.difference_reason}»</Text> : null}
+              </Text>
+            )}
+            {reversed && (
+              <Text testID={"invest-done-reversed-" + row.deposit_no} style={{ fontSize: 13, lineHeight: 22, color: colors.warning, fontWeight: "700" }}>
+                صحّحته الإدارة بعد التسجيل: خرج المبلغ من عهدتك بقيد «تصحيح إيداع محفظة».
               </Text>
             )}
             {row.status === "declined" && !!row.decline_reason && <Text style={{ fontSize: 13, lineHeight: 22 }}>السبب: «{row.decline_reason}»</Text>}
@@ -824,11 +842,11 @@ function Section({ title, flag, onY, children }: { title: string; flag?: boolean
 const fieldSection: Record<string, "who" | "amount"> = { name: "who", phone: "who", area: "who", note: "who", amount: "amount" };
 
 function DepositSheet({
-  task, currency, prefs, readonly, busy, step, amount, reason, why, refusal, refusalKey, reviewed, changed, receipt, fresh, declined, m, closeRef,
+  task, currency, prefs, readonly, busy, step, amount, reason, why, refusal, refusalKey, changed, receipt, fresh, declined, m, closeRef,
   onClose, onAmount, onReason, onWhy, onStep, onConfirm, onDecline, onResend, onReviewed, onRecheck,
 }: {
   task: InvestDepositRow; currency: string; prefs: Preferences; readonly: boolean; busy: boolean; step: "review" | "decline";
-  amount: string; reason: string; why: string; refusal: DepositRefusal | null; refusalKey: number; reviewed: boolean; changed: string[];
+  amount: string; reason: string; why: string; refusal: DepositRefusal | null; refusalKey: number; changed: string[];
   receipt: InvestDepositReceipt | null; fresh: boolean; declined: InvestDepositRow | null; m: (n: number) => string;
   closeRef: React.MutableRefObject<(() => void) | null>; onClose: () => void; onAmount: (text: string) => void; onReason: (text: string) => void;
   onWhy: (text: string) => void; onStep: (step: "review" | "decline") => void; onConfirm: (received: number, reason: string | null) => void;
@@ -849,6 +867,10 @@ function DepositSheet({
   const amountBad = check.error === "empty" || check.error === "invalid" || check.error === "zero";
   // The outcome is not known (no reply): the same call is repeated, so what he entered stays as it was sent.
   const locked = refusal?.retry === "resend";
+  // Nothing more can be done with this request here (no longer his, the section is off, no access): the form is kept
+  // as he left it, read-only, under the notice.
+  const closedOut = !!refusal && (refusal.kind === "gone" || refusal.retry === null);
+  const frozen = locked || closedOut;
   // Large text on a small phone: the footer keeps only what acts (the header's «إغلاق» goes back).
   const largeText = fontScale * (prefs.font === "large" ? 1.15 : 1) >= 1.15;
   // The hint keeps two lines whatever it says, so the confirm under it never moves while he types.
@@ -869,7 +891,8 @@ function DepositSheet({
     const first = (["who", "amount"] as const).find((k) => changed.some((f) => fieldSection[f] === k));
     if (first) scroll.current?.scrollTo?.({ y: Math.max(0, (ys.current[first] ?? 0) - 8), animated: motion });
   }, [refusal, refusalKey, changed, motion]);
-  const flag = (k: string) => refusal?.kind === "stale" && changed.includes(k);
+  // What the console changed stays marked after he has read the notice, until the sheet closes or he confirms.
+  const flag = (k: string) => changed.includes(k);
   const back = (testID?: string) => <Button testID={testID} label="رجوع إلى الإيداعات" outline disabled={busy} onPress={close} />;
 
   // ───── The receipt: recorded just now (fresh) or opened again from «المنتهية» ─────
@@ -967,14 +990,15 @@ function DepositSheet({
   let slot: React.ReactNode = null;
   if (locked)
     slot = <WaitButton testID="invest-retry" label="إعادة المحاولة" waitLabel="جارٍ إعادة الإرسال…" icon="refresh" busy={busy} disabled={readonly} onPress={onResend} />;
-  else if (refusal && (refusal.kind === "gone" || refusal.retry === null)) slot = back("invest-refusal-back");
+  else if (closedOut) slot = back("invest-refusal-back");
   else if (refusal?.kind === "stale" && refusal.retry === "refresh")
     slot = <Button testID="invest-recheck" label={busy ? "جارٍ التحديث…" : "تحديث الطلب"} icon="refresh" outline disabled={busy} onPress={onRecheck} />;
-  else if (refusal?.kind === "stale" && !reviewed) slot = <Button testID="invest-reviewed" label="راجعت التعديل" icon="check" outline onPress={onReviewed} />;
+  // He confirms again only after reading what changed: «راجعت التعديل» puts the notice away and brings the confirm back.
+  else if (refusal?.kind === "stale") slot = <Button testID="invest-reviewed" label="راجعت التعديل" icon="check" outline onPress={onReviewed} />;
   else if (waiting)
     slot = <HoldToConfirm testID="invest-confirm" prefs={prefs} pending={busy} disabled={readonly || !check.ok} icon="walletin" action="تأكيد استلام الإيداع"
       pendingLabel="جارٍ تسجيل الاستلام…" onConfirm={() => { if (check.ok && check.received != null) onConfirm(check.received, check.reason); }} />;
-  const acting = waiting && !!slot && !(refusal && (refusal.kind === "gone" || refusal.retry === null));
+  const acting = waiting && !!slot && !closedOut;
   const hint = readonly ? "التأكيد يحتاج اتصالاً بالإنترنت."
     : amountBad ? "صحّح المبلغ المستلم ليُفعَّل التأكيد."
     : !check.ok ? check.message
@@ -989,7 +1013,7 @@ function DepositSheet({
             style={[s.muted, { textAlign: "center" }]}>{hint}</Text>
         </View>
       )}
-      {!!slot && (refusal ? <FadeIn key={"slot" + refusalKey + String(reviewed)}>{slot}</FadeIn> : slot)}
+      {!!slot && (refusal ? <FadeIn key={"slot" + refusalKey}>{slot}</FadeIn> : slot)}
       {acting && !locked && (
         <Pressable testID="invest-decline" accessibilityRole="button" accessibilityLabel="تعذّر الاستلام" accessibilityHint="يسجّل أنك لم تستلم المبلغ مع السبب"
           accessibilityState={{ disabled: busy || readonly }} disabled={busy || readonly} onPress={() => onStep("decline")}
@@ -1033,11 +1057,11 @@ function DepositSheet({
           <Section title="المبلغ المستلم نقداً">
             <View style={[s.row, { gap: 10 }]}>
               <TextInput testID="invest-received-input" accessibilityLabel="المبلغ المستلم نقداً" accessibilityHint={check.ok ? undefined : check.message}
-                value={amount} editable={!busy && !locked} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" maxLength={15} selectTextOnFocus
+                value={amount} editable={!busy && !frozen} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" maxLength={15} selectTextOnFocus
                 onFocus={() => setFocused(true)}
                 onBlur={() => { setFocused(false); const n = parseAmount(amount); if (n != null) onAmount(grouped(n)); }}
                 onChangeText={onAmount}
-                style={[s.input, { flex: 1, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"], outlineStyle: "none", opacity: locked ? 0.6 : 1 } as object,
+                style={[s.input, { flex: 1, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"], outlineStyle: "none", opacity: frozen ? 0.6 : 1 } as object,
                   { borderWidth: focused || differs || amountBad ? 2 : 1, borderColor: amountBad ? colors.red : differs ? colors.warning : focused ? colors.primary : colors.field }]} />
               <Text style={[s.muted, { fontSize: 15 }]}>{currency}</Text>
             </View>
@@ -1061,10 +1085,10 @@ function DepositSheet({
                       <Text style={{ fontSize: 14, lineHeight: 23 }}>يُضاف إلى محفظتها ما استلمته فعلاً: {money(check.received ?? 0, currency)}.</Text>
                     </View>
                   </View>
-                  <TextInput testID="invest-difference-reason" accessibilityLabel="سبب الفرق بين المطلوب والمستلم" value={reason} onChangeText={onReason} editable={!busy && !locked}
+                  <TextInput testID="invest-difference-reason" accessibilityLabel="سبب الفرق بين المطلوب والمستلم" value={reason} onChangeText={onReason} editable={!busy && !frozen}
                     maxLength={300} multiline placeholder="سبب الفرق (مطلوب)" placeholderTextColor={colors.muted}
-                    style={[s.input, { minHeight: 64, textAlignVertical: "top", borderColor: check.error === "reason" || check.error === "reason_long" ? colors.warning : colors.field, opacity: locked ? 0.6 : 1 }]} />
-                  {!locked && (
+                    style={[s.input, { minHeight: 64, textAlignVertical: "top", borderColor: check.error === "reason" || check.error === "reason_long" ? colors.warning : colors.field, opacity: frozen ? 0.6 : 1 }]} />
+                  {!frozen && (
                     <Pressable testID="invest-reset-amount" accessibilityRole="button" accessibilityLabel="إرجاع المبلغ المطلوب" disabled={busy}
                       onPress={() => { onAmount(grouped(Number(amountText(task.amount)))); onReason(""); }}
                       style={{ minHeight: 44, alignSelf: "flex-end", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>
@@ -1076,6 +1100,7 @@ function DepositSheet({
               </FadeIn>
             ) : null}
           </Section>
+          {!closedOut && (
           <View testID="invest-effect-note" style={[s.row, { alignItems: "flex-start", backgroundColor: colors.infoFill, borderRadius: 14, padding: 12, gap: 8 }]}>
             <View style={{ paddingTop: 3 }}><Icon name="walletin" size={18} color={colors.info} /></View>
             <View style={{ flex: 1, gap: 2 }}>
@@ -1087,6 +1112,7 @@ function DepositSheet({
               <Text style={{ color: colors.info, fontSize: 14, lineHeight: 23 }}>يُسجَّل المبلغ كاملاً: لا أجرة لك ولا خصم منها.</Text>
             </View>
           </View>
+          )}
         </>
       ) : task.status === "declined" ? (
         <View testID="invest-declined-note" style={[s.row, { alignItems: "flex-start", backgroundColor: colors.warningFill, borderRadius: 14, padding: 12, gap: 8 }]}>
@@ -1099,9 +1125,12 @@ function DepositSheet({
       ) : task.status === "confirmed" ? (
         <View style={[s.row, { alignItems: "flex-start", backgroundColor: colors.successFill, borderRadius: 14, padding: 12, gap: 8 }]}>
           <View style={{ paddingTop: 3 }}><Icon name="checkc" size={18} color={colors.green} /></View>
-          <Text style={{ flex: 1, color: colors.green, fontWeight: "700", fontSize: 14, lineHeight: 23 }}>
-            سُجّل استلام {task.received != null ? money(task.received, currency) : "المبلغ"}{task.confirmed_at ? " " + date(task.confirmed_at) : ""}.
-          </Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: colors.green, fontWeight: "700", fontSize: 14, lineHeight: 23 }}>
+              سُجّل استلام {task.received != null ? money(task.received, currency) : "المبلغ"}{task.confirmed_at ? " " + date(task.confirmed_at) : ""}.
+            </Text>
+            {depositReversed(task) && <Text style={{ fontSize: 14, lineHeight: 23 }}>ثم صحّحته الإدارة: خرج المبلغ من عهدتك بقيد «تصحيح إيداع محفظة».</Text>}
+          </View>
         </View>
       ) : (
         <View testID="invest-cancelled-note" style={[s.row, { alignItems: "flex-start", backgroundColor: colors.soft, borderRadius: 14, padding: 12, gap: 8 }]}>
@@ -1134,6 +1163,8 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
     return () => clearTimeout(t);
   }, [copied]);
   const change = custodyChange(r);
+  const reversed = !!r.reversed;
+  const ink = reversed ? colors.warning : colors.green;
   const row = (label: string, value: string, strong = false, ink?: string, testID?: string) => (
     <View style={[s.row, { alignItems: "flex-start", gap: 12 }]}>
       <Text style={[s.muted, { flexShrink: 0 }]}>{label}</Text>
@@ -1143,15 +1174,16 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
   return (
     <View testID="invest-receipt" style={{ gap: 0 }}>
       <View style={[s.card, { alignItems: "center", gap: 6, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingVertical: 18 }]}>
-        <DepositMark size={48} tone="success" />
-        <Text accessibilityRole="header" style={{ fontWeight: "700", textAlign: "center" }}>تم استلام الإيداع</Text>
-        <Text testID="invest-receipt-received" style={{ fontWeight: "700", fontSize: 30, lineHeight: 46, fontVariant: ["tabular-nums"], textAlign: "center" }}>{plus(money(r.received, currency))}</Text>
+        <DepositMark size={48} tone={reversed ? "warning" : "success"} icon={reversed ? "undo" : "walletin"} />
+        <Text accessibilityRole="header" style={{ fontWeight: "700", textAlign: "center" }}>{reversed ? "استُلم ثم صحّحته الإدارة" : "تم استلام الإيداع"}</Text>
+        <Text testID="invest-receipt-received" style={{ fontWeight: "700", fontSize: 30, lineHeight: 46, fontVariant: ["tabular-nums"], textAlign: "center",
+          color: reversed ? colors.muted : colors.text, textDecorationLine: reversed ? "line-through" : "none" }}>{reversed ? money(r.received, currency) : plus(money(r.received, currency))}</Text>
         <Text style={[s.muted, { fontSize: 13, textAlign: "center" }]}>{r.name} · {date(r.confirmed_at)}</Text>
         {/* The stamp lands once, from a little larger, 180 ms after the ticket: the one accent of the receipt. */}
-        <Animated.View testID="invest-stamp" accessible accessibilityLabel="تم الاستلام"
+        <Animated.View testID="invest-stamp" accessible accessibilityLabel={reversed ? "مُصحَّح" : "تم الاستلام"}
           style={{ position: "absolute", top: 14, left: 14, opacity: land, transform: [{ rotate: "-8deg" }, { scale: land.interpolate({ inputRange: [0, 1], outputRange: [1.35, 1] }) }] }}>
-          <View style={{ borderWidth: 2, borderColor: colors.green, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 1 }}>
-            <Text style={{ color: colors.green, fontWeight: "700", fontSize: 12, lineHeight: 21 }}>تم الاستلام</Text>
+          <View style={{ borderWidth: 2, borderColor: ink, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 1 }}>
+            <Text style={{ color: ink, fontWeight: "700", fontSize: 12, lineHeight: 21 }}>{reversed ? "مُصحَّح" : "تم الاستلام"}</Text>
           </View>
         </Animated.View>
       </View>
@@ -1162,6 +1194,15 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
         <View style={{ marginHorizontal: 16, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border }} />
       </View>
       <View style={[s.card, { gap: 8, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0 }]}>
+        {reversed && (
+          <View testID="invest-receipt-reversed" accessible accessibilityRole="alert" style={[s.row, { alignItems: "flex-start", gap: 8, backgroundColor: colors.warningFill, borderRadius: 12, padding: 10 }]}>
+            <View style={{ paddingTop: 3 }}><Icon name="undo" size={18} color={colors.warning} /></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 14, lineHeight: 24, fontWeight: "700", color: colors.warning }}>صحّحت الإدارة هذا الإيداع بعد تسجيله</Text>
+              <Text style={{ fontSize: 14, lineHeight: 24 }}>خرج مبلغه من عهدتك ومن محفظتها بقيد تصحيح. تجد «تصحيح إيداع محفظة» في سجل حركاتك.</Text>
+            </View>
+          </View>
+        )}
         {row("المبلغ المطلوب", money(r.requested, currency), false, undefined, "invest-receipt-requested")}
         {row("المبلغ المستلم", money(r.received, currency), true)}
         {row("الفرق", differenceWords(r.difference, currency), r.difference !== 0, r.difference !== 0 ? colors.warning : colors.green, "invest-receipt-difference")}
@@ -1172,9 +1213,9 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
           </View>
         )}
         <View style={s.hr} />
-        {row("عهدتك قبل", m(r.custody_before), false, undefined, "invest-receipt-before")}
-        {row("عهدتك بعد", m(r.custody_after), true, undefined, "invest-receipt-after")}
-        {change.direction === "up" && (
+        {row(reversed ? "عهدتك قبل الاستلام" : "عهدتك قبل", m(r.custody_before), false, undefined, "invest-receipt-before")}
+        {row(reversed ? "عهدتك بعد الاستلام" : "عهدتك بعد", m(r.custody_after), !reversed, undefined, "invest-receipt-after")}
+        {change.direction === "up" && !reversed && (
           <View style={[s.row, { gap: 6, alignSelf: "flex-start", backgroundColor: colors.successFill, borderRadius: 12, paddingHorizontal: 10, minHeight: 28 }]}>
             <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: colors.green }}>زادت عهدتك {money(change.delta, currency)}</Text>
           </View>

@@ -43,9 +43,10 @@ export const OPEN_DECISIONS = [
   ['الفرص الجماعية: فشل الاكتتاب والمبيعات المؤهلة', 'لا تُفعَّل الدفعة إلا باكتمال الحصص، والإلغاء قبل التفعيل يردّ الاكتتابات.'],
 ];
 
-const list = (filters = {}) => ({filters, offset: 0, total: 0, rows: [], loaded: false, loading: false, error: ''});
+// `arrive` is a one-shot flag: the list just changed shape (first content, empty, error), so it may animate in once.
+const list = (filters = {}) => ({filters, offset: 0, total: 0, rows: [], loaded: false, loading: false, error: '', arrive: false, shape: ''});
 export const blankInvest = () => ({
-  tab: 'overview', missing: false, loading: false, error: '', enter: '', changed: '', overview: null, settings: null, draft: {}, settingsNotice: '',
+  tab: 'overview', missing: false, loading: false, error: '', enter: '', changed: '', overview: null, settings: null, draft: {}, settingsNotice: '', qr: {},
   deposits: list({channel: '', status: 'open', q: ''}), walletView: 'wallets', wallets: list({q: ''}), transfers: list({direction: '', q: ''}),
   positions: list({model: '', status: '', q: ''}), campaigns: list({status: '', q: ''}), baskets: {...list(), enabled: false},
   sales: list({attribution: '', state: '', link_status: '', q: ''}), coverage: list(),
@@ -60,11 +61,12 @@ export const count = v => v == null || v === '' ? '<span class="inv-none">—</s
 export const code = v => v ? `<bdi class="inv-code">${E(v)}</bdi>` : '<span class="inv-none">—</span>';
 export const person = r => `<b>${E(r.user_name || '—')}</b>${r.user_phone ? `<small><bdi>${E(r.user_phone)}</bdi></small>` : ''}`;
 export const option = (value, label, selected) => `<option value="${E(value)}"${String(value) === String(selected ?? '') ? ' selected' : ''}>${E(label)}</option>`;
-export const cell = (label, html, cls = '') => `<td data-label="${E(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
+// The inner wrapper keeps a cell's lines together when the row becomes a labelled card on a phone.
+export const cell = (label, html, cls = '') => `<td data-label="${E(label)}"${cls ? ` class="${cls}"` : ''}><div class="inv-cell">${html}</div></td>`;
 export const table = (heads, rows, cls = '') => `<div class="table-scroll"><table class="inv-table${cls ? ' ' + cls : ''}"><thead><tr>${heads.map(h => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 export const skeleton = (rows = 5) => `<div class="inv-skeleton" role="status" aria-label="جارٍ التحميل">${'<i></i>'.repeat(rows)}</div>`;
 export const note = (text, tone = '', i = 'warning-circle') => `<p class="inv-note${tone ? ' ' + tone : ''}">${icon(i)}<span>${E(text)}</span></p>`;
-export const errorBlock = (message, action = 'inv-retry') => `<div class="inv-error" role="alert"><span class="inv-error-mark">${icon('warning-circle')}</span><div><h3>تعذّر تحميل البيانات</h3><p>${E(message)}</p></div>${button('إعادة المحاولة', action, '', 'secondary', 'arrows-clockwise')}</div>`;
+export const errorBlock = (message, action = 'inv-retry', arrive = false) => `<div class="inv-error${arrive ? ' is-arriving' : ''}" role="alert"><span class="inv-error-mark">${icon('warning-circle')}</span><div><h3>تعذّر تحميل البيانات</h3><p>${E(message)}</p></div>${button('إعادة المحاولة', action, '', 'secondary', 'arrows-clockwise')}</div>`;
 const act = (label, action, value, style = 'text') => `<button type="button" class="button ${style} inv-row-action" data-action="${action}" data-value="${E(value)}"><span>${E(label)}</span></button>`;
 const search = (key, value, placeholder) => `<label class="inv-search"><span class="sr-only">${E(placeholder)}</span>${icon('magnifying-glass')}<input type="search" data-inv-filter="${key}:q" value="${E(value)}" placeholder="${E(placeholder)}" autocomplete="off"></label>`;
 const select = (key, name, label, options, value) => `<label class="inv-select"><span class="sr-only">${E(label)}</span><select data-inv-filter="${key}:${name}" aria-label="${E(label)}">${options.map(([v, l]) => option(v, l, value)).join('')}</select></label>`;
@@ -80,10 +82,10 @@ function pager(key, l) {
 }
 // One list in every state: first load (skeleton), refresh (content stays), empty, error with retry.
 function frame(key, l, heads, row, blank) {
-  if (l.error && !l.loaded) return errorBlock(l.error);
+  if (l.error && !l.loaded) return errorBlock(l.error, 'inv-retry', l.arrive);
   if (!l.loaded) return skeleton(6);
   const body = l.rows.length ? table(heads, l.rows.map(row)) : empty(blank[0], blank[1], '', '', blank[2] || 'leaf');
-  return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}" aria-busy="${Boolean(l.loading)}">${body}</div>${pager(key, l)}`;
+  return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}">${body}</div>${pager(key, l)}`;
 }
 const panel = (title, caption, tools, body, extra = '') => `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ''}</div>${extra}</header>${tools ? `<div class="inv-tools">${tools}</div>` : ''}${body}</section>`;
 
@@ -121,8 +123,8 @@ function overview(st) {
    </section>
    <section class="panel inv-panel"><header class="inv-panel-head"><div><h2>مفاتيح التشغيل</h2><p>المال الحقيقي لا يتحرك إلا بمفتاحين: القسم والتسوية.</p></div>${button('فتح الإعدادات', 'inv-tab', 'settings', 'secondary', 'sliders-horizontal')}</header>
     <dl class="inv-facts">
-     <div><dt>قسم الاستثمار</dt><dd>${gate(set.enabled, 'مفتوح للمستثمِرات', 'مغلق: التطبيق يعرض «قيد الإعداد»')}</dd></div>
-     <div><dt>صرف التسويات</dt><dd>${gate(set.settlement_enabled, 'مفعّل', 'موقوف: لا يُكتب أي صرف')}</dd></div>
+     <div><dt>قسم الاستثمار</dt><dd>${gate(set.enabled, 'مفتوح', 'مغلق')}<small>${set.enabled ? 'تراه المستثمِرات بحسب مفاتيح المزايا.' : 'التطبيق يعرض «قيد الإعداد»، ولا يُكتب أي قيد.'}</small></dd></div>
+     <div><dt>صرف التسويات</dt><dd>${gate(set.settlement_enabled, 'مفعّل', 'موقوف')}<small>${set.settlement_enabled ? 'المهمة اليومية تكتب الأصل والربح.' : 'لا يُكتب أي صرف، والمعاينة متاحة.'}</small></dd></div>
     </dl>
     <ul class="inv-chips" aria-label="المزايا">${features.map(([k, l]) => `<li class="${set[k] ? 'on' : 'off'}">${icon(set[k] ? 'check' : 'x')}<span>${E(l)}</span></li>`).join('')}</ul>
    </section>
@@ -178,9 +180,12 @@ function wallets(st) {
     + select('transfers', 'direction', 'اتجاه التحويل', [['', 'كل الاتجاهات'], ['to_invest', 'إلى محفظة الاستثمار'], ['to_wallet', 'إلى الرصيد المالي']], f.direction) + search('transfers', f.q, 'ابحث بالمرجع أو الاسم…'),
     frame('transfers', l, ['التحويل', 'صاحبة الحساب', 'الاتجاه', 'المبلغ', 'الرصيد المالي', 'محفظة الاستثمار'], row, ['لا تحويلات مطابقة', 'يظهر هنا كل تحويل بين الرصيد المالي ومحفظة الاستثمار.', 'arrows-clockwise']));
 }
-export function progress(p = {}) {
+// `brief` (lists): the bar and one line; the four counts are read out and shown in full in the details sheet.
+export function progress(p = {}, brief = false) {
   const parts = [['waiting', 'بانتظار البيع'], ['reserved', 'محجوز لطلب'], ['awaiting_settlement', 'بانتظار التسوية'], ['settled', 'مسوّى']];
   const total = parts.reduce((sum, [k]) => sum + (Number(p[k]) || 0), 0);
+  if (brief) return `<div class="inv-progress brief" role="img" aria-label="${E(parts.map(([k, l]) => l + ' ' + N(p[k])).join('، '))}"><div class="inv-progress-bar">${total ? parts.map(([k]) => Number(p[k]) ? `<i class="${k}" style="flex-grow:${Number(p[k])}"></i>` : '').join('') : ''}</div>
+   <small>مسوّى <bdi>${N(p.settled)}</bdi> من <bdi>${N(total)}</bdi></small></div>`;
   return `<div class="inv-progress" role="img" aria-label="${E(parts.map(([k, l]) => l + ' ' + N(p[k])).join('، '))}"><div class="inv-progress-bar">${total ? parts.map(([k]) => Number(p[k]) ? `<i class="${k}" style="flex-grow:${Number(p[k])}"></i>` : '').join('') : ''}</div>
    <small>${parts.map(([k, l]) => `<span class="${k}">${E(l)} <bdi>${N(p[k])}</bdi></span>`).join('')}</small></div>`;
 }
@@ -188,12 +193,12 @@ function positions(st) {
   const l = st.positions, f = l.filters;
   const tools = segment('نوع المشاركة', [['', 'كل الأنواع'], ...Object.entries(MODELS)], f.model, 'inv-filter', 'positions:model:')
     + select('positions', 'status', 'حالة المشاركة', [['', 'كل الحالات'], ['open', 'المفتوحة'], ['done', 'المنتهية'], ...states(POSITION_STATES)], f.status) + search('positions', f.q, 'ابحث بالمرجع أو الاسم أو المنتج…');
-  const row = p => `<tr${st.changed === p.id ? ' class="is-changed"' : ''}>${cell('المشاركة', `${code(p.reference)}<small>${E(MODELS[p.model] || p.model || '')}</small>`)}${cell('المستثمِرة', person(p))}${cell('المنتج', `<b>${E(p.product?.name || p.campaign?.title || '—')}</b>`)}
-    ${cell('الكمية', p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من <bdi>${N(p.shares_total)}</bdi> حصة` : `<bdi>${N(p.pieces)}</bdi> قطعة`)}${cell('الأصل', amount(p.principal, p.currency), 'inv-end')}
-    ${cell('التقدم', progress(p.progress))}${cell('أصل مسترد', amount(p.recovered_principal, p.currency), 'inv-end')}${cell('ربح محقق', amount(p.realized_profit, p.currency), 'inv-end')}
+  const row = p => `<tr${st.changed === p.id ? ' class="is-changed"' : ''}>${cell('المشاركة', `${code(p.reference)}<small>${E(MODELS[p.model] || p.model || '')}</small>`)}${cell('المستثمِرة', person(p))}${cell('المنتج', `<b class="inv-wrap">${E(p.product?.name || p.campaign?.title || '—')}</b><small>${p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من <bdi>${N(p.shares_total)}</bdi> حصة` : `<bdi>${N(p.pieces)}</bdi> قطعة`}</small>`)}
+    ${cell('التقدم', progress(p.progress, true))}
+    ${cell('المبالغ', `<dl class="inv-lines"><div><dt>الأصل</dt><dd>${amount(p.principal, p.currency)}</dd></div><div><dt>أصل مسترد</dt><dd>${amount(p.recovered_principal, p.currency)}</dd></div><div><dt>ربح محقق</dt><dd>${amount(p.realized_profit, p.currency)}</dd></div></dl>`)}
     ${cell('الحالة', pill(POSITION_STATES, p.status, p.status_label))}${cell('', act('التفاصيل', 'inv-position', p.id))}</tr>`;
   return panel('المشاركات', 'كل مشاركة تحتفظ بشروطها التي تأكدت بها، ولا تغيّرها نسخة لاحقة.', tools,
-    frame('positions', l, ['المشاركة', 'المستثمِرة', 'المنتج', 'الكمية', 'الأصل', 'التقدم', 'أصل مسترد', 'ربح محقق', 'الحالة', ''], row, ['لا مشاركات مطابقة', 'تظهر المشاركة هنا عند تأكيدها من التطبيق.', 'plant']));
+    frame('positions', l, ['المشاركة', 'المستثمِرة', 'المنتج', 'التقدم', 'المبالغ', 'الحالة', ''], row, ['لا مشاركات مطابقة', 'تظهر المشاركة هنا عند تأكيدها من التطبيق.', 'plant']));
 }
 export const share = (done, total) => { const r = Number(total) > 0 ? Math.max(0, Math.min(1, Number(done) / Number(total))) : 0; return `<div class="inv-share"><div class="inv-share-bar"><i style="transform:scaleX(${r})"></i></div><small><bdi>${N(done)}</bdi> من <bdi>${N(total)}</bdi></small></div>`; };
 function campaigns(st) {
@@ -213,7 +218,7 @@ function baskets(st) {
     <dl class="inv-facts compact"><div><dt>أصل السلة</dt><dd>${amount(b.principal, b.currency)}</dd></div><div><dt>الربح الثابت عند اكتمال البيع</dt><dd>${amount(b.profit_at_completion, b.currency)}</dd></div></dl>
     ${b.available === false && b.reason ? note(b.reason, 'warn') : ''}<footer>${act('تحرير السلة', 'inv-basket', b.id, 'secondary')}</footer></article>`;
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(3)
-    : l.rows.length ? `<div class="inv-basket-grid${l.loading ? ' is-refreshing' : ''}">${l.rows.map(card).join('')}</div>` : empty('لا سلال بعد', 'السلة مجموعة من منتجين أو ثلاثة بقطع كاملة، تُموَّل كلها أو لا شيء.', '', '', 'stack');
+    : l.rows.length ? `<div class="inv-basket-grid${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.map(card).join('')}</div>` : empty('لا سلال بعد', 'السلة مجموعة من منتجين أو ثلاثة بقطع كاملة، تُموَّل كلها أو لا شيء.', '', '', 'stack');
   return panel('السلال', 'امتداد اختياري، مغلق افتراضياً. لا يظهر في التطبيق إلا بعد تفعيله من الإعدادات.', '',
     note(on ? 'ميزة السلال مفعّلة: السلال «المفعّلة» فقط تُعرض للتمويل، و«المعاينة» تُعرض بلا تمويل.' : 'ميزة السلال مغلقة الآن. يمكنك تجهيز السلال هنا، ولن تظهر لأحد قبل تفعيل الميزة.', on ? '' : 'calm', on ? 'check-circle' : 'shield-check') + body,
     button('سلة جديدة', 'inv-basket-new', '', 'primary', 'plus'));
@@ -237,7 +242,7 @@ function coverage(st) {
      ${cell('التغطية', `<div class="inv-cover${short ? ' short' : ''}"><div class="inv-share-bar"><i style="transform:scaleX(${ratio})"></i></div>${short ? `<span class="inv-flag">${icon('warning-circle')}نقص <bdi>${N(c.uncovered)}</bdi> قطعة</span>` : '<small>مغطّى</small>'}</div>`)}
      ${cell('', act('شروط المنتج', 'inv-product', c.product_id))}</tr>`; };
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(5)
-    : `<div class="inv-list${l.loading ? ' is-refreshing' : ''}">${l.rows.length ? table(['المنتج', 'ممول مفتوح', 'مخزون في النطاق', 'محجوز لطلبات', 'يقبل تمويلاً', 'التغطية', ''], l.rows.map(row)) : empty('لا منتجات مموّلة', 'يظهر المنتج هنا عند تفعيل الاستثمار به.', '', '', 'warehouse')}</div>`;
+    : `<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.length ? table(['المنتج', 'ممول مفتوح', 'مخزون في النطاق', 'محجوز لطلبات', 'يقبل تمويلاً', 'التغطية', ''], l.rows.map(row)) : empty('لا منتجات مموّلة', 'يظهر المنتج هنا عند تفعيل الاستثمار به.', '', '', 'warehouse')}</div>`;
   return panel('تغطية الكميات الممولة', 'بالقطع: الممول المفتوح مقابل المخزون في نطاق المستودعات. النقص لا يُعالَج تلقائياً، وقراره مفتوح.', '', body);
 }
 export function previewBlock(p, loading, error) {
@@ -274,6 +279,18 @@ function log(st) {
 const toggle = (key, v, title, text, locked = false) => `<label class="inv-switch${locked ? ' is-locked' : ''}"><input type="checkbox" name="${key}" data-inv-setting${v[key] ? ' checked' : ''}${locked ? ' disabled' : ''}><i aria-hidden="true"></i><span><b>${E(title)}</b><small>${E(text)}</small></span>${locked ? `<em class="inv-lock">${icon('shield-check')}<span>بانتظار قرار المالك</span></em>` : ''}</label>`;
 const input = (key, v, label, hint, attrs = '') => `<label class="field"><span>${E(label)}</span><input name="${key}" data-inv-setting value="${E(v[key] ?? '')}" ${attrs}>${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 const money = 'type="number" inputmode="decimal" min="0" step="0.01" dir="ltr"';
+// The optional QR image of the Sham Cash account: a private file, shown through a signed link, replaced by a new
+// file name (nothing in that bucket is updated or deleted) and adopted only when the settings are saved.
+function qrBlock(saved, draft, qr = {}) {
+  const changed = 'shamcash_qr_path' in draft, path = changed ? draft.shamcash_qr_path : saved.shamcash_qr_path;
+  const state = changed ? (path ? 'رُفعت صورة جديدة. تُعتمد عند حفظ الإعدادات.' : 'ستُزال الصورة عند حفظ الإعدادات.') : path ? 'صورة محفوظة. تظهر لصاحبة الطلب مع وجهة التحويل.' : 'لا توجد صورة. الرمز والاسم يكفيان، والصورة تسهّل التحويل فقط.';
+  return `<div class="inv-qr" data-inv-qr>${qr.url && qr.path === path ? `<img src="${E(qr.url)}" alt="صورة رمز QR لحساب شام كاش" width="72" height="72">` : ''}
+    <div><b>صورة رمز QR (اختيارية)</b><small data-inv-qr-state>${qr.busy ? 'جارٍ رفع الصورة…' : E(qr.error || state)}</small></div>
+    <label class="button secondary"${qr.busy ? ' aria-disabled="true"' : ''}><input type="file" accept="image/jpeg,image/png,image/webp" data-inv-qr-file${qr.busy ? ' disabled' : ''}>${icon(qr.busy ? 'leaf' : 'upload-simple')}<span>${path ? 'استبدال الصورة' : 'رفع صورة'}</span></label>
+    ${path && !(qr.url && qr.path === path) ? `<button type="button" class="button text" data-action="inv-qr-show"><span>عرض الصورة</span></button>` : ''}
+    ${path || changed ? `<button type="button" class="button text" data-action="inv-qr-clear"><span>${changed ? 'تراجع عن الصورة' : 'إزالة الصورة'}</span></button>` : ''}
+    <small class="inv-quiet">JPEG أو PNG أو WebP حتى 5 ميغابايت. ملف خاص يُعرض برابط مؤقت.</small></div>`;
+}
 function settings(st) {
   const saved = st.settings;
   if (!saved) return st.error ? errorBlock(st.error) : skeleton(6);
@@ -297,7 +314,7 @@ function settings(st) {
      + `<div class="form-grid">${input('shamcash_code', v, 'رمز الاستلام', 'يُعرض لصاحبة الطلب بعد بدء طلبها فقط.', 'dir="ltr" maxlength="160" autocomplete="off"')}${input('shamcash_name', v, 'اسم الحساب المستلم', '', 'maxlength="120" autocomplete="off"')}
        <label class="field wide"><span>تعليمات التحويل</span><textarea name="shamcash_instructions" data-inv-setting maxlength="600" rows="3">${E(v.shamcash_instructions ?? '')}</textarea><small>تظهر مع الوجهة داخل الطلب. لا يُطلب من أحد كلمة سر أو رمز دخول.</small></label>
        ${input('shamcash_min', v, 'أدنى مبلغ (' + cur + ')', '', money)}${input('shamcash_max', v, 'أقصى مبلغ (' + cur + ')', 'اتركه فارغاً لعدم وضع حد أقصى.', money)}</div>
-      <dl class="inv-facts compact"><div><dt>صورة رمز QR (اختيارية)</dt><dd>${saved.shamcash_qr_path ? 'مرفوعة' : 'لا توجد'}</dd></div></dl>
+      ${qrBlock(saved, st.draft, st.qr)}
       ${note('إيقاف القناة يمنع بدء طلبات جديدة فقط. الطلبات السابقة تبقى مفتوحة للمراجعة والاعتماد.', 'calm', 'shield-check')}${note('تغيير الرمز أو الاسم لا يغيّر وجهة أي طلب سابق: كل طلب يحفظ نسخة من الوجهة لحظة بدئه.', 'calm', 'file-text')}`)}
    ${card('التسوية اليومية', 'تصرف الأصل والربح عن القطع المسلَّمة والمحصَّلة.',
      toggle('settlement_enabled', v, 'صرف التسويات مفعّل', 'عند الإيقاف تعمل المهمة بلا كتابة أي صرف، والمعاينة تبقى متاحة.')
@@ -320,7 +337,7 @@ export function investPage(state) {
   const marks = {deposits: (Number(a.shamcash_review) || 0) + (Number(a.cash_pending) || 0), sales: Number(a.sales_review) || 0, coverage: Number(a.uncovered_products) || 0};
   return `<div class="inv" data-inv-tab="${tab}">
    <header class="inv-gates" aria-label="حالة التشغيل">${set ? gate(set.enabled, 'القسم مفتوح للمستثمِرات', 'القسم مغلق أمام المستثمِرات') + gate(set.settlement_enabled, 'صرف التسويات مفعّل', 'صرف التسويات موقوف') : '<span class="inv-gate off is-skeleton"><i></i>جارٍ قراءة حالة التشغيل…</span>'}
-    <span class="inv-gates-end">${st.overview?.as_of ? `<small>حتى ${date(st.overview.as_of)}</small>` : ''}<button type="button" class="button icon-button${st.loading ? ' is-loading' : ''}" data-action="inv-retry" aria-label="تحديث بيانات الاستثمار" title="تحديث">${icon('arrows-clockwise')}</button></span></header>
+    <span class="inv-gates-end">${st.overview?.as_of ? `<small>حتى ${date(st.overview.as_of)}</small>` : ''}<button type="button" class="button icon-button${st.loading ? ' is-reading' : ''}" data-action="inv-retry" aria-label="تحديث بيانات الاستثمار" title="تحديث">${icon('arrows-clockwise')}</button></span></header>
    <nav class="inv-nav" aria-label="أقسام مركز الاستثمار"><div class="inv-nav-track" role="tablist">${INVEST_TABS.map(([id, label, i]) => `<button type="button" role="tab" class="inv-tab" id="inv-tab-${id}" aria-selected="${id === tab}" data-action="inv-tab" data-value="${id}">${icon(i)}<span>${label}</span>${marks[id] ? `<b class="inv-tab-mark" aria-label="${N(marks[id])} بانتظار إجراء">${N(marks[id])}</b>` : ''}</button>`).join('')}</div></nav>
    <div class="inv-body${st.enter === 'tab' ? ' is-entering' : ''}" role="tabpanel" aria-labelledby="inv-tab-${tab}">${VIEWS[tab](st)}</div></div>`;
 }

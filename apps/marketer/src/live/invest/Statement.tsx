@@ -135,15 +135,16 @@ function EntryCard({ entry, currency, hidden, onPress }: { entry: Entry; currenc
 function EntrySheet({ entry, currency, onClose }: { entry: Entry; currency: string; onClose: () => void }) {
   const { hidden, nav } = useInvest();
   const [detail, setDetail] = useState<EntryDetail | null>(null);
-  const [failure, setFailure] = useState<{ message: string; connection: boolean } | null>(null);
+  const [failed, setFailed] = useState<{ turn: number; message: string; connection: boolean } | null>(null);
   const [turn, setTurn] = useState(0);
   useEffect(() => {
     let current = true;
-    setFailure(null);
     void investApi.entry(entry.id).then((next) => { if (current) setDetail(next); })
-      .catch((problem: ServerError) => { if (current) setFailure({ message: problem.message || "تعذّر فتح الحركة.", connection: !!problem.connection }); });
+      .catch((problem: ServerError) => { if (current) setFailed({ turn, message: problem.message || "تعذّر فتح الحركة.", connection: !!problem.connection }); });
     return () => { current = false; };
   }, [entry.id, turn]);
+  // A failure belongs to the attempt that produced it: asking again clears it without a write inside the effect.
+  const failure = failed && failed.turn === turn ? failed : null;
   // The row she tapped is shown at once; the server's copy replaces it when it arrives.
   const shown = detail ?? entry;
   const target = shown.ref_id && shown.ref_type === "transfer" ? { title: "إيصال التحويل", open: () => nav.push({ k: "transferReceipt", id: shown.ref_id! }) }

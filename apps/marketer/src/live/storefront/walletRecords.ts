@@ -21,6 +21,10 @@ const entries: Record<string, [LedgerKind, string]> = {
   withdrawal_release: ["withdrawals", "إعادة مبلغ طلب قبض"],
   deposit: ["deposits", "إيداع"],
   admin_deposit: ["deposits", "إيداع من الإدارة"],
+  // Transfers between the financial balance and the investment wallet (docs/investment/server-contract.md, section 2).
+  // They sit under «الكل» only: no new filter appears in the statement while the section is off.
+  invest_transfer_out: ["other", "تحويل إلى محفظة استثماراتي"],
+  invest_transfer_in: ["other", "تحويل من محفظة استثماراتي"],
 };
 const paymentStates: Record<string, string> = { pending: "قيد المراجعة", paid: "تم الصرف", rejected: "مرفوض" };
 
@@ -49,10 +53,14 @@ export type WalletStatement = {
   settings: { enabled: boolean; min: number; note: string; fee?: number; pickup_version?: number };
   recipient?: { name: string; phone: string };
   last_area?: Place | null;
-  entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string }[];
+  entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string;
+    /** On `invest_transfer_out` / `invest_transfer_in`: the transfer whose receipt `invest_transfer_receipt` returns. */
+    invest_transfer_id?: string | null }[];
   withdrawals: Withdrawal[];
 };
-export type WalletRecord = { id: string; family: LedgerKind; kind?: string; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal };
+export type WalletRecord = { id: string; family: LedgerKind; kind?: string; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal;
+  /** The internal transfer behind this row, when it is one: its receipt opens from the row's sheet. */
+  investTransfer?: string };
 
 export function pickupMoment(withdrawal: Withdrawal): string {
   return [withdrawal.requested_at, withdrawal.stage_at, withdrawal.decided_at, ...(withdrawal.events ?? []).map((event) => event.at)]
@@ -73,7 +81,7 @@ export function walletRecords(statement: WalletStatement, filter: WalletFilter):
     const [family, label] = entries[e.kind] ?? ["other", "حركة رصيد"];
     // The order number is its own line: inside the title it wrapped mid-reference on narrow phones.
     return { id: String(e.id), family, kind: e.kind, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
-      amount: e.amount, at: e.at, detail: e.reason };
+      amount: e.amount, at: e.at, detail: e.reason, ...(e.invest_transfer_id ? { investTransfer: e.invest_transfer_id } : {}) };
   });
   return [...ledger, ...pickupRecords(statement.withdrawals)].filter((row) => filter === "all" || row.family === filter)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

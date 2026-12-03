@@ -56,6 +56,12 @@ const depositLabels: Record<string, Record<string, string>> = {
   shamcash: { awaiting_transfer: "بانتظار تحويلك", pending_review: "بانتظار التحقق", needs_info: "مطلوب توضيح", confirmed: "تم اعتماد الإيداع", rejected: "رُفض الطلب", cancelled: "أُلغي الطلب" },
 };
 export const depositLabel = (channel: string, status: string, label?: string | null) => (label && label.trim()) || depositLabels[channel]?.[status] || "قيد المتابعة";
+/** A confirmed deposit the administration corrected afterwards: it keeps `confirmed` and carries `reversed`. It is
+ * never drawn as a plain success: what it added was taken back by a `deposit_reversal` entry. */
+export const depositCorrected = (deposit: { status: string; reversed?: unknown }) => deposit.status === "confirmed" && !!deposit.reversed;
+export const depositShownLabel = (deposit: { channel: string; status: string; status_label?: string | null; reversed?: unknown }) =>
+  depositCorrected(deposit) ? "صُحِّح الإيداع" : depositLabel(deposit.channel, deposit.status, deposit.status_label);
+export const depositShownMeaning = (deposit: { status: string; reversed?: unknown }): Meaning => (depositCorrected(deposit) ? "attention" : depositMeaning(deposit.status));
 /** Still waiting for someone: no balance yet, and nothing to celebrate. */
 export const depositOpen = (status: string) => ["pending", "awaiting_transfer", "pending_review", "needs_info"].includes(status);
 const actors: Record<string, string> = { you: "أنتِ", captain: "الكابتن", admin: "الإدارة", system: "النظام" };
@@ -116,6 +122,7 @@ export const piecesCount = (n: number) => counted(n, "قطعة واحدة", "ق�
 export const sharesCount = (n: number) => counted(n, "حصة واحدة", "حصتان", "حصص", "حصة");
 export const requestsCount = (n: number) => counted(n, "طلب واحد", "طلبان", "طلبات", "طلباً");
 export const positionsCount = (n: number) => counted(n, "مشاركة واحدة", "مشاركتان", "مشاركات", "مشاركة");
+export const productsCount = (n: number) => counted(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
 
 // ---- The financial statement (earnings_my_statement) -----------------------------------------------------------
 export const financialTransferTitle = (kind: string) => (kind === "invest_transfer_in" ? "تحويل من محفظة استثماراتي" : "تحويل إلى محفظة استثماراتي");

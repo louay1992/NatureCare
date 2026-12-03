@@ -101,12 +101,13 @@ export function campaignForm(c, {products = [], warehouses = [], currency} = {})
     <label class="field wide"><span>المنتج</span><select name="product_id" required><option value="">اختر المنتج…</option>${products.map(p => option(p.id, p.name, v.product?.id)).join('')}</select></label>
     ${numberField('batch_qty', 'قطع الدفعة', v.batch_qty, 'كمية واحدة تُشترى وتُباع كاملة.')}${numberField('shares_total', 'عدد الحصص', v.shares_total, 'يثبت عند التفعيل.')}
     ${numberField('unit_cost', 'كلفة القطعة (' + (currency || 'ل.س') + ')', v.unit_cost, '', 'min="0.01" step="0.01" inputmode="decimal"')}${numberField('unit_profit', 'ربح ثابت للقطعة (' + (currency || 'ل.س') + ')', v.unit_profit, 'يُدفع عن كل قطعة تُباع وتُحصَّل.', 'min="0" step="0.01" inputmode="decimal"')}
-    ${numberField('min_shares', 'أدنى حصص للمكتتبة', v.min_shares)}${numberField('max_shares', 'أقصى حصص للمكتتبة', v.max_shares)}
+</div>
+   <section class="inv-block inv-live" aria-live="polite"><h3>معاينة الأرقام</h3><div data-inv-campaign-preview>${campaignPreview(v, currency)}</div></section>
+   <div class="form-grid">${numberField('min_shares', 'أدنى حصص للمكتتبة', v.min_shares)}${numberField('max_shares', 'أقصى حصص للمكتتبة', v.max_shares)}
     <label class="field"><span>يفتح الاكتتاب (توقيت دمشق)</span><input name="opens_at" type="datetime-local" value="${when(v.opens_at)}"><small>اتركه فارغاً ليبدأ عند فتحك للاكتتاب.</small></label>
     <label class="field"><span>يغلق الاكتتاب (توقيت دمشق)</span><input name="closes_at" type="datetime-local" value="${when(v.closes_at)}" required></label>
     ${warehousePicker(warehouses, v.warehouse_ids, 'بلا اختيار: كل المستودعات. البيع من خارج النطاق لا يُحسب للدفعة.')}
-    <label class="field wide"><span>ملاحظة تظهر للمستثمِرات (اختيارية)</span><textarea name="note" rows="2" maxlength="300">${E(v.note ?? '')}</textarea></label></div>
-   <section class="inv-block inv-live" aria-live="polite"><h3>معاينة الأرقام</h3><div data-inv-campaign-preview>${campaignPreview(v, currency)}</div></section>${formError}</div>${footer('حفظ المسودة')}</form>`;
+    <label class="field wide"><span>ملاحظة تظهر للمستثمِرات (اختيارية)</span><textarea name="note" rows="2" maxlength="300">${E(v.note ?? '')}</textarea></label></div>${formError}</div>${footer('حفظ المسودة')}</form>`;
 }
 const CAMPAIGN_ACTIONS = {
   open: ['فتح الاكتتاب', 'تأكيد فتح الاكتتاب', 'primary', 'يُعرض الاكتتاب للمستثمِرات فور التأكيد. بعد الفتح لا تُعدَّل أرقام الفرصة.'],
@@ -134,7 +135,7 @@ export function campaignSheet(c, {notice = '', settings} = {}) {
      ['حدود المكتتبة', `من <bdi>${N(c.min_shares)}</bdi> إلى <bdi>${N(c.max_shares)}</bdi> حصة`], ['يفتح الاكتتاب', date(c.opens_at)], ['يغلق الاكتتاب', date(c.closes_at)], c.activated_at ? ['فُعّلت', date(c.activated_at)] : null, c.closed_at ? ['أُقفلت', date(c.closed_at)] : null,
      ['قطع مباعة من الدفعة', count(c.sold_units)], ['قطع مسوّاة', count(c.settled_units)], ['المستودعات', c.warehouses?.length ? E(c.warehouses.join('، ')) : 'كل المستودعات']])}
    ${c.note ? `<p class="inv-quiet">${E(c.note)}</p>` : ''}
-   ${block('الاكتتاب', `${share(c.subscribed_shares, c.shares_total)}<p class="inv-quiet">مكتتب <bdi>${N(c.subscribed_shares)}</bdi> · باقٍ <bdi>${N(c.remaining_shares)}</bdi> حصة</p>`)}
+   ${block('الاكتتاب', `${share(c.subscribed_shares, c.shares_total)}<p class="inv-quiet">${left ? `باقٍ <bdi>${N(left)}</bdi> حصة حتى يكتمل الاكتتاب.` : 'اكتملت الحصص كلها.'}</p>`)}
    ${block('المكتتبات', subs.length ? table(['المستثمِرة', 'حصص', 'المبلغ', 'الحالة'], subs.map(r => `<tr>${cell('المستثمِرة', `<b>${E(r.user_name || '—')}</b>`)}${cell('حصص', count(r.shares), 'inv-end')}${cell('المبلغ', amount(r.amount, cur), 'inv-end')}${cell('الحالة', pill(POSITION_STATES, r.status))}</tr>`), 'compact') : '<p class="inv-quiet">لا مكتتبات بعد.</p>')}
    ${offered.length ? block('إجراءات الفرصة', `<div class="inv-actions">${buttons}</div>${blocked}<div data-inv-decision></div>`, 'inv-decide') : ''}</div>
    <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
@@ -162,6 +163,62 @@ export function statementSheet(st, {notice = '', offset = 0} = {}) {
    ${total > rows.length ? `<footer class="inv-pager"><span>عرض <bdi>${N(offset + 1)}–${N(to)}</bdi> من <bdi>${N(total)}</bdi></span><div class="button-row"><button type="button" class="button secondary" data-action="inv-statement-page" data-value="prev"${offset ? '' : ' disabled'}><span>الأحدث</span></button><button type="button" class="button secondary" data-action="inv-statement-page" data-value="next"${to < total ? '' : ' disabled'}><span>الأقدم</span></button></div></footer>` : ''}
    ${block('تصحيح إداري', `<div class="inv-actions"><button type="button" class="button secondary" aria-pressed="false" data-action="inv-adjust">${icon('note-pencil')}<span>قيد تصحيح</span></button></div><div data-inv-decision></div>`, 'inv-decide')}</div>
    <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
+}
+
+// ---- participations --------------------------------------------------------------------------------------------
+export function closeForm() {
+  return `<form id="inv-close-form" class="inv-form" novalidate>${note('يُردّ أصل القطع غير المسوّاة إلى المحفظة مرة واحدة بلا ربح، وتُقفل المشاركة نهائياً.', 'warn')}
+    <div class="form-grid">${textarea('reason', 'سبب الإقفال', 'يُحفظ في السجل ويظهر في مجرى المشاركة.')}</div>${formError}<footer class="inv-form-foot"><button type="submit" class="button danger"><span>تأكيد إقفال المشاركة</span></button></footer></form>`;
+}
+export function positionSheet(p, {notice = '', settings} = {}) {
+  const cur = p.currency, links = p.links || [], runs = p.settlements || [], live = ['held', 'active'].includes(p.status), allowed = Boolean(settings?.early_close_enabled);
+  const early = !live ? '' : !allowed ? block('الإقفال المبكر', `<p class="inv-locked">${icon('shield-check')}<span>الإقفال المبكر ينتظر قرار المالك: يُرفض ما دام مفتاحه مغلقاً في الإعدادات، ولا يُصرف مال بسياسة لم تُعتمد.</span></p>`)
+    : block('الإقفال المبكر', p.can?.close ? `<div class="inv-actions"><button type="button" class="button danger" aria-pressed="false" data-action="inv-close">${icon('x')}<span>إقفال المشاركة</span></button></div><div data-inv-decision></div>`
+      : '<p class="inv-quiet">الخادم لا يسمح بإقفال هذه المشاركة الآن.</p>', 'inv-decide');
+  return `${sheetHead('مشاركة ' + (p.reference || ''), (MODELS[p.model] || '') + (p.user_name ? ' · ' + p.user_name : ''))}<div class="sheet-body inv-sheet">${stale(notice)}
+   <div class="inv-sheet-state">${pill(POSITION_STATES, p.status, p.status_label)}<span class="inv-quiet">${E(MODELS[p.model] || '')}</span></div>
+   ${facts([['المستثمِرة', `<b>${E(p.user_name || '—')}</b>${p.user_phone ? ` <bdi>${E(p.user_phone)}</bdi>` : ''}`], ['المنتج', E(p.product?.name || '—')], p.campaign ? ['الفرصة', `${E(p.campaign.title || '')} ${code(p.campaign.reference)}`] : null, p.basket ? ['السلة', E(p.basket.title || '')] : null,
+     ['الكمية', p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من <bdi>${N(p.shares_total)}</bdi> حصة` : `<bdi>${N(p.pieces)}</bdi> قطعة`], ['كلفة القطعة', amount(p.unit_cost, cur)], ['ربح ثابت للقطعة', amount(p.unit_profit, cur)],
+     ['إصدار الشروط', count(p.terms_version)], ['سياسة مبيعات الفريق', E(TEAM_POLICIES[p.team_policy] || p.team_policy || '—')], ['تأكدت', date(p.confirmed_at)]])}
+   <div class="inv-figures three"><div class="inv-figure"><span>الأصل المموَّل</span><strong>${amount(p.principal, cur)}</strong><small>باقٍ منه ${p.remaining_principal == null ? '—' : N(p.remaining_principal)}</small></div>
+    <div class="inv-figure"><span>أصل مسترد</span><strong>${amount(p.recovered_principal, cur)}</strong><small>أعادته التسويات</small></div><div class="inv-figure gold"><span>ربح محقق</span><strong>${amount(p.realized_profit, cur)}</strong><small>دفعته التسويات</small></div></div>
+   ${block('تقدم القطع', progress(p.progress))}
+   ${block('الروابط بالمبيعات', links.length ? table(['الطلب', 'قطع', 'الحالة', 'الوقت'], links.map(l => `<tr>${cell('الطلب', l.order_no == null ? '—' : `<bdi class="inv-code">#${E(l.order_no)}</bdi>`)}${cell('قطع', count(l.qty), 'inv-end')}${cell('الحالة', pill(LINK_STATES, l.status))}${cell('الوقت', date(l.at))}</tr>`), 'compact') : '<p class="inv-quiet">لم يُربط بيع بهذه المشاركة بعد.</p>')}
+   ${block('التسويات', runs.length ? table(['التسوية', 'قطع', 'أصل مسترد', 'ربح محقق'], runs.map(r => `<tr>${cell('التسوية', `${code(r.reference)}<small>${E(r.day || '')}</small>`)}${cell('قطع', count(r.pieces), 'inv-end')}${cell('أصل مسترد', amount(r.principal, cur), 'inv-end')}${cell('ربح محقق', amount(r.profit, cur), 'inv-end')}</tr>`), 'compact') : '<p class="inv-quiet">لم تُسوَّ قطع من هذه المشاركة بعد.</p>')}
+   ${block('مجرى المشاركة', timeline(p.events))}${early}</div>
+   <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
+}
+
+// ---- baskets ---------------------------------------------------------------------------------------------------
+export function basketForm(b, {products = []} = {}) {
+  const v = b || {}, items = v.items || [];
+  const line = n => { const it = items[n - 1] || {}; return `<div class="inv-basket-line"><label class="field"><span>المنتج ${n}${n === 3 ? ' (اختياري)' : ''}</span><select name="product_${n}"><option value="">${n === 3 ? 'بلا منتج ثالث' : 'اختر المنتج…'}</option>${products.map(p => option(p.id, p.name, it.product?.id)).join('')}</select></label>
+    <label class="field"><span>قطع</span><input name="pieces_${n}" type="number" dir="ltr" min="1" step="1" inputmode="numeric" value="${E(it.pieces ?? '')}" autocomplete="off"></label></div>`; };
+  return `${sheetHead(b ? 'تحرير سلة' : 'سلة جديدة', 'منتجان أو ثلاثة بقطع كاملة، تُموَّل كلها معاً أو لا شيء.')}<form id="inv-basket-form" class="inv-form-sheet" novalidate><div class="sheet-body inv-sheet">
+   ${note('السلال امتداد اختياري، مغلق افتراضياً. شروط كل منتج (الكلفة والربح والحدود) تؤخذ من شروط استثماره وقت التمويل، لا من هنا.', 'calm', 'shield-check')}
+   <div class="form-grid"><label class="field wide"><span>اسم السلة</span><input name="title" maxlength="120" value="${E(v.title ?? '')}" required autocomplete="off"></label>
+    <label class="field wide"><span>الحالة</span><select name="status">${option('preview', 'معاينة فقط: تُعرض بلا تمويل', v.status || 'preview')}${option('enabled', 'مفعّلة: تقبل التمويل عند تفعيل الميزة', v.status)}${option('disabled', 'موقوفة: لا تُعرض', v.status)}</select></label></div>
+   ${block('مكوّنات السلة', line(1) + line(2) + line(3))}
+   <div class="form-grid"><label class="field wide"><span>ملاحظة تظهر للمستثمِرات (اختيارية)</span><textarea name="note" rows="2" maxlength="300">${E(v.note ?? '')}</textarea></label></div>${formError}</div>${footer('حفظ السلة')}</form>`;
+}
+
+// ---- sales -----------------------------------------------------------------------------------------------------
+const SOURCES = {marketer_app: 'تطبيق المسوّقة', console: 'لوحة الإدارة', captain_app: 'تطبيق الكابتن'};
+export function saleSheet(x, {staff = []} = {}) {
+  const links = x.links || [], skipped = x.skipped || [], sellers = staff.filter(m => ['marketer', 'supervisor'].includes(m.role));
+  const fix = x.attribution !== 'review' ? '<p class="inv-quiet">تصحيح النسبة متاح للبنود التي تحتاج مراجعة فقط.</p>' : `<form id="inv-attribution-form" class="inv-form" novalidate>
+    ${note('يُكتب إصدار جديد للنسبة ولا يُمحى السابق. الخادم يعيد حساب ربط هذا البيع بالمشاركات، ومبيعات المستثمِرة نفسها تبقى مستبعدة.', 'calm', 'shield-check')}
+    <div class="form-grid"><label class="field"><span>لمن يُنسب هذا البيع؟</span><select name="attribution" required><option value="">اختر…</option>${option('seller', 'بيع مسوّقة أو مشرفة')}${option('company', 'بيع الشركة')}${option('personal', 'شراء شخصي')}</select></label>
+     <label class="field" data-inv-seller hidden><span>صاحبة البيع</span><select name="seller"><option value="">${x.seller_name ? 'كما هي: ' + E(x.seller_name) : 'اختر صاحبة البيع…'}</option>${sellers.map(m => option(m.user_id || m.id, m.name + ' · ' + (ROLES[m.role] || m.role))).join('')}</select></label>
+     ${textarea('note', 'سبب التصحيح', 'يُحفظ مع الإصدار الجديد وفي السجل.')}</div>${formError}<footer class="inv-form-foot"><button type="submit" class="button primary"><span>حفظ النسبة</span></button></footer></form>`;
+  return `${sheetHead('بند من الطلب #' + (x.order_no ?? ''), x.product?.name || '')}<div class="sheet-body inv-sheet">
+   <div class="inv-sheet-state">${pill(ATTRIBUTIONS, x.attribution)}${pill(SALE_STATES, x.state)}</div>
+   ${facts([['المنتج', E(x.product?.name || '—')], ['الكمية', `<bdi>${N(x.qty)}</bdi> قطعة`], ['مصدر الطلب', E(SOURCES[x.source] || x.source || '—')], ['البائعة', x.seller_name ? `<b>${E(x.seller_name)}</b>${x.seller_role ? ` <small>${E(ROLES[x.seller_role] || x.seller_role)}</small>` : ''}` : '<span class="inv-none">بلا بائعة</span>'],
+     x.supervisor_name ? ['مشرفتها', E(x.supervisor_name)] : null, ['إصدار النسبة', count(x.attribution_version)], ['أُنشئ الطلب', date(x.order_created_at)], ['صار مؤهلاً', x.eligible_at ? date(x.eligible_at) : '<span class="inv-none">ليس بعد</span>'],
+     ['مربوط / غير مربوط', `<bdi>${N(x.linked)}</bdi> / <bdi>${N(x.unlinked)}</bdi> قطعة`]])}
+   ${block('رُبط بهذه المشاركات', links.length ? table(['المشاركة', 'المستثمِرة', 'قطع', 'الحالة'], links.map(l => `<tr>${cell('المشاركة', `${code(l.reference)}<small>${E(MODELS[l.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(l.user_name || '—')}</b>`)}${cell('قطع', count(l.qty), 'inv-end')}${cell('الحالة', pill(LINK_STATES, l.status))}</tr>`), 'compact') : '<p class="inv-quiet">لم يُربط هذا البيع بأي مشاركة.</p>')}
+   ${block('تجاوز هذه المشاركات', skipped.length ? `<ul class="inv-skips">${skipped.map(k => `<li>${code(k.reference)}<b>${E(k.user_name || '—')}</b><p>${E(SKIP_REASONS[k.reason] || k.reason || '—')}</p></li>`).join('')}</ul>` : '<p class="inv-quiet">لم يتجاوز هذا البيع أي مشاركة.</p>')}
+   ${block('تصحيح النسبة', fix, 'inv-decide')}</div><footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
 }
 
 // ---- settlements -----------------------------------------------------------------------------------------------

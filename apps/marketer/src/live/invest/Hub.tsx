@@ -7,7 +7,7 @@
 //
 // InvestTab is what the «استثماري» tab of NatureCare Plus mounts: the introduction as it was while the section is off
 // or missing, the hub once the server opens it.
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -24,6 +24,7 @@ import { space, touch } from "../../design/tokens";
 import { LiveBrandMark } from "../BrandLogo";
 import { InvestIntro } from "../plus/Intros";
 import { IconButton } from "../storefront/controls";
+import { limitedHome } from "./gate";
 import { pendingDecisionsNote, positionsCount, requestsCount, WALLET_NAME } from "./labels";
 import { EntryRow, FigureTile, LoadProblem, money, Panel, rtl, SectionTitle, spokenMoney, StaleNote } from "./parts";
 import type { InvestRoute } from "./routes";
@@ -73,10 +74,9 @@ export function WalletCard({ home, hidden, hideForced, onToggleHide, sync, onPen
             <Txt kind="caption" tone="onHero" style={{ opacity: 0.82 }} testID="invest-withdrawable">يمكن تحويله إلى الرصيد المالي الآن: {money(wallet.withdrawable, home.currency, hidden)}</Txt>
           )}
         </View>
-        <View style={[rtl, { marginTop: space.md, justifyContent: "space-between", gap: space.sm }]}>
+        <View style={[rtl, { marginTop: space.md, gap: space.sm }]}>
           <SyncChip onDark testID="invest-sync" state={sync}
             label={sync === "refreshing" ? "جارٍ التحديث" : sync === "stale" ? "آخر نسخة وصلت" : asOf ? `محدّث ${asOf}` : "محدّث"} />
-          <Txt kind="caption" tone="onHero" style={{ opacity: 0.7 }}>{home.currency}</Txt>
         </View>
         {pending && (
           <Pressable testID="invest-pending" accessibilityRole="button" onPress={onPending} style={({ pressed }) => [styles.pending, pressed && { opacity: 0.8 }]}
@@ -104,7 +104,9 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const { wallet, features, currency } = home;
-  const canDeposit = features.cash_deposit || features.shamcash;
+  // No longer eligible, still holding a wallet: she follows what is hers and moves the available money out; nothing new.
+  const limited = limitedHome(home);
+  const canDeposit = !limited && (features.cash_deposit || features.shamcash);
   const pieces = progressModel(home.positions ? {
     waiting: home.positions.pieces_waiting, reserved: home.positions.pieces_reserved,
     awaiting_settlement: home.positions.pieces_awaiting_settlement, settled: home.positions.pieces_settled,
@@ -119,13 +121,20 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
         { key: "deposit", label: "إيداع", accent: true, testID: "invest-action-deposit", disabled: !canDeposit, hint: canDeposit ? undefined : "الإيداع غير متاح حالياً",
           icon: (ink) => <ArrowDownToLine size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "depositNew" }) },
         { key: "transfer", label: "تحويل", testID: "invest-action-transfer", disabled: !features.transfers, hint: features.transfers ? undefined : "التحويل الداخلي غير متاح حالياً",
-          icon: (ink) => <ArrowLeftRight size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "transfer" }) },
+          icon: (ink) => <ArrowLeftRight size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen(limited ? { k: "transfer", direction: "to_wallet" } : { k: "transfer" }) },
         { key: "statement", label: "السجل", testID: "invest-action-statement", icon: (ink) => <ReceiptText size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "statement" }) },
         { key: "deposits", label: "طلبات الإيداع", testID: "invest-action-deposits", badge: wallet.pending_deposit_count || undefined,
           icon: (ink) => <ClipboardList size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "deposits" }) },
       ]} />
       {stale && <StaleNote onRetry={onRetry} />}
-      {home.rules?.pending_decisions && (
+      {limited && (
+        <Panel tone="gold" testID="invest-limited" style={{ gap: space.xs, padding: space.md }}>
+          <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>حسابكِ غير مؤهل لمشاركات أو إيداعات جديدة الآن</Txt>
+          {!!home.reason && <Txt kind="small" tone="soft">{home.reason}</Txt>}
+          <Txt kind="small" tone="soft">ما سُجِّل في محفظتكِ محفوظ: تتابعين مشاركاتكِ وسجلّكِ، ويمكنكِ تحويل المتاح إلى رصيدكِ المالي.</Txt>
+        </Panel>
+      )}
+      {home.rules?.pending_decisions && !limited && (
         <Panel tone="soft" testID="invest-pending-decisions" style={{ flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm, padding: space.md }}>
           <Info size={18} color={color.inkSoft} strokeWidth={2} aria-hidden style={{ marginTop: 3 }} />
           <Txt kind="small" tone="soft" style={{ flex: 1 }}>{pendingDecisionsNote}</Txt>
@@ -141,10 +150,10 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
         </View>
       </View>
       <View style={{ gap: space.sm }}>
-        <SectionTitle title="وجهات الاستثمار" />
-        {features.selected && <EntryRow testID="invest-go-products" icon={PackageSearch} title="استثماري المختار" body="اختاري منتجاً وموّلي عدداً من قطعه" onPress={() => onOpen({ k: "products" })} />}
-        {features.collective && <EntryRow testID="invest-go-campaigns" icon={UsersRound} title="الفرص الجماعية" body="اكتتبي بحصص في دفعة منتج واحدة" onPress={() => onOpen({ k: "campaigns" })} />}
-        {features.baskets && <EntryRow testID="invest-go-baskets" icon={Boxes} title="السلال" body="عدة منتجات بتأكيد واحد: الكل أو لا شيء" onPress={() => onOpen({ k: "baskets" })} />}
+        <SectionTitle title={limited ? "مشاركاتي" : "وجهات الاستثمار"} />
+        {!limited && features.selected && <EntryRow testID="invest-go-products" icon={PackageSearch} title="استثماري المختار" body="اختاري منتجاً وموّلي عدداً من قطعه" onPress={() => onOpen({ k: "products" })} />}
+        {!limited && features.collective && <EntryRow testID="invest-go-campaigns" icon={UsersRound} title="الفرص الجماعية" body="اكتتبي بحصص في دفعة منتج واحدة" onPress={() => onOpen({ k: "campaigns" })} />}
+        {!limited && features.baskets && <EntryRow testID="invest-go-baskets" icon={Boxes} title="السلال" body="عدة منتجات بتأكيد واحد: الكل أو لا شيء" onPress={() => onOpen({ k: "baskets" })} />}
         <EntryRow testID="invest-go-positions" icon={Layers} title="مشاركاتي" onPress={() => onOpen({ k: "positions" })}
           body={home.positions && (home.positions.active || home.positions.completed)
             ? `${positionsCount(home.positions.active)} نشطة · ${home.positions.completed} مكتملة` : "لا توجد مشاركات بعد"} />
@@ -190,9 +199,9 @@ export function InvestTab({ owner, hidden, turn = 0, onOpen }: { owner: string; 
   const hide = useInvestHide(owner, hidden);
   const foreground = useForeground();
   // A first answer that never comes is not a spinner forever: the skeleton gives way to a retry after the read fails.
-  const [retrying, setRetrying] = useState(false);
-  useEffect(() => { if (!reading.loading) setRetrying(false); }, [reading.loading]);
-  const retry = () => { setRetrying(true); void reading.refresh(); };
+  const [asked, setAsked] = useState(false);
+  const retrying = asked && reading.loading;
+  const retry = () => { setAsked(true); void reading.refresh(); };
   if (reading.view === "intro") return <InvestIntro />;
   if (reading.view === "skeleton") return <HubSkeleton />;
   if (reading.view === "ineligible") return (

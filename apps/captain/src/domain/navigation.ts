@@ -96,6 +96,7 @@ export function backTarget(screen: string): string | null {
   if (screen === "diagnostics") return "settings";
   // «الإعدادات» and the team destinations open from «متجرك».
   if (screen === "settings" || screen === "club-rewards") return "hub";
-  if (["hub", "finance-log", "statement", "round", "profits", "ledger"].includes(screen)) return "account";
+  // «إيداعات المحفظة» returns to where it was opened from (the app remembers it); opened directly, to «حسابي».
+  if (["hub", "finance-log", "statement", "round", "profits", "ledger", "invest-deposits"].includes(screen)) return "account";
   return "home";
 }

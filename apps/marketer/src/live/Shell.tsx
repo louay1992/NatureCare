@@ -45,6 +45,9 @@ import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
+import { InvestRoot } from "./invest/InvestRoot";
+import type { InvestRoute } from "./invest/routes";
+import { primeInvest } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
 import { noticePlace } from "./plus/place";
@@ -71,7 +74,10 @@ import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus };
+  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus }
+  // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
+  // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
+  | { k: "invest"; route: InvestRoute; from?: "wallet" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -169,6 +175,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [walletComposing, setWalletComposing] = useState(false);
   const walletBack = useRef<(() => void) | null>(null);
   const registerWalletBack = useCallback((close: (() => void) | null) => { walletBack.current = close; }, []);
+  // The investment section answers Back first (a step inside a flow, a screen of its own stack); false means it is at
+  // its root and the layer itself closes.
+  const investBack = useRef<(() => boolean) | null>(null);
+  const registerInvestBack = useCallback((handler: (() => boolean) | null) => { investBack.current = handler; }, []);
+  const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), []);
+  // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
+  // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
+  useEffect(() => { void primeInvest(owner); }, [owner]);
   useEffect(() => {
     let current = true;
     void personalOrders.context().then((context) => { if (current) { setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); setPersonalOffers(context?.enabled === true ? context.offers ?? [] : []); } })
@@ -201,6 +215,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }), []);
   const pop = useCallback(() => {
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
+    if (layers[layers.length - 1]?.k === "invest" && investBack.current?.()) return;
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
     if (confirmationId || queuedId) { setConfirmationId(undefined); setQueuedId(undefined); setLayers([]); setTab("orders"); }
     else setLayers((ls) => ls.slice(0, -1));
@@ -271,12 +286,21 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     push({ k: "wallet", view, receipt });
     return true;
   }, [protection.locks.wallet, push]);
+  // The investment wallet sits behind the same lock as the financial one: opening any of its screens asks the device first.
+  const openInvest = useCallback(async (route: InvestRoute) => {
+    if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة استثماراتي")) return false;
+    if (!mounted.current) return false;
+    push({ k: "invest", route });
+    return true;
+  }, [protection.locks.wallet, push]);
+  const openInvestRoute = useCallback((route: InvestRoute) => { void openInvest(route).catch(() => {}); }, [openInvest]);
+  const openInvestReceipt = useCallback((id: string) => push({ k: "invest", route: { k: "transferReceipt", id }, from: "wallet" }), [push]);
   useEffect(() => {
     if (!protection.locks.wallet) return;
     const listener = AppState.addEventListener("change", (state) => {
       if (state !== "background") return;
       setLayers((current) => {
-        const index = current.findIndex((layer) => layer.k === "wallet");
+        const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest");
         return index < 0 ? current : current.slice(0, index);
       });
     });
@@ -560,7 +584,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   return (
     <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
-      <View style={styles.header}>
+      {/* The investment section draws its own header (its screens have their own titles and Back). */}
+      <View style={[styles.header, top?.k === "invest" && { display: "none" }]}>
         <View style={styles.headerTitle}>
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
           {!top && tab === "home" ? (
@@ -657,11 +682,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
-              focus={top.focus} covered={notificationVisible} cached={overview.programme} />}
+              focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} />}
+            {top.k === "invest" && <InvestRoot owner={owner} initial={top.route} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
+              onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined} />}
 
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
-              receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())} />}
+              receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
+              openInvestReceipt={openInvestReceipt} />}
             {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
@@ -697,7 +725,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
-      {top?.k !== "product" && top?.k !== "checkout" && !(top?.k === "wallet" && walletComposing) && (
+      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}

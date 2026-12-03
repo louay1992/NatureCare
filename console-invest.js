@@ -6,6 +6,7 @@ import {number as N} from './console-model.js';
 import {blankInvest, investPage, INVEST_TABS} from './console-invest-views.js';
 import * as sheets from './console-invest-sheets.js';
 import {damascusTime} from './console-sales-programme.js';
+import {investTermsController} from './console-invest-product.js';
 
 export {blankInvest, investPage};
 export const INVEST_ROUTES = ['investments'];
@@ -51,6 +52,10 @@ export function investController(ctx) {
   // the figure that was on screen to the server's new figure, ending exactly on it.
   function painted(root) {
     const st = s(); st.enter = ''; st.changed = '';
+    for (const key of Object.keys(LISTS)) st[key].arrive = false;
+    // The chosen destination sits mid-strip, so its neighbours show on both sides and nothing hides under the edge fade.
+    const track = root.querySelector('.inv-nav-track'), chosen = track?.querySelector('[aria-selected="true"]');
+    if (chosen && track.scrollWidth > track.clientWidth) { const t = track.getBoundingClientRect(), c = chosen.getBoundingClientRect(); track.scrollLeft += c.left + c.width / 2 - (t.left + t.width / 2); }
     for (const el of root.querySelectorAll('[data-inv-roll]')) {
       const key = el.dataset.invRoll, to = Number(el.dataset.invValue), from = shown.get(key);
       shown.set(key, to);
@@ -70,7 +75,7 @@ export function investController(ctx) {
   function failed(e) { if (e.missing) s().missing = true; return e.message; }
   async function loadOverview(session) {
     const st = s(), mine = fresh('overview', session);
-    try { const o = await call('invest_admin_overview'); if (mine()) { st.overview = o; if (o?.settings && !Object.keys(st.draft).length) st.settings = o.settings; st.error = ''; st.missing = false; } }
+    try { const o = await call('invest_admin_overview'); if (mine()) { if (!st.overview && st.tab === 'overview') st.enter = 'overview'; st.overview = o; if (o?.settings && !Object.keys(st.draft).length) st.settings = o.settings; st.error = ''; st.missing = false; } }
     catch (e) { if (mine()) st.error = failed(e); }
   }
   async function loadList(key, session = ctx.session()) {
@@ -82,7 +87,13 @@ export function investController(ctx) {
       l.rows = r?.rows || []; l.total = Number(r?.total ?? l.rows.length); l.currency = r?.currency; l.loaded = true; l.error = '';
       if (key === 'baskets') l.enabled = Boolean(r?.enabled);
     } catch (e) { if (mine()) l.error = failed(e); }
-    finally { if (mine()) { l.loading = false; paint(); } }
+    finally {
+      if (mine()) {
+        // The list animates in only when its shape changed (first content, empty, error); a refresh keeps it still.
+        const shape = l.error && !l.loaded ? 'error' : l.rows.length ? 'rows' : 'empty';
+        l.arrive = shape !== l.shape; l.shape = shape; l.loading = false; paint();
+      }
+    }
   }
   async function loadSettings(session = ctx.session()) {
     const st = s(), mine = fresh('settings', session);
@@ -138,6 +149,51 @@ export function investController(ctx) {
     ctx.setDirty(false);
   }
 
+  // A private object of the deposits bucket through a link that lives one minute, checked to be this project's storage.
+  async function signedUrl(path, bucket = 'invest-deposit-proofs') {
+    const r = await backend.client.storage.from(bucket).createSignedUrl(path, 60);
+    const url = r.data?.signedUrl ? new URL(r.data.signedUrl) : null, home = new URL(window.DELIVERY_CONFIG.supabaseUrl);
+    if (r.error || !url || url.origin !== home.origin || !['http:', 'https:'].includes(url.protocol)) throw Error('تعذّر تجهيز رابط خاص للملف.');
+    return url.href;
+  }
+  // Sham Cash QR image (contract 5.1): a new object `channel/<new name>` for every upload (nothing there is updated
+  // or deleted), and the path joins the settings draft: it is adopted only when the settings are saved.
+  const QR_TYPES = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'};
+  function qrDraft(path) {
+    const st = s();
+    if (path === (st.settings?.shamcash_qr_path ?? null)) delete st.draft.shamcash_qr_path; else st.draft.shamcash_qr_path = path;
+  }
+  async function qrUpload(input) {
+    const st = s(), form = input.closest('form'), file = input.files?.[0], session = ctx.session();
+    input.value = '';
+    if (!file || !st.settings || st.qr.busy) return;
+    if (!QR_TYPES[file.type]) return showError(form, 'صورة رمز QR يجب أن تكون JPEG أو PNG أو WebP.');
+    if (file.size > 5 * 1024 * 1024) return showError(form, 'حجم الصورة أكبر من 5 ميغابايت.');
+    st.qr = {busy: true}; paint();
+    try {
+      if (!await ctx.verifyAccess()) throw Error('انتهت الجلسة. سجّل الدخول ثم أعد الرفع.');
+      const path = `channel/shamcash-qr-${Date.now()}.${QR_TYPES[file.type]}`;
+      const r = await backend.client.storage.from('invest-deposit-proofs').upload(path, file, {contentType: file.type, upsert: false});
+      if (r.error) throw Error('تعذّر رفع الصورة: ' + (r.error.message || 'أعد المحاولة.'));
+      if (session !== ctx.session()) return;
+      qrDraft(path);
+      st.qr = {path, url: await signedUrl(path).catch(() => '')};
+    } catch (e) { if (session === ctx.session()) st.qr = {error: e.message}; }
+    if (session === ctx.session()) paint();
+  }
+  async function qrShow() {
+    const st = s(), path = 'shamcash_qr_path' in st.draft ? st.draft.shamcash_qr_path : st.settings?.shamcash_qr_path, session = ctx.session();
+    if (!path) return;
+    try { if (!await ctx.verifyAccess()) return; const url = await signedUrl(path); if (session === ctx.session()) st.qr = {path, url}; }
+    catch (e) { if (session === ctx.session()) st.qr = {error: e.message}; }
+    if (session === ctx.session()) paint();
+  }
+  function qrClear() {
+    const st = s();
+    if ('shamcash_qr_path' in st.draft) delete st.draft.shamcash_qr_path; else qrDraft(null);
+    st.qr = {}; paint();
+  }
+
   // ---- writing -------------------------------------------------------------------------------------------------
   const showError = (form, message) => { const p = form.querySelector('[data-inv-error]'); if (p) { p.textContent = message; p.focus({preventScroll: true}); } else ctx.notify(message); };
   // The UUID of one intent: made when the form was drawn, repeated as it is after a lost reply, and replaced only
@@ -177,7 +233,7 @@ export function investController(ctx) {
     if (r.error) {
       if (!r.error.stale) return showError(form, r.error.message);
       // Someone else saved first: show the server's values, keep nothing local, and let the administrator decide again.
-      st.draft = {}; st.settingsNotice = 'حُفظت إعدادات أحدث من جهة أخرى قبل حفظك، فلم يُحفظ تعديلك. هذه القيم الحالية على الخادم: راجعها ثم عدّل واحفظ من جديد.';
+      st.draft = {}; st.qr = {}; st.settingsNotice = 'حُفظت إعدادات أحدث من جهة أخرى قبل حفظك، فلم يُحفظ تعديلك. هذه القيم الحالية على الخادم: راجعها ثم عدّل واحفظ من جديد.';
       await loadSettings(); return void loadOverview(ctx.session());
     }
     st.settings = r.out; st.draft = {}; st.settingsNotice = '';
@@ -208,12 +264,10 @@ export function investController(ctx) {
     out.textContent = 'جارٍ تجهيز رابط خاص…';
     try {
       if (!await ctx.verifyAccess()) return void (out.textContent = '');
-      const r = await backend.client.storage.from(d.proof.bucket || 'invest-deposit-proofs').createSignedUrl(d.proof.path, 60);
+      const href = await signedUrl(d.proof.path, d.proof.bucket || 'invest-deposit-proofs');
       if (mine !== sheetRead || !out.isConnected) return;
-      const url = r.data?.signedUrl ? new URL(r.data.signedUrl) : null, home = new URL(window.DELIVERY_CONFIG.supabaseUrl);
-      if (r.error || !url || url.origin !== home.origin || !['http:', 'https:'].includes(url.protocol)) throw Error('تعذّر تجهيز رابط الإثبات.');
       out.innerHTML = '<a class="button text" target="_blank" rel="noopener noreferrer">فتح المرفق الآن</a><small>رابط خاص صالح لدقيقة واحدة.</small>';
-      out.querySelector('a').href = url.href;
+      out.querySelector('a').href = href;
       setTimeout(() => { if (out.isConnected && mine === sheetRead) out.textContent = 'انتهت صلاحية الرابط. اطلبه من جديد.'; }, 55000);
     } catch (e) { if (out.isConnected) out.textContent = e.message || 'تعذّر تجهيز رابط الإثبات.'; }
   }
@@ -306,6 +360,55 @@ export function investController(ctx) {
     return openStatement(user, 0, 'سُجّل قيد التصحيح على الخادم. هذا الكشف بعده.');
   }
 
+  // ---- participations ------------------------------------------------------------------------------------------
+  const openPosition = (id, notice = '') => show('مشاركة', () => call('invest_admin_position', {p_id: id}), p => { open = {kind: 'position', row: p}; ctx.openSheet(sheets.positionSheet(p, {notice, settings: s().settings})); });
+  async function closePosition(form) {
+    const p = open?.row, reason = form.elements.reason.value.trim(); if (!p) return;
+    if (!reason) return showError(form, 'اكتب سبب الإقفال.');
+    const payload = {p_id: p.id, p_revision: p.revision, p_reason: reason};
+    const r = await run(form, () => call('invest_admin_close_position', {...payload, p_request: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return r.error.stale ? openPosition(p.id, STALE) : showError(form, r.error.message);
+    const out = r.out || {};
+    s().changed = p.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('positions');
+    receipt('أُقفلت المشاركة', [['المشاركة', sheets.codeText(out.reference || p.reference)], ['المستثمِرة', sheets.text(out.user_name || p.user_name)], ['الحالة على الخادم', sheets.text(out.status_label || 'مقفلة')],
+      ['أصل مسترد حتى الآن', sheets.money(out.recovered_principal, out.currency || p.currency)], ['ربح محقق حتى الآن', sheets.money(out.realized_profit, out.currency || p.currency)]], 'ردّ الخادم أصل القطع غير المسوّاة مرة واحدة بلا ربح.');
+  }
+
+  // ---- baskets -------------------------------------------------------------------------------------------------
+  function editBasket(id) { const b = id ? s().baskets.rows.find(x => x.id === id) : null; if (id && !b) return; open = {kind: 'basket', row: b, id: b?.id || crypto.randomUUID()}; ctx.openSheet(sheets.basketForm(b, lookups())); }
+  async function saveBasket(form) {
+    const b = open?.row, f = form.elements, items = [];
+    for (const n of [1, 2, 3]) {
+      const product = f['product_' + n].value, pieces = f['pieces_' + n].value;
+      if (!product && !pieces) continue;
+      if (!product || !whole(Number(pieces))) return showError(form, `المنتج ${n}: اختر المنتج واكتب عدد قطع صحيحاً أكبر من صفر.`);
+      items.push({product_id: product, pieces: Number(pieces)});
+    }
+    if (!f.title.value.trim()) return showError(form, 'اكتب اسم السلة.');
+    if (items.length < 2) return showError(form, 'السلة تحتاج منتجين على الأقل، وثلاثة على الأكثر.');
+    if (new Set(items.map(i => i.product_id)).size !== items.length) return showError(form, 'كل مكوّن يجب أن يكون منتجاً مختلفاً.');
+    const data = {title: f.title.value.trim(), note: f.note.value.trim() || null, status: f.status.value, items};
+    const r = await run(form, () => call('invest_admin_basket_save', {p_id: open.id, p_revision: b?.revision ?? 0, p_data: data}));
+    if (!r) return;
+    if (r.error) { if (r.error.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّرت السلة على الخادم منذ فتحتها. حُدّثت القائمة: افتحها من جديد.'); return loadList('baskets'); } return showError(form, r.error.message); }
+    return finish('حُفظت السلة على الخادم.', 'baskets', open.id);
+  }
+
+  // ---- sales ---------------------------------------------------------------------------------------------------
+  function openSale(id) { const row = s().sales.rows.find(x => x.order_item_id === id); if (!row) return; open = {kind: 'sale', row}; ctx.openSheet(sheets.saleSheet(row, {staff: state.data.staff || []})); }
+  async function saveAttribution(form) {
+    const x = open?.row, f = form.elements, attribution = f.attribution.value, text = f.note.value.trim(); if (!x) return;
+    if (!attribution) return showError(form, 'اختر لمن يُنسب هذا البيع.');
+    if (attribution === 'seller' && !f.seller.value && !x.seller_name) return showError(form, 'اختر صاحبة البيع.');
+    if (!text) return showError(form, 'اكتب سبب التصحيح.');
+    const payload = {p_item: x.order_item_id, p_attribution: attribution, p_seller: attribution === 'seller' ? f.seller.value || null : null, p_note: text};
+    const r = await run(form, () => call('invest_admin_sale_attribution', {...payload, p_request: intent(form, payload)}));
+    if (!r) return;
+    if (r.error) return showError(form, r.error.message);
+    return finish('حُفظ إصدار جديد لنسبة البيع.', 'sales', x.order_item_id);
+  }
+
   // ---- settlements ---------------------------------------------------------------------------------------------
   function confirmSettle() {
     const l = s().settlements;
@@ -339,9 +442,16 @@ export function investController(ctx) {
       case 'inv-statement': return openStatement(value);
       case 'inv-statement-page': return open?.kind === 'statement' && openStatement(open.user, Math.max(0, open.offset + (value === 'next' ? 50 : -50)));
       case 'inv-adjust': return open?.kind === 'statement' && choose(target, sheets.adjustForm(open.row?.currency));
+      case 'inv-position': return openPosition(value);
+      case 'inv-close': return open?.kind === 'position' && choose(target, sheets.closeForm());
+      case 'inv-sale': return openSale(value);
+      case 'inv-basket': return editBasket(value);
+      case 'inv-basket-new': return editBasket('');
       case 'inv-settle-run': return confirmSettle();
       case 'inv-settle-mode': st.settlements.mode = value === 'now' ? 'now' : 'closed_days'; return loadPreview();
-      case 'inv-settings-reset': st.draft = {}; st.settingsNotice = ''; return paint();
+      case 'inv-settings-reset': st.draft = {}; st.settingsNotice = ''; st.qr = {}; return paint();
+      case 'inv-qr-show': return qrShow();
+      case 'inv-qr-clear': return qrClear();
       case 'inv-deposit': return openDeposit(value);
       case 'inv-proof': return openProof();
       case 'inv-decision': return open?.kind === 'deposit' && choose(target, sheets.decisionForm(open.row, value));
@@ -350,6 +460,9 @@ export function investController(ctx) {
       case 'inv-campaign-edit': return open?.kind === 'campaign' && editCampaign(open.row);
       case 'inv-campaign-action': return open?.kind === 'campaign' && choose(target, sheets.campaignActionForm(open.row, value));
       case 'inv-cash-action': return open?.kind === 'deposit' && choose(target, sheets.cashForm(open.row, value, state.data.captains));
+      case 'inv-product': return ctx.openProduct(value);
+      case 'inv-terms-save': return terms.save(target);
+      case 'inv-terms-retry': return terms.retry();
     }
   }
   function filter(input, now = false) {
@@ -367,13 +480,21 @@ export function investController(ctx) {
     if (form.id === 'inv-campaign-form') return saveCampaign(form);
     if (form.id === 'inv-settle-form') return runSettle(form);
     if (form.id === 'inv-adjust-form') return adjust(form);
+    if (form.id === 'inv-close-form') return closePosition(form);
+    if (form.id === 'inv-attribution-form') return saveAttribution(form);
+    if (form.id === 'inv-basket-form') return saveBasket(form);
     if (form.id === 'inv-campaign-action-form') return actOnCampaign(form);
   }
   function sheetInput(target) {
     const form = target.closest('form'); if (!form) return;
     if (form.id === 'inv-campaign-form') { const out = form.querySelector('[data-inv-campaign-preview]'); if (out) out.innerHTML = sheets.campaignPreview(campaignValues(form), lookups().currency); }
+    if (form.id === 'inv-attribution-form' && target.name === 'attribution') { const box = form.querySelector('[data-inv-seller]'); if (box) box.hidden = target.value !== 'seller'; }
     if (form.id === 'inv-decide-form' && target.name === 'amount') { const hint = form.querySelector('[data-inv-differs]'), declared = Number(target.dataset.declared); if (hint) hint.textContent = target.value !== '' && Number.isFinite(declared) && Number(target.value) !== declared ? `يختلف عن المبلغ المصرَّح به (${N(declared)}). يُعتمد ما تكتبه أنت.` : ''; }
   }
   function reset() { clearTimeout(timer); for (const k of Object.keys(seq)) seq[k]++; sheetRead++; open = null; shown.clear(); }
-  return {load, click, filter, submit, setting, sheetInput, painted, reset};
+  // «الاستثمار بهذا المنتج» inside the product studio (console-invest-product.js) shares this caller and its errors.
+  const terms = investTermsController({sheet, call, verifyAccess: ctx.verifyAccess, isBusy: ctx.isBusy, setBusy: ctx.setBusy,
+    settings: () => s().settings || s().overview?.settings || null, warehouses: () => (state.data.warehouses || []).map(w => ({id: w.id, name: w.name})),
+    saved: () => { if (state.route === 'investments') { void loadOverview(); if (s().coverage.loaded) void loadList('coverage'); } }});
+  return {load, click, filter, submit, setting, qrUpload, sheetInput, painted, reset, terms};
 }

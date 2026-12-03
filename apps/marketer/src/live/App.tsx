@@ -28,6 +28,9 @@ import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
 import { forgetPlusPlace } from "./screens/Programme";
+import { LeaderInvestEntry } from "./invest/Hub";
+import { InvestRoot } from "./invest/InvestRoot";
+import { forgetInvest } from "./invest/session";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
@@ -268,6 +271,8 @@ function Home() {
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
       // NatureCare Plus remembers the last place per account; it leaves with the account.
       if (current) { forgetPlusPlace(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
+      // Nothing of this account's investment wallet stays in memory for the next account on this phone.
+      if (current) forgetInvest(current);
     } catch (e) {
       throw Error(loginError((e as Error).message));
     }
@@ -331,7 +336,7 @@ function Home() {
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} /><Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate}/></View></ThemeProvider>;
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
@@ -409,21 +414,37 @@ export default function App() {
 
 /** Leaders use this app only for personal purchases from the balance (#91): offered while the administration enables
  *  them, or while a held purchase still needs follow-up. */
-function LeaderShop({ owner, walletLock, requireVerification }: { owner: string; walletLock: boolean; requireVerification: boolean }) {
+function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner: string; walletLock: boolean; requireVerification: boolean; logout: () => void }) {
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
+  // «استثماري» for a supervisor: its entry shows only once the server opens the section for her; the section then takes
+  // the screen with its own header and Back, and the shop (and the sign-out button) return when she leaves it.
+  const [investing, setInvesting] = useState(false);
+  const leaveInvest = useCallback(() => setInvesting(false), []);
+  const openInvest = () => {
+    void (walletLock ? confirmOnDevice("فتح محفظة استثماراتي") : Promise.resolve(true)).then((ok) => { if (ok) setInvesting(true); }).catch(() => {});
+  };
   useEffect(() => {
     let current = true;
     void personalOrders.context().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
-  if (access.open === undefined) return <BrandLoading />;
-  if (access.open) return <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />;
+  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={false} requireVerification={requireVerification} onExit={leaveInvest} />;
   return (
-    <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
-      <Banner tone="info" message={access.error || personalUnavailable} />
-      <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
-    </View>
+    <>
+      {access.open === undefined ? <BrandLoading /> : (
+        <>
+          <LeaderInvestEntry owner={owner} onOpen={openInvest} />
+          {access.open ? <View style={{ flex: 1 }}><PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} /></View> : (
+            <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
+              <Banner tone="info" message={access.error || personalUnavailable} />
+              <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
+            </View>
+          )}
+        </>
+      )}
+      <Button title="تسجيل الخروج" variant="ghost" onPress={logout} />
+    </>
   );
 }

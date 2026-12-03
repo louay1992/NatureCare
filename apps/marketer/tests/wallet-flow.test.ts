@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { walletFlow } from "../src/live/storefront/walletFlow.ts";
-import { pickupRecords, walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
+import { pickupRecords, walletFilters, walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
 const withdrawal={id:"w1",amount:22000,status:"pending",requested_at:"2026-11-30T10:00:00Z"};
 test("pending pickup is held, paid pickup is out, cancelled/rejected pickup releases the hold",()=>{
   for(const [status,cancelled_by_owner,direction] of [["pending",false,"held"],["paid",false,"out"],["rejected",false,"released"],["pending",true,"released"]] as const) {
@@ -32,4 +32,23 @@ test("personal purchase holds, posted purchases and release are separate wallet 
  assert.equal(walletFlow(rows.find(r=>r.id==="1")!).direction,"held");
  assert.equal(walletFlow(rows.find(r=>r.id==="2")!).direction,"out");
  assert.equal(walletFlow(rows.find(r=>r.id==="3")!).direction,"released");
+});
+
+test("transfers with the investment wallet are named in the financial statement and carry their receipt id",()=>{
+  const statement={balance:70000,held:0,settings:{enabled:true,min:0,note:""},withdrawals:[],entries:[
+    {id:1,kind:"invest_transfer_out",amount:-50000,at:"2026-12-04T09:00:00Z",invest_transfer_id:"11111111-1111-4111-8111-111111111111"},
+    {id:2,kind:"invest_transfer_in",amount:20000,at:"2026-12-04T10:00:00Z",invest_transfer_id:"22222222-2222-4222-8222-222222222222"},
+    {id:3,kind:"order_profit",amount:2500,at:"2026-12-04T11:00:00Z"},
+  ]} satisfies WalletStatement;
+  const rows=walletRecords(statement,"all");
+  assert.deepEqual(rows.map(r=>[r.label,r.investTransfer??null]),[
+    ["ربح طلب مسلّم",null],
+    ["تحويل من محفظة استثماراتي","22222222-2222-4222-8222-222222222222"],
+    ["تحويل إلى محفظة استثماراتي","11111111-1111-4111-8111-111111111111"],
+  ]);
+  // The sign of the ledger entry decides the direction, as for every other movement.
+  assert.deepEqual(rows.map(r=>walletFlow(r).direction),["in","in","out"]);
+  // No new filter chip: they sit under «الكل» only, so the statement's filters are as before the section existed.
+  assert.equal(walletRecords(statement,"sales").length,1);
+  assert.deepEqual(Object.keys(walletFilters),["all","sales","rewards","deductions","returns","purchases","withdrawals","deposits"]);
 });

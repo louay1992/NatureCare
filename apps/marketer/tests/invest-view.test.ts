@@ -154,8 +154,10 @@ test("the section's route stack: forward, back, a result replacing its form, and
   stack = popRoute(stack)!;
   assert.deepEqual(stack.routes, [{ k: "hub" }]);
   assert.equal(popRoute(stack), null, "back from the root leaves the section");
-  const direct = returnTo(startStack({ k: "transfer" }), { k: "statement" });
-  assert.deepEqual(direct.routes.map((r) => r.k), ["transfer", "statement"]);
+  // A stack that did not start at the hub (a marketer's, opened from the Plus tab) leaves no finished form underneath.
+  const direct = returnTo(startStack({ k: "transferReceipt", id: "t1" }), { k: "statement" });
+  assert.deepEqual(direct.routes.map((r) => r.k), ["statement"]);
+  assert.deepEqual(returnTo(pushRoute(startStack({ k: "hub" }), { k: "transferReceipt", id: "t1" }), { k: "statement" }).routes.map((r) => r.k), ["hub", "statement"]);
   assert.equal(pushRoute(startStack({ k: "deposits" }), { k: "deposit", id: "d1", fresh: true }).move, "rise");
   assert.equal(pushRoute(startStack({ k: "deposits" }), { k: "deposit", id: "d1" }).move, "forward");
   assert.equal(routeTitle({ k: "statement" }), "سجل المحفظة");

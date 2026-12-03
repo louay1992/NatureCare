@@ -63,10 +63,20 @@ export const investApi = {
 export async function uploadProof(path: string, bytes: ArrayBuffer, mime: string): Promise<string> {
   let result;
   try {
-    result = await client.storage.from(PROOF_BUCKET).upload(path, bytes, { contentType: mime, upsert: true });
+    result = await client.storage.from(PROOF_BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
   } catch {
     throw new ServerError("تعذّر رفع الصورة. تحققي من الإنترنت وأعيدي المحاولة.", false, true);
   }
   if (result.error) throw new ServerError("تعذّر رفع الصورة. أعيدي المحاولة أو أرسلي الطلب دونها.", false, false);
   return result.data.path;
+}
+
+/** A short-lived address for a file of the private bucket she may read (the channel's QR image, her own proof).
+ * Null when it cannot be made: the screen then simply has no picture, and the code stays the way to pay. */
+export async function signedProofUrl(path: string, seconds = 600): Promise<string | null> {
+  if (!path || /^[a-z]+:/i.test(path) || path.includes("..")) return null;
+  try {
+    const result = await client.storage.from(PROOF_BUCKET).createSignedUrl(path, seconds);
+    return result.error ? null : result.data.signedUrl;
+  } catch { return null; }
 }

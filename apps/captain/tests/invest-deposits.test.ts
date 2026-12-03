@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  amountText, confirmOutcome, custodyChange, declineCheck, declineOutcome, declineReasons, depositChanges, depositCounts, depositEntry, depositFieldNames,
+  amountText, confirmOutcome, custodyChange, declineCheck, depositReversed, declineOutcome, declineReasons, depositChanges, depositCounts, depositEntry, depositFieldNames,
   depositLook, depositRefusal, depositTabs, depositWaiting, differenceWords, investNoticeKind, locateDeposit, openTotal, parseAmount, receiptOf,
   receiptShareText, receivedCheck, validDepositPage,
   type InvestDepositPage, type InvestDepositRow,
@@ -43,13 +43,13 @@ test("wallet deposits: the amount still to collect is shown only when every wait
 
 test("wallet deposits: every state the server sends has the captain's label, a meaning and an icon", () => {
   assert.deepEqual(depositLook(row(1)), { label: "بانتظار الاستلام", tone: "info", icon: "hourglass" });
-  assert.equal(depositLook(row(1, { status: "confirmed", status_label: "تم استلام الإيداع" })).tone, "success");
+  assert.equal(depositLook(row(1, { status: "confirmed", status_label: "تم الاستلام" })).tone, "success");
   assert.equal(depositLook(row(1, { status: "declined", status_label: "تعذّر الاستلام" })).tone, "warning");
   assert.equal(depositLook(row(1, { status: "cancelled", status_label: "أُلغي الطلب" })).tone, "neutral");
   // The server's own word wins; a state this version does not know is shown with it, never hidden or guessed.
   assert.equal(depositLook(row(1, { status_label: "بانتظارك" })).label, "بانتظارك");
   assert.deepEqual(depositLook(row(1, { status: "reversed", status_label: "صُحّح الإيداع" })), { label: "صُحّح الإيداع", tone: "neutral", icon: "info" });
-  assert.equal(depositLook(row(1, { status: "confirmed", status_label: "" })).label, "تم استلام الإيداع");
+  assert.equal(depositLook(row(1, { status: "confirmed", status_label: "" })).label, "تم الاستلام");
   assert.equal(depositWaiting(row(1)), true);
   assert.equal(depositWaiting(row(1, { status: "confirmed" })), false);
 });
@@ -123,10 +123,10 @@ test("wallet deposits: only a receipt in the contract's shape is a confirmation"
 });
 
 test("wallet deposits: a confirmed row gives the same receipt again (a lost reply, or the done list)", () => {
-  const done = row(31, { status: "confirmed", status_label: "تم استلام الإيداع", received: 150000, difference_reason: "دفعت ما معها", custody_before: 350000,
+  const done = row(31, { status: "confirmed", status_label: "تم الاستلام", received: 150000, difference_reason: "دفعت ما معها", custody_before: 350000,
     custody_after: 500000, confirmed_at: "2026-12-03T09:00:00Z", revision: 2 });
   assert.deepEqual(receiptOf(done), { id: "d31", deposit_no: 31, reference: "NC-DEP-31", name: "ريم العلي", requested: 200000, received: 150000, difference: -50000,
-    difference_reason: "دفعت ما معها", currency: "ل.س", custody_before: 350000, custody_after: 500000, confirmed_at: "2026-12-03T09:00:00Z" });
+    difference_reason: "دفعت ما معها", currency: "ل.س", custody_before: 350000, custody_after: 500000, confirmed_at: "2026-12-03T09:00:00Z", reversed: false });
   assert.equal(receiptOf(row(31)), null, "a waiting request has no receipt");
   assert.equal(receiptOf(row(31, { status: "confirmed", received: 200000 })), null, "without the server's custody figures there is no receipt");
   assert.equal(receiptOf(undefined), null);
@@ -241,4 +241,43 @@ test("wallet deposits: the shared receipt names what was handed over and never t
     currency: "ل.س", custody_before: 0, custody_after: 100000, confirmed_at: "2026-12-03T09:30:00Z",
   });
   assert.doesNotMatch(same, /الفرق|المطلوب بـ/);
+});
+
+test("wallet deposits: a deposit the administration corrected later stays in the list and says so plainly", () => {
+  // The row stays `confirmed` with `reversed: true`; the cash left his custody again by its own ledger entry.
+  const fixed = row(31, { status: "confirmed", status_label: "تم الاستلام", received: 200000, custody_before: 350000, custody_after: 550000,
+    confirmed_at: "2026-12-03T09:30:00Z", reversed: true });
+  assert.equal(depositReversed(fixed), true);
+  assert.deepEqual(depositLook(fixed), { label: "صحّحته الإدارة", tone: "warning", icon: "undo" });
+  // The receipt is still his receipt (what he took and how his custody moved then), marked as corrected.
+  const receipt = receiptOf(fixed);
+  assert.deepEqual([receipt?.received, receipt?.custody_after, receipt?.reversed], [200000, 550000, true]);
+  // Not reversed, an older server without the field, or a state that never took cash: nothing is marked.
+  const plain = row(32, { status: "confirmed", status_label: "تم الاستلام", received: 200000, custody_before: 0, custody_after: 200000, confirmed_at: "2026-12-03T09:30:00Z" });
+  assert.equal(depositReversed({ ...plain, reversed: false }), false);
+  assert.equal(depositReversed(plain), false);
+  assert.equal(receiptOf(plain)?.reversed, false);
+  assert.equal(depositReversed(row(33, { status: "declined", reversed: true })), false, "only a confirmed deposit can have been corrected");
+  assert.equal(depositLook({ ...plain, reversed: false }).label, "تم الاستلام");
+  // The shared receipt of a corrected deposit says it was corrected: it is no longer a proof of a standing deposit.
+  assert.match(receiptShareText(receipt!), /صحّحت الإدارة هذا الإيداع/);
+});
+
+test("wallet deposits: what the server's record says now decides the refusal, whatever error code came with it", () => {
+  // The server answers a request it moved to another captain with a plain «طلب الإيداع غير موجود» (no NC409): once
+  // both lists were read in full and it is in neither, it is no longer his, and he is not offered to confirm again.
+  const moved = depositRefusal({ code: "P0001", message: "طلب الإيداع غير موجود" }, null);
+  assert.deepEqual([moved.kind, moved.title, moved.retry], ["gone", "لم يعد هذا الطلب معك", "refresh"]);
+  assert.match(moved.detail, /لا تستلم المبلغ/);
+  // The same for a request cancelled meanwhile, or one already recorded, answered with any refusal.
+  const cancelled = depositRefusal({ code: "P0001", message: "x" }, row(31, { status: "cancelled", status_label: "أُلغي الطلب" }));
+  assert.deepEqual([cancelled.kind, cancelled.title], ["gone", "أُلغي طلب الإيداع"]);
+  assert.equal(depositRefusal({ message: "x" }, row(31, { status: "declined" }), "decline").kind, "gone");
+  // Not re-read (unknown), or still waiting: the server's own words stay, and he may try again.
+  const unknown = depositRefusal({ code: "P0001", message: "طلب الإيداع غير موجود" }, undefined);
+  assert.deepEqual([unknown.kind, unknown.detail, unknown.retry], ["other", "طلب الإيداع غير موجود", "review"]);
+  assert.equal(depositRefusal({ code: "P0001", message: "اكتب سبب اختلاف المبلغ المستلم عن المطلوب" }, row(31)).kind, "other");
+  // A switched-off section is told as such while the request still waits; a lost reply is never read as «gone».
+  assert.equal(depositRefusal({ code: "NC403", message: "قسم الاستثمار غير مفعّل حالياً" }, row(31)).kind, "off");
+  assert.equal(depositRefusal({ message: "تعذّر الاتصال بالخادم", network: true }, null).kind, "network");
 });

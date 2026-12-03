@@ -17,8 +17,10 @@ import { ServerError } from "../api";
 import { confirmOnDevice } from "../authProtection";
 import { vault } from "../vault";
 import { investApi } from "./api";
+import { limitedHome } from "./gate";
 import { accountName, directionShort, directionTitle, FINANCIAL_NAME, transferStatus, WALLET_NAME } from "./labels";
 import { AmountInput, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, ReceiptPaper, rtl, TermLine, when } from "./parts";
+import { usePreview } from "./preview";
 import { amountProblem, draftKey, flip, keepsDraft, lostReplyNote, movedNote, offNote, parseAmount, readDraft, writeOutcome, type PendingWrite } from "./rules";
 import { useBackGuard, useFocused, useForeground, useInvest } from "./session";
 import type { Direction, TransferPreview, TransferReceipt } from "./types";
@@ -36,18 +38,16 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   const feedback = useFeedback();
   const notify = useNotify();
   const currency = home.currency;
-  const [direction, setDirection] = useState<Direction>(startDirection ?? "to_invest");
+  // An account that is no longer eligible can only move its available money out (the server refuses the other way).
+  const limited = limitedHome(home);
+  const [direction, setDirection] = useState<Direction>(limited ? "to_wallet" : startDirection ?? "to_invest");
   const [raw, setRaw] = useState(startAmount ? String(startAmount) : "");
   const [touched, setTouched] = useState(!!startAmount);
   const [step, setStep] = useState<"amount" | "review">("amount");
-  const [preview, setPreview] = useState<TransferPreview | null>(null);
-  const [previewing, setPreviewing] = useState(false);
-  const [previewError, setPreviewError] = useState<{ message: string; connection: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Draft | null | undefined>(undefined);
-  const flight = useRef(0);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const key = draftKey(owner, "transfer");
@@ -62,29 +62,13 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   const amount = parseAmount(raw);
   const sourceAvailable = direction === "to_invest" ? home.financial.available : home.wallet.withdrawable;
   const problem = amountProblem(amount, {}, currency, touched);
-  const ask = useCallback(async (askDirection: Direction, askAmount: number) => {
-    const mine = ++flight.current;
-    setPreviewing(true); setPreviewError(null);
-    try {
-      const next = await investApi.transferPreview(askDirection, askAmount);
-      if (alive.current && mine === flight.current) { setPreview(next); setPreviewing(false); }
-    } catch (failure) {
-      if (!alive.current || mine !== flight.current) return;
-      const known = failure as ServerError;
-      setPreview(null); setPreviewing(false);
-      setPreviewError({ message: known.message || "تعذّرت معاينة التحويل.", connection: !!known.connection });
-    }
-  }, []);
-  // The preview follows what she typed after a short pause; an older answer never replaces a newer question.
-  useEffect(() => {
-    if (pending !== null || done || busy) return;
-    if (amount == null || amount <= 0) { flight.current++; setPreview(null); setPreviewing(false); setPreviewError(null); return; }
-    setPreviewing(true);
-    const timer = setTimeout(() => void ask(direction, amount), 350);
-    return () => clearTimeout(timer);
-  }, [direction, amount, pending, done, busy, ask]);
-
-  const matches = !!preview && preview.direction === direction && preview.amount === amount && !previewing;
+  // The preview follows what she typed after a short pause; an older answer never replaces a newer question. It stays
+  // on screen while the transfer is being sent, and is asked again when the server says the figures moved.
+  const asked = usePreview<TransferPreview>(pending === null && amount != null && amount > 0 ? `${direction}:${amount}` : null,
+    () => investApi.transferPreview(direction, amount!), 350);
+  const preview = asked.data;
+  const previewing = asked.loading;
+  const matches = !!preview;
   const allowed = matches && preview.allowed;
   useBackGuard(() => {
     if (busy) return true;
@@ -121,7 +105,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
       if (outcome === "lost") { setPending(draft); setStep("amount"); return; }
       setPending(null);
       setError(outcome === "moved" ? movedNote : outcome === "off" ? offNote : known.message || "تعذّر تنفيذ التحويل.");
-      if (outcome === "moved" || outcome === "off") { setStep("amount"); changed(); if (amount != null && amount > 0) void ask(direction, amount); }
+      if (outcome === "moved" || outcome === "off") { setStep("amount"); changed(); asked.again(); }
     }
   }
   async function dropPending() {
@@ -170,7 +154,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     )}>
       {!!reason && !reviewing && <Banner tone="info" animate={false} message={reason} />}
       <TransferRoute testID="invest-transfer-route" accounts={accounts} reversed={direction === "to_wallet"} busy={busy} done={done} active={focused && foreground}
-        onSwap={reviewing ? undefined : () => { feedback(); setDirection(flip(direction)); setError(""); }} />
+        onSwap={reviewing || limited ? undefined : () => { feedback(); setDirection(flip(direction)); setError(""); }} />
       {!reviewing && (
         <View style={{ gap: space.sm }}>
           <AmountInput testID="invest-transfer-amount" label="مبلغ التحويل" currency={currency} raw={raw} onRaw={(next) => { setRaw(next); setTouched(true); setError(""); }}
@@ -221,10 +205,10 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
       {short && direction === "to_invest" && (
         <TermLine text="يمكنكِ الإيداع في محفظة استثماراتي مباشرة من «إيداع» إن لم يكفِ رصيدكِ المالي." />
       )}
-      {!!previewError && !previewing && (
-        previewError.connection
-          ? <LoadProblem testID="invest-preview-problem" connection message="" onRetry={() => { if (amount != null) void ask(direction, amount); }} />
-          : <Banner tone="danger" message={previewError.message} action={{ title: "إعادة المعاينة", onPress: () => { if (amount != null) void ask(direction, amount); } }} />
+      {!!asked.error && (
+        asked.connection
+          ? <LoadProblem testID="invest-preview-problem" connection message="" onRetry={asked.again} />
+          : <Banner tone="danger" message={asked.error} action={{ title: "إعادة المعاينة", onPress: asked.again }} />
       )}
       {reviewing && <TermLine text="يُنفَّذ التحويل فوراً بين حسابيكِ. للتراجع عنه أجري تحويلاً معاكساً." />}
       {!!error && <Banner tone="danger" message={error} />}
@@ -234,22 +218,23 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
 
 /** The receipt of a transfer: right after the server confirmed it (`fresh`), or reopened from a statement. */
 export function TransferReceiptScreen({ id, fresh }: { id: string; fresh: boolean }) {
-  const { home, hidden, nav } = useInvest();
+  const { home, hidden, homeTitle, nav } = useInvest();
   const [receipt, setReceipt] = useState<TransferReceipt | undefined>(() => justConfirmed.get(id));
   const [failure, setFailure] = useState<{ message: string; connection: boolean } | null>(null);
   const [loading, setLoading] = useState(!receipt);
-  const load = useCallback(async () => {
-    setLoading(true); setFailure(null);
-    try { setReceipt(await investApi.transferReceipt(id)); }
-    catch (problem) { const known = problem as ServerError; setFailure({ message: known.message || "تعذّر فتح الإيصال.", connection: !!known.connection }); }
-    finally { setLoading(false); }
-  }, [id]);
-  useEffect(() => { if (!justConfirmed.has(id)) void load(); }, [id, load]);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const read = useCallback(() => investApi.transferReceipt(id).then(
+    (next) => { if (alive.current) { setReceipt(next); setFailure(null); setLoading(false); } },
+    (problem: ServerError) => { if (alive.current) { setFailure({ message: problem?.message || "تعذّر فتح الإيصال.", connection: !!problem?.connection }); setLoading(false); } },
+  ), [id]);
+  const load = () => { setLoading(true); setFailure(null); return read(); };
+  useEffect(() => { if (!justConfirmed.has(id)) void read(); }, [id, read]);
   if (!receipt) return <Page>{failure && !loading ? <LoadProblem connection={failure.connection} message={failure.message} onRetry={() => void load()} /> : <DetailSkeleton rows={6} />}</Page>;
   const currency = receipt.currency || home.currency;
   return (
     <Page testID="invest-transfer-receipt" footer={<>
-      <Button title="العودة إلى استثماري" onPress={nav.exit} />
+      <Button title={homeTitle} onPress={nav.exit} />
       <Button variant="ghost" title="سجل المحفظة" onPress={() => nav.returnTo({ k: "statement" })} />
     </>}>
       <ReceiptPaper testID="invest-receipt-paper" fresh={fresh} title={fresh ? "تم التحويل" : "إيصال تحويل داخلي"} reference={receipt.reference}>

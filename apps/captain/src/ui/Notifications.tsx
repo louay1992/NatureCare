@@ -11,6 +11,7 @@ import {
   RtlStrip,
 } from "./primitives";
 import { date } from "../domain/model";
+import { investNoticeKind } from "../domain/invest-deposits";
 import type { Notice, Snapshot } from "../domain/types";
 
 const byKind: Record<string, string> = {
@@ -44,7 +45,11 @@ const categories = [
   ["peers", "بين الكباتن", "box"],
   ["transfers", "مناقلات", "truck"],
   ["invoices", "فواتير", "receipt"],
+  // Wallet deposit requests assigned to this captain (investment section): shown only when he has that task.
+  ["deposits", "إيداعات", "walletin"],
 ];
+/** A notice's category: the fixed kinds, then any kind of the wallet-deposit family the server sends. */
+const categoryOf = (kind: string) => byKind[kind] || (investNoticeKind(kind) ? "deposits" : undefined);
 
 export function notificationUnread(n: Notice, email?: string) {
   return !(n.read_by || []).includes((email || "").toLowerCase());
@@ -61,6 +66,7 @@ export function NotificationsPanel({
   onStockRequest,
   onTransfer,
   onInvoice,
+  onInvestDeposits,
 }: {
   data: Snapshot;
   readonly: boolean;
@@ -72,6 +78,8 @@ export function NotificationsPanel({
   onStockRequest?: (id: string) => void;
   onTransfer?: () => void;
   onInvoice?: () => void;
+  /** Opens «إيداعات المحفظة»; absent when the captain has no such task (older server, section off, never assigned). */
+  onInvestDeposits?: () => void;
 }) {
   const { colors, s } = useTheme();
   const [filter, setFilter] = useState("all");
@@ -84,7 +92,7 @@ export function NotificationsPanel({
   const rows = data.notifications.filter(
     (n) =>
       filter === "all" ||
-      (filter === "unread" ? unread(n) : filter === "read" ? !unread(n) : byKind[n.kind] === filter),
+      (filter === "unread" ? unread(n) : filter === "read" ? !unread(n) : categoryOf(n.kind) === filter),
   );
   const read = (ids: string[]) => {
     if (readonly || busy || !ids.length) return;
@@ -112,7 +120,8 @@ export function NotificationsPanel({
         )}
       </View>
       <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
-        {categories.filter(([key]) => key !== "peers" || data.peerAvailable).map(([key, label]) => (
+        {categories.filter(([key]) => (key !== "peers" || data.peerAvailable)
+          && (key !== "deposits" || !!onInvestDeposits || data.notifications.some((n) => investNoticeKind(n.kind)))).map(([key, label]) => (
           <Pressable
             key={key}
             accessibilityRole="button"
@@ -146,21 +155,23 @@ export function NotificationsPanel({
         rows.slice(0, limit).map((n, index) => {
           const isUnread = unread(n);
           const open = expanded === n.id;
-          const category = categories.find(([key]) => key === byKind[n.kind]);
+          const category = categories.find(([key]) => key === categoryOf(n.kind));
+          // The investment section's correction notice comes as «warning»; the older notices say «warn». Same meaning.
+          const level = n.level === "warning" ? "warn" : n.level;
           const tone =
-            n.level === "danger"
+            level === "danger"
               ? colors.red
-              : n.level === "warn"
+              : level === "warn"
                 ? colors.warning
-                : n.level === "success"
+                : level === "success"
                   ? colors.green
                   : colors.primary;
           const iconFill =
-            n.level === "danger"
+            level === "danger"
               ? colors.dangerFill
-              : n.level === "warn"
+              : level === "warn"
                 ? colors.warningFill
-                : n.level === "success"
+                : level === "success"
                   ? colors.successFill
                   : colors.soft;
           return (
@@ -245,6 +256,9 @@ export function NotificationsPanel({
               </View>}
               {open && n.inventory_invoice_id && onInvoice && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
                 <Button label="عرض فواتير المنتجات" icon="receipt" outline onPress={onInvoice} />
+              </View>}
+              {open && investNoticeKind(n.kind) && onInvestDeposits && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
+                <Button label="عرض إيداعات المحفظة" icon="walletin" outline onPress={onInvestDeposits} />
               </View>}
             </Card>
             </Stagger>

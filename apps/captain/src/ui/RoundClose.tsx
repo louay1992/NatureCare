@@ -9,7 +9,7 @@ import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
 import { api, ConflictError } from "../services/api";
 import { money } from "../domain/model";
-import { clock, when, windowLabel, type Round, type RoundSummary } from "../domain/operations34";
+import { clock, roundMoneyRows, when, windowLabel, type Round, type RoundSummary } from "../domain/operations34";
 
 function Appear({ index, children }: { index: number; children: React.ReactNode }) {
   const motion = useMotion();
@@ -100,10 +100,10 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
               <Pressable testID="round-money" accessibilityRole="button" onPress={() => onLedger({ from: day(p.from), to: day(p.to) })}
                 style={({ pressed }) => [s.card, { gap: 6, opacity: pressed ? 0.9 : 1 }]}>
                 <Text style={{ fontWeight: "700" }}>المطلوب تسليمه للإدارة ({p.currency})</Text>
-                {[["رصيد بداية الجولة", p.money.opening], ["+ التحصيل الفعلي", p.money.collections],
-                  // Peer rows only on a server that has peer operations; an older server never reports them as zero.
-                  ...(p.money.peer_in == null ? [] : [["+ تحويلات الكباتن الواردة", p.money.peer_in], ["− تحويلات الكباتن الصادرة", -(p.money.peer_out || 0)]]), ["− طلبات القبض المنفذة", -p.money.pickups], ["− التسديدات", -p.money.payments], ["− أجور طلبات مدفوعة من الرصيد", -(p.money.wallet_fees ?? 0)], ["± التسويات", p.money.adjustments]].map(([k, v]) => (
-                  <View key={k as string} style={s.row}><Text style={[s.muted, { flex: 1 }]}>{k as string}</Text><Text style={{ fontVariant: ["tabular-nums"] }}>{m(Number(v))}</Text></View>
+                {/* One rule builds the lines (roundMoneyRows): peer rows only on a server that has peer operations, and the
+                    wallet deposits line only in a round that has them, so the lines always add up to «المطلوب الآن». */}
+                {roundMoneyRows(p.money).map(([k, v]) => (
+                  <View key={k} style={s.row}><Text style={[s.muted, { flex: 1 }]}>{k}</Text><Text style={{ fontVariant: ["tabular-nums"] }}>{m(v)}</Text></View>
                 ))}
                 <View style={s.hr} />
                 <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>المطلوب الآن</Text><Text testID="round-closing" style={{ fontWeight: "700", fontSize: 22, fontVariant: ["tabular-nums"] }}>{m(p.money.closing)}</Text></View>

@@ -2,7 +2,7 @@
 // session (shown at once on a return visit and refreshed quietly), whether this account ever saw the section open on
 // this phone, and her choice to hide the wallet's amounts. Nothing here is a balance of its own: every figure is the
 // server's, and a failed refresh marks the copy as not current instead of dropping it.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { vault } from "../vault";
 import { readHome } from "./api";
@@ -53,13 +53,16 @@ export type GateReading = {
 export function useInvestGate(owner: string, turn = 0): GateReading {
   useWatch();
   const [gate, setGate] = useState<Gate | undefined>(undefined);
-  const [loading, setLoading] = useState(true);
+  // The `turn` the latest answer belongs to, and whether she asked for a refresh by hand: together they say «loading».
+  const [answered, setAnswered] = useState(-1);
+  const [asking, setAsking] = useState(false);
   const alive = useRef(true);
   const flight = useRef(0);
+  const turnNow = useRef(turn);
+  useEffect(() => { turnNow.current = turn; });
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const refresh = useCallback(async () => {
+  const ask = useCallback(async (forTurn: number) => {
     const mine = ++flight.current;
-    setLoading(true);
     await primeInvest(owner);
     const next = await readHome();
     if (next.k === "open") {
@@ -69,13 +72,20 @@ export function useInvestGate(owner: string, turn = 0): GateReading {
       homes.delete(owner);
       if (seenOpen.get(owner)) { seenOpen.set(owner, false); void vault.remove(investGateKey(owner)).catch(() => {}); }
     }
-    if (alive.current && mine === flight.current) { setGate(next); setLoading(false); }
+    if (alive.current && mine === flight.current) { setGate(next); setAnswered(forTurn); setAsking(false); }
     announce();
     return next;
   }, [owner]);
-  useEffect(() => { void refresh(); }, [refresh, turn]);
+  useEffect(() => { void ask(turn); }, [ask, turn]);
+  const refresh = useCallback(() => { setAsking(true); return ask(turnNow.current); }, [ask]);
   const home = gate?.k === "open" ? gate.home : homes.get(owner);
-  return { view: gateView(gate, seenOpen.get(owner) === true, !!home), gate, home, stale: gate?.k === "error" && !!home, loading, refresh };
+  return { view: gateView(gate, seenOpen.get(owner) === true, !!home), gate, home, stale: gate?.k === "error" && !!home, loading: asking || answered !== turn, refresh };
+}
+
+/** Whether this account last read the section as open (for the tab's spoken hint; no call is made). */
+export function useInvestOpen(owner: string) {
+  useWatch();
+  return seenOpen.get(owner) === true;
 }
 
 /** Her own switch for the wallet's amounts, kept per account on this phone. */
@@ -106,7 +116,8 @@ export type InvestNav = {
   pop: () => void;
   replace: (route: InvestRoute) => void;
   returnTo: (route: InvestRoute) => void;
-  /** Leaves the section (back to NatureCare Plus, or to the supervisor's shop). */
+  /** Back to the start: the hub when the section is rooted at it (a supervisor), otherwise out to where she came from
+   * (the «استثماري» tab of NatureCare Plus, or the financial wallet). */
   exit: () => void;
 };
 export type InvestSession = {
@@ -122,6 +133,8 @@ export type InvestSession = {
   /** A write was confirmed: refresh the home and tell the lists. */
   changed: () => void;
   refreshHome: () => Promise<void>;
+  /** The title of the `nav.exit` action on a receipt («العودة إلى استثماري», or to the financial wallet). */
+  homeTitle: string;
   nav: InvestNav;
 };
 
@@ -147,7 +160,7 @@ export function useBackGuard(guard: BackGuard) {
   const register = useContext(Guard);
   const focused = useFocused();
   const latest = useRef(guard);
-  latest.current = guard;
+  useEffect(() => { latest.current = guard; });
   useEffect(() => {
     if (!focused) return;
     const own: BackGuard = () => latest.current();
@@ -160,40 +173,56 @@ export type Loaded<T> = { data: T | undefined; error: string; connection: boolea
 /**
  * Reads something for a screen: a skeleton on the first load, content kept during a refresh and after a failed one,
  * and a quiet re-read when the screen comes back into view after a confirmed write (`stamp` grew meanwhile).
+ * `deps` are plain values (an id, a tab, a filter key): a change of them is a new question, and the old answer is
+ * never shown for it.
  */
 export function useLoaded<T>(read: () => Promise<T>, deps: unknown[]): Loaded<T> {
   const { stamp } = useInvest();
   const focused = useFocused();
-  const [state, setState] = useState<{ data: T | undefined; error: string; connection: boolean; loading: boolean; refreshing: boolean }>(
-    { data: undefined, error: "", connection: false, loading: true, refreshing: false });
+  const question = deps.map((dep) => String(dep)).join("\u0001");
+  const [box, setBox] = useState<{ question: string; data: T | undefined; error: string; connection: boolean }>({ question, data: undefined, error: "", connection: false });
+  const [asked, setAsked] = useState(false);
   const alive = useRef(true);
   const flight = useRef(0);
   const readAt = useRef(-1);
+  const stampNow = useRef(stamp);
   const reader = useRef(read);
-  reader.current = read;
+  useEffect(() => { reader.current = read; stampNow.current = stamp; });
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const load = useCallback(async (quiet: boolean) => {
+  const fetchNow = useCallback(async (forQuestion: string) => {
     const mine = ++flight.current;
-    setState((current) => ({ ...current, error: "", loading: current.data === undefined, refreshing: current.data !== undefined && !quiet }));
     try {
       const data = await reader.current();
-      if (alive.current && mine === flight.current) setState({ data, error: "", connection: false, loading: false, refreshing: false });
+      if (alive.current && mine === flight.current) { setBox({ question: forQuestion, data, error: "", connection: false }); setAsked(false); }
     } catch (problem) {
       const failure = problem as { message?: string; connection?: boolean };
       if (alive.current && mine === flight.current) {
-        setState((current) => ({ ...current, error: failure.message || "تعذّر التحميل. أعيدي المحاولة.", connection: !!failure.connection, loading: false, refreshing: false }));
+        setBox((current) => ({ question: forQuestion, data: current.question === forQuestion ? current.data : undefined,
+          error: failure.message || "تعذّر التحميل. أعيدي المحاولة.", connection: !!failure.connection }));
+        setAsked(false);
       }
     }
   }, []);
   // The first read, and a new read when what is asked for changes (a filter, a tab).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { readAt.current = stamp; setState((current) => ({ ...current, data: undefined, loading: true })); void load(true); }, deps);
+  useEffect(() => { readAt.current = stampNow.current; void fetchNow(question); }, [question, fetchNow]);
+  // Back in view after a confirmed write: a quiet re-read.
   useEffect(() => {
     if (!focused || readAt.current === stamp || readAt.current < 0) return;
     readAt.current = stamp;
-    void load(true);
-  }, [focused, stamp, load]);
-  const reload = useCallback(() => load(false), [load]);
-  const set = useCallback((data: T) => setState({ data, error: "", connection: false, loading: false, refreshing: false }), []);
-  return useMemo(() => ({ ...state, reload, set }), [state, reload, set]);
+    void fetchNow(question);
+  }, [focused, stamp, question, fetchNow]);
+  const mine = box.question === question;
+  const data = mine ? box.data : undefined;
+  const error = mine ? box.error : "";
+  const connection = mine && box.connection;
+  // She asked again by hand: the failure clears (the skeleton returns for a first read), content stays during a refresh.
+  const reload = useCallback(() => {
+    setBox((current) => (current.question === question ? { ...current, error: "" } : current));
+    setAsked(true);
+    return fetchNow(question);
+  }, [question, fetchNow]);
+  const set = useCallback((next: T) => setBox({ question, data: next, error: "", connection: false }), [question]);
+  const loading = data === undefined && !error;
+  const refreshing = asked && data !== undefined;
+  return useMemo(() => ({ data, error, connection, loading, refreshing, reload, set }), [data, error, connection, loading, refreshing, reload, set]);
 }

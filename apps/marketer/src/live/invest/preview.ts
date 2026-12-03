@@ -22,7 +22,7 @@ export function usePreview<T>(question: string | null, read: () => Promise<T>, p
   const flight = useRef(0);
   const alive = useRef(true);
   const reader = useRef(read);
-  reader.current = read;
+  useEffect(() => { reader.current = read; });
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     const mine = ++flight.current;
