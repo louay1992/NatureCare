@@ -24,7 +24,9 @@ export function useBell({ notices, unread, mode, visit, item = "bell" }: {
     if (notices) dispatch({ type: "notices", notices, unread, at: Date.now() });
   }, [notices, unread]);
   useEffect(() => { dispatch({ type: "mode", mode, at: Date.now() }); }, [mode]);
-  useEntrance(visit, item, () => dispatch({ type: "enter", at: Date.now() }));
+  // The entrance waits for the first list of notices: entering before it would bow over a count still at 0, and the
+  // short ring for what is waiting would never play at launch (round-2 review).
+  useEntrance(notices ? visit : undefined, item, () => dispatch({ type: "enter", at: Date.now() }));
   return { state, press: () => dispatch({ type: "press", at: Date.now() }), enter: () => dispatch({ type: "enter", at: Date.now() }) };
 }
 
