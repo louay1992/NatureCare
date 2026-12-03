@@ -44,8 +44,8 @@ export function editForm(kind,id,d){
    +text('note','ملاحظة (اختيارية)');
   note='عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من رصيد هذا الكابتن.';
  }
- if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة',r.name,'text','required maxlength="120"')+check('active','المحافظة فعالة',r.active);}
- if(kind==='area'){r=d.areas.find(x=>x.id===id)||{active:true};title=id?'تعديل المنطقة':'منطقة توصيل جديدة';body=field('name','اسم المنطقة',r.name,'text','required maxlength="120"')+choice('province_id','المحافظة',d.provinces,r.province_id)+field('delivery_fee','أجرة التوصيل (ل.س)',r.delivery_fee??'','number','required min="0" step="0.01"')+(id?check('active','المنطقة فعالة',r.active):'');note='تُحدَّد مناطق التوصيل من إعدادات الكابتن.';}
+ if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة · حتى 40 حرفاً',r.name,'text','required maxlength="40"')+check('active','المحافظة فعالة',r.active);}
+ if(kind==='area'){r=d.areas.find(x=>x.id===id)||{active:true};title=id?'تعديل المنطقة':'منطقة توصيل جديدة';body=field('name','اسم المنطقة · حتى 60 حرفاً',r.name,'text','required maxlength="60"')+choice('province_id','المحافظة',d.provinces,r.province_id)+field('delivery_fee','أجرة التوصيل (ل.س)',r.delivery_fee??'','number','required min="0" step="0.01"')+(id?check('active','المنطقة فعالة',r.active):'');note='تُحدَّد مناطق التوصيل من إعدادات الكابتن.';}
  if(kind==='captain-areas'){
   const captain=d.captains.find(c=>c.id===id);
   title='إعدادات الكابتن · '+captain.name;

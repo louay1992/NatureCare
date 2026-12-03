@@ -5,6 +5,9 @@
 // letter headers, «غرس الدبوس» and the values landing in both fields, the order sent with that area, and the next
 // order starting empty again. Ten governorates and about fifty areas stand in for the twenty and two hundred to come.
 // REVIEW_PLACE=1 [DESIGN_THEME=night] [DESIGN_TEXT_SIZE=larger] [REDUCED_MOTION=1] node tests/e2e/web-journey.cjs <web export> <evidence directory>
+// PLACE_DATA=worst or PLACE_DATA=empty swaps in the worst case instead (owner, «أصلح الكل», 3 December 2026): governorate
+// names at the console's 40-character cap and longer, a 150-area governorate, names that start with a Latin letter or a
+// digit, an area name at the 60-character cap, and a catalogue with no area at all.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,11 +25,32 @@ const PLACES = {
   "درعا": ["درعا المحطة"],
   "السويداء": [],
 };
+// The worst case the console and the database still allow (names were up to 100 and 120 characters before the caps).
+const LONG_PROVINCE = "ريف دمشق الغربي - قطنا وكناكر وسعسع وبيت جن ومزرعة بيت جن وكفر حور وبيت سابر والحسينية وعرطوز";
+const LONG_AREA = "مشروع دمر - الجزيرة الخامسة - خلف مدرسة الحرية - مقابل حديقة";
+const DAMASCUS = ["المزة", "مزة جبل", "كفرسوسة", "المالكي", "أبو رمانة", "الشعلان", "باب توما", "القصاع", "الحميدية", "ركن الدين", "المهاجرين", "برزة",
+  "القابون", "دمّر", "الميدان", "الشاغور", "ساروجة", "العدوي", "Mezzeh Villas", "17 نيسان", "Dummar", "الصالحية (الشيخ محي الدين)", LONG_AREA,
+  ...Array.from({ length: 127 }, (_, i) => ["حي", "ضاحية", "مساكن", "جادة", "تنظيم", "بستان", "سوق", "طريق"][i % 8] + " " +
+    ["النور", "الورد", "الياسمين", "السلام", "الربيع", "الزيتون", "الجلاء", "الفيحاء", "الأمين", "القدم", "الزهور", "الشهداء", "التضامن", "الطيران", "النهضة", "الكرامة"][Math.floor(i / 8)])];
+const DATASETS = {
+  usual: PLACES,
+  worst: {
+    "دمشق": DAMASCUS,
+    [LONG_PROVINCE]: ["قطنا", "كناكر", "سعسع", "بيت جن", "كفر حور", "عرطوز", "الحسينية", "بيت سابر", "مزرعة بيت جن", "دير ماكر", "حينة"],
+    "حلب - المدينة": ["الحمدانية", "حلب الجديدة", "الجميلية", "العزيزية", "السبيل", "الزهراء", "الشهباء", "الفرقان", "الموكامبو", "السريان", "الميريديان"],
+    "حلب - الريف الشمالي": ["إعزاز"],
+    "حمص": ["الحميدية", "باب السباع", "الوعر"], "حماة": [], "اللاذقية": ["الزراعة"], "طرطوس": ["الكورنيش", "المشبكة"], "إدلب": ["أريحا"],
+    "درعا": ["درعا المحطة"], "السويداء": [], "دير الزور": ["الجورة", "القصور"], "الحسكة": ["تل حجر"], "القنيطرة": ["خان أرنبة"], "الرقة": [],
+  },
+  empty: {},
+};
+const DATA = process.env.PLACE_DATA || "usual";
 
 function createPlaceFixture() {
   const now = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60000).toISOString();
-  const provinces = Object.keys(PLACES).map((name, i) => ({ id: "pv" + i, name }));
-  const areas = provinces.flatMap((province) => PLACES[province.name].map((name, i) => ({ id: `${province.id}-a${i}`, name, province_id: province.id, delivery_fee: 5000 })));
+  const places = DATASETS[DATA];
+  const provinces = Object.keys(places).map((name, i) => ({ id: "pv" + i, name }));
+  const areas = provinces.flatMap((province) => places[province.name].map((name, i) => ({ id: `${province.id}-a${i}`, name, province_id: province.id, delivery_fee: 5000 })));
   const areaId = (province, name) => areas.find((a) => a.name === name && a.province_id === provinces.find((p) => p.name === province).id).id;
   const order = (id, no, minutesAgo, phone, name, province, area) => ({ id, order_no: no, status: "delivered", customer_name: name, customer_phone: phone,
     customer_address: area, created_at: now(minutesAgo), delivery_fee: 5000, items_total: 50000, total: 55000, assignment_reason: null, province, area,
@@ -36,8 +60,10 @@ function createPlaceFixture() {
     catalog: { categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces, areas,
       products: [{ id: "p1", name: "كريم مرطّب", category_id: "c1", description: "منتج للعناية اليومية", price: 45000, max_profit: 5000, max_order_qty: 20, media: [] }] },
     // Her recent areas: المزة, جرمانا, الحمدانية; the customer 0933111222 last ordered to كفرسوسة.
-    orders: [order("o3", 403, 30, "0944000111", "سلمى", "دمشق", "المزة"), order("o2", 402, 90, "0955000222", "ريم", "ريف دمشق", "جرمانا"),
-      order("o1", 401, 300, "0933111222", "هبة الشامي", "دمشق", "كفرسوسة"), order("o0", 400, 600, "0966000333", "لمى", "حلب", "الحمدانية")],
+    orders: DATA === "empty" ? [] : DATA === "worst"
+      ? [order("o2", 402, 90, "0955000222", "ريم", "دمشق", "Mezzeh Villas"), order("o0", 400, 600, "0966000333", "لمى", LONG_PROVINCE, "مزرعة بيت جن")]
+      : [order("o3", 403, 30, "0944000111", "سلمى", "دمشق", "المزة"), order("o2", 402, 90, "0955000222", "ريم", "ريف دمشق", "جرمانا"),
+        order("o1", 401, 300, "0933111222", "هبة الشامي", "دمشق", "كفرسوسة"), order("o0", 400, 600, "0966000333", "لمى", "حلب", "الحمدانية")],
   };
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();
@@ -77,13 +103,15 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   const reach = async (row, over) => {
     const box = await over.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    for (let i = 0; i < 24 && !(await row.isVisible()); i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(80); }
+    for (let i = 0; i < 90 && !(await row.isVisible()); i++) { await page.mouse.wheel(0, 240); await page.waitForTimeout(70); }
     await row.waitFor();
   };
   // On screen and below the sheet's search field, not merely somewhere in the page.
   const onScreen = async (row, field) => {
     const box = await row.boundingBox(), top = await field.boundingBox();
-    return !!box && box.y >= top.y + top.height && box.y + box.height <= page.viewportSize().height;
+    // The window's own size: a recording drawn at device scale (RECORD_SCALE) has no emulated viewport.
+    const height = page.viewportSize()?.height ?? await page.evaluate(() => innerHeight);
+    return !!box && box.y >= top.y + top.height && box.y + box.height <= height;
   };
   const sheet = heading("أين يصل الطلب؟");
   const search = page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true });
@@ -125,8 +153,10 @@ async function runPlaceReview({ page, shot, out, fixture }) {
     await page.fill('input[aria-label="اسم الزبون"]', customer);
     await page.fill('input[aria-label="رقم موبايل الزبون"]', phone);
     await button("التالي").click();
-    await button("اختاري المحافظة").waitFor();
+    // With no governorate at all, the form asks only for the area.
+    await button(DATA === "empty" ? "اختاري المنطقة" : "اختاري المحافظة").waitFor();
   };
+  if (DATA !== "usual") { await worstCase({ page, shot, out, report, startOrder, button, radio, heading, sheet, reach, onScreen }); return; }
 
   // 1) A new order: both fields wait for her, and skipping them says so.
   await startOrder("هبة الشامي", "0933 111 222");
@@ -185,7 +215,7 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   // 4) A governorate's areas: the tile becomes the header, the areas under letter headers (more than twelve).
   await button("دمشق").click();
   if (!reduced) { await page.waitForTimeout(120); await frame("place-05a-flight"); }
-  await button("رجوع إلى المحافظات").waitFor();
+  await button("رجوع إلى المحافظات، دمشق").waitFor();
   await page.waitForTimeout(400);
   await radio("أبو رمانة").waitFor();
   for (const letter of ["أ", "ب"]) await page.getByRole("heading", { name: letter, exact: true }).first().waitFor();
@@ -193,14 +223,14 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   await shot("place-05-province");
   await reach(radio("المزة"), radio("أبو رمانة"));
   await page.getByRole("heading", { name: "م", exact: true }).first().waitFor();
-  await button("رجوع إلى المحافظات").click();
+  await button("رجوع إلى المحافظات، دمشق").click();
   await button("حمص").click();
   await radio("باب السباع").waitFor();
   assert.equal(await page.getByRole("heading", { name: "ب", exact: true }).count(), 0, "a short list has no letter headers");
   await shot("place-05b-province-short");
-  await button("رجوع إلى المحافظات").click();
+  await button("رجوع إلى المحافظات، حمص").click();
   await button("دمشق").click();
-  await button("رجوع إلى المحافظات").waitFor();
+  await button("رجوع إلى المحافظات، دمشق").waitFor();
   const inDamascus = page.getByRole("textbox", { name: "ابحثي في مناطق دمشق", exact: true });
   // Damascus and its countryside are easily mixed up: nothing here, so the other governorates answer, each named.
   await inDamascus.fill("جرمانا");
@@ -213,9 +243,9 @@ async function runPlaceReview({ page, shot, out, fixture }) {
   await visible("لا نتائج في مناطق دمشق ولا في غيرها").waitFor();
   await button("تصفّح المحافظات").click();
   await button("ريف دمشق").waitFor();
-  await button("رجوع إلى المحافظات").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^رجوع إلى المحافظات،/ }).waitFor({ state: "detached" });
   await button("دمشق").click();
-  await button("رجوع إلى المحافظات").waitFor();
+  await button("رجوع إلى المحافظات، دمشق").waitFor();
   await inDamascus.fill("كفر");
   await radio("كفرسوسة").waitFor();
   assert.equal(await radio("قدسيا، ريف دمشق").count(), 0, "inside a governorate the search keeps to its areas while they match");
@@ -276,3 +306,110 @@ async function runPlaceReview({ page, shot, out, fixture }) {
 }
 
 module.exports = { createPlaceFixture, runPlaceReview };
+
+// The worst case (PLACE_DATA=worst or empty): each check below failed before the fixes of 3 December 2026.
+async function worstCase({ page, shot, out, report, startOrder, button, radio, heading, sheet, reach, onScreen }) {
+  const mark = (check) => { report.checks.push(check); console.log("place-worst:", check); };
+  const vw = page.viewportSize()?.width ?? await page.evaluate(() => innerWidth);
+  const inside = (box) => !!box && box.x >= -1 && box.x + box.width <= vw + 1;
+  report.data = DATA;
+  await startOrder("هبة الشامي", "0933111222");
+
+  if (DATA === "empty") {
+    await button("اختاري المنطقة").click();
+    await sheet.waitFor();
+    await page.getByText("لم تُضف مناطق التوصيل بعد", { exact: true }).waitFor();
+    await page.getByText("أعيدي المحاولة لاحقاً، أو تواصلي مع الدعم.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("textbox", { name: /^ابحثي/ }).count(), 0, "no search over nothing");
+    await page.waitForTimeout(500);
+    await shot("place-worst-empty");
+    await button("رجوع إلى الطلب").click();
+    await sheet.waitFor({ state: "detached" });
+    await button("اختاري المنطقة").waitFor();
+    mark("an empty catalogue says the areas are not added yet and what to do, has no search, and goes back to the order");
+    fs.writeFileSync(path.join(out, "place-worst.json"), JSON.stringify(report, null, 2));
+    return;
+  }
+
+  // 1) The governorate tiles keep a two-line name whole: «حلب - المدينة» and «حلب - الريف الشمالي» no longer both read «حلب - ال…».
+  await button("اختاري المحافظة").click();
+  await sheet.waitFor();
+  await page.waitForTimeout(500);
+  const tiles = await page.evaluate((names) => names.map((name) => {
+    const tile = [...document.querySelectorAll('[role="button"]')].find((el) => el.getAttribute("aria-label") === name);
+    const text = tile && [...tile.querySelectorAll("*")].find((el) => el.textContent === name && !el.children.length);
+    // Arabic glyphs reach a few pixels below their line box; a clamped line would add a whole line (24 px or more).
+    const line = text ? parseFloat(getComputedStyle(text).lineHeight) : 0;
+    return { name, whole: !!text && text.scrollHeight < text.clientHeight + line / 2 && text.scrollWidth <= text.clientWidth + 1,
+      height: text && [text.scrollHeight, text.clientHeight, line] };
+  }), ["حلب - المدينة", "حلب - الريف الشمالي"]);
+  assert.ok(tiles.every((t) => t.whole), "tile names are shown whole: " + JSON.stringify(tiles));
+  await button("حلب - الريف الشمالي").scrollIntoViewIfNeeded();
+  await shot("place-worst-tiles");
+
+  // 2) A governorate name past the cap: the pill ends it in «…» on one line, the count stays, the search hint is short.
+  await button(LONG_PROVINCE).scrollIntoViewIfNeeded();
+  await button(LONG_PROVINCE).click();
+  const pill = button(`رجوع إلى المحافظات، ${LONG_PROVINCE}`);
+  await pill.waitFor();
+  await page.waitForTimeout(500);
+  const count = page.getByText("11 منطقة", { exact: true }).filter({ visible: true }).first();
+  const [pillBox, countBox] = [await pill.boundingBox(), await count.boundingBox()];
+  assert.ok(inside(pillBox), "the pill stays on screen: " + JSON.stringify(pillBox));
+  assert.ok(inside(countBox), "the count stays on screen: " + JSON.stringify(countBox));
+  assert.ok(countBox.x + countBox.width <= pillBox.x + 1, "the count sits beside the pill, not under it");
+  assert.ok(pillBox.height < 60, "the pill keeps to one line");
+  await page.getByRole("textbox", { name: "ابحثي في مناطق هذه المحافظة", exact: true }).waitFor();
+  await shot("place-worst-long-province");
+  await pill.click();
+
+  // 3) A 150-area governorate: names that start with a Latin letter or a digit sit under one «#», after the Arabic letters.
+  await button("دمشق").click();
+  await button("رجوع إلى المحافظات، دمشق").waitFor();
+  await page.waitForTimeout(400);
+  await reach(radio("Mezzeh Villas"), radio("أبو رمانة"));
+  await radio("17 نيسان").waitFor();
+  const letters = (await page.getByRole("heading").allInnerTexts()).map((h) => h.trim()).filter((h) => h.length === 1);
+  assert.ok(letters.includes("#"), "the «#» header is there: " + letters.join(" "));
+  assert.equal(letters.filter((h) => h === "#").length, 1);
+  assert.ok(!letters.some((h) => /[a-z]/i.test(h)), "no Latin letter header: " + letters.join(" "));
+  await radio("Mezzeh Villas").scrollIntoViewIfNeeded();
+  await shot("place-worst-hash");
+
+  // 4) Reopened, the long list stands at her area wherever it sits: at the cap's length, in the middle, at the very end.
+  const inDamascus = page.getByRole("textbox", { name: "ابحثي في مناطق دمشق", exact: true });
+  const seen = {};
+  for (const [query, name] of [["مشروع دمر", LONG_AREA], ["ركن الدين", "ركن الدين"], ["مساكن الكرامة", "مساكن الكرامة"], ["Mezzeh", "Mezzeh Villas"]]) {
+    if (!(await inDamascus.count())) { await button("اختاري المنطقة").click(); await sheet.waitFor(); }
+    await inDamascus.fill(query);
+    await radio(name).click();
+    await sheet.waitFor({ state: "detached" });
+    await page.waitForTimeout(500);
+    await button("اختاري المنطقة").click();
+    await sheet.waitFor();
+    // Her row by name and checked (the order form behind the sheet has checked choices of its own), within a second.
+    const checked = page.getByRole("radio", { name, exact: true, checked: true });
+    const opened = Date.now();
+    let landed = false;
+    while (!landed && Date.now() - opened < 1000) {
+      await page.waitForTimeout(100);
+      landed = (await checked.count()) > 0 && await onScreen(checked, inDamascus);
+    }
+    seen[name] = landed ? Date.now() - opened : false;
+    if (name === LONG_AREA) {
+      // At the console's 60-character cap the name reads whole in its row, even on a 320 screen.
+      const whole = await page.evaluate((n) => [...document.querySelectorAll('[role="radio"]')].filter((el) => el.getAttribute("aria-label") === n)
+        .map((el) => [...el.querySelectorAll("*")].find((t) => t.textContent === n && !t.children.length))
+        .every((t) => t && t.scrollHeight < t.clientHeight + parseFloat(getComputedStyle(t).lineHeight) / 2), name);
+      assert.ok(whole, "the 60-character area name is shown whole");
+      await shot("place-worst-reopen-long-name");
+    }
+  }
+  report.reopenMs = seen;
+  assert.ok(Object.values(seen).every(Boolean), "reopened on her area within a second (ms): " + JSON.stringify(seen));
+  await shot("place-worst-reopen-end");
+  await button("إغلاق").click();
+  await sheet.waitFor({ state: "detached" });
+  mark("worst case: tile names whole, a long governorate's pill on one line beside its count with a short search hint, one «#» header, and every reopen in a 150-area list standing at her area");
+  fs.writeFileSync(path.join(out, "place-worst.json"), JSON.stringify(report, null, 2));
+}
