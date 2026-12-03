@@ -6,12 +6,12 @@
 //
 // Motion (development plan §8; delight budget, a few times a month at most):
 //  - scrim fades in (280ms, ease out); the card rises 28 → 0 and scales 0.94 → 1 on a gentle spring (≈480ms, bounce
-//    ≈0.2) while its opacity comes up in 200ms; the text follows as one short wave: the title (the lead) rises 10px
-//    with the eyebrow pill fading in place beside it, then the body and the next line (50/40ms gaps, 320ms each,
-//    shrinking rises). The actions arrive with the card: they work from the first frame.
-//  - the art starts when the card has nearly landed (`entered`), the ring breathes on each `pulse` (900ms).
+//    ≈0.2) while its opacity comes up in 200ms. One entrance for the card: its words and actions ride in with it (no
+//    second wave inside a moving card), and the actions work from the first frame.
+//  - the art is the lead inside the card: it starts when the card has nearly landed (`entered`), and the ring breathes
+//    once on each `pulse` (900ms), landing with the art's own moment (the marketer's pollen burst).
 //  - exit: everything leaves together in 200ms (ease out, 16px drop): faster than the entrance.
-//  - reduced motion (app or system): no spring, no wave, no ring, the art is told so; the scrim and card fade in 200ms.
+//  - reduced motion (app or system): no spring, no ring, the art is told so; the scrim and card fade in 200ms.
 // Haptics stay with the app (its preference): `onShown` fires once per opening, as the window starts to open.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
@@ -53,7 +53,7 @@ export type CelebrationProps = {
 };
 
 export const celebrationTiming = {
-  scrim: 280, cardOpacity: 200, spring: { stiffness: 170, damping: 21, mass: 1 }, rise: 28, wave: [60, 60, 110, 150], line: 320,
+  scrim: 280, cardOpacity: 200, spring: { stiffness: 170, damping: 21, mass: 1 }, rise: 28,
   artAfter: 160, ring: 900, exit: 200, still: 200,
 } as const;
 
@@ -86,7 +86,6 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
   const scrim = useRef(new Animated.Value(0)).current;
   const lift = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(0)).current;
-  const lines = useRef([0, 1, 2, 3].map(() => new Animated.Value(0))).current;
   const ring = useRef(new Animated.Value(0)).current;
   const [entered, setEntered] = useState(false);
   const shown = useRef(onShown);
@@ -101,7 +100,7 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
       shown.current?.();
       if (label) AccessibilityInfo.announceForAccessibility?.(label);
       if (reduced) {
-        lift.setValue(1); lines.forEach((v) => v.setValue(1)); setEntered(true);
+        lift.setValue(1); setEntered(true);
         const run = Animated.parallel([scrim, fade].map((v) => Animated.timing(v, { toValue: 1, duration: celebrationTiming.still, easing: ease.out, useNativeDriver: native })));
         run.start();
         return () => run.stop();
@@ -111,8 +110,6 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
         Animated.timing(scrim, { toValue: 1, duration: celebrationTiming.scrim, easing: ease.out, useNativeDriver: native }),
         Animated.timing(fade, { toValue: 1, duration: celebrationTiming.cardOpacity, easing: ease.out, useNativeDriver: native }),
         Animated.spring(lift, { toValue: 1, ...celebrationTiming.spring, useNativeDriver: native }),
-        ...lines.map((v, i) => Animated.sequence([Animated.delay(celebrationTiming.wave[i]),
-          Animated.timing(v, { toValue: 1, duration: celebrationTiming.line, easing: ease.out, useNativeDriver: native })])),
       ]);
       run.start();
       return () => { clearTimeout(timer); run.stop(); };
@@ -142,9 +139,6 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
 
   const leaving = !visible;
   const close = () => { if (!busy && !leaving) onClose(); };
-  const rise = (v: Animated.Value, distance: number) => ({
-    opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }],
-  });
   const fill = theme.brandFill ?? theme.brand;
   const ringSize = Math.min(heroH, heroW) * 0.82;
   const artState: CelebrationArtState = { entered: entered && visible, reduced, heroHeight: heroH, width: heroW };
@@ -177,18 +171,20 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
   const words = (
     // Beside the hero, the text clears the X in the corner above it.
     <View style={{ paddingHorizontal: pad, paddingTop: wide ? touch + 8 : compact ? 4 : 8, gap: compact ? 6 : 8, alignItems: "center" }}>
-      <Animated.View style={[{ paddingHorizontal: 12, paddingVertical: 3, borderRadius: 999, backgroundColor: theme.goldSoft }, rise(lines[0], 0)]}>
+      <View style={{ paddingHorizontal: 12, paddingVertical: 3, borderRadius: 999, backgroundColor: theme.goldSoft }}>
         <T size={13} bold center color={theme.goldInk} numberOfLines={1}>{eyebrow}</T>
-      </Animated.View>
-      <Animated.View style={[{ alignSelf: "stretch" }, rise(lines[1], 10)]}>
+      </View>
+      <View style={{ alignSelf: "stretch" }}>
         <T accessibilityRole="header" size={small ? 24 : 27} bold center numberOfLines={2} style={{ lineHeight: Math.round(px(small ? 24 : 27) * 1.35) }}>{title}</T>
-      </Animated.View>
-      {!!body && <Animated.View style={[{ alignSelf: "stretch" }, rise(lines[2], 6)]}>
-        <T size={15} center color={theme.inkSoft} numberOfLines={2} ellipsizeMode="tail">{body}</T>
-      </Animated.View>}
-      {!!note && <Animated.View style={[{ alignSelf: "stretch", paddingTop: 2 }, rise(lines[3], 4)]}>
+      </View>
+      {/* What it brings is content, read in full: up to four lines at a small width or a large text size (the words scroll
+          inside the card; the actions stay below them). */}
+      {!!body && <View style={{ alignSelf: "stretch" }}>
+        <T size={15} center color={theme.inkSoft} numberOfLines={4} ellipsizeMode="tail">{body}</T>
+      </View>}
+      {!!note && <View style={{ alignSelf: "stretch", paddingTop: 2 }}>
         <T size={13} bold center color={theme.brand} numberOfLines={2}>{note}</T>
-      </Animated.View>}
+      </View>}
     </View>
   );
   const actions = (

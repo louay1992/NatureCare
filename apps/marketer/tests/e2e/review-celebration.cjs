@@ -99,7 +99,14 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
     assert.equal(await dialog.count(), 1, "one dialog");
     await celebration.getByText("أزهر مستوى جديد", { exact: true }).waitFor();
     await celebration.getByRole("heading", { name: tier.title, exact: true }).waitFor();
-    if (tier.benefits) await celebration.getByText(tier.benefits, { exact: true }).waitFor();
+    if (tier.benefits) {
+      // What the tier brings is read in full, at 360 px and with the larger text size too (never clipped to «…»).
+      const body = celebration.getByText(tier.benefits, { exact: true });
+      await body.waitFor();
+      // A clamped line hides at least a line of text; Arabic glyphs may overhang the box by a few pixels, which is not.
+      const fit = await body.evaluate((el) => ({ hidden: el.scrollHeight - el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) || 20 }));
+      assert.ok(fit.hidden < fit.line / 2, "the benefits are not cut short " + JSON.stringify(fit));
+    }
     await celebration.getByText(next, { exact: true }).waitFor();
     for (const name of ["شاركي إنجازك", "متابعة", "إغلاق"]) assert.equal(await celebration.getByRole("button", { name, exact: true }).count(), 1, name);
     // Inside the screen, nothing clipped sideways.

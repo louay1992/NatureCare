@@ -2,7 +2,8 @@
 // tier's own plant from her garden (same species and colours), replaying its growth while the window is open: seed,
 // sprout, leaves, bud, the flower opening and a burst of gold pollen (the kit's gold ring breathes with each burst), the
 // open flower held for 1.6 s, then a soft fade and the next replay; after four replays the open flower rests. It pauses
-// while the app is in the background. Reduced motion shows the open flower, still.
+// while the app is in the background and resumes the replays left (never more than four). Reduced motion shows the open
+// flower, still.
 //
 // «شاركي إنجازك» shares an image card drawn off screen and captured: the NatureCare identity (always the NatureCare
 // palette, whatever the app theme), the bloomed plant, «أزهر مستوى … في نادي NatureCare» and the day on the Damascus
@@ -140,6 +141,9 @@ function CelebrationPlant({ form, colors, height, entered, reduced, onBurst }: {
   const [stage, setStage] = useState(0);
   const [awake, setAwake] = useState(AppState.currentState !== "background");
   const fade = useSharedValue(1);
+  // Replays count across a pause (the share sheet or the home screen): coming back finishes the remaining ones, and once
+  // all have played the open flower stays at rest instead of starting over.
+  const played = useRef(0);
   const width = Math.round(height * 0.9);
   const origin = useMemo<Origin>(() => ({ x: width / 2, y: height - 14, s: (height - 26) / 120 }), [width, height]);
   useEffect(() => {
@@ -147,15 +151,15 @@ function CelebrationPlant({ form, colors, height, entered, reduced, onBurst }: {
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (!entered || reduced || !awake) return;
-    let alive = true, played = 0;
+    if (!entered || reduced || !awake || played.current >= loop.plays) return;
+    let alive = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const run = () => {
       if (!alive) return;
       setToken((n) => n + 1);
       fade.set(withTiming(1, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
       // The last replay rests on the open flower.
-      if (++played >= loop.plays) return;
+      if (++played.current >= loop.plays) return;
       timers.push(setTimeout(() => {
         fade.set(withTiming(0, { duration: loop.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
         timers.push(setTimeout(run, loop.fade));
@@ -180,6 +184,9 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: Gard
     const p = schemes.nature.palette;
     const colors = useMemo(() => plantColors(p, false, form.species), [p, form.species]);
     const origin = useMemo<Origin>(() => ({ x: 90, y: 166, s: 1.18 }), []);
+    // «نادي NatureCare» stays on one line, the brand in its own wordmark face (as in the band above).
+    const brandAt = copy.headline.lastIndexOf(" NatureCare");
+    const lead = brandAt >= 0 ? copy.headline.slice(0, brandAt) + "\u00A0" : copy.headline;
     return (
       <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={styles.offscreen}>
         <View ref={ref} collapsable={false} style={[styles.card, { backgroundColor: "#faf4e5" }]}>
@@ -194,7 +201,9 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: Gard
           </LinearGradient>
           <View style={styles.copy}>
             <Text style={[styles.eyebrow, { color: p.goldInk, backgroundColor: p.goldSoft }]}>أزهر مستوى جديد</Text>
-            <Text style={[styles.headline, { color: p.brandDeep }]}>{copy.headline}</Text>
+            <Text style={[styles.headline, { color: p.brandDeep }]}>
+              {lead}{brandAt >= 0 && <Text style={styles.headlineBrand}>NatureCare</Text>}
+            </Text>
             <View style={[styles.rule, { backgroundColor: p.gold }]} />
             <Text style={[styles.date, { color: p.inkSoft }]}>{copy.date}</Text>
           </View>
@@ -214,6 +223,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 8 },
   eyebrow: { fontFamily: font.bold, fontSize: 13, lineHeight: 20, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 999, overflow: "hidden", textAlign: "center", writingDirection: "rtl" },
   headline: { fontFamily: font.bold, fontSize: 21, lineHeight: 32, textAlign: "center", writingDirection: "rtl" },
+  headlineBrand: { fontFamily: font.wordmark, fontSize: 22, letterSpacing: 0.2 },
   rule: { width: 36, height: 2, borderRadius: 1 },
   date: { fontFamily: font.regular, fontSize: 14, lineHeight: 22, textAlign: "center", writingDirection: "rtl" },
 });

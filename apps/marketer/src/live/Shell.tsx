@@ -46,6 +46,7 @@ import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
+import { clubNoticeFocus } from "./storefront/notificationDestination";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -288,7 +289,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   async function openNotice(notice: Notice) {
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (notice.order_id) push({ k: "order", id: notice.order_id });
-    else if (notice.kind === "points") push({ k: "programme" });
+    else if (notice.kind === "points") push(clubNoticeFocus(notice) ? { k: "programme", focus: { tab: "goals", at: Date.now() } } : { k: "programme" });
     if (!notice.read_at) await readNotice(notice.id);
     void refreshActivity().catch(() => {});
     return true;
