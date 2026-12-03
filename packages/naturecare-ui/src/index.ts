@@ -30,7 +30,7 @@ export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
 export { ChoiceCards } from "./Choice";
 export type { ChoiceOption } from "./Choice";
 export { StoreButton } from "./Brand";
-export { NatureCareFlower } from "./Flower";
+export { FLOWER_SHADE_DROP, FlowerShade, NatureCareFlower } from "./Flower";
 export { PlusWord, plusWordHeight, plusWordWidth } from "./PlusWord";
 export { PLUS_WORD_BOX, PLUS_WORD_PATH } from "./plusWord";
 export { FLOWER_BACKING, FLOWER_GREEN, FLOWER_PETALS, FLOWER_VIEWBOX } from "./flower";

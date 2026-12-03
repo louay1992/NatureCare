@@ -27,7 +27,7 @@ export type Personality = "lively" | "calm" | "still";
  * `fall` gravity on the way down, `settle` a small overshoot, `linear` steady turns. */
 export type SceneEase = "out" | "inOut" | "rise" | "fall" | "settle" | "linear";
 export type Segment = { to: number; ms: number; ease: SceneEase };
-export type TrackName = "x" | "y" | "rotate" | "scaleX" | "scaleY" | "wr";
+export type TrackName = "x" | "y" | "rotate" | "scaleX" | "scaleY" | "wr" | "gy";
 export type Scene = { id: SceneId; family: SceneFamily; total: number; tracks: Partial<Record<TrackName, Segment[]>> };
 /** What a scene may use: a lane for a tour (`dx`, `dy` from the resting place), lateral room toward the open side for a
  * roll, the height above the logo centre (`up`, dp) and the open side itself (`dir`: 1 right, -1 left). */
@@ -37,7 +37,9 @@ export const SCENE_FAMILIES: readonly SceneFamily[] = ["hop", "flip", "spin", "d
 export const SCENES: readonly SceneId[] = ["hop.single", "hop.double", "flip.somersault", "flip.roll", "spin.turn", "dance.sway", "dance.bounce",
   "tour.arc", "tour.steps", "greet.bow", "greet.nod"];
 export const familyOf = (id: SceneId) => id.split(".")[0] as SceneFamily;
-export const REST: Record<TrackName, number> = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, wr: 0 };
+/** `gy` is the ground under the flower (dp from its kept place): a tour carries it along the lane, so the ground shadow
+ * stays under the flower when it lands on a step higher or lower. Every other scene keeps its own ground. */
+export const REST: Record<TrackName, number> = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, wr: 0, gy: 0 };
 
 /** Timing of the portal (ms) and its limits (dp, degrees). Design starting points from the brief, tuned in the preview. */
 export const PORTAL_MOTION = {
@@ -89,7 +91,7 @@ function scene(id: SceneId, raw: Partial<Record<TrackName, Step[]>>): Scene {
 /** How high (dp, logo centre) and how far sideways each scene reaches, for the room check (pickScene). */
 export const SCENE_REACH: Record<SceneId, { up: number; side: number }> = {
   "hop.single": { up: 44, side: 14 }, "hop.double": { up: 34, side: 12 }, "flip.somersault": { up: 64, side: 0 },
-  "flip.roll": { up: 10, side: 20 }, "spin.turn": { up: 8, side: 0 }, "dance.sway": { up: 10, side: 10 },
+  "flip.roll": { up: 26, side: 20 }, "spin.turn": { up: 8, side: 0 }, "dance.sway": { up: 10, side: 10 },
   "dance.bounce": { up: 18, side: 0 }, "tour.arc": { up: 22, side: 32 }, "tour.steps": { up: 14, side: 32 },
   "greet.bow": { up: 2, side: 0 }, "greet.nod": { up: 0, side: 0 },
 };
@@ -134,12 +136,16 @@ export function buildScene(id: SceneId, room: SceneRoom = { tour: null, roll: 0,
         scaleX: [[1.12, 160], [0.94, 110], [1, 150], [null, 40], [0.97, 250, "fall"], [1.15, 100], [0.97, 140], [1, 220, "settle"]],
       });
     case "flip.roll": {
-      // A roll toward the open side like a wheel, a pause, and a roll back.
+      // A cartwheel toward the open side and one back: each a spring off the ground with a whole turn in the air (a wheel
+      // would need three times the room to roll a turn, so it never turns on the spot as if skidding), a squash on each
+      // landing and a short look between them.
       const dx = d * Math.min(20, Math.max(0, room.roll));
       return scene(id, {
         x: [[-d * 3, 120], [dx, 460, "inOut"], [null, 180], [0, 460, "inOut"], [0, 140]],
         rotate: [[-d * 8, 120], [d * 360, 460, "inOut"], [null, 180], [-d * 5, 460, "inOut"], [0, 140, "settle"]],
-        y: [[2, 120], [-10, 230, "rise"], [0, 230, "fall"], [null, 180], [-10, 230, "rise"], [0, 230, "fall"], [0, 140]],
+        y: [[3, 120], [-26, 230, "rise"], [0, 230, "fall"], [null, 180], [-22, 230, "rise"], [0, 230, "fall"], [0, 140]],
+        scaleY: [[0.88, 120], [1.05, 120], [1, 340], [0.88, 70], [1, 110, "settle"], [1.04, 120], [1, 340], [0.88, 70], [1, 70, "settle"]],
+        scaleX: [[1.08, 120], [0.96, 120], [1, 340], [1.1, 70], [1, 110, "settle"], [0.97, 120], [1, 340], [1.1, 70], [1, 70, "settle"]],
       });
     }
     case "spin.turn":
@@ -176,6 +182,7 @@ export function buildScene(id: SceneId, room: SceneRoom = { tour: null, roll: 0,
       const s = Math.sign(dx) || d;
       return scene(id, {
         x: [[0, 120], [dx, 520, "inOut"], [null, 320], [0, 560, "inOut"], [0, 160]],
+        gy: [[0, 120], [dy, 520, "inOut"], [null, 320], [0, 560, "inOut"], [0, 160]],
         y: [[2, 120], [dy - 20, 260, "rise"], [dy, 260, "fall"], [null, 320], [Math.min(dy, 0) - 16, 280, "rise"], [0, 280, "fall"], [0, 160]],
         rotate: [[-s * 4, 120], [s * 8, 260], [0, 260, "inOut"], [-s * 6, 160, "inOut"], [s * 4, 160, "inOut"], [-s * 8, 280], [0, 280, "inOut"], [0, 160]],
         scaleY: [[0.92, 120], [1.05, 200], [1, 60], [1.02, 200, "fall"], [0.9, 60], [1, 320, "settle"], [1.04, 220], [1, 60], [1.02, 220, "fall"], [0.9, 60], [1, 160, "settle"]],
@@ -188,6 +195,7 @@ export function buildScene(id: SceneId, room: SceneRoom = { tour: null, roll: 0,
       const s = Math.sign(dx) || d;
       return scene(id, {
         x: [[dx / 2, 280, "linear"], [dx, 280, "linear"], [null, 300], [dx / 2, 280, "linear"], [0, 280, "linear"], [0, 180]],
+        gy: [[dy / 2, 280, "linear"], [dy, 280, "linear"], [null, 300], [dy / 2, 280, "linear"], [0, 280, "linear"], [0, 180]],
         y: [[dy / 2 - 14, 140, "rise"], [dy / 2, 140, "fall"], [dy - 14, 140, "rise"], [dy, 140, "fall"], [null, 300],
           [dy / 2 - 14, 140, "rise"], [dy / 2, 140, "fall"], [-14, 140, "rise"], [0, 140, "fall"], [0, 180]],
         rotate: [[s * 5, 280], [s * 5, 280], [-s * 6, 150, "inOut"], [s * 4, 150, "inOut"], [-s * 5, 280], [-s * 5, 280], [0, 180, "settle"]],
@@ -439,9 +447,12 @@ export function portalStep(phase: PortalPhase, event: PortalEvent): { phase: Por
 /** The word's spring state: its centre and velocity (dp, dp/s), in the area's coordinates. */
 export type Follower = { x: number; y: number; vx: number; vy: number };
 /** The spring that carries «PLUS»: stiff enough to keep up, under-damped enough to trail a jump, sway a beat late and
- * overshoot once when the logo stops (damping ratio about 0.6). `maxLag` keeps it near the logo; `minGap` is how close
- * its centre may come to the logo centre from above before the logo pushes it. */
-export const FOLLOW = { stiffness: 320, damping: 22, maxLag: 24, string: 40, maxTilt: 14 } as const;
+ * overshoot once when the logo stops (damping ratio about 0.6). Past `maxLag` a stiffer band (`band`) holds it too, up
+ * to `maxLag + stretch` at the very most, so its trail keeps growing with the hand's speed (as drawn: about 9 dp at
+ * 150 dp/s, 18 at 300, 25 at 600, 31 at 1000, 38 at 1500) instead of sitting at one offset. The lean (tiltOf) eases
+ * toward `maxTilt` over `string` dp of trail, so it also keeps answering. `minGap` is how close its centre may come to the logo centre from above before the
+ * logo pushes it. */
+export const FOLLOW = { stiffness: 320, damping: 22, maxLag: 24, band: 500, stretch: 32, string: 30, maxTilt: 16 } as const;
 
 /** Where the word rests for a logo centred at (x, y), turned `angle` degrees about the logo: straight above at 0. The
  * component swings it a little with a spin or a flip (never fully round), so the word moves with the turn and reads. */
@@ -455,24 +466,32 @@ export function wordAnchor(x: number, y: number, angle: number, frame: PortalFra
 /** One step of the word's spring toward `target`, in sub-steps of at most 4 ms (stable at any frame rate). The logo,
  * drawn as a `frame.logo` box centred at (x, y) (pass the centre of what is drawn: a stretched logo reaches higher)
  * and moving at `vy` dp/s, pushes the word when they would overlap, so a jump sends it up and it floats down
- * after; it never strays more than `maxLag` from its place. Mutates and returns `f`. */
+ * after; past `maxLag` a stiff band holds it and it never strays more than `maxLag + stretch`. Mutates and returns `f`. */
 export function followStep(f: Follower, target: Point, logo: { x: number; y: number; vy: number }, dt: number,
-  frame: PortalFrame = PORTAL_FRAME, spring: { stiffness: number; damping: number; maxLag: number } = FOLLOW): Follower {
+  frame: PortalFrame = PORTAL_FRAME, spring: { stiffness: number; damping: number; maxLag: number; band: number; stretch: number } = FOLLOW): Follower {
   "worklet";
   const total = Math.min(Math.max(dt, 0), 0.05);
   const steps = Math.max(1, Math.ceil(total / 0.004));
   const h = total / steps;
   const minGap = frame.logo / 2 + frame.word / 2 + 1;
   for (let i = 0; i < steps; i++) {
-    const ax = spring.stiffness * (target.x - f.x) - spring.damping * f.vx;
-    const ay = spring.stiffness * (target.y - f.y) - spring.damping * f.vy;
+    let ax = spring.stiffness * (target.x - f.x) - spring.damping * f.vx;
+    let ay = spring.stiffness * (target.y - f.y) - spring.damping * f.vy;
+    // A soft leash: past maxLag a stiffer band pulls it back too, so a faster hand still pulls it a little further.
+    const bx = f.x - target.x, by = f.y - target.y;
+    const reach = Math.hypot(bx, by);
+    if (reach > spring.maxLag) {
+      const pull = (spring.band * (reach - spring.maxLag)) / reach;
+      ax -= pull * bx; ay -= pull * by;
+    }
     f.vx += ax * h; f.vy += ay * h;
     f.x += f.vx * h; f.y += f.vy * h;
-    // A leash: at most maxLag from its place, the outward speed dropped at the end of it.
+    // And a hard end to it, the outward speed dropped there (a stall or a flick never throws it off).
     const ox = f.x - target.x, oy = f.y - target.y;
     const off = Math.hypot(ox, oy);
-    if (off > spring.maxLag) {
-      const k = spring.maxLag / off;
+    const most = spring.maxLag + spring.stretch;
+    if (off > most) {
+      const k = most / off;
       f.x = target.x + ox * k; f.y = target.y + oy * k;
       const out = (f.vx * ox + f.vy * oy) / off;
       if (out > 0) { f.vx -= (out * ox) / off; f.vy -= (out * oy) / off; }
@@ -492,11 +511,11 @@ export function followStep(f: Follower, target: Point, logo: { x: number; y: num
 }
 
 /** The word's lean while it trails: like a balloon on a short string, its top tips the way the string pulls (behind the
- * motion), at most `FOLLOW.maxTilt` degrees. `dx` is how far it sits beside its place. */
+ * motion). It eases toward `FOLLOW.maxTilt` degrees over the whole trail (about 5° at 9 dp, 8° at 18, 12° at 31, 14° at
+ * 38), so a quicker hand always leans it a little more. `dx` is how far it sits beside its place. */
 export function tiltOf(dx: number) {
   "worklet";
-  const deg = (Math.atan2(dx, FOLLOW.string) * 180) / Math.PI;
-  return Math.max(-FOLLOW.maxTilt, Math.min(FOLLOW.maxTilt, deg));
+  return FOLLOW.maxTilt * Math.tanh(dx / FOLLOW.string);
 }
 
 /** The settle after a drop: longer after a fast drag, within the brief's 250–450 ms. `speed` in dp per second. */

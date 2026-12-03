@@ -19,7 +19,7 @@ import type { Programme } from "../../programme";
 import type { PlusTarget } from "../place";
 import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } from "./memory";
 import { portalCapsule } from "./events";
-import { PlusPortal, type PortalHandle } from "./PlusPortal";
+import { PlusPortal, type PortalHandle, type PortalWord } from "./PlusPortal";
 import { onPortalScene } from "../../preview/portalScenes";
 
 /** The room the four main lists leave for the resting mark (portalInset), read by their scroll containers. */
@@ -88,8 +88,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   update: (change: (memory: PortalMemory) => PortalMemory) => void;
   notices: readonly Notice[] | null | undefined;
   programme: Pick<Programme, "available" | "target"> | null | undefined;
-  /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one. */
-  open: (origin: Rect, target: PlusTarget | null, notice: string | null) => void;
+  /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one; `word`
+   * is where «PLUS» is drawn at that moment (a tap mid-scene), so the flight starts from it. */
+  open: (origin: Rect, target: PlusTarget | null, notice: string | null, word?: PortalWord) => void;
 }>(function PortalHost({ area, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
   const reduced = useReducedMotionSetting();
   const impact = useImpact();
@@ -175,9 +176,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
         onLater: () => update((m) => ({ ...m, intro: true })),
       } : null}
       dragHint={!memory.hint} onDragHintShown={() => update((m) => ({ ...m, hint: true }))}
-      onOpen={(origin) => {
+      onOpen={(origin, word) => {
         if (!memory.intro) update((m) => ({ ...m, intro: true }));
-        open(origin, null, null);
+        open(origin, null, null, word);
       }}
       onMove={(next: PortalSpot) => update((m) => ({ ...m, spot: next }))}
       onLift={() => impact()}

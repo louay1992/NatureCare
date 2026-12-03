@@ -5,32 +5,39 @@
 //
 // - The look: the flower at 56 dp with a soft shadow of its own outline (no circle, no tile, no frame), and «PLUS» as a
 //   drawing of Playfair Display capitals 11 dp high, in the brand colour with a thin outline in the surface colour, so it
-//   reads over a card, a photo or the dark hero band.
+//   reads over a card, a photo or the dark hero band. The shadow turns with the flower's outline but always falls below
+//   it, and on a tour the ground shadow follows the step it lands on.
 // - Its life: between varied gaps the flower plays a scene on its own (an elastic hop, a somersault, a spin, a dance, a
 //   short tour, a greeting), each with its own path and rhythm. «PLUS» is never scripted with it: it rides a spring toward
 //   its place above the flower on the UI thread, so it trails a jump and floats down after it, sways a beat late in a
 //   dance, swings a little with a turn and stays readable, and settles above the flower at the same distance every time.
-//   Now and then, after a scene, the flower turns by one leaf (45°: eight leaves, so it lands on the same picture).
+//   Its trail and lean grow with the hand's speed (a soft leash), so it never sits at one fixed offset while she drags.
+//   Now and then, after a scene, the flower turns on by one leaf (45°: eight leaves, so it lands on the same picture, and
+//   the turn carries on from there instead of snapping back).
 // - Her hand comes first: the touch area is the flower where she sees it, even mid-scene. The first touch stops the scene
 //   where it is; a tap opens Plus from there; a long press (350 ms) picks it up there and it follows her finger 1:1 while
 //   «PLUS» trails by the speed and direction of her hand (and swings round when she turns back); the drop place is kept.
 //   A scene, a press without a drag and the way back from Plus all return to the kept place without changing it.
-// - Reduced motion (the system), or «ثابتة»: no scene and no idle turn; «PLUS» stays exactly above the flower, a drag
-//   still moves it and the drop is final at once.
+// - Reduced motion (the system), or «ثابتة», and TalkBack: no scene and no idle turn (one already playing stops at once);
+//   with reduced motion «PLUS» stays exactly above the flower, a drag still moves it and the drop is final at once.
 //
-// Threads: the drag writes shared values from the touch responder (no React render per move); every curve and the word's
-// spring run on the UI thread (Reanimated). No new native library, so this reaches the installed builds by OTA.
-import React, { useCallback, useEffect, useImperativeHandle, useRef } from "react";
-import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+// Threads: the drag writes shared values from the touch responder (no React render per move, and nothing that renders
+// the shell until the drop); every curve and the word's spring run on the UI thread (Reanimated). The word's frame
+// callback sleeps once everything has settled and wakes on the next movement, so a resting mark costs no frames. The
+// drag stays on the touch responder (no gesture library) so the change reaches the owner's preview build by OTA; moving
+// it to react-native-gesture-handler (one more frame of latency saved) waits for the next app build.
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming, type SharedValue,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming, type FrameInfo,
+  type SharedValue,
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, pickScene, pointOf, portalStep, sceneGap,
-  sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, NatureCareFlower, PlusWord, type Bounds, type Personality, type PortalEffect, type PortalEvent,
-  type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
+  FLOWER_SHADE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, pickScene, pointOf, portalStep,
+  sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade, NatureCareFlower, PlusWord, type Bounds, type Personality, type PortalEffect,
+  type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
@@ -40,7 +47,6 @@ import { font, radius, space } from "../../../design/tokens";
 const LOGO = PORTAL_FRAME.logo;
 const WORD_H = PORTAL_FRAME.word;
 const WORD_W = PORTAL_FRAME.wordWidth;
-const GAP = PORTAL_FRAME.gap;
 /** The capitals' height of «PLUS» (its drawing is WORD_W × WORD_H with the outline). */
 const WORD_CAP = 11;
 const NEVER = ReduceMotion.Never;
@@ -55,10 +61,19 @@ const SWING = 26;
 const HINT_W = 150;
 const SHADOW_W = LOGO * 0.8;
 const SHADOW_INK = "#0b1a10";
-const TRACKS: readonly TrackName[] = ["x", "y", "rotate", "scaleX", "scaleY", "wr"];
+const TRACKS: readonly TrackName[] = ["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy"];
+/** Frames of complete stillness before the word's frame callback goes to sleep. */
+const SLEEP_AFTER = 12;
+/** How far her finger moves (dp) while a flower caught outside its area (at a jump's peak) eases back inside. */
+const CATCH_UP = 48;
 
 /** The scenes played this app session (the process), so remounting never resets the rotation. Never stored. */
 const sessionHistory: SceneId[] = [];
+/** Scenes played this app session, for the leaf turn after every third one (the history above is capped). */
+let scenesPlayed = 0;
+
+/** Where «PLUS» is drawn now (its box in the area's coordinates and its lean), so the flight into Plus starts from it. */
+export type PortalWord = Rect & { tilt: number };
 
 export type PortalHandle = {
   /** Plays one scene now (the preview's scene gallery). */
@@ -84,7 +99,7 @@ export type PlusPortalProps = {
   /** The first drag shows «اسحبي لتغيير المكان» once. */
   dragHint: boolean;
   onDragHintShown: () => void;
-  onOpen: (origin: Rect) => void;
+  onOpen: (origin: Rect, word: PortalWord) => void;
   /** Keeps the dropped place; a rejection leaves the mark where it is and the parent says so. */
   onMove: (spot: PortalSpot) => void;
   onLift: () => void;
@@ -106,9 +121,15 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // The logo centre at its place (or under the finger while dragging) and the scene's offsets.
   const bx = useSharedValue(0);
   const by = useSharedValue(0);
-  const v = {
-    x: useSharedValue(0), y: useSharedValue(0), rotate: useSharedValue(0), scaleX: useSharedValue(1), scaleY: useSharedValue(1), wr: useSharedValue(0),
-  } satisfies Values;
+  const sx = useSharedValue(0);
+  const sy = useSharedValue(0);
+  const sr = useSharedValue(0);
+  const ssx = useSharedValue(1);
+  const ssy = useSharedValue(1);
+  const swr = useSharedValue(0);
+  const sgy = useSharedValue(0);
+  // One object for the life of the mark: the worklets below capture it, so a render never rebuilds their mappers.
+  const v = useMemo(() => ({ x: sx, y: sy, rotate: sr, scaleX: ssx, scaleY: ssy, wr: swr, gy: sgy }) satisfies Values, [sx, sy, sr, ssx, ssy, swr, sgy]);
   // The word's spring (its centre, velocity and lean) and the logo's last height, for the push.
   const wx = useSharedValue(0);
   const wy = useSharedValue(0);
@@ -126,45 +147,84 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const airborne = useSharedValue(0);
   const snap = useSharedValue(reduced ? 1 : 0);
   useEffect(() => { snap.set(reduced ? 1 : 0); }, [reduced, snap]);
+  /** The word's frame callback: 1 while it runs, and the count of frames in a row with nothing moving. */
+  const awake = useSharedValue(0);
+  const calm = useSharedValue(0);
 
   const phase = useRef<PortalPhase>("rest");
   const placed = useRef(false);
   const wasMasked = useRef(masked);
   const sceneToken = useRef(0);
   const timers = useRef<{ scene?: ReturnType<typeof setTimeout>; long?: ReturnType<typeof setTimeout>; settle?: ReturnType<typeof setTimeout>; fallback?: ReturnType<typeof setTimeout> }>({});
-  const grab = useRef({ id: "", x0: 0, y0: 0, bx: 0, by: 0, t: 0, lx: 0, ly: 0, speed: 0 });
+  const grab = useRef({ id: "", x0: 0, y0: 0, bx: 0, by: 0, ox: 0, oy: 0, t: 0, lx: 0, ly: 0, speed: 0, hinted: false });
   const appActive = useRef(AppState.currentState === "active");
+  const screenReader = useRef(false);
   const [hinting, setHinting] = React.useState(false);
 
   const home = useCallback(() => (boundsRef.current ? pointOf(live.current.spot, boundsRef.current) : null), []);
 
   // ------------------------------------------------------------------------------------------------- the word
-  // Every frame while the mark is on screen: the word's place above the logo (swung a little by the logo's turn), then
-  // one spring step toward it. At rest the step changes nothing, so no style is recomputed.
-  const follower = useFrameCallback((frame) => {
+  // Every frame while something moves: the word's place above the logo (swung a little by the logo's turn), then one
+  // spring step toward it. Once nothing has moved for a few frames the callback goes to sleep (no frames at rest); the
+  // reaction below wakes it on the next movement.
+  const step = useCallback((frame: FrameInfo) => {
+    "worklet";
     const cx = bx.get() + v.x.get();
     const cy = by.get() + v.y.get() - lift.get() * 3;
     const swing = Math.sin((v.rotate.get() * Math.PI) / 180) * SWING;
     const target = wordAnchor(cx, cy - lift.get() * 4, swing);
     const dt = frame.timeSincePreviousFrame == null ? 1 / 60 : frame.timeSincePreviousFrame / 1000;
     const logoVy = dt > 0 ? (cy - lastY.get()) / dt : 0;
+    const moved = cy !== lastY.get();
     lastY.set(cy);
+    let resting = !moved;
     if (snap.get() || reset.get()) {
       reset.set(0);
-      if (wx.get() !== target.x || wy.get() !== target.y) { wx.set(target.x); wy.set(target.y); }
-      wvx.set(0); wvy.set(0);
+      if (wx.get() !== target.x || wy.get() !== target.y) { wx.set(target.x); wy.set(target.y); resting = false; }
+      if (wvx.get() !== 0) wvx.set(0);
+      if (wvy.get() !== 0) wvy.set(0);
       if (tilt.get() !== 0) tilt.set(0);
-      return;
+    } else {
+      // What is drawn: squash and stretch pin the flower's base, so a stretched flower's top reaches higher (logoStyle).
+      const drawnY = cy + LOGO * (1 - v.scaleY.get());
+      const f = followStep({ x: wx.get(), y: wy.get(), vx: wvx.get(), vy: wvy.get() }, target, { x: cx, y: drawnY, vy: logoVy }, dt);
+      if (f.x !== wx.get()) { wx.set(f.x); resting = false; }
+      if (f.y !== wy.get()) { wy.set(f.y); resting = false; }
+      if (f.vx !== wvx.get()) wvx.set(f.vx);
+      if (f.vy !== wvy.get()) wvy.set(f.vy);
+      const lean = tiltOf(f.x - target.x);
+      if (lean !== tilt.get()) { tilt.set(lean); resting = false; }
+      if (f.vx !== 0 || f.vy !== 0) resting = false;
     }
-    // What is drawn: squash and stretch pin the flower's base, so a stretched flower's top reaches higher (logoStyle).
-    const drawnY = cy + LOGO * (1 - v.scaleY.get());
-    const f = followStep({ x: wx.get(), y: wy.get(), vx: wvx.get(), vy: wvy.get() }, target, { x: cx, y: drawnY, vy: logoVy }, dt);
-    if (f.x !== wx.get()) wx.set(f.x);
-    if (f.y !== wy.get()) wy.set(f.y);
-    wvx.set(f.vx); wvy.set(f.vy);
-    const lean = tiltOf(f.x - target.x);
-    if (lean !== tilt.get()) tilt.set(lean);
-  }, false);
+    calm.set(resting ? calm.get() + 1 : 0);
+    if (calm.get() >= SLEEP_AFTER && awake.get()) {
+      awake.set(0);
+      scheduleOnRN(sleepWord);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const follower = useFrameCallback(step, false);
+  const visibleNow = useRef(false);
+  /** Starts the word's frames (when the mark is on screen and the app in front). */
+  const wakeWord = useCallback(() => {
+    if (!visibleNow.current || !appActive.current) return;
+    awake.set(1);
+    calm.set(0);
+    follower.setActive(true);
+  }, [awake, calm, follower]);
+  /** Stops them, unless something moved again in the meantime. */
+  function sleepWord() {
+    if (!awake.get()) follower.setActive(false);
+  }
+  // Any movement of the logo (a scene, a drag, a lift, a placement) wakes the word: one call when it was asleep.
+  useAnimatedReaction(
+    () => bx.get() + by.get() * 3 + v.x.get() * 5 + v.y.get() * 7 + v.rotate.get() * 11 + v.scaleY.get() * 13 + lift.get() * 17 + reset.get() * 19,
+    (now, before) => {
+      if (before === null || now === before || awake.get() || shown.get() === 0) return;
+      awake.set(1);
+      calm.set(0);
+      scheduleOnRN(wakeWord);
+    },
+  );
 
   // ------------------------------------------------------------------------------------------------- the machine
   const dispatch = useCallback((event: PortalEvent): PortalEffect[] => {
@@ -180,24 +240,34 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   };
 
   /** All scene values back to rest: at once (hidden, the app left), or quickly from where they are (a quiet moment).
-   * `fold` (her touch mid-scene): the scene's offset becomes part of the place, so the flower stays under her finger. */
+   * `fold` (her touch mid-scene): the scene's offset becomes part of the place, so the flower stays under her finger.
+   * The values move in one step on the UI thread, so no frame runs between stopping a curve and reading where it was. */
   const restScene = useCallback((instant: boolean, fold = false) => {
     sceneToken.current += 1;
     clearTimer("fallback");
-    for (const name of TRACKS) cancelAnimation(v[name]);
-    if (fold) {
-      bx.set(bx.get() + v.x.get());
-      by.set(by.get() + v.y.get());
-      v.x.set(0);
-      v.y.set(0);
-    }
-    v.rotate.set(((v.rotate.get() % 360) + 540) % 360 - 180);
-    for (const name of TRACKS) {
-      v[name].set(instant ? PORTAL_REST[name] : withTiming(PORTAL_REST[name], { duration: fold ? 140 : 220, easing: EASE_OUT, reduceMotion: NEVER }));
-    }
-    airborne.set(instant ? 0 : withTiming(0, { duration: 160, easing: EASE_OUT, reduceMotion: NEVER }));
+    scheduleOnUI(() => {
+      "worklet";
+      for (const name of TRACKS) cancelAnimation(v[name]);
+      if (fold) {
+        bx.set(bx.get() + v.x.get());
+        by.set(by.get() + v.y.get());
+        v.x.set(0);
+        v.y.set(0);
+      }
+      v.rotate.set(((v.rotate.get() % 360) + 540) % 360 - 180);
+      for (const name of TRACKS) {
+        v[name].set(instant ? PORTAL_REST[name] : withTiming(PORTAL_REST[name], { duration: fold ? 140 : 220, easing: EASE_OUT, reduceMotion: NEVER }));
+      }
+      airborne.set(instant ? 0 : withTiming(0, { duration: 160, easing: EASE_OUT, reduceMotion: NEVER }));
+    });
     if (phase.current === "scene") dispatch({ type: "sceneEnd" });
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The idle leaf turn to a whole number of leaves now (reduced motion or «ثابتة» switched on mid-turn). */
+  const stopTurn = useCallback(() => {
+    cancelAnimation(turn);
+    turn.set((Math.round(turn.get() / 45) * 45) % 360);
+  }, [turn]);
 
   /** Back to the kept place after a scene was folded in, a press let go or a drag cancelled. */
   const goHome = useCallback((ms = 260) => {
@@ -220,7 +290,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // --------------------------------------------------------------------------------------------------- scenes
   const canPlay = () => {
     const p = live.current;
-    return p.visibility === "shown" && !p.masked && p.personality !== "still" && !p.reduced && appActive.current && !p.capsule && !p.intro && !!boundsRef.current;
+    return p.visibility === "shown" && !p.masked && p.personality !== "still" && !p.reduced && appActive.current && !screenReader.current && !p.capsule && !p.intro
+      && !!boundsRef.current;
   };
 
   const endScene = useCallback((token: number) => {
@@ -229,9 +300,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     for (const name of TRACKS) { cancelAnimation(v[name]); v[name].set(PORTAL_REST[name]); }
     airborne.set(withTiming(0, { duration: 200, easing: EASE_OUT, reduceMotion: NEVER }));
     dispatch({ type: "sceneEnd" });
-    // Every third scene, once it has landed, the flower turns by one leaf: eight leaves, so 45° ends on the same picture.
-    if (sessionHistory.length % 3 === 0) {
-      turn.set(withSequence(withTiming(0, { duration: 0 }), withTiming(45, { duration: 900, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }), withTiming(0, { duration: 0 })));
+    // Every third scene, once it has landed, the flower turns on by one leaf: eight leaves, so 45° ends on the same picture.
+    // It never snaps back (the traced leaves are a hair off a perfect eighth): a full turn wraps to 0, which is exact.
+    if (scenesPlayed % 3 === 0 && !live.current.reduced && live.current.personality !== "still") {
+      const next = turn.get() + 45;
+      turn.set(withTiming(next, { duration: 900, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
+        "worklet";
+        if (finished && next >= 360) turn.set(next - 360);
+      }));
     }
     schedule(false);
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,6 +324,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     airborne.set(withTiming(1, { duration: 120, easing: EASE_OUT, reduceMotion: NEVER }));
     sessionHistory.push(id);
     if (sessionHistory.length > 12) sessionHistory.shift();
+    scenesPlayed += 1;
     let ender = true;
     for (const [name, segments] of Object.entries(scene.tracks) as [TrackName, { to: number; ms: number; ease: SceneEase }[]][]) {
       const steps = segments.map((segment, index) => {
@@ -304,29 +381,38 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       placeNow();
       return;
     }
-    if (phase.current === "scene") restScene(false);
+    if (phase.current === "scene") { restScene(false); schedule(false); }
     goHome(reduced ? 0 : 260);
   }, [spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
+  // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows
+  // the flight, so there is never a frame with no mark, and the flight's first frame covers the mark exactly.
+  useLayoutEffect(() => {
     const hidden = visibility === "hidden" || masked || !bounds;
     const unmasked = wasMasked.current && !masked;
     wasMasked.current = masked;
+    visibleNow.current = !hidden;
     if (hidden) {
+      cancelAnimation(shown);
+      shown.set(masked || reduced ? 0 : withTiming(0, { duration: 120, easing: EASE_OUT }));
       clearTimer("scene");
       clearTimer("long");
       if (phase.current === "dragging" || phase.current === "armed" || phase.current === "pressed") cancelGesture();
       restScene(true);
       placeNow();
-      cancelAnimation(shown);
-      shown.set(masked || reduced ? 0 : withTiming(0, { duration: 120, easing: EASE_OUT }));
+      awake.set(0);
       follower.setActive(false);
       return;
     }
-    follower.setActive(true);
+    wakeWord();
     // Back from Plus the flight has drawn the mark onto its place: it is simply there (no fade from nothing).
     if (unmasked) { placeNow(); cancelAnimation(shown); shown.set(1); }
     else shown.set(reduced ? 1 : withTiming(1, { duration: 200, easing: EASE_OUT }));
+    // «ثابتة» or reduced motion switched on while a scene plays: it stops now (and the leaf turn with it).
+    if (personality === "still" || reduced) {
+      stopTurn();
+      if (phase.current === "scene") restScene(reduced);
+    }
     if (visibility === "quiet") {
       clearTimer("scene");
       if (phase.current === "scene") restScene(false);
@@ -336,14 +422,33 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     return () => clearTimer("scene");
   }, [visibility, masked, !bounds, personality, reduced, !!props.capsule, !!props.intro]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // TalkBack on: no scenes (its focus box would sit on a moving button); off again, they come back. (The web build, for
+  // the browser journeys only, always answers "on", so it is not asked there.)
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let alive = true;
+    const apply = (on: boolean) => {
+      screenReader.current = on;
+      if (on) { clearTimer("scene"); if (phase.current === "scene") restScene(true); stopTurn(); }
+      else schedule(false);
+    };
+    AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (alive) apply(on); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", apply);
+    return () => { alive = false; sub.remove(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       appActive.current = state === "active";
-      if (state === "active") { schedule(false); return; }
-      // Leaving the app: stop at once, never replay missed scenes on return, and never keep a half-made drag.
+      if (state === "active") { wakeWord(); schedule(false); return; }
+      // Leaving the app: stop at once, never replay missed scenes on return, never keep a half-made drag, and no frames
+      // while it is away.
       clearTimer("scene");
       if (phase.current === "dragging" || phase.current === "armed" || phase.current === "pressed") cancelGesture();
       restScene(true);
+      stopTurn();
+      awake.set(0);
+      follower.setActive(false);
     });
     return () => sub.remove();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -358,13 +463,15 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     if (live.current.reduced) lift.set(1);
     else lift.set(withTiming(1, { duration: PORTAL_MOTION.lift, easing: EASE_OUT, reduceMotion: NEVER }));
     live.current.onLift();
-    if (live.current.dragHint) { setHinting(true); live.current.onDragHintShown(); }
+    // The hint shows now; it is remembered on the drop, so nothing renders the whole shell while she holds the mark.
+    if (live.current.dragHint) { setHinting(true); grab.current.hinted = true; }
   }
 
   function putDown(ms = 200) {
     lift.set(live.current.reduced ? 0 : withTiming(0, { duration: ms, easing: EASE_OUT, reduceMotion: NEVER }));
-    press.set(withTiming(0, { duration: 140, easing: EASE_OUT, reduceMotion: NEVER }));
+    press.set(withTiming(0, { duration: 140, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     setHinting(false);
+    if (grab.current.hinted) { grab.current.hinted = false; live.current.onDragHintShown(); }
   }
 
   function apply(effects: PortalEffect[]) {
@@ -374,15 +481,19 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       if (effect === "drop") { putDown(); goHome(260); finishSettle(280); }
       if (effect === "open") {
         putDown(120);
-        // Plus opens from where the flower is now (mid-scene too); the mark waits at its kept place for the way back.
+        // Plus opens from where the flower and the word are now (mid-scene too). The mark stays exactly there until the
+        // flight covers it (masked), and only then goes back to its kept place for the way back.
         const origin = { x: bx.get() + v.x.get() - LOGO / 2, y: by.get() + v.y.get() - LOGO / 2, width: LOGO, height: LOGO };
-        live.current.onOpen(origin);
+        live.current.onOpen(origin, wordNow());
         dispatch({ type: "opened" });
-        placeNow();
       }
       if (effect === "commit") commitDrop();
       if (effect === "revert") { putDown(); goHome(260); finishSettle(280); }
     }
+  }
+
+  function wordNow(): PortalWord {
+    return { x: wx.get() - WORD_W / 2, y: wy.get() - WORD_H / 2, width: WORD_W, height: WORD_H, tilt: tilt.get() + v.wr.get() };
   }
 
   function commitDrop() {
@@ -420,8 +531,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     apply(effects);
     if (phase.current !== "pressed") return;
     const { pageX, pageY, identifier } = e.nativeEvent;
-    grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), t: Date.now(), lx: pageX, ly: pageY, speed: 0 };
-    press.set(withTiming(1, { duration: PORTAL_MOTION.press, easing: EASE_OUT, reduceMotion: NEVER }));
+    grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), ox: 0, oy: 0, t: Date.now(), lx: pageX, ly: pageY, speed: 0, hinted: false };
+    press.set(withTiming(1, { duration: PORTAL_MOTION.press, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     clearTimer("long");
     timers.current.long = setTimeout(() => apply(dispatch({ type: "longPress" })), PORTAL_MOTION.longPress);
   };
@@ -437,8 +548,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     if (phase.current === "pressed" || phase.current === "armed") {
       const effects = dispatch({ type: "move", distance });
       if ((phase.current as PortalPhase) !== "dragging") { if (effects.length) { clearTimer("long"); apply(effects); } return; }
-      // The drag starts from where she held it: the place the scene stopped at, never the centre under her finger.
+      // The drag starts from where she held it: the place the scene stopped at, never the centre under her finger. Caught
+      // outside its area (at a jump's peak), it stays under her finger and eases back inside over the first few dp.
       g.bx = bx.get(); g.by = by.get();
+      if (boundsRef.current) {
+        const inside = clampPoint({ x: g.bx, y: g.by }, boundsRef.current);
+        g.ox = g.bx - inside.x; g.oy = g.by - inside.y;
+      }
       g.x0 = pageX; g.y0 = pageY;
     }
     if (phase.current !== "dragging" || !boundsRef.current) return;
@@ -446,9 +562,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const dt = Math.max(1, now - g.t);
     g.speed = g.speed * 0.6 + (Math.hypot(pageX - g.lx, pageY - g.ly) / dt) * 1000 * 0.4;
     g.t = now; g.lx = pageX; g.ly = pageY;
-    const next = clampPoint({ x: g.bx + pageX - g.x0, y: g.by + pageY - g.y0 }, boundsRef.current);
-    bx.set(next.x);
-    by.set(next.y);
+    const travelled = Math.hypot(pageX - g.x0, pageY - g.y0);
+    const outside = Math.max(0, 1 - travelled / CATCH_UP);
+    const next = clampPoint({ x: g.bx - g.ox + pageX - g.x0, y: g.by - g.oy + pageY - g.y0 }, boundsRef.current);
+    bx.set(next.x + g.ox * outside);
+    by.set(next.y + g.oy * outside);
   };
 
   const onRelease = () => {
@@ -461,6 +579,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const onTerminate = () => cancelGesture();
 
   // ---------------------------------------------------------------------------------------------------- styles
+  // The mark's place and size, squash and stretch included (in the screen's axes: it presses into the ground whatever
+  // its angle); the flower and its shadow turn inside it, so the shadow's drop always points down.
   const logoStyle = useAnimatedStyle(() => {
     const s = (1 + lift.get() * (PORTAL_MOTION.liftScale - 1)) * (1 - press.get() * 0.04) * (0.94 + 0.06 * shown.get());
     // Squash and stretch about the flower's base, so it presses into the ground instead of shrinking in the air.
@@ -470,24 +590,25 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       transform: [
         { translateX: bx.get() + v.x.get() - LOGO / 2 },
         { translateY: by.get() + v.y.get() - LOGO / 2 + squash - lift.get() * 3 },
-        { rotate: `${v.rotate.get()}deg` },
         { scaleX: v.scaleX.get() * s },
         { scaleY: v.scaleY.get() * s },
       ],
     };
   });
+  const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
+  const shadeTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
 
   // The ground shadow exists only while the flower is in play (lifted by her finger, or in a scene): it stays on the
-  // ground under the flower, shrinks and fades as it rises and is darkest as it lands. A soft dark ellipse whose opacity
-  // and scale move (never an animated elevation).
+  // ground under the flower (the step a tour lands on included), shrinks and fades as it rises and is darkest as it
+  // lands. A soft dark ellipse whose opacity and scale move (never an animated elevation).
   const shadowStyle = useAnimatedStyle(() => {
-    const height = Math.max(0, -v.y.get());
+    const height = Math.max(0, v.gy.get() - v.y.get());
     const far = Math.min(1, height / 80);
     return {
       opacity: shown.get() * Math.max(lift.get() * 0.9, airborne.get() * (1 - far * 0.6)),
       transform: [
         { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
-        { translateY: by.get() + LOGO / 2 - 5 + lift.get() * 3 },
+        { translateY: by.get() + v.gy.get() + LOGO / 2 - 5 + lift.get() * 3 },
         { scaleX: (1 - far * 0.45) * (1 + lift.get() * 0.2) * (2 - v.scaleY.get()) },
       ],
     };
@@ -503,8 +624,15 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     ],
   }));
 
-  const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
-  const besideStyle = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateX: bx.get() }, { translateY: by.get() }] }));
+  // The drag hint rides above the word (or the flower, whichever is higher) where they are now, kept on screen.
+  const areaWidth = area?.width ?? 0;
+  const hintStyle = useAnimatedStyle(() => ({
+    opacity: shown.get(),
+    transform: [
+      { translateX: Math.min(areaWidth - HINT_W - space.sm, Math.max(space.sm, bx.get() - HINT_W / 2)) },
+      { translateY: Math.min(wy.get() - WORD_H / 2, by.get() - LOGO / 2 - lift.get() * 3) - 8 },
+    ],
+  }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
   if (!area || !bounds) return null;
@@ -531,7 +659,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         accessibilityActions={[{ name: "activate" }, { name: "moveLeft", label: "نقل إلى اليسار" }, { name: "moveRight", label: "نقل إلى اليمين" }, { name: "reset", label: "استعادة الموضع الافتراضي" }]}
         onAccessibilityAction={(e) => {
           const name = e.nativeEvent.actionName;
-          if (name === "activate") { const rest = home(); if (rest) props.onOpen({ x: rest.x - LOGO / 2, y: rest.y - LOGO / 2, width: LOGO, height: LOGO }); }
+          if (name === "activate") { const rest = home(); if (rest) props.onOpen({ x: rest.x - LOGO / 2, y: rest.y - LOGO / 2, width: LOGO, height: LOGO }, wordNow()); }
           if (name === "moveLeft") props.onMoveBy("left");
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
@@ -542,15 +670,15 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}
         style={[styles.logo, logoStyle]}>
-        <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} backing={c.surface} shade={dark ? 1.4 : 1} /></Animated.View>
+        <Animated.View style={[styles.shade, shadeTurnStyle]}><FlowerShade size={LOGO} strength={dark ? 1.4 : 1} /></Animated.View>
+        <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} backing={c.surface} /></Animated.View>
       </Animated.View>
-      {/* The drag hint rides with the mark (it never takes touches). The capsule and the introduction are laid out in the
+      {/* The drag hint rides above the mark (it never takes touches). The capsule and the introduction are laid out in the
           area itself, beside the kept place (they only show while the mark rests there), so Android delivers their taps. */}
       {!hidden && hinting && (
-        <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.beside, besideStyle]}>
-          <View style={[styles.hint, { backgroundColor: c.ink, bottom: LOGO / 2 + WORD_H + GAP + 10,
-            left: Math.min(area.width - at.x - HINT_W - space.sm, Math.max(space.sm - at.x, -HINT_W / 2)) }]}>
-            <Txt kind="caption" style={{ color: c.surface }}>اسحبي لتغيير المكان</Txt>
+        <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.beside, hintStyle]}>
+          <View style={[styles.hint, { backgroundColor: c.ink }]}>
+            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface }}>اسحبي لتغيير المكان</Txt>
           </View>
         </Animated.View>
       )}
@@ -568,7 +696,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       {/* The first-time introduction: one line beside the flower, like a capsule, so it never covers the page. A tap on it
           enters; × (or any touch on the page, or a few seconds in view: PortalHost) answers it. */}
       {!hidden && !hinting && !props.capsule && !!props.intro && (
-        <Animated.View pointerEvents="box-none" testID="portal-intro" accessibilityRole="alert" style={[styles.besideBox, { top: at.y - 40, height: 80, justifyContent: "center" }, besideBox,
+        <Animated.View pointerEvents="box-none" testID="portal-intro" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.besideBox, { top: at.y - 40, height: 80, justifyContent: "center" }, besideBox,
           { alignItems: onLeft ? "flex-start" : "flex-end" }, fadeStyle]}>
           <View style={[styles.capsule, styles.introBubble, { backgroundColor: c.surface, borderColor: c.gold }]}>
             <Pressable accessibilityRole="button" accessibilityLabel="هذه مساحتكِ للمكافآت والنمو. ادخلي إلى NatureCare Plus"
@@ -595,7 +723,8 @@ const styles = StyleSheet.create({
   word: { position: "absolute", left: 0, top: 0, width: WORD_W, height: WORD_H, alignItems: "center", justifyContent: "center", overflow: "visible" },
   beside: { position: "absolute", left: 0, top: 0, width: 0, height: 0 },
   besideBox: { position: "absolute" },
-  hint: { position: "absolute", width: HINT_W, alignItems: "center", paddingVertical: 4, paddingHorizontal: space.sm, borderRadius: radius.pill },
+  hint: { position: "absolute", left: 0, bottom: 0, width: HINT_W, alignItems: "center", paddingVertical: 4, paddingHorizontal: space.sm, borderRadius: radius.pill },
+  shade: { position: "absolute", left: 0, top: (FLOWER_SHADE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
   capsule: {
     minHeight: 34, maxWidth: "100%", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: space.md, paddingVertical: 4,
     borderRadius: radius.pill, borderWidth: 1, shadowColor: "#0b1a10", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,

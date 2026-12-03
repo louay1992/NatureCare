@@ -10,10 +10,11 @@
 //
 // Arriving from the floating portal (portal/PortalFlight.tsx), the mark is veiled while the portal's flower flies into its
 // place: it reports where its flower and word sit (window coordinates) so the flight lands exactly there, then shows the
-// flower at once (the flying one hands over in the same frame) and fades the word in (140 ms), with no entrance of its own.
+// flower and the word at once under the flight's last frame (the flying ones land exactly on them and leave two frames
+// later), with no entrance of its own, so «PLUS» never dips at the hand-off.
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { NatureCareFlower, PlusWord, type Rect } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
@@ -39,7 +40,7 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
   const logoRef = useRef<React.ComponentRef<typeof View>>(null);
   const wordRef = useRef<React.ComponentRef<typeof Animated.View>>(null);
   const word = useSharedValue(veiled ? 0 : 1);
-  useEffect(() => { word.set(veiled ? 0 : reduced ? 1 : withTiming(1, { duration: 140, easing: EASE_OUT })); }, [veiled, reduced, word]);
+  useEffect(() => { word.set(veiled ? 0 : 1); }, [veiled, word]);
   const wordStyle = useAnimatedStyle(() => ({ opacity: word.get() }));
   const measure = () => {
     if (!onPlaced) return;

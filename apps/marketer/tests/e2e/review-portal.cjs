@@ -135,8 +135,31 @@ async function runPortalReview({ page, shot }) {
   assert.ok(Math.abs(kept.x - dropped.x) <= 3 && Math.abs(kept.y - dropped.y) <= 3, `its place is kept for her (${Math.round(kept.x)},${Math.round(kept.y)})`);
   assert.equal(await intro.count(), 0, "the introduction, answered, does not come back");
 
-  // 4. A tap opens Plus: the flower and «PLUS» in the header, nothing else.
-  await logo.click();
+  // 4. A tap opens Plus: the flower and «PLUS» in the header, nothing else. Tapped in the middle of a hop, the flower
+  //    stays exactly where it was tapped until the flight covers it (it never jumps home first).
+  if (!reduced) {
+    await page.evaluate(() => window.__ncPortalScene("hop.single"));
+    await page.waitForTimeout(300);
+    const air = await centre();
+    assert.ok(air.y < kept.y - 15, `in the air when tapped (${Math.round(kept.y - air.y)} dp up)`);
+    await page.evaluate(() => {
+      window.__open = [];
+      const el = document.querySelector('[data-testid="portal-logo"]');
+      const end = performance.now() + 500;
+      const tick = () => {
+        const b = el.getBoundingClientRect();
+        window.__open.push([b.x + b.width / 2, b.y + b.height / 2, Number(getComputedStyle(el).opacity)]);
+        if (performance.now() < end) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.mouse.click(air.x, air.y);
+    await page.waitForTimeout(520);
+    const seen = await page.evaluate(() => window.__open);
+    const jumped = seen.filter(([x, y, o]) => o > 0.05 && Math.hypot(x - air.x, y - air.y) > 16);
+    assert.equal(jumped.length, 0, `while visible it stays where it was tapped (${jumped.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`).join(" ")})`);
+    assert.ok(seen.some(([, , o]) => o <= 0.05), "and the flight takes it over");
+  } else await logo.click();
   await page.getByTestId("plus-mark").waitFor();
   await page.waitForTimeout(900);
   assert.ok((await page.getByTestId("plus-word").locator("svg path").count()) >= 1, "the header's «PLUS» is the same drawing");

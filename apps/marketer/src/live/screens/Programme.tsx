@@ -15,15 +15,14 @@
 //   charged twice); vouchers, favourites and the next reward go through the existing contracts; preferences are saved
 //   atomically (ClubSettings); money is masked when amounts are hidden or the wallet is locked.
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { CloudOff, Gift, Star, Target, TrendingUp } from "lucide-react-native";
-import { SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
+import { PORTAL_MOTION, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import Animated, { FadeInUp } from "react-native-reanimated";
-import { PORTAL_MOTION } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { Banner, Button } from "../../design/kit";
-import { useCorners, usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
@@ -151,7 +150,6 @@ export function ProgrammeScreen({
 }) {
   const c = usePalette(),
     s = useStyles(),
-    corners = useCorners(),
     // From about 1.2× text, label/value rows stack so figures keep a whole line.
     largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2,
     notify = useNotify();

@@ -57,7 +57,8 @@ test("six families, each with its own path, rhythm and «Plus» reaction (not na
     assert.ok(eases.includes("settle"), `${id} ends with a measured settle`);
   }
   // The word is never scripted along with the logo (it follows by its spring); a scene only adds its own small lean.
-  for (const id of SCENES) assert.deepEqual(Object.keys(buildScene(id, ROOM).tracks).filter((k) => !["x", "y", "rotate", "scaleX", "scaleY", "wr"].includes(k)), []);
+  // (`gy` is the ground under the flower in a tour, for its shadow, not the word.)
+  for (const id of SCENES) assert.deepEqual(Object.keys(buildScene(id, ROOM).tracks).filter((k) => !["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy"].includes(k)), []);
   assert.ok(buildScene("dance.sway", ROOM).tracks.wr && buildScene("greet.bow", ROOM).tracks.wr, "the word sways in a dance and answers a bow");
 });
 
@@ -86,6 +87,35 @@ test("«Plus» always stays readable: it never turns more than a few degrees nor
   // The somersault turns while it is in the air (a little longer than its rise and fall), never slowly on the ground.
   const turning = buildScene("flip.somersault", ROOM).tracks.rotate!.find((s) => Math.abs(s.to) === 360)!;
   assert.ok(turning.ms <= 560);
+});
+
+test("a roll turns in the air (a cartwheel there and back), never a wheel skidding on the spot", () => {
+  const roll = buildScene("flip.roll", ROOM);
+  let at = 0;
+  const y = roll.tracks.y!.map((s) => ({ from: (at += s.ms) - s.ms, to: s.to }));
+  at = 0;
+  for (const turnStep of roll.tracks.rotate!) {
+    const start = at;
+    at += turnStep.ms;
+    if (turnStep.ms < 300) continue;
+    // While it turns a large angle, it is off the ground: the highest point of that stretch is at least 20 dp up.
+    const peak = Math.min(...y.filter((s) => s.from >= start && s.from < at).map((s) => s.to));
+    assert.ok(peak <= -20, `the turn from ${start} ms happens in the air (peak ${peak} dp)`);
+  }
+  assert.ok(SCENE_REACH["flip.roll"].up >= -Math.min(...roll.tracks.y!.map((s) => s.to)), "the room check knows how high it goes");
+});
+
+test("a tour carries its ground along: the shadow's ground follows the lane, and the flower rests on it at the far end", () => {
+  for (const id of ["tour.arc", "tour.steps"] as const) {
+    const scene = buildScene(id, ROOM);
+    const gy = scene.tracks.gy;
+    assert.ok(gy, `${id} has a ground track`);
+    assert.ok(gy.some((s) => s.to === ROOM.tour!.dy), `${id}: the ground reaches the lane's end`);
+    assert.equal(gy[gy.length - 1].to, 0, `${id}: the ground comes home`);
+  }
+  // Every other scene stays on its own ground.
+  for (const id of SCENES.filter((s) => familyOf(s) !== "tour")) assert.equal(buildScene(id, ROOM).tracks.gy, undefined, `${id} keeps its ground`);
+  assert.equal(REST.gy, 0);
 });
 
 test("a spin or a roll can turn either way, and a roll only uses the room it has", () => {
@@ -279,7 +309,7 @@ test("in a jump the word is pushed up, lingers on the way down, overshoots once 
   const minGap = PORTAL_FRAME.logo / 2 + PORTAL_FRAME.word / 2 + 1;
   for (const { f, logo, target } of frames) {
     assert.ok(logo.y - f.y >= minGap - 1e-9, "never through the logo, always a gap between them");
-    assert.ok(Math.hypot(f.x - target.x, f.y - target.y) <= FOLLOW.maxLag + 1e-9, "never far from its place");
+    assert.ok(Math.hypot(f.x - target.x, f.y - target.y) <= FOLLOW.maxLag + FOLLOW.stretch + 1e-9, "never far from its place");
   }
   const landing = frames.find(({ t }) => t >= 510)!;
   assert.ok(landing.f.y < landing.target.y - 6, `still up in the air as the logo lands (${(landing.target.y - landing.f.y).toFixed(1)} dp)`);
@@ -295,7 +325,7 @@ test("dragging: the word trails behind the hand by its speed, leans back, turns 
   const frames = follow(drag, 2400);
   const fast = frames.find(({ t }) => t >= 450)!;
   const lagFast = fast.target.x - fast.f.x;
-  assert.ok(lagFast > 8 && lagFast <= FOLLOW.maxLag, `trails ${lagFast.toFixed(1)} dp behind at 500 dp/s`);
+  assert.ok(lagFast > 8 && lagFast <= FOLLOW.maxLag + FOLLOW.stretch, `trails ${lagFast.toFixed(1)} dp behind at 500 dp/s`);
   assert.ok(tiltOf(fast.f.x - fast.target.x) < -5, "its top leans back, the way the string pulls");
   const slow = frames.find(({ t }) => t >= 950)!;
   const lagSlow = slow.f.x - slow.target.x;
@@ -304,6 +334,24 @@ test("dragging: the word trails behind the hand by its speed, leans back, turns 
   for (let i = 1; i < frames.length; i++) assert.ok(Math.abs(frames[i].f.x - frames[i - 1].f.x) < 14, `frame ${i} moves smoothly`);
   const rest = frames.find(({ t, f, target }) => t > 1000 && f.x === target.x && f.y === target.y)!;
   assert.ok(rest && rest.t < 2200, "settles exactly above the logo after the drop");
+});
+
+test("the trail keeps answering the hand: a faster hand, a longer trail and a stronger lean, never a fixed offset", () => {
+  // A steady drag to the right at each speed for 1.2 s: the word's lag and lean once the spring has caught up.
+  const steady = (speed: number) => {
+    const frames = follow((t) => ({ x: 100 + (speed / 1000) * t, y: 300 }), 1200);
+    const { f, target } = frames[frames.length - 1];
+    return { lag: target.x - f.x, lean: -tiltOf(f.x - target.x) };
+  };
+  const speeds = [150, 300, 600, 1000, 1500];
+  const seen = speeds.map(steady);
+  for (let i = 1; i < seen.length; i++) {
+    assert.ok(seen[i].lag > seen[i - 1].lag + 1, `${speeds[i]} dp/s trails further than ${speeds[i - 1]} (${seen[i].lag.toFixed(1)} > ${seen[i - 1].lag.toFixed(1)})`);
+    assert.ok(seen[i].lean > seen[i - 1].lean + 0.5, `${speeds[i]} dp/s leans more than ${speeds[i - 1]} (${seen[i].lean.toFixed(1)}°)`);
+  }
+  // A quick hand still has room left in the lean, and the trail stays near the logo (a soft leash, not a wall).
+  assert.ok(seen[3].lean < FOLLOW.maxTilt - 1, `at 1000 dp/s it leans ${seen[3].lean.toFixed(1)}°, below the limit`);
+  assert.ok(seen[4].lag <= FOLLOW.maxLag + FOLLOW.stretch, `at 1500 dp/s it trails ${seen[4].lag.toFixed(1)} dp`);
 });
 
 test("the spring is stable at any frame rate, and the lean is bounded", () => {
@@ -317,8 +365,8 @@ test("the spring is stable at any frame rate, and the lean is bounded", () => {
   followStep(f, { x: 20, y: 0 }, { x: 20, y: 500, vy: 0 }, 1);
   assert.ok(Math.abs(f.x) <= 20 && Number.isFinite(f.vx));
   assert.equal(tiltOf(0), 0);
-  assert.equal(tiltOf(-500), -FOLLOW.maxTilt);
-  assert.equal(tiltOf(500), FOLLOW.maxTilt);
+  assert.ok(Math.abs(tiltOf(-500) + FOLLOW.maxTilt) < 1e-6 && Math.abs(tiltOf(500) - FOLLOW.maxTilt) < 1e-6);
+  assert.ok(Math.abs(tiltOf(9999)) <= FOLLOW.maxTilt);
   assert.ok(tiltOf(-5) < 0 && tiltOf(5) > 0);
   assert.equal(settleMs(0), 250);
   assert.equal(settleMs(99999), 450);
