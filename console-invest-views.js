@@ -123,7 +123,7 @@ function overview(st) {
    </section>
    <section class="panel inv-panel"><header class="inv-panel-head"><div><h2>مفاتيح التشغيل</h2><p>المال الحقيقي لا يتحرك إلا بمفتاحين: القسم والتسوية.</p></div>${button('فتح الإعدادات', 'inv-tab', 'settings', 'secondary', 'sliders-horizontal')}</header>
     <dl class="inv-facts">
-     <div><dt>قسم الاستثمار</dt><dd>${gate(set.enabled, 'مفتوح', 'مغلق')}<small>${set.enabled ? 'تراه المستثمِرات بحسب مفاتيح المزايا.' : 'التطبيق يعرض «قيد الإعداد»، ولا يُكتب أي قيد.'}</small></dd></div>
+     <div><dt>قسم الاستثمار</dt><dd>${gate(set.enabled, 'مفتوح', 'مغلق')}<small>${set.enabled ? 'تراه المستثمِرات بحسب مفاتيح المزايا.' : 'لا إيداعات ولا مشاركات جديدة. إتمام ما في الطريق وتصحيحه متاحان.'}</small></dd></div>
      <div><dt>صرف التسويات</dt><dd>${gate(set.settlement_enabled, 'مفعّل', 'موقوف')}<small>${set.settlement_enabled ? 'المهمة اليومية تكتب الأصل والربح.' : 'لا يُكتب أي صرف، والمعاينة متاحة.'}</small></dd></div>
     </dl>
     <ul class="inv-chips" aria-label="المزايا">${features.map(([k, l]) => `<li class="${set[k] ? 'on' : 'off'}">${icon(set[k] ? 'check' : 'x')}<span>${E(l)}</span></li>`).join('')}</ul>
@@ -298,7 +298,7 @@ function settings(st) {
   const card = (title, text, body) => `<section class="panel inv-panel inv-setting"><header class="inv-panel-head"><div><h2>${E(title)}</h2>${text ? `<p>${E(text)}</p>` : ''}</div></header><div class="inv-setting-body">${body}</div></section>`;
   return `<form id="inv-settings-form" class="inv-settings" novalidate data-revision="${E(saved.revision)}">
    ${st.settingsNotice ? note(st.settingsNotice, 'warn') : ''}
-   ${card('تشغيل القسم', 'المفتاح الرئيسي. ما دام مغلقاً يعرض التطبيق «قيد الإعداد» ولا يُكتب أي قيد.', toggle('enabled', v, 'قسم الاستثمار مفتوح للمستثمِرات', 'يفتح المحفظة والتحويل والإيداع والمشاركات بحسب المفاتيح التالية.'))}
+   ${card('تشغيل القسم', 'المفتاح الرئيسي. إغلاقه يوقف الإيداعات والمشاركات الجديدة فقط.', toggle('enabled', v, 'قسم الاستثمار مفتوح للمستثمِرات', 'يفتح المحفظة والتحويل والإيداع والمشاركات بحسب المفاتيح التالية.') + note('الإغلاق لا يمنع إتمام ما هو في الطريق ولا تصحيحه: اعتماد طلب شام كاش أُرسل قبل الإغلاق، وتصحيح إيداع، وقيد التصحيح الإداري تبقى متاحة.', 'calm', 'shield-check'))}
    ${card('المزايا', 'كل ميزة بمفتاحها. إغلاق ميزة لا يمسّ ما تأكد قبل إغلاقها.',
      toggle('selected_enabled', v, 'استثماري المختار', 'تمويل قطع من منتج بعينه بشروطه.') + toggle('collective_enabled', v, 'الفرص الجماعية', 'الاكتتاب بحصص في دفعة واحدة.')
      + toggle('baskets_enabled', v, 'السلال (امتداد اختياري)', 'منتجان أو ثلاثة يُموَّلون معاً. مغلقة افتراضياً.') + toggle('transfers_enabled', v, 'التحويل الداخلي', 'بين الرصيد المالي ومحفظة الاستثمار، بلا رسوم.'))}

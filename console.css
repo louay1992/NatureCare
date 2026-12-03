@@ -1614,3 +1614,4 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-lines dt{color:var(--muted)}.inv-lines dd{margin:0;color:var(--ink)}
 .inv-table b.inv-wrap{max-width:180px}
 @media(max-width:560px){.inv-figures:not(.three){grid-template-columns:repeat(2,minmax(0,1fr))}.inv-figures:not(.three) .inv-figure,.inv-figures:not(.three) .inv-figure:nth-child(n+4){grid-column:auto}.inv-figures:not(.three) .inv-figure:first-child{grid-column:1/-1}}
+.inv-progress.brief small,.inv-table td .inv-progress.brief small{display:block}

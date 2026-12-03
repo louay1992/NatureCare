@@ -78,10 +78,13 @@ test("wallet deposits: the received amount defaults to the request; a difference
   assert.match(less.message, /سبب الفرق/);
   const lessWhy = receivedCheck(row(31), "150000", "  دفعت ما معها الآن  ");
   assert.deepEqual([lessWhy.ok, lessWhy.reason, lessWhy.error], [true, "دفعت ما معها الآن", null]);
+  // More than was asked is never recorded on this request (the server refuses it): said before it is sent, with the
+  // way out, whatever reason was typed. One cent above counts.
   const more = receivedCheck(row(31), "٢٥٠٠٠٠", "أضافت خمسين ألفاً");
-  assert.deepEqual([more.ok, more.difference, more.direction], [true, 50000, "more"]);
+  assert.deepEqual([more.ok, more.received, more.difference, more.direction, more.error, more.reason], [false, 250000, 50000, "more", "more", null]);
+  assert.equal(more.message, "المبلغ أكبر من المطلوب في الطلب. استلم المطلوب فقط؛ الزيادة تحتاج طلب إيداع جديداً من صاحبتها.");
   // Cents: 200000.10 − 200000 is exactly 0.1, never 0.09999999999.
-  assert.equal(receivedCheck(row(31), "200000.10", "x y z").difference, 0.1);
+  assert.deepEqual([receivedCheck(row(31), "200000.10", "x y z").difference, receivedCheck(row(31), "200000.01", "").error], [0.1, "more"]);
   assert.equal(receivedCheck(row(31, { amount: 0.3 }), "0.1", "سبب واضح").difference, -0.2);
   // A reason typed while the amounts match is not sent: the server takes a reason only for a difference.
   assert.equal(receivedCheck(row(31), "200000", "ملاحظة").reason, null);

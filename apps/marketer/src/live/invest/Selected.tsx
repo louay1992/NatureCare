@@ -187,6 +187,8 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
   const [touched, setTouched] = useState(false);
   const [step, setStep] = useState<"pick" | "review">("pick");
   const [done, setDone] = useState(false);
+  // Set when the sheet is closed by the flow itself (confirmed, or a lost reply): Back then closes instead of stepping back.
+  const [leaving, setLeaving] = useState(false);
   const [moved, setMoved] = useState("");
   const { closer, close } = useCloseWhenFree(write.busy);
   const [seen, setSeen] = useState<SelectedPreview | null>(null);
@@ -206,20 +208,20 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
     setMoved("");
     const result = await write.send({ product: product.product_id, name: product.name, pieces: current.pieces, terms: current.terms.id, principal: current.principal });
     if (result.ok) {
-      setDone(true);
+      setDone(true); setLeaving(true);
       // The slide shows its done state for a beat, then the receipt takes over.
       setTimeout(() => { close(); onDone(result.result); }, 650);
       return;
     }
-    if (result.outcome === "lost") { close(); return; }
+    if (result.outcome === "lost") { setLeaving(true); close(); return; }
     if (result.outcome === "moved") { setStep("pick"); setMoved(result.message); preview.again(); onMoved(""); return; }
     if (result.outcome === "off") { onMoved(result.message); close(); }
   }
 
   const reviewing = step === "review" && !!current;
   return (
-    <Sheet title={reviewing ? "مراجعة المشاركة" : "اختيار القطع"} busy={write.busy || done} onClose={onClose} closeRef={closer}
-      holdClose={() => { if (step === "review") { setStep("pick"); write.setError(""); return true; } return false; }}
+    <Sheet title={reviewing ? "مراجعة المشاركة" : "اختيار القطع"} busy={write.busy} onClose={onClose} closeRef={closer}
+      holdClose={() => { if (step === "review" && !leaving) { setStep("pick"); write.setError(""); return true; } return false; }}
       footer={reviewing ? (
         <>
           <SlideToConfirm testID="invest-selected-slide" thumbTestID="invest-selected-thumb" label="اسحبي لتأكيد المشاركة" busyLabel="جارٍ تأكيد المشاركة…" doneLabel="تأكدت المشاركة"

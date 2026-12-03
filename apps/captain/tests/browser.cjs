@@ -569,9 +569,10 @@ const http = require("node:http");
             if (d.meanwhile === "cancel") { d.meanwhile = null; d.revision++; d.status = "cancelled"; d.touched = Date.now(); }
             if (d.meanwhile === "move") { d.meanwhile = null; d.moved = true; return refuse("طلب الإيداع غير موجود"); }
             if (d.status !== "pending" || d.revision !== body.p_revision) return refuse("تغيّر طلب الإيداع. حدّث القائمة.", "NC409");
-            if (v.off) return refuse("قسم الاستثمار غير مفعّل حالياً", "NC403");
+            // Cash in hand is recordable even while the section is switched off; more than requested never is.
             const got = Number(body.p_received), why = String(body.p_reason ?? "").trim() || null;
             if (!(got > 0)) return refuse("المبلغ غير صالح");
+            if (got > d.amount) return refuse("المبلغ المستلم أكبر من المطلوب في الطلب. الزيادة تحتاج طلب إيداع جديداً.");
             if (got !== d.amount && !why) return refuse("اكتب سبب اختلاف المبلغ المستلم عن المطلوب");
             Object.assign(d, { status: "confirmed", received: got, difference_reason: got !== d.amount ? why : null, custody_before: v.custody, custody_after: v.custody + got,
               confirmed_at: now(), revision: d.revision + 1, touched: Date.now() });
@@ -2344,7 +2345,7 @@ const http = require("node:http");
     ops34.overview = { ...ops34.overview, opening: 620000, flow: { count: 4, in: 100000, out: 370000, net: -270000 }, invest_deposits: { count: 0, total: -120000 }, recent: ops34.ledger.slice().reverse() };
     ops34.round = { ...ops34.round, money: { ...ops34.round.money, opening: 620000, invest_deposits: -120000 } };
     invest = {
-      custody: 350000, confirms: 0, declines: 0, down: false, off: false,
+      custody: 350000, confirms: 0, declines: 0, down: false,
       rows: [
         depositRow(31, "ريم العلي", 200000, { phone: "0933123456", note: "بعد الخامسة مساءً" }),
         depositRow(32, "هبة عمر", 150000, { revision: 2, area: "كفرسوسة", meanwhile: "edit" }),
@@ -2383,7 +2384,7 @@ const http = require("node:http");
     await homeInvest.click();
     const inv = page.getByTestId("invest-deposits-screen"), invSheet = page.getByTestId("invest-sheet");
     const invFab = async () => inorm(await page.getByTestId("custody-fab").getAttribute("aria-label"));
-    const invText = async (scope, id) => inorm(await scope.getByTestId(id).innerText());
+    const invText = async (scope, id) => inorm(await scope.getByTestId(id).innerText()).replace(/\n/g, " · ");
     await inv.getByRole("heading", { name: "إيداعات المحفظة", exact: true }).waitFor();
     await inv.getByRole("button", { name: "رجوع إلى اليوم", exact: true }).waitFor();
     await inv.getByTestId("invest-task-31").waitFor();
@@ -2496,8 +2497,14 @@ const http = require("node:http");
     assert.equal(await invHold.getAttribute("aria-disabled"), "true");
     await invInput.fill("12x");
     assert.match(await invText(invSheet, "invest-amount-error"), /اكتب المبلغ بالأرقام/);
+    // More than was asked is refused before it is sent (the server refuses it too): the field says why and what to do.
     await invInput.fill("190000");
-    assert.equal(await invText(invSheet, "invest-difference-words"), "أكثر من المطلوب بـ 10,000 ل.س");
+    assert.match(await invText(invSheet, "invest-amount-error"), /^المبلغ أكبر من المطلوب في الطلب\. استلم المطلوب فقط؛ الزيادة تحتاج طلب إيداع جديداً من صاحبتها\./);
+    assert.equal(await invHold.getAttribute("aria-disabled"), "true");
+    assert.equal(await invText(invSheet, "invest-hint"), "صحّح المبلغ المستلم ليُفعَّل التأكيد.");
+    await invSheet.getByTestId("invest-reset-more").click();
+    assert.equal(await invInput.inputValue(), "180,000");
+    await invInput.fill("175000");
     await invSheet.getByTestId("invest-reset-amount").click();
     assert.equal(await invInput.inputValue(), "180,000");
     await invSheet.getByTestId("invest-match").waitFor();

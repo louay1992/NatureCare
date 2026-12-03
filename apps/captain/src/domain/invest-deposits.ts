@@ -119,7 +119,7 @@ export function parseAmount(text: string): number | null {
 /** A server amount as the field's starting text: plain digits, no grouping. */
 export const amountText = (n: number) => String(Math.round(Number(n) * 100) / 100);
 
-export type ReceivedError = "empty" | "invalid" | "zero" | "reason" | "reason_long";
+export type ReceivedError = "empty" | "invalid" | "zero" | "more" | "reason" | "reason_long";
 export interface ReceivedCheck {
   ok: boolean;
   received: number | null;
@@ -136,11 +136,12 @@ const receivedMessages: Record<ReceivedError, string> = {
   empty: "اكتب المبلغ الذي استلمته.",
   invalid: "اكتب المبلغ بالأرقام، وبمنزلتين عشريتين على الأكثر.",
   zero: "لا يُسجَّل إيداع بمبلغ صفر. إن لم تستلم شيئاً فاختر «تعذّر الاستلام».",
+  more: "المبلغ أكبر من المطلوب في الطلب. استلم المطلوب فقط؛ الزيادة تحتاج طلب إيداع جديداً من صاحبتها.",
   reason: "اكتب سبب الفرق بين المطلوب والمستلم.",
   reason_long: "سبب الفرق طويل؛ اختصره في 300 حرف.",
 };
 /** Before a confirmation is sent: what he typed as received, how it differs from the request, and whether the reason
- *  the server requires for a difference is there. */
+ *  the server requires for a smaller amount is there. More than requested is refused here as the server refuses it. */
 export function receivedCheck(row: Pick<InvestDepositRow, "amount">, text: string, reason: string): ReceivedCheck {
   const fail = (error: ReceivedError, received: number | null = null, difference = 0, direction: ReceivedCheck["direction"] = "same"): ReceivedCheck =>
     ({ ok: false, received, difference, direction, needsReason: direction !== "same", reason: null, error, message: receivedMessages[error] });
@@ -150,6 +151,8 @@ export function receivedCheck(row: Pick<InvestDepositRow, "amount">, text: strin
   if (received <= 0) return fail("zero", received);
   const delta = cents(received) - cents(row.amount);
   const difference = delta / 100, direction = delta === 0 ? "same" : delta < 0 ? "less" : "more";
+  // The server records the requested amount or less on this request, never more.
+  if (direction === "more") return fail("more", received, difference, direction);
   const why = String(reason ?? "").trim();
   if (direction !== "same" && why.length < 3) return fail("reason", received, difference, direction);
   if (direction !== "same" && why.length > 300) return fail("reason_long", received, difference, direction);

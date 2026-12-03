@@ -454,13 +454,14 @@ begin
 end $$;
 revoke all on function naturecare_private.invest_piece_check(uuid, naturecare_private.invest_terms, integer) from public, anon, authenticated;
 
--- Starting something new needs an eligible account and the model switched on. Reading and finishing what already
+-- Starting something new needs the section on, an eligible account and the model switched on. Reading and finishing what already
 -- exists never passes through here, so switching a model off drops no right.
 create function naturecare_private.invest_new_guard(p_user uuid, p_model text) returns void
 language plpgsql stable security definer set search_path = '' as $$
 declare s naturecare_private.invest_settings;
 begin
   select * into s from naturecare_private.invest_settings where id;
+  if not s.enabled then raise exception using errcode = 'NC403', message = 'قسم الاستثمار غير مفعّل حالياً'; end if;
   if naturecare_private.invest_role(p_user) is null then
     raise exception using errcode = 'NC403', message = 'الاستثمار متاح للمسوّقات والمشرفات المفعّلات فقط';
   end if;
@@ -746,7 +747,7 @@ create function public.invest_campaigns() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare a naturecare_private.staff_accounts := naturecare_private.invest_actor(false);
   offered boolean := naturecare_private.invest_role(a.user_id) is not null
-    and (select collective_enabled from naturecare_private.invest_settings where id);
+    and (select enabled and collective_enabled from naturecare_private.invest_settings where id);
 begin
   -- Campaigns she is in stay visible whatever the switch says.
   return jsonb_build_object('currency', naturecare_private.currency_label(), 'rows', coalesce((
@@ -768,7 +769,7 @@ begin
   select * into p from naturecare_private.invest_positions where campaign_id = p_id and user_id = a.user_id
     order by position_no desc limit 1;
   if c.id is null or (p.id is null and not (c.status in ('open','active') and naturecare_private.invest_role(a.user_id) is not null
-      and (select collective_enabled from naturecare_private.invest_settings where id))) then
+      and (select enabled and collective_enabled from naturecare_private.invest_settings where id))) then
     raise exception 'الفرصة غير موجودة';
   end if;
   return naturecare_private.invest_campaign_json(c, a.user_id)
@@ -878,7 +879,7 @@ language plpgsql security definer set search_path = '' as $$
 declare a naturecare_private.staff_accounts := naturecare_private.invest_actor(false); p naturecare_private.invest_positions;
   c naturecare_private.invest_campaigns; seen jsonb;
 begin
-  seen := naturecare_private.invest_request_seen(p_request, 'collective_cancel', a.user_id || '|' || coalesce(p_position::text, ''));
+  seen := naturecare_private.invest_request_seen(p_request, 'collective_cancel', jsonb_build_array(a.user_id, p_position)::text);
   if seen is not null then return seen; end if;
   select * into p from naturecare_private.invest_positions where id = p_position and user_id = a.user_id and model = 'collective';
   if not found then raise exception 'المشاركة غير موجودة'; end if;
@@ -899,7 +900,7 @@ grant execute on function public.invest_collective_cancel(uuid, uuid, text) to a
 create function public.invest_baskets() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare a naturecare_private.staff_accounts := naturecare_private.invest_actor(false);
-  on_now boolean := (select baskets_enabled from naturecare_private.invest_settings where id);
+  on_now boolean := (select enabled and baskets_enabled from naturecare_private.invest_settings where id);
 begin
   return jsonb_build_object('enabled', on_now, 'rows', case when on_now and naturecare_private.invest_role(a.user_id) is not null
     then coalesce((select jsonb_agg(naturecare_private.invest_basket_json(b, a.user_id) order by b.basket_no)
@@ -1357,13 +1358,14 @@ end $$;
 revoke all on function naturecare_private.invest_settle(text, uuid, boolean) from public, anon, authenticated;
 
 -- The scheduled job: bring the links up to date, then pay the closed Damascus days when settlement is switched
--- on. Cheap when nothing moved, and a second caller leaves at once.
+-- on. Cheap when nothing moved, and a second caller leaves at once. The master switch is not read here: it stops
+-- new money only, and participations that already exist keep their links and settlements.
 create function naturecare_private.invest_tick() returns void
 language plpgsql security definer set search_path = '' as $$
 declare s naturecare_private.invest_settings;
 begin
   select * into s from naturecare_private.invest_settings where id;
-  if not s.enabled or not pg_try_advisory_xact_lock(61382, 0) then return; end if;
+  if not pg_try_advisory_xact_lock(61382, 0) then return; end if;
   perform naturecare_private.invest_engine();
   if s.settlement_enabled then perform naturecare_private.invest_settle('closed_days', null, false); end if;
 end $$;
@@ -1383,10 +1385,15 @@ revoke all on function naturecare_private.invest_json_number(jsonb, text, intege
 
 create function naturecare_private.invest_json_time(p_data jsonb, p_key text) returns timestamptz
 language plpgsql stable set search_path = '' as $$
+declare at timestamptz;
 begin
-  return nullif(p_data ->> p_key, '')::timestamptz;
-exception when others then
-  raise exception 'تاريخ غير صالح';
+  begin
+    at := nullif(p_data ->> p_key, '')::timestamptz;
+  exception when others then
+    raise exception 'تاريخ غير صالح';
+  end;
+  if not isfinite(at) then raise exception 'تاريخ غير صالح'; end if;
+  return at;
 end $$;
 revoke all on function naturecare_private.invest_json_time(jsonb, text) from public, anon, authenticated;
 
@@ -1519,7 +1526,7 @@ declare d jsonb := coalesce(p_data, '{}'::jsonb); seen jsonb; t naturecare_priva
   places uuid[]; starts timestamptz;
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
-  seen := naturecare_private.invest_request_seen(p_request, 'terms', concat_ws('|', p_product, d::text));
+  seen := naturecare_private.invest_request_seen(p_request, 'terms', jsonb_build_array(p_product, d)::text);
   if seen is not null then return seen; end if;
   if not exists (select 1 from public.products where id = p_product) then raise exception 'المنتج غير موجود'; end if;
   if jsonb_typeof(d -> 'enabled') is distinct from 'boolean' then raise exception 'حدّد إن كان الاستثمار بهذا المنتج مفعّلاً'; end if;
@@ -1611,7 +1618,7 @@ language plpgsql security definer set search_path = '' as $$
 declare p naturecare_private.invest_positions; seen jsonb; why text := nullif(btrim(coalesce(p_reason, '')), ''); back numeric;
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
-  seen := naturecare_private.invest_request_seen(p_request, 'close_position', concat_ws('|', p_id, why));
+  seen := naturecare_private.invest_request_seen(p_request, 'close_position', jsonb_build_array(p_id, p_revision, why)::text);
   if seen is not null then return seen; end if;
   if why is null or length(why) > 300 then raise exception 'اكتب سبب الإقفال (حتى 300 حرف)'; end if;
   -- The engine lock: no sale is linked and nothing is settled while the participation is being closed.
@@ -1796,7 +1803,7 @@ declare c naturecare_private.invest_campaigns; p naturecare_private.invest_posit
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if p_action is null or p_action not in ('open','activate','cancel','close') then raise exception 'إجراء غير صالح'; end if;
-  seen := naturecare_private.invest_request_seen(p_request, 'campaign:' || p_action, concat_ws('|', p_id, coalesce(p_payload, '{}'::jsonb)::text));
+  seen := naturecare_private.invest_request_seen(p_request, 'campaign:' || p_action, jsonb_build_array(p_id, p_revision, coalesce(p_payload, '{}'::jsonb))::text);
   if seen is not null then return seen; end if;
   if length(coalesce(why, '')) > 300 then raise exception 'السبب أطول من المسموح'; end if;
   if p_action = 'close' then perform pg_advisory_xact_lock(61382, 0); end if;
@@ -2043,7 +2050,7 @@ declare s naturecare_private.invest_sale_items; seen jsonb; memo text := nullif(
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if p_attribution is null or p_attribution not in ('seller','company','personal','review') then raise exception 'نسبة البيع غير صالحة'; end if;
-  seen := naturecare_private.invest_request_seen(p_request, 'sale_attribution', concat_ws('|', p_item, p_attribution, p_seller, memo));
+  seen := naturecare_private.invest_request_seen(p_request, 'sale_attribution', jsonb_build_array(p_item, p_attribution, p_seller, memo)::text);
   if seen is not null then return seen; end if;
   if memo is null or length(memo) > 600 then raise exception 'اكتب سبب التصحيح (حتى 600 حرف)'; end if;
   perform pg_advisory_xact_lock(61382, 0);
@@ -2123,7 +2130,7 @@ begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   cutoff := naturecare_private.invest_cutoff(coalesce(p_mode, 'closed_days'));
   select jsonb_build_object('mode', coalesce(p_mode, 'closed_days'), 'cutoff', cutoff,
-    'enabled', (select enabled and settlement_enabled from naturecare_private.invest_settings where id),
+    'enabled', (select settlement_enabled from naturecare_private.invest_settings where id),
     'currency', naturecare_private.currency_label(),
     'links', (select count(*) from naturecare_private.invest_links where status = 'eligible' and eligible_at < cutoff),
     'pieces', (select coalesce(sum(qty), 0) from naturecare_private.invest_links where status = 'eligible' and eligible_at < cutoff),
@@ -2139,7 +2146,7 @@ revoke all on function public.invest_admin_settlement_preview(text) from public,
 grant execute on function public.invest_admin_settlement_preview(text) to authenticated;
 
 -- Run now. Waits for a pass of the scheduled job to finish, reads the orders, then pays. Money is written only
--- while the section and settlement_enabled are on.
+-- while settlement_enabled is on.
 create function public.invest_admin_run_settlement(p_request uuid, p_mode text default 'closed_days') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare s naturecare_private.invest_settings; seen jsonb; scope text := coalesce(p_mode, 'closed_days'); run naturecare_private.invest_runs;
@@ -2150,7 +2157,6 @@ begin
   seen := naturecare_private.invest_request_seen(p_request, 'run_settlement', scope);
   if seen is not null then return seen; end if;
   select * into s from naturecare_private.invest_settings where id;
-  if not s.enabled then raise exception using errcode = 'NC403', message = 'قسم الاستثمار غير مفعّل حالياً'; end if;
   if not s.settlement_enabled then raise exception using errcode = 'NC403', message = 'صرف التسويات موقوف من الإعدادات'; end if;
   perform pg_advisory_xact_lock(61382, 0);
   perform naturecare_private.invest_engine();
@@ -2197,5 +2203,15 @@ begin
 end $$;
 revoke all on function public.invest_admin_log(jsonb, integer) from public, anon;
 grant execute on function public.invest_admin_log(jsonb, integer) to authenticated;
+
+-- Private helpers are reached only through the public functions: no role executes them directly, including the
+-- three this file redefined (a redefinition returns to the default grant).
+do $$declare f record; begin
+  for f in select p.oid::regprocedure as sig from pg_catalog.pg_proc p
+    where p.pronamespace = 'naturecare_private'::regnamespace and p.proname like 'invest\_%'
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+  end loop;
+end $$;
 
 notify pgrst, 'reload schema';

@@ -219,6 +219,8 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
   const [touched, setTouched] = useState(false);
   const [step, setStep] = useState<"pick" | "review">("pick");
   const [done, setDone] = useState(false);
+  // Set when the sheet is closed by the flow itself (confirmed, or a lost reply): Back then closes instead of stepping back.
+  const [leaving, setLeaving] = useState(false);
   const [moved, setMoved] = useState("");
   const { closer, close } = useCloseWhenFree(write.busy);
   // The campaign as the latest preview returned it (its remaining shares and revision move while the sheet is open).
@@ -239,19 +241,19 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
     setMoved("");
     const result = await write.send({ campaign: opened.id, title: opened.title, shares: current.shares, revision: current.campaign.revision, amount: current.amount });
     if (result.ok) {
-      setDone(true);
+      setDone(true); setLeaving(true);
       setTimeout(() => { close(); onDone(result.result); }, 650);
       return;
     }
-    if (result.outcome === "lost") { close(); return; }
+    if (result.outcome === "lost") { setLeaving(true); close(); return; }
     if (result.outcome === "moved") { setStep("pick"); setMoved(result.message); preview.again(); onMoved(""); return; }
     if (result.outcome === "off") { onMoved(result.message); close(); }
   }
 
   const reviewing = step === "review" && !!current;
   return (
-    <Sheet title={reviewing ? "مراجعة الاكتتاب" : "اختيار الحصص"} busy={write.busy || done} onClose={onClose} closeRef={closer}
-      holdClose={() => { if (step === "review") { setStep("pick"); write.setError(""); return true; } return false; }}
+    <Sheet title={reviewing ? "مراجعة الاكتتاب" : "اختيار الحصص"} busy={write.busy} onClose={onClose} closeRef={closer}
+      holdClose={() => { if (step === "review" && !leaving) { setStep("pick"); write.setError(""); return true; } return false; }}
       footer={reviewing ? (
         <>
           <SlideToConfirm testID="invest-collective-slide" thumbTestID="invest-collective-thumb" label="اسحبي لتأكيد الاكتتاب" busyLabel="جارٍ تسجيل الاكتتاب…" doneLabel="سُجِّل الاكتتاب"

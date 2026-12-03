@@ -42,9 +42,11 @@ function createInvestFixture(earnings) {
     wallet: { available: 0, held: 0, active_principal: 40000, recovered_principal: 50000, realized_profit: 11000 },
     entries: [], transfers: new Map(), deposits: [], positions: [], writes: new Map(), uploads: [], signed: [],
     termsVersion: { "prod-argan": 3, "prod-rose": 1, "prod-mask": 2 },
-    fundable: { "prod-argan": 6, "prod-rose": 5, "prod-mask": 0 },
+    fundable: { "prod-argan": 6, "prod-rose": 8, "prod-mask": 0 },
     campaigns: [], baskets: [], seq: 0, transferNo: 11, depositNo: 2, positionNo: 2, settlementNo: 4, products,
   };
+  // The financial balance of this journey is large enough to fund what the steps buy.
+  earnings.balance = 520000;
   const uid = (prefix) => `${prefix}-${Math.random().toString(16).slice(2, 10)}`;
   const post = (kind, amount, ref_type, ref_id, reference, at = new Date().toISOString(), note = null) => {
     const [group, direction, title] = KINDS[kind];
@@ -56,7 +58,7 @@ function createInvestFixture(earnings) {
   };
   const terms = {
     "prod-argan": { unit_cost: 20000, unit_profit: 5000, min_pieces: 1, max_pieces: 10, team_policy: "exclude", warehouses: null },
-    "prod-rose": { unit_cost: 35000, unit_profit: 8000, min_pieces: 2, max_pieces: 6, team_policy: "count", warehouses: ["مستودع دمشق"] },
+    "prod-rose": { unit_cost: 60000, unit_profit: 9000, min_pieces: 2, max_pieces: 6, team_policy: "count", warehouses: ["مستودع دمشق"] },
     "prod-mask": { unit_cost: 12000, unit_profit: 2500, min_pieces: 1, max_pieces: 8, team_policy: "exclude", warehouses: null },
   };
   const termsId = (product) => `terms-${product}-v${state.termsVersion[product]}`;
@@ -82,7 +84,7 @@ function createInvestFixture(earnings) {
     events: [{ at: hoursAgo(50), kind: "confirmed", label: "تأكدت المشاركة", note: null }, { at: hoursAgo(20), kind: "settled", label: "سُوّيت قطعة واحدة", note: null }] });
   state.positions.push(live, old);
   state.transfers.set("trf-seed", { id: "trf-seed", transfer_no: 11, reference: "NC-TRF-11", direction: "to_invest", amount: 100000, currency: CURRENCY, fee: 0, status: "completed", at: hoursAgo(500),
-    financial: { before: 220000, after: 120000 }, investment: { before: 0, after: 100000 } });
+    financial: { before: 620000, after: 520000 }, investment: { before: 0, after: 100000 } });
   post("transfer_in", 100000, "transfer", "trf-seed", "NC-TRF-11", hoursAgo(500));
   post("cash_deposit", 80000, "deposit", "dep-1", "NC-DEP-1", hoursAgo(450));
   post("selected_fund", 30000, "position", "pos-old", "NC-INV-1", hoursAgo(400));

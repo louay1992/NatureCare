@@ -31,7 +31,7 @@ export function decisionForm(d, kind) {
   if (kind === 'confirm') return `<form id="inv-decide-form" class="inv-form" data-kind="confirm" novalidate>
     ${note('الصورة وحدها ليست دليلاً على وصول المبلغ. اعتمد بعد أن ترى التحويل نفسه في حساب الاستلام.', 'warn')}
     <div class="form-grid"><label class="field"><span>المبلغ الذي وصل فعلاً (${E(d.currency || 'ل.س')})</span><input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" dir="ltr" required data-declared="${E(declared ?? '')}" autocomplete="off"><small data-inv-differs></small></label>
-    <label class="field"><span>مرجع التحويل كما في كشف الحساب</span><input name="reference" dir="ltr" maxlength="120" required autocomplete="off"><small>اكتبه من كشف حساب شام كاش، لا من كلام صاحبة الطلب.</small></label></div>
+    <label class="field"><span>مرجع التحويل كما في كشف الحساب</span><input name="reference" dir="ltr" maxlength="120" required autocomplete="off" spellcheck="false"><small>اكتبه من كشف حساب شام كاش، لا من كلام صاحبة الطلب. أحرف لاتينية وأرقام و . _ : / # - فقط.</small></label></div>
     ${formError}<footer class="inv-form-foot"><button type="submit" class="button primary"><span>اعتماد الإيداع</span></button><small>يُضاف المبلغ المعتمد إلى المحفظة مرة واحدة، والمرجع الواحد يُعتمد في طلب واحد فقط.</small></footer></form>`;
   if (kind === 'need_info') return `<form id="inv-decide-form" class="inv-form" data-kind="need_info" novalidate>
     <div class="form-grid">${textarea('note', 'السؤال الموجَّه إلى صاحبة الطلب', 'يظهر لها داخل الطلب كما تكتبه، ويبقى الطلب مفتوحاً حتى تجيب.')}</div>
@@ -50,16 +50,19 @@ export function cashForm(d, kind, captains = []) {
   if (kind === 'cancel') return `<form id="inv-cash-form" class="inv-form" data-kind="cancel" novalidate>
     ${note('الإلغاء متاح قبل تسليم النقد فقط. لا يُكتب أي قيد في المحفظة ولا في عهدة الكابتن.', 'calm', 'shield-check')}${reason('سبب الإلغاء', 'يظهر لصاحبة الطلب في مجرى طلبها.')}
     ${formError}<footer class="inv-form-foot"><button type="submit" class="button danger"><span>إلغاء طلب الإيداع</span></button></footer></form>`;
+  // A confirmed Sham Cash approval is corrected by the same call: one wallet entry, and its reference becomes free again.
+  const sham = d.channel === 'shamcash';
   return `<form id="inv-cash-form" class="inv-form" data-kind="reverse" novalidate>
-    ${note('العكس يكتب قيد تصحيح واحداً في المحفظة وقيداً مقابلاً في عهدة الكابتن. يُرفض العكس إذا كان المتاح في المحفظة أقل من المبلغ.', 'warn')}${reason('سبب العكس', 'يُحفظ في السجل وفي مجرى الطلب.')}
-    ${formError}<footer class="inv-form-foot"><button type="submit" class="button danger"><span>عكس الإيداع</span></button></footer></form>`;
+    ${note(sham ? 'التصحيح يكتب قيد تصحيح واحداً في المحفظة ويحرّر مرجع التحويل ليُعتمد في طلبه الصحيح. يُرفض إذا كان المتاح في المحفظة أقل من المبلغ، ولا يردّ مالاً خارج التطبيق.'
+      : 'العكس يكتب قيد تصحيح واحداً في المحفظة وقيداً مقابلاً في عهدة الكابتن. يُرفض العكس إذا كان المتاح في المحفظة أقل من المبلغ.', 'warn')}${reason(sham ? 'سبب التصحيح' : 'سبب العكس', 'يُحفظ في السجل وفي مجرى الطلب.')}
+    ${formError}<footer class="inv-form-foot"><button type="submit" class="button danger"><span>${sham ? 'تصحيح الإيداع' : 'عكس الإيداع'}</span></button></footer></form>`;
 }
 export function depositSheet(d, {notice = ''} = {}) {
   const sc = d.shamcash, c = d.cash, cur = d.currency, dest = sc?.destination || {}, dups = d.duplicate_rows || [];
   const who = facts([['صاحبة الطلب', `<b>${E(d.user_name || '—')}</b>${d.user_role ? ` <small>${E(ROLES[d.user_role] || d.user_role)}</small>` : ''}`], ['الهاتف', d.user_phone ? `<bdi>${E(d.user_phone)}</bdi>` : '—'],
     ['المبلغ المطلوب', amount(d.amount, cur)], ['المبلغ المعتمد', d.confirmed_amount == null ? '<span class="inv-none">لم يُعتمد بعد</span>' : amount(d.confirmed_amount, cur)], d.verified_reference ? ['المرجع المعتمد', code(d.verified_reference)] : null,
     ['أُنشئ', date(d.created_at)], ['آخر تحديث', date(d.updated_at)], d.cancel_reason ? ['سبب الإلغاء', E(d.cancel_reason)] : null]);
-  const reversed = d.reversed ? `<section class="inv-block inv-reversed" role="status"><h3>${icon('arrows-clockwise')}صُحّح هذا الإيداع بقيد عكسي</h3>${facts([['وقت التصحيح', date(d.reversed.at)], ['السبب', E(d.reversed.reason || '—')]], 'compact')}<p>المبلغ خرج من المحفظة ومن عهدة الكابتن بقيدين مقابلين. الطلب يبقى «معتمداً» في السجل، ولا يُعكس مرة ثانية.</p></section>` : '';
+  const reversed = d.reversed ? `<section class="inv-block inv-reversed" role="status"><h3>${icon('arrows-clockwise')}صُحّح هذا الإيداع بقيد عكسي</h3>${facts([['وقت التصحيح', date(d.reversed.at)], ['السبب', E(d.reversed.reason || '—')]], 'compact')}<p>${sc ? 'المبلغ خرج من المحفظة بقيد تصحيح واحد، ومرجع التحويل صار متاحاً لطلبه الصحيح.' : 'المبلغ خرج من المحفظة ومن عهدة الكابتن بقيدين مقابلين.'} الطلب يبقى «معتمداً» في السجل، ولا يُصحَّح مرة ثانية.</p></section>` : '';
   const shamcash = sc ? block('وجهة التحويل وقت بدء الطلب', facts([['رمز الاستلام', code(dest.code)], ['اسم الحساب', E(dest.name || '—')], dest.instructions ? ['التعليمات', E(dest.instructions)] : null], 'compact')
       + '<p class="inv-quiet">نسخة محفوظة مع الطلب: لا يغيّرها تعديل الإعدادات لاحقاً.</p>')
     + block('ما صرّحت به صاحبة الطلب', facts([['مرجع التحويل', code(sc.reference)], ['المبلغ المصرَّح به', amount(sc.declared_amount, cur)], ['أُرسل', date(sc.submitted_at)],
@@ -71,8 +74,8 @@ export function depositSheet(d, {notice = ''} = {}) {
       c.difference_reason ? ['سبب اختلاف المبلغ', E(c.difference_reason)] : null, c.decline_reason ? ['سبب تعذّر الاستلام', E(c.decline_reason)] : null,
       d.custody_before != null || d.custody_after != null ? ['عهدة الكابتن', `<span class="inv-move"><bdi>${N(d.custody_before)}</bdi>${icon('arrow-left')}<bdi>${N(d.custody_after)}</bdi></span> <small>${E(cur || '')}</small>`] : null], 'compact')) : '';
   const decide = sc && ['pending_review', 'needs_info'].includes(d.status) ? block('القرار', `${choices('قرار المراجعة', [['confirm', 'اعتماد'], ['need_info', 'طلب توضيح'], ['reject', 'رفض']], 'inv-decision')}<div data-inv-decision><p class="inv-quiet">اختر القرار لتظهر حقوله. لا يتغير شيء قبل أن يؤكده الخادم.</p></div>`, 'inv-decide') : '';
-  const cashActions = c && d.status === 'pending' ? [['assign', 'إسناد إلى كابتن آخر'], ['cancel', 'إلغاء الطلب']] : c && d.status === 'confirmed' && !d.reversed ? [['reverse', 'عكس الإيداع']] : [];
-  const manage = cashActions.length ? block('إجراء إداري', `${choices('إجراء على الطلب', cashActions, 'inv-cash-action')}<div data-inv-decision><p class="inv-quiet">${d.status === 'confirmed' ? 'العكس يكتب قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن.' : 'الإلغاء متاح قبل تسليم النقد فقط.'}</p></div>`, 'inv-decide') : '';
+  const cashActions = c && d.status === 'pending' ? [['assign', 'إسناد إلى كابتن آخر'], ['cancel', 'إلغاء الطلب']] : d.status === 'confirmed' && !d.reversed ? [['reverse', sc ? 'تصحيح الإيداع' : 'عكس الإيداع']] : [];
+  const manage = cashActions.length ? block('إجراء إداري', `${choices('إجراء على الطلب', cashActions, 'inv-cash-action')}<div data-inv-decision><p class="inv-quiet">${d.status !== 'confirmed' ? 'الإلغاء متاح قبل تسليم النقد فقط.' : sc ? 'يُستعمل حين يُعتمد التحويل على طلب خطأ. يبقى متاحاً حتى والقسم مغلق.' : 'العكس يكتب قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن.'}</p></div>`, 'inv-decide') : '';
   return `${sheetHead('طلب إيداع ' + (d.reference || ''), (CHANNELS[d.channel] || '') + ' · ' + (d.user_name || ''))}<div class="sheet-body inv-sheet">${stale(notice)}
    <div class="inv-sheet-state">${pill(DEPOSIT_STATES, d.status, d.status_label)}<span class="inv-quiet">${E(CHANNELS[d.channel] || '')}</span></div>${reversed}${who}${shamcash}${cash}${block('مجرى الطلب', timeline(d.events))}${decide}${manage}</div>
    <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;

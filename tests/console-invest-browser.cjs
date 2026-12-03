@@ -472,3 +472,76 @@ test('settings: the Sham Cash QR image goes to the private bucket under a new ch
  assert.deepEqual(Object.keys(sent).sort(),['revision','shamcash_qr_path']);
  assert.deepEqual(errors,[]);
 });
+// Red step (one new test, added before its production code): no reference check and no Sham Cash correction yet.
+test('Sham Cash: the verified reference is checked before sending, and a confirmed deposit can be corrected with a reason',async()=>{
+ const form=sheet.locator('#inv-decide-form'),fix=sheet.locator('#inv-cash-form');
+ await tab('الإيداعات').click();
+ // Test fix (the run failed here on a locator timeout, not on the behaviour): an earlier scenario left the channel filter on cash, so the Sham Cash row was not listed.
+ await body.getByRole('tab',{name:'كل القنوات'}).click();
+ await page.locator('[data-inv-filter="deposits:status"]').selectOption('');
+ await body.locator('tr',{hasText:'NC-DEP-32'}).getByRole('button').click();
+ await sheet.getByRole('tab',{name:'اعتماد'}).click();
+ await form.locator('[name=amount]').fill('200000');await form.locator('[name=reference]').fill('TX 90032!');
+ await form.getByRole('button',{name:'اعتماد الإيداع'}).click();
+ assert.match(await form.locator('[data-inv-error]').innerText(),/أحرف لاتينية وأرقام/,'other characters are refused before any call');
+ const before=(await calls('invest_admin_shamcash_decide')).length;
+ await form.locator('[name=reference]').fill('tx-٩٠٠٣٢');
+ await form.getByRole('button',{name:'اعتماد الإيداع'}).click();
+ assert.ok(await arrived(sheet.locator('.inv-receipt')));
+ const sent=await calls('invest_admin_shamcash_decide');
+ assert.equal(sent.length,before+1);assert.equal(sent.at(-1).p_reference,'tx-90032','Arabic digits are sent as Latin digits');
+ await sheet.getByRole('button',{name:'تم'}).click();
+ await body.locator('tr',{hasText:'NC-DEP-32'}).getByRole('button').click();
+ await sheet.getByRole('tab',{name:'تصحيح الإيداع'}).click();
+ assert.ok(await fix.getByText('قيد تصحيح واحداً في المحفظة').isVisible()&&!await fix.getByText('عهدة الكابتن').count(),'a Sham Cash correction touches the wallet only');
+ await fix.locator('[name=reason]').fill('اعتُمد على الطلب الخطأ');
+ await fix.getByRole('button',{name:'تصحيح الإيداع'}).click();
+ assert.ok(await arrived(sheet.locator('.inv-receipt')));
+ assert.deepEqual({...(await calls('invest_admin_cash_deposit')).at(-1),p_request:''},{p_id:'d-2',p_request:'',p_revision:4,p_action:'reverse',p_payload:{reason:'اعتُمد على الطلب الخطأ'}});
+ assert.deepEqual(errors,[]);
+});
+test('phone width (390 px): every destination and the review sheet fit without sideways scroll',async()=>{
+ await sheet.getByRole('button',{name:'تم'}).click();
+ await page.setViewportSize({width:390,height:844});
+ // Anything wider than the screen that is not inside its own scrolling strip counts as sideways scroll.
+ const spill=()=>page.evaluate(()=>{const w=document.documentElement.clientWidth,bad=[];
+  for(const el of document.querySelectorAll('#main *,#sheet[open] *')){const r=el.getBoundingClientRect();if(!r.width||!r.height||(r.right<=w+1&&r.left>=-1))continue;
+   let p=el.parentElement,inside=false;for(;p&&p!==document.body;p=p.parentElement)if(/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)){inside=true;break;}
+   if(!inside)bad.push(el.tagName+'.'+el.className);}
+  return {wide:document.documentElement.scrollWidth>w,bad:bad.slice(0,5)};});
+ for(const [name,file] of [['نظرة عامة','overview'],['الإيداعات','deposits'],['المحافظ والكشوف','wallets'],['المشاركات','positions'],['الفرص الجماعية','campaigns'],['السلال','baskets'],['المبيعات والاستبعاد','sales'],['التغطية','coverage'],['التسويات','settlements'],['الإعدادات','settings'],['السجل','log']]){
+  await tab(name).click();
+  assert.equal(await tab(name).getAttribute('aria-selected'),'true');
+  await page.locator('.inv-body .inv-skeleton').waitFor({state:'detached'});
+  assert.deepEqual(await spill(),{wide:false,bad:[]},name+' fits the phone');
+  await shot('phone-'+file);
+ }
+ await tab('الإيداعات').click();
+ await body.locator('tr',{hasText:'NC-DEP-31'}).getByRole('button').click();
+ assert.ok(await arrived(sheet.getByText('وجهة التحويل وقت بدء الطلب')));
+ assert.deepEqual(await spill(),{wide:false,bad:[]},'the review sheet fits the phone');
+ await shot('phone-deposit-sheet');
+ await page.locator('#sheet .sheet-head').getByRole('button',{name:'إغلاق'}).click();
+ await sheet.waitFor({state:'hidden'});
+ await page.setViewportSize({width:1280,height:900});
+ assert.deepEqual(errors,[]);
+});
+// Characterization test (one test, no production change with it): it pins behaviour the centre already has.
+test('log and older server: notes stay text, the entity filter reaches the server, and a missing function shows the not-installed state',async()=>{
+ await tab('السجل').click();
+ assert.ok(await arrived(body.getByText('<b>ملاحظة</b>')),'a note from the server is shown as text');
+ assert.equal(await body.locator('td b b,td span b').count(),0);
+ await page.locator('[data-inv-filter="log:entity"]').selectOption('settlement');
+ assert.ok(await arrived(body.getByText('NC-SET-3')));
+ assert.deepEqual((await calls('invest_admin_log')).at(-1),{p_filters:{entity:'settlement',q:''},p_offset:0});
+ assert.equal(await body.locator('tbody tr').count(),1);
+ await page.evaluate(()=>{window.invMissing=true;});
+ await page.getByRole('button',{name:'تحديث بيانات الاستثمار'}).click();
+ assert.ok(await arrived(page.getByText('قسم الاستثمار غير مثبّت على هذا الخادم بعد')),'an older server is stated, with no figures');
+ assert.equal(await page.locator('.inv-kpi,.inv-table').count(),0);
+ await shot('20-not-installed');
+ await page.evaluate(()=>{window.invMissing=false;});
+ await page.getByRole('button',{name:'إعادة الفحص'}).click();
+ assert.ok(await arrived(page.locator('.inv-nav')),'the centre returns once the server has the section');
+ assert.deepEqual(errors,[]);
+});

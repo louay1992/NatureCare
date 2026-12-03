@@ -788,7 +788,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
       disabled: !!o && Number(o.peer_available ?? o.balance) <= 0, hint: "لا مبلغ متاح للتحويل الآن" }] : []),
     { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="cash" size={22} color={c} />, onPress: onPickups },
     // Cash coming in for a wallet: beside the pickups (cash going out), with its own mark.
-    ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "إيداعات المحفظة", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
+    ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "الإيداعات", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
     { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;

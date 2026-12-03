@@ -414,7 +414,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   const counts = meta?.counts ?? null;
   const custody = shown ?? meta?.custody ?? 0;
   const status = counts
-    ? (total != null && counts.open > 0 ? `المطلوب استلامه ${money(total, currency)} · ` : "") + `${counts.done}${NBSP}منتهية`
+    ? (total != null && counts.open > 0 ? `المطلوب استلامه ${money(total, currency)}\n` : "") + `${counts.done}${NBSP}منتهية`
     : "جارٍ جلب الإيداعات…";
   return (
     <View ref={root} collapsable={false} style={{ flex: 1 }} testID="invest-deposits-screen">
@@ -702,12 +702,12 @@ function TaskCard({ task, currency, density, contacts, onOpen, amountRef }: {
           </Pressable>
           {contacts && !!task.phone && (
             <>
-              <Pressable accessibilityRole="button" accessibilityLabel={`اتصال بـ${task.name}`} onPress={() => dial(String(task.phone))}
+              <Pressable accessibilityRole="button" accessibilityLabel={`اتصال بـ${task.name}`} hitSlop={(48 - btn) / 2} onPress={() => dial(String(task.phone))}
                 style={({ pressed }) => ({ width: btn, height: btn, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft, opacity: pressed ? 0.65 : 1 })}>
                 <Icon name="phone" size={20} color={colors.primary} />
               </Pressable>
               {!dense && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`واتساب ${task.name}`} onPress={() => chat(String(task.phone))}
+                <Pressable accessibilityRole="button" accessibilityLabel={`واتساب ${task.name}`} hitSlop={(48 - btn) / 2} onPress={() => chat(String(task.phone))}
                   style={({ pressed }) => ({ width: btn, height: btn, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft, opacity: pressed ? 0.65 : 1 })}>
                   <Icon name="wa" size={20} color={colors.primary} />
                 </Pressable>
@@ -863,8 +863,9 @@ function DepositSheet({
   const waiting = depositWaiting(task);
   const check = receivedCheck(task, amount, reason);
   const declineReady = declineCheck(why);
-  const differs = check.direction !== "same";
-  const amountBad = check.error === "empty" || check.error === "invalid" || check.error === "zero";
+  // Less than requested is a difference to explain; more than requested cannot be recorded on this request at all.
+  const differs = check.direction === "less";
+  const amountBad = check.error === "empty" || check.error === "invalid" || check.error === "zero" || check.error === "more";
   // The outcome is not known (no reply): the same call is repeated, so what he entered stays as it was sent.
   const locked = refusal?.retry === "resend";
   // Nothing more can be done with this request here (no longer his, the section is off, no access): the form is kept
@@ -893,23 +894,26 @@ function DepositSheet({
   }, [refusal, refusalKey, changed, motion]);
   // What the console changed stays marked after he has read the notice, until the sheet closes or he confirms.
   const flag = (k: string) => changed.includes(k);
+  // The sheet stays and its content changes (the request, the decline step, the receipt): each starts from its top.
+  const view = receipt ? "receipt" : declined ? "declined" : step;
+  useEffect(() => { scroll.current?.scrollTo?.({ y: 0, animated: false }); }, [view]);
   const back = (testID?: string) => <Button testID={testID} label="رجوع إلى الإيداعات" outline disabled={busy} onPress={close} />;
 
   // ───── The receipt: recorded just now (fresh) or opened again from «المنتهية» ─────
   if (receipt)
     return (
-      <Sheet testID="invest-sheet" title="وصل استلام إيداع" onClose={onClose} closeRef={closeRef} holdHeight steady
+      <Sheet testID="invest-sheet" title="وصل استلام إيداع" onClose={onClose} closeRef={closeRef} holdHeight steady scrollRef={scroll}
         footer={
           <FadeIn key="receipt">
             <View style={{ flexDirection: largeText ? "column" : "row-reverse", gap: 10 }}>
               <View style={largeText ? undefined : { flex: 1 }}><Button testID="invest-done" label={fresh ? "تم" : "رجوع إلى الإيداعات"} outline={!fresh} onPress={close} /></View>
               <View style={largeText ? undefined : { flex: 1 }}>
-                <Button testID="invest-share" outline label="مشاركة الوصل" icon="share" onPress={() => void Share.share({ message: receiptShareText(receipt) }).catch(() => {})} />
+                <Button testID="invest-share" outline label="مشاركة" icon="share" onPress={() => void Share.share({ message: receiptShareText(receipt) }).catch(() => {})} />
               </View>
             </View>
           </FadeIn>
         }>
-        <FadeIn key="receipt" testID="invest-received">
+        <FadeIn key="receipt" testID="invest-received" rise>
           <ReceiptTicket r={receipt} currency={currency} m={m} stamp={fresh} />
         </FadeIn>
       </Sheet>
@@ -918,9 +922,9 @@ function DepositSheet({
   // ───── «تعذّر الاستلام» was recorded ─────
   if (declined)
     return (
-      <Sheet testID="invest-sheet" title={`إيداع ${iso(declined.reference)}`} onClose={onClose} closeRef={closeRef} holdHeight steady
+      <Sheet testID="invest-sheet" title={`إيداع ${iso(declined.reference)}`} onClose={onClose} closeRef={closeRef} holdHeight steady scrollRef={scroll}
         footer={<FadeIn key="declined"><Button testID="invest-done" label="تم" onPress={close} /></FadeIn>}>
-        <FadeIn key="declined" testID="invest-declined">
+        <FadeIn key="declined" testID="invest-declined" rise>
           <View style={{ alignItems: "center", gap: 10, paddingVertical: 12 }}>
             <DepositMark size={64} tone="warning" icon="xc" />
             <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, textAlign: "center" }}>سُجّل تعذّر الاستلام</Text>
@@ -935,7 +939,7 @@ function DepositSheet({
   // ───── The decline step ─────
   if (step === "decline" && waiting)
     return (
-      <Sheet testID="invest-sheet" title="تعذّر الاستلام" onClose={onClose} closeRef={closeRef} closeDisabled={busy} holdHeight steady
+      <Sheet testID="invest-sheet" title="تعذّر الاستلام" onClose={onClose} closeRef={closeRef} closeDisabled={busy} holdHeight steady scrollRef={scroll}
         footer={
           <View style={{ gap: 10 }}>
             {!!refusal && <FadeIn key={refusalKey}><RefusalNote refusal={refusal} changed={changed} /></FadeIn>}
@@ -1061,14 +1065,24 @@ function DepositSheet({
                 onFocus={() => setFocused(true)}
                 onBlur={() => { setFocused(false); const n = parseAmount(amount); if (n != null) onAmount(grouped(n)); }}
                 onChangeText={onAmount}
-                style={[s.input, { flex: 1, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"], outlineStyle: "none", opacity: frozen ? 0.6 : 1 } as object,
+                style={[s.input, { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"], outlineStyle: "none", opacity: frozen ? 0.6 : 1 } as object,
                   { borderWidth: focused || differs || amountBad ? 2 : 1, borderColor: amountBad ? colors.red : differs ? colors.warning : focused ? colors.primary : colors.field }]} />
               <Text style={[s.muted, { fontSize: 15 }]}>{currency}</Text>
             </View>
             {amountBad ? (
               <View testID="invest-amount-error" accessible accessibilityRole="alert" style={[s.row, { gap: 6, alignItems: "flex-start" }]}>
                 <View style={{ paddingTop: 3 }}><Icon name="info" size={16} color={colors.red} /></View>
-                <Text style={{ flex: 1, fontSize: 14, lineHeight: 23, color: colors.red }}>{check.message}</Text>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 14, lineHeight: 23, color: colors.red }}>{check.message}</Text>
+                  {check.error === "more" && !frozen && (
+                    <Pressable testID="invest-reset-more" accessibilityRole="button" accessibilityLabel="إرجاع المبلغ المطلوب" disabled={busy}
+                      onPress={() => { onAmount(grouped(Number(amountText(task.amount)))); onReason(""); }}
+                      style={{ minHeight: 48, alignSelf: "flex-end", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>
+                      <Icon name="undo" size={16} color={colors.primary} />
+                      <Text style={{ fontWeight: "700", color: colors.primary, fontSize: 14, lineHeight: 24 }}>إرجاع المبلغ المطلوب</Text>
+                    </Pressable>
+                  )}
+                </View>
               </View>
             ) : !differs && check.received != null ? (
               <View testID="invest-match" style={[s.row, { gap: 6 }]}>
@@ -1091,7 +1105,7 @@ function DepositSheet({
                   {!frozen && (
                     <Pressable testID="invest-reset-amount" accessibilityRole="button" accessibilityLabel="إرجاع المبلغ المطلوب" disabled={busy}
                       onPress={() => { onAmount(grouped(Number(amountText(task.amount)))); onReason(""); }}
-                      style={{ minHeight: 44, alignSelf: "flex-end", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>
+                      style={{ minHeight: 48, alignSelf: "flex-end", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>
                       <Icon name="undo" size={16} color={colors.primary} />
                       <Text style={{ fontWeight: "700", color: colors.primary, fontSize: 14, lineHeight: 24 }}>إرجاع المبلغ المطلوب</Text>
                     </Pressable>
@@ -1225,7 +1239,7 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
           <Text style={[s.muted, { flex: 1 }]}>المرجع</Text>
           <Pressable testID="invest-receipt-copy" accessibilityRole="button" accessibilityLabel={copied ? "نُسخ المرجع" : "نسخ المرجع " + r.reference}
             onPress={() => { void import("expo-clipboard").then((c) => c.setStringAsync(r.reference)).then(() => setCopied(true)).catch(() => {}); }}
-            style={[s.row, { gap: 6, minHeight: 44, paddingHorizontal: 10, borderRadius: 12, backgroundColor: copied ? colors.successFill : colors.soft }]}>
+            style={[s.row, { gap: 6, minHeight: 48, paddingHorizontal: 10, borderRadius: 12, backgroundColor: copied ? colors.successFill : colors.soft }]}>
             <Icon name={copied ? "check" : "copy"} size={14} color={copied ? colors.green : colors.primary} />
             <Text style={{ fontVariant: ["tabular-nums"], fontWeight: "700", color: copied ? colors.green : colors.text }}>{copied ? "تم النسخ" : r.reference}</Text>
           </Pressable>

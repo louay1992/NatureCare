@@ -63,7 +63,7 @@ export function investController(ctx) {
       const began = performance.now();
       const step = now => {
         if (!el.isConnected) return;
-        const t = Math.min(1, (now - began) / 480);
+        const t = Math.min(1, (now - began) / 360);
         el.textContent = N(t < 1 ? Math.round(from + (to - from) * (1 - Math.pow(1 - t, 4))) : to);
         if (t < 1) requestAnimationFrame(step);
       };
@@ -227,7 +227,8 @@ export function investController(ctx) {
     const v = {...saved, ...patch};
     if (v.shamcash_enabled && (!v.shamcash_code || !v.shamcash_name)) return showError(form, 'لتفعيل شام كاش أدخل رمز الاستلام واسم الحساب المستلم.');
     for (const [min, max, title] of [['cash_deposit_min', 'cash_deposit_max', 'الإيداع النقدي'], ['shamcash_min', 'shamcash_max', 'شام كاش']])
-      if (v[max] != null && !(Number(v[max]) > 0 && Number(v[max]) >= Number(v[min] || 0))) return showError(form, `حدود ${title}: الحد الأقصى يجب أن يكون أكبر من صفر ولا يقل عن الحد الأدنى.`);
+      if (!Number.isFinite(Number(v[min] ?? 0)) || (v[max] != null && !Number.isFinite(Number(v[max])))) return showError(form, `حدود ${title}: اكتب أرقاماً صحيحة.`);
+      else if (v[max] != null && !(Number(v[max]) > 0 && Number(v[max]) >= Number(v[min] || 0))) return showError(form, `حدود ${title}: الحد الأقصى يجب أن يكون أكبر من صفر ولا يقل عن الحد الأدنى.`);
     const r = await run(form, () => call('invest_admin_settings', {p_settings: {...patch, revision: saved.revision}}));
     if (!r) return;
     if (r.error) {
@@ -273,9 +274,12 @@ export function investController(ctx) {
   }
   async function decideShamcash(form) {
     const d = open?.row, kind = form.dataset.kind; if (!d) return;
-    const value = Number(form.elements.amount?.value), reference = form.elements.reference?.value.trim() || null, text = form.elements.note?.value.trim() || null;
+    // Arabic and Persian digits become Latin, as the server does; it then accepts only A-Z a-z 0-9 . _ : / # -
+    const digits = v => v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 0x6F0);
+    const value = Number(form.elements.amount?.value), reference = digits(form.elements.reference?.value.trim() || '') || null, text = form.elements.note?.value.trim() || null;
     if (kind === 'confirm' && !(value > 0)) return showError(form, 'اكتب المبلغ الذي وصل فعلاً إلى حساب الاستلام.');
     if (kind === 'confirm' && !reference) return showError(form, 'اكتب مرجع التحويل كما يظهر في كشف الحساب.');
+    if (kind === 'confirm' && !/^[A-Za-z0-9._:\/#-]+$/.test(reference)) return showError(form, 'مرجع التحويل أحرف لاتينية وأرقام فقط، مع . _ : / # - وبلا مسافات.');
     if (kind !== 'confirm' && !text) return showError(form, kind === 'reject' ? 'اكتب سبب الرفض.' : 'اكتب السؤال الموجَّه إلى صاحبة الطلب.');
     const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_amount: kind === 'confirm' ? value : null, p_reference: kind === 'confirm' ? reference : null, p_note: kind === 'confirm' ? null : text};
     const r = await run(form, () => call('invest_admin_shamcash_decide', {...payload, p_request: intent(form, payload)}));
@@ -292,7 +296,7 @@ export function investController(ctx) {
     const d = open?.row, kind = form.dataset.kind; if (!d) return;
     const captain = form.elements.captain?.value, reason = form.elements.reason?.value.trim();
     if (kind === 'assign' && !captain) return showError(form, 'اختر الكابتن الذي سيستلم المبلغ.');
-    if (kind !== 'assign' && !reason) return showError(form, kind === 'cancel' ? 'اكتب سبب الإلغاء.' : 'اكتب سبب العكس.');
+    if (kind !== 'assign' && !reason) return showError(form, kind === 'cancel' ? 'اكتب سبب الإلغاء.' : 'اكتب سبب التصحيح.');
     const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_payload: kind === 'assign' ? {captain_id: captain} : {reason}};
     const r = await run(form, () => call('invest_admin_cash_deposit', {...payload, p_request: intent(form, payload)}));
     if (!r) return;
@@ -302,8 +306,8 @@ export function investController(ctx) {
     s().changed = d.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('deposits');
     // Assigning keeps the request open: show the server's new state in place.
     if (kind === 'assign') { open = {kind: 'deposit', row: out}; ctx.notify('أُسند الطلب.'); return ctx.openSheet(sheets.depositSheet(out)); }
-    receipt('تم عكس الإيداع', [['الطلب', sheets.codeText(out.reference || d.reference)], ['صاحبة الطلب', sheets.text(out.user_name || d.user_name)], ['المبلغ المعكوس', sheets.money(out.confirmed_amount ?? d.confirmed_amount, out.currency || d.currency)],
-      ['الحالة على الخادم', sheets.text(out.status_label || '—')]], 'كتب الخادم قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن، مرة واحدة.');
+    receipt(d.channel === 'shamcash' ? 'تم تصحيح الإيداع' : 'تم عكس الإيداع', [['الطلب', sheets.codeText(out.reference || d.reference)], ['صاحبة الطلب', sheets.text(out.user_name || d.user_name)], ['المبلغ المعكوس', sheets.money(out.confirmed_amount ?? d.confirmed_amount, out.currency || d.currency)],
+      ['الحالة على الخادم', sheets.text(out.status_label || '—')]], d.channel === 'shamcash' ? 'كتب الخادم قيد تصحيح واحداً في المحفظة، وصار مرجع التحويل متاحاً لطلبه الصحيح.' : 'كتب الخادم قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن، مرة واحدة.');
   }
 
   // ---- campaigns -----------------------------------------------------------------------------------------------

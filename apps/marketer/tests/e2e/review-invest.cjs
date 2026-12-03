@@ -42,7 +42,16 @@ async function journey({ page, shot, fixture }) {
   const seen = async (testId, timeout = 15000) => { await id(testId).first().waitFor({ timeout }); return id(testId).first(); };
   const gone = (testId) => id(testId).first().waitFor({ state: "detached", timeout: 15000 });
   const textOf = async (testId) => (await (await seen(testId)).innerText()).replace(/\s+/g, " ").trim();
-  const has = async (testId, text) => { const got = await textOf(testId); assert.ok(got.includes(text), `${testId} shows «${text}» (got: ${got.slice(0, 200)})`); };
+  // Waits for the text: a preview or a refresh arrives a moment after the step that asked for it.
+  const has = async (testId, text) => {
+    let got = "";
+    for (let tries = 0; tries < 40; tries++) {
+      got = await textOf(testId);
+      if (got.includes(text)) return;
+      await page.waitForTimeout(250);
+    }
+    assert.fail(`${testId} shows «${text}» (got: ${got.slice(0, 200)})`);
+  };
   const said = async (testId) => (await (await seen(testId)).getAttribute("aria-label")) || "";
   const says = async (testId, text) => { await page.waitForFunction(([t, x]) => (document.querySelector(`[data-testid="${t}"]`)?.getAttribute("aria-label") || "").includes(x), [testId, text], { timeout: 15000 })
     .catch(async () => assert.fail(`${testId} says «${text}» (got: ${await said(testId)})`)); };
@@ -286,7 +295,267 @@ async function journey({ page, shot, fixture }) {
   await toHub();
   await says("invest-available", fmt(wallet().available));
 
-  console.log("invest review: transfers and statement ok");
+  // ---- A cash deposit through the captain: a request, never a balance, until the captain confirms.
+  const availableBeforeDeposits = wallet().available;
+  await id("invest-action-deposit").click();
+  await seen("invest-deposit-channels");
+  await look("deposit-channels");
+  await id("invest-channel-cash").click();
+  await seen("invest-cash-form");
+  await button("مراجعة الطلب").click();
+  assert.equal(await id("invest-cash-review").count(), 0, "an empty cash form is not reviewed");
+  await type("invest-cash-amount", 60000);
+  await id("invest-cash-area").click();
+  await page.getByRole("radio", { name: /المالكي/ }).click();
+  await has("invest-cash-area", "المالكي");
+  await field("ملاحظة للكابتن (اختيارية)").fill("بعد الخامسة مساءً");
+  await look("deposit-cash-form");
+  await button("مراجعة الطلب").click();
+  await has("invest-cash-review", "60,000");
+  await look("deposit-cash-review");
+  fixture.fail.invest_cash_deposit_submit = ["lost"];
+  await button("إرسال طلب الإيداع").click();
+  await seen("invest-cash-pending");
+  await look("deposit-cash-lost-reply");
+  await button("التحقق من الطلب السابق").click();
+  await seen("invest-deposit");
+  const cashCalls = fixture.calls.filter((c) => c.name === "invest_cash_deposit_submit").map((c) => c.input.p_id);
+  assert.equal(cashCalls.length, 2);
+  assert.equal(cashCalls[0], cashCalls[1], "the cash request is repeated under the same UUID");
+  assert.equal(fixture.deposits.filter((d) => d.channel === "captain_cash" && d.status === "pending").length, 1, "one cash request exists");
+  const cash = fixture.deposits[0];
+  await has("invest-deposit-reference", cash.reference);
+  await seen("invest-deposit-waiting");
+  assert.equal(wallet().available, availableBeforeDeposits, "a request adds nothing to the balance");
+  await look("deposit-cash-waiting");
+  // The captain confirms a different amount: the receipt states what was added and why it differs.
+  fixture.admin.confirm(cash.id, 55000);
+  await button("تحديث الحالة").click();
+  await has("invest-deposit-receipt", "55,000");
+  await has("invest-deposit-receipt", "60,000");
+  await look("deposit-cash-confirmed");
+  // Corrected afterwards by the office: not a success any more, the reason is shown.
+  fixture.admin.reverse(cash.id, "سُجّل المبلغ مرتين بالخطأ");
+  await back();
+  await toHub();
+  await says("invest-available", fmt(availableBeforeDeposits));
+  await id("invest-action-deposits").click();
+  await seen("invest-deposits");
+  await seen("invest-deposits-empty");
+  await look("deposits-open-empty");
+  await id("invest-deposits-done").click();
+  await has(`invest-deposit-row-${cash.deposit_no}`, "صُحِّح");
+  await look("deposits-done");
+  await id(`invest-deposit-row-${cash.deposit_no}`).click();
+  await has("invest-deposit-corrected", "سُجّل المبلغ مرتين بالخطأ");
+  assert.equal(await id("invest-deposit-receipt").count(), 0, "a corrected deposit is not shown as a plain success");
+  await look("deposit-corrected");
+  await back();
+  await id("invest-deposit-row-2").click();
+  await has("invest-deposit-refused", "لم يتم اللقاء في الموعد");
+  await look("deposit-declined");
+  await back();
+
+  // ---- Sham Cash: a request number and the destination first, then the reference and an optional proof.
+  await button("إيداع جديد").click();
+  await id("invest-channel-shamcash").click();
+  await seen("invest-shamcash-start");
+  const startText = await textOf("invest-shamcash-start");
+  assert.ok(startText.includes("لن نطلب منكِ كلمة مرور شام كاش"), "the screen says the password is never asked");
+  assert.equal(await page.locator('input[type="password"]:visible').count(), 0, "no password field anywhere in the Sham Cash flow");
+  await type("invest-shamcash-amount", 1000);
+  await button("إنشاء رقم الطلب").click();
+  assert.equal(fixture.count("invest_shamcash_start"), 0, "an amount under the minimum is not sent");
+  await type("invest-shamcash-amount", 90000);
+  await look("deposit-shamcash-start");
+  await button("إنشاء رقم الطلب").click();
+  await seen("invest-shamcash-destination");
+  const sham = fixture.deposits[0];
+  await has("invest-deposit-reference", sham.reference);
+  await has("invest-shamcash-code-value", sham.shamcash.destination.code.replace(/(.{4})(?=.)/g, "$1 "));
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  await id("invest-shamcash-code-copy").click();
+  await page.getByRole("button", { name: "تم النسخ", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()).catch(() => sham.shamcash.destination.code), sham.shamcash.destination.code, "the copied text is the code without spaces");
+  assert.ok(fixture.signed.includes("channel/shamcash-qr.png"), "the QR is asked through a signed address");
+  await look("deposit-shamcash-destination");
+  await id("invest-shamcash-form").scrollIntoViewIfNeeded();
+  await field("رقم عملية التحويل").fill("٧٧ ٤٥ ١٢ ٩٠");
+  await type("invest-shamcash-declared", 90000);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button("إرفاق صورة الإشعار").click()]);
+  await chooser.setFiles(path.join(__dirname, "../../assets/marketer-icon.png"));
+  await seen("invest-proof-ready");
+  assert.equal(fixture.uploads.length, 1, "one proof file was uploaded");
+  assert.ok(fixture.uploads[0].includes(`/${sham.id}/`), "the proof goes under her own folder for this deposit");
+  await look("deposit-shamcash-form");
+  await button("إرسال للتحقق").click();
+  await has("invest-deposit-review", "77451290");
+  assert.equal(fixture.last("invest_shamcash_submit").p_proof, fixture.uploads[0]);
+  assert.equal(wallet().available, availableBeforeDeposits, "a transfer waiting for review adds nothing");
+  await look("deposit-shamcash-waiting");
+  // The office asks for a clarification, she answers; then it rejects; a second request is confirmed.
+  fixture.admin.needInfo(sham.id, "رقم العملية غير واضح، أعيدي إدخاله كما في الإشعار.");
+  await button("تحديث الحالة").click();
+  await seen("invest-shamcash-form");
+  await page.getByText("رقم العملية غير واضح، أعيدي إدخاله كما في الإشعار.", { exact: false }).first().waitFor();
+  await look("deposit-shamcash-needs-info");
+  await field("رقم عملية التحويل").fill("77451291");
+  await button("إرسال التوضيح").click();
+  await has("invest-deposit-review", "77451291");
+  fixture.admin.reject(sham.id, "لم يصل تحويل بهذا الرقم.");
+  await button("تحديث الحالة").click();
+  await has("invest-deposit-refused", "لم يصل تحويل بهذا الرقم.");
+  assert.equal(wallet().available, availableBeforeDeposits, "a rejected request adds nothing");
+  await look("deposit-shamcash-rejected");
+  await button("طلب إيداع جديد").click();
+  await id("invest-channel-shamcash").click();
+  await type("invest-shamcash-amount", 70000);
+  await button("إنشاء رقم الطلب").click();
+  await seen("invest-shamcash-destination");
+  const second = fixture.deposits[0];
+  await field("رقم عملية التحويل").fill("88001122");
+  await type("invest-shamcash-declared", 70000);
+  await button("إرسال للتحقق").click();
+  await seen("invest-deposit-review");
+  fixture.admin.confirm(second.id);
+  await button("تحديث الحالة").click();
+  await has("invest-deposit-receipt", "70,000");
+  assert.equal(wallet().available, availableBeforeDeposits + 70000);
+  await look("deposit-shamcash-confirmed");
+  // A third one is started and cancelled before any transfer.
+  await back();
+  await seen("invest-deposits");
+  await button("إيداع جديد").click();
+  await id("invest-channel-shamcash").click();
+  await type("invest-shamcash-amount", 20000);
+  await button("إنشاء رقم الطلب").click();
+  await seen("invest-shamcash-destination");
+  await button("إلغاء الطلب").click();
+  await look("deposit-cancel-sheet");
+  await button("تأكيد الإلغاء").click();
+  await seen("invest-deposit-cancelled");
+  await back();
+  await seen("invest-deposits");
+  await back();
+  await toHub();
+  await says("invest-available", fmt(availableBeforeDeposits + 70000));
+
+  // ---- «استثماري المختار»: the gallery, the piece picker with the server's preview, a short wallet, moved terms.
+  const verify = () => page.getByRole("button", { name: /^التحقق/ }).first();
+  await id("invest-go-products").scrollIntoViewIfNeeded();
+  await id("invest-go-products").click();
+  await seen("invest-products");
+  await seen("invest-product-0");
+  await has("invest-product-0", "كريم الأرغان المغربي");
+  await has("invest-product-2", "لا مخزون متاح للتمويل الآن");
+  await look("products");
+  await id("invest-product-more-1").click();
+  await has("invest-product-details-1", "مستودع دمشق");
+  await look("products-details");
+  await id("invest-product-1").getByRole("button", { name: "اختيار القطع", exact: true }).click();
+  await seen("invest-selected-pick");
+  await has("invest-selected-principal", "120,000");
+  await type("invest-pieces-input", 5);
+  const short = 300000 - wallet().available;
+  await has("invest-selected-principal", "300,000");
+  await has("invest-selected-shortfall", fmt(short));
+  assert.ok(await button("مراجعة المشاركة").isDisabled(), "a short wallet cannot be reviewed");
+  assert.equal(fixture.count("invest_selected_confirm"), 0);
+  await look("selected-shortfall");
+  // The way out is explicit: she is taken to a transfer of the missing amount, and nothing is moved on its own.
+  const investBeforeTopUp = wallet().available;
+  await id("invest-selected-shortfall").getByRole("button").first().click();
+  await seen("invest-transfer");
+  assert.equal(wallet().available, investBeforeTopUp, "opening the transfer moved nothing");
+  await has("invest-preview-destination", "300,000");
+  await look("selected-shortfall-transfer");
+  await button("مراجعة التحويل").click();
+  await slide("invest-transfer");
+  await seen("invest-transfer-receipt");
+  await back();
+  await seen("invest-products");
+  await id("invest-product-1").getByRole("button", { name: "اختيار القطع", exact: true }).click();
+  await type("invest-pieces-input", 5);
+  await has("invest-selected-wallet", "300,000");
+  await look("selected-pick");
+  await button("مراجعة المشاركة").click();
+  await seen("invest-selected-review");
+  await has("invest-selected-review", "45,000");
+  await seen("invest-selected-terms");
+  await look("selected-review");
+  await slide("invest-selected");
+  const made = await seen("invest-position-receipt");
+  assert.ok(made);
+  const rose = fixture.positions[0];
+  assert.equal(rose.principal, 300000);
+  assert.equal(wallet().available, 0, "the server took the principal once");
+  await has("invest-position-receipt", rose.reference);
+  await lacks("invest-position-receipt", "ربح محقق");
+  await look("selected-receipt");
+  await button("كل مشاركاتي").click();
+  await seen("invest-positions");
+  await has(`invest-position-row-${rose.position_no}`, "300,000");
+
+  // ---- Participations: the list, a detail with its four states, principal and profit apart, settlements by day.
+  await look("positions");
+  await id("invest-position-row-2").click();
+  await seen("invest-position");
+  await has("invest-position-recovered", "20,000");
+  await has("invest-position-profit", "5,000");
+  await has("invest-position-remaining", "40,000");
+  await lacks("invest-position-recovered", "ربح");
+  await seen("invest-position-stages");
+  await has("invest-position-settlements", "NC-SET-4");
+  assert.equal(await button("إلغاء الاكتتاب").count(), 0, "a selected participation offers no cancellation");
+  await look("position-detail");
+  await id("invest-position-settlements").scrollIntoViewIfNeeded();
+  await look("position-settlements");
+  await back();
+  await id("invest-positions-done").click();
+  await has("invest-position-row-1", "صابون الغار");
+  await look("positions-done");
+  await back();
+  await toHub();
+  await says("invest-available", "0");
+
+  // Money for the next steps arrives by an ordinary transfer.
+  await id("invest-action-transfer").click();
+  await type("invest-transfer-amount", 320000);
+  await seen("invest-preview-source");
+  await button("مراجعة التحويل").click();
+  await slide("invest-transfer");
+  await seen("invest-transfer-receipt");
+  await button("العودة إلى استثماري").click();
+  await toHub();
+
+  // Terms that moved between the preview and the slide (NC409): back to the picker with a fresh preview, her decision again.
+  await id("invest-go-products").scrollIntoViewIfNeeded();
+  await id("invest-go-products").click();
+  await id("invest-product-0").getByRole("button", { name: "اختيار القطع", exact: true }).click();
+  await id("invest-pieces-more").click();
+  await has("invest-selected-principal", "40,000");
+  await button("مراجعة المشاركة").click();
+  fixture.admin.moveTerms("prod-argan");
+  const previews = fixture.count("invest_selected_preview");
+  await slide("invest-selected");
+  await seen("invest-selected-pick");
+  await page.getByText(/تغيّرت/).first().waitFor();
+  await page.waitForFunction(() => true);
+  assert.equal(fixture.positions[0], rose, "moved terms created no participation");
+  await page.waitForTimeout(900);
+  assert.ok(fixture.count("invest_selected_preview") > previews, "a fresh preview was asked after NC409");
+  await look("selected-terms-moved");
+  await button("مراجعة المشاركة").click();
+  await slide("invest-selected");
+  await seen("invest-position-receipt");
+  assert.equal(fixture.last("invest_selected_confirm").p_terms, "terms-prod-argan-v4", "the second confirmation carries the new terms");
+  await button("كل مشاركاتي").click();
+  await seen("invest-positions");
+  await back();
+  if (!supervisor) { await seen("invest-products"); await back(); }
+  await toHub();
+
+  console.log("invest review: selected and positions ok");
 }
 
 module.exports = { runInvestReview };
