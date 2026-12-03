@@ -46,6 +46,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
+const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
 const celebrationReview = process.env.REVIEW_CELEBRATION === "1" ? require("./review-celebration.cjs").createCelebrationFixture() : null;
 const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-drafts.cjs").createDraftsFixture() : null;
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
@@ -106,6 +107,7 @@ const server = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
+    if (plusReview?.route(r, u, j)) return;
     if (celebrationReview?.route(r, u, j)) return;
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
@@ -330,6 +332,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_CLUB === "1") {
     await require("./review-club.cjs").runClubReview({ page, shot, fixture: clubReview, out });
     assert.deepEqual(errors, [], "club review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_PLUS === "1") {
+    await require("./review-plus.cjs").runPlusReview({ page, shot, fixture: plusReview, out });
+    assert.deepEqual(errors, [], "NatureCare Plus review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_CELEBRATION === "1") {
@@ -884,10 +891,12 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).waitFor({ state: "hidden" });
   assert.ok(resolved && noticeRead);
   await account.click();
-  await page.getByRole("button", { name: "نادي NatureCare · النقاط والمكافآت", exact: true }).click();
+  await page.getByRole("button", { name: "NatureCare Plus", exact: true }).click();
   await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
+  // NatureCare Plus: the store is a section of «مكافآتي».
+  await page.getByRole("tab", {name:"مكافآتي",exact:true}).click();
   await page.getByRole("tab", {name:"المتجر",exact:true}).click();
   await page.getByRole("button",{name:/^مجموعة العناية،/}).click();
   await page.getByRole("button",{name:"هذه مكافأتي القادمة",exact:true}).click();
@@ -939,15 +948,15 @@ const server = http.createServer((q, r) => {
   // The used voucher joins the past list (still open), so two vouchers now read «مستخدمة».
   await page.waitForFunction(() => document.querySelectorAll('[aria-label="مستخدمة"]').length === 2);
   await shot("11g-voucher-used");
-  await page.getByRole("button",{name:"تفضيلات نادي NatureCare",exact:true}).click();
+  await page.getByRole("button",{name:"تفضيلات NatureCare Plus",exact:true}).click();
   await page.getByRole("radio",{name:"إخفاء الحديقة",exact:true}).click();
   await page.getByRole("switch",{name:"تنبيه انتهاء النقاط",exact:true}).click();
   // Nothing reaches the server before she reviews and applies.
   await page.getByTestId("changes-bar").getByText("تغييران",{exact:true}).waitFor();
   assert.equal(club.preferences.garden,"compact");assert.equal(club.preferences.expiry_reminders,true);
   await page.getByRole("button",{name:"مراجعة التغييرات",exact:true}).click();
-  await page.getByRole("button",{name:"اعتماد تفضيلات النادي",exact:true}).click();
-  await page.getByRole("heading",{name:"تفضيلات نادي NatureCare",exact:true}).waitFor({state:"hidden"});
+  await page.getByRole("button",{name:"اعتماد التفضيلات",exact:true}).click();
+  await page.getByRole("heading",{name:"تفضيلات NatureCare Plus",exact:true}).waitFor({state:"hidden"});
   // Both changes travel together in one request.
   assert.deepEqual(clubSaves.at(-1),{garden:"hide",expiry_reminders:false});
   assert.equal(club.preferences.garden,"hide");assert.equal(club.preferences.expiry_reminders,false);
