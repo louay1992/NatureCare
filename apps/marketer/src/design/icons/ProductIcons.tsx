@@ -415,7 +415,9 @@ export function AddGlyph({ size = 19, color, halo, item, inCart, here, pressed =
   useSettle(active, () => rest(state.inCart), [lift, plus, check, badge]);
   const lidY = addBox.lid.y;
   const lidProps = useAnimatedProps(() => ({ y: lidY - lift.get() }));
-  const badgeStyle = useAnimatedStyle(() => ({ transform: [{ scale: badge.get() }] }));
+  // One layer for the whole icon (a list of cards stays cheap): the badge gives and pops by its own radius.
+  const radius = addBox.badge.r;
+  const badgeProps = useAnimatedProps(() => ({ r: radius * badge.get() }));
   const plusProps = useAnimatedProps(() => ({ opacity: plus.get() }));
   const checkLength = addBox.checkLength;
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: (checkLength + 1.5) * (1 - check.get()), opacity: Math.min(1, check.get() * 8) }));
@@ -429,9 +431,7 @@ export function AddGlyph({ size = 19, color, halo, item, inCart, here, pressed =
         <Path d={addBox.slot} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />
         <ARect x={addBox.lid.x} y={lidY} width={addBox.lid.width} height={addBox.lid.height} rx={addBox.lid.rx}
           stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} animatedProps={lidProps} />
-      </Part>
-      <Part size={size} origin={addBox.origin} style={badgeStyle}>
-        <Circle cx={addBox.badge.cx} cy={addBox.badge.cy} r={addBox.badge.r} fill={palette.gold} stroke={halo} strokeWidth={1.6} />
+        <ACircle cx={addBox.badge.cx} cy={addBox.badge.cy} r={radius} fill={palette.gold} stroke={halo} strokeWidth={1.6} animatedProps={badgeProps} />
         <APath d={addBox.plus} stroke={ink} strokeWidth={1.8} strokeLinecap="round" opacity={firstIn ? 0 : 1} animatedProps={plusProps} />
         <APath d={addBox.check} stroke={ink} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"
           strokeDasharray={`${checkLength} ${checkLength + 3}`} strokeDashoffset={firstIn ? 0 : checkLength + 1.5} opacity={firstIn ? 1 : 0} animatedProps={checkProps} />

@@ -91,8 +91,6 @@ export const addBox = {
   body: "M3.6 7.8h11.2v7.4a1.6 1.6 0 0 1-1.6 1.6H5.2a1.6 1.6 0 0 1-1.6-1.6V7.8Z",
   slot: "M7.6 10.6h3.2",
   badge: { cx: 17.4, cy: 17.2, r: 4.6 },
-  /** The badge as a transform origin. */
-  origin: "72.5% 71.67%",
   plus: "M17.4 15v4.4M15.2 17.2h4.4",
   check: "M15.3 17.4l1.4 1.4 2.9-3.1",
   checkLength: 6.22,
