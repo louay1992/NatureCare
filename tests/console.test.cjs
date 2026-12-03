@@ -67,6 +67,13 @@ test('area creation has three fields and captain settings show ownership',async(
  assert.match(editor,/value="a" checked/);
  assert.match(editor,/value="b" +disabled/);
 });
+test('place names stay short enough to read whole in the apps: governorates up to 40 characters, areas up to 60',async()=>{
+ const {editForm}=await import('../console-forms.js');
+ const {blankData}=await import('../console-model.js');
+ const data={...blankData(),provinces:[{id:'p',name:'دمشق',active:true}],areas:[]};
+ assert.match(editForm('province',null,data),/name="name"[^>]*maxlength="40"/);
+ assert.match(editForm('area',null,data),/name="name"[^>]*maxlength="60"/);
+});
 test('order actions follow the server transition rules and keep blocked settlement paths visible',async()=>{
  const {orderActions}=await import('../console-model.js');
  const kinds=o=>orderActions(o).run.map(a=>a.kind+(a.param?':'+a.param:''));
