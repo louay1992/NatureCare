@@ -437,9 +437,14 @@ export function upgradeLeavePose(from: RankSymbol, to: RankSymbol, part: string,
 }
 
 /** The old name gives way to the new one (out first, then in: two Arabic words never show over each other), and
- * «وصلتِ إلى …» shows while the new symbol completes. */
-export function upgradeTitle(u: number) {
+ * «وصلتِ إلى …» shows while the new symbol completes. `cover`: how far the line under the badge (the caption, the
+ * team) has given way to it; it is fully gone before any of «وصلتِ إلى …» shows and comes back only once that line has
+ * gone. With reduced motion (`calm`) everything simply fades, in the same order. */
+export function upgradeTitle(u: number, calm = false) {
   "worklet";
-  if (u >= 1) return { before: 0, after: 1, line: 0 };
-  return { before: 1 - eo(seg(u, 0.42, 0.5)), after: eo(seg(u, 0.49, 0.62)), line: eo(seg(u, 0.5, 0.62)) * (1 - seg(u, 0.9, 1)) };
+  if (u >= 1) return { before: 0, after: 1, line: 0, cover: 0 };
+  if (calm) return { before: 1 - seg(u, 0, 0.05), after: seg(u, 0.05, 0.11), line: seg(u, 0.05, 0.11) * (1 - seg(u, 0.88, 0.94)),
+    cover: seg(u, 0, 0.05) * (1 - seg(u, 0.95, 1)) };
+  return { before: 1 - eo(seg(u, 0.42, 0.5)), after: eo(seg(u, 0.49, 0.62)), line: eo(seg(u, 0.5, 0.62)) * (1 - seg(u, 0.88, 0.96)),
+    cover: eo(seg(u, 0.42, 0.5)) * (1 - seg(u, 0.96, 1)) };
 }

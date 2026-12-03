@@ -436,11 +436,16 @@ test("every scene, touch and upgrade settles on the same complete badge at rest"
     }
     assert.ok(moving >= 3, `${from}→${to}: the old symbol transforms (${moving} parts move), it does not just fade`);
   }
-  const t = (u: number) => upgradeTitle(u);
-  assert.deepEqual([t(0).before, t(0).after, t(1).before, t(1).after, t(1).line], [1, 0, 0, 1, 0], "the name crosses over and the line goes out");
-  assert.ok(Math.max(...[0.6, 0.7, 0.8].map((u) => t(u).line)) > 0.9, "«وصلتِ إلى …» is fully readable mid-transition");
-  for (let i = 0; i <= 100; i++) {
-    const { before, after } = t(i / 100);
-    assert.ok(Math.min(before, after) < 0.15, `the old and the new name never show over each other (u ${i / 100}: ${before}, ${after})`);
+  for (const calm of [false, true]) {
+    const t = (u: number) => upgradeTitle(u, calm), how = calm ? "reduced motion" : "motion";
+    assert.deepEqual([t(0).before, t(0).after, t(0).cover, t(1).before, t(1).after, t(1).line, t(1).cover], [1, 0, 0, 0, 1, 0, 0], `${how}: the name crosses over and the line goes out`);
+    assert.ok(Math.max(...[0.6, 0.7, 0.8].map((u) => t(u).line)) > 0.9, `${how}: «وصلتِ إلى …» is fully readable mid-transition`);
+    for (let i = 0; i <= 1000; i++) {
+      const { before, after, line, cover } = t(i / 1000);
+      assert.ok(Math.min(before, after) < 0.15, `${how}: the old and the new name never show over each other (u ${i / 1000}: ${before}, ${after})`);
+      // The line under the badge (the caption, the team) is fully gone whenever any of «وصلتِ إلى …» shows, and comes
+      // back only once the line has gone: two lines never share the place.
+      if (line > 0) assert.equal(cover, 1, `${how}: the line under the badge is gone while «وصلتِ إلى …» shows (u ${i / 1000})`);
+    }
   }
 });

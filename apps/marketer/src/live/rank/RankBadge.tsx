@@ -37,16 +37,6 @@ type Play = { id: number; kind: "entrance" | "upgrade"; staged: boolean; token: 
 
 const DISC: Record<RankBadgeSize, number> = { compact: 28, large: 64, hero: 104 };
 const LINEAR = { easing: Easing.linear, reduceMotion: ReduceMotion.Never } as const;
-const clamp01 = (n: number) => {
-  "worklet";
-  return n < 0 ? 0 : n > 1 ? 1 : n;
-};
-/** The old name gives way to the new one; with reduced motion the old name fades out, then the new one in, and the line simply fades. */
-function swapOf(u: number, calm: boolean) {
-  "worklet";
-  if (!calm) return upgradeTitle(u);
-  return { before: 1 - clamp01(u / 0.05), after: clamp01((u - 0.05) / 0.06), line: clamp01(u / 0.06) * (1 - clamp01((u - 0.92) / 0.08)) };
-}
 
 /** A rank title: Arabic in the app's face, «NatureCare» in the wordmark face, one line or wrapping as a whole. */
 export function RankTitle({ title, style, lines }: { title: string; style: StyleProp<TextStyle>; lines?: number }) {
@@ -345,18 +335,18 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const titleD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : titlePose(symbol, motion.scene.get(), motion.p.get()).d));
   const sprigD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).d));
   const titleStyle = useAnimatedStyle(() => {
-    if (motion.mode.get() === 1) return { opacity: swapOf(motion.up.get(), motion.calm.get() === 1).after, transform: [{ translateY: 0 }, { scale: 1 }] };
+    if (motion.mode.get() === 1) return { opacity: upgradeTitle(motion.up.get(), motion.calm.get() === 1).after, transform: [{ translateY: 0 }, { scale: 1 }] };
     const t = titlePose(symbol, motion.scene.get(), motion.p.get());
     return { opacity: t.o * motion.hush.get(), transform: [{ translateY: t.y }, { scale: t.s }] };
   });
-  const oldTitleStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).before : 0 }));
+  const oldTitleStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? upgradeTitle(motion.up.get(), motion.calm.get() === 1).before : 0 }));
   // «وصلتِ إلى …» is wiped in from the right as a whole line, opaque, so the line it covers (the team, or the caption)
   // never shows through it; with reduced motion it simply fades.
-  const lineD = useDerivedValue(() => (motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).line : 0));
+  const lineD = useDerivedValue(() => (motion.mode.get() === 1 ? upgradeTitle(motion.up.get(), motion.calm.get() === 1).line : 0));
   const lineReveal = useDerivedValue(() => (motion.calm.get() === 1 ? 1 : lineD.get()));
   const lineStyle = useAnimatedStyle(() => ({ opacity: motion.calm.get() === 1 ? lineD.get() : lineD.get() > 0.001 ? 1 : 0 }));
-  // The caption it replaces is gone by the time half of the line is shown.
-  const captionStyle = useAnimatedStyle(() => ({ opacity: 1 - clamp01(lineD.get() * (motion.calm.get() === 1 ? 1 : 2)) }));
+  // The caption it covers is gone before any of the line shows, and comes back only once the line has gone.
+  const captionStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 - upgradeTitle(motion.up.get(), motion.calm.get() === 1).cover : 1 }));
   const sprigStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).o * motion.hush.get() }));
   const band = Math.max(8, disc * 0.3);
   const shineStyle = useAnimatedStyle(() => {
@@ -368,7 +358,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     return { opacity: q.o, transform: [{ translateX: disc - q.d * (disc + band) }, { rotate: "18deg" }] };
   });
   const frameStyle = useAnimatedStyle(() => {
-    const after = motion.mode.get() === 1 ? swapOf(motion.up.get(), motion.calm.get() === 1).after : 1;
+    const after = motion.mode.get() === 1 ? upgradeTitle(motion.up.get(), motion.calm.get() === 1).after : 1;
     return { borderColor: interpolateColor(after, [0, 1], [fromColors.ornament, colors.ornament]) };
   });
 
