@@ -84,8 +84,31 @@ const {company,id}=require('./goals-fixture.cjs');
   assert.equal(won(r),2);
   const shares=(await c.raw("select amount from naturecare_private.ledger_entries where ref_id=$1 and kind='challenge_share' order by amount desc",[id(904)])).map(x=>Number(x.amount));
   assert.deepEqual(shares,[667,333],'1,000 by 2:1, paid once');
+  // 6. A customer gives an order back while the challenge is being settled. The settlement waits for the return and
+  //    then decides from what is true after it: one order of the two needed, so the whole prize goes back to her.
+  await reward(id(803),300);
+  await draft(id(905),300,2,c.teams.A);await c.call('sup','select team_challenge_publish($1)',[id(905)]);
+  for(const role of ['Mira','Rana'])await c.call(role,'select team_challenge_join($1)',[id(905)]);
+  await c.raw("update naturecare_private.team_challenges set join_closes_at=now(),starts_at=now() where id=$1",[id(905)]);
+  await c.sell('Mira',id(1011),1);const back=await c.sell('Rana',id(1012),1);
+  await c.raw("update naturecare_private.team_challenges set ends_at=now() where id=$1",[id(905)]);
+  const admin=c.who('admin');
+  await a.query('reset role;set role authenticated');
+  await a.query("select set_config('request.jwt.claims',$1,false)",[claims(admin.email,admin.uid)]);
+  await a.query('begin');await a.query('select return_order($1,true,$2)',[back,'الزبون أعاد المنتج']);
+  await b.query('reset role');
+  const tick=b.query('select public.team_challenges_tick()');
+  for(let i=0;i<50;i++){
+   if((await c.raw("select 1 from pg_stat_activity where wait_event_type='Lock' and query like '%team_challenges_tick%' and pid<>pg_backend_pid()")).length)break;
+   await new Promise(done=>setTimeout(done,100));
+  }
+  await a.query('commit');await tick;
+  const after=(await c.raw('select state,close_reason from naturecare_private.team_challenges where id=$1',[id(905)]))[0];
+  assert.deepEqual([after.state,after.close_reason,await entries(id(905),'challenge_share'),await entries(id(905),'challenge_release')],
+   ['failed','not_reached',0,1],'one delivered order of two is not a reached target');
+  assert.equal(Number((await c.raw("select sum(amount) n from naturecare_private.ledger_entries where ref_id=$1 and kind like 'challenge_%'",[id(905)]))[0].n),0,'the prize is back with her');
   assert.equal(Number((await c.raw("select coalesce(sum(amount),0) n from naturecare_private.ledger_entries where kind like 'challenge_%'"))[0].n),0,
    'every prize that was held is now paid or back with her');
-  console.log('Real PostgreSQL verified: a prize is held once; a hold and a withdrawal cannot spend the same balance; two prizes cannot overdraw it; cancel and join never both win; simultaneous readers settle once.');
+  console.log('Real PostgreSQL verified: a prize is held once; a hold and a withdrawal cannot spend the same balance; two prizes cannot overdraw it; cancel and join never both win; simultaneous readers settle once; a return during settlement is counted before any share is paid.');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});

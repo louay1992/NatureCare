@@ -130,7 +130,8 @@ $$;
 -- Defaults that wait for the owner's decision:
 --   * only customer orders made through the marketer app count; a marketer's own wallet purchases do not;
 --   * only orders created after the challenge started count, so orders already on their way are not held back for it;
---   * an order counts while it is delivered: a returned order adds nothing. Customer orders have no partial return.
+--   * an order counts while it is delivered: a returned order adds nothing. Customer orders have no partial return;
+--   * an order sent with a shipping company counts once the company has paid for it, as its profit does.
 create function naturecare_private.challenge_rows(c naturecare_private.team_challenges)
 returns table(member_id uuid, order_id uuid, amount numeric, delivered_at timestamptz, running numeric)
 language sql stable security definer set search_path = '' as $$
@@ -146,7 +147,7 @@ language sql stable security definer set search_path = '' as $$
       end)::numeric amount
     from public.orders o
       join naturecare_private.team_challenge_members m on m.challenge_id = c.id and m.member_id = o.membership_id
-    where o.order_source = 'marketer_app' and o.status = 'delivered' and o.created_at >= c.starts_at
+    where o.order_source = 'marketer_app' and o.status = 'delivered' and o.cod_state in ('not_due', 'settled') and o.created_at >= c.starts_at
       and o.delivered_at >= c.starts_at and o.delivered_at < c.ends_at
       and not exists(select 1 from public.order_items i join public.order_price_snapshots s on s.item_id = i.id
         where i.order_id = o.id and s.team_id is distinct from c.team_id))
@@ -304,30 +305,53 @@ end $$;
 
 -- Pays the shares. A share that cannot be paid (the marketer's account is not active) stays held for the
 -- administration to decide; it is never spread over the others.
-create function naturecare_private.challenge_settle(c naturecare_private.team_challenges) returns void
+-- Storing the counted orders waits for any return of one of them that is still in flight, and afterwards no counted
+-- order can be returned before this transaction ends. So the stored set is looked at once more: when it is no longer
+-- what the orders say, or it is under the target, nothing is paid and the answer is false. The shares come from the
+-- stored set alone, and they add up to the prize or nothing is written.
+create function naturecare_private.challenge_settle(c naturecare_private.team_challenges) returns boolean
 language plpgsql security definer set search_path = '' as $$
-declare r record; v_state text;
+declare r record; v_state text; v_parts numeric[]; v_split numeric[]; v_share numeric;
 begin
   insert into naturecare_private.team_challenge_orders(challenge_id, order_id, member_id, amount, delivered_at)
     select c.id, x.order_id, x.member_id, x.amount, x.delivered_at from naturecare_private.challenge_counted(c) x;
-  for r in select p.*, mm.status, mm.auth_user_id from naturecare_private.challenge_people(c) p
-      join public.marketer_memberships mm on mm.id = p.member_id order by p.n loop
-    v_state := case when coalesce(r.estimate, 0) = 0 then 'none'
+  if exists(select 1 from (select o.order_id, o.amount from naturecare_private.team_challenge_orders o where o.challenge_id = c.id) kept
+        full join (select x.order_id, x.amount from naturecare_private.challenge_counted(c) x) seen using (order_id)
+      where kept.amount is distinct from seen.amount)
+    or (select coalesce(sum(o.amount), 0) from naturecare_private.team_challenge_orders o where o.challenge_id = c.id) < c.target then
+    delete from naturecare_private.team_challenge_orders where challenge_id = c.id;
+    return false;
+  end if;
+  select array_agg(x.contribution order by x.joined_at, x.member_id) into v_parts from (
+    select m.member_id, m.joined_at, coalesce((select sum(o.amount) from naturecare_private.team_challenge_orders o
+      where o.challenge_id = c.id and o.member_id = m.member_id), 0) contribution
+    from naturecare_private.team_challenge_members m where m.challenge_id = c.id) x;
+  v_split := naturecare_private.challenge_split(c.prize, v_parts);
+  for r in select x.n::integer n, x.member_id, x.user_id, mm.status, mm.auth_user_id
+      from (select m.member_id, m.user_id, row_number() over (order by m.joined_at, m.member_id) n
+        from naturecare_private.team_challenge_members m where m.challenge_id = c.id) x
+      join public.marketer_memberships mm on mm.id = x.member_id order by x.n loop
+    v_share := coalesce(v_split[r.n], 0);
+    v_state := case when v_share = 0 then 'none'
       when r.status <> 'approved' or r.auth_user_id is null then 'held'
       else 'paid' end;
     insert into naturecare_private.team_challenge_shares(challenge_id, member_id, user_id, n, contribution, share, state)
-      values (c.id, r.member_id, r.user_id, r.n, r.contribution, coalesce(r.estimate, 0), v_state);
+      values (c.id, r.member_id, r.user_id, r.n, v_parts[r.n], v_share, v_state);
     if v_state = 'paid' then
-      perform naturecare_private.ledger_add(r.user_id, 'marketer', 'challenge_share', r.estimate, null, c.id,
+      perform naturecare_private.ledger_add(r.user_id, 'marketer', 'challenge_share', v_share, null, c.id,
         'حصتك من جائزة تحدّي: ' || c.title, null, 'challenge:share:' || c.id || ':' || r.member_id);
       insert into naturecare_private.marketer_notices(member_id, kind, title, body)
         values (r.member_id, 'system', 'اكتمل تحدّي الفريق', '«' || c.title || '»: أُضيفت حصتك '
-          || to_char(r.estimate, 'FM999,999,999,999') || ' ل.س إلى رصيدك.');
+          || to_char(v_share, 'FM999,999,999,999') || ' ل.س إلى رصيدك.');
     end if;
   end loop;
+  if (select coalesce(sum(share), 0) from naturecare_private.team_challenge_shares where challenge_id = c.id) <> c.prize then
+    raise exception 'تعذّر توزيع جائزة التحدّي كاملة، فلم يُصرف شيء. أعيدي المحاولة.' using errcode = 'P0001';
+  end if;
   update naturecare_private.team_challenges set state = 'settled', closed_at = now(), updated_at = now() where id = c.id;
   perform naturecare_private.challenge_event(c.id, 'settled', null, jsonb_build_object(
     'total', (select sum(contribution) from naturecare_private.team_challenge_shares where challenge_id = c.id)));
+  return true;
 end $$;
 
 -- Moves one challenge to where the delivered orders and the clock put it. It can be called any number of times.
@@ -338,7 +362,7 @@ begin
   perform pg_advisory_xact_lock(61377, hashtext(p_id::text));
   select * into c from naturecare_private.team_challenges where id = p_id for update;
   if c.id is null or c.state not in ('open', 'reached') then return; end if;
-  v_grace := make_interval(hours => (c.terms->>'settle_hours')::integer);
+  v_grace := make_interval(hours => coalesce((c.terms->>'settle_hours')::integer, 0));
   if v_now >= c.join_closes_at and not exists(select 1 from naturecare_private.team_challenge_members where challenge_id = c.id) then
     perform naturecare_private.challenge_release(c, 'failed', 'no_members', null); return;
   end if;
@@ -346,7 +370,8 @@ begin
   if v_total < c.target and v_now >= c.ends_at then
     perform naturecare_private.challenge_release(c, 'failed', 'not_reached', null); return;
   end if;
-  if c.terms->>'close_policy' = 'at_end' then
+  -- Terms without a known closing rule close at the end, so a prize is never left waiting for a rule.
+  if c.terms->>'close_policy' is distinct from 'at_target' then
     if v_now < c.ends_at then return; end if;
     v_reached := c.ends_at;
   end if;
@@ -368,7 +393,8 @@ begin
   end if;
   if v_now >= v_reached + v_grace then
     c.state := 'reached';
-    perform naturecare_private.challenge_settle(c);
+    -- The orders changed while it was being settled: decide again from what is true now.
+    if not naturecare_private.challenge_settle(c) then perform naturecare_private.challenge_advance(p_id); end if;
   end if;
 end $$;
 
@@ -385,7 +411,7 @@ begin
   if not s.team_challenges_enabled then return v_doc; end if;
   select team_id into v_team from public.marketer_memberships where id = v_member;
   for v_id in select x.id from naturecare_private.team_challenges x where x.state in ('open', 'reached')
-      and (x.sponsor_id = a.user_id or x.team_id = v_team) loop
+      and (x.sponsor_id = a.user_id or x.team_id = v_team) order by x.id loop
     perform naturecare_private.challenge_advance(v_id);
   end loop;
   for c in select * from naturecare_private.team_challenges x
@@ -542,6 +568,7 @@ begin
   select x.* into c from naturecare_private.team_challenges x join public.marketer_memberships m on m.team_id = x.team_id
     where x.id = p_id and m.id = v_member and x.published_at is not null for update of x;
   if c.id is null then raise exception 'التحدّي غير موجود'; end if;
+  if c.sponsor_id = a.user_id then raise exception 'لا تنضمّين إلى تحدٍّ تموّلينه أنتِ'; end if;
   if not exists(select 1 from naturecare_private.team_challenge_members where challenge_id = c.id and member_id = v_member) then
     if c.state <> 'open' or now() >= c.join_closes_at then raise exception 'انتهى وقت الانضمام إلى هذا التحدّي'; end if;
     insert into naturecare_private.team_challenge_members(challenge_id, member_id, user_id) values (c.id, v_member, a.user_id);
@@ -575,7 +602,7 @@ language plpgsql security definer set search_path = '' as $$
 declare c naturecare_private.team_challenges; v_list jsonb := '[]'; v_id uuid; v_doc jsonb; v_signals jsonb;
 begin
   if not public.is_admin() then raise exception 'هذا الإجراء للإدارة فقط'; end if;
-  for v_id in select id from naturecare_private.team_challenges where state in ('open', 'reached') loop
+  for v_id in select id from naturecare_private.team_challenges where state in ('open', 'reached') order by id loop
     perform naturecare_private.challenge_advance(v_id);
   end loop;
   for c in select * from naturecare_private.team_challenges where published_at is not null
@@ -646,8 +673,16 @@ create function public.team_challenges_tick() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_n integer := 0;
 begin
+  -- Always in the same order, so two runs never wait for each other. A challenge that cannot be moved is undone alone
+  -- and recorded once for the administration; the others still move.
   for v_id in select id from naturecare_private.team_challenges where state in ('open', 'reached') order by id loop
-    perform naturecare_private.challenge_advance(v_id); v_n := v_n + 1;
+    begin
+      perform naturecare_private.challenge_advance(v_id); v_n := v_n + 1;
+    exception when others then
+      if not exists(select 1 from naturecare_private.team_challenge_events where challenge_id = v_id and kind = 'stuck') then
+        perform naturecare_private.challenge_event(v_id, 'stuck', null, jsonb_build_object('error', sqlerrm));
+      end if;
+    end;
   end loop;
   return v_n;
 end $$;

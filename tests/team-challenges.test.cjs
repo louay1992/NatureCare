@@ -423,5 +423,36 @@ test('Team challenges',async t=>{
    assert.deepEqual([back.enabled,back.funding_enabled,back.challenges.find(x=>x.id===id(914)).state],[true,false,'draft']);
    assert.deepEqual((await call('sup','select team_challenge_check($1)',[id(914)])).blockers.map(b=>b.code),['funding_off']);
   });
+  await t.test('a supervisor never joins her own challenge, and one challenge that cannot move does not stop the others or strand a prize',async()=>{
+   const tick=async()=>{await c.db.exec('reset role;set role service_role');return one('select team_challenges_tick()');};
+   const stuck=async()=>Number((await raw("select count(*) n from naturecare_private.team_challenge_events where challenge_id=$1 and kind='stuck'",[id(921)]))[0].n);
+   await settings({challenge_funding_enabled:true});
+   await reward(id(830),'sup',500);
+   // A marketer who was also made her team's supervisor cannot be a participant of the prize she pays.
+   await raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('Zeina').uid,c.teams.B]);
+   await reward(id(831),'Zeina',300);
+   await saveDraft('Zeina',id(920),{...byOrders('تحدّي زينة',1,200),team_id:c.teams.B});
+   await call('Zeina','select team_challenge_publish($1)',[id(920)]);
+   await assert.rejects(call('Zeina','select team_challenge_join($1)',[id(920)]),/لا تنضمّين إلى تحدٍّ تموّلينه/);
+   // Team A's challenge is broken on purpose; the scheduler still returns team B's unreached prize and records the stuck one.
+   await saveDraft('sup',id(921),{...byOrders('تحدّي معطوب',2,100),team_id:c.teams.A});
+   await call('sup','select team_challenge_publish($1)',[id(921)]);
+   await raw("update naturecare_private.team_challenges set terms=terms||'{\"settle_hours\":\"x\"}' where id=$1",[id(921)]);
+   await shift(id(920),{join_closes_at:-2,starts_at:-2,ends_at:0});
+   await tick();
+   assert.equal((await raw('select state from naturecare_private.team_challenges where id=$1',[id(920)]))[0].state,'failed');
+   assert.equal(await stuck(),1,'recorded once for the administration');
+   await tick();
+   assert.equal(await stuck(),1,'not once per run');
+   // Terms with no closing rule or waiting time close at the end instead of waiting for ever.
+   await raw("update naturecare_private.team_challenges set terms=terms-'settle_hours'-'close_policy' where id=$1",[id(921)]);
+   for(const role of ['Mira','Rana'])await call(role,'select team_challenge_join($1)',[id(921)]);
+   await shift(id(921),{join_closes_at:0,starts_at:0});
+   await c.sell('Mira',id(1201),1);await c.sell('Rana',id(1202),1);
+   await shift(id(921),{ends_at:0});
+   await tick();
+   assert.deepEqual((await ledger(id(921),'challenge_share')).map(x=>Number(x.amount)),[50,50]);
+   await raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.B]);
+  });
  }finally{await c.db.close();}
 });

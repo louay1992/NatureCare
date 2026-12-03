@@ -44,6 +44,7 @@ jobs:
           node tests/club-console-browser.cjs
           node tests/club-centre-browser.cjs
           node tests/goal-wizard-browser.cjs
+          node tests/goals-admin-browser.cjs
       - name: Exercise real concurrent transactions in an empty test database
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/commerce_concurrency
