@@ -1,7 +1,8 @@
 // The drawing of the account and preference icons (owner's brief §8), on the family's 24-unit grid with its stroke,
-// corners, tint and one small gold detail (see glyphs.ts for the family rules). Each icon is split only into the parts
-// that move on their own. Path lengths were measured once in Chromium (getTotalLength), because react-native-svg 15
-// ignores pathLength on native; a drawn line uses dash() from glyphs.ts. Pure data (no React Native), tested with node.
+// corners and tint; gold appears only where it marks a state (see glyphs.ts for the family rules). Each icon is split
+// only into the parts that move on their own. Path lengths were measured once in Chromium (getTotalLength), because
+// react-native-svg 15 ignores pathLength on native; a drawn line uses dash() from glyphs.ts. Pure data (no React
+// Native), tested with node.
 //
 // Direction: nothing here is mirrored for Arabic. The text lines of the receipt are right-aligned and drawn from the
 // right edge leftwards (Arabic reading order), and the logout keeps the classic composition (door on the left, the arrow
@@ -18,7 +19,7 @@ export const wallet = {
   hinge: "90% 52.9%",
 } as const;
 
-/** A receipt with a zigzag foot; three right-aligned lines and a gold amount dot. */
+/** A receipt with a zigzag foot and three right-aligned lines; a check or a cross takes the last line's place. */
 export const receipt = {
   outline: "M6.4 3.6h11.2c.7 0 1.2.5 1.2 1.2v15.6l-2.2-1.3-2.2 1.3-2.4-1.3-2.4 1.3-2.2-1.3-2.2 1.3V4.8c0-.7.5-1.2 1.2-1.2Z",
   /** Drawn from the right edge leftwards (Arabic reading order). */
@@ -79,7 +80,7 @@ export const palette = {
   travellerRadius: 1.6,
 } as const;
 
-/** Three tracks with knobs at different places; the middle knob is the gold one. */
+/** Three tracks with knobs at different places; the knob of the group that just changed turns gold for a moment. */
 export const sliders = {
   tracks: ["M3.6 6.6h16.8", "M3.6 12h16.8", "M3.6 17.4h16.8"],
   knobs: [[15, 6.6], [8.6, 12], [13.4, 17.4]] as readonly (readonly [number, number])[],
@@ -90,14 +91,14 @@ export const sliders = {
   adjust: [-3, 3.4, -2.8],
 } as const;
 
-/** Four cards; the top-right one (where Arabic reading starts) carries the gold. */
+/** Four cards; the top-right one (where Arabic reading starts) turns gold only when it is the first chosen slot. */
 export const grid = {
   cells: [[13.2, 3.8], [3.8, 3.8], [3.8, 13.2], [13.2, 13.2]] as readonly (readonly [number, number])[],
   size: 7,
   corner: 1.9,
 } as const;
 
-/** Two arrows chasing each other (identical after half a turn), a gold centre, and the check or the warning. */
+/** Two arrows chasing each other (identical after half a turn), with the check or the warning in their centre. */
 export const refresh = {
   arrows: "M5 10.4A7.2 7.2 0 0 1 17.4 7.2l1.6 1.6M19 4.4v4.4h-4.4M19 13.6A7.2 7.2 0 0 1 6.6 16.8L5 15.2M5 19.6v-4.4h4.4",
   check: "M8.9 12.2l2.1 2.1 4.1-4.3",
@@ -114,7 +115,7 @@ export const logout = {
   closingLength: 16,
 } as const;
 
-/** «NatureCare Plus»: a gift whose lid lifts; the bow is the gold detail. */
+/** «NatureCare Plus»: a gift whose lid lifts (no gold: the row has no state to mark). */
 export const gift = {
   body: "M5 11.4h14v7.6c0 1-.8 1.8-1.8 1.8H6.8c-1 0-1.8-.8-1.8-1.8Z",
   lid: "M4.8 7.4h14.4c.6 0 1 .4 1 1v2c0 .6-.4 1-1 1H4.8c-.6 0-1-.4-1-1v-2c0-.6.4-1 1-1Z",
