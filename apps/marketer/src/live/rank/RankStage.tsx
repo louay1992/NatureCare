@@ -131,7 +131,9 @@ export function RankStage({ account, place, active, rank, trusted, loading = fal
   const dropped = !!rank && loaded && wasHigher(memory, rank);
   // Until a confirmed upgrade plays, every badge keeps the rank she last saw. Read from the memory in this render, so the
   // render that brings the new rank already holds it (the stage's own upgrade state only follows in an effect).
-  const held = useMemo(() => (rank && loaded && trusted ? heldRank(memory, rank) : null), [rank, loaded, trusted, memory]);
+  // Held whether or not the rank is current: a copy not current yet that already shows a higher rank never shows it at rest
+  // before its upgrade (the upgrade itself only plays from a current rank).
+  const held = useMemo(() => (rank && loaded ? heldRank(memory, rank) : null), [rank, loaded, memory]);
   // The prop turns true one render before the visit is dispatched: already pending then, so nothing flashes.
   const pending = due && active && trusted && loaded && !!rank && !state.paused && !(state.active && state.entranceDone);
   const waiting = pending || (state.active && !state.paused && trusted && !!state.upgrade && state.player?.mode !== "upgrade");

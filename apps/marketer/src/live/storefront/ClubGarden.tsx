@@ -203,14 +203,11 @@ const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, 
         <GardenPlant form={form} origin={origin} width={width} height={PLANT_H} colors={colors} script={script} token={token}
           reduced={reduced} silhouette={plant.status === "growing"} faded={plant.status === "ghost"} onBloom={onBloom} />
         <View style={styles.label}>
-          {/* «سفيرة NatureCare»: the brand goes to a second, smaller line in its own face instead of being cut. */}
+          {/* One line in every slot, so the status lines stay aligned: «سفيرة NatureCare» reads «سفيرة» here; the full title
+              is in the level sheet and in the plant's accessibility label. */}
           <Txt kind="caption" numberOfLines={1} style={[styles.center, { fontFamily: font.bold }]} tone={plant.status === "ghost" ? "soft" : "ink"}>
             {plant.tier.title.replace(/\s*NatureCare\s*/, " ").trim() || plant.tier.title}
           </Txt>
-          {/NatureCare/.test(plant.tier.title) && plant.tier.title.replace(/\s*NatureCare\s*/, "").trim() !== "" && (
-            <Txt kind="caption" numberOfLines={1} style={[styles.center, { fontFamily: font.wordmark, fontSize: 11, lineHeight: 15, writingDirection: "ltr" }]}
-              tone={plant.status === "ghost" ? "soft" : "ink"}>NatureCare</Txt>
-          )}
           <Txt kind="caption" numberOfLines={1} style={styles.center} tone={plant.current ? "gold" : plant.status === "growing" ? "brand" : "soft"}>
             {plant.status === "bloomed" ? plant.current ? "مستواكِ" : "مكتمل"
               // Narrow slots (many tiers at 360) keep the number alone; the button label and sheet carry the words.

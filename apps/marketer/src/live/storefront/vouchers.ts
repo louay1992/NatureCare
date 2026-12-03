@@ -39,7 +39,7 @@ export function voucherHeadline(v: { kind?: string | null; value?: unknown; cap?
   return v.kind === "fixed" ? formatMoney(num(v.value)) : `${formatQty(num(v.value))}% من سعر المسوّقة`;
 }
 export function voucherDetail(v: { kind?: string | null; value?: unknown; cap?: unknown; min_order?: unknown }) {
-  if (v.kind === "fixed") return "تُضاف إلى رصيدك";
+  if (v.kind === "fixed") return "تُضاف إلى رصيدكِ";
   const limits = percentLimits(v);
   return `على طلب مسلَّم واحد${limits ? `، ${limits}` : ""}`;
 }

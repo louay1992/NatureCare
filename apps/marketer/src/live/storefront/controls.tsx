@@ -6,7 +6,7 @@ import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { KeyboardFocus } from "../../design/KeyboardFocus";
+import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 
 import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
@@ -50,6 +50,17 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
 const SheetClose = createContext<() => void>(() => undefined);
 export const useSheetClose = () => useContext(SheetClose);
 
+type Frame = (x: number, y: number, width: number, height: number) => void;
+/** Where a view sits in the window, on Android, iOS and the web export (a scroll view's own node, or a DOM element). */
+function windowFrame(target: unknown, done: Frame) {
+  const t = target as { measureInWindow?: (cb: Frame) => void; getNativeScrollRef?: () => unknown; getScrollableNode?: () => unknown;
+    getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } } | null;
+  if (typeof t?.measureInWindow === "function") { t.measureInWindow(done); return; }
+  const inner = t?.getNativeScrollRef?.() ?? t?.getScrollableNode?.();
+  if (inner && inner !== target) { windowFrame(inner, done); return; }
+  if (typeof t?.getBoundingClientRect === "function") { const b = t.getBoundingClientRect(); done(b.left, b.top, b.width, b.height); }
+}
+
 export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false }: {
   title: string;
   children: React.ReactNode;
@@ -68,6 +79,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
 }) {
   const styles = useStyles();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // The field asking to be in view, and how far the list is scrolled (the reveal moves it by the difference).
+  const field = useRef<FieldRef | undefined>(undefined);
+  const offset = useRef(0);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   // While the keyboard opens, is open or has just closed, the frame follows the keyboard at once instead of easing its
   // height over 200ms behind it.
@@ -96,9 +110,21 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const shade = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const panel = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ translateY: (1 - progress.get()) * 36 }] }));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const reveal = useCallback(() => {
+  const reveal = useCallback((target?: FieldRef) => {
+    if (target) field.current = target;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      const list = scroll.current, node = field.current?.current;
+      if (list && node) {
+        // The whole field, its error line included, inside the visible list with a margin: the list ends where the
+        // footer starts, and the footer sits on the keyboard, so the field stays a footer and a margin above it.
+        windowFrame(list, (_lx, listTop, _lw, listHeight) => windowFrame(node, (_x, top, _w, height) => {
+          const below = top + height + space.md - (listTop + listHeight), above = listTop + space.md - top;
+          const by = below > 0 ? below : above > 0 ? -above : 0;
+          if (Math.abs(by) > 1) list.scrollTo({ y: Math.max(0, offset.current + by), animated: true });
+        }));
+        return;
+      }
       if (Platform.OS === "web" || !Keyboard.isVisible()) return;
       const input = TextInput.State.currentlyFocusedInput();
       if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
@@ -168,12 +194,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
             <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
+              scrollEventThrottle={32} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
               contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : held != null ? styles.grow : styles.shrink}>
               {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
             </Animated.ScrollView>
           </KeyboardFocus.Provider>
-          {footer && <Animated.View layout={frame} style={styles.sheetFooter}><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
+          {footer && <Animated.View layout={frame} style={styles.sheetFooter} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
         </SafeAreaView>
         </Animated.View>
         </Animated.View>

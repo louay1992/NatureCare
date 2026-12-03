@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
@@ -227,8 +227,12 @@ export function Field({
   const [shown, setShown] = useState(false);
   const [focus, setFocus] = useState(false);
   const reveal = useContext(KeyboardFocus);
+  // The whole field (label, box, error line) is what must stay in view above the keyboard and a sheet's footer.
+  const whole = useRef<React.ComponentRef<typeof View>>(null);
+  // An error arriving on the field being typed in (a «أكملي بيانات الاستلام» tap) brings its line into view too.
+  useEffect(() => { if (error && focus) reveal(whole); }, [error, focus, reveal]);
   return (
-    <View style={{ gap: space.xs }}>
+    <View ref={whole} style={{ gap: space.xs }}>
       {!hideLabel && <Txt kind="small" tone="soft">
         {label}
       </Txt>}
@@ -254,7 +258,7 @@ export function Field({
           placeholderTextColor={color.inkFaint}
           onFocus={(e) => {
             setFocus(true);
-            reveal();
+            reveal(whole);
             props.onFocus?.(e);
           }}
           onBlur={(e) => {

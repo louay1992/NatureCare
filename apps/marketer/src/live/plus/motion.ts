@@ -26,8 +26,10 @@
 //     keyboard, Back and the scrim close it.
 //  9. Success → only after the server answered: a redeem lands on «استبدالاتي» with its journey open, a voucher shows the
 //     toast; one success or error haptic with the visible message. Nothing is confirmed before the reply.
-// 10. Celebration (#140) → a tier owed → «أهدافي», the level card scrolls into view, its plant blooms, then the popup;
-//     it waits while the notification centre covers Plus, and plays once per tier up (the phone's memory).
+// 10. Celebration (#140) → a tier owed → «أهدافي», the level card scrolls into view (a single jump with reduced motion),
+//     its plant blooms and the level card plays the upgrade, then the popup; it waits while the notification centre
+//     covers Plus (which is no longer mounted again underneath), stays owed until the popup shows, and the membership card
+//     keeps the tier last celebrated until then. Once per tier up (the phone's memory).
 // 11. Intro pages («أهدافي» on top, «استثماري») → static artwork, no loop; «ماذا ستقدّم؟» opens with the shared accordion
 //     (220 ms open / 160 ms close).
 // Nothing decorative loops; the skeleton shimmer runs only while waiting for data.

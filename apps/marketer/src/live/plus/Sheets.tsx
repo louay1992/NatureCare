@@ -109,7 +109,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, error, 
           <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{keepUnit(stockLine(offer.quantity))}</Txt>
         </View>
       )}
-      {offer.kind === "cash" && <Row label="المبلغ المضاف لمحفظتكِ" value={hidden ? "••••" : formatMoney(offer.cash)} />}
+      {offer.kind === "cash" && <Row label="المبلغ المضاف لمحفظتكِ" value={maskMoney(formatMoney(offer.cash), hidden)} />}
       <Txt kind="small">{maskMoney(offer.delivery_method || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
       {!!offer.terms && <Txt kind="small" tone="soft">{maskMoney(offer.terms, hidden)}</Txt>}
       {/* Nothing to deliver while it is sold out: no recipient form. */}
