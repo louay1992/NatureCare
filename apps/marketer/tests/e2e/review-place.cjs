@@ -113,7 +113,8 @@ async function runPlaceReview({ page, shot, out, fixture }) {
 
   const startOrder = async (customer, phone) => {
     await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-    await button("كل المنتجات").click().catch(() => {});
+    // Only when a category is still selected from the last visit; otherwise there is no such button to wait for.
+    await button("كل المنتجات").click({ timeout: 1500 }).catch(() => {});
     await button("كريم مرطّب").first().click();
     await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
     await button("أضيفي إلى السلة").click();
