@@ -140,7 +140,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
 
   // 5) Club preferences: no request before she applies; one request per change.
   await button("NatureCare Plus").click();
-  await page.getByRole("tab", { name: "أهدافي", exact: true }).click();
+  await page.getByRole("tab", { name: "مستواي", exact: true }).click();
   await button("تفضيلات NatureCare Plus").click();
   await page.getByRole("radio", { name: "عرض كامل", exact: true }).click();
   await page.getByRole("switch", { name: "إظهار هدفي في حسابي", exact: true }).click();

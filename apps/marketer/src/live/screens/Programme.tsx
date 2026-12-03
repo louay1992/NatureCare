@@ -14,7 +14,7 @@
 // - Server truth only: a redeem keeps its id until the server answers (a lost answer is checked with the same id, never
 //   charged twice); vouchers, favourites and the next reward go through the existing contracts; preferences are saved
 //   atomically (ClubSettings); money is masked when amounts are hidden or the wallet is locked.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { CloudOff, Gift, Star, Target, TrendingUp } from "lucide-react-native";
 import { SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
@@ -129,6 +129,7 @@ export function ProgrammeScreen({
   covered = false,
   cached,
   arrival,
+  portal,
 }: {
   owner: string;
   hidden: boolean;
@@ -145,6 +146,8 @@ export function ProgrammeScreen({
   cached?: Programme | null;
   /** Opened from the floating portal (with motion): the content arrives in turn under the portal's surface. */
   arrival?: "portal";
+  /** The floating logo's memory on this phone, for its two choices in «تفضيلات NatureCare Plus». */
+  portal?: ComponentProps<typeof ClubSettings>["portal"];
 }) {
   const c = usePalette(),
     s = useStyles(),
@@ -695,7 +698,7 @@ export function ProgrammeScreen({
           onClose={() => setVoucher(undefined)} onConfirm={(order) => void applyVoucher(order)} />
       )}
       {settings && data && (
-        <ClubSettings preferences={data.preferences} close={() => setSettings(false)}
+        <ClubSettings preferences={data.preferences} close={() => setSettings(false)} portal={portal}
           accept={(next) => { ++generation.current; accept(next); }} />
       )}
       {party && data?.tiers && (

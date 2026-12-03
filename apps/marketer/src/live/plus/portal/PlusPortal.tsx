@@ -21,14 +21,14 @@ import Animated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { Gift } from "lucide-react-native";
+import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN } from "react-native-worklets";
 import {
   PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, lagOf, lagRoom, nearestFree, pickScene, pointOf, portalStep, sceneGap,
   sceneRoom, settleMs, spotOf, tiltOf, withAlpha, NatureCareFlower, type Bounds, type Personality, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot,
   type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
 } from "@naturecare/ui";
-import { Button, Txt } from "../../../design/kit";
+import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
 import { font, radius, space } from "../../../design/tokens";
@@ -105,6 +105,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const shown = useSharedValue(0);
   const breath = useSharedValue(0);
   const turn = useSharedValue(0);
+  /** 1 while a scene plays: the ground shadow exists only then (and while she lifts it). */
+  const airborne = useSharedValue(0);
   const snap = useSharedValue(reduced ? 1 : 0);
   const limits = useSharedValue<Bounds>(bounds ?? { minX: 0, maxX: 0, minY: 0, maxY: 0 });
   useEffect(() => { if (bounds) limits.set(bounds); }, [bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,6 +158,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     for (const name of TRACKS) {
       v[name].set(instant ? PORTAL_REST[name] : withTiming(PORTAL_REST[name], { duration: fold ? 140 : 200, easing: EASE_OUT, reduceMotion: NEVER }));
     }
+    airborne.set(instant ? 0 : withTiming(0, { duration: 160, easing: EASE_OUT, reduceMotion: NEVER }));
     if (phase.current === "scene") dispatch({ type: "sceneEnd" });
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -178,6 +181,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     if (token !== sceneToken.current) return;
     clearTimer("fallback");
     for (const name of TRACKS) { cancelAnimation(v[name]); v[name].set(PORTAL_REST[name]); }
+    airborne.set(withTiming(0, { duration: 200, easing: EASE_OUT, reduceMotion: NEVER }));
     dispatch({ type: "sceneEnd" });
     // Every other scene, the flower turns by one leaf once it has landed: eight leaves, so 45° ends on the same picture.
     if (sessionHistory.length % 2 === 0) turn.set(withSequence(withTiming(0, { duration: 0 }), withTiming(45, { duration: 900, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }), withTiming(0, { duration: 0 })));
@@ -192,6 +196,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const scene = buildScene(id, room, Math.random() < 0.5 ? 1 : -1);
     const token = ++sceneToken.current;
     dispatch({ type: "sceneStart" });
+    airborne.set(withTiming(1, { duration: 120, easing: EASE_OUT, reduceMotion: NEVER }));
     sessionHistory.push(id);
     if (sessionHistory.length > 12) sessionHistory.shift();
     let ender = true;
@@ -420,11 +425,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     };
   });
 
-  // The ground shadow only exists while the flower is off the ground: lifted by her finger, or in the air during a scene
-  // (the scene's shadow track drops below 1). At rest there is none, so the logo stands alone. A plain dark ellipse whose
-  // opacity and scale move (never an animated elevation).
+  // The ground shadow exists only while the flower is in play: lifted by her finger, or during a scene, where it follows
+  // the mark sideways, shrinks while it is in the air and deepens as it lands. At rest there is none, so the logo stands
+  // alone. A plain dark ellipse whose opacity and scale move (never an animated elevation).
   const shadowStyle = useAnimatedStyle(() => ({
-    opacity: shown.get() * Math.min(0.3, lift.get() * 0.22 + Math.max(0, 1 - v.shadow.get()) * 0.6),
+    opacity: shown.get() * Math.max(lift.get() * 0.32, airborne.get() * 0.24 * Math.min(1.1, v.shadow.get())),
     transform: [
       { translateX: bx.get() + v.x.get() - LOGO * 0.4 },
       { translateY: by.get() + LOGO / 2 - 3 + lift.get() * 3 },
@@ -456,7 +461,6 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   if (!area || !bounds) return null;
   const at = pointOf(spot, bounds);
   const onLeft = at.x < area.width / 2;
-  const nearTop = at.y < area.height * 0.45;
   const hidden = visibility === "hidden" || masked;
 
   return (
@@ -505,16 +509,22 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           </Pressable>
         </Animated.View>
       )}
-      {!hidden && !hinting && !!props.intro && (
-        <Animated.View testID="portal-intro" accessibilityRole="alert"
-          style={[styles.intro, { backgroundColor: c.surface, borderColor: c.line, width: Math.min(272, area.width - 2 * space.sm) },
-            onLeft ? { left: Math.max(space.sm, at.x - LOGO / 2) } : { right: Math.max(space.sm, area.width - at.x - LOGO / 2) },
-            nearTop ? { top: at.y + LOGO / 2 + space.md } : { bottom: area.height - at.y + LOGO / 2 + WORD_H + GAP + space.md }, fadeStyle]}>
-          <Txt kind="heading" style={{ fontSize: 16 }}>هذه مساحتكِ للمكافآت والنمو</Txt>
-          <Txt kind="small" tone="soft">اضغطي على الشعار لتدخلي. واضغطي مطوّلاً ثم اسحبيه لتغيير مكانه.</Txt>
-          <View style={styles.introActions}>
-            <Button small title="ادخلي" onPress={props.intro.onEnter} />
-            <Button small variant="ghost" title="لاحقاً" onPress={props.intro.onLater} />
+      {/* The first-time introduction: one line beside the flower, like a capsule, so it never covers the page. A tap on it
+          enters; × (or any touch on the page, or a few seconds in view: PortalHost) answers it. */}
+      {!hidden && !hinting && !props.capsule && !!props.intro && (
+        <Animated.View pointerEvents="box-none" testID="portal-intro" accessibilityRole="alert" style={[styles.besideBox, { top: at.y - 30, height: 60, justifyContent: "center" },
+          onLeft ? { left: at.x + LOGO / 2 + space.sm, right: space.sm } : { right: area.width - at.x + LOGO / 2 + space.sm, left: space.sm },
+          { alignItems: onLeft ? "flex-start" : "flex-end" }, fadeStyle]}>
+          <View style={[styles.capsule, styles.introBubble, { backgroundColor: c.surface, borderColor: c.gold }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="هذه مساحتكِ للمكافآت والنمو. ادخلي إلى NatureCare Plus"
+              accessibilityHint="واضغطي مطوّلاً على الشعار ثم اسحبيه لتغيير مكانه." onPress={props.intro.onEnter} hitSlop={6}
+              style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.7 : 1 })}>
+              <Txt kind="small" numberOfLines={2} style={{ fontFamily: font.bold, color: c.ink }}>هذه مساحتكِ للمكافآت والنمو</Txt>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="لاحقاً" onPress={props.intro.onLater} hitSlop={10}
+              style={({ pressed }) => [styles.introClose, { backgroundColor: pressed ? c.surfaceAlt : "transparent" }]}>
+              <X size={16} color={c.inkSoft} strokeWidth={2} aria-hidden />
+            </Pressable>
           </View>
         </Animated.View>
       )}
@@ -538,9 +548,6 @@ const styles = StyleSheet.create({
     height: 34, maxWidth: "100%", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: space.md,
     borderRadius: radius.pill, borderWidth: 1, shadowColor: "#0b1a10", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
   },
-  intro: {
-    position: "absolute", width: 264, padding: space.md, gap: 6, borderRadius: radius.lg, borderWidth: 1, borderCurve: "continuous",
-    shadowColor: "#0b1a10", shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8,
-  },
-  introActions: { flexDirection: "row-reverse", gap: space.sm, marginTop: 4 },
+  introBubble: { height: undefined, minHeight: 40, paddingVertical: 6, paddingEnd: 6, gap: space.xs },
+  introClose: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
 });

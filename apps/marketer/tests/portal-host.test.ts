@@ -91,3 +91,22 @@ test("the lists leave room for the mark resting in the bottom or the top band, a
   // Whole numbers, so a list's padding never lands on a fraction.
   assert.ok(Number.isInteger(bottom.bottom) && Number.isInteger(top.top));
 });
+
+test("her portal preferences read from and write to the memory: movement, and the side it rests on", async () => {
+  const { portalPrefs, withPortalPrefs, motionLabels, placeLabels } = await import("../src/live/plus/portal/memory.ts");
+  assert.deepEqual(portalPrefs(DEFAULT_MEMORY), { motion: "lively", place: "default" });
+  assert.deepEqual(Object.values(motionLabels), ["حيوية", "هادئة", "ثابتة"]);
+  assert.deepEqual(Object.values(placeLabels), ["الموضع الافتراضي", "اليسار", "اليمين"]);
+  const dragged = { ...DEFAULT_MEMORY, spot: { fx: 0.8, fy: 0.4 } };
+  assert.equal(portalPrefs(dragged).place, "right");
+  assert.equal(portalPrefs({ ...DEFAULT_MEMORY, spot: { fx: 0.2, fy: 0.4 } }).place, "left");
+  // The side moves her mark across at the same height; the same side keeps exactly where she dragged it.
+  assert.deepEqual(withPortalPrefs(dragged, { motion: "lively", place: "left" }).spot, { fx: 0, fy: 0.4 });
+  assert.equal(withPortalPrefs(dragged, { motion: "lively", place: "right" }), dragged, "nothing changed: the same memory");
+  assert.equal(withPortalPrefs(dragged, { motion: "lively", place: "default" }).spot, null);
+  const calm = withPortalPrefs(dragged, { motion: "calm", place: "right" });
+  assert.equal(calm.personality, "calm");
+  assert.deepEqual(calm.spot, dragged.spot);
+  // From the default place, a side is a kept place at the bottom.
+  assert.deepEqual(withPortalPrefs(DEFAULT_MEMORY, { motion: "still", place: "right" }), { ...DEFAULT_MEMORY, personality: "still", spot: { fx: 1, fy: 1 } });
+});

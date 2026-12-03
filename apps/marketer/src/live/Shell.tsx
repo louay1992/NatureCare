@@ -164,6 +164,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // NatureCare Plus's floating portal (plus/portal): its memory on this phone, the area it floats in (the content between
   // the top bar and the navigation bar, in the root's coordinates), and the flight into Plus and back.
   const portal = usePortalMemory(owner);
+  const portalPrefsAccess = useMemo(() => ({ memory: portal.memory, update: portal.update }), [portal.memory, portal.update]);
   const portalHost = useRef<PortalHostHandle>(null);
   const [portalArea, setPortalArea] = useState<{ width: number; height: number; y: number } | null>(null);
   const [headerBottom, setHeaderBottom] = useState(64);
@@ -740,7 +741,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
-              focus={top.focus} covered={notificationVisible} cached={overview.programme} arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} />}
+              focus={top.focus} covered={notificationVisible} cached={overview.programme} arrival={top.via === "portal" && !motionReduced ? "portal" : undefined}
+              portal={portalPrefsAccess} />}
 
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}

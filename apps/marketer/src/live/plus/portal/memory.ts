@@ -1,8 +1,8 @@
 // What the Plus portal remembers on this phone, per account (the vault key holds the account, so another account never
 // reads it): where she put the mark, its personality, the first-time introduction and drag hint (once each), and the
 // events a capsule already announced (once per event). A device preference: nothing here is sent to the server, and
-// it stays across sign-outs like the other layout preferences. Pure, no React (tests/portal-memory.test.ts).
-import { readSpot, type Personality, type PortalSpot } from "../../../../../../packages/naturecare-ui/src/portal.ts";
+// it stays across sign-outs like the other layout preferences. Pure, no React (tests/portal-host.test.ts).
+import { DEFAULT_SPOT, readSpot, spotOnSide, type Personality, type PortalSpot } from "../../../../../../packages/naturecare-ui/src/portal.ts";
 
 export type PortalMemory = {
   spot: PortalSpot | null;
@@ -37,4 +37,23 @@ export function readMemory(raw: unknown): PortalMemory {
 export function withSeen(memory: PortalMemory, key: string): PortalMemory {
   if (memory.seen.includes(key)) return memory;
   return { ...memory, seen: [...memory.seen, key].slice(-SEEN_LIMIT) };
+}
+
+/** Her two portal preferences in «تفضيلات NatureCare Plus»: how lively it is, and the side it rests on. */
+export type PortalPrefs = { motion: Personality; place: "default" | "left" | "right" };
+export const motionLabels: Record<Personality, string> = { lively: "حيوية", calm: "هادئة", still: "ثابتة" };
+export const placeLabels: Record<PortalPrefs["place"], string> = { default: "الموضع الافتراضي", left: "اليسار", right: "اليمين" };
+
+/** The preferences as the memory holds them: no kept place is the default one; otherwise the side of the screen. */
+export function portalPrefs(memory: PortalMemory): PortalPrefs {
+  return { motion: memory.personality, place: memory.spot == null ? "default" : memory.spot.fx < 0.5 ? "left" : "right" };
+}
+
+/** The memory with her preferences applied: a new side moves the mark across at the same height, the same side keeps
+ * exactly where she dragged it, and the default forgets her place. Unchanged preferences return the same memory. */
+export function withPortalPrefs(memory: PortalMemory, prefs: PortalPrefs): PortalMemory {
+  const now = portalPrefs(memory);
+  if (now.motion === prefs.motion && now.place === prefs.place) return memory;
+  const spot = prefs.place === "default" ? null : now.place === prefs.place ? memory.spot : spotOnSide(memory.spot ?? DEFAULT_SPOT, prefs.place);
+  return { ...memory, personality: prefs.motion, spot };
 }

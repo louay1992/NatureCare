@@ -892,7 +892,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).count(), 0, "closing and reopening keeps the selected type");
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).click();
-  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
+  // The level, its garden and its challenges are «مستواي» in «مكافآتي».
+  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
@@ -904,7 +905,11 @@ const server = http.createServer((q, r) => {
   assert.ok(resolved && noticeRead);
   await account.click();
   await page.getByRole("button", { name: "NatureCare Plus", exact: true }).click();
+  // «أهدافي» is an introduction page only: no numbers, nothing to fill in.
   await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
+  await page.getByTestId("goals-intro").getByText("ستتوفر هذه المساحة لاحقاً.", { exact: true }).waitFor();
+  await page.getByRole("tab", {name:"مكافآتي",exact:true}).click();
+  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
   // NatureCare Plus: the store is a section of «مكافآتي».
@@ -929,11 +934,12 @@ const server = http.createServer((q, r) => {
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
-  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
-  // Goal vouchers: the goal shows its voucher and leads to «قسائمي» (in «مكافآتي»), which lists every status; a fixed voucher
-  // goes to the balance and a percent voucher asks for one of the eligible orders.
+  // «خطوتكِ الأقرب» at the top of «مكافآتي»: the voucher that ends soonest is the one real thing to do now.
+  await page.getByTestId("plus-nearest-step").getByText("قسيمة تنتهي قريباً", { exact: true }).waitFor();
+  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
+  // Goal vouchers: the goal shows its voucher and leads to «قسائمي», which lists every status; a fixed voucher goes to
+  // the balance and a percent voucher asks for one of the eligible orders.
   await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
-  await page.getByTestId("goals-vouchers-row").getByText("قسيمتان جاهزتان · الأقرب تنتهي خلال يومين", { exact: true }).waitFor();
   await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
@@ -959,7 +965,7 @@ const server = http.createServer((q, r) => {
   // The used voucher joins the past list (still open), so two vouchers now read «مستخدمة».
   await page.waitForFunction(() => document.querySelectorAll('[aria-label="مستخدمة"]').length === 2);
   await shot("11g-voucher-used");
-  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
+  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
   await page.getByRole("button",{name:"تفضيلات NatureCare Plus",exact:true}).click();
   await page.getByRole("radio",{name:"إخفاء الحديقة",exact:true}).click();
   await page.getByRole("switch",{name:"تنبيه انتهاء النقاط",exact:true}).click();

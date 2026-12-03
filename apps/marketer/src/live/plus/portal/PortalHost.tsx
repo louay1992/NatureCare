@@ -27,6 +27,9 @@ export const usePortalInset = () => useContext(PortalInset);
 
 /** How long a capsule stays beside the mark before it counts as announced (a tap announces it at once). */
 const CAPSULE_SHOWN = 7000;
+/** How long the first-time introduction stays in view before it counts as answered (a touch on the page answers it at
+ * once: it is a passing word beside the flower, never something she has to deal with first). */
+const INTRO_SHOWN = 9000;
 
 /** The portal's memory for this account on this phone: read once (the mark waits for it, so it never jumps from the
  * default place to hers), written in order, and a failed write reported once so the shell can say so. */
@@ -86,6 +89,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const [keyboard, setKeyboard] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const introPending = ready && !memory.intro;
+  const live = useRef({ introPending, update });
+  live.current = { introPending, update };
 
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
@@ -95,6 +101,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
 
   useImperativeHandle(ref, () => ({
     touched() {
+      if (live.current.introPending) live.current.update((m) => (m.intro ? m : { ...m, intro: true }));
       clearTimeout(quietTimer.current);
       setInteracting(true);
       quietTimer.current = setTimeout(() => setInteracting(false), PORTAL_MOTION.quietAfter);
@@ -117,6 +124,12 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     return () => clearTimeout(timer);
   }, [capsuleKey, visibility, masked, update]);
 
+  useEffect(() => {
+    if (!introPending || visibility !== "shown" || masked) return;
+    const timer = setTimeout(() => update((m) => (m.intro ? m : { ...m, intro: true })), INTRO_SHOWN);
+    return () => clearTimeout(timer);
+  }, [introPending, visibility, masked, update]);
+
   const moveBy = useCallback((action: "left" | "right" | "reset") => {
     update((m) => ({ ...m, spot: action === "reset" ? null : spotOnSide(m.spot ?? DEFAULT_SPOT, action) }));
     AccessibilityInfo.announceForAccessibility(action === "reset" ? "عاد الشعار إلى موضعه الافتراضي" : action === "left" ? "نُقل الشعار إلى اليسار" : "نُقل الشعار إلى اليمين");
@@ -132,7 +145,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
           if (origin) open(origin, capsule.target, capsule.notice);
         },
       } : null}
-      intro={ready && !memory.intro ? {
+      intro={introPending ? {
         onEnter: () => {
           update((m) => ({ ...m, intro: true }));
           const origin = portal.current?.restRect();

@@ -369,7 +369,7 @@ async function runRankReview({ page, shot, fixture, out }) {
   await refresh();
   for (let i = 0; i < 12; i++) { await page.waitForTimeout(100); assert.notEqual((await read(page, account)).phase, "upgrade", "back to a rank already celebrated: quiet"); }
 
-  // The club: its first appearance in the session plays in the hero; the level card in «أهدافي» stays quiet (one place
+  // The club: its first appearance in the session plays in the hero; the level card in «مستواي» stays quiet (one place
   // per visit). A tap mid-scene closes the scene at once and opens «رتبتي» at once.
   await button("NatureCare Plus").click();
   await waitPhase(page, "rank-badge-hero", "entrance", 6000);
@@ -386,7 +386,7 @@ async function runRankReview({ page, shot, fixture, out }) {
   await waitPhase(page, "rank-badge-hero", "rest", 3000);
   await snap("09-club-hero");
   await noHorizontalOverflow(page, "club");
-  await tab("أهدافي").click();
+  await tab("مستواي").click();
   await page.locator(sel("rank-badge-level")).waitFor();
   await page.waitForTimeout(900);
   const level = await read(page, "rank-badge-level");
@@ -396,15 +396,15 @@ async function runRankReview({ page, shot, fixture, out }) {
   await snap("10-club-level");
   await page.locator(sel("rank-badge-level")).getByRole("button").click();
   await heading("رتبتي").waitFor();
-  await button("أهدافي وطريقة الحساب").click();
+  await button("مستواي وطريقة الحساب").click();
   await heading("رتبتي").waitFor({ state: "hidden" });
   await page.getByText(/مستواكِ خلال آخر 30 يوماً/).first().waitFor();
   await button("رجوع").click();
 
-  // The club again in the same session («رتبتي» → «أهدافي» from «حسابي»): both badges show settled at once.
+  // The club again in the same session («رتبتي» → «مستواي» from «حسابي»): both badges show settled at once.
   await page.locator(sel(account)).getByRole("button").click();
   await heading("رتبتي").waitFor();
-  await button("أهدافي وطريقة الحساب").click();
+  await button("مستواي وطريقة الحساب").click();
   await page.locator(sel("rank-badge-level")).waitFor();
   await watchBadge(page, "rank-badge-level");
   await page.waitForTimeout(1200);
@@ -431,11 +431,11 @@ async function runRankReview({ page, shot, fixture, out }) {
   assert.ok(SCENES.wreath.includes((await read(page, account)).scene), "a new session: the entrance again, never the upgrade");
   await waitPhase(page, account, "rest", 3000);
   fixture.delay = 0;
-  // The club's first appearance in this session, straight onto «أهدافي»: both badges arrive together and the larger one
+  // The club's first appearance in this session, straight onto «مستواي»: both badges arrive together and the larger one
   // plays.
   await page.locator(sel(account)).getByRole("button").click();
   await heading("رتبتي").waitFor();
-  await button("أهدافي وطريقة الحساب").click();
+  await button("مستواي وطريقة الحساب").click();
   await waitPhase(page, "rank-badge-level", "entrance", 6000);
   assert.equal((await read(page, "rank-badge-hero")).plays, 0, "the hero stays quiet while the level card plays");
   if (!reduced) await snap("11-club-level-entrance");
@@ -500,21 +500,21 @@ async function runRankTour({ page, fixture }) {
     // «حسابي» first (its own first appearance), then the club.
     await tab("حسابي").click();
     await waitPhase(page, account, "entrance", 6000); await waitPhase(page, account, "rest", 4000); await pause(600);
-    // The club's first appearance in the session: the hero greets her; «أهدافي» shows the larger badge, quiet.
+    // The club's first appearance in the session: the hero greets her; «مستواي» shows the larger badge, quiet.
     await button("NatureCare Plus").click();
     await waitPhase(page, "rank-badge-hero", "entrance", 6000); await waitPhase(page, "rank-badge-hero", "rest", 4000); await pause(900);
-    await tab("أهدافي").click(); await pause(1400);
-    // The larger badge: its touch, «رتبتي» replaying the scene, the motion again on request, then «أهدافي وطريقة الحساب».
+    await tab("مستواي").click(); await pause(1400);
+    // The larger badge: its touch, «رتبتي» replaying the scene, the motion again on request, then «مستواي وطريقة الحساب».
     await page.locator(sel("rank-badge-level")).getByRole("button").click();
     await heading("رتبتي").waitFor();
     await waitPhase(page, "rank-sheet-badge", "entrance", 3000); await waitPhase(page, "rank-sheet-badge", "rest", 4000); await pause(900);
     await button("شاهدي حركة اللقب").click(); await pause(1700);
-    await button("أهدافي وطريقة الحساب").click(); await pause(1200);
+    await button("مستواي وطريقة الحساب").click(); await pause(1200);
     await button("رجوع").click(); await pause(800);
-    // The club again in the session (from «حسابي» straight to «أهدافي»): both badges settled at once.
+    // The club again in the session (from «حسابي» straight to «مستواي»): both badges settled at once.
     await page.locator(sel(account)).getByRole("button").click();
     await heading("رتبتي").waitFor(); await pause(1300);
-    await button("أهدافي وطريقة الحساب").click(); await pause(1700);
+    await button("مستواي وطريقة الحساب").click(); await pause(1700);
     await button("رجوع").click(); await pause(600);
     // The last step: محترفة → سفيرة NatureCare, then a later visit, settled.
     await refreshTo(3100, "سفيرة NatureCare");
