@@ -281,7 +281,7 @@ export interface Withdrawal {
   stage_note?: string | null;
   requested_at: string;
   assigned_at?: string | null;
-  /** The captain who handed this pickup over, and his note for the new captain (migration 20261202200000). */
+  /** The captain who handed this pickup over, and his note for the new captain (migration 20261202230000). */
   handoff_from?: string | null;
   handoff_note?: string | null;
 }
