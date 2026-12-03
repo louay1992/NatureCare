@@ -115,8 +115,22 @@ export function readGoalDetails(value: unknown): GoalDetails {
       state: pick(r.state, ["confirmed", "partly_reversed", "reversed"] as const, "confirmed"),
       reversal: reversal ? { amount: num(reversal.amount), at: text(reversal.at), reason: optional(reversal.reason) } : null }; }),
     waiting: list(d.waiting).map((w) => ({ order_id: text(w.order_id), order_no: num(w.order_no), status: text(w.status), amount: num(w.amount), at: text(w.at) })),
-    changes: list(d.changes).map((c) => ({ at: text(c.at), field: text(c.field), before: optional(c.before), after: optional(c.after) })),
+    changes: readChanges(d.changes),
   };
+}
+const CHANGE_FIELDS = ["title", "target", "ends_on", "icon"] as const;
+const shown = (v: unknown) => (v == null || v === "" ? null : String(v));
+/** The server logs one record per save, with the goal before and after it (her private reason left out). Read as one
+ * entry per field that changed; a record in which nothing visible differs is a change of the reason. */
+function readChanges(value: unknown): GoalChange[] {
+  return list(value).flatMap((c): GoalChange[] => {
+    const at = text(c.at);
+    if (typeof c.field === "string") return [{ at, field: c.field, before: optional(c.before), after: optional(c.after) }];
+    if (!c.before || !c.after || typeof c.before !== "object" || typeof c.after !== "object") return [];
+    const before = obj(c.before), after = obj(c.after);
+    const fields = CHANGE_FIELDS.filter((f) => shown(before[f]) !== shown(after[f]) && !(f === "target" && num(before[f], NaN) === num(after[f], NaN)));
+    return fields.length ? fields.map((field) => ({ at, field, before: shown(before[field]), after: shown(after[field]) })) : [{ at, field: "reason", before: null, after: null }];
+  });
 }
 
 // ───────────── Arabic counts ─────────────
@@ -200,6 +214,11 @@ export function calendarDay(day: string, today = "") {
   if (!month) return "";
   return `${Number(m[3])} ${month}${today && today.slice(0, 4) === m[1] ? "" : ` ${m[1]}`}`;
 }
+/** The Damascus calendar day of an instant (Syria keeps UTC+3 all year). */
+export function instantDay(iso: string) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t + 3 * 3600000).toISOString().slice(0, 10) : "";
+}
 const dayNumber = (day: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day); return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000 : NaN; };
 export function addDays(day: string, n: number) {
   const base = dayNumber(day);
@@ -214,6 +233,16 @@ export function goalTimeLine(goal: PersonalGoal, today: string) {
   if (goal.phase === "ended") return `انتهت الفترة في ${calendarDay(goal.ends_on, today)}`;
   return `${goal.days_left === 1 ? "اليوم آخر يوم" : `بقي ${daysCount(goal.days_left)}`} · حتى ${calendarDay(goal.ends_on, today)}`;
 }
+
+export type CardState = "upcoming" | "running" | "paused" | "reached" | "ended";
+/** The one state the card names. A goal that was reached stays reached, paused or past its period. */
+export function cardState(goal: PersonalGoal): CardState {
+  if (goalReached(goal)) return "reached";
+  if (goal.state === "paused") return "paused";
+  return goal.phase;
+}
+/** A period that closed before the target, said without blame. */
+export const endedLine = (goal: PersonalGoal) => `انتهت الفترة عند ${goal.percent}%`;
 
 /** What it takes each day from now, only while the goal runs and something is left. */
 export function goalPace(goal: PersonalGoal) {
@@ -414,6 +443,60 @@ export function periodPresets(today: string): PeriodPreset[] {
   return daysBetween(today, monthEnd) >= 6 ? presets : presets.slice(1);
 }
 
+const typedFigure = (n: number) => formatQty(n);
+/** A new goal started from one of the three paths: a thirty-day period from today and, when her last thirty days give
+ * one, a figure from her own rhythm (the same for «أبدأ» and «أعود», a step above for «أتقدّم»). Never a name, and never
+ * a figure she has no record for. */
+export function pathStart(path: GoalPath | null, today: string, baseline: Baseline): GoalDraft {
+  const ends_on = addDays(today, 29);
+  const offers = suggestedTargets("profit", 30, baseline);
+  const pick = offers[path === "growth" ? Math.min(1, offers.length - 1) : 0];
+  return { title: "", reason: "", icon: "target", metric: "profit", target: pick ? typedFigure(pick.value) : "", starts_on: today, ends_on };
+}
+export function editDraft(goal: PersonalGoal): GoalDraft {
+  return { title: goal.title, reason: goal.reason ?? "", icon: goal.icon, metric: goal.metric, target: typedFigure(goal.target), starts_on: goal.starts_on, ends_on: goal.ends_on };
+}
+/** The same goal over a new period of the same length, from today. It is saved as a new goal: the old one keeps its
+ * own record. */
+export function renewDraft(goal: PersonalGoal, today: string): GoalDraft {
+  return { ...editDraft(goal), starts_on: today, ends_on: addDays(today, Math.max(0, Math.min(365, goal.days_total - 1))) };
+}
+/** The draft as the server takes it. */
+export function draftInput(draft: GoalDraft) {
+  return { title: draft.title.trim(), reason: draft.reason.trim(), icon: draft.icon, metric: draft.metric, target: typedNumber(draft.target), starts_on: draft.starts_on, ends_on: draft.ends_on };
+}
+
+// ───────────── the details ─────────────
+/** A contribution's state, as a word (drawn with an icon beside it, never colour alone). */
+export const ROW_STATE: Record<GoalRow["state"], string> = { confirmed: "مؤكد", partly_reversed: "مرتجع جزئياً", reversed: "مرتجع" };
+/** One line of the goal's own history. */
+export function changeLine(change: GoalChange, metric: GoalMetric, today: string) {
+  const amount = (v: string | null) => (v == null ? "—" : goalAmount({ metric }, Number(v)));
+  if (change.field === "target") return `القيمة: من ${amount(change.before)} إلى ${amount(change.after)}`;
+  if (change.field === "ends_on") return `نهاية الفترة: من ${calendarDay(change.before ?? "", today) || "—"} إلى ${calendarDay(change.after ?? "", today) || "—"}`;
+  if (change.field === "title") return `الاسم: من «${change.before ?? ""}» إلى «${change.after ?? ""}»`;
+  if (change.field === "icon") return "تغيّر رمز الهدف";
+  return "عُدّل سبب الهدف (يبقى خاصاً بكِ)";
+}
+
+// ───────────── after a scene, and the tools in a few words ─────────────
+/** The copy on screen after an arrival was shown: its events are seen, so nothing replays from this copy. */
+export function markSeen(home: GoalsHome, seen: Arrival["seen"]): GoalsHome {
+  return { ...home, goals: home.goals.map((goal) => {
+    const kinds = seen.find((s) => s.goal === goal.id)?.kinds;
+    return kinds ? { ...goal, events: goal.events.map((e) => (kinds.includes(e.kind) ? { ...e, seen: true } : e)) } : goal;
+  }) };
+}
+export function plansSummary(plans: GoalPlan[]) {
+  const on = plans.filter((p) => p.enabled).length;
+  return on === 0 ? "لا خطة مفعّلة بعد" : on === 1 ? "خطة واحدة مفعّلة" : on === 2 ? "خطتان مفعّلتان" : `${on} خطط مفعّلة`;
+}
+export function supportSummary(support: SupportRequest[]) {
+  if (!support.length) return "مشرفتكِ تقرأ السبب وملاحظتكِ فقط";
+  const open = support.filter((r) => !r.closed_at).length;
+  return open === 0 ? "لا طلب مفتوح الآن" : open === 1 ? "طلب واحد مفتوح" : open === 2 ? "طلبان مفتوحان" : `${open} طلبات مفتوحة`;
+}
+
 // ───────────── the story ─────────────
 /** What she may share after a goal is reached. The amount is hers to include: without her choice the text carries no
  * figure of her income. */
@@ -422,7 +505,7 @@ export function storyText(goal: PersonalGoal, withFigure: boolean) {
   return `حققتُ هدفي «${goal.title}»${what} مع NatureCare 🌿`;
 }
 export function storyLines(goal: PersonalGoal, today: string) {
-  const reached = goal.reached_at ? goal.reached_at.slice(0, 10) : goal.ends_on;
+  const reached = (goal.reached_at && instantDay(goal.reached_at)) || goal.ends_on;
   const took = Math.max(1, daysBetween(goal.starts_on, reached) + 1);
   return [
     `بدأتِ في ${calendarDay(goal.starts_on, today)} ووصلتِ في ${calendarDay(reached, today)}: ${daysCount(took)}.`,

@@ -4,6 +4,7 @@ import {
   activeGoals, addDays, archivedGoals, arrival, calendarDay, canAddGoal, controlRows, daysCount, draftProblem, goalBar, goalFigures, goalFit,
   deliveredCount, goalPace, goalReached, goalTimeLine, nextStep, ordersCount, periodPresets, primaryGoal, readGoal, readGoalDetails, readGoalsHome, rhythmLine,
   selfComparison, simulate, simulateExtra, storyText, suggestedTargets, typedNumber, type Baseline, type GoalDraft,
+  cardState, changeLine, draftInput, editDraft, endedLine, instantDay, markSeen, pathStart, plansSummary, renewDraft, ROW_STATE, storyLines, supportSummary,
 } from "../src/live/goals/model.ts";
 
 const goal = (extra: Record<string, unknown> = {}) => readGoal({
@@ -170,4 +171,63 @@ test("the story carries no figure of her income unless she chooses, and her rhyt
   assert.equal(rhythmLine([]), "لم تختاري أياماً بعد؛ كل يوم تعملين فيه يُحسب.");
   assert.equal(rhythmLine([4, 0, 2, 2]), "أيامكِ: الأحد، الثلاثاء، الخميس");
   assert.equal(rhythmLine([0, 1, 2, 3, 4, 5, 6]), "كل أيام الأسبوع");
+});
+
+test("the server's change log (one record per save, the private reason left out) reads as one line per changed field", () => {
+  const d = readGoalDetails({ goal: { id: "a", metric: "profit" }, changes: [
+    { at: "2026-12-12T21:30:00Z", before: { title: "قسط البيت", icon: "home", target: 600000, ends_on: "2026-12-31" }, after: { title: "قسط البيت", icon: "home", target: 800000, ends_on: "2027-01-15" } },
+    { at: "2026-12-05T08:00:00Z", before: { title: "بيت", icon: "target", target: 600000, ends_on: "2026-12-31" }, after: { title: "قسط البيت", icon: "home", target: 600000, ends_on: "2026-12-31" } },
+    { at: "2026-12-02T08:00:00Z", before: { title: "بيت", icon: "target", target: 600000, ends_on: "2026-12-31" }, after: { title: "بيت", icon: "target", target: 600000, ends_on: "2026-12-31" } },
+    "odd"] });
+  assert.deepEqual(d.changes.map((c) => [c.field, c.before, c.after]), [["target", "600000", "800000"], ["ends_on", "2026-12-31", "2027-01-15"],
+    ["title", "بيت", "قسط البيت"], ["icon", "target", "home"], ["reason", null, null]]);
+  const lines = d.changes.map((c) => changeLine(c, "profit", "2026-12-20"));
+  assert.deepEqual(lines, ["القيمة: من 600,000 ل.س إلى 800,000 ل.س", "نهاية الفترة: من 31 كانون الأول إلى 15 كانون الثاني 2027",
+    "الاسم: من «بيت» إلى «قسط البيت»", "تغيّر رمز الهدف", "عُدّل سبب الهدف (يبقى خاصاً بكِ)"]);
+  assert.equal(changeLine({ at: "", field: "target", before: "40", after: "50" }, "orders", "2026-12-20"), "القيمة: من 40 طلباً إلى 50 طلباً");
+  assert.equal(instantDay("2026-12-12T21:30:00Z"), "2026-12-13", "a late evening in UTC is the next day in Damascus");
+  assert.equal(instantDay("nonsense"), "");
+  // The older flat form still reads.
+  assert.deepEqual(readGoalDetails({ goal: { id: "a" }, changes: [{ at: "x", field: "target", before: "1", after: "2" }] }).changes, [{ at: "x", field: "target", before: "1", after: "2" }]);
+});
+
+test("the card names one state: upcoming, running, paused, reached, or ended kindly at its percentage", () => {
+  assert.equal(cardState(goal()), "running");
+  assert.equal(cardState(goal({ phase: "upcoming" })), "upcoming");
+  assert.equal(cardState(goal({ state: "paused" })), "paused");
+  assert.equal(cardState(goal({ phase: "ended", percent: 80 })), "ended");
+  assert.equal(cardState(goal({ phase: "ended", percent: 100, reached_at: "2026-12-24T09:00:00Z" })), "reached", "a reached goal stays reached after its period");
+  assert.equal(cardState(goal({ state: "paused", percent: 100, reached_at: "2026-12-24T09:00:00Z" })), "reached");
+  assert.equal(endedLine(goal({ phase: "ended", percent: 80 })), "انتهت الفترة عند 80%");
+  assert.deepEqual([ROW_STATE.confirmed, ROW_STATE.partly_reversed, ROW_STATE.reversed], ["مؤكد", "مرتجع جزئياً", "مرتجع"]);
+});
+
+test("a path only pre-fills the editor from her own last thirty days, and suggests no figure when she has none", () => {
+  const start = pathStart("start", "2026-12-20", baseline);
+  assert.deepEqual([start.metric, start.starts_on, start.ends_on, start.target], ["profit", "2026-12-20", "2027-01-18", "240,000"]);
+  assert.equal(pathStart("growth", "2026-12-20", baseline).target, "280,000", "a step above her rhythm");
+  assert.equal(pathStart("returning", "2026-12-20", baseline).target, "240,000");
+  const empty = pathStart("growth", "2026-12-20", { ...baseline, orders: 0, profit: 0, mean_profit: null });
+  assert.deepEqual([empty.target, empty.title], ["", ""], "nothing invented without a baseline");
+  const g = goal({ reason: "أول دفعة" });
+  assert.deepEqual(editDraft(g), { title: "قسط البيت", reason: "أول دفعة", icon: "home", metric: "profit", target: "600,000", starts_on: "2026-12-01", ends_on: "2026-12-31" });
+  const again = renewDraft(g, "2027-01-02");
+  assert.deepEqual([again.title, again.target, again.starts_on, again.ends_on], ["قسط البيت", "600,000", "2027-01-02", "2027-02-01"], "the same length of period, from today");
+  assert.deepEqual(draftInput({ ...editDraft(g), title: "  قسط البيت ", target: "٦٠٠٬٠٠٠" }), { title: "قسط البيت", reason: "أول دفعة", icon: "home", metric: "profit", target: 600000, starts_on: "2026-12-01", ends_on: "2026-12-31" });
+});
+
+test("what was shown is marked seen in the copy, and the tools say where they stand in a few words", () => {
+  const e = (kind: string, seen = false) => ({ kind, at: "2026-12-10T10:00:00Z", value: 1, target: 2, seen });
+  const h = home({ goals: [{ id: "g1", state: "active", events: [e("quarter"), e("half")] }, { id: "g2", state: "active", events: [e("quarter")] }] });
+  const after = markSeen(h, [{ goal: "g1", kinds: ["quarter", "half"] }]);
+  assert.deepEqual(after.goals.map((x) => x.events.map((v) => v.seen)), [[true, true], [false]]);
+  assert.equal(arrival(after.goals)?.seen.length, 1);
+  const plans = (on: number) => home({ plans: ["followup_due", "postpone_day", "stock_wait"].map((rule, i) => ({ rule, enabled: i < on })) }).plans;
+  assert.deepEqual([0, 1, 2, 3].map((n) => plansSummary(plans(n))), ["لا خطة مفعّلة بعد", "خطة واحدة مفعّلة", "خطتان مفعّلتان", "3 خطط مفعّلة"]);
+  const req = (closed: boolean) => ({ id: String(Math.random()), reason: "stock", created_at: "2026-12-10T10:00:00Z", closed_at: closed ? "2026-12-11T10:00:00Z" : null });
+  assert.equal(supportSummary(home().support), "مشرفتكِ تقرأ السبب وملاحظتكِ فقط");
+  assert.equal(supportSummary(home({ support: [req(false), req(true)] }).support), "طلب واحد مفتوح");
+  assert.equal(supportSummary(home({ support: [req(true)] }).support), "لا طلب مفتوح الآن");
+  const reached = goal({ confirmed: 600000, remaining: 0, percent: 100, reached_at: "2026-12-24T22:30:00Z" });
+  assert.match(storyLines(reached, "2026-12-26")[0], /وصلتِ في 25 كانون الأول: 25 يوماً/, "the day she arrived is a Damascus day");
 });
