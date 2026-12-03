@@ -314,6 +314,16 @@ def shot(name):
         f.write(adb("exec-out", "cat /sdcard/ui.xml", check=False))
 
 
+def save_js_log():
+    # The app's JavaScript and React errors (a blank screen leaves nothing else to read), redacted like the diagnostics'
+    # logcat: credentials, contacts and exception messages go; error types, React component stacks and frames stay.
+    raw = adb("logcat", "-d", "-v", "threadtime", "ReactNativeJS:V", "ReactNative:V", "AndroidRuntime:E", "*:S", check=False)
+    redacted = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "android_diagnostics.py"), "--redact-logcat"],
+                              input=raw, capture_output=True, text=True, timeout=60).stdout
+    with open(os.path.join(OUT, "js-logcat.txt"), "w") as f:
+        f.write(redacted)
+
+
 def step(name):
     def wrap(fn):
         start = time.time()
@@ -323,6 +333,8 @@ def step(name):
             print("✓", name, facts, flush=True)
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+            if all(r[0] for r in results):
+                save_js_log()
             results.append((False, name, {"error": repr(e)[:300], "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
         return fn
