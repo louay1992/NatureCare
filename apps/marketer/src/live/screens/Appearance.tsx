@@ -12,12 +12,16 @@ import { formatMoney } from "../../design/format";
 import { rtlRow } from "../storefront/controls";
 import { DraftSheet } from "../storefront/DraftSheet";
 import { appearanceFields } from "../storefront/draftFields";
+import { IconStyleCards, IconStyleMini } from "./IconStyleCards";
+import type { BagShape } from "../../design/icons/bag";
 
-export function Appearance({ current, preview, save, close }: {
+export function Appearance({ current, preview, save, close, cartShape = "bag" }: {
   current: AppearanceOptions;
   preview: (value: AppearanceOptions) => void;
   save: (value: AppearanceOptions) => Promise<void>;
   close: () => void;
+  /** The cart shape she chose in «تفضيلات العرض»: the icon style previews use it. */
+  cartShape?: BagShape;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -34,7 +38,7 @@ export function Appearance({ current, preview, save, close }: {
       note="المعاينة تعرض المظهر الجديد الآن، لكنه لا يُحفظ قبل الاعتماد."
       visual={(change, side) => change.key === "theme" ? <View style={styles.mini} aria-hidden>
         {schemes[side === "before" ? current.theme : draft.theme].swatches.map((hex, index) => <View key={hex} style={{ flex: [6, 3, 1][index], backgroundColor: hex }} />)}
-      </View> : null}>
+      </View> : change.key === "icons" ? <IconStyleMini style={side === "before" ? current.icons : draft.icons} /> : null}>
       <View style={styles.preview}>
         {draft.theme === "night" && <Animated.View pointerEvents="none" entering={ZoomIn.duration(360).reduceMotion(ReduceMotion.System)}
           style={styles.nightReveal} />}
@@ -79,6 +83,7 @@ export function Appearance({ current, preview, save, close }: {
           <Chip key={corners} title={cornerStyles[corners]} radio active={draft.corners === corners}
             disabled={busy} onPress={() => update({ ...draft, corners })} />)}
       </View>
+      <IconStyleCards value={draft.icons} saved={current.icons} busy={busy} cartShape={cartShape} onChange={(icons) => update({ ...draft, icons })} />
       <View style={styles.options}>
         <Button title="استعادة الافتراضي" variant="ghost" small disabled={busy} onPress={() => update(defaultAppearance)} />
       </View>

@@ -8,6 +8,7 @@ import { themedStyles } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import { Sheet, useSheetClose } from "./controls";
+import { preferenceSaves } from "../../design/icons/signals";
 
 // One pattern for every setting that waits for her confirmation (owner, 2 December 2026): while her choices differ
 // from what is applied, the «N تغييرات · تجاهل · مراجعة» bar holds the foot of the sheet; «مراجعة» lists each change
@@ -62,10 +63,20 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
   const close = useRef<(() => void) | null>(null);
   // The sheet closes itself once the save has finished and it is no longer busy.
   useEffect(() => { if (done && !draft.busy) close.current?.(); }, [done, draft.busy]);
+  // The animated settings gear turns one tooth for each new choice (nothing is saved yet).
+  const choice = useRef(draft.draft);
+  useEffect(() => {
+    if (choice.current === draft.draft) return;
+    choice.current = draft.draft;
+    preferenceSaves.adjusted.emit(Date.now());
+  }, [draft.draft]);
   async function apply() {
     const count = draft.count;
-    if (!count) return false;
+    if (!count || draft.busy) return false;
+    // The gears follow this real save: the loading path while it runs, the check only if it succeeds.
+    const save = preferenceSaves.start();
     const ok = await draft.apply();
+    preferenceSaves.end(save, ok);
     notify(ok);
     if (ok) { applied(count); setDone(true); }
     return ok;

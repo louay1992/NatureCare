@@ -102,6 +102,9 @@ export function Button({
   accent = false,
   completed = false,
   icon: Icon,
+  loadingIcon,
+  completedIcon,
+  glyph,
 }: {
   title: string;
   onPress: () => void;
@@ -115,6 +118,12 @@ export function Button({
   accent?: boolean;
   completed?: boolean;
   icon?: LucideIcon;
+  /** Shown instead of the spinner while loading (the animated icon family's waiting state). */
+  loadingIcon?: React.ReactNode;
+  /** Shown instead of the drawn check once completed. */
+  completedIcon?: React.ReactNode;
+  /** Shown instead of the send plane at rest (a refusal of the animated family after a failed send). */
+  glyph?: React.ReactNode;
 }) {
   const color = usePalette();
   const look = useLook();
@@ -178,16 +187,16 @@ export function Button({
         {accent && <LinearGradient pointerEvents="none" colors={[color.onHero, "transparent"]} start={{ x: 1, y: 0 }}
           end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: 0.18 }]} />}
         {send && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: undefined, backgroundColor: color.goldSoft }, trail]} />}
-        {loading && <ActivityIndicator color={l.fg} size="small" />}
+        {loading && (loadingIcon ?? <ActivityIndicator color={l.fg} size="small" />)}
         {Icon && !loading && !completed && <MotionIcon icon={Icon} pressed={pressed} size={19} color={l.fg} aria-hidden />}
-        {completed && <SuccessCheck size={24} ink={l.fg} />}
+        {completed && (completedIcon ?? <SuccessCheck size={24} ink={l.fg} />)}
         {!(send && loading) && <Text
           maxFontSizeMultiplier={1.5}
           style={{ fontFamily: font.bold, fontSize: Math.round((small ? 14 : 17) * textScale), lineHeight: Math.round(26 * textScale), color: l.fg, textAlign: "center", flexShrink: 1 }}
         >
           {title}
         </Text>}
-        {send && !loading && !completed && <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>}
+        {send && !loading && !completed && (glyph ?? <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>)}
         </>}
       </Pressable>
       </Animated.View>

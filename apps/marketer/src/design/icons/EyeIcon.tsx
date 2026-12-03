@@ -1,0 +1,69 @@
+// The eye of «إخفاء المبالغ» (brief §8), drawn in phase 1 for the style preview; phase 2 wires it to the real setting.
+// The lid closes (the open eye folds to a line), the hiding stroke is drawn over the faint eye; opening reverses it. The screen hides
+// amounts the moment the setting changes, before and independently of this motion.
+import React, { useEffect, useRef } from "react";
+import { Circle, Path } from "react-native-svg";
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { usePalette } from "../Theme";
+import { dash, eye, familyStroke, tintOpacity } from "./glyphs";
+import { iconTiming } from "./tokens";
+import { IconFrame, Part, glide, halt, later } from "./parts";
+import { useIconMotion } from "./runtime";
+
+const Slash = Animated.createAnimatedComponent(Path);
+
+export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID }: {
+  closed: boolean; size?: number; color: string; halo: string; delay?: number; testID?: string;
+}) {
+  const palette = usePalette();
+  const { reduced, active } = useIconMotion();
+  // 0 = open, 1 = hidden. The lid closes in the first 40 % (the almond folds to a line and the pupil goes), the hiding
+  // stroke is drawn from 30 %, and the almond comes back faint behind it: an eye that is shut away, not crossed out twice.
+  const lid = useSharedValue(closed ? 1 : 0);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    halt(lid);
+    lid.set(reduced || !active ? (closed ? 1 : 0) : later(delay, glide(closed ? 1 : 0, iconTiming.stateLong - 60)));
+  }, [closed, reduced, active, delay, lid]);
+  useEffect(() => () => halt(lid), [lid]);
+  const almond = useAnimatedStyle(() => {
+    const t = lid.get();
+    const fold = t < 0.4 ? 1 - (t / 0.4) * 0.88 : 0.12 + ((t - 0.4) / 0.6) * 0.88;
+    return { opacity: t < 0.4 ? 1 : 1 - ((t - 0.4) / 0.6) * 0.55, transform: [{ scaleY: fold }] };
+  });
+  const pupil = useAnimatedStyle(() => {
+    const t = Math.min(1, lid.get() / 0.3);
+    return { opacity: 1 - t, transform: [{ scale: 1 - 0.4 * t }] };
+  });
+  const slashDash = dash(eye.slashLength);
+  const slash = useAnimatedProps(() => ({ strokeDashoffset: slashDash.hidden * (1 - Math.min(1, Math.max(0, (lid.get() - 0.3) / 0.6))) }));
+  return (
+    <IconFrame size={size} testID={testID}>
+      <Part size={size} origin="50% 50%" style={almond}>
+        <Path d={eye.outline} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
+      </Part>
+      <Part size={size} origin="50% 50%" style={pupil}>
+        <Circle cx={eye.pupil.cx} cy={eye.pupil.cy} r={eye.pupil.r} stroke={color} strokeWidth={familyStroke - 0.2} fill={palette.gold} />
+      </Part>
+      <Part size={size}>
+        <Slash d={eye.slash} stroke={halo} strokeWidth={4.2} strokeLinecap="round" strokeDasharray={slashDash.array}
+          strokeDashoffset={closed ? 0 : slashDash.hidden} animatedProps={slash} />
+        <Slash d={eye.slash} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeDasharray={slashDash.array}
+          strokeDashoffset={closed ? 0 : slashDash.hidden} animatedProps={slash} />
+      </Part>
+    </IconFrame>
+  );
+}
+
+/** Preview only: blinks shut and open again once per new `demo` number. */
+export function EyeDemo({ demo, size, color, halo, delay = 0 }: { demo: number; size?: number; color: string; halo: string; delay?: number }) {
+  const [closed, setClosed] = React.useState(false);
+  useEffect(() => {
+    if (!demo) return;
+    const shut = setTimeout(() => setClosed(true), delay);
+    const reopen = setTimeout(() => setClosed(false), delay + iconTiming.state + 520);
+    return () => { clearTimeout(shut); clearTimeout(reopen); };
+  }, [demo, delay]);
+  return <EyeGlyph closed={closed} size={size} color={color} halo={halo} />;
+}
