@@ -1,11 +1,10 @@
-import { isShipping, shippingActionLabel, shippingOps, trackingLink } from "../domain/shipping";
+import { isShipping, shippingActionLabel, shippingAmounts, shippingOps, trackingLink } from "../domain/shipping";
 import { ShippingBadge } from "./ShippingBadge";
 import { isResting } from "./shippingBadgeCore";
 import React, { useContext, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
-  Easing,
   Platform,
   Pressable,
   View,
@@ -17,6 +16,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { ease } from "@naturecare/ui";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
 import { PaymentPills } from "./PaymentSheets";
@@ -36,7 +36,7 @@ import {
   mapLink,
   ascii,
   openStatuses,
-  awaitingPayment,
+  officerConfirms,
   canChangePayment,
   collectLabel,
   doorLine,
@@ -60,7 +60,7 @@ function Turn({ open, children }: { open: boolean; children: React.ReactNode }) 
   const motion = useMotion();
   const v = useAnimatedValue(open ? 1 : 0);
   useEffect(() => {
-    if (motion) Animated.timing(v, { toValue: open ? 1 : 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    if (motion) Animated.timing(v, { toValue: open ? 1 : 0, duration: 200, easing: ease.out, useNativeDriver: Platform.OS !== "web" }).start();
     else v.setValue(open ? 1 : 0);
   }, [open, motion, v]);
   return <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>{children}</Animated.View>;
@@ -280,7 +280,7 @@ export function OrderCard({
     ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
     ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
-    ...(onPayment && awaitingPayment(o) && !actionsDisabled ? [{ label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
+    ...(onPayment && officerConfirms(o) && !actionsDisabled ? [{ label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
     ...(onPayment && canChangePayment(o) && !actionsDisabled ? [{ label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
   ];
   // Density (3.3.0): comfortable ≈ 2 cards a screen, compact ≈ 3, dense ≈ 4 on a 360 phone.
@@ -374,14 +374,14 @@ export function OrderCard({
             {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {isShipping(o) ? "يدفعه الزبون للشركة" : collectLabel(o, isOpen)} · {pieces} قطعة
+            {isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen)} · {pieces} قطعة
           </Text>
         </View>
       </View>
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
-      <PaymentPills order={o} onConfirm={onPayment && awaitingPayment(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
+      <PaymentPills order={o} onConfirm={onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {shipping ? (
@@ -536,11 +536,24 @@ export function OrderCard({
                 </View>
               ))}
               <View style={{ paddingVertical: 10, gap: 4 }}>
-                <Text style={s.muted}>
-                  منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
-                  {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
-                </Text>
-                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{isShipping(o) ? "على الزبون للشركة" : "المطلوب"}: {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}</Text>
+                {isShipping(o) ? (() => {
+                  // A shipping order: products, shipping and the company's collection fee (on both) make the total.
+                  const a = shippingAmounts(o);
+                  return <>
+                    <Text style={s.muted}>
+                      منتجات {money(a.products, currency)} + شحن {money(a.shipping, currency)}
+                      {a.collection != null && a.collection > 0 ? ` + رسوم التحصيل ${money(a.collection, currency)}` : ""}
+                    </Text>
+                    <Text style={s.muted}>{a.method}</Text>
+                    <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{a.prepaid ? "الإجمالي" : "على الزبون للشركة"}: {money(a.total, currency)}</Text>
+                  </>;
+                })() : <>
+                  <Text style={s.muted}>
+                    منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
+                    {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
+                  </Text>
+                  <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(cashDue(o), currency)}</Text>
+                </>}
               </View>
             </View>
             {o.captain_note && o.status !== "delivered" && (

@@ -1,5 +1,5 @@
 /* Preview screenshots of the shipping officer journey (v2) on the web export, local fixtures only (never a real account).
- * Usage: npm run export:web && BATCH=1 node tests/shipping-shots-v2.cjs <out-dir>   (batches 1..5). Not part of CI. */
+ * Usage: npm run export:web && BATCH=1 node tests/shipping-shots-v2.cjs <out-dir>   (batches 1..9). Not part of CI. */
 const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -47,6 +47,9 @@ const http = require("node:http");
     orders = orders.map((o) => (areaOf[o.order_no] ? { ...o, area_id: areaOf[o.order_no], governorate: areaOf[o.order_no] === "a5" ? "دمشق" : "حلب" } : o));
     orders.push({ ...orders[0], id: uid(12), order_no: 3012, customer_name: "جود الأحمد", area_id: "a5", governorate: "دمشق", shipping_contact: "closed", status: "closed" });
   }
+  // Batch 9: a confirmed shipping order paid in advance by Sham Cash (fee 0) that the officer switches to cash to the company.
+  const methodCalls = [];
+  if (batch === 9) orders = orders.map((o) => o.order_no === 3003 ? { ...o, payment_method: "shamcash_prepaid", payment_status: "awaiting", collection_fee: 0, total: 165000 } : o);
   const receipts = {}; let slow = 0;
   let fees = [
     { company_id: "co1", company: "زاجل للشحن", updated_at: now(), updated_by_admin: false,
@@ -103,6 +106,15 @@ const http = require("node:http");
         : op === "shipping_handoff" ? { ...o, status: "in_delivery", shipping_stage: "handed_to_carrier", waybill_no: body.p_waybill, shipping_handed_at: now() }
         : op === "shipping_progress" ? { ...o, shipping_stage: body.p_stage } : op === "shipping_deliver" ? { ...o, status: "delivered", shipping_stage: "delivered_by_carrier" } : o);
       result = {};
+    } else if (p.endsWith("/captain_payment_method_quote")) {
+      const cash = body.p_method === "cash"; methodCalls.push({ name: "quote", body });
+      result = { order_id: body.p_order, method: body.p_method, shipping: true, collection_before: 0, collection_after: cash ? 3500 : 0, total_before: 165000, total_after: cash ? 168500 : 165000, reconfirm: cash };
+    } else if (p.endsWith("/captain_change_payment_method")) {
+      methodCalls.push({ name: "change", body });
+      orders = orders.map((o) => o.id !== body.p_order ? o : { ...o, payment_method: body.p_method, payment_status: body.p_method === "shamcash_prepaid" ? "awaiting" : "due",
+        collection_fee: body.p_method === "cash" ? 3500 : 0, total: body.p_method === "cash" ? 168500 : 165000, shipping_stage: "awaiting_confirmation", shipping_confirmed_at: null, shipping_confirmed_total: null });
+      const o = orders.find((x) => x.id === body.p_order);
+      result = { order_id: o.id, order_no: o.order_no, method: o.payment_method, status: o.payment_status, changed: true, fulfillment: "shipping", collection_fee: o.collection_fee };
     } else if (p.endsWith("/captain_workbench")) result = { incoming: [], outgoing: [], edits: [] };
     else if (p.endsWith("/captain_withdrawals")) result = { custody: 0, fees_total: 0, open: [], done: [] };
     else if (p.includes("/rpc/captain_operations") && batch === 8) result = { now: now(), followups: [], revisions: [], decisions: [], settings: {},
@@ -230,6 +242,34 @@ const http = require("node:http");
       await tap(page.getByTestId("filter-confirm-chip-all"));
       await tap(page.getByTestId("filter-confirm-area-a2")); await page.waitForTimeout(500); await shot("8-03-confirm-area");
       await page.getByTestId("filter-at_company-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-04-at-company-filters");
+    }
+    if (batch === 9) { // a later change of method: the fee it adds, the officer's confirmation, the message
+      const norm = (t) => t.replace(/\u00A0/g, " ").replace(/\s+/g, " ");
+      await reveal(3);
+      if (await page.getByTestId("confirm-payment-" + uid(3)).count()) throw new Error("the officer must not confirm a payment to the administration's code");
+      await openSheet(3, "سلّم الشحنة للشركة");
+      if (!norm(await page.getByTestId("shipping-amounts").innerText()).includes("رسوم التحصيل 0 ل.س لا رسوم تحصيل مع الدفع المسبق بشام كاش")) throw new Error("prepaid shows a fee of 0 with its reason");
+      await shot("9-01-sheet-prepaid-fee-0");
+      await tap(page.getByTestId("shipping-change-method")); await page.getByTestId("payment-methods").waitFor();
+      if (await page.getByTestId("method-shamcash_cod").count()) throw new Error("no Sham Cash on delivery for shipping");
+      await page.getByTestId("method-cash-glow").waitFor(); await page.getByTestId("method-shamcash_prepaid-glow").waitFor();
+      if (norm(await page.getByTestId("method-cash-glow").innerText()) !== "تُضاف رسوم تحصيل للطلب") throw new Error("the cash card says a collection fee is added");
+      if (norm(await page.getByTestId("method-shamcash_prepaid-glow").innerText()) !== "لا تُحسب رسوم تحصيل للطلب") throw new Error("the prepaid card says no collection fee");
+      await shot("9-02-method-sheet-glow");
+      await tap(page.getByTestId("method-cash")); await page.getByTestId("method-change-summary").waitFor();
+      const summary = norm(await page.getByTestId("method-change-summary").innerText());
+      for (const t of ["تُضاف رسوم تحصيل بقيمة 3,500 ل.س", "165,000 ل.س", "168,500 ل.س", "يعود الطلب لخطوة تأكيد الزبون"]) if (!summary.includes(t)) throw new Error("summary: " + t + " in " + summary);
+      await page.getByTestId("payment-method-note").fill("لم يتمكن الزبون من التحويل");
+      await shot("9-03-change-summary");
+      await tap(page.getByTestId("payment-method-review")); await page.getByTestId("method-confirm").waitFor();
+      if (!norm(await page.getByTestId("payment-method-save").innerText()).includes("تأكيد التغيير وإضافة 3,500 ل.س")) throw new Error("confirm label");
+      await shot("9-04-confirm");
+      await tap(page.getByTestId("payment-method-save"));
+      await page.getByText(/أُضيفت رسوم تحصيل 3,500/).first().waitFor({ timeout: 6000 });
+      const change = methodCalls.find((c) => c.name === "change");
+      if (!change || change.body.p_method !== "cash" || change.body.p_note !== "لم يتمكن الزبون من التحويل") throw new Error("change call " + JSON.stringify(change));
+      await shot("9-05-saved-toast");
+      await reveal(3); await card(3).scrollIntoViewIfNeeded(); await shot("9-06-card-back-to-confirmation");
     }
     console.log("page errors:", JSON.stringify(errors));
   } catch (e) { console.error("FAILED", e.message.split("\n")[0]); await page.screenshot({ path: path.join(out, "zz-failure-b" + batch + ".png") }).catch(() => {}); process.exitCode = 1; }

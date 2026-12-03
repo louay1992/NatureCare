@@ -2,7 +2,8 @@
 // Screens and the controller wired to the console session (same pattern as console-captain-ops.js and
 // console-peer-transfers.js). Every rule (stages, fees, settlement, profit) is a server decision; this file only
 // reads and calls the functions in 20261202050000_shipping_orders_foundation.sql and 20261202060000_shipping_settlements.sql,
-// and the collection-fee bands of 20261202110000_shipping_collection_fees.sql.
+// the collection-fee bands of 20261202110000_shipping_collection_fees.sql, and the payments of 20261202210000_shipping_payments.sql
+// (cash to the company with the collection fee inside the total, or Sham Cash in advance confirmed here by the administration).
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, icon, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
@@ -36,6 +37,11 @@ const late = (x, ov) => x.cod_state === 'due_from_carrier' && x.delivered_at && 
 const phone = v => `<a href="tel:${E(v)}" dir="ltr"><bdi>${E(v)}</bdi></a>`;
 const waybill = x => x.waybill_no ? (x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer"><bdi>${E(x.waybill_no)}</bdi></a>` : `<bdi>${E(x.waybill_no)}</bdi>`) : 'بلا بوليصة';
 const codPill = (x, ov) => late(x, ov) ? badge('متأخر عن مهلة الشركة', 'red') : pill(COD, x.cod_state);
+// The order's total (the collection fee inside it) and what the company collects: nothing when paid in advance.
+const prepaid = x => x.payment_method === 'shamcash_prepaid';
+const orderTotal = x => x.total != null ? Number(x.total) : Number(x.items_total) + Number(x.delivery_fee);
+const companyAmount = x => x.cod_amount != null ? Number(x.cod_amount) : prepaid(x) ? 0 : orderTotal(x);
+const payPill = x => !prepaid(x) ? '' : x.payment_status === 'paid' ? badge('مدفوع مسبقاً · شام كاش', 'green') : badge('بانتظار الدفع المسبق', 'amber');
 
 function summaryCards(o) {
   if (!o) return skeleton(2);
@@ -57,7 +63,7 @@ function ordersTab(s) {
         `${E(x.province || '—')}<small class="inventory-note">${E(x.area || '')}</small>`,
         `${E(x.company_name)}<small class="inventory-note">${waybill(x)}</small>`,
         `${pill(STAGES, x.stage)}${x.due && x.due.state ? ' ' + badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') + `<small class="inventory-note">منذ ${N(x.due.days)} يوماً عند الشركة</small>` : ''}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
-        x.cod_amount != null ? money(x.cod_amount) : money(Number(x.items_total) + Number(x.delivery_fee)),
+        prepaid(x) ? `${money(orderTotal(x))}<small class="inventory-note">${payPill(x)}</small>` : money(companyAmount(x)) + (Number(x.collection_fee) > 0 ? `<small class="inventory-note">منها رسوم التحصيل ${money(x.collection_fee)}</small>` : ''),
         codPill(x, ov), E(x.officer_name || '—'), button('إجراء', 'ship-order', x.id, 'text')]))
       + `<div class="pager"><span>${N(r.total)} طلب</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;
   const active = Object.values(f).some(Boolean);
@@ -210,8 +216,11 @@ function orderSummary(x, ov) {
     <dl class="ship-facts">${row('الزبون', `${E(x.customer_name)} · ${phone(x.customer_phone)}`)}${row('المنطقة', `${E(x.province || '—')} · ${E(x.area || '')}`)}
       ${row('الشركة والبوليصة', `${E(x.company_name)} · ${waybill(x)}`)}${row('مسؤول الشحن', E(x.officer_name || '—'))}
       ${row('قيمة المنتجات', money(x.items_total))}${row('أجرة الشحن على الزبون', money(x.delivery_fee))}
-      ${row('المبلغ على الشركة', money(x.cod_amount ?? Number(x.items_total) + Number(x.delivery_fee)))}${row('حالة المال', codPill(x, ov))}
-      ${'expected_fee' in x ? row('رسوم التحصيل المتوقعة', x.expected_fee == null ? badge('لا شريحة تغطي المبلغ', 'amber') : money(x.expected_fee)) : ''}
+      ${x.collection_fee != null ? row('رسوم التحصيل على الزبون', prepaid(x) ? `${money(0)}<small class="inventory-note">لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن</small>` : `${money(x.collection_fee)}<small class="inventory-note">على المنتجات والشحن معاً (${money(Number(x.items_total) + Number(x.delivery_fee))})</small>`) : ''}
+      ${row('إجمالي الطلب', `<b>${money(orderTotal(x))}</b>`)}
+      ${'payment_method' in x ? row('طريقة الدفع', prepaid(x) ? `شام كاش مسبقاً إلى رمز الإدارة ${payPill(x)}${x.paid_at ? ' · ' + date(x.paid_at) : ''}` : 'نقداً لشركة الشحن عند الاستلام') : ''}
+      ${row('المبلغ على الشركة', prepaid(x) ? 'لا شيء · مدفوع مسبقاً' : money(companyAmount(x)))}${row('حالة المال', codPill(x, ov))}
+      ${'expected_fee' in x && x.collection_fee == null ? row('رسوم التحصيل المتوقعة', x.expected_fee == null ? badge('لا شريحة تغطي المبلغ', 'amber') : money(x.expected_fee)) : ''}
       ${x.officer_fee != null ? row('أجر مسؤول الشحن', money(x.officer_fee) + (x.officer_fee_paid_at ? ' · مدفوع' : '')) : ''}
       ${x.shipping_handed_at ? row('سُلّم للشركة', date(x.shipping_handed_at)) : ''}${x.delivered_at ? row('استلمه الزبون', date(x.delivered_at)) : ''}</dl></div>`;
 }
@@ -220,6 +229,14 @@ function orderSheet(x, ov) {
   const stage = x.stage, open = ['handed_to_carrier', 'in_transit', 'delivery_failed'].includes(stage);
   const act = (label, op, style = 'secondary', i = '') => button(label, 'ship-op', `${op}|${x.id}`, style, i);
   const close = `<footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
+  // Prepaid shipping: the customer pays the administration's Sham Cash code; the administration confirms it here, and only
+  // then can the officer hand the parcel to the company.
+  const confirmPay = prepaid(x) && x.payment_status !== 'paid' && ['awaiting_confirmation', 'awaiting_handoff'].includes(stage)
+    ? `<form id="ship-order-form" data-op="confirm_payment" data-id="${E(x.id)}" data-request="${E(crypto.randomUUID())}" novalidate><div class="sheet-body" data-testid="ship-confirm-payment">
+        <p>${payPill(x)} اختار الزبون الدفع المسبق بشام كاش: ${money(orderTotal(x))} إلى رمز الإدارة، دون رسوم تحصيل.</p>
+        <p class="ship-note">تأكّد من وصول المبلغ إلى حساب شام كاش للإدارة، ثم أكّد. بعدها يسلّم مسؤول الشحن الشحنة للشركة ولا تحصّل الشركة شيئاً.</p>${formError}</div>
+        ${footer('تأكيد استلام الدفع')}</form>` : '';
+  if (confirmPay) return `${sheetHead('طلب شحن #' + N(x.order_no), `${x.company_name} · ${x.customer_name}`)}${orderSummary(x, ov)}${confirmPay}`;
   const body = stage === 'awaiting_confirmation' || stage === 'awaiting_handoff'
     ? `<div class="sheet-body"><p>${pill(STAGES, stage)}</p><p>يتولّى مسؤول الشحن التواصل مع الزبون وتأكيد المعلومات والمبلغ ثم تصوير إشعار الشحن وتسليم الشحنة للشركة من تطبيقه. لا يمكن إتمام هذه الخطوات من اللوحة.</p></div>${close}`
     : open ? `<div class="sheet-body"><p>${pill(STAGES, stage)} ${x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer">تتبع الشحنة</a>` : ''}</p>
@@ -421,7 +438,8 @@ export function shippingController(ctx) {
     } else if (form.id === 'ship-order-form') {
       const op = form.dataset.op, id = form.dataset.id, note = el.note?.value.trim() || null;
       if (op === 'write_off') { if (!note) return fail('اكتب سبب الشطب.'); name = 'admin_write_off_shipping_order'; args = {p_order: id, p_reason: note}; done = 'شُطب المبلغ.'; }
-      else if (op === 'deliver') { name = 'shipping_deliver'; args = {p_order: id, p_note: note}; done = 'سُجّل التسليم للزبون. المبلغ مستحق على الشركة.'; }
+      else if (op === 'confirm_payment') { name = 'captain_confirm_payment'; args = {p_order: id, p_request: form.dataset.request}; done = 'سُجّل استلام الدفع المسبق. يستطيع مسؤول الشحن تسليم الشحنة للشركة.'; }
+      else if (op === 'deliver') { name = 'shipping_deliver'; args = {p_order: id, p_note: note}; done = current && prepaid(current) ? 'سُجّل التسليم للزبون. الطلب مدفوع مسبقاً، فلا مستحق على الشركة.' : 'سُجّل التسليم للزبون. المبلغ مستحق على الشركة.'; }
       else if (op === 'start_return') { name = 'shipping_start_return'; args = {p_order: id, p_note: note}; done = 'بدأ الرجوع.'; }
       else if (op === 'receive_return') { name = 'shipping_receive_return'; args = {p_order: id, p_bearer: el.bearer.value, p_loss: Number(el.loss.value || 0), p_note: note}; done = 'استُلم المرتجع وأُلغي الطلب.'; }
       else if (op.startsWith('progress-')) { const stage = op.slice(9); if (stage === 'delivery_failed' && !note) return fail('اكتب سبب فشل المحاولة.'); name = 'shipping_progress'; args = {p_order: id, p_stage: stage, p_note: note}; done = 'حُدّثت مرحلة الشحنة.'; }

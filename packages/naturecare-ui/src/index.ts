@@ -4,6 +4,8 @@ export { duration, ease } from "./motion";
 export { AnimatedLogo } from "./AnimatedLogo";
 export type { AnimatedLogoProps } from "./AnimatedLogo";
 export { StateGlyph } from "./StateGlyph";
+export { GlowNote } from "./GlowNote";
+export type { GlowTone } from "./GlowNote";
 export { ToastProvider, useToast } from "./Toast";
 export type { ToastInput } from "./Toast";
 export { Tooltip } from "./Tooltip";

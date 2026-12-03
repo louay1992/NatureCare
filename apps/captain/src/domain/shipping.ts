@@ -1,5 +1,5 @@
 import type { Order, ShippingStage } from "./types";
-import { phone } from "./model.ts";
+import { money, phone } from "./model.ts";
 
 /** A shipping order is delivered and paid for by a shipping company; the captain only hands it over and follows it. */
 export const isShipping = (o: Pick<Order, "fulfillment_type">) => o.fulfillment_type === "shipping";
@@ -325,4 +325,63 @@ export function whatsappNoticeLink(
     ...(noticeUrl ? [`صورة إشعار الشحن: ${noticeUrl}`] : []),
   ];
   return "https://wa.me/" + to + "?text=" + encodeURIComponent(lines.join("\n"));
+}
+
+/** Every amount of a shipping order for its officer (20261202210000). Cash: the customer pays the company the total, the
+ *  collection fee included (computed on products and shipping together). Sham Cash in advance: paid to the
+ *  administration's code and confirmed by it, so the company collects nothing. */
+export type ShippingAmounts = { products: number; shipping: number; collection: number | null; total: number; due: number;
+  method: string; headline: string; prepaid: boolean; paid: boolean };
+export function shippingAmounts(o: Pick<Order, "items_total" | "delivery_fee" | "total" | "collection_fee" | "payment_method" | "payment_status">): ShippingAmounts {
+  const products = Number(o.items_total) || 0, shipping = Number(o.delivery_fee) || 0;
+  const collection = o.collection_fee == null ? null : Number(o.collection_fee);
+  const total = o.total == null ? products + shipping + (collection ?? 0) : Number(o.total);
+  const prepaid = o.payment_method === "shamcash_prepaid", paid = o.payment_status === "paid";
+  return { products, shipping, collection, total, due: prepaid ? 0 : total, prepaid, paid,
+    method: prepaid ? "شام كاش مسبقاً · تؤكده الإدارة" : "نقداً لشركة الشحن عند الاستلام",
+    headline: !prepaid ? "يدفعه الزبون للشركة" : paid ? "دفعه الزبون مسبقاً بشام كاش" : "بانتظار دفع الزبون المسبق بشام كاش" };
+}
+
+/** The collection-fee line of a shipping order: 0 with a reason for Sham Cash prepaid (owner, 2 December 2026: «رسوم
+ *  التحصيل لطريقة الدفع شام كاش مسبقا لطلبات الشحن تساوي 0، مع إظهار هذا الأمر وتوضيحه»), none for a company without bands. */
+export function collectionLine(o: Pick<Order, "collection_fee" | "payment_method">): { amount: number; note: string } | null {
+  if (o.payment_method === "shamcash_prepaid") return { amount: 0, note: "لا رسوم تحصيل مع الدفع المسبق بشام كاش" };
+  if (o.collection_fee == null) return null;
+  return { amount: Number(o.collection_fee), note: "على قيمة المنتجات وأجرة الشحن معاً" };
+}
+
+/** A shipping order's methods in the officer's words, each with its lit note on the collection fee. */
+export const shippingMethodTitles: Record<"cash" | "shamcash_cod" | "shamcash_prepaid", string> = {
+  cash: "نقداً لشركة الشحن", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً",
+};
+export const shippingMethodGlow = {
+  cash: { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" as const },
+  shamcash_prepaid: { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" as const },
+};
+
+/** What the server says a change of method would do (captain_payment_method_quote, 20261202220000). */
+export type MethodQuote = { method: string; shipping: boolean; collection_before: number | null; collection_after: number | null;
+  total_before: number; total_after: number; reconfirm: boolean };
+export type MethodChange = { fee: "added" | "removed" | "changed" | null; headline: string; confirm: string; done: string;
+  rows: [string, string, string][]; reconfirm: string | null };
+/** The officer's confirmation of a change of method: the fee it adds or removes and the total it leaves. */
+export function methodChange(q: MethodQuote, currency?: string): MethodChange {
+  const before = Number(q.collection_before) || 0, after = Number(q.collection_after) || 0;
+  const fee = before === after ? null : before === 0 ? "added" : after === 0 ? "removed" : "changed";
+  const m = (n: number) => money(n, currency);
+  const told = "أُبلغت المسوّقة والإدارة";
+  const rows: [string, string, string][] = fee ? [["رسوم التحصيل", m(before), m(after)], ["الإجمالي", m(Number(q.total_before)), m(Number(q.total_after))]] : [];
+  return {
+    fee, rows,
+    headline: fee === "added" ? "تُضاف رسوم تحصيل بقيمة " + m(after)
+      : fee === "removed" ? "تُلغى رسوم التحصيل (" + m(before) + "): الدفع المسبق بشام كاش بلا رسوم تحصيل"
+      : fee === "changed" ? "تتغيّر رسوم التحصيل من " + m(before) + " إلى " + m(after)
+      : "لا تتغيّر رسوم التحصيل ولا الإجمالي",
+    confirm: fee === "added" ? "تأكيد التغيير وإضافة " + m(after) : fee === "removed" ? "تأكيد التغيير وإلغاء الرسوم" : "تأكيد التغيير",
+    done: fee === "added" ? "تغيّرت طريقة الدفع وأُضيفت رسوم تحصيل " + m(after) + "؛ " + told
+      : fee === "removed" ? "تغيّرت طريقة الدفع وأُلغيت رسوم التحصيل؛ " + told
+      : fee === "changed" ? "تغيّرت طريقة الدفع ورسوم التحصيل؛ " + told
+      : "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة",
+    reconfirm: q.reconfirm ? "يعود الطلب لخطوة تأكيد الزبون: أكّد معه الإجمالي الجديد " + m(Number(q.total_after)) + " قبل تسليم الشحنة." : null,
+  };
 }

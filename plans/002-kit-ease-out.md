@@ -1,6 +1,6 @@
 # 002 — Use the kit's ease-out curve instead of the built-in cubic
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 3751c34
 - **Severity**: LOW
 - **Category**: Cohesion & tokens

@@ -351,5 +351,176 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const q=areas.find(a=>a.area_id===shipArea);
    assert.deepEqual([q.name,q.province,q.company_id,q.company,Number(q.delivery_fee),Number(q.officer_fee)],['Qudsaya','Damascus',company,'Zajil',15,3]);
   });
+
+  await t.test('checkout in a shipping area: shipping with its company, no door or Sham Cash, and no street address needed',async()=>{
+   await as('admin');await one('select admin_save_checkout_settings(true,1500,true)');
+   await as('Mira');
+   const opts=await one('select commerce_checkout_options($1)',[shipArea]);
+   assert.deepEqual([opts.fulfillment,opts.shipping_company,opts.door_enabled,opts.prepaid_ready],['shipping','Zajil',false,false]);
+   assert.deepEqual(opts.methods,['cash','shamcash_prepaid'],'shipping offers cash to the company or Sham Cash prepaid, never Sham Cash on delivery');
+   assert.equal((await one('select commerce_checkout_options($1)',[area])).door_enabled,true,'a delivery area keeps the door choice');
+   const list=JSON.stringify([{product_id:id(1),qty:1,profit:10}]);
+   const quote=options=>one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,shipArea,list,JSON.stringify(options)]);
+   await assert.rejects(quote({delivery_mode:'door',door_address:{street:'Main street',building:'1',floor:'2'}}),/الشحن/);
+   await assert.rejects(quote({payment_method:'shamcash_cod'}),/الشحن/);
+   const q=await quote({});
+   assert.deepEqual([q.fulfillment,q.shipping_company,Number(q.delivery_fee)],['shipping','Zajil',15]);
+   const person={name:'Adel',phone:'0933111111',address:'',note:'call before'};
+   const o=await one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(990),q.revision,province,shipArea,JSON.stringify(person),list,'{}']);
+   const row=await order(o);
+   assert.deepEqual([row.fulfillment_type,row.delivery_mode,row.payment_method,row.customer_address],['shipping','street','cash','']);
+   await as('Mira');
+   const home=await one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,area,list,'{}']);
+   assert.equal(home.fulfillment,undefined,'a delivery quote is unchanged');
+   await assert.rejects(one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(991),home.revision,province,area,JSON.stringify(person),list,'{}']),/عنوانه/,'a delivery order still needs its address');
+  });
+
+  await t.test('shipping payments: cash to the company with the collection fee on products and shipping, Sham Cash prepaid to the administration\'s code, methods set by the administration',async()=>{
+   const list=JSON.stringify([{product_id:id(1),qty:1,profit:10}]);
+   const quote=(a,options)=>as('Mira').then(()=>one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,a,list,JSON.stringify(options)]));
+   const person={name:'Adel',phone:'0933111111',address:'',note:''};
+   const submit=(key,a,q,options)=>as('Mira').then(()=>one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[key,q.revision,province,a,JSON.stringify(person),list,JSON.stringify(options)]));
+   const methods=(d,sh,code=null,name=null)=>one('select admin_save_payment_settings($1,$2,$3,$4)',[d,sh,code,name]);
+   // The administration chooses the methods of each kind of order and the Sham Cash code that shipping orders are paid to.
+   await as('admin');
+   await assert.rejects(methods([],['cash']),/طريقة دفع واحدة/);
+   await assert.rejects(methods(['cash'],[]),/طريقة دفع واحدة/);
+   await assert.rejects(methods(['cash'],['shamcash_cod']),/الشحن/);
+   await assert.rejects(methods(['cash'],['cash'],'??'),/رمز شام كاش/);
+   await assert.rejects(methods(['cash'],['shamcash_prepaid']),/أضف رمز شام كاش/,'prepaid as the only shipping method needs the code, or no shipping order could be sent');
+   const saved=await methods(['shamcash_prepaid','cash','shamcash_cod'],['shamcash_prepaid','cash'],' SC-SHIP-9001 ',' NatureCare ');
+   assert.deepEqual([saved.delivery_methods,saved.shipping_methods,saved.shipping_code,saved.shipping_account_name],
+    [['cash','shamcash_cod','shamcash_prepaid'],['cash','shamcash_prepaid'],'SC-SHIP-9001','NatureCare']);
+   await as('Mira');await assert.rejects(methods(['cash'],['cash']),/الإدارة/);
+   let opts=await one('select commerce_checkout_options($1)',[shipArea]);
+   assert.deepEqual([opts.methods,opts.prepaid_ready,opts.door_enabled],[['cash','shamcash_prepaid'],true,false]);
+   assert.equal(JSON.stringify(opts).includes('SC-SHIP'),false,'the code is never in the checkout options');
+
+   // Cash to the company: the company's collection fee, taken from its bands on the products and the shipping fee together.
+   const items=Number((await quote(shipArea,{payment_method:'cash'})).items_total),cut=Math.floor(items)+1;
+   await as('admin');await one('select admin_save_shipping_fees($1,$2,null,$3::jsonb)',[id(2),company,JSON.stringify([{from:0,to:cut,fee:500},{from:cut+1,to:null,fee:900}])]);
+   const cash=await quote(shipArea,{payment_method:'cash'});
+   assert.deepEqual([Number(cash.items_total),Number(cash.delivery_fee),Number(cash.collection_fee),Number(cash.total)],[items,15,900,items+15+900],
+    'the products alone fall in the first band; products and shipping together fall in the second');
+   await assert.rejects(quote(shipArea,{payment_method:'shamcash_cod'}),/الشحن لا يُدفع بشام كاش عند الاستلام/);
+   const c=await submit(id(992),shipArea,cash,{payment_method:'cash'});
+   let row=await order(c);
+   assert.deepEqual([Number(row.collection_fee),Number(row.total)],[900,items+15+900]);
+   await as('Mira');
+   const mine=(await one('select marketer_order_history(null,null)')).find(x=>x.id===c);
+   assert.deepEqual([Number(mine.payment.collection_fee),mine.payment.method_label],[900,'نقداً لشركة الشحن عند الاستلام']);
+   // The officer confirms the full amount and hands it over; the company collects all of it and keeps its fee.
+   await handoff(c,'ZJ-7001');await as('cap1');await one('select shipping_deliver($1,null)',[c]);
+   row=await order(c);
+   assert.deepEqual([Number(row.shipping_confirmed_total),Number(row.cod_amount),row.cod_state],[items+15+900,items+15+900,'due_from_carrier']);
+   assert.equal(Number((await raw('select naturecare_private.shipping_expected_fee($1) f',[c]))[0].f),900,'the company keeps the fee the customer paid');
+   await as('admin');
+   const listed=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({company})])).rows.find(r=>r.id===c);
+   assert.deepEqual([Number(listed.collection_fee),Number(listed.total),listed.payment_method],[900,items+15+900,'cash'],'the console sees every amount');
+
+   // The officer may switch a shipping order between cash and prepaid before the hand-off; the fee follows the method.
+   const d=await submit(id(996),shipArea,cash,{payment_method:'cash'});
+   await as('cap1');
+   await assert.rejects(one('select captain_change_payment_method($1,$2,null,null)',[d,'shamcash_cod']),/الشحن لا يُدفع بشام كاش عند الاستلام/);
+   await one('select captain_change_payment_method($1,$2,null,null)',[d,'shamcash_prepaid']);
+   row=await order(d);
+   assert.deepEqual([Number(row.collection_fee),Number(row.total),row.payment_status],[0,items+15,'awaiting']);
+   await assert.rejects(one('select captain_change_payment_method($1,$2,null,null)',[c,'shamcash_prepaid']),/الشحن|مغلق/,'not after the hand-off');
+
+   // Sham Cash prepaid: the administration's code, no collection fee, and the administration confirms before the hand-off.
+   const pre=await quote(shipArea,{payment_method:'shamcash_prepaid'});
+   assert.deepEqual([Number(pre.collection_fee),Number(pre.total),pre.payment_status],[0,items+15,'awaiting']);
+   const p=await submit(id(993),shipArea,pre,{payment_method:'shamcash_prepaid'});
+   await as('Mira');
+   const code=await one('select commerce_order_payment_code($1)',[p]);
+   assert.deepEqual([code.code,code.account_name,code.available,Number(code.total)],['SC-SHIP-9001','NatureCare',true,items+15]);
+   await confirmOrder(p);const r=await receipt(p);await as('cap1');
+   await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[p,'ZJ-7002',r]),/الدفع المسبق/);
+   await assert.rejects(one('select captain_confirm_payment($1,$2)',[p,id(994)]),/الإدارة/,'the officer does not confirm a payment to the administration\'s code');
+   await as('admin');assert.equal((await one('select captain_confirm_payment($1,$2)',[p,id(995)])).status,'paid');
+   await as('cap1');await one('select shipping_handoff($1,$2,$3,null)',[p,'ZJ-7002',r]);await one('select shipping_deliver($1,null)',[p]);
+   row=await order(p);
+   assert.deepEqual([Number(row.cod_amount),row.cod_state],[0,'settled'],'nothing to collect: the money already reached the administration');
+   assert.ok((await ledger(p)).length>0,'the marketer\'s profit is credited at delivery');
+
+   // The administration can keep a single method: prepaid only for shipping, cash only for delivery.
+   await as('admin');await methods(['cash'],['shamcash_prepaid'],'SC-SHIP-9001');
+   await as('Mira');
+   assert.deepEqual((await one('select commerce_checkout_options($1)',[shipArea])).methods,['shamcash_prepaid']);
+   opts=await one('select commerce_checkout_options($1)',[area]);
+   assert.deepEqual([opts.methods,opts.shamcash_enabled],[['cash'],false]);
+   await assert.rejects(quote(shipArea,{payment_method:'cash'}),/غير متاح/);
+   await assert.rejects(quote(area,{payment_method:'shamcash_cod'}),/غير متاح/);
+   // Without the code, prepaid shipping is not offered as ready and cannot be quoted.
+   await as('admin');await methods(['cash'],['cash','shamcash_prepaid']);
+   await as('Mira');
+   assert.equal((await one('select commerce_checkout_options($1)',[shipArea])).prepaid_ready,false);
+   await assert.rejects(quote(shipArea,{payment_method:'shamcash_prepaid'}),/غير متاح/);
+   // The door settings keep the methods when they leave Sham Cash unset.
+   await as('admin');await one('select admin_save_checkout_settings(true,1500,null)');
+   assert.deepEqual((await raw('select delivery_payment_methods m from commerce_settings'))[0].m,['cash']);
+  });
+
+  await t.test('a later change of a shipping order\'s method: the officer sees the fee first, the new total is confirmed again, the marketer and the administration are told the amount',async()=>{
+   const list=JSON.stringify([{product_id:id(1),qty:1,profit:10}]),person={name:'Adel',phone:'0933111111',address:'',note:''};
+   const money=n=>Number(n).toLocaleString('en-US');
+   const lastNotice=async o=>(await raw('select body from naturecare_private.marketer_notices where order_id=$1 order by created_at desc, id desc limit 1',[o]))[0]?.body;
+   const lastAlert=async o=>(await raw("select body from notifications where order_id=$1 and kind='payment_method' order by created_at desc, id desc limit 1",[o]))[0]?.body;
+   await as('admin');await one('select admin_save_payment_settings($1,$2,$3,$4)',[['cash'],['cash','shamcash_prepaid'],'SC-SHIP-9001',null]);
+   await as('Mira');
+   const pre=await one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,shipArea,list,JSON.stringify({payment_method:'shamcash_prepaid'})]);
+   const base=Number(pre.items_total)+Number(pre.delivery_fee);
+   assert.deepEqual([Number(pre.collection_fee),Number(pre.total)],[0,base],'prepaid shipping carries no collection fee');
+   const o=await one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(1001),pre.revision,province,shipArea,JSON.stringify(person),list,JSON.stringify({payment_method:'shamcash_prepaid'})]);
+   await confirmOrder(o);
+   assert.equal(Number((await order(o)).shipping_confirmed_total),base,'the customer agreed to the prepaid total');
+
+   // Before saving, the officer sees what the change does to the order's amounts.
+   await as('cap1');
+   const look=await one('select captain_payment_method_quote($1,$2)',[o,'cash']);
+   assert.deepEqual([Number(look.collection_before),Number(look.collection_after),Number(look.total_before),Number(look.total_after),look.reconfirm,look.shipping],
+    [0,900,base,base+900,true,true]);
+   const same=await one('select captain_payment_method_quote($1,$2)',[o,'shamcash_prepaid']);
+   assert.deepEqual([Number(same.collection_after),Number(same.total_after),same.reconfirm],[0,base,false]);
+   await assert.rejects(one('select captain_payment_method_quote($1,$2)',[o,'shamcash_cod']),/الشحن لا يُدفع بشام كاش عند الاستلام/);
+   await assert.rejects(one('select captain_payment_method_quote($1,$2)',[o,'bitcoin']),/غير معروفة/);
+   await as('cap2');await assert.rejects(one('select captain_payment_method_quote($1,$2)',[o,'cash']),/ليس معك/);
+
+   // Saving adds the fee to the total, reopens the customer's confirmation of the new total and names the amount to everyone.
+   await as('cap1');await one('select captain_change_payment_method($1,$2,$3,null)',[o,'cash','لم يتمكن الزبون من التحويل']);
+   let row=await order(o);
+   assert.deepEqual([row.payment_method,row.payment_status,Number(row.collection_fee),Number(row.total),row.shipping_stage,row.shipping_confirmed_total],
+    ['cash','due',900,base+900,'awaiting_confirmation',null]);
+   let told=await lastNotice(o);
+   assert.match(told,/شام كاش مسبقاً ← نقداً لشركة الشحن/);
+   assert.ok(told.includes('أُضيفت رسوم تحصيل بقيمة 900 ل.س'),told);
+   assert.ok(told.includes('الإجمالي الآن '+money(base+900)+' ل.س'),told);
+   assert.ok((await lastAlert(o)).includes('أُضيفت رسوم تحصيل بقيمة 900 ل.س'),'the administration is told the amount too');
+   const event=(await raw('select note from order_events where order_id=$1 order by created_at desc, id desc limit 1',[o]))[0].note;
+   assert.ok(event.includes('أكّد الإجمالي الجديد مع الزبون'),event);
+   await as('cap1');await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[o,'ZJ-7101',await receipt(o)]),/تأكيد|أكّد/,'the old agreement no longer holds');
+   await confirmOrder(o);
+   assert.equal(Number((await order(o)).shipping_confirmed_total),base+900,'the customer agreed to the new total');
+
+   // Back to prepaid: the fee is removed, and everyone is told so.
+   await as('cap1');await one('select captain_change_payment_method($1,$2,null,null)',[o,'shamcash_prepaid']);
+   row=await order(o);
+   assert.deepEqual([Number(row.collection_fee),Number(row.total),row.payment_status,row.shipping_stage],[0,base,'awaiting','awaiting_confirmation']);
+   told=await lastNotice(o);
+   assert.ok(told.includes('أُلغيت رسوم التحصيل (900 ل.س)'),told);
+   assert.ok(told.includes('الإجمالي الآن '+money(base)+' ل.س'),told);
+
+   // A change that leaves the total as it was (the company has no bands, so no fee) keeps the customer's agreement.
+   await as('admin');await one('select admin_save_shipping_fees($1,$2,null,$3::jsonb)',[id(2),company,'[]']);
+   await as('Mira');
+   const flat=await one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,shipArea,list,JSON.stringify({payment_method:'shamcash_prepaid'})]);
+   const o2=await one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(1002),flat.revision,province,shipArea,JSON.stringify(person),list,JSON.stringify({payment_method:'shamcash_prepaid'})]);
+   await confirmOrder(o2);
+   await as('cap1');assert.equal((await one('select captain_payment_method_quote($1,$2)',[o2,'cash'])).reconfirm,false);
+   await one('select captain_change_payment_method($1,$2,null,null)',[o2,'cash']);
+   row=await order(o2);
+   assert.deepEqual([row.shipping_stage,Number(row.shipping_confirmed_total),Number(row.total)],['awaiting_handoff',base,base],'no bands: no fee, the same total');
+   assert.equal((await lastNotice(o2)).includes('رسوم'),false);
+  });
  }finally{await db.close();}
 });

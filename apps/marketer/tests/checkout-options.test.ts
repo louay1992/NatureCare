@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, optionsPacket, paymentTags, prepaidMessage, whatsappLink,
-  type CheckoutOptions } from "../src/live/storefront/checkoutOptions.ts";
+import { allowedChoice, allowedMethods, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, methodLabel, optionsPacket, paymentTags, prepaidMessage,
+  shippingLine, totalLabel, whatsappLink, type CheckoutOptions } from "../src/live/storefront/checkoutOptions.ts";
 import { offlineEstimate } from "../src/live/storefront/outboxModel.ts";
-import type { Catalog } from "../src/live/model.ts";
+import { checkoutCustomer, type Catalog } from "../src/live/model.ts";
 
 const on: CheckoutOptions = { door_enabled: true, door_fee: 1500, shamcash_enabled: true, prepaid_ready: true };
 
@@ -54,4 +54,72 @@ test("an offline door order adds the saved door fee; an unknown fee is left to t
   assert.deepEqual([offlineEstimate(catalog, cart, "pr1", "a1", 1500).delivery_fee, offlineEstimate(catalog, cart, "pr1", "a1", 1500).total], [6500, 51500]);
   assert.equal(offlineEstimate(catalog, cart, "pr1", "a1", null).total, null);
   assert.equal(offlineEstimate(catalog, cart, "pr1", "a1").delivery_fee, 5000);
+});
+
+test("a shipping area: no choices, street and cash to the server, and no street address needed", () => {
+  const ship: CheckoutOptions = { door_enabled: false, door_fee: 0, shamcash_enabled: false, prepaid_ready: false, fulfillment: "shipping", shipping_company: "زاجل" };
+  assert.equal(isShipping(ship), true);
+  assert.equal(isShipping(on), false);
+  assert.equal(isShipping(null), false);
+  assert.equal(hasChoices(ship), false, "no delivery or payment choice in a shipping area");
+  assert.equal(shippingLine(ship), "شحن عبر زاجل");
+  assert.equal(shippingLine({ shipping_company: " " }), "شحن");
+  // A door or Sham Cash choice left from a delivery area falls back to street and cash: what v2 accepts for shipping.
+  const left = { ...blankChoice(), mode: "door" as const, payment: "shamcash_cod" as const };
+  assert.deepEqual(optionsPacket(allowedChoice(left, ship)), { delivery_mode: "street", payment_method: "cash" });
+  const c = { name: " عادل ", phone: "0933 111 111", address: "قدسيا، قرب الساحة", note: " اتصلي قبل " };
+  assert.deepEqual(checkoutCustomer({ ...c, address: "" }, true), { name: "عادل", phone: "0933111111", address: "", note: "اتصلي قبل" });
+  assert.equal(checkoutCustomer(c, true).address, "", "a stale street address is not sent with a shipping order");
+  assert.throws(() => checkoutCustomer({ ...c, address: "" }), /عنواناً/, "a delivery order still needs its address");
+  assert.throws(() => checkoutCustomer({ ...c, phone: "12" }, true), /موبايل/);
+});
+
+test("the administration's methods: each kind of order offers only its list, and a choice falls back to an allowed one", () => {
+  // An older server sends no list: cash, plus every Sham Cash method when it is on.
+  assert.deepEqual(allowedMethods(on), ["cash", "shamcash_cod", "shamcash_prepaid"]);
+  assert.deepEqual(allowedMethods({ ...on, shamcash_enabled: false }), ["cash"]);
+  assert.deepEqual(allowedMethods(null), ["cash"]);
+  // Delivery: prepaid only, or cash only.
+  const prepaidOnly: CheckoutOptions = { ...on, door_enabled: false, methods: ["shamcash_prepaid"] };
+  assert.equal(hasChoices(prepaidOnly), true, "a single method other than cash is still shown, so the marketer knows it");
+  assert.equal(hasChoices({ ...on, door_enabled: false, methods: ["cash"] }), false);
+  assert.equal(allowedChoice(blankChoice(), prepaidOnly).payment, "shamcash_prepaid", "cash is no longer offered");
+  assert.equal(allowedChoice({ ...blankChoice(), payment: "shamcash_prepaid" }, { ...on, methods: ["cash", "shamcash_prepaid"], prepaid_ready: false }).payment, "cash",
+    "prepaid not ready falls back to cash when Sham Cash on delivery is off");
+  // Shipping: cash to the company or Sham Cash in advance; never Sham Cash on delivery, even when the list names it.
+  const ship: CheckoutOptions = { door_enabled: false, door_fee: 0, shamcash_enabled: true, prepaid_ready: true, methods: ["cash", "shamcash_cod", "shamcash_prepaid"],
+    fulfillment: "shipping", shipping_company: "زاجل" };
+  assert.deepEqual(allowedMethods(ship), ["cash", "shamcash_prepaid"]);
+  assert.equal(hasChoices(ship), true, "a shipping order gets the payment step when prepaid is offered");
+  assert.equal(allowedChoice({ ...blankChoice(), payment: "shamcash_cod" }, ship).payment, "cash");
+  assert.deepEqual(optionsPacket(allowedChoice({ ...blankChoice(), mode: "door", payment: "shamcash_prepaid" }, ship)), { delivery_mode: "street", payment_method: "shamcash_prepaid" });
+  assert.equal(allowedChoice({ ...blankChoice(), payment: "shamcash_prepaid" }, { ...ship, prepaid_ready: false }).payment, "cash", "no shipping code yet: back to cash");
+  assert.equal(allowedChoice(blankChoice(), { ...ship, methods: ["shamcash_prepaid"] }).payment, "shamcash_prepaid", "prepaid only for shipping");
+});
+
+test("words for shipping payments: the company's cash, who receives the total, and the administration's code", () => {
+  assert.equal(methodLabel("cash", true), "نقداً لشركة الشحن عند الاستلام");
+  assert.equal(methodLabel("cash"), "نقداً عند الاستلام");
+  assert.equal(methodLabel("shamcash_prepaid", true), "شام كاش مسبقاً");
+  assert.equal(totalLabel("cash", true), "يدفعه الزبون لشركة الشحن");
+  assert.equal(totalLabel("shamcash_prepaid", true), "يحوّله الزبون مسبقاً بشام كاش");
+  assert.equal(totalLabel("shamcash_prepaid", false, true), "دفعه الزبون مسبقاً بشام كاش");
+  assert.equal(totalLabel("shamcash_cod", false), "المطلوب من الزبون");
+  const text = prepaidMessage({ order_no: 901, customer_name: "عادل", code: "SC-SHIP-9001", account_name: "NatureCare", payee: "administration" }, "131,500 ل.س");
+  assert.match(text, /تؤكد الإدارة الدفع وتُشحن طلبيتك/);
+  assert.doesNotMatch(text, /الكابتن/);
+});
+
+test("shipping: every payment card says, lit, what it means for the collection fee; prepaid shows a fee of 0 and why", async () => {
+  const { paymentGlow, shippingCollection } = await import("../src/live/storefront/checkoutOptions.ts");
+  assert.deepEqual(paymentGlow("cash"), { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" });
+  assert.deepEqual(paymentGlow("shamcash_prepaid"), { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" });
+  assert.equal(paymentGlow("shamcash_cod"), undefined, "never offered for shipping");
+  const prepaid = shippingCollection("shamcash_prepaid", 0);
+  assert.equal(prepaid?.value, 0);
+  assert.match(prepaid?.note ?? "", /لا تُحسب رسوم التحصيل مع الدفع المسبق بشام كاش/);
+  assert.match(prepaid?.note ?? "", /إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب/);
+  assert.deepEqual(shippingCollection("cash", 3900), { value: 3900, note: "تحسبها شركة الشحن على قيمة المنتجات وأجرة الشحن معاً" });
+  assert.equal(shippingCollection("cash", null), null, "a company without bands: no line");
+  assert.equal(shippingCollection("cash", 0), null);
 });

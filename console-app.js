@@ -770,7 +770,12 @@ async function saveEditor(form){
     if(source==='practice')await practiceAdmin({action:'save-team',id,...team});
     else await backend.rpc('save_sales_team',{p_id:id,p_data:team});
    }
-   else if(activeEditor.kind==='checkout-settings')await backend.rpc('admin_save_checkout_settings',{p_door_enabled:form.elements.door_delivery_enabled.checked,p_door_fee:Number(data.door_delivery_fee||0),p_shamcash_enabled:form.elements.shamcash_enabled.checked});
+   else if(activeEditor.kind==='checkout-settings')await backend.rpc('admin_save_checkout_settings',{p_door_enabled:form.elements.door_delivery_enabled.checked,p_door_fee:Number(data.door_delivery_fee||0),p_shamcash_enabled:null});
+   else if(activeEditor.kind==='payment-settings'){
+    const picked=(prefix,list)=>list.filter(m=>form.elements[prefix+m]?.checked);
+    await backend.rpc('admin_save_payment_settings',{p_delivery:picked('delivery_',['cash','shamcash_cod','shamcash_prepaid']),p_shipping:picked('shipping_',['cash','shamcash_prepaid']),
+     p_shipping_code:data.shipping_code.trim()||null,p_shipping_name:data.shipping_name.trim()||null});
+   }
    else if(activeEditor.kind==='captain-shamcash')await backend.rpc('admin_save_captain_payment_account',{p_captain:activeEditor.id,p_code:data.code.trim(),p_name:data.account_name.trim()||null});
    else if(activeEditor.kind==='captain-areas')await backend.rpc('save_captain_areas',{p_captain:activeEditor.id,p_add:data.add,p_remove:data.remove});
    else if(activeEditor.kind==='area')await backend.rpc('save_delivery_area',{p_id:activeEditor.id||activeEditor.createId,p_data:data});

@@ -1,6 +1,6 @@
 # 001 — Move the FlashFrame highlight off the JS thread
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 3751c34
 - **Severity**: MEDIUM
 - **Category**: Performance
