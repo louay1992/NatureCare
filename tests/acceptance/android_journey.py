@@ -760,19 +760,38 @@ def _():
     tap("متابعة إلى المبلغ", exact=True)
     type_into("المبلغ بالليرة السورية", "25")
     amount_keyboard = focused_above_ime("المبلغ بالليرة السورية")
+    # While typing, the strip under the title bar is the pump meter: what stays available after the request (rolling)
+    # and the net beside it. The expanded meter folds away, and the field sits under the strip, above the IME.
+    typing = dump()
+    strip = next((n for n in nodes(typing) if (n.get("content-desc") or "").startswith("المتاح بعد الطلب")
+                  and "الصافي" in (n.get("content-desc") or "") and on_screen(n)), None)
+    assert strip is not None, "the strip leads with «المتاح بعد الطلب» and the net while the keyboard is open"
+    strip_box = list(map(int, re.findall(r"\d+", strip.get("bounds"))))
+    assert strip_box[3] <= amount_keyboard["top"], ("the field is not under the strip", strip_box, amount_keyboard)
+    assert not any((n.get("content-desc") or "").startswith("المتاح بعد الطلب") and n is not strip
+                   and "الصافي" not in (n.get("content-desc") or "") and on_screen(n) for n in nodes(typing)), \
+        "the expanded meter folds away while typing (the strip takes its place)"
+    amount_keyboard.update(strip=strip_box)
     scroll_above_ime("صافي ما تستلمينه", amount_keyboard["keyboard_top"])
     assert keyboard_shown(), "The summary must be reachable while the keyboard remains open"
     shot("18a-pickup-amount-keyboard")
     tap("إخفاء لوحة المفاتيح", exact=True)
     wait_keyboard_hidden()
     scroll_to("صافي ما تستلمينه")
+    find("المتاح بعد الطلب")
     shot("18-pickup-net")
     # The composer has a separate confirmation step (delivery, amount, confirmation).
     scroll_to("مراجعة وتأكيد")
     tap("مراجعة وتأكيد", exact=True)
     find("صافي ما تستلمينه")
-    scroll_to("تأكيد بالضغط")
-    tap("تأكيد بالضغط", exact=True)
+    find("المتاح بعد الطلب")
+    assert not visible("تأكيد بالضغط", timeout=2), "the tap alternative under the slide is gone"
+    # The slide is the one send control (TalkBack activates it with a double tap): drag its thumb from the start
+    # (right) end into the dock.
+    slide = find("إرسال طلب القبض", exact=True)
+    left, top, right, bottom = map(int, re.findall(r"\d+", slide.get("bounds")))
+    half, middle = (bottom - top) // 2, (top + bottom) // 2
+    adb("shell", f"input swipe {right - half} {middle} {left + half} {middle} 700")
     find("تم إرسال طلب القبض", exact=True)
     find("تفاصيل طلب القبض", exact=True)
     shot("18b-pickup-confirmed")
