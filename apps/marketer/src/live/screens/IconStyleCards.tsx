@@ -8,7 +8,7 @@
 // one tooth whenever another appearance choice changes (adjust). Under reduced motion the preview shows the end states.
 import React, { useEffect, useReducer, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Check, EyeOff, Play, Settings } from "lucide-react-native";
+import { Check, Eye, Play, Settings } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion, ZoomIn } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
@@ -17,7 +17,7 @@ import { font, radius, space, touch } from "../../design/tokens";
 import { iconStyleNotes, iconStyles, type IconStyle } from "../../design/appearance";
 import { CartMark } from "../../design/CartMark";
 import { useReducedMotionSetting } from "../../design/motion";
-import { BagGlyph, BellGlyph, EyeDemo, GearIcon, IconBadge, iconTiming } from "../../design/icons";
+import { BagGlyph, BellGlyph, EyeDemo, GearIcon, IconBadge, bagBeat, iconTiming } from "../../design/icons";
 import { bagReducer, initialBag } from "../../design/icons/bag";
 import { bellReducer, initialBell } from "../../design/icons/bell";
 import type { BagShape } from "../../design/icons/bag";
@@ -102,6 +102,10 @@ function StyleCard({ style, selected, savedHere, busy, demo, cartShape, onPress 
   );
 }
 
+/** The four icons of the preview in the same states in both cards: the gear at rest, the bell with 2 unread, the bag
+ *  holding 2 pieces, the eye open (amounts shown). Only the drawing and its motion differ. */
+const PREVIEW = { unread: 2, pieces: 2 } as const;
+
 /** The current icons, as they are in the app (static: classic icons only answer a press). */
 function ClassicStrip({ shape }: { shape: BagShape }) {
   const color = usePalette();
@@ -109,49 +113,54 @@ function ClassicStrip({ shape }: { shape: BagShape }) {
   return <>
     <View style={styles.cell}><Settings size={20} strokeWidth={1.8} color={color.ink} /></View>
     <View style={styles.cell}>
-      {/* The drawn bell of the header (NotificationBell), still. */}
+      {/* The drawn bell of the header (NotificationBell) with unread, still, and its badge. */}
       <Svg width={27} height={27} viewBox="0 0 40 40" fill="none">
         <Path d="M10 18a10 10 0 0120 0v7l4 5H6l4-5z" stroke={color.brand} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill={color.brandSoft} />
         <Path d="M16 34a5 5 0 008 0M20 5V3" stroke={color.brand} strokeWidth={2.3} strokeLinecap="round" />
         <Path d="M5 11L3 8M35 11l2-3" stroke={color.brand} strokeWidth={2} strokeLinecap="round" />
         <Circle cx={29} cy={8} r={3} fill={color.gold} />
       </Svg>
+      <View style={[styles.miniBadge, styles.classicBadge, { backgroundColor: color.danger }]}><Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.classicCount, { color: color.surface }]}>{PREVIEW.unread}</Txt></View>
     </View>
-    <View style={styles.cell}><CartMark count={2} icon={shape} /></View>
-    <View style={styles.cell}><EyeOff size={20} strokeWidth={1.8} color={color.brand} /></View>
+    <View style={styles.cell}>
+      <CartMark count={PREVIEW.pieces} icon={shape} />
+      <View style={[styles.miniBadge, styles.classicBadge, { backgroundColor: color.brand }]}><Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.classicCount, { color: color.onBrand }]}>{PREVIEW.pieces}</Txt></View>
+    </View>
+    <View style={styles.cell}><Eye size={20} strokeWidth={1.8} color={color.brand} /></View>
   </>;
 }
 
-/** The family's icons, playing their preview: the gear enters and adjusts, the bell rings for a new notice, the bag
- *  receives a product, the eye hides and shows again. Synthetic events, never her data. */
+/** The family's icons, playing their preview: the gear enters and adjusts, one new notice rings the bell, the bag
+ *  receives one product, the eye hides and shows again. One step per play; synthetic events, never her data. */
 function AnimatedStrip({ demo, shape, halo }: { demo: number; shape: BagShape; halo: string }) {
   const color = usePalette();
   const styles = useStyles();
-  const [bell, ring] = useReducer(bellReducer, undefined, () => ({ ...initialBell(2), seen: new Set(["a", "b"]) }));
-  const [bag, fill] = useReducer(bagReducer, undefined, () => initialBag(1, 1));
+  const notices = (count: number) => Array.from({ length: count }, (_, i) => ({ id: "demo-" + i, read_at: null }));
+  const [bell, ring] = useReducer(bellReducer, undefined, () => ({ ...initialBell(PREVIEW.unread), seen: new Set(notices(PREVIEW.unread).map((n) => n.id)) }));
+  const [bag, fill] = useReducer(bagReducer, undefined, () => initialBag(PREVIEW.pieces, PREVIEW.pieces));
   const [beat, setBeat] = useState(0);
   useEffect(() => {
     if (!demo) return;
     const timers = [
+      // Exactly one more notice per play (2 → 3 → 4), so the badge never jumps.
       setTimeout(() => {
-        const n = 3 + demo;
-        ring({ type: "notices", notices: Array.from({ length: n }, (_, i) => ({ id: "demo-" + i, read_at: null })), unread: n, at: Date.now() });
+        ring({ type: "notices", notices: notices(PREVIEW.unread + demo), unread: PREVIEW.unread + demo, at: Date.now() });
         setBeat((b) => b + 1);
       }, GAP),
-      setTimeout(() => fill({ type: "observe", count: bag.count + 1, lines: bag.lines + 1, at: Date.now() }), GAP * 2),
+      setTimeout(() => fill({ type: "observe", count: PREVIEW.pieces + demo, lines: PREVIEW.pieces + demo, at: Date.now() }), GAP * 2),
     ];
     return () => timers.forEach(clearTimeout);
-    // Each new demo number plays once; the counts read here are the preview's own.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo]);
+  const impact = bag.seq ? { seq: bag.seq, motion: bag.motion } : undefined;
   return <>
     <View style={styles.cell}><GearIcon size={22} color={color.brand} demo={demo} adjusts saves testID="preview-gear" /></View>
     <View style={styles.cell}>
       <BellGlyph state={bell} size={24} color={color.brand} halo={halo} testID="preview-bell" />
-      <IconBadge count={bell.unread} tone="danger" beat={beat ? { kind: "pulse", seq: beat } : undefined} style={styles.miniBadge} />
+      <View style={styles.miniBadge}><IconBadge count={bell.unread} tone="danger" beat={beat ? { kind: "pulse", seq: beat } : undefined} /></View>
     </View>
     <View style={styles.cell}>
-      <BagGlyph state={bag} impact={bag.seq ? { seq: bag.seq, motion: bag.motion } : undefined} shape={shape} size={24} color={color.brand} testID="preview-bag" />
+      <BagGlyph state={bag} impact={impact} shape={shape} size={24} color={color.brand} testID="preview-bag" />
+      <View style={styles.miniBadge}><IconBadge count={bag.count} tone="brand" beat={impact ? bagBeat(impact) : undefined} /></View>
     </View>
     <View style={styles.cell}><EyeDemo demo={demo} delay={GAP * 3} size={22} color={color.brand} halo={halo} /></View>
   </>;
@@ -177,7 +186,10 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   strip: { ...rtlRow, justifyContent: "space-around", height: 52, borderRadius: corners.sm, backgroundColor: color.surfaceAlt, paddingHorizontal: space.xs },
   stripSelected: { backgroundColor: color.surface },
   cell: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
-  miniBadge: { position: "absolute", top: -7, right: -9 },
+  // Badges at 80 % so they stay inside their own cell.
+  miniBadge: { position: "absolute", top: -6, right: -6, transform: [{ scale: 0.8 }] },
+  classicBadge: { minWidth: 20, height: 20, paddingHorizontal: 3, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  classicCount: { fontSize: 11, lineHeight: 17, textAlign: "center", fontFamily: font.bold, writingDirection: "ltr" },
   titleRow: { ...rtlRow, gap: space.xs, marginTop: 2 },
   mark: { width: 20, height: 20, borderRadius: radius.pill, borderWidth: 2, borderColor: color.lineStrong, alignItems: "center", justifyContent: "center" },
   markOn: { borderColor: color.brand, backgroundColor: color.brand },

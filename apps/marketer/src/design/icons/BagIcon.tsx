@@ -3,8 +3,8 @@
 // cart shape she chose («أيقونة السلة») picks the drawing; the motion is the same for the three. See bag.ts for the
 // event → state → motion → settle map. Inside the checkout the same bag waits, confirms or refuses an order send.
 import React, { useEffect, useReducer, useRef, useState } from "react";
-import { Path } from "react-native-svg";
-import Animated, { interpolateColor, useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { Circle, Path } from "react-native-svg";
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { bags, dash, familyStroke, tintOpacity } from "./glyphs";
 import { bagReducer, initialBag, type BagMotion, type BagShape, type BagState } from "./bag";
@@ -117,17 +117,20 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
       if (motion === "reject") { alarm.set(1); timers.after(iconTiming.problem, () => alarm.set(0)); }
       return;
     }
-    const swing = (a: number, wait = 0) => handle.set(later(wait, sequence(glide(-a, 120), glide(a * 0.6, 130), weigh(0, "swing"))));
+    // Handle swing: 100 + 110 + 170 = 380 ms (after its lag), so a whole add settles within 450 ms of the landing.
+    const swing = (a: number, wait = 0) => handle.set(later(wait, sequence(glide(-a, 100), glide(a * 0.5, 110), ease(0, 170))));
     // Landed: squash 90 ms, stretch 120 ms, settle 160 ms (compressed from the useAnimations bag rig).
     const land = (depth = 1) => squash.set(sequence(ease(depth, 90), glide(-0.35 * depth, 120), ease(0, 160)));
     switch (motion) {
       case "enterEmpty":
-        lift.set(later(delay, sequence(ease(-2.4, 200), weigh(0))));
-        opening.set(later(delay + iconTiming.lag, sequence(ease(0.62, 130), ease(1.08, 170), weigh(1))));
+        // ≤ 600 ms: lift 180 + settle 300; the handle opens 110 + 150 + 120 after its lag.
+        lift.set(later(delay, sequence(ease(-2.4, 180), weigh(0))));
+        opening.set(later(delay + iconTiming.lag, sequence(ease(0.62, 110), ease(1.06, 150), ease(1, 120))));
         weight.set(ease(0, 200));
         break;
       case "enterFull":
-        lift.set(later(delay, sequence(ease(-1.2, 150), ease(iconAmplitude.bagDrop, 150), weigh(0))));
+        // ≤ 600 ms: a small rise, the drop of the weight (140 + 140), the settle (300).
+        lift.set(later(delay, sequence(ease(-1.2, 140), ease(iconAmplitude.bagDrop, 140), weigh(0))));
         swing(8, delay + iconTiming.lag);
         weight.set(later(delay, ease(1, 220)));
         break;
@@ -154,7 +157,7 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
         break;
       case "emptied":
         lift.set(sequence(ease(-2, 170), weigh(0)));
-        opening.set(later(iconTiming.lag, sequence(ease(1.06, 160), weigh(1))));
+        opening.set(later(iconTiming.lag, sequence(ease(1.06, 140), ease(1, 160))));
         weight.set(ease(0, 260));
         break;
       case "reject":
@@ -163,8 +166,8 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
         alarm.set(sequence(ease(1, 100), later(520, ease(0, 240))));
         break;
       case "open":
-        handle.set(sequence(ease(-iconAmplitude.handleOpen, 120), weigh(0, "swing")));
-        tilt.set(later(iconTiming.lag, sequence(ease(-4, 120), weigh(0, "swing"))));
+        handle.set(sequence(ease(-iconAmplitude.handleOpen, 110), ease(0, 200)));
+        tilt.set(later(iconTiming.lag, sequence(ease(-4, 110), ease(0, 200))));
         break;
       default:
         break;
@@ -195,7 +198,7 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
   // Press: the handle tips forward under the finger. The cart opens at once.
   useEffect(() => {
     if (reduced) return;
-    handle.set(pressed ? ease(-12, iconTiming.press) : weigh(0, "swing"));
+    handle.set(pressed ? ease(-12, iconTiming.press) : ease(0, iconTiming.release));
   }, [pressed, reduced, handle]);
 
   useEffect(() => {
@@ -210,15 +213,11 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
   const body = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() * unit }, { translateY: lift.get() * unit }, { rotate: `${tilt.get()}deg` },
     { scaleX: 1 + 0.06 * squash.get() }, { scaleY: 1 - 0.08 * squash.get() }] }));
   const handleStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${handle.get()}deg` }, { scaleY: opening.get() }] }));
-  // Two layers only (the handle, and the body with everything drawn on it); the body's weight, the refusal tint and the
-  // waiting state are paint changes of the same path, so a list of bags stays cheap to draw.
-  const danger = palette.danger;
-  const bodyProps = useAnimatedProps(() => ({
-    stroke: interpolateColor(alarm.get(), [0, 1], [color, danger]),
-    fill: interpolateColor(alarm.get(), [0, 1], [color, danger]),
-    fillOpacity: tintOpacity * (1 + weight.get()),
-    strokeOpacity: 1 - 0.55 * busy.get(),
-  }));
+  // Two layers only (the handle, and the body with everything drawn on it). The weight and the waiting state are paint
+  // opacities of the body; the refusal is a danger outline faded in over it (paint opacity renders the same on the web
+  // export and on the phones). On a filled button (accent) the refusal is a warning mark in the button's ink instead.
+  const bodyProps = useAnimatedProps(() => ({ fillOpacity: tintOpacity * (1 + weight.get()), strokeOpacity: 1 - 0.55 * busy.get() }));
+  const alarmProps = useAnimatedProps(() => ({ strokeOpacity: alarm.get(), fillOpacity: 0.14 * alarm.get() }));
   const leafProps = useAnimatedProps(() => ({ opacity: 1 - check.get() }));
   const checkDash = dash(drawing.checkLength);
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: checkDash.hidden * (1 - check.get()) }));
@@ -234,7 +233,13 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
           <Drawn d={drawing.body} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color}
             fillOpacity={tintOpacity * (full ? 2 : 1)} animatedProps={bodyProps} />
           {drawing.details && <Path d={drawing.details} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />}
-          <Drawn d={drawing.leaf} fill={palette.gold} stroke={color} strokeWidth={1} strokeLinejoin="round" opacity={order === "sent" ? 0 : 1} animatedProps={leafProps} />
+          {order !== "failed" && <Drawn d={drawing.leaf} fill={palette.gold} stroke={color} strokeWidth={1} strokeLinejoin="round" opacity={order === "sent" ? 0 : 1} animatedProps={leafProps} />}
+          {!accent && <Drawn d={drawing.body} stroke={palette.danger} strokeWidth={familyStroke} strokeLinejoin="round" fill={palette.danger}
+            strokeOpacity={0} fillOpacity={0} animatedProps={alarmProps} />}
+          {order === "failed" && <>
+            <Path d={drawing.warning.bar} stroke={accent ?? palette.danger} strokeWidth={2} strokeLinecap="round" />
+            <Circle cx={drawing.warning.dot[0]} cy={drawing.warning.dot[1]} r={1} fill={accent ?? palette.danger} />
+          </>}
           <Drawn d={drawing.body} stroke={color} strokeWidth={familyStroke + 0.5} strokeLinecap="round" strokeLinejoin="round"
             strokeDasharray={`${drawing.outline * 0.28} ${drawing.outline * 0.72}`} strokeDashoffset={0} strokeOpacity={order === "sending" ? 1 : 0} animatedProps={travelProps} />
           <Drawn d={drawing.check} stroke={accent ?? palette.success} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"

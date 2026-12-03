@@ -60,7 +60,9 @@ export const bell = {
   origin: "50% 13.75%",
 } as const;
 
-type BagDrawing = { body: string; details?: string; handle: string; leaf: string; origin: string; check: string; checkLength: number; outline: number };
+type BagDrawing = { body: string; details?: string; handle: string; leaf: string; origin: string; check: string; checkLength: number; outline: number;
+  /** A failed order send: a short warning mark in the body (the leaf's place). */
+  warning: { bar: string; dot: [number, number] } };
 export const bags: Record<"bag" | "basket" | "box", BagDrawing> = {
   bag: {
     body: "M5.4 8.4h13.2c.5 0 .9.4.9.9l-.9 9.9a1.9 1.9 0 0 1-1.9 1.7H7.3a1.9 1.9 0 0 1-1.9-1.7l-.9-9.9c0-.5.4-.9.9-.9Z",
@@ -68,6 +70,7 @@ export const bags: Record<"bag" | "basket" | "box", BagDrawing> = {
     leaf: "M12.2 17.4c-.3-2 .9-3.6 3-3.8.2 2-1 3.6-3 3.8Z",
     origin: "50% 35%",
     check: "M9 14.7l2.1 2.1 4-4.4",
+    warning: { bar: "M12 11.6v3.4", dot: [12, 17.6] },
     checkLength: 8.92,
     outline: 50.9,
   },
@@ -79,6 +82,7 @@ export const bags: Record<"bag" | "basket" | "box", BagDrawing> = {
     leaf: "M11.1 17.2c-.2-1.6.7-2.8 2.3-3 .2 1.6-.7 2.8-2.3 3Z",
     origin: "50% 41.7%",
     check: "M9.2 14.9l1.9 1.9 3.7-4",
+    warning: { bar: "M12 12.6v2.6", dot: [12, 17.4] },
     checkLength: 8.14,
     outline: 48.85,
   },
@@ -90,6 +94,7 @@ export const bags: Record<"bag" | "basket" | "box", BagDrawing> = {
     // The lid is hinged on its right edge.
     origin: "84.6% 42.5%",
     check: "M9.4 15.6l1.8 1.8 3.5-3.8",
+    warning: { bar: "M12 14.8v2.1", dot: [12, 18.7] },
     checkLength: 7.71,
     outline: 46.86,
   },

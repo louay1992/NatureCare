@@ -3,7 +3,7 @@
 // appears only when that save resolves. See gear.ts for the event → state → motion → settle map.
 import React, { useEffect, useReducer, useRef } from "react";
 import { Circle, Path } from "react-native-svg";
-import Animated, { interpolateColor, useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
 import { dash, gear, familyStroke, tintOpacity } from "./glyphs";
 import { gearReducer, initialGear, type GearMotion } from "./gear";
@@ -114,9 +114,10 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
         check.set(later(80, sequence(ease(1, 300), later(iconTiming.hold - 220, ease(0, 200)))));
         break;
       case "failed":
+        // A limited recoil: 100 ms back, 240 ms home (340 ms); the hub's warning tint holds a moment longer.
         loading.set(ease(0, 150));
-        hub.set(weigh(1));
-        turn.set(sequence(glide(base.current - iconAmplitude.gearRecoil, 120), weigh(base.current, "swing")));
+        hub.set(ease(1, iconTiming.stateShort));
+        turn.set(sequence(glide(base.current - iconAmplitude.gearRecoil, 100), ease(base.current, 240)));
         alarm.set(sequence(ease(1, 160), later(iconTiming.problem, ease(0, 260))));
         break;
       default:
@@ -182,15 +183,20 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
     }
     if (!wasPressed.current) return;
     wasPressed.current = false;
+    // Finger up: timed, strong ease-out (not a spring), catching the next tooth.
     base.current += iconAmplitude.gearTooth;
-    turn.set(weigh(base.current));
-    hub.set(weigh(1));
+    turn.set(ease(base.current, iconTiming.release));
+    hub.set(ease(1, iconTiming.release));
   }, [pressed, reduced, state.saving, turn, hub]);
 
-  // In the background: everything stops and settles; the loading path keeps its place if the save is still running.
+  // In the background: everything stops and settles; the loading path keeps its place if the save is still running, and
+  // its loop starts again only when the app comes back (the save's own start arms it once, after the grace).
+  const wasActive = useRef(active);
   useEffect(() => {
+    const returned = active && !wasActive.current;
+    wasActive.current = active;
     if (active) {
-      if (state.saving != null && !reduced) loadingTurn.set(forever(linear(360, 900)));
+      if (returned && state.saving != null && !reduced) loadingTurn.set(forever(linear(360, 900)));
       return;
     }
     rest(state.saving != null);
@@ -201,12 +207,9 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
 
   const frame = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
   const hubStyle = useAnimatedStyle(() => ({ opacity: hubShown.get(), transform: [{ scale: hub.get() }] }));
-  // The refusal tints the hub itself (a paint change), so the gear keeps four layers.
-  const gold = palette.gold, danger = palette.danger, dangerSoft = palette.dangerSoft;
-  const hubProps = useAnimatedProps(() => ({
-    fill: interpolateColor(alarm.get(), [0, 1], [gold, dangerSoft]),
-    stroke: interpolateColor(alarm.get(), [0, 1], [color, danger]),
-  }));
+  // The refusal shows as a danger hub drawn over the gold one, faded in by opacity (paint opacity renders the same on
+  // the web export and on the phones; a colour interpolation did not on the web). Still four layers.
+  const alarmProps = useAnimatedProps(() => ({ fillOpacity: alarm.get(), strokeOpacity: alarm.get() }));
   const loadingStyle = useAnimatedStyle(() => ({ opacity: loading.get(), transform: [{ rotate: `${loadingTurn.get()}deg` }] }));
   const checkDash = dash(gear.checkLength);
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: checkDash.hidden * (1 - check.get()) }));
@@ -221,7 +224,9 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
           strokeDasharray={`${gear.loadingLength * 0.3} ${gear.loadingLength * 0.7}`} />
       </Part>
       <Part size={size} style={hubStyle}>
-        <Hub cx={12} cy={12} r={gear.hubRadius} stroke={color} strokeWidth={stroke} fill={palette.gold} animatedProps={hubProps} />
+        <Circle cx={12} cy={12} r={gear.hubRadius} stroke={color} strokeWidth={stroke} fill={palette.gold} />
+        <Hub cx={12} cy={12} r={gear.hubRadius} stroke={palette.danger} strokeWidth={stroke} fill={palette.dangerSoft}
+          fillOpacity={0} strokeOpacity={0} animatedProps={alarmProps} testID="gear-alarm" />
       </Part>
       <Part size={size}>
         <Check d={gear.check} stroke={palette.success} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"

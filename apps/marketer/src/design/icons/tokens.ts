@@ -50,10 +50,11 @@ export const iconCurves = {
   inOut: [0.77, 0, 0.175, 1],
 } as const;
 
-/** Low-bounce springs, only where the motion is physical (a bag's weight, a swinging dome). */
+/** Low-bounce springs, only where the motion is physical (a bag's weight settling, a handle coming to rest). A finger
+ *  lifting is not physical: it uses iconTiming.release with the strong ease-out. (Round 2: 300 ms each, ζ 0.75–0.78.) */
 export const iconSprings = {
-  weight: { duration: 420, dampingRatio: 0.72 },
-  swing: { duration: 520, dampingRatio: 0.6 },
+  weight: { duration: 300, dampingRatio: 0.78 },
+  swing: { duration: 300, dampingRatio: 0.75 },
 } as const;
 
 /** Amplitudes, in degrees or icon units (24-unit grid). Kept small: the part moves, the icon never grows. */
@@ -65,7 +66,10 @@ export const iconAmplitude = {
   bellGreet: 9,
   bellRing: 14,
   bellArrive: 20,
-  clapperFactor: 1.5,
+  /** The clapper swings with the dome (factor 1) and lags it; its offset from the dome stays within clapperSlack°. */
+  clapperFactor: 1,
+  /** 4° at the clapper's 17-unit radius ≈ 1.2 units: it never leaves the bell's mouth. */
+  clapperSlack: 4,
   bagDrop: 1.6,
   bagLift: 1.4,
   handleSwing: 10,

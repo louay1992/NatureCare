@@ -87,7 +87,7 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
       {/* «الخروج دون حفظ» closes first; the draft is dropped once the sheet is gone, so its footer never snaps to idle. */}
       <Sheet title={title} busy={draft.busy} onClose={() => { if (draft.changed) draft.discard(); onClose(); }} holdClose={holdClose} closeRef={close}
         expanded={expanded} footer={<>
-        {!!draft.error && !reviewing && <Banner tone="danger" message={draft.error} />}
+        {!!draft.error && !reviewing && <Banner tone="danger" message={draft.error} action={draft.busy ? undefined : { title: "إعادة محاولة الحفظ", onPress: () => void apply() }} />}
         {footerTop}
         {leaving && draft.changed
           ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} stay={() => setLeftWith(null)} leave={onLeaving} />
@@ -141,7 +141,8 @@ export function ChangesReview<T>({ draft, applyTitle, note, visual, apply, close
   useEffect(() => { if (!draft.changed && !draft.busy) shut.current?.(); }, [draft.changed, draft.busy]);
   return (
     <Sheet title="مراجعة التغييرات" busy={draft.busy} onClose={close} closeRef={shut} holdHeight footer={<>
-      {!!draft.error && <Banner tone="danger" message={draft.error} />}
+      {/* A failed save keeps her changes and says so; the retry is offered right on the message. */}
+      {!!draft.error && <Banner tone="danger" message={draft.error} action={draft.busy ? undefined : { title: "إعادة محاولة الحفظ", onPress: () => void apply() }} />}
       {/* An error above the buttons pushes them down with a glide, not a jump. */}
       <Animated.View layout={glide} style={styles.buttons}>
         <Button title={applyTitle} loading={draft.busy} disabled={!draft.changed} onPress={() => void apply()} />
