@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { ChevronDown } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -15,7 +14,8 @@ import { submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
-import { PumpCounter, PumpMeter, SlideToConfirm, pumpMeterModel, type HapticHandler, type MeterMark } from "@naturecare/ui";
+import { PlacePicker, PumpCounter, PumpMeter, SlideToConfirm, pumpMeterModel, type HapticHandler, type MeterMark, type PlacePickerHandle, type PlaceSuggestion } from "@naturecare/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
 import { ComposerFrame, ExpandedOnly, UndockedAccessory, useComposerCompact, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
 import { composerStrip, deliveryGap, nextDeliveryField } from "./wallet/composerKeyboard";
@@ -99,22 +99,6 @@ function WrapRow({ label, value }: { label: string; value: string }) {
   </View>;
 }
 
-function PlaceField({ label, value, expanded, disabled, onPress }: {
-  label: string; value?: string; expanded: boolean; disabled?: boolean; onPress: () => void;
-}) {
-  const color = usePalette();
-  const styles = useStyles();
-  return <View style={styles.placeField}>
-    <Txt kind="small" tone="soft">{label}</Txt>
-    <Pressable accessibilityRole="button" accessibilityLabel={`اختاري ${label}`} accessibilityValue={{ text: value ?? "اختاري" }}
-      accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.fieldBox, expanded && styles.focused, (pressed || disabled) && styles.dimmed]}>
-      <Txt kind="small" tone={value ? "ink" : "soft"} style={styles.flexText}>{value ?? "اختاري"}</Txt>
-      <ChevronDown size={16} color={color.inkSoft} aria-hidden />
-    </Pressable>
-  </View>;
-}
-
 export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing, origin, front: frontFace, registerClose }: {
   registerClose?: (close: (() => void) | null) => void; front?: React.ReactNode; origin?: Rect | null; editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
   onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined) => void; onReview: (statement: WalletStatement) => void;
@@ -127,8 +111,6 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const initialArea = existing?.area ?? editing?.area_id ?? suggestion?.id;
   const [area, setArea] = useState(initialArea ?? "");
   const [province, setProvince] = useState(catalog.areas.find((place) => place.id === initialArea)?.province_id ?? "");
-  const [search, setSearch] = useState("");
-  const [picker, setPicker] = useState<"province" | "region" | null>(null);
   const [step, setStep] = useState<"delivery" | "amount" | "confirm">(existing ? "confirm" : statement.settings?.fee == null ? "amount" : "delivery");
   // The step shown before this one: the amount step's meter rises once the hero has folded away (from delivery), after
   // the card has turned (on opening), or at once (back from the confirm step).
@@ -163,22 +145,23 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const place = catalog.areas.find((region) => region.id === area);
   const provinceName = catalog.provinces.find((region) => region.id === province)?.name;
   const destination = [provinceName, place?.name ?? editing?.area].filter(Boolean).join(" · ");
-  const regions = catalog.areas.filter((region) => (!province || region.province_id === province) && region.name.includes(search.trim()));
   const canSend = amount != null && (!!existing || (recipientValid && (!needsArea || !!place)));
   // Keyboard mode: the composer folds its hero while typing; the fields chain with the keyboard's next and done keys.
   const composer = useRef<ComposerHandle>(null);
-  const places = useRef<React.ComponentRef<typeof View>>(null);
+  const places = useRef<PlacePickerHandle>(null);
+  const insets = useSafeAreaInsets();
+  // Offered in the picker, never chosen for her: her saved pickup area, then the last one.
+  const placeIdeas = useMemo<PlaceSuggestion[]>(() => [
+    ...(preference.mode === "fixed" && preference.area ? [{ area: preference.area, tag: "منطقتك المحفوظة", tone: "gold" as const }] : []),
+    ...(statement.last_area ? [{ area: statement.last_area.id, tag: "سابقاً" }] : []),
+  ], [preference.mode, preference.area, statement.last_area]);
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const phoneInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const noteInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const amountInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const focusPhone = useRef(false);
-  // A select puts the keyboard away and opens its choices, brought into view once the hero has unfolded.
-  const openPicker = (kind: "province" | "region" | null) => {
-    if (kind) composer.current?.hideKeyboard();
-    setPicker(kind);
-    if (kind) composer.current?.reveal(places.current);
-  };
+  // The place sheet puts the keyboard away and folds the hero while it is up.
+  const openPicker = (kind: "province" | "region") => places.current?.open(kind === "region" ? "area" : "province");
   const switchToAlternatePhone = () => { focusPhone.current = true; setAlternatePhone(true); };
   useEffect(() => {
     if (!alternatePhone || !focusPhone.current) return;
@@ -190,7 +173,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     const gap = deliveryGap({ needsName: modern, nameValid: name.trim().length >= 2 && name.trim().length <= 100,
       needsProvince: !!catalog.provinces.length, provinceChosen: !!province, placeChosen: !!place,
       needsPhone: modern, phoneValid, noteValid: note.length <= 300 });
-    if (gap === "ready") { setError(""); setPicker(null); setStep("amount"); return; }
+    if (gap === "ready") { setError(""); setStep("amount"); return; }
     if (gap === "name") nameInput.current?.focus();
     else if (gap === "phone") { if (alternatePhone) phoneInput.current?.focus(); else switchToAlternatePhone(); }
     else if (gap === "note") noteInput.current?.focus();
@@ -315,7 +298,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     : success ? doneNote
     : step === "delivery" ? <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
       // The keyboard stays as it is: the amount field takes the focus on arrival.
-      setError(""); setPicker(null); setStep("amount");
+      setError(""); setStep("amount");
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
     : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
@@ -340,36 +323,15 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           value={name} onChangeText={setName} maxLength={100} autoComplete="name" inputRef={nameInput}
           returnKeyType="next" submitBehavior="submit"
           onSubmitEditing={() => (nextDeliveryField("name", { alternatePhone }) === "phone" ? phoneInput : noteInput).current?.focus()} />}
-        <View ref={places} collapsable={false} style={styles.places}>
-          {!!catalog.provinces.length && <PlaceField label="المحافظة" value={provinceName} expanded={picker === "province"}
-            onPress={() => openPicker(picker === "province" ? null : "province")} />}
-          <PlaceField label="منطقة التسليم" value={place?.name} expanded={picker === "region"} disabled={!!catalog.provinces.length && !province}
-            onPress={() => openPicker(picker === "region" ? null : "region")} />
-        </View>
-        {picker === "province" && <View style={styles.choices}>
-          {catalog.provinces.map((region) => <Chip key={region.id} active={province === region.id} title={region.name}
-            onPress={() => {
-              if (province !== region.id) setArea("");
-              setProvince(region.id);
-              setSearch("");
-              setPicker("region");
-            }} />)}
-        </View>}
-        {picker === "region" && <>
-          {regions.length > 6 || search ? <Field label="البحث عن منطقة" value={search} onChangeText={setSearch} /> : null}
-          <View style={styles.choices}>
-            {regions.map((region) => <Chip key={region.id} title={region.name} active={region.id === area}
-              onPress={() => {
-                setArea(region.id);
-                setProvince(region.province_id ?? "");
-                setFee(editing && region.id === editing.area_id ? editing.fee ?? 0 : statement.settings?.fee ?? 0);
-                setSearch("");
-                setPicker(null);
-                Keyboard.dismiss();
-              }} />)}
-          </View>
-          {!regions.length && <Txt kind="small" tone="soft">لا توجد مناطق مطابقة.</Txt>}
-        </>}
+        {/* The checkout's place sheet (owner, 3 December 2026): search over every area, the governorates, «غرس الدبوس». */}
+        <PlacePicker ref={places} provinces={catalog.provinces} areas={catalog.areas} province={province} area={area} suggestions={placeIdeas}
+          labels={{ area: "منطقة التسليم", chooseArea: "اختاري منطقة التسليم", title: "أين تستلمين المبلغ؟" }} onHaptic={haptic} bottomInset={insets.bottom}
+          onOpen={() => composer.current?.hideKeyboard()}
+          onChange={(nextProvince, nextArea) => {
+            setProvince(nextProvince);
+            setArea(nextArea);
+            setFee(editing && nextArea === editing.area_id ? editing.fee ?? 0 : statement.settings?.fee ?? 0);
+          }} />
         {modern && <>
           {alternatePhone
             ? <>
@@ -454,13 +416,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   step: { flex: 1, padding: space.sm, borderRadius: radius.sm },
   activeStep: { backgroundColor: color.surface },
   stepText: { fontFamily: font.bold, textAlign: "center" },
-  places: { ...rtlRow, alignItems: "stretch", gap: space.sm },
-  choices: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
   fieldGroup: { gap: space.xs },
-  placeField: { flex: 1, minWidth: 0, gap: space.xs },
   fieldBox: { ...rtlRow, minHeight: touch, gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.md,
     borderWidth: 1, borderColor: color.fieldLine, backgroundColor: color.surface },
-  focused: { borderColor: color.brand, backgroundColor: color.brandSoft },
   action: { minHeight: touch, minWidth: touch, justifyContent: "center", paddingHorizontal: space.xs },
   actionLabel: { fontFamily: font.bold, textAlign: "center" },
   dimmed: { opacity: 0.55 },

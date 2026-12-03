@@ -108,6 +108,12 @@ export function useSales(owner: string) {
     setArea(a);
     forget();
   };
+  // The next order starts with «اختاري المحافظة» and «اختاري المنطقة»: the last order's place is never carried over
+  // (owner, 3 December 2026). Her recent areas and the customer's are offered in the picker instead.
+  const clearPlace = () => {
+    setProvince("");
+    setArea("");
+  };
   const editCustomer = (c: Customer) => {
     setCustomer(c);
     forget();
@@ -184,6 +190,7 @@ export function useSales(owner: string) {
     setEstimate(null);
     changeCart([]);
     setCustomer(blankCustomer());
+    clearPlace();
     setChoiceState(blankChoice());
     return entry;
   }
@@ -259,6 +266,7 @@ export function useSales(owner: string) {
     setFromBalanceState(false);
     changeCart([]);
     setCustomer(blankCustomer());
+    clearPlace();
     setChoiceState(blankChoice());
     return id;
   }
