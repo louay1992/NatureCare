@@ -34,5 +34,14 @@ test('investment wallet: transfers, captain cash deposits and Sham Cash deposits
    await assert.rejects(one('select invest_admin_settings($1::jsonb)',[JSON.stringify({revision:now.revision-1,enabled:false})]),e=>e.code==='NC409');
    assert.equal((await one('select invest_admin_settings(null)')).enabled,true);
   });
+  await t.test('a captain cannot confirm more cash than the request asked for',async()=>{
+   await setting({cash_deposit_enabled:true,cash_deposit_min:10000});
+   const deposit=id(901);
+   await as('m1');await one('select invest_cash_deposit_submit($1,50000,$2,$3,$4,null)',[deposit,w.area,'Person m1','0911000080']);
+   await as('captain');
+   const error=await refused(one('select captain_confirm_invest_deposit($1,1,$2,$3)',[deposit,9000000,'خطأ إدخال']));
+   assert.match(error.message,/أكبر من المطلوب/);
+   assert.equal(await w.wallet('m1'),0);assert.equal(await w.custody('one'),0);
+  });
  }finally{await db.close();}
 });

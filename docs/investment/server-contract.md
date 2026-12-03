@@ -17,6 +17,12 @@ Arabic requirement sources: `requirements-matrix.ar.md` and `open-decisions.ar.m
   - SQLSTATE `NC409`: the record or its terms changed since the client read them (stale `revision`, new terms version,
     campaign moved on). Reload, show the new state, let the user decide again.
   - SQLSTATE `NC403`: the section or the channel is switched off, or the account is not eligible.
+  - **The master switch stops new money only.** With `enabled: false` new deposits, new participations and
+    `to_invest` transfers answer `NC403` (the transfer preview answers `allowed: false` with the reason). Reading
+    (statement, entries, deposits, receipts), cancelling, `to_wallet` transfers, a captain confirming cash already in
+    hand, an administrator deciding a Sham Cash request already sent, and corrections all stay open, so switching the
+    section off never strands money. `invest_home` still answers `enabled: false`; `invest_deposit_options` answers
+    both channels `enabled: false`.
   - Any other error: refuse and show the message.
   - `PGRST202` / `42883` (function missing): the server is older than the client. Treat the feature as not available.
 - **Idempotency.** Every write takes a UUID made by the client (`p_id` is the id of the record being created,
@@ -194,6 +200,18 @@ Statuses and labels:
 | shamcash | `confirmed` | تم اعتماد الإيداع | wallet + verified amount, once |
 | shamcash | `rejected` | رُفض الطلب | none (no external refund implied) |
 | shamcash | `cancelled` | أُلغي الطلب | none |
+
+Rules added after the independent review (3 December 2026):
+
+- A captain confirms the requested amount or less (less needs a reason). More than requested is refused («المبلغ
+  المستلم أكبر من المطلوب…»): extra cash needs a new request.
+- An administrator's verified reference accepts the same characters as the investor's (`A-Z a-z 0-9 . _ : / # -`;
+  Arabic and Persian digits are read as digits). Two references are the same transfer when their letters and digits
+  match, whatever the case and punctuation; destination codes are compared the same way.
+- `invest_admin_cash_deposit(…, 'reverse', …)` also corrects a confirmed **Sham Cash** deposit (wallet entry only, no
+  custody). A corrected approval frees its reference, so the transfer can be approved for its real owner.
+- In `events[]`, an administrator's note reaches the investor only on `needs_info`, `rejected`, `cancelled` and
+  `reversed`; the administration sees every note.
 
 A corrected cash deposit keeps `status: "confirmed"` and carries `reversed`; its wallet entry of kind
 `deposit_reversal` is in the statement.

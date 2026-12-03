@@ -153,7 +153,9 @@ begin
     or not public.subscription_is_current() or not public.owner_runtime_available() then
     raise exception using errcode = 'NC403', message = 'يتطلب حساب مبيعات فعالاً';
   end if;
-  if not (select enabled from naturecare_private.invest_settings where id) then
+  -- The master switch stops new requests only. Reading, cancelling, moving money back out and completing a request
+  -- already in transit stay open, so switching the section off never strands anyone's money.
+  if p_new and not (select enabled from naturecare_private.invest_settings where id) then
     raise exception using errcode = 'NC403', message = 'قسم الاستثمار غير مفعّل حالياً';
   end if;
   if p_new and naturecare_private.invest_role(a.user_id) is null then
@@ -285,7 +287,7 @@ begin
   if p_settings is null then return naturecare_private.invest_settings_json(); end if;
   if jsonb_typeof(p_settings) <> 'object' then raise exception 'إعدادات غير صالحة'; end if;
   select * into s from naturecare_private.invest_settings where id for update;
-  if (p_settings ->> 'revision') is null or (p_settings ->> 'revision') !~ '^[0-9]+$' or (p_settings ->> 'revision')::integer <> s.revision then
+  if (p_settings ->> 'revision') is null or (p_settings ->> 'revision') !~ '^[0-9]{1,9}$' or (p_settings ->> 'revision')::integer <> s.revision then
     raise exception using errcode = 'NC409', message = 'تغيّرت إعدادات الاستثمار. راجعها ثم أعد الحفظ.';
   end if;
   -- The allocation rule is an open decision: it is shown, never changed from here.
@@ -321,7 +323,8 @@ begin
   if n.shamcash_enabled and (n.shamcash_code is null or n.shamcash_name is null) then
     raise exception 'أدخل رمز حساب شام كاش واسم المستلم قبل تفعيل القناة';
   end if;
-  if n.cash_deposit_min < 0 or n.shamcash_min < 0 or (n.cash_deposit_max is not null and n.cash_deposit_max < greatest(n.cash_deposit_min, 0.01))
+  if 'NaN'::numeric in (n.cash_deposit_min, n.shamcash_min, coalesce(n.cash_deposit_max, 0), coalesce(n.shamcash_max, 0))
+    or n.cash_deposit_min < 0 or n.shamcash_min < 0 or (n.cash_deposit_max is not null and n.cash_deposit_max < greatest(n.cash_deposit_min, 0.01))
     or (n.shamcash_max is not null and n.shamcash_max < greatest(n.shamcash_min, 0.01)) then
     raise exception 'حدود مبلغ الإيداع غير صالحة';
   end if;
@@ -401,7 +404,7 @@ create table naturecare_private.invest_transfers(
   investment_before numeric(14,2) not null,
   investment_after numeric(14,2) not null,
   created_at timestamptz not null default clock_timestamp(),
-  check (financial_after >= 0 and investment_after >= 0),
+  check (investment_after >= 0 and (direction = 'to_wallet' or financial_after >= 0)),
   check (financial_before + investment_before = financial_after + investment_after)
 );
 create index invest_transfers_user on naturecare_private.invest_transfers(user_id, transfer_no);
@@ -462,14 +465,24 @@ create table naturecare_private.invest_deposits(
 );
 create index invest_deposits_user on naturecare_private.invest_deposits(user_id, deposit_no desc);
 create index invest_deposits_captain on naturecare_private.invest_deposits(captain_id, status) where channel = 'captain_cash';
-create index invest_deposits_reference on naturecare_private.invest_deposits(dest_code, lower(reference)) where channel = 'shamcash';
+-- What two spellings of one external reference (or of one destination code) share: letters and digits only, lower
+-- case, Arabic and Persian digits read as digits. 'TX-777', 'tx777' and '#TX-٧٧٧.' are one transfer.
+create function naturecare_private.invest_match_key(p_text text) returns text
+language sql immutable parallel safe set search_path = '' as $$
+  select regexp_replace(lower(translate(coalesce(p_text, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')), '[^a-z0-9]', '', 'g')
+$$;
+revoke all on function naturecare_private.invest_match_key(text) from public, anon, authenticated;
+create index invest_deposits_reference on naturecare_private.invest_deposits(naturecare_private.invest_match_key(dest_code),
+  naturecare_private.invest_match_key(reference)) where channel = 'shamcash';
 -- One open cash request per person.
 create unique index invest_deposits_one_open_cash on naturecare_private.invest_deposits(user_id)
   where channel = 'captain_cash' and status = 'pending';
 -- One external transfer is approved once: the same destination account and reference cannot be confirmed in two
 -- requests, whoever owns them and however many administrators press confirm together.
-create unique index invest_deposits_verified_reference on naturecare_private.invest_deposits(dest_code, lower(verified_reference))
-  where channel = 'shamcash' and status = 'confirmed';
+-- A corrected (reversed) approval frees the reference, so the transfer can be credited to its real owner.
+create unique index invest_deposits_verified_reference on naturecare_private.invest_deposits(
+  naturecare_private.invest_match_key(dest_code), naturecare_private.invest_match_key(verified_reference))
+  where channel = 'shamcash' and status = 'confirmed' and reversed_at is null;
 revoke all on naturecare_private.invest_deposits from public, anon, authenticated;
 
 create function naturecare_private.invest_wallet_json(p_user uuid) returns jsonb
@@ -562,6 +575,7 @@ begin
   if not (select transfers_enabled from naturecare_private.invest_settings where id) then return 'التحويل الداخلي متوقف حالياً'; end if;
   if p_amount is null or p_amount <= 0 or p_amount <> round(p_amount, 2) or p_amount > 9999999999.99 then return 'المبلغ غير صالح'; end if;
   if p_direction = 'to_invest' then
+    if not (select enabled from naturecare_private.invest_settings where id) then return 'قسم الاستثمار غير مفعّل حالياً'; end if;
     if naturecare_private.invest_role(p_user) is null then return 'الاستثمار متاح للمسوّقات والمشرفات المفعّلات فقط'; end if;
     if p_fin < p_amount then return 'المتاح في الرصيد المالي لا يكفي'; end if;
   elsif p_inv < p_amount then
@@ -608,7 +622,10 @@ begin
   end if;
   fin := naturecare_private.ledger_balance(a.user_id); inv := naturecare_private.invest_balance(a.user_id);
   why := naturecare_private.invest_transfer_block(a.user_id, p_direction, p_amount, fin, inv);
-  if why is not null then raise exception '%', why; end if;
+  if why is not null then
+    if why ~ 'متوقف|غير مفعّل' then raise exception using errcode = 'NC403', message = why; end if;
+    raise exception '%', why;
+  end if;
   d := case p_direction when 'to_invest' then p_amount else -p_amount end;
   insert into naturecare_private.invest_transfers(id, user_id, role, direction, amount, currency, financial_before, financial_after,
     investment_before, investment_after)
@@ -674,7 +691,7 @@ $$;
 -- A Sham Cash reference as compared: no spaces, Western digits.
 create function naturecare_private.invest_reference_key(p_text text) returns text
 language sql immutable set search_path = '' as $$
-  select nullif(translate(regexp_replace(coalesce(p_text, ''), '\s+', '', 'g'), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '')
+  select nullif(translate(regexp_replace(coalesce(p_text, ''), '\s+', '', 'g'), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '')
 $$;
 
 create function naturecare_private.invest_deposit_json(p_id uuid, p_admin boolean default false) returns jsonb
@@ -697,16 +714,18 @@ language sql stable security definer set search_path = '' as $$
       'reference', d.reference, 'declared_amount', d.declared_amount, 'proof_path', d.proof_path, 'submitted_at', d.submitted_at,
       'info_request', d.info_request, 'reject_reason', d.reject_reason, 'reviewed_at', d.reviewed_at) end,
     'events', coalesce((select jsonb_agg(jsonb_build_object('at', e.at, 'kind', e.action,
-        'label', naturecare_private.invest_deposit_event_label(d.channel, e.action), 'note', e.note,
+        'label', naturecare_private.invest_deposit_event_label(d.channel, e.action),
+        'note', case when p_admin or e.actor_kind <> 'admin' or e.action in ('needs_info','rejected','cancelled','reversed') then e.note end,
         'actor', case e.actor_kind when 'investor' then 'you' else e.actor_kind end) order by e.id)
       from naturecare_private.invest_events e where e.entity = 'deposit' and e.entity_id = d.id), '[]'::jsonb))
     || case when p_admin then jsonb_build_object('user_id', d.user_id, 'user_name', s.name, 'user_phone', s.phone, 'user_role', d.role,
       'captain_id', d.captain_id, 'custody_before', d.custody_before, 'custody_after', d.custody_after,
       'cancel_reason', d.cancel_reason, 'verified_reference', d.verified_reference,
       'duplicates', (select count(*) from naturecare_private.invest_deposits o where o.channel = 'shamcash' and d.channel = 'shamcash'
-        and o.id <> d.id and o.dest_code = d.dest_code
-        and (lower(o.reference) in (lower(d.reference), lower(d.verified_reference))
-          or lower(o.verified_reference) in (lower(d.reference), lower(d.verified_reference)))))
+        and o.id <> d.id
+        and naturecare_private.invest_match_key(o.dest_code) = naturecare_private.invest_match_key(d.dest_code)
+        and (naturecare_private.invest_match_key(o.reference) in (naturecare_private.invest_match_key(d.reference), naturecare_private.invest_match_key(d.verified_reference))
+          or naturecare_private.invest_match_key(o.verified_reference) in (naturecare_private.invest_match_key(d.reference), naturecare_private.invest_match_key(d.verified_reference)))))
       else '{}'::jsonb end
   from naturecare_private.invest_deposits d
     left join public.delivery_areas a on a.id = d.area_id left join public.delivery_provinces p on p.id = a.province_id
@@ -790,14 +809,14 @@ declare a naturecare_private.staff_accounts := naturecare_private.invest_actor(f
 begin
   select * into s from naturecare_private.invest_settings where id;
   return jsonb_build_object('currency', naturecare_private.currency_label(),
-    'cash', jsonb_build_object('enabled', s.cash_deposit_enabled, 'min', s.cash_deposit_min, 'max', s.cash_deposit_max,
+    'cash', jsonb_build_object('enabled', s.enabled and s.cash_deposit_enabled, 'min', s.cash_deposit_min, 'max', s.cash_deposit_max,
       'areas', coalesce((select jsonb_agg(jsonb_build_object('id', ar.id, 'name', ar.name, 'province', p.name) order by p.name, ar.name)
         from public.delivery_areas ar join public.delivery_provinces p on p.id = ar.province_id
         where naturecare_private.area_captain(ar.id) is not null), '[]'::jsonb),
       'contact', jsonb_build_object('name', a.name, 'phone', a.phone),
       'last_area_id', (select d.area_id from naturecare_private.invest_deposits d where d.user_id = a.user_id
         and d.channel = 'captain_cash' and naturecare_private.area_captain(d.area_id) is not null order by d.deposit_no desc limit 1)),
-    'shamcash', jsonb_build_object('enabled', s.shamcash_enabled and s.shamcash_code is not null and s.shamcash_name is not null,
+    'shamcash', jsonb_build_object('enabled', s.enabled and s.shamcash_enabled and s.shamcash_code is not null and s.shamcash_name is not null,
       'min', s.shamcash_min, 'max', s.shamcash_max),
     'open', (select jsonb_build_object('cash', count(*) filter (where channel = 'captain_cash'),
         'shamcash', count(*) filter (where channel = 'shamcash'))
@@ -1135,10 +1154,10 @@ begin
   if d.status <> 'pending' or d.revision is distinct from p_revision then
     raise exception using errcode = 'NC409', message = 'تغيّر طلب الإيداع. حدّث القائمة.';
   end if;
-  if not (select enabled from naturecare_private.invest_settings where id) then
-    raise exception using errcode = 'NC403', message = 'قسم الاستثمار غير مفعّل حالياً';
-  end if;
   got := naturecare_private.invest_amount(p_received);
+  -- Less than requested is recorded as received, with a reason. More is never credited here: one mistyped figure would
+  -- create money the investor can move out before anyone notices; extra cash goes through a new request.
+  if got > d.amount then raise exception 'المبلغ المستلم أكبر من المطلوب في الطلب. الزيادة تحتاج طلب إيداع جديداً.'; end if;
   if got <> d.amount and why is null then raise exception 'اكتب سبب اختلاف المبلغ المستلم عن المطلوب'; end if;
   if length(coalesce(why, '')) > 300 then raise exception 'سبب الاختلاف أطول من المسموح'; end if;
   eid := naturecare_private.invest_add(d.user_id, 'cash_deposit', got, 'deposit', d.id,
@@ -1215,9 +1234,10 @@ language sql stable security definer set search_path = '' as $$
     'duplicate_rows', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'reference', 'NC-DEP-' || o.deposit_no,
         'user_name', s.name, 'status', o.status, 'amount', coalesce(o.confirmed_amount, o.declared_amount, o.amount)) order by o.deposit_no)
       from naturecare_private.invest_deposits o left join naturecare_private.staff_accounts s on s.user_id = o.user_id
-      where o.channel = 'shamcash' and d.channel = 'shamcash' and o.id <> d.id and o.dest_code = d.dest_code
-        and (lower(o.reference) in (lower(d.reference), lower(d.verified_reference))
-          or lower(o.verified_reference) in (lower(d.reference), lower(d.verified_reference)))), '[]'::jsonb))
+      where o.channel = 'shamcash' and d.channel = 'shamcash' and o.id <> d.id
+        and naturecare_private.invest_match_key(o.dest_code) = naturecare_private.invest_match_key(d.dest_code)
+        and (naturecare_private.invest_match_key(o.reference) in (naturecare_private.invest_match_key(d.reference), naturecare_private.invest_match_key(d.verified_reference))
+          or naturecare_private.invest_match_key(o.verified_reference) in (naturecare_private.invest_match_key(d.reference), naturecare_private.invest_match_key(d.verified_reference)))), '[]'::jsonb))
   from naturecare_private.invest_deposits d where d.id = p_id
 $$;
 revoke all on function naturecare_private.invest_admin_deposit_json(uuid) from public, anon, authenticated;
@@ -1245,7 +1265,7 @@ begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if p_action is null or p_action not in ('confirm','need_info','reject') then raise exception 'إجراء غير صالح'; end if;
   seen := naturecare_private.invest_request_seen(p_request, 'shamcash:' || p_action,
-    concat_ws('|', p_id, p_amount, ref, memo));
+    jsonb_build_array(p_id, p_revision, p_amount, ref, memo)::text);
   if seen is not null then return seen; end if;
   select * into d from naturecare_private.invest_deposits where id = p_id and channel = 'shamcash' for update;
   if not found then raise exception 'الطلب غير موجود'; end if;
@@ -1255,11 +1275,16 @@ begin
   if length(coalesce(memo, '')) > 600 then raise exception 'النص أطول من المسموح'; end if;
   if p_action = 'confirm' then
     if d.status <> 'pending_review' then raise exception 'يُعتمد الطلب وهو بانتظار التحقق فقط'; end if;
-    if not (select enabled from naturecare_private.invest_settings where id) then
-      raise exception using errcode = 'NC403', message = 'قسم الاستثمار غير مفعّل حالياً';
-    end if;
     amt := naturecare_private.invest_amount(p_amount);
-    if ref is null or length(ref) < 3 or length(ref) > 80 then raise exception 'أدخل رقم عملية التحويل الذي تحققت منه'; end if;
+    if ref is null or length(ref) > 80 or ref !~ '^[A-Za-z0-9._:/#-]+$' or length(naturecare_private.invest_match_key(ref)) < 3 then
+      raise exception 'أدخل رقم عملية التحويل الذي تحققت منه بأحرف وأرقام إنجليزية';
+    end if;
+    if exists (select 1 from naturecare_private.invest_deposits o where o.channel = 'shamcash' and o.status = 'confirmed'
+        and o.reversed_at is null and o.id <> d.id
+        and naturecare_private.invest_match_key(o.dest_code) = naturecare_private.invest_match_key(d.dest_code)
+        and naturecare_private.invest_match_key(o.verified_reference) = naturecare_private.invest_match_key(ref)) then
+      raise exception 'هذا التحويل معتمد في طلب آخر. لا يُعتمد التحويل الخارجي نفسه مرتين.';
+    end if;
     eid := naturecare_private.invest_add(d.user_id, 'shamcash_deposit', amt, 'deposit', d.id, 'إيداع شام كاش NC-DEP-' || d.deposit_no,
       'invdep:' || d.id);
     if eid is null then raise exception 'سُجّل هذا الإيداع من قبل'; end if;
@@ -1306,9 +1331,10 @@ declare d naturecare_private.invest_deposits; seen jsonb; pl jsonb := coalesce(p
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if p_action is null or p_action not in ('assign','cancel','reverse') then raise exception 'إجراء غير صالح'; end if;
-  seen := naturecare_private.invest_request_seen(p_request, 'cash:' || p_action, concat_ws('|', p_id, pl::text));
+  seen := naturecare_private.invest_request_seen(p_request, 'cash:' || p_action, jsonb_build_array(p_id, p_revision, pl)::text);
   if seen is not null then return seen; end if;
-  select * into d from naturecare_private.invest_deposits where id = p_id and channel = 'captain_cash' for update;
+  -- Assigning and cancelling belong to cash requests; correcting a credited deposit serves both channels.
+  select * into d from naturecare_private.invest_deposits where id = p_id and (channel = 'captain_cash' or p_action = 'reverse') for update;
   if not found then raise exception 'الطلب غير موجود'; end if;
   if d.revision is distinct from p_revision then
     raise exception using errcode = 'NC409', message = 'تغيّر الطلب منذ فتحه. راجعه ثم أعد المحاولة.';
@@ -1316,7 +1342,8 @@ begin
   if length(coalesce(why, '')) > 300 then raise exception 'السبب أطول من المسموح'; end if;
   if p_action = 'assign' then
     if d.status <> 'pending' then raise exception 'يُسند الطلب قبل استلامه فقط'; end if;
-    select id into cap from public.captains where id = nullif(pl ->> 'captain_id', '')::uuid and active;
+    if coalesce(pl ->> 'captain_id', '') !~ '^[0-9a-fA-F-]{36}$' then raise exception 'اختر كابتناً فعالاً'; end if;
+    select id into cap from public.captains where id = (pl ->> 'captain_id')::uuid and active;
     if cap is null then raise exception 'اختر كابتناً فعالاً'; end if;
     if cap is distinct from d.captain_id then
       update naturecare_private.invest_deposits set captain_id = cap, revision = revision + 1, updated_at = now() where id = d.id;
@@ -1346,15 +1373,19 @@ begin
     eid := naturecare_private.invest_add(d.user_id, 'deposit_reversal', -d.confirmed_amount, 'deposit', d.id,
       'تصحيح إيداع NC-DEP-' || d.deposit_no, 'invdep-rev:' || d.id);
     if eid is null then raise exception 'صُحّح هذا الإيداع من قبل'; end if;
-    perform pg_advisory_xact_lock(61383, hashtext(d.captain_id::text));
-    insert into naturecare_private.custody_entries(captain_id, at, kind, amount, currency, note, invest_deposit_id)
-    values (d.captain_id, clock_timestamp(), 'invest_deposit_reversal', -d.confirmed_amount, d.currency,
-      'تصحيح إيداع محفظة NC-DEP-' || d.deposit_no, d.id);
+    if d.channel = 'captain_cash' then
+      perform pg_advisory_xact_lock(61383, hashtext(d.captain_id::text));
+      insert into naturecare_private.custody_entries(captain_id, at, kind, amount, currency, note, invest_deposit_id)
+      values (d.captain_id, clock_timestamp(), 'invest_deposit_reversal', -d.confirmed_amount, d.currency,
+        'تصحيح إيداع محفظة NC-DEP-' || d.deposit_no, d.id);
+    end if;
     update naturecare_private.invest_deposits set reversed_at = now(), reverse_reason = why, reversal_entry_id = eid,
       revision = revision + 1, updated_at = now() where id = d.id;
     perform naturecare_private.invest_log('admin', 'deposit', d.id, 'reversed', why, jsonb_build_object('amount', d.confirmed_amount));
-    perform naturecare_private.notify_captain(d.captain_id, 'invest_deposit', 'warning', 'صُحّح إيداع محفظة NC-DEP-' || d.deposit_no,
-      'خُصم ' || naturecare_private.invest_money(d.confirmed_amount) || ' من عهدتك بقرار الإدارة. السبب: ' || why);
+    if d.channel = 'captain_cash' then
+      perform naturecare_private.notify_captain(d.captain_id, 'invest_deposit', 'warning', 'صُحّح إيداع محفظة NC-DEP-' || d.deposit_no,
+        'خُصم ' || naturecare_private.invest_money(d.confirmed_amount) || ' من عهدتك بقرار الإدارة. السبب: ' || why);
+    end if;
     perform naturecare_private.invest_notify(d.user_id, 'invdep' || d.deposit_no, 'صُحّح إيداعك',
       'خُصم ' || naturecare_private.invest_money(d.confirmed_amount) || ' من محفظة استثماراتك للطلب NC-DEP-' || d.deposit_no || '. السبب: ' || why);
   end if;
@@ -1411,9 +1442,6 @@ begin
     raise exception 'المبلغ غير صالح';
   end if;
   if why is null or length(why) > 300 then raise exception 'اكتب سبب التصحيح'; end if;
-  if not (select enabled from naturecare_private.invest_settings where id) then
-    raise exception using errcode = 'NC403', message = 'قسم الاستثمار غير مفعّل حالياً';
-  end if;
   eid := naturecare_private.invest_add(p_user, 'admin_adjust', p_amount, 'adjust', p_id, why, 'invadj:' || p_id);
   select * into e from naturecare_private.invest_entries where dedupe_key = 'invadj:' || p_id;
   if eid is null then
@@ -1464,7 +1492,8 @@ begin
   if parts[1] = 'channel' then
     if array_length(parts, 1) <> 2 or parts[2] = '' then return false; end if;
     if p_write then return public.is_admin(); end if;
-    return public.is_admin() or exists (select 1 from naturecare_private.staff_accounts where user_id = me);
+    return public.is_admin() or exists (select 1 from naturecare_private.staff_accounts
+      where user_id = me and role in ('marketer','supervisor','manager','deputy'));
   end if;
   if array_length(parts, 1) <> 3 or parts[3] = '' then return false; end if;
   if not p_write and public.is_admin() then return true; end if;
@@ -1496,6 +1525,18 @@ do $$begin
     execute $q$create policy nc_invest_proof_anon_guard on storage.objects as restrictive for all to anon
       using(bucket_id <> 'invest-deposit-proofs') with check(bucket_id <> 'invest-deposit-proofs')$q$;
   end if;
+end $$;
+
+-- Private helpers are reached only through the public functions above: no role executes them directly, including
+-- the ones this file redefined (a redefinition returns to the default grant).
+do $$declare f record; begin
+  for f in select p.oid::regprocedure as sig from pg_catalog.pg_proc p
+    where p.pronamespace = 'naturecare_private'::regnamespace
+      and (p.proname like 'invest\_%' or p.proname in ('custody_title','custody_row_json','rebuild_custody','round_summary',
+        'statement_json','statement_json_before_invest','captain_account_overview_before_invest'))
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+  end loop;
 end $$;
 
 notify pgrst, 'reload schema';
