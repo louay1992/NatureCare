@@ -46,14 +46,24 @@ const DATASETS = {
 };
 const DATA = process.env.PLACE_DATA || "usual";
 
+// Entries meant for "today" stay inside today's Damascus day whatever hour the journey runs at (two hours ago is
+// yesterday at 01:00 in Damascus): their offsets shrink, in order, to fit the part of the day that has passed.
+function todayShare(span) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", hour: "numeric", minute: "numeric", hourCycle: "h23" })
+    .formatToParts(new Date()).map((p) => [p.type, p.value]));
+  return Math.max(0.001, Math.min(1, (Number(parts.hour) * 60 + Number(parts.minute) - 1) / span));
+}
+
 function createPlaceFixture() {
   const now = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60000).toISOString();
+  // Order 401 (five hours ago) is the customer's order "earlier today" that the review step asks about.
+  const share = todayShare(5 * 60);
   const places = DATASETS[DATA];
   const provinces = Object.keys(places).map((name, i) => ({ id: "pv" + i, name }));
   const areas = provinces.flatMap((province) => places[province.name].map((name, i) => ({ id: `${province.id}-a${i}`, name, province_id: province.id, delivery_fee: 5000 })));
   const areaId = (province, name) => areas.find((a) => a.name === name && a.province_id === provinces.find((p) => p.name === province).id).id;
   const order = (id, no, minutesAgo, phone, name, province, area) => ({ id, order_no: no, status: "delivered", customer_name: name, customer_phone: phone,
-    customer_address: area, created_at: now(minutesAgo), delivery_fee: 5000, items_total: 50000, total: 55000, assignment_reason: null, province, area,
+    customer_address: area, created_at: now(minutesAgo * share), delivery_fee: 5000, items_total: 50000, total: 55000, assignment_reason: null, province, area,
     area_id: areaId(province, area), items: [{ product_id: "p1", name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] });
   const state = {
     areaId, quotes: [], submits: [],
