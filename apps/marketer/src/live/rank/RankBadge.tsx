@@ -14,8 +14,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { AccessibilityInfo, AppState, Dimensions, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, {
-  cancelAnimation, Easing, FadeIn, interpolateColor, ReduceMotion, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue,
-  withSequence, withTiming, type DerivedValue,
+  cancelAnimation, Easing, FadeIn, interpolateColor, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion,
+  useSharedValue, withSequence, withTiming, type DerivedValue, type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { usePalette, useTextScale, useThemeName } from "../../design/Theme";
@@ -88,12 +88,15 @@ export type RankBadgeProps = {
   touchToken?: number;
   /** Overrides the system's reduced-motion setting (review gallery). */
   reduced?: boolean;
+  /** The line right under a compact badge (her team on the identity card): the badge writes how far it has given way
+   * to the floating «وصلتِ إلى …» (0..1), so the screen fades it out before the line shows and back once it has gone. */
+  under?: SharedValue<number>;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
 
 export function RankBadge({ rank, size = "compact", tone = "surface", slot, priority = 1, loading = false, failed = false, onPress, caption,
-  playToken, scene: chosenScene, upgradeFrom, upgradeToken, onUpgradeEnd, touchToken, reduced: reducedProp, style, testID }: RankBadgeProps) {
+  playToken, scene: chosenScene, upgradeFrom, upgradeToken, onUpgradeEnd, touchToken, reduced: reducedProp, under, style, testID }: RankBadgeProps) {
   const palette = usePalette();
   const theme = useThemeName();
   const textScale = useTextScale();
@@ -345,8 +348,11 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const lineD = useDerivedValue(() => (motion.mode.get() === 1 ? upgradeTitle(motion.up.get(), motion.calm.get() === 1).line : 0));
   const lineReveal = useDerivedValue(() => (motion.calm.get() === 1 ? 1 : lineD.get()));
   const lineStyle = useAnimatedStyle(() => ({ opacity: motion.calm.get() === 1 ? lineD.get() : lineD.get() > 0.001 ? 1 : 0 }));
-  // The caption it covers is gone before any of the line shows, and comes back only once the line has gone.
-  const captionStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 - upgradeTitle(motion.up.get(), motion.calm.get() === 1).cover : 1 }));
+  // The caption it covers (or the screen's line under the badge) is gone before any of the line shows, and comes back
+  // only once the line has gone.
+  const coverD = useDerivedValue(() => (motion.mode.get() === 1 ? upgradeTitle(motion.up.get(), motion.calm.get() === 1).cover : 0));
+  const captionStyle = useAnimatedStyle(() => ({ opacity: 1 - coverD.get() }));
+  useAnimatedReaction(() => coverD.get(), (v, before) => { if (under && v !== before) under.set(v); }, [under]);
   const sprigStyle = useAnimatedStyle(() => ({ opacity: motion.mode.get() === 1 ? 1 : scenePose(symbol, motion.scene.get(), "sprig", motion.p.get()).o * motion.hush.get() }));
   const band = Math.max(8, disc * 0.3);
   const shineStyle = useAnimatedStyle(() => {

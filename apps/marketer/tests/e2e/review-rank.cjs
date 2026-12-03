@@ -233,10 +233,28 @@ async function runRankReview({ page, shot, fixture, out }) {
   const early = frames.filter((f) => f.phase !== "upgrade" && (f.fresh || f.symbol !== "flower"));
   assert.ok(frames.length > 10, `the frames before the upgrade were sampled (${frames.length})`);
   assert.deepEqual(early.slice(0, 3), [], `the new rank never shows before its upgrade (${early.length} of ${frames.length} frames)`);
+  // The team line under the badge gives way to «وصلتِ إلى …» before it shows and comes back once it has gone: the two
+  // never share the place (the line floats over the team line).
+  await page.evaluate((s) => {
+    const frames = (window.__rankLine = []);
+    const seen = (n) => { let o = 1; for (; n && n !== document.body; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
+    const leaf = (text) => [...document.querySelectorAll("div,span")].find((n) => n.childElementCount === 0 && n.textContent === text);
+    const tick = () => {
+      const phase = document.querySelector(s)?.getAttribute("data-rank-phase");
+      const line = leaf("وصلتِ إلى محترفة"), team = leaf("فريق دمشق · دمشق");
+      frames.push([line ? seen(line) : 0, team ? seen(team) : -1]);
+      if (phase === "upgrade") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, sel(account));
   await page.getByText("وصلتِ إلى محترفة", { exact: true }).waitFor({ timeout: 1800 });
   await snap("05-account-upgrade");
   await steady(page, targets, reduced ? 600 : 1200, "account upgrade");
   await waitPhase(page, account, "rest", 3000);
+  const shared = await page.evaluate(() => window.__rankLine);
+  assert.ok(shared.some(([line]) => line > 0), "the line was sampled while it showed");
+  assert.ok(shared.every(([, team]) => team >= 0), "the team line stays on the card");
+  assert.deepEqual(shared.filter(([line, team]) => line > 0 && team > 0.01).slice(0, 3), [], "the team line is gone whenever «وصلتِ إلى …» shows");
   const upgraded = await read(page, account);
   assert.equal(upgraded.symbol, "wreath");
   await page.getByRole("button", { name: "رتبتك محترفة، عرض التفاصيل", exact: true }).waitFor();

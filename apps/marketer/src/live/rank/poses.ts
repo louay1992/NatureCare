@@ -443,8 +443,8 @@ export function upgradeLeavePose(from: RankSymbol, to: RankSymbol, part: string,
 export function upgradeTitle(u: number, calm = false) {
   "worklet";
   if (u >= 1) return { before: 0, after: 1, line: 0, cover: 0 };
-  if (calm) return { before: 1 - seg(u, 0, 0.05), after: seg(u, 0.05, 0.11), line: seg(u, 0.05, 0.11) * (1 - seg(u, 0.88, 0.94)),
-    cover: seg(u, 0, 0.05) * (1 - seg(u, 0.95, 1)) };
-  return { before: 1 - eo(seg(u, 0.42, 0.5)), after: eo(seg(u, 0.49, 0.62)), line: eo(seg(u, 0.5, 0.62)) * (1 - seg(u, 0.88, 0.96)),
-    cover: eo(seg(u, 0.42, 0.5)) * (1 - seg(u, 0.96, 1)) };
+  if (calm) return { before: 1 - seg(u, 0, 0.05), after: seg(u, 0.05, 0.11), line: seg(u, 0.05, 0.11) * (1 - seg(u, 0.86, 0.92)),
+    cover: seg(u, 0, 0.05) * (1 - seg(u, 0.93, 1)) };
+  return { before: 1 - eo(seg(u, 0.42, 0.5)), after: eo(seg(u, 0.49, 0.62)), line: eo(seg(u, 0.5, 0.62)) * (1 - seg(u, 0.86, 0.94)),
+    cover: eo(seg(u, 0.42, 0.5)) * (1 - seg(u, 0.94, 1)) };
 }

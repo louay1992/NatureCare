@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Coins, Eye, EyeOff, SlidersHorizontal, TrendingUp, UserRound, Wallet } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { usePalette, useCorners, useTextScale, themedStyles } from "../../design/Theme";
@@ -33,6 +33,9 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
   const { width, fontScale } = useWindowDimensions();
   const textScale = useTextScale();
   const mask = hidden || locked;
+  // The team line gives way to the badge's floating «وصلتِ إلى …» and comes back once it has gone.
+  const underRank = useSharedValue(0);
+  const teamStyle = useAnimatedStyle(() => ({ opacity: 1 - underRank.get() }));
   const pending = overview.loading ? "جارٍ التحميل…" : "غير متاح";
   const money = (amount?: number) => mask ? "••••" : amount == null ? pending : formatMoney(amount);
   const detailed = options.style !== "minimal";
@@ -63,8 +66,8 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
     <View style={[styles.avatar, { backgroundColor: color.brandSoft }]}>{photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" accessibilityLabel="الصورة الشخصية" /> : <UserRound size={24} color={color.brand} aria-hidden />}</View>
     <View style={styles.flex}><Txt kind={profileFirst ? "heading" : "body"} tone="onHero" style={styles.bold}>{profile.name}</Txt>
       {rank && <RankBadge rank={rank.rank} loading={rank.loading} failed={rank.failed} tone="hero" slot={preview ? undefined : "account"} priority={1}
-        onPress={preview ? null : undefined} style={styles.rank} testID={preview ? "rank-badge-card-preview" : "rank-badge-account"} />}
-      <Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></View>
+        onPress={preview ? null : undefined} style={styles.rank} under={underRank} testID={preview ? "rank-badge-card-preview" : "rank-badge-account"} />}
+      <Animated.View style={teamStyle}><Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></Animated.View></View>
   </View>;
   return <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
   <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.hero, { borderRadius: corners.xl }]}>
