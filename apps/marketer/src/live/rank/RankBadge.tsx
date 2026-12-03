@@ -152,6 +152,18 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const press = useRef<ViewRef>(null);
   const mounted = useRef(true);
 
+  // ---- layers only while something moves ----
+  // At rest the symbol is one flat SVG (RankSymbol.tsx); its parts become animated layers only while a scene, an
+  // upgrade, a touch, the wait on its core or the quiet appearance after it runs, then fold back into one drawing.
+  const [awake, setAwake] = useState(false);
+  const sleep = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Keeps the layers for `ms` (or until a play ends). */
+  const wake = useCallback((ms?: number) => {
+    clearTimeout(sleep.current);
+    setAwake(true);
+    if (ms !== undefined) sleep.current = setTimeout(() => { if (mounted.current) setAwake(false); }, ms);
+  }, []);
+
   // ---- plays ----
   const end = useCallback((id: number, completed = true) => {
     const current = playing.current;
@@ -164,7 +176,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     motion.up.set(1);
     motion.mode.set(0);
     motion.calm.set(0);
-    if (mounted.current) { setFrom(null); setPhase("rest"); }
+    clearTimeout(sleep.current);
+    if (mounted.current) { setFrom(null); setPhase("rest"); setAwake(false); }
     current.done?.(completed);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- shared values are stable
 
@@ -263,10 +276,12 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
 
   const pressIn = useCallback(() => {
     if (playing.current || live.current.reduced) return;
+    wake();
     motion.touch.set(withTiming(1, { duration: 150, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pressOut = useCallback(() => {
     if (playing.current || live.current.reduced) return;
+    wake(RANK_TIMING.sweep + 80);
     motion.touch.set(withTiming(0, { duration: 230, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.Never }));
     const s = live.current.symbol;
     if (s === "wreath" || s === "medal") { motion.sweep.set(0); motion.sweep.set(withTiming(1, { duration: RANK_TIMING.sweep, ...LINEAR })); }
@@ -305,6 +320,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     if (!touchToken || playing.current) return;
     const quick = live.current.reduced;
     if (quick) return;
+    wake(RANK_TIMING.sweep + 80);
     motion.touch.set(withSequence(withTiming(1, { duration: 150, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
       withTiming(0, { duration: 230, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.Never })));
     if (symbol === "wreath" || symbol === "medal") { motion.sweep.set(0); motion.sweep.set(withTiming(1, { duration: RANK_TIMING.sweep, ...LINEAR })); }
@@ -321,6 +337,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
       mounted.current = false;
       clearTimeout(timer.current);
       clearTimeout(opening.current);
+      clearTimeout(sleep.current);
       cancelAnimation(motion.p); cancelAnimation(motion.up); cancelAnimation(motion.touch); cancelAnimation(motion.sweep);
       playing.current = null;
     };
@@ -361,13 +378,18 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     && (staged ? stage!.pending && !held && settledVisit !== visitKey : waiting && !reduced);
   const wasVeiled = useRef(false);
   useLayoutEffect(() => {
-    if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); hushed.current = true; }
+    // How long the layers stay: through the wait (until a play ends), or through the quiet appearance.
+    let keep: number | "play" | null = null;
+    if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); hushed.current = true; keep = "play"; }
     // The scene went elsewhere (or nothing plays): the motif and the name appear quietly.
     else if (wasVeiled.current && !playing.current) {
       hushed.current = false;
+      keep = RANK_TIMING.fade + 80;
       motion.hush.set(withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
     }
     wasVeiled.current = veiled;
+    // Before paint, so the waiting badge never folds into its complete flat drawing for a frame.
+    if (keep !== null) wake(keep === "play" ? undefined : keep);
   }, [veiled]); // eslint-disable-line react-hooks/exhaustive-deps -- shared values are stable
   useEffect(() => {
     if (!veiled) return;
@@ -375,6 +397,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const t = setTimeout(() => setSettledVisit(visitKey), 450);
     return () => clearTimeout(t);
   }, [veiled, visitKey]);
+
+  const layered = phase !== "rest" || veiled || awake;
 
   // ---- animated styles ----
   const titleD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : titlePose(symbol, motion.scene.get(), motion.p.get()).d));
@@ -422,7 +446,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     color: colors.subtitle, textAlign: size === "hero" ? "center" : "right", writingDirection: "rtl",
   };
   const reachedLine = rank ? `وصلتِ إلى ${rank.tier.title}` : "";
-  const dataSet = { dataSet: { rankPhase: phase, rankScene: shownScene ?? "", rankPlays: String(plays), rankSymbol: rank ? symbol : "", rankVeiled: veiled ? "1" : "0" } };
+  const dataSet = { dataSet: { rankPhase: phase, rankScene: shownScene ?? "", rankPlays: String(plays), rankSymbol: rank ? symbol : "", rankVeiled: veiled ? "1" : "0", rankLayered: layered ? "1" : "0" } };
   const open = onPress === undefined ? () => live.current.stage?.open(press) : onPress;
 
   if (!rank) {
@@ -453,13 +477,13 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     </Animated.View>}
   </View>;
   const symbolView = <View style={{ width: disc, height: disc }}>
-    <RankSymbolArt key={symbol} symbol={symbol} size={disc} colors={colors} motion={motion} />
+    <RankSymbolArt key={symbol} symbol={symbol} size={disc} colors={colors} motion={layered ? motion : undefined} />
     {from && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <RankSymbolArt symbol={from.symbol} size={disc} colors={fromColors} bare motion={motion} leaving={symbol} />
     </View>}
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: disc / 2, overflow: "hidden" }]}>
+    {layered && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: disc / 2, overflow: "hidden" }]}>
       <Animated.View style={[{ position: "absolute", top: -disc * 0.3, left: 0, width: band, height: disc * 1.6, backgroundColor: "rgba(255,255,255,0.42)" }, shineStyle]} />
-    </View>
+    </View>}
   </View>;
   const sprig = size !== "compact" && <View style={[styles.ornament, size === "hero" && { alignSelf: "center" }]}>
     {symbol === "twig" && <Animated.View style={sprigStyle}><Sprig colors={colors} width={size === "hero" ? 60 : 48} progress={sprigD} /></Animated.View>}

@@ -90,7 +90,8 @@ function AnimatedLayer({ symbol, leaving, layer, size, colors, motion, id }: { s
     }
     return { opacity: o, transform: [{ translateX: q.x * k }, { translateY: q.y * k }, { rotate: `${r}deg` }, { scale: q.s * t.s }] };
   });
-  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, origin(layer), style]}>
+  // A part with no moving parts inside is cached as a texture on Android while it moves, so a frame only composites it.
+  return <Animated.View pointerEvents="none" renderToHardwareTextureAndroid={!layer.children?.length} style={[StyleSheet.absoluteFill, origin(layer), style]}>
     {layer.shapes.length > 0 && <Svg width={size} height={size} viewBox="0 0 48 48" style={StyleSheet.absoluteFill}>
       {layer.shapes.map((shape, i) => <ShapeView key={i} shape={shape} colors={colors} gradient={`${id}${layer.part}${i}`} />)}
     </Svg>}
@@ -113,7 +114,8 @@ function WholeGroup({ symbol, leaving, size, motion, children }: { symbol: Symbo
 const PASSING = new Set(["drop", "glow", "sparkA", "sparkB", "glint", "rimLight"]);
 const flatten = (layers: Layer[]): Layer[] => layers.flatMap((l) => (PASSING.has(l.part) ? [] : [l, ...flatten(l.children ?? [])]));
 
-/** One symbol on its round tile. Without `motion` it is drawn at rest as one SVG (the ladder in «رتبتي»). The tile
+/** One symbol on its round tile. Without `motion` it is drawn at rest as one SVG (a badge at rest, the ladder in «رتبتي»),
+ * with the same parts in the same order as the layers' rest pose, so folding the layers into it changes no pixel. The tile
  * clips, so the twig can rise from below its edge. `bare` leaves out the tile colour (a symbol laid over another one);
  * `leaving` draws it as the previous symbol of an upgrade, transforming into that new symbol. */
 export const RankSymbolArt = memo(function RankSymbolArt({ symbol, size, colors, motion, bare = false, leaving }: {

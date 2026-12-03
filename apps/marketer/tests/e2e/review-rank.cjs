@@ -52,6 +52,8 @@ const read = (page, id) => page.evaluate((s) => {
   return e && { phase: e.getAttribute("data-rank-phase"), scene: e.getAttribute("data-rank-scene"), plays: Number(e.getAttribute("data-rank-plays")),
     symbol: e.getAttribute("data-rank-symbol"), veiled: e.getAttribute("data-rank-veiled") };
 }, sel(id));
+/** How many SVG drawings the badge holds: one flat drawing at rest, a layer per part while something moves. */
+const drawings = (page, id) => page.evaluate((s) => document.querySelector(s)?.querySelectorAll("svg").length ?? -1, sel(id));
 const waitPhase = (page, id, phase, timeout = 4000) => page.waitForFunction(([s, p]) => document.querySelector(s)?.getAttribute("data-rank-phase") === p,
   [sel(id), phase], { timeout, polling: 16 });
 const boxes = (page, targets) => page.evaluate((list) => list.map(([kind, value]) => {
@@ -202,6 +204,7 @@ async function runRankReview({ page, shot, fixture, out }) {
     await tab("حسابي").click();
     await page.locator(sel(account)).scrollIntoViewIfNeeded();
     await waitPhase(page, account, "entrance");
+    if (!reduced) assert.ok(await drawings(page, account) > 2, "while its scene plays, the symbol's parts are separate layers");
     const waited = (await stopWatching(page)).filter((f) => f.phase !== "entrance").map((f) => f.o);
     // With reduced motion too: only the motif and the name wait (they fade in once), the core is always there.
     assert.ok(waited.length > 0 && waited.every((o) => o > 0.5), `the badge is never blank before its scene (${JSON.stringify(waited)})`);
@@ -231,6 +234,7 @@ async function runRankReview({ page, shot, fixture, out }) {
   await refresh();
   await page.waitForTimeout(1200);
   assert.equal((await read(page, account)).plays, played, "re-render and refresh never replay the entrance");
+  assert.equal(await drawings(page, account), 1, "at rest the badge's symbol is one flat drawing");
   await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click();
   await heading("رتبتي").waitFor();
   await waitPhase(page, "rank-sheet-badge", "entrance", 2000);
@@ -274,6 +278,8 @@ async function runRankReview({ page, shot, fixture, out }) {
   await heading("رتبتي").waitFor({ state: "hidden" });
   // Focus returns to the badge (which brings it into view) before she scrolls on.
   await page.waitForTimeout(400);
+  assert.equal(await drawings(page, account), 1, "after the touch the symbol folds back into one flat drawing");
+  assert.equal(await drawings(page, "rank-sheet-badge"), -1, "«رتبتي» has closed");
 
   // A confirmed upgrade (متألقة → محترفة) plays once in place; nothing moves; a refresh does not replay it.
   // Every frame from the refresh until the upgrade starts still shows متألقة: the new rank never appears at rest first.
