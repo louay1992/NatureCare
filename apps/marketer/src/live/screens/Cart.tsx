@@ -12,6 +12,8 @@ import { useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { BrandLoading } from "../../design/BrandLoading";
 import { ValuePulse } from "../../design/ValuePulse";
 import { MotionIcon } from "../../design/MotionIcon";
+import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/icons";
+import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
@@ -94,7 +96,11 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
     if (!undo) return;
     const product = catalog.products.find((p) => p.id === undo.product_id);
     const valid = product && purchasePreview(product, undo.qty, String(undo.profit)).line;
-    if (valid && !sales.cart.some((item) => item.product_id === undo.product_id)) sales.upsert(valid);
+    if (valid && !sales.cart.some((item) => item.product_id === undo.product_id)) {
+      // The animated bag receives it back with the real count.
+      bagHints.emit({ type: "undo", at: Date.now() });
+      sales.upsert(valid);
+    }
     else setUndoError("تعذّر استرجاع البند. راجعي توفر المنتج وحدود الكمية والربح في الكتالوج.");
     setUndo(null);
     clearTimeout(timer.current);
@@ -222,9 +228,11 @@ async function rememberShippingArea(area: string, company: string | null) {
   await vault.set(shippingAreasKey, next).catch(() => {});
 }
 
-export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
+export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<boolean | void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
   /** The order just kept on the phone without a connection, and how to keep one (see ../outbox.ts). */
-  queued?: OutboxEntry; keepOffline?: (options: CheckoutOptions | null) => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void }) {
+  queued?: OutboxEntry; keepOffline?: (options: CheckoutOptions | null) => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void;
+  /** The cart shape she chose: the animated bag of the send button follows it. */
+  cartShape?: BagShape }) {
   const color = usePalette();
   type Stage = "customer" | "place" | "payment" | "review";
   const [stage, setStage] = useState<Stage>(sales.pending ? "review" : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? "review" : "customer");
@@ -240,6 +248,14 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const [shareError, setShareError] = useState("");
+  // «متحرّك وتفاعلي»: the send button waits, confirms and refuses with the family's bag. The check appears only on the
+  // confirmation, which exists only once the server created the order; a failed send shows the bag objecting.
+  const animatedIcons = useIconStyle() === "animated";
+  // A failed send keeps the bag's warning mark on the button until she sends again (beside the reason above it).
+  const [sendFailed, setSendFailed] = useState(false);
+  const sendBag = (order?: OrderSend) => animatedIcons
+    ? <BagGlyph state={{ count: sales.cart.length }} order={order} shape={cartShape} size={26} color={color.onBrand} accent={color.onBrand} testID={`brand-order-${order ?? "ready"}`} />
+    : undefined;
   const c = sales.customer;
   const insets = useSafeAreaInsets();
   const kitHaptic = useKitHaptics();
@@ -346,9 +362,12 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
     } catch (e) { setFieldError((e as Error).message); }
   }
   async function send() {
+    setSendFailed(false);
     setPrepaidSent(!wallet && !!q?.payment_method && choice.payment === "shamcash_prepaid");
     setSentShipping(!wallet && q?.fulfillment === "shipping" ? shippingLine(q) : "");
-    await confirm();
+    const sent = await confirm();
+    // Not sent (refused, cancelled or no answer): the bag objects for a moment beside the reason above.
+    if (sent === false && animatedIcons) setSendFailed(true);
   }
   if (confirmationId && confirmationWallet) {
     const placed = walletOrders?.find((order) => order.id === confirmationId);
@@ -361,7 +380,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
         { label: "الحالة", value: personalOrderState(placed.state) },
         { label: "التاريخ", value: formatDate(placed.created_at) },
       ]} /> : <Banner tone="success" message="استلم النظام طلبك وحجز ثمنه من رصيدك. جارٍ تحميل رقمه وتفاصيله." />}
-      <Button send completed title="أُرسل الطلب" onPress={() => {}} />
+      <Button send completed title="أُرسل الطلب" onPress={() => {}} completedIcon={sendBag("sent")} />
       {openWalletOrders && <Button title="سجل طلباتي من الرصيد" onPress={openWalletOrders} />}
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
     </ScrollView>;
@@ -404,7 +423,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
       </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل رقمه وتفاصيله." />}
       {!!shareError && <Banner tone="warning" message={shareError} />}
       {(placed ? placed.payment?.method === "shamcash_prepaid" : prepaidSent) && <PrepaidCodeCard orderId={confirmationId} hideAmounts={hideAmounts} refreshKey={placed?.payment?.status} />}
-      <Button send completed title="أُرسل الطلب" onPress={() => {}} />
+      <Button send completed title="أُرسل الطلب" onPress={() => {}} completedIcon={sendBag("sent")} />
       {placed && openOrder && <Button title="فتح تفاصيل الطلب" onPress={() => openOrder(confirmationId)} />}
       {!placed && refresh && <Button title="تحديث تفاصيل الطلب" variant="secondary" onPress={refresh} loading={busy} />}
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
@@ -548,6 +567,7 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />
           </> : <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
+            loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
             disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>

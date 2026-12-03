@@ -20,7 +20,7 @@ const opened = new Set<string>();
 // The web app opens a tier push's link (/marketer.html?club=goals&celebrate=…). Only the club destination is taken from
 // the address (it shows nothing private and the celebration still follows her own programme), and the address is cleaned
 // so a reload or Back never replays it.
-function listenWebLink(onOpen: (target: NotificationDestination) => void) {
+function listenWebLink(onOpen: (target: NotificationDestination) => void, onReceived?: () => void) {
   const web = globalThis as unknown as { location?: Location; history?: History; addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
   const read = () => {
     const location = web.location;
@@ -43,11 +43,20 @@ function listenWebLink(onOpen: (target: NotificationDestination) => void) {
     if (target) onOpen(target);
   };
   web.addEventListener?.(SIMULATED_NOTIFICATION_TAP, tap);
-  return () => { web.removeEventListener?.("popstate", read); web.removeEventListener?.(SIMULATED_NOTIFICATION_TAP, tap); };
+  // A push received while the app is open (the phone refreshes the lists); reviews stand one in with this event.
+  const received = () => onReceived?.();
+  web.addEventListener?.(SIMULATED_NOTIFICATION_RECEIVED, received);
+  return () => {
+    web.removeEventListener?.("popstate", read);
+    web.removeEventListener?.(SIMULATED_NOTIFICATION_TAP, tap);
+    web.removeEventListener?.(SIMULATED_NOTIFICATION_RECEIVED, received);
+  };
 }
 /** Web reviews only: `dispatchEvent(new CustomEvent(SIMULATED_NOTIFICATION_TAP, { detail: { url } }))` opens a push's link as
  * a tap on it would on the phone. */
 export const SIMULATED_NOTIFICATION_TAP = "naturecare:notification-tap";
+/** Web reviews only: `dispatchEvent(new Event(SIMULATED_NOTIFICATION_RECEIVED))` stands in for a push arriving in the foreground. */
+export const SIMULATED_NOTIFICATION_RECEIVED = "naturecare:notification-received";
 export const pushConfigured = Platform.OS === "android" && !!Constants.expoConfig?.extra?.firebaseConfigured;
 
 async function device(): Promise<Device> {
@@ -145,7 +154,7 @@ export const push = {
     return push.listenDestinations((target) => { if (target.kind === "order") onOpen(target.id); }, onReceived);
   },
   listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
-    if (Platform.OS === "web") return listenWebLink(onOpen);
+    if (Platform.OS === "web") return listenWebLink(onOpen, onReceived);
     let active = true;
     const stopTracking = tracking.listen(onOpen, onReceived);
     const received = Notifications.addNotificationReceivedListener((n) => {

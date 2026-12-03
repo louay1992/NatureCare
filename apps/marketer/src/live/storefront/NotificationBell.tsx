@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
+import { AppState, Keyboard, Platform, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Bell } from "lucide-react-native";
 import Animated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
@@ -10,10 +10,69 @@ import { Txt } from "../../design/kit";
 import { IconButton } from "./controls";
 import type { Notice } from "./activity";
 import { noticeArrival } from "./noticeArrival";
+import { BellGlyph, IconBadge, bellLabel, bellMode, pushStatus, useBell, useBellBeat, useIconStyle, useSignal, type BellMode } from "../../design/icons";
+import { push } from "../push";
 export type NoticeOrigin = { x: number; y: number; width: number; height: number };
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-export function NotificationBell({ notices, unread, open }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void }) {
+/** Web reviews only: `dispatchEvent(new CustomEvent(SIMULATED_PUSH_STATUS, { detail: { configured, bound, permission } }))`
+ *  stands in for the phone's notification state, which the browser does not have. */
+export const SIMULATED_PUSH_STATUS = "naturecare:push-status";
+
+/** The header bell. «كلاسيكي» is the drawn bell as it was; «متحرّك وتفاعلي» is the family's bell (BellIcon). */
+export function NotificationBell(props: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number }) {
+  const style = useIconStyle();
+  return style === "animated" ? <AnimatedBell {...props} /> : <ClassicBell notices={props.notices} unread={props.unread} open={props.open} />;
+}
+
+/** The phone's notification state for the bell: read when it appears and whenever the app comes back to the front. */
+function useBellMode(): BellMode {
+  const status = useSignal(pushStatus);
+  useEffect(() => {
+    let active = true;
+    const read = () => { void push.status().then((s) => { if (active) pushStatus.set(s); }).catch(() => {}); };
+    read();
+    const listener = AppState.addEventListener("change", (state) => { if (state === "active") read(); });
+    const web = globalThis as unknown as { addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
+    const simulate = (event: Event) => {
+      const detail = (event as CustomEvent<{ configured?: unknown; bound?: unknown; permission?: unknown }>).detail;
+      pushStatus.set({ configured: detail?.configured === true, bound: detail?.bound === true, permission: String(detail?.permission ?? "unavailable") });
+    };
+    if (Platform.OS === "web") web.addEventListener?.(SIMULATED_PUSH_STATUS, simulate);
+    return () => {
+      active = false;
+      listener.remove();
+      if (Platform.OS === "web") web.removeEventListener?.(SIMULATED_PUSH_STATUS, simulate);
+    };
+  }, []);
+  return bellMode(status);
+}
+
+function AnimatedBell({ notices, unread, open, visit, delay = 0 }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number }) {
+  const color = usePalette();
+  const feedback = useFeedback();
+  const anchor = useRef<React.ComponentRef<typeof View>>(null);
+  const mode = useBellMode();
+  const bell = useBell({ notices, unread, mode, visit });
+  const beat = useBellBeat(bell.state);
+  const { motion, seq } = bell.state;
+  // A new notification while the bell is on screen: the same tap of the phone as before.
+  useEffect(() => { if (motion === "arrive") feedback(); }, [motion, seq, feedback]);
+  function expand() {
+    Keyboard.dismiss();
+    bell.press();
+    feedback();
+    anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
+  }
+  return <View ref={anchor} collapsable={false}>
+    <IconButton icon={Bell} label={bellLabel(unread, mode)} onPress={expand}
+      visual={({ pressed }) => <BellGlyph state={bell.state} pressed={pressed} color={color.brand} halo={color.surface} delay={delay} size={24} testID="brand-icon-bell" />} />
+    <IconBadge count={unread} tone="danger" beat={beat} entrance={motion === "ring" ? { seq, delay: delay + 120 } : undefined}
+      style={styles.badge} testID="brand-badge-bell" />
+  </View>;
+}
+
+function ClassicBell({ notices, unread, open }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void }) {
   const color = usePalette();
   const feedback = useFeedback();
   const anchor = useRef<React.ComponentRef<typeof View>>(null);

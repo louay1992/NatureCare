@@ -66,7 +66,7 @@ export function RankGallery({ onClose }: { onClose: () => void }) {
   const tiers = long ? LONG : TIERS;
   const rank = useMemo(() => rankAt(tiers, index), [tiers, index]);
   const scenes = RANK_SCENES[rank.symbol];
-  const appearance: AppearanceOptions = { theme: night ? "night" : "nature", textSize: large ? "larger" : "normal", corners: "soft" };
+  const appearance: AppearanceOptions = { theme: night ? "night" : "nature", textSize: large ? "larger" : "normal", corners: "soft", icons: "classic" };
   const pickRank = (i: number) => { setIndex(i); setScene(RANK_SCENES[rankAt(tiers, i).symbol][0]); setUpgrade({ token: 0, from: null }); };
   const play = (next: SceneId) => { setUpgrade((u) => ({ token: u.token, from: null })); setScene(next); setPlayToken((t) => t + 1); };
   const upgradeFromPrevious = () => {

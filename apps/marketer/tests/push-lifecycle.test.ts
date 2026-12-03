@@ -55,7 +55,7 @@ function setup() {
     state.bound=true;state.binding="binding-"+(++state.binds);
     return {ok:true,json:async()=>({ok:true,saved:true,binding_id:state.binding,account_id:state.owner})};
   }});
-  const appearance: Parameters<Tracking["configure"]>[3]={theme:"cerulean",textSize:"normal",corners:"soft"};
+  const appearance: Parameters<Tracking["configure"]>[3]={theme:"cerulean",textSize:"normal",corners:"soft",icons:"classic"};
   return {state,calls,tracking,push,appearance,values};
 }
 
