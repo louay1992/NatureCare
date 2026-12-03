@@ -18,7 +18,7 @@ import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type
 import { CloudOff, Gift, Star, Target, TrendingUp } from "lucide-react-native";
 import { SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
-import Animated, { FadeIn, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, LayoutAnimationConfig, ReduceMotion, useReducedMotion } from "react-native-reanimated";
 import { Banner, Button } from "../../design/kit";
 import { useCorners, usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
@@ -535,7 +535,9 @@ export function ProgrammeScreen({
         <Animated.View key={tab} entering={FadeIn.duration(PLUS_MOTION.content).reduceMotion(ReduceMotion.System)} style={s.section}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
           {tab === "invest" && <InvestIntro />}
-          {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && (
+          {/* One entrance per container: a new tab fades in once with its section inside it (skipEntering), and a
+              section's own cross-fade plays only when the section changes inside «مكافآتي». */}
+          {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <LayoutAnimationConfig skipEntering>
             <Animated.View key={place.section} entering={FadeIn.duration(PLUS_MOTION.sectionContent).reduceMotion(ReduceMotion.System)} style={s.section}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
                 section={place.section} onSection={(section) => choose("rewards", section)}
@@ -545,7 +547,7 @@ export function ProgrammeScreen({
                 onGoals={() => choose("goals")} onClearTarget={() => void preference("target", null)}
                 onSectionsLayout={(y) => { layout.current.sections = y; }} />
             </Animated.View>
-          ))}
+          </LayoutAnimationConfig>)}
           {tab === "goals" && (waiting || firstFailed || !data ? <>
             {/* The introduction needs no data: it stays whatever happens to the programme. */}
             <GoalsIntro />
