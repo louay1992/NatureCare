@@ -257,14 +257,18 @@ async function runRankReview({ page, shot, fixture, out }) {
 
   // A confirmed upgrade (متألقة → محترفة) plays once in place; nothing moves; a refresh does not replay it.
   // Every frame from the refresh until the upgrade starts still shows متألقة: the new rank never appears at rest first.
+  // The upgrade's one light tap (a 40 ms vibration on the web) is timed from the upgrade's first frame.
   await page.evaluate((s) => {
     const frames = (window.__rankFrames = []);
+    window.__buzz = []; window.__upAt = 0;
+    navigator.vibrate = (pattern) => { window.__buzz.push({ at: performance.now(), pattern: [].concat(pattern) }); return true; };
     const tick = () => {
       const e = document.querySelector(s);
       const phase = e?.getAttribute("data-rank-phase");
       if (e) frames.push({ phase, symbol: e.getAttribute("data-rank-symbol"),
         fresh: [...e.querySelectorAll("div,span")].some((n) => n.childElementCount === 0 && n.textContent === "محترفة") });
-      if (phase !== "upgrade") requestAnimationFrame(tick);
+      if (phase === "upgrade") window.__upAt = performance.now();
+      else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }, sel(account));
@@ -301,6 +305,14 @@ async function runRankReview({ page, shot, fixture, out }) {
   await snap("05-account-upgrade");
   await steady(page, targets, reduced ? 600 : 1200, "account upgrade");
   await waitPhase(page, account, "rest", 3000);
+  // (Its first frame is sampled on the next animation frame, so a tap at its very start reads a little below 0.)
+  const buzz = await page.evaluate(() => window.__buzz.filter((b) => b.at >= window.__upAt - 100 && b.pattern.join() === "40")
+    .map((b) => ({ ms: Math.round(b.at - window.__upAt), pattern: b.pattern })));
+  assert.equal(buzz.length, 1, "one light tap per upgrade: " + JSON.stringify(buzz));
+  // As the new name takes over (52% of the upgrade); at once with reduced motion, where the new name is there at once.
+  if (reduced) assert.ok(Math.abs(buzz[0].ms) < 250, `with reduced motion the tap comes at once (${buzz[0].ms} ms)`);
+  else assert.ok(buzz[0].ms > 0.45 * 1900 && buzz[0].ms < 0.65 * 1900, `the tap lands as the new name takes over (${buzz[0].ms} ms of 1900)`);
+  console.log(`Rank review (${tag}): the upgrade's tap came ${buzz[0].ms} ms into it.`);
   const shared = await page.evaluate(() => window.__rankLine);
   assert.ok(shared.some(([line]) => line > 0), "the line was sampled while it showed");
   assert.ok(shared.every(([, team]) => team >= 0), "the team line stays on the card");

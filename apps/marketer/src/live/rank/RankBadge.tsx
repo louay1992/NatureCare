@@ -43,6 +43,8 @@ const DISC: Record<RankBadgeSize, number> = { compact: 28, large: 64, hero: 104 
 const LINEAR = { easing: Easing.linear, reduceMotion: ReduceMotion.Never } as const;
 /** When a badge with something to play looks again as the visit starts (ms): the screen's slide-in lasts 190 ms. */
 const LOOK_AGAIN = [120, 300, 600];
+/** Where in the upgrade the new name takes over: one light tap there, from the animation's own timeline. */
+const UPGRADE_TAP = 0.52;
 
 /** A rank title: Arabic in the app's face, «NatureCare» in the wordmark face, one line or wrapping as a whole. */
 export function RankTitle({ title, style, lines }: { title: string; style: StyleProp<TextStyle>; lines?: number }) {
@@ -134,7 +136,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const hushed = useRef(false);
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const buzz = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** This upgrade's tap has been given. */
+  const buzzed = useRef(false);
   /** «رتبتي» is about to open after a tap at rest. */
   const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The latest props for callbacks that outlive a render (the UI thread's end of a play, timers).
@@ -151,7 +154,6 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     if (!current || current.id !== id) return;
     playing.current = null;
     clearTimeout(timer.current);
-    clearTimeout(buzz.current);
     cancelAnimation(motion.p);
     cancelAnimation(motion.up);
     motion.p.set(1);
@@ -202,8 +204,15 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     timer.current = setTimeout(() => end(id), duration + 600);
   }, [begin, end]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** One light tap as the new name takes over (the app's haptics preference decides), once per upgrade. */
+  const buzz = useCallback(() => {
+    if (buzzed.current) return;
+    buzzed.current = true;
+    live.current.impact();
+  }, []);
+
   const playUpgrade = useCallback((previous: RankFrom, staged: boolean, token: number, done?: Play["done"]) => {
-    const { rank: current, reduced: calm, impact: tap } = live.current;
+    const { rank: current, reduced: calm } = live.current;
     if (!current) return;
     const id = begin("upgrade", staged, token, done);
     cancelAnimation(motion.hush);
@@ -215,22 +224,30 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     motion.calm.set(calm ? 1 : 0);
     motion.mode.set(1);
     motion.up.set(0);
+    buzzed.current = false;
     const duration = RANK_TIMING.upgrade;
-    motion.up.set(withTiming(1, { duration, ...LINEAR }, (finished) => {
-      "worklet";
-      if (finished) scheduleOnRN(end, id, true);
-    }));
+    // The tap comes from the animation's own timeline, so it lands on the frame where the new name takes over even when
+    // the JS thread is busy; with reduced motion the new name is there at once, and so is the tap.
+    motion.up.set(withSequence(
+      withTiming(UPGRADE_TAP, { duration: duration * UPGRADE_TAP, ...LINEAR }, (finished) => {
+        "worklet";
+        if (finished) scheduleOnRN(buzz);
+      }),
+      withTiming(1, { duration: duration * (1 - UPGRADE_TAP), ...LINEAR }, (finished) => {
+        "worklet";
+        if (finished) scheduleOnRN(end, id, true);
+      })));
+    if (calm) buzz();
     timer.current = setTimeout(() => end(id), duration + 600);
-    // One light tap as the new name takes over (the app's haptics preference decides), and the words for a screen reader.
-    buzz.current = setTimeout(() => tap(), calm ? 0 : duration * 0.52);
     AccessibilityInfo.announceForAccessibility(`وصلتِ إلى ${current.tier.title}`);
-  }, [begin, end]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [begin, end, buzz]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Closes what is playing quickly (a tap): the remaining motion runs in a fifth of a second. */
   const settle = useCallback(() => {
     const current = playing.current;
     if (!current) return;
     const id = current.id;
+    if (current.kind === "upgrade") buzz(); // the new name takes over now
     const value = current.kind === "entrance" ? motion.p : motion.up;
     value.set(withTiming(1, { duration: RANK_TIMING.settle, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }, (finished) => {
       "worklet";
@@ -238,7 +255,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     }));
     clearTimeout(timer.current);
     timer.current = setTimeout(() => end(id), RANK_TIMING.settle + 400);
-  }, [end]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [end, buzz]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pressIn = useCallback(() => {
     if (playing.current || live.current.reduced) return;
@@ -298,7 +315,6 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     return () => {
       mounted.current = false;
       clearTimeout(timer.current);
-      clearTimeout(buzz.current);
       clearTimeout(opening.current);
       cancelAnimation(motion.p); cancelAnimation(motion.up); cancelAnimation(motion.touch); cancelAnimation(motion.sweep);
       playing.current = null;
