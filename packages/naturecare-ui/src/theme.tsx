@@ -22,6 +22,8 @@ export type UITheme = {
   /** Filled brand surfaces under on-brand text (selected tiles and pills, the main button). Defaults to `brand`; a dark
    *  theme whose brand is a light tint for text passes its deeper action colour here. */
   brandFill?: string;
+  /** The edge of an input (search box, place field): at least 3:1 against surface (WCAG 1.4.11). Defaults to `inkSoft`. */
+  fieldLine?: string;
   /** Text on gold (counts, badges). Defaults to a deep green ink. */
   onGold?: string;
   /** The hero band (balance cards, the pump meter): a dark gradient with light text in every theme. */

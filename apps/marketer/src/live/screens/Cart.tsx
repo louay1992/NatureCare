@@ -1,6 +1,6 @@
-import { recentCustomerOrder } from "../storefront/activity";
+import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -25,7 +25,9 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { StateGlyph, Stepper as StepTrack } from "@naturecare/ui";
+import { PlacePicker, StateGlyph, Stepper as StepTrack, type PlaceSuggestion } from "@naturecare/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKitHaptics } from "../../design/Feedback";
 import { service } from "../api";
 import { vault } from "../vault";
 import { CollectionRow, DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTags, PrepaidCodeCard, ShippingNotice, plusMoney } from "../storefront/CheckoutChoices";
@@ -239,6 +241,14 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const [shareError, setShareError] = useState("");
   const c = sales.customer;
+  const insets = useSafeAreaInsets();
+  const kitHaptic = useKitHaptics();
+  // Offered in the place picker, never chosen for her (owner, 3 December 2026): this customer's area, then her recent ones
+  // (four, so the row stays full when the customer's area is also a recent one; the picker shows four at most).
+  const placeIdeas = useMemo<PlaceSuggestion[]>(() => {
+    const own = customerArea(orders, c.phone);
+    return [...(own ? [{ area: own, tag: "منطقة الزبون", tone: "gold" as const }] : []), ...recentAreas(orders, 4).map((area) => ({ area, tag: "سابقاً" }))];
+  }, [orders, c.phone]);
   const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
   // The balance and role prices are read once the checkout opens; the toggle appears only while the administration enables it.
   const [context, setContext] = useState<PersonalContext | null>(null);
@@ -442,8 +452,10 @@ export function CheckoutScreen({ sales, catalog, hideAmounts, busy, error, run, 
       )}
       {stage === "place" && (
         <Card style={{ gap: space.md }}>
-          <SearchSelect label="المحافظة" options={catalog.provinces} value={sales.province} error={fieldError && !sales.province ? "اختاري المحافظة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(id, ""); }} />
-          {!!sales.province && <SearchSelect label="المنطقة" options={catalog.areas.filter((a) => a.province_id === sales.province)} value={sales.area} error={fieldError && !sales.area ? "اختاري المنطقة" : undefined} onChange={(id) => { setFieldError(""); sales.setPlace(sales.province, id); }} />}
+          {/* One sheet chooses both (owner, 3 December 2026): search over every area, the governorates, «غرس الدبوس». */}
+          <PlacePicker provinces={catalog.provinces} areas={catalog.areas} province={sales.province} area={sales.area} suggestions={placeIdeas}
+            provinceError={fieldError && !sales.province ? "اختاري المحافظة" : undefined} areaError={fieldError && !sales.area ? "اختاري المنطقة" : undefined}
+            onChange={(province, area) => { setFieldError(""); sales.setPlace(province, area); }} onHaptic={kitHaptic} bottomInset={insets.bottom} />
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />

@@ -51,6 +51,7 @@ const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-draft
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-payment.cjs").createPaymentFixture() : null;
+const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -110,6 +111,7 @@ const server = http.createServer((q, r) => {
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
     if (paymentReview?.route(r, u, j)) return;
+    if (placeReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
@@ -315,6 +317,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_CHANGES === "1") {
     await require("./review-changes.cjs").runChangesReview({ page, shot, out, fixture: changesReview });
     assert.deepEqual(errors, [], "December 2 marketer changes have no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_PLACE === "1") {
+    await require("./review-place.cjs").runPlaceReview({ page, shot, out, fixture: placeReview });
+    assert.deepEqual(errors, [], "place sheet journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_STOCK === "1") {
@@ -680,11 +687,11 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="اسم الزبون"]', "سلمى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000111");
   await page.click('[aria-label="التالي"]');
+  // The place sheet's search finds the area in every governorate, however it is typed («مزه» for «المزة»).
   await page.getByRole("button", { name: "اختاري المحافظة", exact: true }).click();
-  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
-  await page.getByRole("button", { name: "اختاري المنطقة", exact: true }).click();
-  await page.getByRole("textbox", { name: "بحث في المنطقة", exact: true }).fill("مزة");
-  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true }).fill("مزه");
+  await page.getByRole("radio", { name: "المزة، دمشق", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "شارع المزة بجانب الجامع");
   await page.click('[aria-label="مراجعة السعر وأجرة التوصيل"]');
   await page.waitForSelector("text=المطلوب من الزبون");
@@ -987,7 +994,8 @@ const server = http.createServer((q, r) => {
   const chooseMazza = async () => {
     await page.getByRole("button", { name: "اختاري المحافظة", exact: true }).click();
     await page.getByRole("button", { name: "دمشق", exact: true }).click();
-    await page.getByRole("button", { name: "المزة", exact: true }).click();
+    await page.getByRole("radio", { name: "المزة", exact: true }).click();
+    await page.getByRole("heading", { name: "أين تستلمين المبلغ؟", exact: true }).waitFor({ state: "detached" });
   };
   await chooseMazza();
   await page.getByRole("button", { name: "استخدام رقم بديل", exact: true }).click();

@@ -216,10 +216,11 @@ async function runChangesReview({ page, shot, out, fixture }) {
   await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555666");
   await button("التالي").click();
+  // The place sheet (owner, 3 December 2026): the governorate tile, then the area; the sheet goes down after «غرس الدبوس».
   await button("اختاري المحافظة").click();
-  await page.getByRole("radio", { name: "دمشق", exact: true }).click();
-  await button("اختاري المنطقة").click();
+  await button("دمشق").click();
   await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "المزة فيلات غربية");
   await button("مراجعة السعر وأجرة التوصيل").click();
   await heading("مراجعة الطلب دون اتصال").waitFor().catch(async () => visible("مراجعة الطلب دون اتصال").waitFor());

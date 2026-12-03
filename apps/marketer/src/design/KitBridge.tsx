@@ -18,7 +18,7 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     surface: color.surface, surfaceAlt: color.surfaceAlt, ink: color.ink, inkSoft: color.inkSoft, line: color.line,
     brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, goldSoft: color.goldSoft, goldInk: color.goldInk,
     success: color.success, successSoft: color.successSoft, warning: color.warning, warningSoft: color.warningSoft,
-    danger: color.danger, dangerSoft: color.dangerSoft, info: color.info, infoSoft: color.infoSoft, scrim: color.scrim,
+    danger: color.danger, dangerSoft: color.dangerSoft, info: color.info, infoSoft: color.infoSoft, scrim: color.scrim, fieldLine: color.fieldLine,
     heroFrom: color.heroFrom, heroTo: color.heroTo, onHero: color.onHero, heroEdge: dark ? color.heroTo : undefined,
     radius: { sm: corners.sm, md: corners.md, lg: corners.lg }, font: { regular: family(font.regular), bold: family(font.bold) }, textScale,
   }), [color, corners, textScale, dark]);

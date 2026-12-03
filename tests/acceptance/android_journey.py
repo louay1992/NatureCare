@@ -450,10 +450,11 @@ def _():
     type_into("رقم موبايل الزبون", "0944000222")
     hide_keyboard()
     tap("التالي", exact=True)
+    # The place sheet (3 December 2026): the governorate tile, then the area; it goes down after the pin is planted.
     tap("اختاري المحافظة")
     tap("دمشق", exact=True)
-    tap("اختاري المنطقة")
     tap("المزة", exact=True)
+    wait_gone("أين يصل الطلب؟")
     type_into("العنوان التفصيلي", "Mazza street 5")
     hide_keyboard()
     scroll_to("مراجعة السعر وأجرة التوصيل")
@@ -747,8 +748,8 @@ def _():
     # Android appends the current value to the button's accessibility label.
     tap("اختاري المحافظة")
     tap("دمشق", exact=True)
-    scroll_to("المزة")
     tap("المزة", exact=True)
+    wait_gone("أين تستلمين المبلغ؟")
     scroll_to("استخدام رقم بديل")
     tap("استخدام رقم بديل", exact=True)
     type_into("رقم التواصل", "0933123456")
