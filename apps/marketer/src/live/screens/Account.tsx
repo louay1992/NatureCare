@@ -31,7 +31,7 @@ import { themeNames } from "../../design/palettes";
 import { deliveredCustomers } from "../storefront/orderHistory";
 import { SIMULATED_PUSH_STATUS } from "../storefront/NotificationBell";
 
-type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P, "entrance" | "pre" | "visible"> : never : never;
+type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P, "entrance" | "pre" | "seen"> : never : never;
 
 // One settings row: icon, title, optional detail, and a chevron when it opens something. With `brand`, «متحرّك وتفاعلي»
 // draws the family's icon in the same box (entering once per visit when the row is first seen, see rows.tsx);
@@ -119,7 +119,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   const scrollRef = useRef<React.ComponentRef<typeof RankScrollView>>(null);
   const rowsLive = animatedIcons && active && appActive;
   const visit = visitCount ? `account:${visitCount}` : undefined;
-  useEffect(() => { stage.setScroll(scrollRef.current); stage.set(visit, rowsLive); }, [stage, visit, rowsLive]);
+  useEffect(() => { stage.setScroll(() => scrollRef.current); stage.set(visit, rowsLive); }, [stage, visit, rowsLive]);
   useEffect(() => () => stage.stop(), [stage]);
   const stageValue = useMemo(() => (animatedIcons ? { stage, visit, live: rowsLive } : null), [animatedIcons, stage, visit, rowsLive]);
   const customerPhones = useMemo(() => deliveredCustomers(orders).map((customer) => customer.phone), [orders]);
@@ -167,8 +167,8 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       <SettingsRow icon={Wallet} brand={{ name: "wallet", balance: wallet?.balance, hidden: hideAmounts || amountsLocked }} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
       <SettingsRow icon={ReceiptText} brand={{ name: "receipt" }} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
-      <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} onPress={openProgramme} />
-      {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
+      <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} brand={{ name: "gift" }} onPress={openProgramme} />
+      {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} brand={{ name: "trend" }} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
     </SettingsGroup>
   );
   const customers = <SettingsRow icon={Users} brand={{ name: "customers", customers: customerPhones }} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
@@ -185,7 +185,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">
-        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
+        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} label={animatedIcons && secured ? "الملف والأمان، حماية هذا الجهاز مفعّلة" : undefined} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
         {!shortcutsFirst && customers}
       </SettingsGroup>
       <Notifications />

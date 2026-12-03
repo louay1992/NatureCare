@@ -44,7 +44,7 @@ export function AlertsIcon(props: RowIconProps & { state: AlertState }) {
     halt(dome, clapper);
     const step = (a: number, i: number, factor: number) => (i === amplitudes.length - 1 ? ease(a * factor, ms[i]) : glide(a * factor, ms[i]));
     dome.set(later(wait, sequence(...amplitudes.map((a, i) => step(a, i, 1)))));
-    // The clapper stays inside the mouth: a smaller lagging swing about the same knob.
+    // The clapper lags a little and swings only slightly wider about the same knob, so it never leaves the mouth.
     clapper.set(later(wait + 40, sequence(...amplitudes.map((a, i) => step(a, i, 1.15)))));
   };
   const { reduced, when, timers } = useRowIcon(props, {

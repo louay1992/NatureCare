@@ -6,7 +6,7 @@ import test from "node:test";
 import {
   accountTiming, alertMode, alertsReducer, balanceBeat, cardSlots, changedKnobs, customersAdded, dotPath, eyeStep, initialAlerts,
   initialLogout, initialRefresh, liftedSlots, logoutReducer, pickupStage, profileMotion, receiptPose, refreshReducer, refreshTurning,
-  rowStagger, themeDot, type AlertState, type LogoutEvent, type LogoutState, type RefreshState,
+  ROW_WAVE, rowStagger, themeDot, type AlertState, type LogoutEvent, type LogoutState, type RefreshState,
 } from "../src/design/icons/account-states.ts";
 import { cardSlots as slotDrawing, chevron, grid, logout, palette, people, profile, receipt, refresh, sliders, switchMarks, wallet } from "../src/design/icons/glyphs-account.ts";
 import { iconTiming } from "../src/design/icons/tokens.ts";
@@ -151,7 +151,9 @@ test("timing: entrances ≤ 600 ms, state changes ≤ 450 ms, rows 80 then 60 ms
   assert.equal(rowStagger(0), 0);
   assert.equal(rowStagger(1), 80);
   assert.equal(rowStagger(2), 140);
-  for (let i = 2; i < 10; i++) assert.equal(rowStagger(i) - rowStagger(i - 1), 60, "60 ms between neighbours after the first");
+  for (let i = 2; i < ROW_WAVE; i++) assert.equal(rowStagger(i) - rowStagger(i - 1), 60, "60 ms between neighbours after the first");
+  assert.equal(rowStagger(ROW_WAVE + 3), rowStagger(ROW_WAVE - 1), "the rest arrive with the last of the wave");
+  assert.ok(rowStagger(50) <= 320, "a long screen never makes its last rows wait");
   assert.ok(iconTiming.release >= 100 && iconTiming.release <= 180);
   assert.ok(accountTiming.hold <= 900 && accountTiming.problem <= 1200);
 });

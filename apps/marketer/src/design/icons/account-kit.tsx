@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { iconTiming } from "./tokens";
 import { useIconMotion } from "./runtime";
 import { useIconTimers, type IconTimers } from "./timers";
-import { useWhenSeen, type RowEntrance } from "./rows";
+import type { RowEntrance, WhenSeen } from "./rows";
 
 export type RowIconProps = {
   size?: number;
@@ -17,8 +17,8 @@ export type RowIconProps = {
   entrance?: RowEntrance;
   /** From the row stage: still to enter in this visit (drawn in the starting pose until it does). */
   pre?: boolean;
-  /** From the row stage: the row is on screen now (state motions wait until it is). */
-  visible?: boolean;
+  /** From the row stage: runs a state motion when the row is on screen (now, or when she scrolls to it). */
+  seen?: WhenSeen;
   testID?: string;
 };
 
@@ -35,13 +35,14 @@ export type IconMoves = {
 
 /** Wires an icon's moves to its row: entrance, press, background, reduced motion. Returns `when` for state motions
  *  (run now if seen and not entering, else as soon as both hold) and the icon's timers. */
-export function useRowIcon({ entrance, pre = false, visible = true, pressed = false }: RowIconProps, moves: IconMoves, entranceMs: number) {
+const immediately: WhenSeen = (run) => run();
+
+export function useRowIcon({ entrance, pre = false, seen = immediately, pressed = false }: RowIconProps, moves: IconMoves, entranceMs: number) {
   const { reduced, active } = useIconMotion();
   const timers = useIconTimers();
   const latest = useRef(moves);
   useEffect(() => { latest.current = moves; });
   const enteringUntil = useRef(0);
-  const whenSeen = useWhenSeen(visible);
 
   // Still to enter: the starting pose from the first frame (never a flash of the rest pose first).
   useLayoutEffect(() => {
@@ -69,11 +70,13 @@ export function useRowIcon({ entrance, pre = false, visible = true, pressed = fa
     latest.current.rest();
   }, [active, timers]);
 
-  const when = (run: () => void) => whenSeen(() => {
+  // A state motion waits for the row to be seen, then for its entrance to finish (an entrance starting in the same
+  // moment registers first: the check runs a frame later).
+  const when = (run: () => void) => seen(() => timers.after(34, () => {
     const wait = enteringUntil.current - Date.now();
     if (wait > 0) timers.after(wait, run);
     else run();
-  });
+  }));
   return { reduced, active, timers, when };
 }
 

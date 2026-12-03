@@ -39,10 +39,12 @@ export const accountTiming = {
   problem: 1100,
 } as const;
 
-/** Rows entering together: 80 ms after the first, then 60 ms between each (one wave down the visible rows). */
+/** Rows entering together: 80 ms after the first, then 60 ms between each (one wave down the visible rows). From the
+ *  sixth row on, the rest arrive with the sixth: the wave never makes the last rows wait (≤ 320 ms of delay). */
+export const ROW_WAVE = 6;
 export function rowStagger(index: number) {
   if (index <= 0) return 0;
-  return 80 + (index - 1) * 60;
+  return 80 + (Math.min(index, ROW_WAVE - 1) - 1) * 60;
 }
 
 // ─── Refresh ───────────────────────────────────────────────────────────────────────────────────────────────────────

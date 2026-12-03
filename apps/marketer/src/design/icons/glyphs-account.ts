@@ -114,6 +114,23 @@ export const logout = {
   closingLength: 16,
 } as const;
 
+/** «NatureCare Plus»: a gift whose lid lifts; the bow is the gold detail. */
+export const gift = {
+  body: "M5 11.4h14v7.6c0 1-.8 1.8-1.8 1.8H6.8c-1 0-1.8-.8-1.8-1.8Z",
+  lid: "M4.8 7.4h14.4c.6 0 1 .4 1 1v2c0 .6-.4 1-1 1H4.8c-.6 0-1-.4-1-1v-2c0-.6.4-1 1-1Z",
+  ribbon: "M12 11.4v9.4",
+  bow: "M12 7.4c-1.4-3.2-5.4-3.7-5.4-1.2 0 1.4 2.4 1.2 5.4 1.2Zm0 0c1.4-3.2 5.4-3.7 5.4-1.2 0 1.4-2.4 1.2-5.4 1.2Z",
+} as const;
+
+/** «ربح الطلبات الجارية»: a rising line that is drawn once, ending in its arrow; the start is a gold dot. */
+export const trend = {
+  line: "M3.6 16.8l5-5 3.6 3.6 6.6-6.6",
+  lineLength: 21.5,
+  head: "M14.4 8.4h4.4v4.4",
+  headLength: 8.8,
+  start: { cx: 3.6, cy: 16.8, r: 1.3 },
+} as const;
+
 /** The rows' chevron (forward in Arabic: to the left). */
 export const chevron = "M14.4 6.4 8.8 12l5.6 5.6";
 
