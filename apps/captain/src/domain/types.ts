@@ -154,6 +154,8 @@ export interface Notice {
   peer_stock_request_id?: string;
   stock_transfer_id?: string;
   inventory_invoice_id?: string;
+  /** A wallet deposit request (investment section), when the server links the notice to it. */
+  invest_deposit_id?: string;
   created_at: string;
   read_by: string[];
 }
@@ -188,6 +190,9 @@ export interface Snapshot {
   peerAvailable?: boolean;
   /** Waiting app orders the warehouse cannot serve yet (absent before the stock-hold server update). */
   holds?: import("./supply").StockHold[];
+  /** Investment wallet deposits waiting for this captain: the first page of open requests with the server's counts
+   *  (absent before the investment section, or while it is off). */
+  investDeposits?: import("./invest-deposits").InvestDepositPage;
   savedAt: number;
   tokenUntil: number;
 }

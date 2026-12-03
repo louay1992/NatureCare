@@ -1,6 +1,8 @@
 /** Expected access, timeout and business outcomes belong in the UI, not the error centre.
  * HTTP 5xx and transport failures are captured once by diagnosticFetch. */
-const expectedCodes = new Set(["401", "403", "408", "42501", "PGRST202", "P0001", "PT403"]);
+// NC403 (a section or channel switched off, or the account not eligible) and NC409 (the record moved on since it was
+// read) are answers of the investment calls that the screen itself explains.
+const expectedCodes = new Set(["401", "403", "408", "42501", "PGRST202", "P0001", "PT403", "NC403", "NC409"]);
 const reported = new WeakSet<object>();
 
 function record(error: unknown): Record<string, unknown> {

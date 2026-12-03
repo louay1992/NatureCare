@@ -44,6 +44,7 @@ import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
+import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState } from "../domain/invest-deposits";
 
 export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
   fulfillment?: "shipping"; collection_fee?: number | null };
@@ -68,6 +69,11 @@ export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
 attachDiagnosticClient(client);
 export class AccessError extends Error {}
 export class NetworkError extends Error {}
+/** A refusal the investment section tells by its SQLSTATE (server contract, section 1): NC409, the record changed since
+ *  it was read (reload, show the new state, let the captain decide again); NC403, the section or the channel is off. */
+export class RefusalError extends Error {
+  constructor(message: string, readonly code: "NC409" | "NC403") { super(message); }
+}
 function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
   if (result.error) {
     if (!expectedFailure(result.error, result.status)) diagnostics.capture(result.error,{category:"api_failure"});
@@ -78,6 +84,8 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
     let detail: any;
     try { detail = result.error.details ? JSON.parse(result.error.details) : undefined; } catch { detail = undefined; }
     if (detail?.code) throw new ConflictError(result.error.message, detail);
+    const state = String(result.error.code);
+    if (state === "NC409" || state === "NC403") throw new RefusalError(result.error.message || "تعذّر تنفيذ العملية", state);
     throw Error(result.error.message || "تعذّر تنفيذ العملية");
   }
   return result.data as T;
@@ -166,6 +174,26 @@ const methods = {
   },
   async paymentBreakdown(from: string, to: string) {
     return optional<PaymentBreakdown>(await client.rpc("captain_payment_breakdown", { p_from: from || null, p_to: to || from || null }));
+  },
+  /** Investment wallet deposits assigned to this captain, one state at a time (contract section 4). null: the server
+   *  has no investment section yet, or the section is switched off: the app then behaves exactly as before it. */
+  async investDeposits(state: InvestDepositState = "open", offset = 0): Promise<InvestDepositPage | null> {
+    let page: unknown;
+    try {
+      page = optional<InvestDepositPage>(await client.rpc("captain_invest_deposits", { p_state: state, p_offset: offset }));
+    } catch (e) {
+      if (e instanceof RefusalError && e.code === "NC403") return null;
+      throw e;
+    }
+    return validDepositPage(page) ?? null;
+  },
+  /** The cash actually taken, at the revision he read. The server credits the wallet and raises his custody by that
+   *  amount once; the same call again (after a lost reply) returns the same receipt. */
+  async confirmInvestDeposit(id: string, revision: number, received: number, reason: string | null) {
+    return unwrap<InvestDepositReceipt>(await client.rpc("captain_confirm_invest_deposit", { p_id: id, p_revision: revision, p_received: received, p_reason: reason }));
+  },
+  async declineInvestDeposit(id: string, revision: number, reason: string) {
+    return unwrap<InvestDepositRow>(await client.rpc("captain_decline_invest_deposit", { p_id: id, p_revision: revision, p_reason: reason }));
   },
   async clubRewards(){const rows=optional<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));return rows===undefined?null:rows;},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
@@ -450,6 +478,7 @@ const methods = {
       client.rpc("peer_transfer_page", { p_filters: { direction: "incoming", status: "open" }, p_offset: 0 }),
       client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
       client.rpc("captain_stock_holds"),
+      client.rpc("captain_invest_deposits", { p_state: "open", p_offset: 0 }),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -479,6 +508,9 @@ const methods = {
       peerAvailable: optional<PeerPage>(extras[4]) !== undefined,
       // Orders waiting for stock; absent on a server without stock holds.
       holds: (() => { try { const h = optional<StockHold[]>(extras[6]); return Array.isArray(h) ? h : undefined; } catch { return undefined; } })(),
+      // Investment wallet deposits waiting for him; absent on a server without the section, when it is off, or when
+      // this optional read fails: nothing else in the snapshot depends on it.
+      investDeposits: (() => { try { return validDepositPage(optional<InvestDepositPage>(extras[7])); } catch { return undefined; } })(),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

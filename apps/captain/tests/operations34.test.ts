@@ -119,3 +119,61 @@ test("saved destinations and full addresses", () => {
   assert.equal(fullAddress({ customer_address: "شارع 1", governorate: "دمشق" }, "المزة"), "دمشق، المزة، شارع 1");
   assert.equal(fullAddress({ customer_address: "" }, null, null), "");
 });
+
+// ───────── Investment wallet deposits in the custody ledger (server contract, section 4) ─────────
+import { custodySteps, ledgerIcon, ledgerKindChoices, ledgerKinds, ledgerRef, roundMoneyRows, stepsGap, type AccountOverview, type RoundSummary } from "../src/domain/operations34.ts";
+
+const overview = (extra: Partial<AccountOverview> = {}) => ({
+  opening: 500000, closing: 350000, orders: { count: 2, value: 100000, collected: 100000 }, pickups: { count: 1, deducted: 50000, net: 48000, fees: 2000 },
+  payments: { count: 1, total: 200000 }, adjustments: { count: 0, total: 0 }, ...extra,
+}) as AccountOverview;
+
+test("how the custody formed: unchanged without wallet deposits, one more step with them, balanced either way", () => {
+  const before = custodySteps(overview());
+  assert.deepEqual(before.map((s) => [s.key, s.kind, s.value]), [["opening", "start", 500000], ["orders", "plus", 100000], ["pickups", "minus", 50000], ["payments", "minus", 200000], ["closing", "total", 350000]]);
+  assert.equal(stepsGap(before), 0);
+  // An older server sends no `invest_deposits`; a period without deposits sends zero: neither adds a line.
+  assert.deepEqual(custodySteps(overview({ invest_deposits: { count: 0, total: 0 } })), before);
+  const withDeposits = custodySteps(overview({ closing: 550000, invest_deposits: { count: 2, total: 200000 } }));
+  assert.deepEqual(withDeposits.map((s) => s.key), ["opening", "orders", "invest", "pickups", "payments", "closing"]);
+  assert.deepEqual(withDeposits[2], { key: "invest", kind: "plus", value: 200000 });
+  assert.equal(stepsGap(withDeposits), 0, "opening + collections + deposits − pickups − payments = closing");
+  // Corrections larger than the period's deposits: the line subtracts, and the equation still holds.
+  const reversed = custodySteps(overview({ closing: 300000, invest_deposits: { count: 1, total: -50000 } }));
+  assert.deepEqual(reversed[2], { key: "invest", kind: "minus", value: 50000 });
+  assert.equal(stepsGap(reversed), 0);
+  // Wallet fees and adjustments keep their places and signs.
+  const full = custodySteps(overview({ closing: 344000.5, wallet_fees: 3000, adjustments: { count: 1, total: -2999.5 } }));
+  assert.deepEqual(full.map((s) => [s.key, s.kind]), [["opening", "start"], ["orders", "plus"], ["pickups", "minus"], ["payments", "minus"], ["fees", "minus"], ["adjust", "signed"], ["closing", "total"]]);
+  assert.equal(stepsGap(full), 0);
+  assert.equal(stepsGap(custodySteps(overview({ closing: 349999.99 }))), -0.01, "a gap is told to the cent, never hidden");
+});
+
+test("the round's money lists wallet deposits only when the server reports them", () => {
+  const money: RoundSummary["money"] = { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 350000, wallet_fees: 0 };
+  const rows = roundMoneyRows(money);
+  assert.deepEqual(rows.map(([label]) => label), ["رصيد بداية الجولة", "+ التحصيل الفعلي", "− طلبات القبض المنفذة", "− التسديدات", "− أجور طلبات مدفوعة من الرصيد", "± التسويات"]);
+  assert.equal(rows.reduce((n, [, v]) => n + v, 0), money.closing);
+  const withDeposits = roundMoneyRows({ ...money, invest_deposits: 200000, closing: 550000 });
+  assert.deepEqual(withDeposits[2], ["+ إيداعات المحفظة المستلمة", 200000]);
+  assert.equal(withDeposits.length, rows.length + 1);
+  assert.equal(withDeposits.reduce((n, [, v]) => n + v, 0), 550000, "the lines still add up to what is owed");
+  assert.deepEqual(roundMoneyRows({ ...money, invest_deposits: 0 }), rows, "a zero is not a line");
+  // Peer rows keep their place (only on a server with peer operations).
+  assert.deepEqual(roundMoneyRows({ ...money, peer_in: 10000, peer_out: 4000, invest_deposits: 5000 }).map(([label]) => label).slice(1, 5),
+    ["+ التحصيل الفعلي", "+ إيداعات المحفظة المستلمة", "+ تحويلات الكباتن الواردة", "− تحويلات الكباتن الصادرة"]);
+});
+
+test("ledger rows of a wallet deposit: their own icon, filter and reference", () => {
+  assert.equal(ledgerIcon("invest_deposit"), "wallet");
+  assert.equal(ledgerIcon("invest_deposit_reversal"), "undo");
+  assert.equal(ledgerIcon("pickup_payout"), "cash", "a pickup keeps its own icon");
+  assert.equal(ledgerRef({ deposit_no: 31 }), "إيداع #31");
+  assert.equal(ledgerRef({ request_no: 4 }), "قبض #4");
+  assert.equal(ledgerRef({ order_no: 42, deposit_no: 31 }), "طلب #42");
+  assert.equal(ledgerRef({ peer_reference: "NC-P-9", deposit_no: 31 }), "NC-P-9");
+  assert.equal(ledgerRef({}), "");
+  // The filter chip appears only for a captain who has wallet deposits: nothing changes for the others.
+  assert.deepEqual(ledgerKindChoices(false), ledgerKinds);
+  assert.deepEqual(ledgerKindChoices(true).filter(([k]) => !ledgerKinds.some(([x]) => x === k)), [["invest_deposit", "إيداعات المحفظة"]]);
+});

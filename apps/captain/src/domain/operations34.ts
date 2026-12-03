@@ -291,7 +291,9 @@ export function unseen(alert?: RevisionAlert) {
 
 // ───────── Ledger ─────────
 export type LedgerKind = "wallet_delivery_fee" | "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal"
-  | "peer_in" | "peer_out" | "peer_reverse_in" | "peer_reverse_out";
+  | "peer_in" | "peer_out" | "peer_reverse_in" | "peer_reverse_out"
+  // Investment wallet deposits (contract section 4): cash taken from an investor (in) and its correction (out).
+  | "invest_deposit" | "invest_deposit_reversal";
 export interface CustodyRow {
   seq: number;
   at: string;
@@ -317,6 +319,9 @@ export interface CustodyRow {
   backfilled?: boolean;
   peer_transfer_id?: string | null;
   peer_reference?: string | null;
+  /** Rows of an investment wallet deposit or its correction. */
+  invest_deposit_id?: string | null;
+  deposit_no?: number | null;
 }
 export interface Totals { count: number; in: number; out: number; net: number }
 export interface CustodyLog {
@@ -350,6 +355,8 @@ export interface AccountOverview {
   wages: { delivery: number; pickup: number; paid: number | null };
   wallet_fees?: number;
   adjustments: { count: number; total: number };
+  /** Investment wallet deposits he took in the period, net of corrections (absent before the investment section). */
+  invest_deposits?: { count: number; total: number };
   days: { day: string; delivered: number }[];
   recent: CustodyRow[];
   backfilled_until?: string | null;
@@ -379,14 +386,52 @@ export const ledgerKinds: [string, string][] = [
   ["wallet_delivery_fee", "أجور طلبات الرصيد"], ["adjustment", "تسوية وعكس"],
   ["peer_in", "تحويل كابتن وارد"], ["peer_out", "تحويل كابتن صادر"],
 ];
-/** Icon of a ledger row by its kind; a wallet order's fee (#91) is a delivery wage, not a reversal. */
+/** The ledger's kind filters. «إيداعات المحفظة» is offered only to a captain who has wallet deposits, so the ledger of
+ *  everyone else reads exactly as before the investment section. */
+export function ledgerKindChoices(investDeposits: boolean): [string, string][] {
+  return investDeposits ? [...ledgerKinds, ["invest_deposit", "إيداعات المحفظة"]] : ledgerKinds;
+}
+/** Icon of a ledger row by its kind; a wallet order's fee (#91) is a delivery wage, not a reversal. A wallet deposit
+ *  (cash in) carries the wallet, never the pickup's cash icon (cash out). */
 export function ledgerIcon(kind: string) {
-  return kind.startsWith("peer_") || kind === "pickup_payout" ? "cash" : kind === "admin_payment" ? "wallet" : kind === "collection" ? "checkc"
+  return kind.startsWith("peer_") || kind === "pickup_payout" ? "cash" : kind === "admin_payment" || kind === "invest_deposit" ? "wallet" : kind === "collection" ? "checkc"
     : kind === "wallet_delivery_fee" ? "truck" : "undo";
+}
+/** What a ledger row belongs to, as plain text: the peer transfer, the order, the pickup or the wallet deposit. */
+export function ledgerRef(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no" | "deposit_no">) {
+  return r.peer_reference || (r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : r.deposit_no ? "إيداع #" + r.deposit_no : "");
 }
 /** closing = opening + in − out (to the cent). */
 export function balanced(log: Pick<CustodyLog, "opening" | "closing" | "day">) {
   return Math.round((Number(log.opening) + Number(log.day.in) - Number(log.day.out)) * 100) === Math.round(Number(log.closing) * 100);
+}
+export type CustodyStep = { key: string; kind: "start" | "plus" | "minus" | "signed" | "total"; value: number };
+/** «كيف تكوّن هذا المبلغ؟»: the period from its opening balance to its closing one. The optional lines (wallet deposits,
+ *  wallet-order fees, adjustments) appear only when the server reports an amount, so a period without them reads exactly
+ *  as before. Wallet deposits add to the custody; when the period's corrections outweigh them the line subtracts. */
+export function custodySteps(o: Pick<AccountOverview, "opening" | "closing" | "orders" | "pickups" | "payments" | "wallet_fees" | "adjustments" | "invest_deposits">): CustodyStep[] {
+  const deposits = Number(o.invest_deposits?.total ?? 0), fees = Number(o.wallet_fees ?? 0), adjust = Number(o.adjustments?.total ?? 0);
+  return [
+    { key: "opening", kind: "start", value: Number(o.opening) },
+    { key: "orders", kind: "plus", value: Number(o.orders.collected) },
+    ...(deposits ? [{ key: "invest", kind: deposits > 0 ? "plus" : "minus", value: Math.abs(deposits) } as CustodyStep] : []),
+    { key: "pickups", kind: "minus", value: Number(o.pickups.deducted) },
+    { key: "payments", kind: "minus", value: Number(o.payments.total) },
+    ...(fees ? [{ key: "fees", kind: "minus", value: fees } as CustodyStep] : []),
+    ...(adjust ? [{ key: "adjust", kind: "signed", value: adjust } as CustodyStep] : []),
+    { key: "closing", kind: "total", value: Number(o.closing) },
+  ];
+}
+/** What the listed steps leave unexplained: closing − (opening + additions − subtractions), to the cent. Zero when the
+ *  steps add up to the closing balance. */
+export function stepsGap(steps: CustodyStep[]) {
+  const c = (n: number) => Math.round(n * 100);
+  let sum = 0, closing = 0;
+  for (const s of steps) {
+    if (s.kind === "total") closing = c(s.value);
+    else sum += s.kind === "minus" ? -c(s.value) : c(s.value);
+  }
+  return (closing - sum) / 100;
 }
 
 // ───────── Rounds ─────────
@@ -399,9 +444,26 @@ export interface RoundSummary {
   delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string }[];
   postponed: { order_id: string; order_no: number; customer: string; deliver_from: string; deliver_to: string; confirmed: boolean }[];
   returns: { order_id: string; order_no: number; customer: string; status: string; at: string; pieces: number }[];
-  money: { wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number; peer_in?: number; peer_out?: number };
+  money: { wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number; peer_in?: number; peer_out?: number;
+    /** Investment wallet deposits he took in the round, net of corrections (absent before the investment section). */
+    invest_deposits?: number };
   pendingPeer?: { id: string; reference: string; kind: string; status: string; amount?: number; currency?: string }[];
   previous?: { round_no: number; at: string; status: string } | null;
+}
+/** The round's money, line by line, signed so the lines add up to `closing`. Peer rows only on a server that has peer
+ *  operations (an older one never reports them as zero); wallet deposits only when the server reports an amount. */
+export function roundMoneyRows(money: RoundSummary["money"]): [string, number][] {
+  const deposits = Number(money.invest_deposits ?? 0);
+  return [
+    ["رصيد بداية الجولة", Number(money.opening)],
+    ["+ التحصيل الفعلي", Number(money.collections)],
+    ...(deposits ? [["+ إيداعات المحفظة المستلمة", deposits] as [string, number]] : []),
+    ...(money.peer_in == null ? [] : [["+ تحويلات الكباتن الواردة", Number(money.peer_in)], ["− تحويلات الكباتن الصادرة", -Number(money.peer_out || 0)]] as [string, number][]),
+    ["− طلبات القبض المنفذة", -Number(money.pickups)],
+    ["− التسديدات", -Number(money.payments)],
+    ["− أجور طلبات مدفوعة من الرصيد", -Number(money.wallet_fees ?? 0)],
+    ["± التسويات", Number(money.adjustments)],
+  ];
 }
 export interface Round {
   id: string;
