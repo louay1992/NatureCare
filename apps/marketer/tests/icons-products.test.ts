@@ -1,0 +1,246 @@
+// «متحرّك وتفاعلي», phase 2 (owner's brief §9, §10): the products screen, the bottom tab bar and the preview tools. Their
+// icons move only from real events, through the pure reducers tested here: the favourite's save and its rollback, the
+// cart, the tab chosen, the preview fetch, the filters, the flying thumbnail's target and first visibility in the list.
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  FAVORITE_HINT_MS, addReducer, afterBag, createListPlace, createSight, fetchBusy, fetchReducer, filterReducer, flightTarget, heartReducer,
+  initialAdd, initialFetch, initialFilters, initialHeart, initialTabs, productSprings, productTiming, restingTurn, restoreFavorite, tabPlay,
+  tabReducer, type FetchPhase, type TabMotion,
+} from "../src/design/icons/products.ts";
+import { addBox, clipboard, house, layers, productBox, sliders, trackSpans, viewRects } from "../src/design/icons/glyphs-products.ts";
+import { bags } from "../src/design/icons/glyphs.ts";
+import { iconTiming } from "../src/design/icons/tokens.ts";
+
+test("favourite: added fills, removed empties, a re-render or a refresh moves nothing", () => {
+  let heart = initialHeart("p1", false);
+  heart = heartReducer(heart, { type: "observe", item: "p1", on: false, at: 1 });
+  assert.equal(heart.seq, 0, "the same state read again is not an event");
+  heart = heartReducer(heart, { type: "observe", item: "p1", on: true, at: 2 });
+  assert.equal(heart.motion, "fill");
+  assert.equal(heart.on, true);
+  const filled = heart.seq;
+  heart = heartReducer(heart, { type: "observe", item: "p1", on: true, at: 3 });
+  assert.equal(heart.seq, filled);
+  heart = heartReducer(heart, { type: "observe", item: "p1", on: false, at: 4 });
+  assert.equal(heart.motion, "empty");
+});
+
+test("favourite rollback on failure: the heart goes back with a refusal, never an ordinary empty or fill", () => {
+  // She adds a favourite; the save fails; Shell announces it, then puts the list back.
+  let heart = heartReducer(initialHeart("p1", false), { type: "observe", item: "p1", on: true, at: 10 });
+  assert.equal(heart.motion, "fill");
+  heart = heartReducer(heart, { type: "failed", at: 400 });
+  heart = heartReducer(heart, { type: "observe", item: "p1", on: false, at: 410 });
+  assert.equal(heart.motion, "rollback", "a failed add rolls back, it is not her removing it");
+  assert.equal(heart.on, false, "and the heart ends as the saved list says: not a favourite");
+  // A failed removal rolls back to full, again without the elastic fill.
+  let removed = heartReducer(initialHeart("p2", true), { type: "observe", item: "p2", on: false, at: 10 });
+  assert.equal(removed.motion, "empty");
+  removed = heartReducer(removed, { type: "failed", at: 20 });
+  removed = heartReducer(removed, { type: "observe", item: "p2", on: true, at: 30 });
+  assert.equal(removed.motion, "rollback");
+  assert.equal(removed.on, true);
+  // The hint is used once and expires: her next real toggle is ordinary.
+  removed = heartReducer(removed, { type: "observe", item: "p2", on: false, at: 40 });
+  assert.equal(removed.motion, "empty");
+  let late = heartReducer(initialHeart("p3", false), { type: "failed", at: 0 });
+  late = heartReducer(late, { type: "observe", item: "p3", on: true, at: FAVORITE_HINT_MS + 1 });
+  assert.equal(late.motion, "fill", "an old failure never colours a later choice");
+});
+
+test("favourite: a list cell reused for another product shows that product still (no fill, no empty)", () => {
+  let heart = heartReducer(initialHeart("p1", false), { type: "observe", item: "p1", on: true, at: 1 });
+  const seq = heart.seq;
+  heart = heartReducer(heart, { type: "observe", item: "p9", on: false, at: 2 });
+  assert.equal(heart.item, "p9");
+  assert.equal(heart.on, false);
+  assert.equal(heart.seq, seq, "recycling is not an event");
+  assert.equal(heart.motion, "none");
+});
+
+test("favourite rollback restores only the failed product, every other change kept", () => {
+  assert.deepEqual(restoreFavorite(["a", "b", "c"], "b", false), ["a", "c"], "a failed add is taken out again");
+  assert.deepEqual(restoreFavorite(["a", "c"], "b", true), ["a", "c", "b"], "a failed removal is put back");
+  assert.deepEqual(restoreFavorite(["a", "b"], "b", true), ["a", "b"], "never twice");
+  assert.deepEqual(restoreFavorite(["a", "d"], "b", false), ["a", "d"], "another favourite added meanwhile stays");
+});
+
+test("quick add: the check only after a real add, and on screen; an add behind a sheet plays once when she is back", () => {
+  let add = initialAdd("p1", false);
+  add = addReducer(add, { type: "observe", item: "p1", inCart: false, here: true });
+  assert.equal(add.seq, 0);
+  // Added from the quick sheet: the card is covered.
+  add = addReducer(add, { type: "observe", item: "p1", inCart: true, here: false });
+  assert.equal(add.seq, 0, "nothing plays under the sheet");
+  assert.ok(add.pending);
+  add = addReducer(add, { type: "observe", item: "p1", inCart: true, here: true });
+  assert.equal(add.motion, "accept", "the sheet closed: the lid closes and the check is drawn");
+  const accepted = add.seq;
+  add = addReducer(add, { type: "observe", item: "p1", inCart: true, here: false });
+  add = addReducer(add, { type: "observe", item: "p1", inCart: true, here: true });
+  assert.equal(add.seq, accepted, "once: covering and uncovering again replays nothing");
+  add = addReducer(add, { type: "observe", item: "p1", inCart: false, here: true });
+  assert.equal(add.motion, "release", "removed from the cart: back to the plus");
+  // Added and removed again while away: nothing to show when she is back.
+  let away = addReducer(initialAdd("p2", false), { type: "observe", item: "p2", inCart: true, here: false });
+  away = addReducer(away, { type: "observe", item: "p2", inCart: false, here: false });
+  away = addReducer(away, { type: "observe", item: "p2", inCart: false, here: true });
+  assert.equal(away.seq, 0);
+  // A recycled cell is not an add.
+  const recycled = addReducer(initialAdd("p3", false), { type: "observe", item: "p4", inCart: true, here: true });
+  assert.equal(recycled.motion, "none");
+  assert.equal(recycled.inCart, true);
+});
+
+test("quick add waits for the bag to receive the product, so the two never play at once", () => {
+  assert.equal(afterBag(5000, 0), 0, "no flight: at once");
+  const started = 10_000;
+  assert.equal(afterBag(started + 100, started), iconTiming.flight + productTiming.bagSettle - 100);
+  assert.equal(afterBag(started + 2000, started), 0, "long landed: at once");
+});
+
+test("only the selected tab animates: never the whole bar, never the active tab again", () => {
+  const tabs = ["home", "products", "orders", "account"];
+  let state: TabMotion = initialTabs("home");
+  assert.deepEqual(tabs.map((tab) => tabPlay(state, tab)), [0, 0, 0, 0], "the bar appearing plays nothing");
+  state = tabReducer(state, { type: "select", tab: "products" });
+  assert.deepEqual(tabs.map((tab) => tabPlay(state, tab)), [0, 1, 0, 0], "only the chosen tab plays");
+  const after = state;
+  state = tabReducer(state, { type: "select", tab: "products" });
+  assert.equal(state, after, "tapping the tab she is on plays nothing");
+  state = tabReducer(state, { type: "select", tab: null });
+  state = tabReducer(state, { type: "select", tab: "products" });
+  assert.equal(state.seq, after.seq, "coming back from a screen opened over it is not a selection");
+  state = tabReducer(state, { type: "select", tab: "orders" });
+  assert.deepEqual(tabs.map((tab) => tabPlay(state, tab)), [0, 0, state.seq, 0]);
+  assert.equal(tabPlay(state, "products"), 0, "the previous tab does not replay");
+  const launch = tabReducer(initialTabs("home"), { type: "enter" });
+  assert.deepEqual(tabs.map((tab) => tabPlay(launch, tab) > 0), [true, false, false, false], "the launch plays the current tab only");
+  assert.equal(tabReducer(initialTabs(null), { type: "enter" }).seq, 0);
+});
+
+test("the refresh loop runs only while fetching, and ends on the real result", () => {
+  const run = (phases: FetchPhase[]) => phases.reduce<{ state: ReturnType<typeof initialFetch>; spins: boolean[]; motions: string[] }>((acc, phase) => {
+    const next = fetchReducer(acc.state, phase);
+    return { state: next, spins: [...acc.spins, next.spinning], motions: next.seq !== acc.state.seq ? [...acc.motions, next.motion] : acc.motions };
+  }, { state: initialFetch("idle"), spins: [], motions: [] });
+  const found = run(["checking", "downloading", "ready"]);
+  assert.deepEqual(found.spins, [true, true, false], "turning through checking and downloading, stopped by the result");
+  assert.deepEqual(found.motions, ["push", "done"], "one push for the whole fetch, then the check");
+  const current = run(["checking", "current"]);
+  assert.deepEqual(current.motions, ["push", "done"]);
+  const failed = run(["checking", "error"]);
+  assert.deepEqual(failed.motions, ["push", "failed"], "a failure is never a check");
+  assert.equal(failed.state.spinning, false);
+  assert.deepEqual(run(["idle", "current", "error"]).spins, [false, false, false], "no loop without a fetch");
+  assert.equal(initialFetch("downloading").spinning, true, "a tool mounted mid-fetch turns");
+  assert.deepEqual((["idle", "checking", "downloading", "current", "ready", "restarting", "error"] as FetchPhase[]).filter(fetchBusy), ["checking", "downloading", "restarting"]);
+  assert.equal(restingTurn(0), 0);
+  assert.equal(restingTurn(-15), 0);
+  assert.equal(restingTurn(181), 360, "the arrows rest on a half turn, where they look the same");
+  assert.equal(restingTurn(540), 540);
+});
+
+test("filters: open, tune, retune, clear, from the sheet and the real filter count", () => {
+  let state = initialFilters({ active: 0, open: false, applied: 0 });
+  state = filterReducer(state, { active: 0, open: true, applied: 0 });
+  assert.equal(state.motion, "open", "the sheet opens: the knobs nudge");
+  state = filterReducer(state, { active: 2, open: false, applied: 1 });
+  assert.equal(state.motion, "tune", "applied: to the tuned pose, the steady sign");
+  assert.equal(state.afterSheet, true, "applied from the sheet: it plays once the sheet has gone");
+  const tuned = state.seq;
+  state = filterReducer(state, { active: 2, open: false, applied: 1 });
+  assert.equal(state.seq, tuned, "a re-render moves nothing");
+  state = filterReducer(state, { active: 3, open: false, applied: 2 });
+  assert.equal(state.motion, "retune");
+  state = filterReducer(state, { active: 0, open: false, applied: 2 });
+  assert.equal(state.motion, "clear", "«مسح الفلاتر»: back to the free pose");
+  assert.equal(state.afterSheet, false, "cleared from the results bar: at once");
+  state = filterReducer(state, { active: 0, open: false, applied: 3 });
+  assert.equal(state.motion, "open", "a sort chosen without filters: the knobs only answer");
+  const closing = filterReducer(filterReducer(state, { active: 0, open: true, applied: 3 }), { active: 0, open: false, applied: 3 });
+  assert.equal(closing.motion, "open", "closing the sheet without applying adds no motion");
+});
+
+test("the thumbnail target: inside the bag drawing in the animated style, the old target in the classic one", () => {
+  const root = { left: 0, top: 20 };
+  // The cart button with «السلة»: 110 wide; the bag drawing (30 × 30) sits at its reading-start end.
+  const button = { x: 260, y: 40, width: 110, height: 48 };
+  const drawing = { x: 330, y: 49, width: 30, height: 30 };
+  const size = 64;
+  const classic = flightTarget(button, root, size, "button");
+  assert.deepEqual(classic, { x: 260 + 55 - 32, y: 20 }, "classic: exactly as before");
+  const animated = flightTarget(drawing, root, size, "drawing");
+  const centre = { x: animated.x + size / 2, y: animated.y + size / 2 + root.top };
+  assert.ok(centre.x >= drawing.x && centre.x <= drawing.x + drawing.width, "lands within the drawing, not in the button's middle");
+  assert.ok(centre.y >= drawing.y + drawing.height / 2 && centre.y <= drawing.y + drawing.height, "in the bag's body, below its opening");
+  assert.ok(Math.abs(centre.x - (button.x + button.width / 2)) > 20, "away from the button's centre, where «السلة» is");
+});
+
+test("first visibility: only what appears, staggered 70 ms for the first few, the rest with the last of them", () => {
+  const sight = createSight();
+  let changes = 0;
+  sight.subscribe(() => { changes += 1; });
+  sight.set(["a", "b", "c", "d", "e", "f", "g"]);
+  assert.deepEqual(["a", "b", "c", "d", "e", "f", "g"].map(sight.delay), [0, 70, 140, 210, 280, 280, 280]);
+  assert.ok(sight.visible("a"));
+  assert.ok(!sight.visible("z"));
+  sight.set(["c", "d", "e", "f", "g", "h"]);
+  assert.equal(sight.delay("h"), 0, "one new product scrolling in: no wait");
+  assert.equal(sight.visible("a"), false, "scrolled away");
+  const before = changes;
+  sight.set(["c", "d", "e", "f", "g", "h"]);
+  assert.equal(changes, before, "the same rows again: nothing to tell");
+  sight.clear();
+  assert.equal(sight.visible("c"), false);
+});
+
+test("grid ↔ list keeps the browsing place, and a covered catalogue counts nothing as visible", () => {
+  const sight = createSight();
+  const place = createListPlace(sight, 2);
+  place.viewable([{ index: 6, ids: ["p13", "p14"] }, { index: 7, ids: ["p15", "p16"] }]);
+  assert.equal(place.anchor(), 12, "the first product on screen in a 2-column grid");
+  assert.equal(place.startRow(1, 40), 12, "as a list, the list starts at that product");
+  place.setColumns(1);
+  place.viewable([{ index: 12, ids: ["p13"] }, { index: 13, ids: ["p14"] }]);
+  assert.equal(place.startRow(2, 20), 6, "and back to the grid, its row");
+  assert.equal(place.startRow(2, 3), 2, "never past the end");
+  assert.equal(place.startRow(2, 0), undefined);
+  assert.ok(sight.visible("p13"));
+  place.setHere(false);
+  assert.equal(sight.visible("p13"), false, "under a sheet or another screen nothing enters");
+  place.setHere(true);
+  assert.ok(sight.visible("p13"));
+});
+
+test("every moving part stays inside the icon's box, and the drawings' measured lengths hold", () => {
+  const stroke = 1.9 / 2;
+  const top = (d: string) => Math.min(...[...d.matchAll(/[\d.]+ ([\d.]+)/g)].map((m) => Number(m[1])));
+  const bottom = (d: string) => Math.max(...[...d.matchAll(/[\d.]+ ([\d.]+)/g)].map((m) => Number(m[1])));
+  assert.ok(top(layers.top) - 1.6 - stroke >= 0, "the top layer spread stays inside");
+  assert.ok(bottom(layers.bottom) + 0.7 + stroke <= 24, "the bottom layer spread stays inside");
+  assert.ok(productBox.lid.y - productBox.lift - stroke >= 0, "the placeholder's lid lifts inside the box");
+  assert.ok(addBox.lid.y - addBox.lift - stroke >= 0, "the quick add's lid too");
+  for (const pose of [sliders.free, sliders.tuned]) for (const x of pose) {
+    const spans = trackSpans(x);
+    assert.ok(x - sliders.knob >= sliders.from && x + sliders.knob <= sliders.to, "a knob stays on its track");
+    assert.ok(spans.left > 0 && spans.right > 0);
+  }
+  for (const rect of [...viewRects.grid, ...viewRects.list]) {
+    assert.ok(rect.x - stroke >= 0 && rect.y - stroke >= 0 && rect.x + rect.width + stroke <= 24 && rect.y + rect.height + stroke <= 24);
+  }
+  assert.equal(Math.round(Math.hypot(12 - 3.4, 10.4 - 3.4) * 100) / 100, house.roofHalf);
+  assert.deepEqual(clipboard.lines.map((d) => { const m = d.match(/M([\d.]+) [\d.]+H([\d.]+)/)!; return Math.round((Number(m[1]) - Number(m[2])) * 100) / 100; }), clipboard.lineLengths);
+  assert.ok(bags.basket.handle, "the tab basket is the cart's own basket drawing");
+});
+
+test("timing of this part keeps the lead's budgets", () => {
+  assert.ok(productTiming.select <= 320, "a tab chosen moves briefly");
+  assert.ok(productTiming.selectDelay + productTiming.select <= productTiming.stateMax, "even waiting for the marker, within a state change");
+  assert.ok(productTiming.morph + 3 * productTiming.morphStagger <= productTiming.stateMax, "grid ↔ list within a state change");
+  assert.equal(productTiming.release, 170, "the finger lifting is a timed 170 ms ease-out");
+  assert.deepEqual(productSprings.swing, { duration: 300, dampingRatio: 0.75 });
+  assert.ok(productTiming.listStagger >= 60 && productTiming.listStagger <= 90);
+  assert.ok(productTiming.grace + productTiming.spin > productTiming.stateMax, "the loop is for real waiting only");
+});

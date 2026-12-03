@@ -16,6 +16,7 @@ import { usePalette } from "../Theme";
 import { GearIcon } from "./GearIcon";
 import { EyeGlyph } from "./EyeIcon";
 import { useIconStyle } from "./runtime";
+import { ProductBrandIcon, isProductIcon, type ProductIconOptions } from "./ProductBrandIcons";
 
 export type ClassicIcon = { lucide: LucideIcon } | { draw: () => React.ReactNode };
 
@@ -38,7 +39,7 @@ type Shared = {
 };
 export type GearOptions = { name: "settings"; saves?: boolean; recall?: boolean; adjusts?: boolean; demo?: number };
 export type EyeOptions = { name: "eye"; closed: boolean };
-export type BrandIconProps = Shared & (GearOptions | EyeOptions);
+export type BrandIconProps = Shared & (GearOptions | EyeOptions | ProductIconOptions);
 export type BrandIconName = BrandIconProps["name"];
 
 export function BrandIcon(props: BrandIconProps) {
@@ -58,6 +59,8 @@ function ClassicRender({ classic, size = 20, color, strokeWidth, fill }: BrandIc
 function AnimatedBrandIcon(props: BrandIconProps) {
   const palette = usePalette();
   const halo = props.halo ?? palette.surface;
+  // Phase 2, products, tab bar and preview tools: ProductBrandIcons.tsx.
+  if (isProductIcon(props)) return <ProductBrandIcon {...props} halo={halo} />;
   switch (props.name) {
     case "settings":
       return <GearIcon size={props.size} color={props.color} pressed={props.pressed} visit={props.visit} delay={props.delay}
