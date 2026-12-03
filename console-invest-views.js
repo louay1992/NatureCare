@@ -213,9 +213,11 @@ function campaigns(st) {
 }
 function baskets(st) {
   const l = st.baskets, on = Boolean(st.settings?.baskets_enabled ?? l.enabled);
+  // The basket JSON has no currency of its own: its items carry it, then the list page.
+  const cur = b => b.items?.find(i => i.currency)?.currency || l.currency || st.settings?.currency;
   const card = b => `<article class="inv-basket${st.changed === b.id ? ' is-changed' : ''}"><header><div><h3>${E(b.title || '—')}</h3>${b.note ? `<p>${E(b.note)}</p>` : ''}</div>${pill(BASKET_STATES, b.status)}</header>
-    <ul>${(b.items || []).map(i => `<li><span>${E(i.product?.name || '—')}</span><span><bdi>${N(i.pieces)}</bdi> قطعة × ${amount(i.unit_cost, b.currency)}</span>${i.allowed === false && i.reason ? `<small class="inv-flag">${icon('warning-circle')}${E(i.reason)}</small>` : ''}</li>`).join('')}</ul>
-    <dl class="inv-facts compact"><div><dt>أصل السلة</dt><dd>${amount(b.principal, b.currency)}</dd></div><div><dt>الربح الثابت عند اكتمال البيع</dt><dd>${amount(b.profit_at_completion, b.currency)}</dd></div></dl>
+    <ul>${(b.items || []).map(i => `<li><span>${E(i.product?.name || '—')}</span><span><bdi>${N(i.pieces)}</bdi> قطعة × ${amount(i.unit_cost, i.currency || cur(b))}</span>${i.allowed === false && i.reason ? `<small class="inv-flag">${icon('warning-circle')}${E(i.reason)}</small>` : ''}</li>`).join('')}</ul>
+    <dl class="inv-facts compact"><div><dt>أصل السلة</dt><dd>${amount(b.principal, cur(b))}</dd></div><div><dt>الربح الثابت عند اكتمال البيع</dt><dd>${amount(b.profit_at_completion, cur(b))}</dd></div></dl>
     ${b.available === false && b.reason ? note(b.reason, 'warn') : ''}<footer>${act('تحرير السلة', 'inv-basket', b.id, 'secondary')}</footer></article>`;
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(3)
     : l.rows.length ? `<div class="inv-basket-grid${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.map(card).join('')}</div>` : empty('لا سلال بعد', 'السلة مجموعة من منتجين أو ثلاثة بقطع كاملة، تُموَّل كلها أو لا شيء.', '', '', 'stack');

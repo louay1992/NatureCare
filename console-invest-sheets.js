@@ -206,7 +206,8 @@ export function basketForm(b, {products = []} = {}) {
 }
 
 // ---- sales -----------------------------------------------------------------------------------------------------
-const SOURCES = {marketer_app: 'تطبيق المسوّقة', console: 'لوحة الإدارة', captain_app: 'تطبيق الكابتن'};
+// The real order sources (orders.source).
+const SOURCES = {operations: 'لوحة الإدارة', captain_sale: 'بيع الكابتن', marketer_app: 'تطبيق المسوّقة', personal_wallet: 'شراء من المحفظة الشخصية'};
 export function saleSheet(x, {staff = []} = {}) {
   const links = x.links || [], skipped = x.skipped || [], sellers = staff.filter(m => ['marketer', 'supervisor'].includes(m.role));
   const fix = x.attribution !== 'review' ? '<p class="inv-quiet">تصحيح النسبة متاح للبنود التي تحتاج مراجعة فقط.</p>' : `<form id="inv-attribution-form" class="inv-form" novalidate>

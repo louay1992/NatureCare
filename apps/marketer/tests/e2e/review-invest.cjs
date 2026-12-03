@@ -555,7 +555,149 @@ async function journey({ page, shot, fixture }) {
   if (!supervisor) { await seen("invest-products"); await back(); }
   await toHub();
 
-  console.log("invest review: selected and positions ok");
+  // ---- A collective opportunity: shares, a held amount, my position, and a cancellation while it is still open.
+  await id("invest-go-campaigns").scrollIntoViewIfNeeded();
+  await id("invest-go-campaigns").click();
+  await seen("invest-campaigns");
+  await has("invest-campaign-row-7", "دفعة مجموعة العناية لموسم الشتاء");
+  await look("campaigns");
+  await id("invest-campaign-row-6").click();
+  await seen("invest-campaign");
+  assert.equal(await button("اكتتاب بحصص").count(), 0, "an activated opportunity takes no subscription");
+  await has("invest-campaign-batch", "18 من 60");
+  await look("campaign-active");
+  await back();
+  await id("invest-campaign-row-7").click();
+  await seen("invest-campaign-bar");
+  await look("campaign-open");
+  const heldBefore = wallet().held, availableBeforeShares = wallet().available;
+  await button("اكتتاب بحصص").click();
+  await seen("invest-collective-pick");
+  await type("invest-shares-input", 3);
+  await has("invest-collective-amount", "75,000");
+  await look("collective-pick");
+  await button("مراجعة الاكتتاب").click();
+  await seen("invest-collective-terms");
+  await look("collective-review");
+  fixture.fail.invest_collective_subscribe = ["lost"];
+  await slide("invest-collective");
+  await seen("invest-collective-pending");
+  assert.equal(await id("invest-position-receipt").count(), 0, "a lost reply shows no receipt");
+  await look("collective-lost-reply");
+  await verify().click();
+  await seen("invest-position-receipt");
+  const subscribed = fixture.calls.filter((c) => c.name === "invest_collective_subscribe").map((c) => c.input);
+  assert.equal(subscribed.length, 2);
+  assert.equal(subscribed[0].p_id, subscribed[1].p_id, "the subscription is repeated under the same UUID");
+  assert.equal(subscribed[0].p_revision, 4, "the subscription carries the revision the preview read");
+  assert.equal(wallet().held, heldBefore + 75000);
+  assert.equal(wallet().available, availableBeforeShares - 75000, "the amount was held once");
+  await seen("invest-position-held");
+  await look("collective-receipt");
+  await back();
+  await seen("invest-campaign-mine");
+  await has("invest-campaign-mine", "75,000");
+  await id("invest-campaign-mine").scrollIntoViewIfNeeded();
+  await look("campaign-mine");
+  await button("فتح مشاركتي").click();
+  await seen("invest-position");
+  await button("إلغاء الاكتتاب").scrollIntoViewIfNeeded();
+  await button("إلغاء الاكتتاب").click();
+  await look("collective-cancel-sheet");
+  await button("تأكيد إلغاء الاكتتاب").click();
+  await seen("invest-position-cancelled");
+  assert.equal(wallet().held, heldBefore, "the held amount went back");
+  assert.equal(wallet().available, availableBeforeShares);
+  assert.equal(await button("إلغاء الاكتتاب").count(), 0, "a cancelled subscription offers no second cancellation");
+  await look("collective-cancelled");
+  await back();
+  await seen("invest-campaign");
+  await back();
+  await seen("invest-campaigns");
+  await back();
+  await toHub();
+  await says("invest-available", fmt(availableBeforeShares));
+
+  // ---- A basket: several products, one confirmation, all or nothing; a refusal brings a fresh preview.
+  await id("invest-go-baskets").scrollIntoViewIfNeeded();
+  await id("invest-go-baskets").click();
+  await seen("invest-baskets");
+  await has("invest-basket-row-0", "سلة العناية اليومية");
+  await has("invest-basket-row-1", "غير متاح");
+  await look("baskets");
+  await id("invest-basket-row-0").click();
+  await seen("invest-basket-totals");
+  await has("invest-basket-principal", "160,000");
+  await seen("invest-basket-item-1");
+  await look("basket");
+  const basketPreviews = fixture.count("invest_basket_preview"), positionsBefore = fixture.positions.length;
+  fixture.fail.invest_basket_confirm = ["refuse"];
+  await slide("invest-basket");
+  await page.getByText("تعذّر تنفيذ الطلب الآن.", { exact: false }).first().waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(fixture.positions.length, positionsBefore, "a refused basket created nothing");
+  assert.ok(fixture.count("invest_basket_preview") > basketPreviews, "a refused basket is previewed again");
+  await look("basket-refused");
+  await slide("invest-basket");
+  await seen("invest-basket-done");
+  assert.equal(fixture.positions.length, positionsBefore + 2, "the basket made one participation per product, together");
+  assert.equal(wallet().available, availableBeforeShares - 160000);
+  await has("invest-basket-receipt", "NC-BSK-1");
+  await look("basket-done");
+  await button("كل مشاركاتي").click();
+  await seen("invest-positions");
+  await look("positions-after-basket");
+  await back();
+  await toHub();
+
+  if (!supervisor) {
+    // ---- The financial statement shows the transfers, and opens the same receipt.
+    await leavePlus();
+    await button("الرصيد المالي").first().click().catch(async () => { await page.getByText("الرصيد المالي", { exact: false }).first().click(); });
+    await seen("wallet-screen");
+    await page.getByRole("button", { name: /^تحويل إلى محفظة استثماراتي/ }).first().click();
+    await button("عرض إيصال التحويل").click();
+    await seen("invest-transfer-receipt");
+    await has("invest-receipt-paper", "NC-TRF-");
+    await look("receipt-from-financial-statement");
+    await button("العودة إلى الرصيد المالي").click();
+    await seen("wallet-screen");
+    assert.equal(await id("invest-root").count(), 0, "leaving the receipt returns to the financial statement");
+    await back();
+
+    // ---- An account that stopped being eligible but still holds money: a limited hub, out only.
+    fixture.mode = "limited";
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await openPlusInvest();
+    await seen("invest-limited");
+    assert.equal(await id("invest-go-products").count(), 0, "a limited account sees no destinations");
+    await look("hub-limited");
+    await id("invest-action-transfer").click();
+    await seen("invest-transfer");
+    assert.equal(await id("invest-transfer-route-swap").count(), 0, "a limited account cannot turn the transfer around");
+    await type("invest-transfer-amount", 10000);
+    await has("invest-preview-source", fmt(wallet().available - 10000));
+    await look("transfer-limited");
+    await back();
+    await toHub();
+
+    // ---- The first read fails: a retry, never an empty or invented balance.
+    fixture.mode = "error";
+    await leavePlus();
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await openPlusInvest();
+    await button("إعادة المحاولة").first().waitFor();
+    assert.equal(await id("invest-available").count(), 0, "no balance is drawn when the read failed");
+    await look("hub-read-failed");
+    fixture.mode = "open";
+    await button("إعادة المحاولة").first().click();
+    await seen("invest-hub");
+    await says("invest-available", fmt(wallet().available));
+  }
+
+  console.log("invest review: complete (" + shots + " captures)");
 }
 
 module.exports = { runInvestReview };
