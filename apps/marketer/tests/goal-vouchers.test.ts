@@ -46,7 +46,7 @@ test("labels for a voucher and for the goal that will issue one", () => {
   assert.equal(voucherValue(voucher({ cap: null, min_order: "30000" })), "10% من سعر المسوّقة على طلب، لطلب من 30,000 ل.س");
   assert.equal(voucherDetail(voucher({ cap: null })), "على طلب مسلَّم واحد");
   assert.deepEqual([voucherHeadline(voucher()), voucherDetail(voucher())], ["10% من سعر المسوّقة", "على طلب مسلَّم واحد، حتى 20,000 ل.س"]);
-  assert.deepEqual([voucherHeadline({ kind: "fixed", value: 5000 }), voucherDetail({ kind: "fixed" })], ["5,000 ل.س", "تُضاف إلى رصيدك"]);
+  assert.deepEqual([voucherHeadline({ kind: "fixed", value: 5000 }), voucherDetail({ kind: "fixed" })], ["5,000 ل.س", "تُضاف إلى رصيدكِ"]);
   const goal: Goal = { id: "g", title: "هدف", reward: "x", target: 5, progress: 1, ends_at: iso(day), voucher_kind: "fixed", voucher_value: "2500.00", voucher_days: 14 };
   assert.deepEqual(goalVoucher(goal), { kind: "fixed", value: "2500.00", cap: undefined, days: 14 });
   assert.equal(goalVoucher({ ...goal, voucher_kind: null }), null);

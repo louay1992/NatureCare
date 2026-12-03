@@ -74,7 +74,7 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   const openClub = async () => {
     await tab("حسابي").click();
     await button("NatureCare Plus").click();
-    await page.getByLabel("رصيدك 210 نقطة متاحة", { exact: true }).waitFor({ timeout: 15000 });
+    await page.getByLabel("رصيدكِ 210 نقطة متاحة", { exact: true }).waitFor({ timeout: 15000 });
   };
   const back = async () => {
     await button("رجوع").click();

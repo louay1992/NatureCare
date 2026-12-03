@@ -360,13 +360,33 @@ export function ProgrammeScreen({
     ? celebrationDue({ tiers: data.tiers, levelPoints: data.level_points ?? 0, tierUp: readTierUp(data.tier_up), memory, now, requested })
     : null), [data, hasClub, stale, memory, now, requested]);
   if (decision && !decision.due && !party && decision.memory && !sameMemory(decision.memory, memory)) setMemory(decision.memory);
-  const owed = party ? null : decision?.due ?? null, owedId = owed?.id ?? null;
+  // A tier owed stays owed until its popup has been shown (celebrated() writes the memory): a render without a decision
+  // (the notification centre over Plus, a copy that is not current yet) never drops it, never lets the remembered place
+  // take over, and the header keeps the old tier (RankStage holds it).
+  const [sticky, setSticky] = useState<GardenTier | null>(null);
+  const due = decision?.due ?? null;
+  if (party && sticky) setSticky(null);
+  else if (!party && due && sticky?.id !== due.id) setSticky(due);
+  else if (!party && sticky && decision && !due && !stale && !covered) setSticky(null);
+  const owed = party ? null : due ?? sticky, owedId = owed?.id ?? null;
+  // A copy that is not current yet may already show a tier still to celebrate: it opens «أهدافي» at once (never the
+  // remembered tab first), and the celebration itself waits for the server's answer.
+  const ahead = useMemo(() => (!owed && !party && stale && data && hasClub && memory !== undefined
+    ? celebrationDue({ tiers: data.tiers, levelPoints: data.level_points ?? 0, tierUp: readTierUp(data.tier_up), memory, now, requested }).due
+    : null), [owed, party, stale, data, hasClub, memory, now, requested]);
+  const leadId = owedId ?? ahead?.id ?? null;
+  // The membership card shows the tier last celebrated until the popup for the new one opens (the level card plays the
+  // upgrade first, as the garden blooms).
+  const headerRank = useMemo(() => {
+    const before = leadId != null && memory ? data?.tiers?.find((t) => t.id === memory.tier) : undefined;
+    return before && data ? rankOf({ ...data, level_points: before.threshold }) : rank;
+  }, [leadId, memory, data, rank]);
   // A tier owed switches to «أهدافي». Leaving «أهدافي» forgets the bloom: coming back replays it before the window.
   const [seen, setSeen] = useState<{ owed: number | null; tab: string }>({ owed: null, tab });
-  if (seen.owed !== owedId || seen.tab !== tab) {
-    setSeen({ owed: owedId, tab });
-    if (owedId != null && seen.owed !== owedId) setNav((n) => ({ ...n, decided: true, place: { ...n.place, tab: "goals" } }));
-    if (bloomed != null && (seen.owed !== owedId || tab !== "goals")) setBloomed(null);
+  if (seen.owed !== leadId || seen.tab !== tab) {
+    setSeen({ owed: leadId, tab });
+    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, place: { ...n.place, tab: "goals" } }));
+    if (bloomed != null && (seen.owed !== leadId || tab !== "goals")) setBloomed(null);
   }
   const gardenShown = tab === "goals" && hasClub && !!data?.tiers?.length && data?.preferences?.garden !== "hide";
   useEffect(() => {
@@ -465,7 +485,7 @@ export function ProgrammeScreen({
         setGoalOffer(undefined);
         setSelected(next.claims.find((x) => x.id === claim.id));
         go("rewards", "claims");
-        setNotice("سُجّل الاستبدال بنجاح. تابعي رحلة جائزتك من استبدالاتي.");
+        setNotice("سُجّل الاستبدال بنجاح. تابعي رحلة جائزتكِ من استبدالاتي.");
         notify(true);
       }
     } catch (e) {
@@ -564,8 +584,8 @@ export function ProgrammeScreen({
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => void refresh()} tintColor={c.brand} />}
     >
-      <PlusHeader name={name} rank={rank} data={data} loading={firstLoad && loading} failed={firstFailed}
-        onPoints={() => choose("rewards")} onLevel={() => choose("goals")} bench={owedId != null || !!party} />
+      <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
+        onPoints={() => choose("rewards")} onLevel={() => choose("goals")} bench={leadId != null || !!party} />
       {placeReady && (
         <View onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={TABS} value={tab} onChange={(next) => choose(next)} />

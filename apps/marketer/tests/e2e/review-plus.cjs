@@ -137,6 +137,9 @@ async function runPlusReview({ page, shot, fixture }) {
   const startFrames = () => page.evaluate(() => {
     window.__frames = [];
     window.__framesStop = false;
+    // One recorder at a time: starting again only begins a new list.
+    if (window.__framesRunning) return;
+    window.__framesRunning = true;
     const own = (e) => Number(getComputedStyle(e).opacity);
     const scroller = () => {
       for (let e = document.querySelector('[data-testid^="plus-tab-"]'); e; e = e.parentElement) {
@@ -155,12 +158,16 @@ async function runPlusReview({ page, shot, fixture }) {
         skeleton: !!document.querySelector('[aria-label="جارٍ تحميل NatureCare Plus"]'),
         scroll: scroller()?.scrollTop ?? null,
         offerY: offer ? Math.round(offer.getBoundingClientRect().top) : null,
+        mainTab: document.querySelector('[role="tablist"][aria-label="أقسام NatureCare Plus"] [role="tab"][aria-selected="true"]')?.getAttribute("aria-label") ?? null,
+        heroTier: document.querySelector('[data-testid="rank-badge-hero"]')?.textContent ?? null,
+        popup: !!document.querySelector('[data-testid="tier-celebration"]'),
       });
       if (!window.__framesStop) requestAnimationFrame(tick);
+      else window.__framesRunning = false;
     };
     requestAnimationFrame(tick);
   });
-  const stopFrames = () => page.evaluate(() => { window.__framesStop = true; return window.__frames; });
+  const stopFrames = () => page.evaluate(() => { window.__framesStop = true; window.__framesRunning = false; return window.__frames; });
   const login = async () => {
     await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
     await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -290,7 +297,7 @@ async function runPlusReview({ page, shot, fixture }) {
   //    reward, then the four sections under one quiet row.
   await tab("مكافآتي").click();
   await page.getByLabel("نقاطكِ المتاحة للاستبدال 130 نقطة", { exact: true }).waitFor();
-  await page.getByLabel("رصيدك 130 نقطة متاحة", { exact: true }).waitFor(); // the membership card's summary
+  await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor(); // the membership card's summary
   await page.getByText(/^15.نقطة تنتهي خلال 30.يوماً/).waitFor();
   await page.getByLabel("محجوزة لاستبدال جارٍ: 20 نقطة", { exact: true }).waitFor();
   await page.getByLabel("متوقعة من طلبات جارية: 40 نقطة", { exact: true }).waitFor();
@@ -386,9 +393,31 @@ async function runPlusReview({ page, shot, fixture }) {
   // 7. The tier push: «محترفة» reached. The link opens «أهدافي» and celebrates once; a new visit does not.
   fixture.club.level_points = 1600;
   fixture.club.tier_up = { id: 7, tier_id: 3, at: new Date().toISOString() };
+  // Every frame from the page's load, the position of Plus's scroll: the celebration brings the level card (below the
+  // fold) into view, scrolling over several frames, or in one jump with reduced motion.
+  await page.addInitScript(() => {
+    window.__scrollLog = [];
+    const tick = () => {
+      let y = null;
+      for (let e = document.querySelector('[data-testid^="plus-tab-"]'); e; e = e.parentElement) {
+        const o = getComputedStyle(e).overflowY;
+        if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight) { y = e.scrollTop; break; }
+      }
+      if (y != null) window.__scrollLog.push(y);
+      if (!document.querySelector('[data-testid="tier-celebration"]') || window.__scrollLog.length < 2) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await page.goto(base + "/?club=goals&celebrate=3&notification=1");
   await arrive(tab("أهدافي"));
   await celebration.waitFor({ timeout: 15000 });
+  const reveal = await page.evaluate(() => window.__scrollLog.filter((y, i, a) => i === 0 || Math.abs(y - a[i - 1]) > 1).map(Math.round));
+  const landedAt = reveal[reveal.length - 1] ?? 0;
+  if (landedAt > 40) {
+    if (reduced) assert.ok(reveal.length <= 3, `reduced motion jumps to the level card (${reveal.join(" → ")})`);
+    else assert.ok(reveal.length >= 4, `the page scrolls to the level card over several frames (${reveal.join(" → ")})`);
+  }
+  console.log(`plus-review: celebration scroll to the level card ${reveal.join(" → ")}`);
   assert.ok(await selected("أهدافي"), "the celebration lands on «أهدافي»");
   await celebration.getByRole("heading", { name: "محترفة", exact: true }).waitFor();
   await celebration.getByText("أزهر مستوى جديد", { exact: true }).waitFor();
@@ -419,7 +448,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("المتجر").click();
   await page.getByRole("button", { name: /^رصيد للمحفظة،/ }).click();
   await page.getByText("المبلغ المضاف لمحفظتكِ", { exact: true }).waitFor();
-  assert.equal(await page.getByText("••••", { exact: true }).count() >= 1, true, "the cash amount is masked");
+  assert.equal(await page.getByText("•••• ل.س", { exact: true }).count() >= 1, true, "the cash amount is masked, spelt as everywhere");
   assert.deepEqual(await amountsShown(), [], "no amount in the sheet, the store or their labels");
   await snap("14-hidden-amounts");
   await button("إغلاق").click();
@@ -462,14 +491,21 @@ async function runPlusReview({ page, shot, fixture }) {
     const shortH = Math.round(full.height * 0.55);
     await page.setViewportSize({ width: full.width, height: shortH });
     await page.waitForTimeout(500);
-    // A phone's browser (and the native sheet's own reveal on Android) brings the focused field into view over the keyboard.
-    await page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true }).evaluate((e) => { e.focus(); e.scrollIntoView({ block: "nearest" }); });
-    await page.waitForTimeout(300);
+    // Focusing the field again (as the keyboard opening does on the phone) asks the sheet to reveal the whole field.
+    const address = page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true });
+    await address.blur();
+    await address.focus();
+    await page.waitForTimeout(900);
     const fieldBox = await page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true }).boundingBox();
     const actionBox = await button("أكملي بيانات الاستلام").boundingBox();
     assert.ok(fieldBox && fieldBox.y >= 0 && fieldBox.y + fieldBox.height <= shortH + 1, `the focused field stays in view over the keyboard (${JSON.stringify(fieldBox)})`);
     assert.ok(actionBox && actionBox.y + actionBox.height <= shortH + 1, `the action stays in view over the keyboard (${JSON.stringify(actionBox)})`);
     assert.ok(fieldBox.y + fieldBox.height <= actionBox.y + 1, "the pinned action never covers the field");
+    // The error line too, a margin (space.md) above the footer that sits on the keyboard.
+    const errorBox = await page.getByText("اكتبي عنواناً واضحاً للاستلام (5 أحرف على الأقل).", { exact: true }).boundingBox();
+    const footerBox = await page.getByTestId("sheet-footer").boundingBox();
+    assert.ok(errorBox && footerBox && errorBox.y + errorBox.height <= footerBox.y - 12 + 1,
+      `the field's error line stays above the footer (${JSON.stringify(errorBox)} vs footer at ${footerBox && Math.round(footerBox.y)})`);
     await snap("17-redeem-keyboard");
   }
   await page.getByRole("textbox", { name: "عنوان استلام الجائزة", exact: true }).fill("المزة، بجانب الحديقة، بناء 5");
@@ -511,10 +547,18 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.equal(await celebration.count(), 0, "no celebration under the notification centre");
   await snap("21-celebration-waits-under-centre");
   fixture.delay = 0;
+  await startFrames();
   await button("إغلاق مركز الإشعارات").click();
   await page.getByRole("heading", { name: "الإشعارات", exact: true }).waitFor({ state: "hidden" });
   await celebration.waitFor({ timeout: 15000 });
-  const scrolls = (await stopFrames()).map((f) => f.scroll).filter((y) => y != null);
+  await page.waitForTimeout(150);
+  const closing = await stopFrames();
+  const opened = closing.findIndex((f) => f.popup);
+  const untilPopup = closing.slice(0, opened < 0 ? closing.length : opened).filter((f) => f.mainTab || f.heroTier);
+  const strays = untilPopup.filter((f) => (f.mainTab && f.mainTab !== "أهدافي") || /سفيرة/.test(f.heroTier || ""));
+  assert.deepEqual(strays.map((f) => `${f.mainTab}|${f.heroTier}`), [], `no frame before the popup shows another tab or the new tier in the header (${untilPopup.length} frames)`);
+  console.log(`plus-review: ${untilPopup.length} frames from the centre closing to the popup, all on «أهدافي» with the celebrated tier`);
+  const scrolls = closing.map((f) => f.scroll).filter((y) => y != null);
   // The scroll positions in order, each kept for one or more frames: a smooth scroll passes through many, a jump through
   // a few (the new tab's top, then the level card).
   const positions = scrolls.filter((y, i) => i === 0 || Math.abs(y - scrolls[i - 1]) > 1);
