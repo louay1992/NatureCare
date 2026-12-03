@@ -1,4 +1,4 @@
-// «تسجيل الخروج» (brief §8): a door with a gold knob and the arrow leaving it (the classic composition, not mirrored).
+// «تسجيل الخروج» (brief §8): a door with its knob and the arrow leaving it (the classic composition, not mirrored).
 //   enter (once per visit) → the arrow slides out of the door into place (≤ 400 ms).
 //   press                  → the arrow nudges out and the door gives way (110 / 170 ms); the confirmation opens at once.
 //   asking                 → the arrow rests: nothing happens until she confirms.
@@ -91,7 +91,7 @@ export function LogoutIcon(props: RowIconProps & { phase?: LogoutPhase; seq?: nu
     <IconFrame size={size} testID={testID}>
       <Part size={size} style={doorStyle}>
         <Drawn d={logout.door} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} animatedProps={doorProps} />
-        <Circle cx={logout.knob.cx} cy={logout.knob.cy} r={logout.knob.r} fill={palette.gold} />
+        <Circle cx={logout.knob.cx} cy={logout.knob.cy} r={logout.knob.r} fill={color} />
         <Drawn d={logout.closing} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeDasharray={closeDash.array}
           strokeDashoffset={closeDash.hidden} animatedProps={closeProps} />
       </Part>

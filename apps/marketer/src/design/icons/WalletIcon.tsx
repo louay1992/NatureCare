@@ -9,7 +9,6 @@
 import React, { useEffect, useRef } from "react";
 import { Circle, Path } from "react-native-svg";
 import { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { usePalette } from "../Theme";
 import { familyStroke, tintOpacity } from "./glyphs";
 import { wallet } from "./glyphs-account";
 import { balanceBeat, beatAllowed } from "./account-states";
@@ -20,7 +19,6 @@ const OPEN = 0.56;
 
 export function WalletIcon(props: RowIconProps & { balance?: number; hidden?: boolean }) {
   const { size = 20, color, halo, balance, hidden = false, testID } = props;
-  const palette = usePalette();
   const lift = useSharedValue(0);
   const body = useSharedValue(1);
   const clasp = useSharedValue(1);
@@ -68,7 +66,7 @@ export function WalletIcon(props: RowIconProps & { balance?: number; hidden?: bo
       <Part size={size} origin={wallet.hinge} style={claspStyle}>
         <Path d={wallet.clasp} fill={halo} />
         <Path d={wallet.clasp} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={0.2} />
-        <Circle cx={wallet.snap.cx} cy={wallet.snap.cy} r={wallet.snap.r} fill={palette.gold} />
+        <Circle cx={wallet.snap.cx} cy={wallet.snap.cy} r={wallet.snap.r} fill={color} />
       </Part>
     </IconFrame>
   );

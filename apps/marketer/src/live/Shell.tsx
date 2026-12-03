@@ -639,8 +639,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
           <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "goals", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
-            onRefresh={() => run(refresh)} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
-            secured={protection.saved || protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
+            onRefresh={() => (locked.current ? null : run(refresh))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
+            secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />

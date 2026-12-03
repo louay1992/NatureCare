@@ -22,7 +22,8 @@
 //   eye       hide → the amounts are masked in the same render, then the lid closes and the line is drawn | show → the
 //             line retracts and the eye opens (the amounts come back with the setting, never during the motion).
 //   refresh   press → a soft push back | still loading after a moment → turning, only while the request runs |
-//             done → the arrows stop on a symmetric pose, then a short check | failed → a recoil and a warning, retry.
+//             done → the arrows stop on a symmetric pose, then a short check | failed → a recoil and a warning mark that
+//             stays until her next try or a success | a press turned away (another operation runs) → nothing at all.
 //   logout    press → a short nudge (the confirmation opens at once) | confirmed → the arrow reaches the threshold and
 //             waits for the sign-out | signed out → the arrow leaves and the door closes | failed → it comes back.
 
@@ -58,7 +59,9 @@ export function rowStagger(index: number) {
 // ─── Refresh ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type RefreshMotion = "none" | "push" | "success" | "failure";
 export type RefreshState = { phase: "idle" | "loading" | "done" | "failed"; id: number; motion: RefreshMotion; seq: number };
-export type RefreshEvent = { type: "start"; id: number } | { type: "end"; id: number; ok: boolean } | { type: "settle" };
+/** start: her press started a request (a press turned away because another operation runs starts nothing, so it has
+ *  no event and no result); end: that request answered. */
+export type RefreshEvent = { type: "start"; id: number } | { type: "end"; id: number; ok: boolean };
 export const initialRefresh: RefreshState = { phase: "idle", id: 0, motion: "none", seq: 0 };
 
 export function refreshReducer(state: RefreshState, event: RefreshEvent): RefreshState {
@@ -68,10 +71,9 @@ export function refreshReducer(state: RefreshState, event: RefreshEvent): Refres
       if (state.phase === "loading") return state;
       return { phase: "loading", id: event.id, motion: "push", seq: state.seq + 1 };
     case "end":
+      // A failure stays (the warning mark) until her next try or a success; a success is shown once, then rests.
       if (state.phase !== "loading" || event.id !== state.id) return state;
       return { ...state, phase: event.ok ? "done" : "failed", motion: event.ok ? "success" : "failure", seq: state.seq + 1 };
-    case "settle":
-      return state.phase === "loading" || state.phase === "idle" ? state : { ...state, phase: "idle", motion: "none" };
   }
 }
 /** The arrows turn only while the row's own request is running. */
@@ -215,16 +217,16 @@ export function pickupStage(request: PickupLike): PickupStage {
 export const pickupStageLabels: Record<PickupStage, string> = {
   waiting: "بانتظار الإسناد", approved: "قيد التنفيذ", executed: "صُرف", failed: "مرفوض", cancelled: "ملغى",
 };
-/** How much of each part of the receipt is drawn (0–1): the three lines, the gold amount, the check, the cross, and
+/** How much of each part of the receipt is drawn (0–1): the three lines, the check, the cross, and
  *  how strong the outline is. */
-export type ReceiptPose = { lines: [number, number, number]; dot: number; check: number; cross: number; outline: number };
+export type ReceiptPose = { lines: [number, number, number]; check: number; cross: number; outline: number };
 export function receiptPose(stage: PickupStage | "rest"): ReceiptPose {
   switch (stage) {
-    case "waiting": return { lines: [1, 0.45, 0], dot: 0.35, check: 0, cross: 0, outline: 1 };
-    case "approved": case "rest": return { lines: [1, 1, 1], dot: 1, check: 0, cross: 0, outline: 1 };
-    case "executed": return { lines: [1, 1, 0], dot: 0, check: 1, cross: 0, outline: 1 };
-    case "failed": return { lines: [1, 0, 0], dot: 0, check: 0, cross: 1, outline: 1 };
-    case "cancelled": return { lines: [0, 0, 0], dot: 0, check: 0, cross: 0, outline: 0.55 };
+    case "waiting": return { lines: [1, 0.45, 0], check: 0, cross: 0, outline: 1 };
+    case "approved": case "rest": return { lines: [1, 1, 1], check: 0, cross: 0, outline: 1 };
+    case "executed": return { lines: [1, 1, 0], check: 1, cross: 0, outline: 1 };
+    case "failed": return { lines: [1, 0, 0], check: 0, cross: 1, outline: 1 };
+    case "cancelled": return { lines: [0, 0, 0], check: 0, cross: 0, outline: 0.55 };
   }
 }
 

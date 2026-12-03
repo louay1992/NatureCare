@@ -31,7 +31,15 @@ test("refresh: the arrows turn only while the row's own request runs", () => {
   s = refreshReducer(s, { type: "end", id: 3, ok: false });
   assert.equal(s.motion, "failure");
   assert.equal(refreshTurning(s), false);
-  assert.equal(refreshReducer(s, { type: "settle" }).phase, "idle");
+  const failed = s;
+  // A press turned away (another operation runs) dispatches nothing; a stray answer for it changes nothing either:
+  // the warning stays until her next real try or a success.
+  assert.equal(refreshReducer(s, { type: "end", id: 4, ok: true }), failed, "no result for a press that started nothing");
+  assert.equal(refreshReducer(s, { type: "end", id: 3, ok: true }), failed, "the failure is not cleared by a late answer");
+  s = refreshReducer(s, { type: "start", id: 5 });
+  assert.equal(s.phase, "loading", "her next try clears the warning");
+  s = refreshReducer(s, { type: "end", id: 5, ok: true });
+  assert.equal(s.motion, "success");
   assert.ok(accountTiming.refreshGrace >= 100 && accountTiming.refreshGrace <= 180, "no flash of turning for a quick answer");
 });
 

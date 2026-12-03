@@ -1,10 +1,11 @@
-// «تخصيص بطاقات الرئيسية» (brief §8): four cards; the top-right one (where Arabic reading starts) is gold.
-//   enter (once per visit) → the cards lift into place one after another, starting top-right and going round (≤ 420 ms).
-//   press                  → the cards dip in sequence (40 ms apart) and come back.
+// «تخصيص بطاقات الرئيسية» (brief §8): four cards, the family's tint (no gold at rest: gold marks a chosen slot only).
+//   enter (once per visit) → the cards lift into place one after another on the family's stagger (0, 80, 140, 200 ms),
+//                            starting top-right (where Arabic reading starts) and going round (≤ 440 ms).
+//   press                  → the cards dip together and come back (a press is never staggered).
 //   reduced motion         → still.
 // Inside the customisation (CardSlotsMark): one slot per card in her real order, filled while chosen. Choosing,
-// unchoosing or moving a card lifts the slots that really changed and settles them (≤ 360 ms); discarding or undoing
-// lifts them back to what is applied. Nothing moves that did not change.
+// unchoosing or moving a card lifts the slots that really changed, on the family's stagger, and settles them; discarding
+// or undoing lifts them back to what is applied. Nothing moves that did not change. The first chosen slot is gold.
 import React, { useEffect, useRef } from "react";
 import { Rect } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
@@ -14,6 +15,7 @@ import { cardSlots as slotDrawing, grid } from "./glyphs-account";
 import { cardSlots, liftedSlots } from "./account-states";
 import { IconFrame, Part, ease, halt, later, sequence } from "./parts";
 import { press, release, useRowIcon, type RowIconProps } from "./account-kit";
+import { staggerDelay } from "./tokens";
 import { useIconMotion } from "./runtime";
 
 function Cell({ size, value, shown, x, y, color, fill, fillOpacity }: {
@@ -28,27 +30,26 @@ function Cell({ size, value, shown, x, y, color, fill, fillOpacity }: {
 
 export function GridIcon(props: RowIconProps) {
   const { size = 20, color, testID } = props;
-  const palette = usePalette();
   const cells = [useSharedValue(1), useSharedValue(1), useSharedValue(1), useSharedValue(1)];
   const shown = [useSharedValue(1), useSharedValue(1), useSharedValue(1), useSharedValue(1)];
   useRowIcon(props, {
     pre: () => { halt(...cells, ...shown); cells.forEach((c) => c.set(0.85)); shown.forEach((s) => s.set(0)); },
     enter: (delay) => {
       halt(...cells, ...shown);
-      // Top-right first (reading start), then round: 60 ms apart, 240 ms each (the last ends at 420 ms).
+      // Top-right first (reading start), then round on the family's stagger, 240 ms each (the last ends at 440 ms).
       cells.forEach((cell, i) => {
-        shown[i].set(later(delay + i * 60, ease(1, 150)));
-        cell.set(later(delay + i * 60, sequence(ease(1.06, 150), ease(1, 90))));
+        shown[i].set(later(delay + staggerDelay(i), ease(1, 150)));
+        cell.set(later(delay + staggerDelay(i), sequence(ease(1.06, 150), ease(1, 90))));
       });
     },
     rest: () => { halt(...cells, ...shown); cells.forEach((c) => c.set(1)); shown.forEach((s) => s.set(1)); },
-    press: () => { cells.forEach((cell, i) => { halt(cell); cell.set(later(i * 40, ease(0.9, press))); }); },
-    release: () => { cells.forEach((cell, i) => cell.set(later(i * 30, ease(1, release)))); },
-  }, 420);
+    press: () => { halt(...cells); cells.forEach((cell) => cell.set(ease(0.9, press))); },
+    release: () => { cells.forEach((cell) => cell.set(ease(1, release))); },
+  }, 440);
   return (
     <IconFrame size={size} testID={testID}>
       {grid.cells.map(([x, y], i) => <Cell key={i} size={size} value={cells[i]} shown={shown[i]} x={x} y={y} color={color}
-        fill={i === 0 ? palette.gold : color} fillOpacity={i === 0 ? 0.8 : tintOpacity} />)}
+        fill={color} fillOpacity={tintOpacity} />)}
     </IconFrame>
   );
 }
@@ -73,7 +74,8 @@ export function CardSlotsMark({ chosen, all, size = 30, color, testID = "brand-c
       const lift = lifts[index];
       if (!lift) return;
       halt(lift);
-      lift.set(later(order * 50, sequence(ease(1, 140), ease(0, 200))));
+      // The family's stagger (0, 80, 140 ms; further slots move with the third), 300 ms each: the group ends by 440 ms.
+      lift.set(later(staggerDelay(Math.min(order, 2)), sequence(ease(1, 120), ease(0, 180))));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen.join("|"), reduced, active]);

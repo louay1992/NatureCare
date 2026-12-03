@@ -1,5 +1,6 @@
-// «الملف والأمان» (brief §8): a user outline that forms; a lock badge only while a protection of this phone is really on
-// (saved sign-in with the fingerprint, the app lock, the wallet lock or the check before a pickup).
+// «الملف والأمان» (brief §8): a user outline that forms; a lock badge only while a lock of this phone is really on (the
+// app lock, the wallet lock or the check before paying from her balance). A saved sign-in with the fingerprint is not a
+// lock of the phone and shows no badge. The badge is solid with a keyhole, readable at 20 dp. Text is classic's.
 //   enter (once per visit) → the head settles, the shoulders are drawn from the centre outwards; the badge, if any,
 //                            comes after with its shackle shutting (≤ 540 ms).
 //   press                  → the head nods (110 / 170 ms).
@@ -9,7 +10,6 @@
 import React, { useEffect, useRef } from "react";
 import { Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { usePalette } from "../Theme";
 import { dash, familyStroke, tintOpacity } from "./glyphs";
 import { profile } from "./glyphs-account";
 import { profileMotion } from "./account-states";
@@ -20,7 +20,6 @@ const Drawn = Animated.createAnimatedComponent(Path);
 
 export function ProfileIcon(props: RowIconProps & { secured?: boolean }) {
   const { size = 20, color, halo, secured = false, testID } = props;
-  const palette = usePalette();
   const head = useSharedValue(1);
   const nod = useSharedValue(0);
   const shoulders = useSharedValue(1);
@@ -80,17 +79,18 @@ export function ProfileIcon(props: RowIconProps & { secured?: boolean }) {
         {profile.shoulders.map((d) => <Drawn key={d} d={d} stroke={color} strokeWidth={familyStroke} strokeLinecap="round"
           strokeDasharray={shoulderDash.array} strokeDashoffset={0} animatedProps={shoulderProps} />)}
         {/* The badge's halo (it never reaches the head), covering the shackle shut or lifted. */}
-        <Drawn d={l.halo} stroke={halo} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill={halo} animatedProps={haloProps} />
+        <Drawn d={l.halo} stroke={halo} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill={halo} animatedProps={haloProps} />
       </Part>
       <Part size={size} origin={profile.neck} style={headStyle}>
         <Path d={profile.head} stroke={color} strokeWidth={familyStroke} fill={color} fillOpacity={tintOpacity} />
       </Part>
       {/* The badge exists only for a real protection (or while it leaves after one was turned off). */}
       <Part size={size} origin={l.origin} style={shackleStyle}>
-        <Path d={l.shackle} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+        <Path d={l.shackle} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
       </Part>
       <Part size={size} origin={l.origin} style={bodyStyle}>
-        <Path d={l.body} stroke={color} strokeWidth={1.5} strokeLinejoin="round" fill={palette.gold} />
+        <Path d={l.body} stroke={color} strokeWidth={1.2} strokeLinejoin="round" fill={color} />
+        <Path d={l.keyhole} stroke={halo} strokeWidth={1.1} strokeLinecap="round" fill={halo} />
       </Part>
     </IconFrame>
   );

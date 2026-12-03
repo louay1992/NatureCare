@@ -1,12 +1,13 @@
 // The two other rows of «أرباحي», drawn in the family so the group reads as one set (no motion of their own beyond
 // the row's entrance and press):
 //   «NatureCare Plus» (GiftIcon)        enter → the lid settles onto the box (≤ 420 ms) | press → the lid lifts a little.
-//   «ربح الطلبات الجارية» (TrendIcon)   enter → the rising line is drawn from its gold start, then its arrow (≤ 460 ms).
+//   «ربح الطلبات الجارية» (TrendIcon)   enter → the rising line is drawn from its start, then its arrow (≤ 460 ms).
+//   No gold here: it marks a state (the applied colours, the chosen slot, the changed knob, a new customer), and these
+//   two rows have none.
 //   reduced motion → still.
 import React from "react";
-import { Circle, Path } from "react-native-svg";
+import { Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { usePalette } from "../Theme";
 import { dash, familyStroke, tintOpacity } from "./glyphs";
 import { gift, trend } from "./glyphs-account";
 import { IconFrame, Part, ease, halt, later } from "./parts";
@@ -14,7 +15,6 @@ import { press, release, useRowIcon, type RowIconProps } from "./account-kit";
 
 export function GiftIcon(props: RowIconProps) {
   const { size = 20, color, testID } = props;
-  const palette = usePalette();
   const lid = useSharedValue(0);
   const body = useSharedValue(1);
   useRowIcon(props, {
@@ -34,7 +34,7 @@ export function GiftIcon(props: RowIconProps) {
       </Part>
       <Part size={size} style={lidStyle}>
         <Path d={gift.lid} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
-        <Path d={gift.bow} stroke={color} strokeWidth={1.4} strokeLinejoin="round" fill={palette.gold} />
+        <Path d={gift.bow} stroke={color} strokeWidth={1.4} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
       </Part>
     </IconFrame>
   );
@@ -44,7 +44,6 @@ const Drawn = Animated.createAnimatedComponent(Path);
 
 export function TrendIcon(props: RowIconProps) {
   const { size = 20, color, testID } = props;
-  const palette = usePalette();
   const line = useSharedValue(1);
   const head = useSharedValue(1);
   useRowIcon(props, {
@@ -60,7 +59,6 @@ export function TrendIcon(props: RowIconProps) {
       <Part size={size}>
         <Drawn d={trend.line} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={l.array} strokeDashoffset={0} animatedProps={lineProps} />
         <Drawn d={trend.head} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={h.array} strokeDashoffset={0} animatedProps={headProps} />
-        <Circle cx={trend.start.cx} cy={trend.start.cy} r={trend.start.r} fill={palette.gold} />
       </Part>
     </IconFrame>
   );

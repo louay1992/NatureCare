@@ -1,5 +1,5 @@
-// «تحديث بيانات الحساب والكتالوج» (brief §8): two arrows chasing each other (identical after half a turn) round a gold
-// centre.
+// «تحديث بيانات الحساب والكتالوج» (brief §8): two arrows chasing each other (identical after half a turn) round an
+// empty centre, where the check or the warning appears.
 //   enter (once per visit) → half a turn that settles (≤ 460 ms).
 //   press (her refresh)    → a soft push back against the turn (110 ms).
 //   loading                → after a short grace, turning at one turn per 900 ms, only while her request runs (the
@@ -7,9 +7,9 @@
 //                            app goes to the background or the screen is left.
 //   done                   → the arrows finish on the next half turn, fade back and a check is drawn in the centre, held,
 //                            then rest (≤ 440 ms of motion). A request faster than the grace: one half turn, then the check.
-//   failed                 → the arrows stop with a small recoil and the centre turns into a red warning for a moment;
-//                            the row says it failed and that pressing it again retries.
-//   reduced motion         → no turning: dimmed while loading, then the still check or warning.
+//   failed                 → the arrows stop with a small recoil and a red warning mark appears in the centre; it stays
+//                            until her next try (which clears it with the push) or a success. The text is classic's.
+//   reduced motion         → no turning: dimmed while loading, then the still check (held, then rest) or the warning.
 import React, { useEffect, useRef } from "react";
 import { Circle, Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -27,10 +27,9 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
   const palette = usePalette();
   const turn = useSharedValue(0);
   const arrows = useSharedValue(1);
-  const centre = useSharedValue(1);
   const check = useSharedValue(0);
-  const warn = useSharedValue(0);
-  const all = [turn, arrows, centre, check, warn];
+  const warn = useSharedValue(state.phase === "failed" ? 1 : 0);
+  const all = [turn, arrows, check, warn];
   const started = useRef(0);
   const stateNow = useLatest(state);
   const { reduced, active, when, timers } = useRowIcon(props, {
@@ -44,7 +43,9 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
       halt(...all);
       turn.set(0);
       arrows.set(1);
-      centre.set(1); check.set(0); warn.set(0);
+      check.set(0);
+      // A failure keeps its mark at rest, until her next try or a success.
+      warn.set(stateNow.current.phase === "failed" ? 1 : 0);
     },
     // The push belongs to her real refresh (the state below); a press alone only gives way a little.
     press: () => { if (stateNow.current.phase !== "loading") { halt(turn); turn.set(ease(-10, 110)); } },
@@ -67,10 +68,12 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
     if (reduced) {
       halt(...all);
       turn.set(0);
+      timers.clear();
+      check.set(0);
+      warn.set(state.motion === "failure" ? 1 : 0);
       if (state.motion === "push") { arrows.set(0.5); return; }
       arrows.set(1);
-      if (state.motion === "success") holdStill(timers, accountTiming.hold + 300, () => { centre.set(0); check.set(1); }, () => { centre.set(1); check.set(0); });
-      if (state.motion === "failure") holdStill(timers, accountTiming.problem, () => { centre.set(0); warn.set(1); }, () => { centre.set(1); warn.set(0); });
+      if (state.motion === "success") holdStill(timers, accountTiming.hold + 300, () => check.set(1), () => check.set(0));
       return;
     }
     when(() => {
@@ -79,7 +82,9 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
         case "push": {
           started.current = Date.now();
           halt(...all);
-          centre.set(1); check.set(0); warn.set(0); arrows.set(1);
+          check.set(0); arrows.set(1);
+          // Her new try clears the warning of the last one.
+          warn.set(ease(0, 140));
           const from = turn.get() % 180;
           turn.set(from);
           // A soft push back, then turning only if the request is still running after the grace.
@@ -89,17 +94,15 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
         }
         case "success":
           stopTurning();
+          warn.set(0);
           arrows.set(sequence(ease(0.35, 160), later(accountTiming.hold, ease(1, 200))));
-          centre.set(ease(0, 120));
           check.set(later(100, sequence(ease(1, 260), later(accountTiming.hold - 160, ease(0, 180)))));
-          timers.after(100 + 260 + accountTiming.hold, () => { centre.set(ease(1, 200)); });
           break;
         case "failure": {
           const at = stopTurning();
           turn.set(sequence(ease(at, 160), glide(at - 10, 90), ease(at, 160)));
-          centre.set(ease(0, 120));
-          warn.set(sequence(ease(1, 180), later(accountTiming.problem, ease(0, 220))));
-          timers.after(180 + accountTiming.problem, () => { centre.set(ease(1, 200)); });
+          // The mark stays (until her next try or a success).
+          warn.set(ease(1, 180));
           break;
         }
         default:
@@ -118,7 +121,6 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
   useEffect(() => () => halt(turn), [turn]);
 
   const turnStyle = useAnimatedStyle(() => ({ opacity: arrows.get(), transform: [{ rotate: `${turn.get()}deg` }] }));
-  const centreStyle = useAnimatedStyle(() => ({ opacity: centre.get(), transform: [{ scale: 0.6 + 0.4 * centre.get() }] }));
   const checkDash = dash(refresh.checkLength);
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: checkDash.hidden * (1 - check.get()), opacity: Math.min(1, check.get() * 6) }));
   const warnStyle = useAnimatedStyle(() => ({ opacity: warn.get(), transform: [{ scale: 0.7 + 0.3 * warn.get() }] }));
@@ -126,9 +128,6 @@ export function RefreshIcon(props: RowIconProps & { state: RefreshState }) {
     <IconFrame size={size} testID={testID}>
       <Part size={size} origin="50% 50%" style={turnStyle}>
         <Path d={refresh.arrows} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round" />
-      </Part>
-      <Part size={size} origin="50% 50%" style={centreStyle}>
-        <Circle cx={refresh.centre.cx} cy={refresh.centre.cy} r={refresh.centre.r} fill={palette.gold} />
       </Part>
       <Part size={size}>
         <Check d={refresh.check} stroke={palette.success} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"

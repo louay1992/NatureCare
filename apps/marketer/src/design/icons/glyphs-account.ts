@@ -24,7 +24,6 @@ export const receipt = {
   /** Drawn from the right edge leftwards (Arabic reading order). */
   lines: ["M15.6 8H8.4", "M15.6 11.4H9.8", "M15.6 14.8H12.2"],
   lineLengths: [7.2, 5.8, 3.4],
-  dot: { cx: 8.6, cy: 14.8, r: 0.95 },
   /** Paid (executed): a check takes the place of the last line. */
   check: "M9.4 15.2l1.9 1.9 3.8-4",
   checkLength: 8.2,
@@ -43,13 +42,15 @@ export const profile = {
   shoulders: ["M12 13.6c3.6 0 6.5 2.4 7.1 6", "M12 13.6c-3.6 0-6.5 2.4-7.1 6"],
   shoulderLength: 10.15,
   shouldersFill: "M4.9 19.6c.6-3.6 3.5-6 7.1-6s6.5 2.4 7.1 6Z",
+  /** Readable at 20 dp: a solid body 8 × 5.8 units (6.7 × 4.8 dp) with a keyhole, and a shackle 4 units wide. */
   lock: {
-    body: "M3.3 16h5.2c.4 0 .7.3.7.7v3.1c0 .4-.3.7-.7.7H3.3c-.4 0-.7-.3-.7-.7v-3.1c0-.4.3-.7.7-.7Z",
-    shackle: "M4.3 16v-1.3a1.6 1.6 0 0 1 3.2 0V16",
-    /** What the badge clears around itself: the body and the shackle, shut or lifted. */
-    halo: "M3.3 16h5.2c.4 0 .7.3.7.7v3.1c0 .4-.3.7-.7.7H3.3c-.4 0-.7-.3-.7-.7v-3.1c0-.4.3-.7.7-.7ZM4.3 16v-2.7a1.6 1.6 0 0 1 3.2 0V16",
+    body: "M3.5 15.4h5.4c.72 0 1.3.58 1.3 1.3v3.2c0 .72-.58 1.3-1.3 1.3H3.5c-.72 0-1.3-.58-1.3-1.3v-3.2c0-.72.58-1.3 1.3-1.3Z",
+    shackle: "M4.2 15.4v-1.9a2 2 0 0 1 4 0v1.9",
+    keyhole: "M6.2 17.3a.8.8 0 1 1 0 1.6a.8.8 0 1 1 0-1.6ZM6.2 18.6v1.1",
+    /** What the badge clears around itself: the body and the shackle, shut or lifted (never the head). */
+    halo: "M3.5 15.4h5.4c.72 0 1.3.58 1.3 1.3v3.2c0 .72-.58 1.3-1.3 1.3H3.5c-.72 0-1.3-.58-1.3-1.3v-3.2c0-.72.58-1.3 1.3-1.3ZM4.2 15.4v-3.3a2 2 0 0 1 4 0v3.3",
     /** The badge's own centre, its pivot. */
-    origin: "24.2% 76%",
+    origin: "25.8% 76.3%",
   },
   /** The head nods about the neck. */
   neck: "50% 50%",
@@ -99,13 +100,12 @@ export const grid = {
 /** Two arrows chasing each other (identical after half a turn), a gold centre, and the check or the warning. */
 export const refresh = {
   arrows: "M5 10.4A7.2 7.2 0 0 1 17.4 7.2l1.6 1.6M19 4.4v4.4h-4.4M19 13.6A7.2 7.2 0 0 1 6.6 16.8L5 15.2M5 19.6v-4.4h4.4",
-  centre: { cx: 12, cy: 12, r: 1.25 },
   check: "M8.9 12.2l2.1 2.1 4.1-4.3",
   checkLength: 8.91,
   warning: { bar: "M12 9.4v2.9", dot: { cx: 12, cy: 14.7, r: 0.8 } },
 } as const;
 
-/** A door with a gold knob and the arrow leaving it. The door closes (a drawn line) only after a confirmed sign-out. */
+/** A door with its knob and the arrow leaving it. The door closes (a drawn line) only after a confirmed sign-out. */
 export const logout = {
   door: "M10 4H6.4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2H10",
   knob: { cx: 7.4, cy: 15.4, r: 0.85 },
@@ -122,13 +122,12 @@ export const gift = {
   bow: "M12 7.4c-1.4-3.2-5.4-3.7-5.4-1.2 0 1.4 2.4 1.2 5.4 1.2Zm0 0c1.4-3.2 5.4-3.7 5.4-1.2 0 1.4-2.4 1.2-5.4 1.2Z",
 } as const;
 
-/** «ربح الطلبات الجارية»: a rising line that is drawn once, ending in its arrow; the start is a gold dot. */
+/** «ربح الطلبات الجارية»: a rising line that is drawn once, ending in its arrow. */
 export const trend = {
   line: "M3.6 16.8l5-5 3.6 3.6 6.6-6.6",
   lineLength: 21.5,
   head: "M14.4 8.4h4.4v4.4",
   headLength: 8.8,
-  start: { cx: 3.6, cy: 16.8, r: 1.3 },
 } as const;
 
 /** The rows' chevron (forward in Arabic: to the left). */

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
@@ -97,8 +97,9 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
   openRewards?: () => void;
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
-  /** Resolves with whether the refresh succeeded (the animated refresh icon ends with a check or a warning). */
-  onRefresh: () => void | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
+  /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
+   *  warning); null when the press was turned away because another operation is running (no result at all). */
+  onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
@@ -123,26 +124,16 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   useEffect(() => () => stage.stop(), [stage]);
   const stageValue = useMemo(() => (animatedIcons ? { stage, visit, live: rowsLive } : null), [animatedIcons, stage, visit, rowsLive]);
   const customerPhones = useMemo(() => deliveredCustomers(orders).map((customer) => customer.phone), [orders]);
-  // Her refresh from this row: the icon turns only while it runs, then checks or warns (animated style).
+  // Her refresh from this row: the animated icon turns only while it runs, then checks or keeps a warning until the next
+  // try. A press turned away (another operation runs) shows no result. Text and announcements are classic's, unchanged.
   const [refreshState, dispatchRefresh] = useReducer(refreshReducer, initialRefresh);
   const refreshRun = useRef(0);
-  const refreshing = useRef(false);
   const refreshNow = () => {
-    if (!animatedIcons) { void onRefresh(); return; }
-    if (refreshing.current) return;
-    refreshing.current = true;
+    const asked = onRefresh();
+    if (!animatedIcons || !asked) return;
     const id = ++refreshRun.current;
     dispatchRefresh({ type: "start", id });
-    void Promise.resolve(onRefresh()).then((ok) => {
-      dispatchRefresh({ type: "end", id, ok: ok !== false });
-      AccessibilityInfo.announceForAccessibility(ok !== false ? "تم تحديث بيانات الحساب والكتالوج" : "تعذّر التحديث");
-    }).finally(() => { refreshing.current = false; });
-  };
-  const refreshFailed = animatedIcons && refreshState.phase === "failed";
-  const toggleHide = (value: boolean) => {
-    // The amounts are masked in this same render (before any motion of the eye); the reader hears the new state.
-    setHideAmounts(value);
-    AccessibilityInfo.announceForAccessibility(value ? "المبالغ والأرباح مخفية" : "المبالغ والأرباح ظاهرة");
+    void asked.then((ok) => dispatchRefresh({ type: "end", id, ok }), () => dispatchRefresh({ type: "end", id, ok: false }));
   };
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
@@ -185,7 +176,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">
-        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} label={animatedIcons && secured ? "الملف والأمان، حماية هذا الجهاز مفعّلة" : undefined} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
+        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
         {!shortcutsFirst && customers}
       </SettingsGroup>
       <Notifications />
@@ -195,12 +186,11 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
         <SettingsRow icon={SlidersHorizontal} brand={{ name: "sliders", options: storefront }} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />
         <SettingsRow icon={LayoutGrid} brand={{ name: "grid" }} title="تخصيص بطاقات الرئيسية" onPress={customize} />
         <SettingsRow icon={EyeOff} brand={{ name: "amounts", closed: hideAmounts || amountsLocked }} title="إخفاء المبالغ والأرباح" detail={amountsLocked ? "المبالغ مخفية أيضاً بسبب قفل المحفظة" : undefined} trailing={
-          <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={toggleHide} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
+          <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
       <SettingsGroup>
         <SettingsRow icon={RefreshCw} brand={{ name: "refresh", state: refreshState }} quietBusy={refreshState.phase === "loading"} title="تحديث بيانات الحساب والكتالوج"
-          detail={refreshFailed ? "تعذّر التحديث. اضغطي لإعادة المحاولة." : undefined}
-          label={refreshFailed ? "تحديث بيانات الحساب والكتالوج، تعذّر التحديث، اضغطي لإعادة المحاولة" : undefined} busy={busy} onPress={refreshNow} />
+          busy={busy} onPress={refreshNow} />
         <SettingsRow icon={LogOut} brand={{ name: "logout", phase: leaving?.phase, seq: leaving?.seq }} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
@@ -261,7 +251,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
 
 function Notifications() {
   const color = usePalette();
-  const animated = useIconStyle() === "animated";
   const [state, setState] = useState<{ configured: boolean; bound: boolean; permission: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -312,14 +301,12 @@ function Notifications() {
   };
   // A settings row with a switch, like the other preferences. The explanation stays in its detail line.
   const detail = !state ? "جارٍ التحقق…" : !state.configured ? "غير مهيأة في هذا الإصدار"
-    : animated && busy ? "بانتظار رد الهاتف…"
-    : animated && state.permission === "denied" ? "الإذن مرفوض في إعدادات الهاتف"
     : state.bound ? "مفعّلة على هذا الهاتف: رقم الطلب وحالته فقط" : "عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه";
   return (
     <View style={{ gap: space.xs }}>
       <SettingsGroup title="الإشعارات">
         <SettingsRow icon={Bell} brand={{ name: "orderAlerts", state: alerts }} quietBusy title="إشعارات الطلبات" detail={detail} busy={busy} trailing={
-          <Switch accessibilityLabel="إشعارات الطلبات" accessibilityState={{ busy }} disabled={!state?.configured || busy} value={!!state?.bound}
+          <Switch accessibilityLabel="إشعارات الطلبات" disabled={!state?.configured || busy} value={!!state?.bound}
             onValueChange={() => void toggle()} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
       {!!error && <Banner tone="danger" message={error} action={{ title: "إعادة المحاولة", onPress: () => void toggle(retryEnabled) }} />}
