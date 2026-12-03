@@ -22,6 +22,30 @@ export function offerBadge(reward: Pick<Reward, "badge">): OfferBadge | null {
   const badge = reward.badge;
   return badge === "featured" || badge === "new" || badge === "limited" ? badge : null;
 }
+// Any amount of money an admin may write in free text, for masking it while amounts are hidden: Latin or Arabic digits
+// with their separators (and thousands written «25 000»), a multiplier (ألف، مليون…), and the unit before or after the
+// figure in its usual spellings (ل.س، ل. س، ل س، ليرة، ليرات، SYP، S.P.). A figure with a multiplier counts as money even
+// without a unit («25 ألف»). Points, order numbers and dates have none of these and stay as they are.
+const DIGIT = "[0-9٠-٩]";
+const FIGURE = `${DIGIT}(?:[0-9٠-٩,.٬٫]|\\s(?=[0-9٠-٩]{3}(?![0-9٠-٩])))*`;
+const MULTIPLIER = "(?:\\s*(?:ألف|آلاف|الف|ألوف|مليون|ملايين|مليار|مليارات))";
+const UNIT = "(?:ل\\s?\\.?\\s?س\\.?|ليرات(?:\\s+سورية)?|ليرة(?:\\s+سورية)?|ليره|SYP|S\\.\\s?P\\.?)[\\u064B-\\u065F]*";
+// Letters (not the short vowels or tanween, so «ليرةً» still ends a word).
+const LETTER = "[\\u0621-\\u064A\\u0671-\\u06D3A-Za-z]";
+// The amount, with the character before it kept: it starts a text or follows a non-letter («مجلس 5» stays), and a unit
+// or multiplier ends its word («3 لسنة» stays).
+const MONEY = new RegExp(`(^|[^\\u0621-\\u064A\\u0671-\\u06D3A-Za-z])(?:${UNIT}\\s*${FIGURE}${MULTIPLIER}?(?!${LETTER})|${FIGURE}${MULTIPLIER}?\\s*${UNIT}(?!${LETTER})|${FIGURE}${MULTIPLIER}(?!${LETTER}))`, "gu");
+/** How a masked amount reads, everywhere amounts are hidden. */
+export const MASKED_MONEY = "•••• ل.س";
+/** A text with every amount of money masked while amounts are hidden or the wallet is locked (an admin's reward name, a
+ * description, terms, a goal's prize, a note, a history line). */
+export const maskMoney = (text: string, hidden: boolean) => (hidden ? text.replace(MONEY, `$1${MASKED_MONEY}`) : text);
+/** The name of a reward (or of a request for it) as shown and read out: while amounts are hidden a cash reward is only
+ * «رصيد للمحفظة», and any amount left in another name is masked. Used for every title, row, label and sheet. */
+export function rewardLabel(name: string, kind: string | null | undefined, hidden: boolean) {
+  if (!hidden) return name;
+  return kind === "cash" ? "رصيد للمحفظة" : maskMoney(name, true);
+}
 /** The honest stock line of a limited offer: the real remaining quantity, or that it ran out. */
 export function stockLine(quantity: number) {
   const left = Math.max(0, Math.floor(Number(quantity) || 0));

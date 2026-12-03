@@ -1,7 +1,8 @@
 // The NatureCare club with the admin controls of 2 December 2026, against synthetic server answers only: store tags
 // (featured, new, limited with its real stock), manual vouchers with reason and minimum order, cancelled and expired
 // vouchers retired, a new voucher arriving, admin point adjustments in the history grouped by day, and the loading,
-// error (with retry) and empty states of every tab.
+// error (with retry) and empty states of every tab. Since 3 December 2026 the club is NatureCare Plus: the store,
+// «قسائمي», «استبدالاتي» and the history are sections of «مكافآتي»; «أهدافي» keeps one row that opens «قسائمي».
 // REVIEW_CLUB=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH=360, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
 const assert = require("node:assert/strict");
@@ -94,7 +95,12 @@ async function runClubReview({ page, shot, fixture, out }) {
   }
   const openClub = async () => {
     await tab("حسابي").click();
-    await button("نادي NatureCare · النقاط والمكافآت").click();
+    await button("NatureCare Plus").click();
+  };
+  // The sections of «مكافآتي» (the store, «استبدالاتي», the history) sit under the «مكافآتي» tab.
+  const section = async (name) => {
+    if (!(await tab(name).count())) await tab("مكافآتي").click();
+    await tab(name).click();
   };
   const back = () => button("رجوع").click();
   const noHorizontalOverflow = async (where) => {
@@ -109,7 +115,7 @@ async function runClubReview({ page, shot, fixture, out }) {
 
   // Loading: the store skeleton, never the empty state.
   await openClub();
-  await page.getByLabel("جارٍ تحميل نادي NatureCare", { exact: true }).waitFor();
+  await page.getByLabel("جارٍ تحميل NatureCare Plus", { exact: true }).waitFor();
   assert.equal(await heading("مكافآتكِ القادمة تبدأ هنا").count(), 0, "no empty state while the first load resolves");
   await snap("01-loading");
   fixture.mode = "ok";
@@ -123,11 +129,15 @@ async function runClubReview({ page, shot, fixture, out }) {
   // Compact rows: at least three rewards on the first screen.
   const visible = await page.evaluate(() => [...document.querySelectorAll('[role="button"][aria-label*="، "]')]
     .filter((e) => /نقطة|نقاط/.test(e.getAttribute("aria-label") || "")).filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight - 110; }).length);
-  // Three at 390 with normal text (the owner's target), two at 360. With the larger app text the meta line wraps to two
-  // lines on purpose (never truncated), so one whole row plus the next one partly is enough there.
-  const need = process.env.DESIGN_TEXT_SIZE === "larger" ? 1 : w >= 390 ? 3 : 2;
-  assert.ok(visible >= need, `at least ${need} rewards fit the first screen (saw ${visible})`);
-  await page.getByLabel("رصيدك 130 نقطة متاحة", { exact: true }).waitFor();
+  // NatureCare Plus puts its membership card, its three tabs and the points card above the store (owner's decision, 3
+  // December 2026): two whole rewards at 390 with normal text; on a short 360×640 screen or with the larger text the
+  // first reward starts on the first screen and the list follows on scroll.
+  if (w >= 390 && process.env.DESIGN_TEXT_SIZE !== "larger") assert.ok(visible >= 2, `at least 2 rewards fit the first screen (saw ${visible})`);
+  else {
+    const firstTop = await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).evaluate((e) => e.getBoundingClientRect().top);
+    assert.ok(firstTop < (await page.evaluate(() => window.innerHeight)) - 110, `the first reward starts on the first screen (top ${Math.round(firstTop)})`);
+  }
+  await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor();
   await snap("02-store");
   await noHorizontalOverflow("store");
   await page.getByText("بقيت 3 قطع فقط", { exact: true }).scrollIntoViewIfNeeded();
@@ -135,11 +145,11 @@ async function runClubReview({ page, shot, fixture, out }) {
   await page.getByText("قناع الطين المغربي", { exact: true }).scrollIntoViewIfNeeded();
   await snap("04-store-new-soldout");
   await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).click();
-  await page.getByText("مكافأتك", { exact: true }).waitFor();
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor();
   assert.equal(await page.getByText("بقيت 3 قطع فقط", { exact: true }).count(), 2, "the sheet repeats the honest stock line");
   await snap("05-offer-limited");
   await button("إغلاق").click();
-  await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor({ state: "hidden" });
   // Sold out: the tag, a dimmed row and a disabled action with its reason.
   await page.getByRole("button", { name: /^قناع الطين المغربي،/ }).click();
   await page.getByText("نفدت الكمية حالياً، فلا يمكن استبدالها الآن", { exact: false }).waitFor();
@@ -149,11 +159,16 @@ async function runClubReview({ page, shot, fixture, out }) {
   assert.equal(await page.getByText("نفد", { exact: true }).count(), 0, "the status is not repeated as a subtitle");
   await snap("05b-offer-soldout");
   await button("إغلاق").click();
-  await page.getByText("مكافأتك", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor({ state: "hidden" });
 
-  // Vouchers: the new manual voucher arrives once; reason, minimum order and validity read clearly.
+  // Vouchers: «أهدافي» says how many are ready and opens «قسائمي»; there the new manual voucher arrives once; reason,
+  // minimum order and validity read clearly.
   await tab("أهدافي").click();
-  await heading("قسائمي").waitFor();
+  await page.getByTestId("goals-vouchers-row").getByText("3 قسائم جاهزة · الأقرب تنتهي خلال يومين", { exact: true }).waitFor();
+  await page.getByTestId("goals-vouchers-row").getByLabel("جديدة", { exact: true }).waitFor();
+  await page.getByTestId("goals-vouchers-row").click();
+  assert.ok(await tab("قسائمي").getAttribute("aria-selected") === "true", "the vouchers row opens «مكافآتي» › «قسائمي»");
+  assert.equal(await heading("قسائمي").count(), 0, "no second «قسائمي» heading under the tab of that name");
   await page.waitForTimeout(240);
   await page.getByText("تعويض من الإدارة", { exact: false }).first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: require("node:path").join(out, `club-${tag}-06a-voucher-arriving.png`) });
@@ -193,9 +208,10 @@ async function runClubReview({ page, shot, fixture, out }) {
   await button("إغلاق").click();
   await page.getByRole("radio", { name: /^طلب 105/ }).waitFor({ state: "hidden" });
   // A tab switch does not replay the arrival, and «جديدة» stays for this visit.
-  await tab("المتجر").click();
   await tab("أهدافي").click();
+  await section("قسائمي");
   await page.getByLabel("قسيمة جديدة", { exact: true }).waitFor();
+  await tab("أهدافي").click();
   // The goals tab: one tier header (name, bar, what is left) with the garden scene under it, and the help accordion.
   await page.getByText("كيف يُحسب مستواي؟", { exact: true }).scrollIntoViewIfNeeded();
   await page.getByText("كيف يُحسب مستواي؟", { exact: true }).click();
@@ -206,7 +222,7 @@ async function runClubReview({ page, shot, fixture, out }) {
   assert.equal(await page.getByText("حديقة إنجازك", { exact: true }).count(), 0, "the garden does not repeat the tier header");
 
   // History: adjustments signed and coloured, reason as a muted line, grouped by day.
-  await tab("السجل").click();
+  await section("السجل");
   await page.getByText("نقاط مضافة من الإدارة", { exact: true }).waitFor();
   await page.getByLabel("أُضيفت 100 نقطة", { exact: true }).waitFor();
   await page.getByLabel("خُصمت 25 نقطة", { exact: true }).waitFor();
@@ -224,17 +240,23 @@ async function runClubReview({ page, shot, fixture, out }) {
   await button("عرض كل الحركات").click();
   await page.getByText("نقاط طلب 103", { exact: true }).waitFor();
 
-  // Error on the first load, then a working retry.
+  // The server unreachable on a new visit: the copy read earlier in this session stays, marked as not current (never an
+  // empty state), with a working retry.
+  await section("المتجر");
   await back();
   fixture.mode = "error";
   await openClub();
-  await heading("تعذّر تحميل نادي NatureCare").waitFor();
+  await page.getByText(/تُعرض آخر نسخة وصلت في هذه الجلسة/).waitFor({ timeout: 15000 });
   assert.equal(await heading("مكافآتكِ القادمة تبدأ هنا").count(), 0);
+  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).waitFor();
   await snap("13-error");
   fixture.mode = "ok";
   await button("إعادة المحاولة").click();
-  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).waitFor();
+  await page.getByText(/تُعرض آخر نسخة وصلت في هذه الجلسة/).waitFor({ state: "hidden" });
+  await section("قسائمي");
+  await page.getByText("3 قسائم جاهزة للاستخدام", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("قسيمة جديدة", { exact: true }).count(), 0, "seen vouchers are no longer new on the next visit");
+  await section("المتجر");
 
   // Empty: every tab offers one useful next action.
   await back();
@@ -242,15 +264,17 @@ async function runClubReview({ page, shot, fixture, out }) {
   await openClub();
   await heading("مكافآتكِ القادمة تبدأ هنا").waitFor();
   await snap("14-empty-store");
-  await tab("أهدافي").click();
+  await section("قسائمي");
   await heading("قسيمتكِ الأولى في الطريق").waitFor();
+  await tab("أهدافي").click();
+  assert.equal(await page.getByTestId("goals-vouchers-row").count(), 0, "no vouchers row without vouchers");
   await heading("بانتظار تحديك القادم").waitFor();
   await heading("بانتظار تحديك القادم").scrollIntoViewIfNeeded();
   await snap("15-empty-goals");
-  await tab("استبدالاتي").click();
+  await section("استبدالاتي");
   await heading("أول مكافأة بانتظاركِ").waitFor();
   await snap("16-empty-claims");
-  await tab("السجل").click();
+  await section("السجل");
   await heading("سجل نقاطكِ يبدأ مع أول طلب مسلَّم").waitFor();
   await snap("17-empty-history");
   await button("تصفّحي متجر النقاط").click();
@@ -266,7 +290,8 @@ async function runClubReview({ page, shot, fixture, out }) {
   await page.getByTestId("tier-celebration").waitFor({ timeout: 15000 });
   await button("متابعة").click();
   await page.getByTestId("tier-celebration").waitFor({ state: "detached" });
-  await tab("أهدافي").click();
+  await page.getByTestId("goals-vouchers-row").getByLabel("جديدة", { exact: true }).waitFor();
+  await page.getByTestId("goals-vouchers-row").click();
   await page.getByLabel("قسيمة جديدة", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("قسيمة جديدة", { exact: true }).count(), 1, "only the voucher issued since the last visit is new");
   await snap("18-voucher-new-after-visit");

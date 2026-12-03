@@ -42,7 +42,7 @@ const peerWork=peerTransfersController({state,backend,sheet,render:()=>render(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const shippingWork=shippingController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
-// نادي NatureCare: one page controller for the whole session, re-attached after each page repaint (console-club-centre.js).
+// NatureCare Plus (the club centre): one page controller for the whole session, re-attached after each page repaint (console-club-centre.js).
 let club=null;
 const clubCentre=()=>club??=createClubCentre({backend,data:()=>state.data,setDirty:v=>{dirty=v;},setBusy:v=>{busy=v;}});
 const diagnosticWork=diagnosticsController({model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),active:()=>!!state.user&&state.route==='diagnostics'});

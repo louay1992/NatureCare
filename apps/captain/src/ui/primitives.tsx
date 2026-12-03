@@ -395,7 +395,8 @@ export function SegmentTabs<K extends string>({
             onPress={() => onChange(i.key)}
             style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: 6 }]}
           >
-            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? colors.primary : colors.muted }}>
+            {/* Not selectable: a quick double tap on the web would otherwise highlight the label. */}
+            <Text numberOfLines={1} selectable={false} style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? colors.primary : colors.muted }}>
               {i.label}
             </Text>
             {!!i.badge && (
@@ -425,7 +426,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       onPress={() => {
         void import("expo-clipboard").then((c) => c.setStringAsync(value)).then(() => setDone(true)).catch(() => {});
       }}
-      style={[s.row, { minHeight: 44, minWidth: 44, paddingHorizontal: 10, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: done ? colors.successFill : colors.soft }]}
+      style={[s.row, { minHeight: 48, minWidth: 48, paddingHorizontal: 12, borderRadius: 16, justifyContent: "center", gap: 6, backgroundColor: done ? colors.successFill : colors.soft }]}
     >
       <Icon name={done ? "check" : "copy"} size={18} color={done ? colors.green : colors.primary} />
       {done && <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.green }}>تم النسخ</Text>}
@@ -598,24 +599,32 @@ export function Hero({
 export function Empty({
   title = "لا توجد بيانات بعد",
   detail,
+  icon = "box",
+  testID,
+  children,
 }: {
   title?: string;
   detail?: string;
+  icon?: string;
+  testID?: string;
+  /** An optional way forward under the text (one action). */
+  children?: React.ReactNode;
 }) {
   const { colors } = useTheme();
   return (
-    <Card style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
+    <Card testID={testID} style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
       <View
         style={{ backgroundColor: colors.soft, padding: 20, borderRadius: 48 }}
       >
-        <Icon name="box" size={40} color={colors.muted} />
+        <Icon name={icon} size={40} color={colors.muted} />
       </View>
-      <Text style={{ fontWeight: "700" }}>{title}</Text>
+      <Text style={{ fontWeight: "700", textAlign: "center" }}>{title}</Text>
       {detail && (
         <Text style={{ color: colors.muted, textAlign: "center" }}>
           {detail}
         </Text>
       )}
+      {children}
     </Card>
   );
 }
@@ -674,6 +683,8 @@ export function Sheet({
   holdClose,
   testID,
   holdHeight = false,
+  steady = false,
+  scrollRef,
 }: {
   title: string;
   children: React.ReactNode;
@@ -688,6 +699,11 @@ export function Sheet({
   /** Keeps the height the sheet had when this turned on (a review): taking a row back never shrinks it, so the footer
    *  stays put and only the rows glide. It can still grow. */
   holdHeight?: boolean;
+  /** No layout glide: the frame and its parts take a new size at once. For a sheet that holds its height and fades the
+   *  content that changes (the web draws a gliding frame by scaling its content, which distorts it for a few frames). */
+  steady?: boolean;
+  /** The scrolling body, for a sheet that brings a section into view. */
+  scrollRef?: React.Ref<any>;
   /** Actions that stay in view under the scrolling content, so a long sheet never hides its main button. */
   footer?: React.ReactNode;
 }) {
@@ -703,7 +719,7 @@ export function Sheet({
   // The height is kept only while asked (the review step); leaving it lets the sheet size to its content again.
   if (!holdHeight && held != null) setHeld(null);
   const motion = useMotion();
-  const frame = motion && !keyboardHold ? sheetFrame : undefined;
+  const frame = motion && !keyboardHold && !steady ? sheetFrame : undefined;
   const panelWidth = Math.min(
     width - insets.left - insets.right - 24,
     anchor ? 480 : 760,
@@ -779,6 +795,7 @@ export function Sheet({
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
             <Reanimated.ScrollView
+              ref={scrollRef}
               layout={frame}
               style={{ flexGrow: held != null ? 1 : 0, flexShrink: 1 }}
               keyboardShouldPersistTaps="handled"

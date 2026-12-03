@@ -1,4 +1,5 @@
-import { Easing, ReduceMotion, withTiming } from "react-native-reanimated";
+import { Platform } from "react-native";
+import { Easing, ReduceMotion, useReducedMotion, withTiming } from "react-native-reanimated";
 import { motion } from "./tokens";
 // Every transition goes through here. ReduceMotion.System makes Reanimated skip the animation (it jumps to the
 // end value) when the user turned animations off in the system settings.
@@ -22,3 +23,9 @@ export const timing = (to: number, ms: number = motion.base) =>
     reduceMotion: ReduceMotion.System,
   });
 export { ReduceMotion };
+/** The system's reduced-motion setting, read again from the browser on the web export, where Reanimated's own hook may
+ * miss it (a smooth scroll or an entrance would then still play). */
+export function useReducedMotionSetting() {
+  const reduced = useReducedMotion();
+  return reduced || (Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}

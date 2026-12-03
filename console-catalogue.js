@@ -95,7 +95,7 @@ export function cataloguePage(s){
    <td>${x.active?badge('فعال','green'):badge('متوقف','gray')}</td><td class="row-actions">${button('تعديل','edit','category:'+x.id,'text')}</td></tr>`;}).join('')}</tbody></table></div>`
    :empty('لا توجد أصناف','الصنف نوع المنتج الدائم، مثل العناية بالبشرة أو الشعر.','edit','صنف جديد','leaf');
  }
- const programme=st.programme?button('نادي NatureCare','sales-programme','','plain','star-four'):'';
+ const programme=st.programme?button('NatureCare Plus','sales-programme','','plain','gift'):'';
  const bar=`<div class="orders-bar"><h1 class="orders-title">الكتالوج</h1>${tabs}${tools}<span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('cat-apps',st,`${icon('image')}<span>واجهة التطبيقات</span>${icon('caret-down')}`,`<div style="display:grid;gap:4px">${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}</div>`,'end')}${action}</span></div>`;
  return `<section class="panel orders-panel catalogue-panel">${bar}${body}</section>`;
 }

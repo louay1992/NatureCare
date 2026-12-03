@@ -139,9 +139,9 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   mark("home cards: the goal problem and a failed save keep the draft and say why; the retry applies once");
 
   // 5) Club preferences: no request before she applies; one request per change.
-  await button("نادي NatureCare · النقاط والمكافآت").click();
+  await button("NatureCare Plus").click();
   await page.getByRole("tab", { name: "أهدافي", exact: true }).click();
-  await button("تفضيلات نادي NatureCare").click();
+  await button("تفضيلات NatureCare Plus").click();
   await page.getByRole("radio", { name: "عرض كامل", exact: true }).click();
   await page.getByRole("switch", { name: "إظهار هدفي في حسابي", exact: true }).click();
   await page.getByRole("radio", { name: "قبل 14 يوماً", exact: true }).click();
@@ -151,7 +151,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await button("مراجعة التغييرات").click();
   await shot("drafts-15-club-review");
   fixture.failClub = 1;
-  await button("اعتماد تفضيلات النادي").click();
+  await button("اعتماد التفضيلات").click();
   await page.getByText("تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة.", { exact: true }).waitFor();
   await shot("drafts-16-club-failed");
   assert.equal(club.preferences.garden, "compact", "a failed save applies nothing");
@@ -160,7 +160,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await shot("drafts-17-club-leave");
   await button("اعتماد والخروج").click();
   await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
-  await heading("تفضيلات نادي NatureCare").waitFor({ state: "hidden" });
+  await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
   assert.deepEqual([club.preferences.garden, club.preferences.account_target, club.preferences.remind_days], ["show", true, 14]);
   mark("club: one request for all changes; a failed save applies nothing and keeps them; «اعتماد والخروج» applies them and closes");
 

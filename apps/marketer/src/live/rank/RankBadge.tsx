@@ -76,6 +76,10 @@ export type RankBadgeProps = {
   slot?: string;
   /** The larger, clearer place wins when the badge is shown twice on one screen. */
   priority?: number;
+  /** Staged but never a candidate: the badge keeps the stage's held rank and shows settled, and leaves this visit's
+   * entrance (or an upgrade) to another place on the screen (NatureCare Plus while a celebration scrolls to the level
+   * card). */
+  bench?: boolean;
   /** The rank is still loading: the badge keeps its place with a quiet placeholder. */
   loading?: boolean;
   /** The rank could not be read: the badge says so and opens «رتبتي» to try again. */
@@ -106,7 +110,7 @@ export type RankBadgeProps = {
   testID?: string;
 };
 
-export function RankBadge({ rank, size = "compact", tone = "surface", slot, priority = 1, loading = false, failed = false, onPress, caption,
+export function RankBadge({ rank, size = "compact", tone = "surface", slot, priority = 1, bench = false, loading = false, failed = false, onPress, caption,
   playToken, scene: chosenScene, waiting = false, upgradeFrom, upgradeToken, onUpgradeEnd, touchToken, reduced: reducedProp, under, style, testID }: RankBadgeProps) {
   const palette = usePalette();
   const theme = useThemeName();
@@ -348,14 +352,14 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const s = live.current.stage;
     if (!s || !slot) return;
     const r = live.current.rank;
-    if (!r || !s.active) { s.gone(slot); return; }
+    if (!r || !s.active || bench) { s.gone(slot); return; }
     root.current?.measureInWindow((x, y, w, h) => {
       if (!mounted.current) return;
       const win = Dimensions.get("window");
       const visible = w > 0 && h > 0 && y < win.height && y + h > 0 && x < win.width && x + w > 0;
       if (visible) s.ready(slot, priority, r); else s.gone(slot);
     });
-  }, [slot, priority]);
+  }, [slot, priority, bench]);
   useEffect(() => { check(); }, [check, stage?.active, stage?.visit, rankKey(rank)]); // eslint-disable-line react-hooks/exhaustive-deps
   // While something is still to play, look again when the page scrolls or its content changes size (RankScrollView), when
   // the window changes, and a few times as the visit starts (a page sliding in, a layout settling, move the badge without
@@ -375,7 +379,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   // first frame of every scene, so the scene picks up from it and the rest pose never flashes first. An upgrade still to
   // play starts from the complete old rank, so nothing waits then.
   const veiled = !!rank && phase === "rest"
-    && (staged ? stage!.pending && !held && settledVisit !== visitKey : waiting && !reduced);
+    && (staged ? !bench && stage!.pending && !held && settledVisit !== visitKey : waiting && !reduced);
   const wasVeiled = useRef(false);
   useLayoutEffect(() => {
     // How long the layers stay: through the wait (until a play ends), or through the quiet appearance.

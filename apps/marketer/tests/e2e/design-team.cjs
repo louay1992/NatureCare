@@ -107,7 +107,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
       await shot("design-preview-native-only");
     }
     await account.click();
-    await button("نادي NatureCare · النقاط والمكافآت").click();
+    await button("NatureCare Plus").click();
     await button("ابحثي عن مكافأة").click();
     const focusedSearch = page.getByRole("textbox", { name: "ابحثي عن مكافأة", exact: true });
     await focusedSearch.fill("تشخيص التركيز");
@@ -199,7 +199,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   report.walletReadsBeforeTabs = before; report.walletReadsAfterTabs = afterTabs; report.walletReadsAfterBack = walletReads();
   mark("10 wallet peer-tab round trips preserve the loaded data and one-step Back history");
 
-  await button("نادي NatureCare · النقاط والمكافآت").click();
+  await button("NatureCare Plus").click();
   await page.getByRole("button", { name: /^مجموعة العناية،/ }).waitFor();
   if (await page.getByRole("textbox", { name: "ابحثي عن مكافأة", exact: true }).count() === 0) await button("ابحثي عن مكافأة").click();
   const rewardSearch = page.getByRole("textbox", { name: "ابحثي عن مكافأة", exact: true });
@@ -231,7 +231,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   await back();
   const configured = club.rewards;
   club.rewards = [];
-  await button("نادي NatureCare · النقاط والمكافآت").click();
+  await button("NatureCare Plus").click();
   await rewardSearch.waitFor();
   await page.getByText("مكافآتكِ القادمة تبدأ هنا", { exact: true }).waitFor();
   await page.getByText("مكافآتكِ القادمة تبدأ هنا", { exact: true }).scrollIntoViewIfNeeded();

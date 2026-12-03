@@ -73,8 +73,8 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   };
   const openClub = async () => {
     await tab("حسابي").click();
-    await button("نادي NatureCare · النقاط والمكافآت").click();
-    await page.getByLabel("رصيدك 210 نقطة متاحة", { exact: true }).waitFor({ timeout: 15000 });
+    await button("NatureCare Plus").click();
+    await page.getByLabel("رصيدكِ 210 نقطة متاحة", { exact: true }).waitFor({ timeout: 15000 });
   };
   const back = async () => {
     await button("رجوع").click();
@@ -234,8 +234,8 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   await celebration.getByRole("button", { name: "شاركي إنجازك", exact: true }).click();
   await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 15000 });
   const shared = await page.evaluate(() => window.__shared[0]);
-  assert.equal(shared.title, "أزهر مستوى متألقة في نادي NatureCare");
-  assert.equal(shared.text, "أزهر مستوى متألقة في نادي NatureCare 🌸");
+  assert.equal(shared.title, "أزهر مستوى متألقة في NatureCare Plus");
+  assert.equal(shared.text, "أزهر مستوى متألقة في NatureCare Plus 🌸");
   assert.equal(shared.files.length, 1);
   assert.equal(shared.files[0].type, "image/png");
   assert.equal(shared.files[0].name, "NatureCare-level.png");
@@ -324,7 +324,9 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   await openClub();
   await noPopupFor(4000, "the celebrated push tier is remembered across a reload");
 
-  // 7. A push opened while the club is open (store tab): «أهدافي», the newest programme, the top tier.
+  // 7. A push opened while the club is open (store tab): «أهدافي», the newest programme, the top tier. (Plus remembers
+  //    «أهدافي», tapped in step 4, so the store is chosen again first.)
+  await tab("مكافآتي").click();
   assert.ok(await selected("المتجر"));
   fixture.points = 3100;
   fixture.tierUp = { id: 43, tier_id: 4, at: new Date().toISOString() };

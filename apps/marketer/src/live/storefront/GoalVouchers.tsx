@@ -15,7 +15,7 @@ import { rtlRow, Sheet } from "./controls";
 import { AnimatedChevron, Collapsible } from "./ClubParts";
 import { programmeDate, programmeDateOnly } from "./pointsHistory";
 import type { GoalVoucher, Programme, VoucherOrder } from "../programme";
-import { expiryPhrase, sortedVouchers, usableStatus, validityLeft, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus,
+import { expiryPhrase, readyVouchersLine, sortedVouchers, usableStatus, validityLeft, voucherBadges, voucherCredit, voucherDetail, voucherHeadline, voucherOrders, voucherStatus,
   type VoucherStatus } from "./vouchers";
 
 const masked = (hidden: boolean, amount: number) => (hidden ? "••••" : keepUnit(formatMoney(amount)));
@@ -135,8 +135,10 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
   );
 });
 
-export function VoucherList({ data, now, hidden, busy, fresh, arrived, onUse, onArrived }: {
+export function VoucherList({ data, now, hidden, busy, fresh, arrived, onUse, onArrived, heading = true }: {
   data: Programme; now: number; hidden: boolean; busy: boolean;
+  /** «قسائمي» as the section's own heading; off under a tab already named «قسائمي» (NatureCare Plus). */
+  heading?: boolean;
   /** Usable vouchers she has not seen before this visit. */
   fresh: ReadonlySet<string>;
   /** Fresh vouchers whose arrival already played in this visit (a tab switch must not replay it). */
@@ -154,17 +156,17 @@ export function VoucherList({ data, now, hidden, busy, fresh, arrived, onUse, on
   const pastOpen = showPast ?? !ready.length;
   if (data.voucher_schema !== 1) return null;
   const freshCount = ready.reduce((n, v) => n + Number(fresh.has(v.id)), 0);
-  const summary = ready.length === 0 ? "" : ready.length === 1 ? "قسيمة جاهزة للاستخدام" : `${ready.length} قسائم جاهزة للاستخدام`;
+  const summary = readyVouchersLine(ready.length);
   const card = (v: GoalVoucher) => <VoucherCard key={v.id} voucher={v} now={now} hidden={hidden} busy={busy} fresh={fresh.has(v.id)}
     arrive={fresh.has(v.id) && !arrived.has(v.id)} onUse={onUse} onArrived={onArrived} />;
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ ...rtlRow, gap: space.sm, flexWrap: "wrap", alignItems: "center" }}>
-        <Txt kind="heading" accessibilityRole="header" style={{ flex: 1, minWidth: 120 }}>قسائمي</Txt>
+      {(heading || !!summary) && <View style={{ ...rtlRow, gap: space.sm, flexWrap: "wrap", alignItems: "center" }}>
+        {heading && <Txt kind="heading" accessibilityRole="header" style={{ flex: 1, minWidth: 120 }}>قسائمي</Txt>}
         {/* The one live summary of this section: badges and cards are not live regions. */}
         <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite"
           accessibilityLabel={summary ? `${summary}${freshCount ? `، منها ${freshCount === 1 ? "قسيمة جديدة" : `${freshCount} جديدة`}` : ""}` : undefined}>{summary}</Txt>
-      </View>
+      </View>}
       {!ready.length && !past.length && (
         <StatePanel tone="gold" icon={<TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} />} title="قسيمتكِ الأولى في الطريق"
           body="حين تبلغين هدفاً فيه قسيمة، أو تمنحكِ الإدارة قسيمة، تصدر لكِ هنا وتُستخدم مرة واحدة خلال صلاحيتها." />

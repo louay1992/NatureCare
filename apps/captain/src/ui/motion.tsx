@@ -177,18 +177,21 @@ export function Pull({ refresh, children }: { refresh?: Refresh; children: React
   return refresh ? <PullRefresh {...refresh}>{children}</PullRefresh> : children;
 }
 
-/** Staggered rows (Motion UI 22): the first visible rows of a list's first load fade and rise 10 px in 220 ms,
- *  70 ms apart. Later rows, refreshes and filter changes appear at once. */
+/** Staggered rows (Motion UI 22): the first visible rows of a list's first load fade and rise 10 px in 220 ms, each a
+ *  little sooner after the one before (0, 50, 90, 125, 155, 185 ms), so the group settles instead of ticking. The group
+ *  counts as seen as soon as it starts: a filter change or a remount during the entrance shows rows at once. */
 const seen = new Set<string>();
+const staggerDelay = [0, 50, 90, 125, 155, 185];
 export function Stagger({ index, group, children }: { index: number; group: string; children: React.ReactNode }) {
   const motion = useMotion();
   const [play] = useState(() => motion && index < 6 && !seen.has(group));
   const v = useAnimatedValue(play ? 0 : 1);
   useEffect(() => {
     if (!play) return;
-    const t = setTimeout(() => seen.add(group), 70 * 6 + 260);
-    Animated.timing(v, { toValue: 1, duration: 220, delay: index * 70, easing: ease.out, useNativeDriver: native }).start();
-    return () => clearTimeout(t);
+    seen.add(group);
+    const a = Animated.timing(v, { toValue: 1, duration: 220, delay: staggerDelay[index] ?? 0, easing: ease.out, useNativeDriver: native });
+    a.start();
+    return () => a.stop();
   }, [play, index, group, v]);
   if (!play) return <>{children}</>;
   return (
