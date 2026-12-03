@@ -15,7 +15,7 @@ import type { GoalVoucher, Programme, Reward } from "../programme";
 import { rtlRow } from "../storefront/controls";
 import { FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, tabular } from "../storefront/ClubParts";
 import { VoucherList } from "../storefront/GoalVouchers";
-import { rewardFilters, rewardProgress, rewardStages, type RewardFilter } from "../storefront/club";
+import { rewardFilters, rewardLabel, rewardProgress, rewardStages, type RewardFilter } from "../storefront/club";
 import { programmeDate, programmeDay, type PointsDay, type PointsFilter } from "../storefront/pointsHistory";
 import type { RewardsSection } from "./place";
 import { SectionTabs, type TabItem } from "./PlusTabs";
@@ -101,7 +101,9 @@ function PointsCard({ data, hasClub, now }: RewardsTabProps) {
         <View style={[s.row, s.notice, { backgroundColor: c.warningSoft }]}>
           <Hourglass size={16} color={c.warning} strokeWidth={1.8} aria-hidden style={{ marginTop: 2 }} />
           <Txt kind="small" tone="warning" style={s.flex}>
-            {keepUnit(`${pointsCount(data.expiring)} تنتهي خلال 30 يوماً`)}{data.next_expiry ? ` · أقرب انتهاء ${programmeDay(data.next_expiry, now)}` : ""}
+            {keepUnit(`${pointsCount(data.expiring)} تنتهي خلال 30 يوماً`)}
+            {/* The nearest expiry on its own line, so the date never splits. */}
+            {data.next_expiry ? `\nأقرب انتهاء ${programmeDay(data.next_expiry, now).replace(/ /g, "\u00A0")}` : ""}
           </Txt>
         </View>
       )}
@@ -111,28 +113,29 @@ function PointsCard({ data, hasClub, now }: RewardsTabProps) {
 }
 
 /** «مكافأتي القادمة»: her chosen reward, honest when it is out of stock or stopped, with a way to change it. */
-function NextReward({ data, onReview, setFilter, setSearch, onClearTarget, busy }: RewardsTabProps) {
+function NextReward({ data, onReview, setFilter, setSearch, onClearTarget, busy, hidden }: RewardsTabProps) {
   const c = usePalette();
   const s = useStyles();
   const target = data.target;
   if (!target) return null;
   const left = target.points - data.available;
+  const name = rewardLabel(target.name, target.kind, hidden);
   const soldOut = target.quantity <= 0;
   if (target.available_now) {
     // Compact: the whole card opens the reward; the progress says what is left in words.
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`مكافأتي القادمة: ${target.name}`} accessibilityHint="يفتح تفاصيل المكافأة" onPress={() => onReview(target)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`مكافأتي القادمة: ${name}`} accessibilityHint="يفتح تفاصيل المكافأة" onPress={() => onReview(target)}>
         {({ pressed }) => (
           <Card style={[{ gap: space.sm, paddingVertical: space.md }, pressed && { backgroundColor: c.surfaceAlt }]}>
             <View style={[s.row, { alignItems: "center" }]}>
-              <RewardArt reward={target} compact />
+              <RewardArt reward={target} label={name} compact />
               <View style={[s.flex, { gap: 4 }]}>
                 <View style={[s.row, { alignItems: "center", gap: 6 }]}>
                   <Target color={c.brand} size={14} strokeWidth={2} aria-hidden />
                   <Txt kind="caption" tone="brand" style={{ fontFamily: "ArabicBold" }}>مكافأتي القادمة</Txt>
                 </View>
-                <Txt kind="small" numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{target.name}</Txt>
-                <Progress value={rewardProgress(data.available, target)} label={`التقدم نحو ${target.name}`} height={6} />
+                <Txt kind="small" numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{name}</Txt>
+                <Progress value={rewardProgress(data.available, target)} label={`التقدم نحو ${name}`} height={6} />
                 <Txt kind="caption" tone={left <= 0 ? "success" : "soft"} style={tabular}>
                   {left <= 0 ? "وصلتِ إلى هدفك! راجعي الاستبدال." : keepUnit(`باقي لكِ ${pointsCount(left)} من ${pointsCount(target.points)}`)}
                 </Txt>
@@ -147,10 +150,10 @@ function NextReward({ data, onReview, setFilter, setSearch, onClearTarget, busy 
   return (
     <Card>
       <View style={[s.row, { alignItems: "center" }]}>
-        <View style={{ opacity: 0.5 }}><RewardArt reward={target} compact /></View>
+        <View style={{ opacity: 0.5 }}><RewardArt reward={target} label={name} compact /></View>
         <View style={s.flex}>
           <Txt kind="caption" tone="brand">مكافأتي القادمة</Txt>
-          <Txt kind="heading" numberOfLines={2}>{target.name}</Txt>
+          <Txt kind="heading" numberOfLines={2}>{name}</Txt>
         </View>
         <Target color={c.brand} size={23} aria-hidden />
       </View>
@@ -199,7 +202,8 @@ function StoreSection(p: RewardsTabProps) {
       )}
       <View style={s.list}>
         {offers.map((r) => (
-          <OfferCard key={r.id} reward={r} available={data.available} favourite={favourites.has(r.id)} club={hasClub} busy={busy} onReview={onReview} onFavourite={onFavourite} />
+          <OfferCard key={r.id} reward={r} available={data.available} favourite={favourites.has(r.id)} club={hasClub} busy={busy} hidden={p.hidden}
+            onReview={onReview} onFavourite={onFavourite} />
         ))}
       </View>
     </>
@@ -212,30 +216,31 @@ function VouchersSection({ data, now, hidden, busy, fresh, arrived, onUseVoucher
     return <StatePanel tone="gold" icon={<TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} />} title="قسائمكِ تظهر هنا"
       body="حين تفعّل الإدارة القسائم، تصلكِ هنا قسائم الأهداف وقسائم الإدارة بصلاحيتها وشروطها." />;
   }
-  return <VoucherList data={data} now={now} hidden={hidden} busy={busy} fresh={fresh} arrived={arrived} onUse={onUseVoucher} onArrived={onArrived} />;
+  // Under the «قسائمي» tab, the list needs no heading of its own: its live summary leads.
+  return <VoucherList data={data} now={now} hidden={hidden} busy={busy} fresh={fresh} arrived={arrived} onUse={onUseVoucher} onArrived={onArrived} heading={false} />;
 }
 
 /** «استبدالاتي»: each request with its real stage on a four-step track, opening its journey. */
-function ClaimsSection({ data, onClaim, onSection }: RewardsTabProps) {
+function ClaimsSection({ data, onClaim, onSection, hidden }: RewardsTabProps) {
   const c = usePalette();
   if (!data.claims.length) {
     return <StatePanel tone="gold" icon={<Gift size={28} color={c.goldInk} strokeWidth={1.6} />} title="أول مكافأة بانتظاركِ"
       body="بعد الاستبدال تظهر هنا مراحل تجهيز الجائزة وتسليمها."
       action={<Button small variant="secondary" title="تصفّحي متجر النقاط" onPress={() => onSection("store")} />} />;
   }
-  return <View style={{ gap: space.sm }}>{data.claims.map((x) => <ClaimRow key={x.id} claim={x} onClaim={onClaim} />)}</View>;
+  return <View style={{ gap: space.sm }}>{data.claims.map((x) => <ClaimRow key={x.id} claim={x} hidden={hidden} onClaim={onClaim} />)}</View>;
 }
 
-export const claimStage = (x: Claim) => (x.kind === "cash" && x.state === "fulfilled" ? "أُضيف الرصيد إلى محفظتك" : rewardStages[x.stage ?? x.state]);
+export const claimStage = (x: Claim) => (x.kind === "cash" && x.state === "fulfilled" ? "أُضيف الرصيد إلى محفظتكِ" : rewardStages[x.stage ?? x.state]);
 
-function ClaimRow({ claim: x, onClaim }: { claim: Claim; onClaim: (id: string) => void }) {
+function ClaimRow({ claim: x, hidden, onClaim }: { claim: Claim; hidden: boolean; onClaim: (id: string) => void }) {
   const c = usePalette();
   const s = useStyles();
   const stage = x.stage ?? x.state;
   const reached = STAGES.indexOf(stage as (typeof STAGES)[number]);
   const track = x.state !== "rejected" && x.kind !== "cash";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل الجائزة ${x.reward_name}`} accessibilityHint={claimStage(x)} onPress={() => onClaim(x.id)}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل الجائزة ${rewardLabel(x.reward_name, x.kind, hidden)}`} accessibilityHint={claimStage(x)} onPress={() => onClaim(x.id)}>
       {({ pressed }) => (
         <Card style={[{ gap: space.sm }, pressed && { backgroundColor: c.surfaceAlt }]}>
           <View style={[s.row, { alignItems: "center" }]}>
@@ -243,10 +248,11 @@ function ClaimRow({ claim: x, onClaim }: { claim: Claim; onClaim: (id: string) =
               <Gift color={x.state === "rejected" ? c.inkSoft : c.brand} size={20} aria-hidden />
             </View>
             <View style={s.flex}>
-              <Txt kind="small" numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{x.reward_name}</Txt>
+              <Txt kind="small" numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{rewardLabel(x.reward_name, x.kind, hidden)}</Txt>
               <Txt kind="caption" tone="soft" style={tabular}>{x.request_no ? `طلب جائزة #${x.request_no}` : programmeDate(x.created_at)}</Txt>
             </View>
-            <Txt kind="small" tone={x.state === "fulfilled" ? "success" : x.state === "rejected" ? "danger" : "brand"} style={{ fontFamily: "ArabicBold" }}>{claimStage(x)}</Txt>
+            <Txt kind="small" tone={x.state === "fulfilled" ? "success" : x.state === "rejected" ? "danger" : "brand"} style={{ fontFamily: "ArabicBold", maxWidth: "40%" }}>{claimStage(x)}</Txt>
+            <ChevronLeft size={18} color={c.inkSoft} aria-hidden />
           </View>
           {track && (
             <View style={[s.row, { gap: 4 }]} accessible={false}>
@@ -260,7 +266,7 @@ function ClaimRow({ claim: x, onClaim }: { claim: Claim; onClaim: (id: string) =
   );
 }
 
-function HistorySection({ days, historyFilter, setHistoryFilter, onClaim, onSection }: RewardsTabProps) {
+function HistorySection({ days, historyFilter, setHistoryFilter, onClaim, onSection, hidden }: RewardsTabProps) {
   const c = usePalette();
   return (
     <>
@@ -273,7 +279,7 @@ function HistorySection({ days, historyFilter, setHistoryFilter, onClaim, onSect
             ? <Button small variant="secondary" title="تصفّحي متجر النقاط" onPress={() => onSection("store")} />
             : <Button small variant="secondary" title="عرض كل الحركات" onPress={() => setHistoryFilter("all")} />} />
       )}
-      {days.map((day) => <HistoryDayGroup key={day.key} day={day} onClaim={onClaim} />)}
+      {days.map((day) => <HistoryDayGroup key={day.key} day={day} hidden={hidden} onClaim={onClaim} />)}
       {!!days.length && <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>الحركات كما وصلت مع آخر تحديث للنقاط، بتوقيت دمشق.</Txt>}
     </>
   );

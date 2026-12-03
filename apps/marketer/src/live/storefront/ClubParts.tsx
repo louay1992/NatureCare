@@ -18,7 +18,7 @@ import { radius, shadow, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
-import { offerBadge, offerBadges, stockLine, type OfferBadge } from "./club";
+import { maskMoney, offerBadge, offerBadges, rewardLabel, stockLine, type OfferBadge } from "./club";
 import { programmeTime, recordAmountLabel, recordTone, type PointsDay, type PointsRecord } from "./pointsHistory";
 
 export const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -46,7 +46,8 @@ export function PopOnChange({ value, children, style }: { value: string | number
 
 /** A filter rail whose selection is one pill sliding behind outline chips (expo-animation "tab indicator" recipe):
  * chips are measured once with onLayout and the absolutely positioned pill animates translateX and width in 150 ms (a tens-a-day action),
- * retargeting from the current frame on rapid taps. The selected state is set at once; the pill only follows it. */
+ * retargeting from the current frame on rapid taps. The selected state is set at once (the chosen chip fills, its label
+ * stays readable); the pill only follows it, travelling under the row. */
 export function FilterRail<T extends string>({ options, value, onChange }: { options: readonly (readonly [T, string])[]; value: T; onChange: (id: T) => void }) {
   const c = usePalette();
   const tick = useFeedback();
@@ -73,8 +74,10 @@ export function FilterRail<T extends string>({ options, value, onChange }: { opt
             onPress={() => { if (!active) { tick(); onChange(id); } }} style={{ minHeight: touch, justifyContent: "center" }}>
             {({ pressed }) => (
               <Animated.View style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: space.lg, borderRadius: radius.pill, borderCurve: "continuous",
-                borderWidth: 1, borderColor: active || !target ? (active ? c.brand : c.lineStrong) : c.lineStrong,
-                backgroundColor: active && !target ? c.brand : "transparent",
+                borderWidth: 1, borderColor: active ? c.brand : c.lineStrong,
+                // The chosen chip fills at once, so its light label is never left on a light ground while the pill travels
+                // under the row (that read as an empty chip for a few frames).
+                backgroundColor: active ? c.brand : "transparent",
                 transform: [{ scale: pressed ? 0.97 : 1 }], transitionProperty: "transform", transitionDuration: 100, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
                 <Txt kind="small" tone={active ? "onBrand" : "ink"} numberOfLines={1} style={{ textAlign: "center", fontFamily: "ArabicBold" }}>{label}</Txt>
               </Animated.View>
@@ -124,11 +127,12 @@ export function AnimatedChevron({ open, color, size = 18 }: { open: boolean; col
   return <Animated.View accessible={false} pointerEvents="none" style={style}><ChevronDown color={color} size={size} aria-hidden /></Animated.View>;
 }
 
-export function RewardArt({ reward, compact = false, featured = false }: { reward: Reward; compact?: boolean; featured?: boolean }) {
+/** `label`: the reward's name as it may be read out (NatureCare Plus masks amounts in it while they are hidden). */
+export function RewardArt({ reward, compact = false, featured = false, label }: { reward: Reward; compact?: boolean; featured?: boolean; label?: string }) {
   const c = usePalette();
   const size = compact ? 64 : 140;
   return reward.image_url ? (
-    <Image source={{ uri: reward.image_url }} accessibilityLabel={reward.name} contentFit="contain" transition={0}
+    <Image source={{ uri: reward.image_url }} accessibilityLabel={label ?? reward.name} contentFit="contain" transition={0}
       style={{ width: compact ? 64 : "100%", height: size, borderRadius: radius.md, backgroundColor: featured ? c.goldSoft : c.surfaceAlt }} />
   ) : (
     <LinearGradient colors={[featured ? c.goldSoft : c.brandSoft, c.surfaceAlt]}
@@ -158,6 +162,8 @@ export function rewardStanding(r: Reward, available: number) {
 }
 
 type OfferProps = { reward: Reward; available: number; favourite: boolean; club: boolean; busy: boolean;
+  /** Amounts hidden (or the wallet locked): a cash reward is named «رصيد للمحفظة», any amount in a name is masked. */
+  hidden?: boolean;
   onReview: (reward: Reward) => void; onFavourite: (reward: Reward) => void };
 
 /** The small thumbnail of a store row: the real image when there is one, otherwise a tinted icon tile. */
@@ -175,7 +181,7 @@ function RewardThumb({ reward, featured, soldOut }: { reward: Reward; featured: 
 
 /** A store reward as one compact row (about 96 dp): thumbnail at the start, one tag, the title in two lines, the cost
  * and her standing on one line, the favourite heart and a chevron. The whole row opens the reward sheet. */
-export const OfferCard = memo(function OfferCard({ reward: r, available, favourite, club, busy, onReview, onFavourite }: OfferProps) {
+export const OfferCard = memo(function OfferCard({ reward: r, available, favourite, club, busy, hidden = false, onReview, onFavourite }: OfferProps) {
   const c = usePalette(), corners = useCorners();
   const badge = offerBadge(r);
   const soldOut = r.quantity <= 0;
@@ -183,7 +189,7 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
   const standing = soldOut ? { text: "نفدت الكمية", tone: "warning" as const }
     : badge === "limited" ? { text: stockLine(r.quantity), tone: "warning" as const } : rewardStanding(r, available);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${r.name}، ${pointsCount(r.points)}، ${standing.text}`} accessibilityHint="يفتح تفاصيل المكافأة"
+    <Pressable accessibilityRole="button" accessibilityLabel={`${rewardLabel(r.name, r.kind, hidden)}، ${pointsCount(r.points)}، ${standing.text}`} accessibilityHint="يفتح تفاصيل المكافأة"
       onPress={() => onReview(r)}>
       {({ pressed }) => (
         // Featured: a gold hairline. Restrained: no glow, no motion. A pressed row darkens its surface; it does not scale.
@@ -193,7 +199,7 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             {soldOut ? <OfferTag label="نفدت" tone="attention" accessibilityLabel="نفدت الكمية" />
               : !!badge && <RewardTag badge={badge} />}
-            <Txt kind="small" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{r.name}</Txt>
+            <Txt kind="small" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>{rewardLabel(r.name, r.kind, hidden)}</Txt>
             <Txt kind="caption" tone="soft" numberOfLines={2} style={tabular}>
               <Txt kind="caption" tone={soldOut ? "soft" : "brand"} style={{ fontFamily: "ArabicBold" }}>{keepUnit(pointsCount(r.points))}</Txt>
               {"  ·  "}
@@ -201,7 +207,7 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
             </Txt>
           </View>
           {club && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`${favourite ? "إزالة من" : "إضافة إلى"} المفضلة: ${r.name}`}
+            <Pressable accessibilityRole="button" accessibilityLabel={`${favourite ? "إزالة من" : "إضافة إلى"} المفضلة: ${rewardLabel(r.name, r.kind, hidden)}`}
               accessibilityState={{ selected: favourite, disabled: busy }} disabled={busy}
               hitSlop={4} style={{ width: 40, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill }} onPress={() => onFavourite(r)}>
               {({ pressed: heart }) => <MotionIcon icon={Heart} color={c.brand} fill={favourite ? c.brand : "none"} size={20} pressed={heart} />}
@@ -263,7 +269,7 @@ const recordIcons: Record<PointsRecord["kind"], LucideIcon> = {
   earned: ShoppingBag, redeemed: Gift, expired: Hourglass, reversed: Undo2, released: RotateCcw, adjusted: BadgePlus,
 };
 
-const HistoryRow = memo(function HistoryRow({ record, first, onClaim }: { record: PointsRecord; first: boolean; onClaim: (claim: string) => void }) {
+const HistoryRow = memo(function HistoryRow({ record, first, hidden, onClaim }: { record: PointsRecord; first: boolean; hidden: boolean; onClaim: (claim: string) => void }) {
   const c = usePalette();
   const tone = recordTone(record);
   const Icon = record.kind === "adjusted" && !record.gain ? BadgeMinus : recordIcons[record.kind];
@@ -277,8 +283,8 @@ const HistoryRow = memo(function HistoryRow({ record, first, onClaim }: { record
         <Icon size={18} color={ink} strokeWidth={1.8} aria-hidden />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>{record.title}</Txt>
-        {!!record.detail && <Txt kind="caption" tone="soft" selectable={record.kind === "adjusted"}>{record.kind === "adjusted" ? `السبب: ${record.detail}` : record.detail}</Txt>}
+        <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>{maskMoney(record.title, hidden)}</Txt>
+        {!!record.detail && <Txt kind="caption" tone="soft" selectable={record.kind === "adjusted"}>{maskMoney(record.kind === "adjusted" ? `السبب: ${record.detail}` : record.detail, hidden)}</Txt>}
         <Txt kind="caption" tone="soft" numberOfLines={1} style={[tabular, { alignSelf: "flex-end", flexShrink: 0 }]}>{programmeTime(record.at)}</Txt>
       </View>
       <View style={{ alignItems: "flex-start", flexShrink: 0, minWidth: 48, gap: 0 }} accessible accessibilityLabel={recordAmountLabel(record)}>
@@ -297,12 +303,12 @@ const HistoryRow = memo(function HistoryRow({ record, first, onClaim }: { record
   );
 });
 
-export const HistoryDayGroup = memo(function HistoryDayGroup({ day, onClaim }: { day: PointsDay; onClaim: (claim: string) => void }) {
+export const HistoryDayGroup = memo(function HistoryDayGroup({ day, hidden = false, onClaim }: { day: PointsDay; hidden?: boolean; onClaim: (claim: string) => void }) {
   return (
     <View style={{ gap: space.xs }}>
       <Txt kind="caption" tone="soft" accessibilityRole="header" style={{ fontFamily: "ArabicBold", paddingHorizontal: space.xs }}>{day.label}</Txt>
       <Card style={{ paddingVertical: 0, gap: 0 }}>
-        {day.records.map((record, index) => <HistoryRow key={record.id} record={record} first={index === 0} onClaim={onClaim} />)}
+        {day.records.map((record, index) => <HistoryRow key={record.id} record={record} first={index === 0} hidden={hidden} onClaim={onClaim} />)}
       </Card>
     </View>
   );

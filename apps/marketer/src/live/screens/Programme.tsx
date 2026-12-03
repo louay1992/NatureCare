@@ -18,7 +18,8 @@ import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type
 import { CloudOff, Gift, Star, Target, TrendingUp } from "lucide-react-native";
 import { SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
-import Animated, { FadeIn, LayoutAnimationConfig, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
+import { useReducedMotionSetting } from "../../design/motion";
 import { Banner, Button } from "../../design/kit";
 import { useCorners, usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
@@ -38,6 +39,7 @@ import {
   type RewardRecipient,
 } from "../programme";
 import { ServerError } from "../api";
+import { marketerAccount } from "../account";
 import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
 import { vault } from "../vault";
@@ -68,6 +70,30 @@ import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
 
 type Claim = Programme["claims"][number];
+/** Tab and section content: from 40% to full opacity on mount (a Reanimated CSS animation, painted from the first frame
+ * on every platform). */
+const softIn = (ms: number) => ({ animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: ms, animationTimingFunction: "ease-out" }) as const;
+/** «مكافآتي»'s section, keyed by section: it fades in only once she changed section inside this tab (the tab's own fade
+ * already carries the first one). */
+function SectionFade({ section, reduced, children }: { section: string; reduced: boolean; children: React.ReactNode }) {
+  const [first] = useState(section);
+  const [changed, setChanged] = useState(false);
+  if (!changed && section !== first) setChanged(true);
+  const fade = changed && !reduced;
+  return (
+    <Animated.View key={section} style={[{ gap: space.md }, fade && softIn(PLUS_MOTION.sectionContent)]} testID={`plus-section-${section}`}>
+      {children}
+    </Animated.View>
+  );
+}
+/** The place each account chose in this app session (the process), so a return visit knows it at once. */
+const sessionPlaces = new Map<string, PlusPlace>();
+/** The programme Plus last read for each account in this app session: a return visit shows it at once (marked as not
+ * current) while it reads again, instead of a skeleton. In memory only, never stored. */
+const sessionCopies = new Map<string, Programme | null>();
+/** Logout: the account's place and copy leave with it (the device copy of the place is removed by App). */
+export const forgetPlusPlace = (owner: string) => { sessionPlaces.delete(owner); sessionCopies.delete(owner); };
+
 /** Where a link opens Plus: «أهدافي» (a tier push, celebrating `celebrate` unless this phone already did, or «رتبتي»), or
  * a section of «مكافآتي» (a reward request, a voucher, the history). A new `at` re-applies it while Plus is open. */
 export type ClubFocus = PlusFocus;
@@ -116,8 +142,9 @@ export function ProgrammeScreen({
     largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2,
     notify = useNotify();
   // What the server returned (undefined before its first answer), and whether a read has failed in this visit.
-  const [fetched, setData] = useState<Programme | null>(),
-    [failedOnce, setFailedOnce] = useState(false),
+  const [fetched, setFetched] = useState<Programme | null>(),
+    // The copy this session already read, taken once at mount.
+    [seed] = useState(() => (sessionCopies.has(owner) ? sessionCopies.get(owner) : undefined)),
     [filter, setFilter] = useState<RewardFilter>("all"),
     [search, setSearch] = useState(""),
     [searchOpen, setSearchOpen] = useState(false);
@@ -138,10 +165,16 @@ export function ProgrammeScreen({
     [now, setNow] = useState(() => Date.now());
   // Where she is: the destination asked for, or (once read) the place she last chose on this phone. `decided`: she, a link
   // or a celebration chose the tab before the remembered place was read, which then must not take her back.
-  const [nav, setNav] = useState<{ place: PlusPlace; decided: boolean; ready: boolean }>(() => ({ place: openingPlace(focus, null), decided: !!focus, ready: !!focus }));
+  // The place she chose earlier in this app session is known at once (no wait on the device read on a return visit).
+  const [nav, setNav] = useState<{ place: PlusPlace; decided: boolean; ready: boolean }>(() => {
+    const known = sessionPlaces.get(owner) ?? null;
+    return { place: openingPlace(focus, known), decided: !!focus, ready: !!focus || !!known };
+  });
   const place = nav.place, placeReady = nav.ready, tab = place.tab;
   // Shown: the server's answer, or after a failed read the copy from earlier in this session (marked as not current).
-  const data = fetched !== undefined ? fetched : failedOnce ? cached : undefined;
+  // Shown: the server's answer; until it comes (or when the read fails) the copy already read in this session, marked as
+  // not current (the rank stays at rest, nothing is celebrated or marked seen from it). The skeleton only without a copy.
+  const data = fetched !== undefined ? fetched : seed !== undefined ? seed : cached !== undefined ? cached : undefined;
   const stale = fetched === undefined && data !== undefined;
   // Voucher ids she had seen before this visit (device-local): null before her first visit, undefined while loading.
   const [seenVouchers, setSeenVouchers] = useState<string[] | null>(),
@@ -151,7 +184,8 @@ export function ProgrammeScreen({
   const [memory, setMemory] = useState<CelebrationMemory | null>(),
     [bloomed, setBloomed] = useState<number | null>(null),
     [party, setParty] = useState<{ tier: GardenTier; open: boolean } | null>(null);
-  const reduced = useReducedMotion();
+  // The system setting, read again from the browser on the web export (Reanimated's hook may miss it there).
+  const reduced = useReducedMotionSetting();
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null),
     layout = useRef({ y: 0, view: 0, tabs: -1, section: -1, sections: -1, card: -1, cardHeight: 0, want: false }),
     stored = useRef<CelebrationMemory | null | undefined>(undefined);
@@ -185,8 +219,9 @@ export function ProgrammeScreen({
   const choose = useCallback((tab: PlusTab, section?: RewardsSection) => {
     const next = { tab, section: section ?? place.section };
     setNav((n) => ({ ...n, decided: true, place: next }));
+    sessionPlaces.set(owner, next);
     void vault.set(placeKey, next).catch(() => {});
-  }, [placeKey, place.section]);
+  }, [placeKey, owner, place.section]);
   useEffect(() => {
     let live = true;
     void vault.get<unknown>(placeKey).then(readPlace, () => null).then((saved) => {
@@ -222,16 +257,20 @@ export function ProgrammeScreen({
   }, [tab, place.section]);
 
   // ---- data ----
+  /** Every answer of the server: shown, and kept as this session's copy for the next visit. */
+  function setData(next: Programme | null) {
+    sessionCopies.set(owner, next);
+    setFetched(next);
+  }
   function accept(next: Programme) {
     if (mounted.current) {
       setData(next);
       onChange?.();
     }
   }
-  /** A failed read: the message, and the copy from earlier in this session takes the place of nothing (never of a current one). */
+  /** A failed read: the message; the copy from earlier in this session (if any) stays shown, marked as not current. */
   function fallBack(message: string) {
     setError(message);
-    setFailedOnce(true);
   }
   async function refresh() {
     if (running.current) return;
@@ -278,7 +317,17 @@ export function ProgrammeScreen({
       clearInterval(timer);
     };
     // The account's keys only: a new account is a new screen (Shell keys Plus by owner).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, seenKey]);
+  // The recipient's phone starts as her own account's number, like her name (she can change both); never over what she typed.
+  useEffect(() => {
+    let live = true;
+    void marketerAccount().then((account) => {
+      const phone = (account?.phone ?? "").replace(/[\s()-]/g, "");
+      if (live && /^\+?[0-9]{8,15}$/.test(phone)) setRecipient((r) => (r.phone ? r : { ...r, phone }));
+    }, () => {});
+    return () => { live = false; };
+  }, []);
   // The celebration memory is read on its own: a refresh (a push opened while Plus loads) never discards it.
   useEffect(() => {
     let live = true;
@@ -353,7 +402,7 @@ export function ProgrammeScreen({
   // Once the vouchers are on screen («أهدافي», or «مكافآتي» › «قسائمي»), remember them as seen for the next visit.
   // «جديدة» stays for this visit.
   const voucherIds = data?.vouchers?.map((v) => v.id).join(",");
-  const vouchersShown = tab === "goals" || (tab === "rewards" && place.section === "vouchers");
+  const vouchersShown = tab === "rewards" && place.section === "vouchers";
   useEffect(() => {
     if (!vouchersShown || stale || voucherIds === undefined || seenVouchers === undefined) return;
     // A union with what was already seen: a shorter list (an empty answer, a voucher removed) never un-sees one.
@@ -491,8 +540,9 @@ export function ProgrammeScreen({
   const firstFailed = firstLoad && !loading && !!error;
   const waiting = (firstLoad && loading) || !placeReady;
   const failedPanel = (
-    <StatePanel tone="problem" icon={<CloudOff size={28} color={c.danger} strokeWidth={1.6} />} title="تعذّر تحميل NatureCare Plus"
-      body={`${error} تحقّقي من الاتصال ثم أعيدي المحاولة.`}
+    // All Arabic (the Latin brand would fall back to a system face inside an Arabic line on the web).
+    <StatePanel tone="problem" icon={<CloudOff size={28} color={c.danger} strokeWidth={1.6} />} title="تعذّر تحميل نقاطكِ ومكافآتكِ"
+      body="تحقّقي من الاتصال ثم أعيدي المحاولة. «استثماري» وبقية الأقسام التي لا تحتاج البيانات تبقى متاحة."
       action={<Button small title="إعادة المحاولة" onPress={() => void refresh()} />} />
   );
   const offPanel = (
@@ -515,7 +565,7 @@ export function ProgrammeScreen({
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => void refresh()} tintColor={c.brand} />}
     >
       <PlusHeader name={name} rank={rank} data={data} loading={firstLoad && loading} failed={firstFailed}
-        onPoints={() => choose("rewards")} onLevel={() => choose("goals")} />
+        onPoints={() => choose("rewards")} onLevel={() => choose("goals")} bench={owedId != null || !!party} />
       {placeReady && (
         <View onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={TABS} value={tab} onChange={(next) => choose(next)} />
@@ -532,13 +582,14 @@ export function ProgrammeScreen({
           action={{ title: "التحقق من الاستبدال السابق", onPress: () => void redeem() }} />
       )}
       {placeReady && (
-        <Animated.View key={tab} entering={FadeIn.duration(PLUS_MOTION.content).reduceMotion(ReduceMotion.System)} style={s.section}
+        // The arriving tab starts at 40% and settles in 160 ms (a CSS animation on mount: no layout animation, so nothing is
+        // lifted or offset while the page scrolls): never an empty frame, and no leaving copy that could still take a tap.
+        <Animated.View key={tab} style={[s.section, !reduced && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
           {tab === "invest" && <InvestIntro />}
-          {/* One entrance per container: a new tab fades in once with its section inside it (skipEntering), and a
-              section's own cross-fade plays only when the section changes inside «مكافآتي». */}
-          {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <LayoutAnimationConfig skipEntering>
-            <Animated.View key={place.section} entering={FadeIn.duration(PLUS_MOTION.sectionContent).reduceMotion(ReduceMotion.System)} style={s.section}>
+          {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
+              plays only when the section changes inside «مكافآتي». */}
+          {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
                 section={place.section} onSection={(section) => choose("rewards", section)}
                 filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
@@ -546,17 +597,16 @@ export function ProgrammeScreen({
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
                 onGoals={() => choose("goals")} onClearTarget={() => void preference("target", null)}
                 onSectionsLayout={(y) => { layout.current.sections = y; }} />
-            </Animated.View>
-          </LayoutAnimationConfig>)}
+          </SectionFade>)}
           {tab === "goals" && (waiting || firstFailed || !data ? <>
-            {/* The introduction needs no data: it stays whatever happens to the programme. */}
-            <GoalsIntro />
             {waiting ? <SkeletonBlock height={220} radius={corners.lg} /> : firstFailed ? failedPanel : offPanel}
+            {/* The introduction needs no data: it stays whatever happens to the programme (after the state, never above it). */}
+            <GoalsIntro />
           </> : (
             <GoalsTab data={data} hasClub={hasClub} rank={rank} owner={owner} now={now} hidden={hidden} busy={busy} pending={!!pending}
-              gardenProgress={gardenProgress} personalTarget={!!target?.available_now} fresh={fresh} arrived={arrived} owed={owed}
+              gardenProgress={gardenProgress} personalTarget={!!target?.available_now} fresh={fresh} owed={owed}
               onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
-              onUseVoucher={onUseVoucher} onArrived={onArrived} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />
+              onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />
           ))}
         </Animated.View>
       )}
@@ -566,7 +616,7 @@ export function ProgrammeScreen({
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}
           onTarget={(reward) => void preference("target", reward)} />
       )}
-      {selected && <ClaimSheet claim={selected} onClose={() => setSelected(undefined)} />}
+      {selected && <ClaimSheet claim={selected} hidden={hidden} onClose={() => setSelected(undefined)} />}
       {voucher && data && (
         <VoucherSheet voucher={voucher} data={data} now={now} hidden={hidden} busy={busy} error={voucherError}
           onClose={() => setVoucher(undefined)} onConfirm={(order) => void applyVoucher(order)} />

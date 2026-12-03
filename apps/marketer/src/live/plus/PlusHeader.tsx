@@ -40,7 +40,7 @@ function Chip({ icon, text, spoken, hint, loading, onPress }: {
   );
 }
 
-export function PlusHeader({ name, rank, data, loading, failed, onPoints, onLevel }: {
+export function PlusHeader({ name, rank, data, loading, failed, onPoints, onLevel, bench = false }: {
   name: string;
   rank: Rank | null;
   /** The programme: undefined before the first answer, null when the club is not enabled for her. */
@@ -49,6 +49,9 @@ export function PlusHeader({ name, rank, data, loading, failed, onPoints, onLeve
   failed: boolean;
   onPoints: () => void;
   onLevel: () => void;
+  /** A celebration is about to scroll the level card into view: this badge shows settled and leaves the session's scene
+   * (or the upgrade) to the level card, so nothing plays while it scrolls away. */
+  bench?: boolean;
 }) {
   const s = useStyles();
   const c = usePalette();
@@ -65,7 +68,7 @@ export function PlusHeader({ name, rank, data, loading, failed, onPoints, onLeve
         <Txt kind="heading" tone="onHero" numberOfLines={2} style={s.flex}>{name.trim() || "مسوّقة NatureCare"}</Txt>
         {(rank || loading || failed) && (
           <View style={s.rankSlot}>
-            <RankBadge rank={rank} loading={!rank && loading} failed={!rank && failed} tone="hero" slot="hero" priority={1} testID="rank-badge-hero" />
+            <RankBadge rank={rank} loading={!rank && loading} failed={!rank && failed} tone="hero" slot="hero" priority={1} bench={bench} testID="rank-badge-hero" />
           </View>
         )}
       </View>
@@ -73,11 +76,11 @@ export function PlusHeader({ name, rank, data, loading, failed, onPoints, onLeve
         <View style={s.chips}>
           <Chip loading={waiting} onPress={onPoints} hint="يفتح مكافآتي"
             icon={<Star size={14} color={accent} fill={points ? accent : "none"} strokeWidth={1.8} aria-hidden />}
-            text={points == null ? null : `${formatQty(points)} ${pointsUnit(points)} للاستبدال`}
+            text={points == null ? null : `${formatQty(points)} ${pointsUnit(points)}`}
             spoken={points == null ? "رصيد النقاط غير متاح الآن" : `رصيدك ${pointsCount(points)} متاحة`} />
           <Chip loading={waiting} onPress={onLevel} hint="يفتح أهدافي"
             icon={<Sprout size={14} color={accent} strokeWidth={1.8} aria-hidden />}
-            text={level == null ? null : `${formatQty(level)} إنجاز${days ? ` · ${days} يوماً` : ""}`}
+            text={level == null ? null : `${formatQty(level)} ${pointsUnit(level)} إنجاز`}
             spoken={level == null ? "نقاط الإنجاز غير متاحة الآن" : `نقاط الإنجاز ${pointsCount(level)}${days ? ` خلال آخر ${days} يوماً` : ""}`} />
         </View>
       )}

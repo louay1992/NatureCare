@@ -12,6 +12,7 @@ import { avatarUrl, marketerAccount } from "../account";
 import { ProfileCard, type RankView } from "../storefront/ProfileCard";
 import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
+import { rewardLabel } from "../storefront/club";
 import type { AccountCardOptions } from "../storefront/accountCard";
 import type { Overview } from "../overview";
 import { rtlRow } from "../storefront/controls";
@@ -112,7 +113,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
-      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{overview.programme.target.name}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
+      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{rewardLabel(overview.programme.target.name, overview.programme.target.kind, hideAmounts || amountsLocked)}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">

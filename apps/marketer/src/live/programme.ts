@@ -29,6 +29,7 @@ export type Programme = {
   lots: { order_id: string; order_no: number; earned: number; remaining: number; earned_at: string; expires_at?: string | null; reversed_at?: string | null }[];
   claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string; decided_at?: string | null; kind?: Reward["kind"]; stage?:"pending"|"preparing"|"with_captain"|"fulfilled"|"rejected"; request_no?:number;revision?:number;recipient_name?:string;phone?:string;address?:string;events?:{stage:string;at:string}[] }[];
 };
+export { maskMoney, rewardLabel } from "./storefront/club";
 export async function loadProgramme() {
   let { data, error } = await requestRpc("marketer_club_refresh");
   if(error?.code==="PGRST202")({data,error}=await requestRpc("marketer_programme"));

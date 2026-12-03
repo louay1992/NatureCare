@@ -1,8 +1,7 @@
 // The two introduction pages of NatureCare Plus (owner's decision, 3 December 2026: the outer shell only for now).
 //
-// - GoalsIntro: a compact card on top of «أهدافي» that says honestly what the personal-goals section will offer and that
-//   it is coming. Everything already built in «أهدافي» (the level card, the garden, the vouchers and the challenges)
-//   follows it unchanged and keeps working.
+// - GoalsIntro: one compact row in «أهدافي», after the level card and the garden, saying honestly that the personal goals
+//   are coming; what they will offer opens on demand.
 // - InvestIntro: the whole «استثماري» tab. There is no investment contract on the server yet, so it shows no balance,
 //   no number and no button that moves money: only what the section will hold and that nothing is asked of her now.
 // The artwork is drawn from NatureCare's own forms (a sprout, the gold of the bag) and never moves.
@@ -25,9 +24,9 @@ const goalFeatures: Feature[] = [
 ];
 
 const investFeatures: Feature[] = [
-  { icon: PackageSearch, title: "استكشاف المنتجات", body: "تكلفة القطعة وربحها المحدد في شروطها، والكمية المتاحة للمشاركة." },
+  { icon: PackageSearch, title: "استكشاف المنتجات", body: "تكلفة القطعة، والعائد كما تحدده الشروط المعتمدة، والكمية المتاحة للمشاركة." },
   { icon: Layers, title: "مشاركاتي", body: "كل مشاركة برقمها وشروطها كما اعتُمدت يوم المشاركة." },
-  { icon: Wallet, title: "المحفظة", body: "رأس المال النشط والأصل المسترد والربح المحقق، كلٌّ في سطره ولا يُجمعان." },
+  { icon: Wallet, title: "المحفظة", body: "رأس المال النشط والأصل المسترد والعائد، كلٌّ في سطره ولا يُجمعان." },
   { icon: ReceiptText, title: "سجل التوزيعات", body: "كل توزيع بسببه ووقته ومرجعه." },
 ];
 
@@ -90,32 +89,29 @@ function InvestArt({ size }: { size: number }) {
   );
 }
 
-/** On top of «أهدافي»: what the personal goals will be, and that they are coming. Folded details, no action. */
+/** In «أهدافي», after the working content: one compact row saying the personal goals are coming; what they will be
+ * opens on demand. No action, nothing claimed about the rest of the page. */
 export function GoalsIntro() {
   const c = usePalette();
   const corners = useCorners();
   const [open, setOpen] = useState(false);
   return (
-    <Card style={{ gap: space.md }}>
-      <View style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "center" }}>
-        <View style={{ width: 76, height: 76, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.surfaceAlt, alignItems: "center", justifyContent: "center" }}>
-          <GoalsArt size={68} />
+    <Card style={{ gap: space.sm, paddingVertical: space.sm }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
+        accessibilityLabel="أهدافكِ الشخصية، قريباً" accessibilityHint="يعرض ما ستقدّمه أهدافي" onPress={() => setOpen((value) => !value)}
+        style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", gap: space.md, minHeight: touch + 8, opacity: pressed ? 0.75 : 1 })}>
+        <View style={{ width: 48, height: 48, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.surfaceAlt, alignItems: "center", justifyContent: "center" }}>
+          <GoalsArt size={44} />
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2, alignItems: "flex-end" }}>
-          {soon}
-          <Txt kind="heading" accessibilityRole="header" style={{ alignSelf: "stretch" }}>أهدافكِ الشخصية</Txt>
-          <Txt kind="small" tone="soft" style={{ alignSelf: "stretch" }}>قسم تحددين فيه هدفكِ وتتابعين أقرب خطوة إليه. حديقتكِ وتحدياتكِ أدناه تعمل كما هي.</Txt>
-        </View>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel="ماذا ستقدّم أهدافي؟"
-        onPress={() => setOpen((value) => !value)}
-        style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
-        <Txt kind="small" tone="brand" style={{ flex: 1, fontFamily: "ArabicBold" }}>ماذا ستقدّم أهدافي؟</Txt>
+        <Txt kind="small" style={{ flex: 1, minWidth: 0, fontFamily: "ArabicBold" }}>أهدافكِ الشخصية</Txt>
+        <View style={{ alignSelf: "center" }}>{soon}</View>
         <AnimatedChevron open={open} color={c.brand} />
       </Pressable>
       <Collapsible open={open} gap={space.md}>
+        <Txt kind="small" tone="soft">قريباً تختارين هدفكِ بنفسكِ وتتابعين أقرب خطوة إليه.</Txt>
         {goalFeatures.map((feature) => <FeatureRow key={feature.title} feature={feature} />)}
         <Txt kind="caption" tone="soft">لا يُنشأ لكِ هدف أو عدّاد تلقائياً؛ حين يصبح القسم متاحاً تختارين بنفسكِ.</Txt>
+        <View style={{ height: space.xs }} />
       </Collapsible>
     </Card>
   );

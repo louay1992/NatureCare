@@ -2,19 +2,22 @@
 // with review-animations. Every row: element → trigger → what moves → duration / curve → interruption → reduced motion.
 //
 //  1. Plus mark («Plus» above the NatureCare logo, in the top bar) → the first Plus visit of the app session (never a
-//     re-render, a refresh or a second visit) → the word «Plus» only: opacity 0→1 and 5 px rise; the bag and the wordmark
-//     are the original logo and stay still → 240 ms EASE_OUT, starting 120 ms in so it lands as the 190 ms screen slide
-//     settles (decoration: it never blocks a tap) → leaving mid-way just ends it → reduced motion: shown at once.
+//     re-render, a refresh or a second visit) → the word «Plus» only, fading in (decoration fades, it does not travel);
+//     the bag and the wordmark are the original logo and stay still → 300 ms EASE_OUT, starting 120 ms in so it lands as
+//     the 190 ms screen slide settles; a layout entrance, painted from its first frame → leaving mid-way just ends it →
+//     reduced motion: shown at once.
 //  2. Living rank badge in the membership card → the first appearance of the «plus» place in the session
 //     (rank/memory.ts scenePlays; remounting Plus is not a new session) → its own rank scene (0.66–1.15 s) → the rank
 //     stage owns it; it is the one full scene of the place → reduced motion: the motif fades in once.
 //  3. Main tabs indicator → a tab tapped, a link, a celebration → translateX of an absolute, childless pill → 200 ms
 //     EASE_IN_OUT, retargets from the current frame on rapid taps; placed at once on the first layout (no slide on
 //     mount) → reduced motion: jumps. The selection (label colour, aria-selected) changes at once; the pill follows.
-//  4. Tab content → a tab change → cross-fade only, 160 ms (tabs are peers: nothing slides) → keyed, a new tap restarts
-//     it → reduced motion: none.
-//  5. «مكافآتي» sections underline → a section tapped → translateX + width of an absolute, childless bar, 180 ms
-//     EASE_IN_OUT; the section content cross-fades in 140 ms → reduced motion: jumps, no fade.
+//  4. Tab content → a tab change → a soft fade (tabs are peers: nothing slides): the arriving tab starts at 40% opacity
+//     and settles in 160 ms, so no frame is ever empty and no leaving copy lingers to take a tap → keyed, a new tap
+//     restarts it → reduced motion: none.
+//  5. «مكافآتي» sections underline → a section tapped → translateX of an absolute, childless bar, 180 ms EASE_IN_OUT;
+//     the section content settles from 40% in 140 ms (not again inside a tab that is itself arriving) → reduced motion:
+//     jumps, no fade.
 //  6. Points → a confirmed change from the server (redeem, voucher, refresh) → the kit PumpCounter digit wheels (280 ms
 //     per digit) and the star pops once (140 + 180 ms); the first render only settles → never loops → reduced: instant.
 //  7. Cards and rows → press in → surface tint and scale 0.98 in 100 ms (transition, EASE_OUT); release reverts →
@@ -31,10 +34,10 @@
 export const PLUS_MOTION = {
   /** The «Plus» word: delay and duration of its one entrance per session. */
   markDelay: 120,
-  mark: 240,
+  mark: 300,
   /** Main tabs indicator. */
   tab: 200,
-  /** Tab content cross-fade. */
+  /** Tab content: the arriving tab settles from 40% opacity. */
   content: 160,
   /** «مكافآتي» sections underline and content. */
   section: 180,

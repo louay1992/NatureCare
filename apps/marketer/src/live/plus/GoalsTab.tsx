@@ -1,41 +1,42 @@
-// «أهدافي» in NatureCare Plus: the introduction of the personal goals to come (Intros.tsx), then everything the club
-// already built here, unchanged in behaviour: the level card with the living rank, how the level is computed and the
-// achievement garden (where a tier up blooms before its celebration, #140), «قسائمي», and the challenges with their
-// vouchers and prize claims. Rendered straight inside the screen's tab section, so the level card's position is measured
-// against that section (the celebration scrolls it into view).
+// «أهدافي» in NatureCare Plus. Working content leads: the level card with the living rank, how the level is computed
+// and the achievement garden (where a tier up blooms before its celebration, #140), then the compact introduction of
+// the personal goals to come (Intros.tsx), one row to her vouchers (they are used in «مكافآتي» › «قسائمي», the one place
+// to act on them), and the challenges with their vouchers and prize claims. Rendered straight inside the screen's tab
+// section, so the level card's position is measured against that section (the celebration scrolls it into view).
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { Settings2, Target, TicketPercent, Trophy } from "lucide-react-native";
-import { StatePanel } from "@naturecare/ui";
+import { ChevronLeft, Settings2, Sprout, Target, TicketPercent, Trophy } from "lucide-react-native";
+import { OfferTag, StatePanel } from "@naturecare/ui";
 import { Button, Card, Txt } from "../../design/kit";
-import { formatQty, pointsCount } from "../../design/format";
+import { formatQty, pointsUnit } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
-import type { Goal, GoalVoucher, Programme } from "../programme";
+import type { Goal, Programme } from "../programme";
 import { RankBadge } from "../rank/RankBadge";
 import type { Rank } from "../rank/rank";
 import { rtlRow } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
 import { AnimatedChevron, Collapsible, tabular } from "../storefront/ClubParts";
-import { VoucherList } from "../storefront/GoalVouchers";
-import { clubLevel, goalClaimAction } from "../storefront/club";
+import { clubLevel, goalClaimAction, maskMoney } from "../storefront/club";
 import type { GardenTier } from "../storefront/garden";
 import { goalProgress, programmeDay } from "../storefront/pointsHistory";
-import { goalVoucher, voucherValue } from "../storefront/vouchers";
+import { expiryPhrase, goalVoucher, readyVouchersLine, sortedVouchers, usableStatus, voucherStatus, voucherValue } from "../storefront/vouchers";
 import { GoalsIntro } from "./Intros";
 import { Progress } from "./Progress";
 
 export type GoalsTabProps = {
   data: Programme; hasClub: boolean; rank: Rank | null; owner: string; now: number; hidden: boolean; busy: boolean; pending: boolean;
   gardenProgress: number; personalTarget: boolean;
-  fresh: ReadonlySet<string>; arrived: ReadonlySet<string>;
+  /** Usable vouchers she has not seen yet: the vouchers row says «جديدة». */
+  fresh: ReadonlySet<string>;
   /** The tier owed a celebration: its plant blooms in the garden first. */
   owed: GardenTier | null;
   onCelebrate: (tier: GardenTier) => void;
   onCardLayout: (event: LayoutChangeEvent) => void;
   onSettings: () => void;
   onNewOrder?: () => void;
-  onUseVoucher: (voucher: GoalVoucher) => void; onArrived: (id: string) => void;
+  /** «مكافآتي» › «قسائمي». */
+  onVouchers: () => void;
   onClaimGoal: (goal: Goal) => void;
   onTrack: () => void;
   onStore: () => void;
@@ -48,9 +49,9 @@ export function GoalsTab(p: GoalsTabProps) {
   const [levelDetails, setLevelDetails] = useState(false);
   const level = clubLevel(data);
   const goalsWithVoucher = new Set((data.vouchers ?? []).map((v) => v.goal_id));
+  const levelPoints = typeof data.level_points === "number" ? data.level_points : null;
   return (
     <>
-      <GoalsIntro />
       {hasClub && (
         <View onLayout={p.onCardLayout}>
           <Card>
@@ -72,11 +73,14 @@ export function GoalsTab(p: GoalsTabProps) {
               </Pressable>
             </View>
             <Progress value={level.progress} label="التقدم للمستوى التالي" />
-            <Txt kind="small" tone="soft">
-              {level.next
-                ? `${pointsCount(Math.max(0, level.next.threshold - (data.level_points ?? 0)))} إنجاز للوصول إلى ${level.next.title}`
-                : "وصلتِ إلى أعلى مستوى تقدير"}
-            </Txt>
+            {/* Unknown achievement points say nothing rather than a false distance. */}
+            {(levelPoints != null || !level.next) && (
+              <Txt kind="small" tone="soft">
+                {level.next
+                  ? (() => { const left = Math.max(0, level.next.threshold - (levelPoints ?? 0)); return `${formatQty(left)} ${pointsUnit(left)} إنجاز للوصول إلى ${level.next.title}`; })()
+                  : "وصلتِ إلى أعلى مستوى تقدير"}
+              </Txt>
+            )}
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelDetails }} aria-expanded={levelDetails}
               onPress={() => setLevelDetails((value) => !value)} style={({ pressed }) => ({ minHeight: touch, flexDirection: "row-reverse", gap: space.sm, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
               <Txt kind="small" tone="brand">كيف يُحسب مستواي؟</Txt><AnimatedChevron open={levelDetails} color={c.brand} />
@@ -91,7 +95,8 @@ export function GoalsTab(p: GoalsTabProps) {
           </Card>
         </View>
       )}
-      <VoucherList data={data} now={now} hidden={p.hidden} busy={busy} fresh={p.fresh} arrived={p.arrived} onUse={p.onUseVoucher} onArrived={p.onArrived} />
+      <GoalsIntro />
+      <VouchersRow data={data} now={now} fresh={p.fresh} onOpen={p.onVouchers} />
       <Txt kind="heading" accessibilityRole="header">تحديات تصنع فرقاً</Txt>
       {!data.goals.length && (
         <StatePanel icon={<Target size={28} color={c.brand} strokeWidth={1.6} />} title="بانتظار تحديك القادم"
@@ -110,17 +115,25 @@ export function GoalsTab(p: GoalsTabProps) {
             </View>
             <Txt kind="heading" tone="brand" style={tabular}>{formatQty(g.progress)} من {formatQty(g.target)}</Txt>
             <Progress value={goalProgress(g.progress, g.target) / 100} label={`تقدم ${g.title}`} />
-            <Txt kind="small">{g.reward}</Txt>
-            {!!voucher && (
+            <Txt kind="small">{maskMoney(g.reward, p.hidden)}</Txt>
+            {!!voucher && (earned ? (
+              // Earned: the line leads to the voucher, in «مكافآتي» › «قسائمي».
+              <Pressable accessibilityRole="link" accessibilityHint="يفتح قسائمي" onPress={p.onVouchers}
+                style={({ pressed }) => [s.voucherLine, { minHeight: touch, opacity: pressed ? 0.75 : 1 }]}>
+                <TicketPercent size={18} color={c.goldInk} strokeWidth={1.7} aria-hidden />
+                <Txt kind="caption" tone="success" style={s.flex}>حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي</Txt>
+                <ChevronLeft size={16} color={c.goldInk} aria-hidden />
+              </Pressable>
+            ) : (
               <View style={s.voucherLine}>
                 <TicketPercent size={18} color={c.goldInk} strokeWidth={1.7} aria-hidden />
-                <Txt kind="caption" tone={earned ? "success" : "gold"} style={s.flex}>
-                  {earned ? "حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي" : `قسيمة عند الإنجاز: ${voucherValue(voucher)} · صالحة ${voucher.days} يوماً`}
-                </Txt>
+                <Txt kind="caption" tone="gold" style={s.flex}>{maskMoney(`قسيمة عند الإنجاز: ${voucherValue(voucher)} · صالحة ${voucher.days} يوماً`, p.hidden)}</Txt>
               </View>
-            )}
+            ))}
             {g.metric === "team_orders" && (
-              <Txt kind="caption" tone="soft">مساهمتكِ {g.contribution ?? 0} طلب · الحد الأدنى {g.minimum_contribution ?? 1}</Txt>
+              <Txt kind="caption" tone="soft">
+                {typeof g.contribution === "number" ? `مساهمتكِ ${g.contribution} طلب` : "مساهمتكِ —"} · الحد الأدنى {g.minimum_contribution ?? 1}
+              </Txt>
             )}
             <Txt kind="caption" tone="soft">
               {Date.parse(g.ends_at) <= now ? `انتهت الفترة ${programmeDay(g.ends_at, now)}` : `حتى ${programmeDay(g.ends_at, now)}`}
@@ -134,7 +147,37 @@ export function GoalsTab(p: GoalsTabProps) {
   );
 }
 
+/** One row to her vouchers: how many are ready and the nearest expiry, «جديدة» when one arrived since her last look.
+ * The vouchers themselves (with their use) live in «مكافآتي» › «قسائمي». */
+function VouchersRow({ data, now, fresh, onOpen }: { data: Programme; now: number; fresh: ReadonlySet<string>; onOpen: () => void }) {
+  const c = usePalette();
+  const s = useStyles();
+  if (data.voucher_schema !== 1 || !(data.vouchers ?? []).length) return null;
+  const ready = sortedVouchers(data, now).filter((v) => usableStatus(voucherStatus(v, now)));
+  const newOnes = ready.filter((v) => fresh.has(v.id)).length;
+  const line = ready.length ? `${readyVouchersLine(ready.length, "")} · الأقرب ${expiryPhrase(ready[0], now)}` : "لا قسيمة جاهزة الآن · القسائم السابقة في قسائمي";
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`قسائمي: ${line}${newOnes ? "، فيها قسيمة جديدة" : ""}`} accessibilityHint="يفتح قسائمي في مكافآتي"
+      onPress={onOpen} testID="goals-vouchers-row">
+      {({ pressed }) => (
+        <View style={[s.vouchersRow, { backgroundColor: pressed ? c.surfaceAlt : c.surface }]}>
+          <View style={s.vouchersTile}><TicketPercent size={20} color={c.goldInk} strokeWidth={1.7} aria-hidden /></View>
+          <View style={s.flex}>
+            <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>قسائمي</Txt>
+            <Txt kind="caption" tone="soft">{line}</Txt>
+          </View>
+          {newOnes > 0 && <OfferTag label="جديدة" tone="brand" icon={<Sprout size={12} color={c.brand} strokeWidth={2} aria-hidden />} />}
+          <ChevronLeft size={18} color={c.inkSoft} aria-hidden />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
+  vouchersRow: { ...rtlRow, gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2, minHeight: touch + 16, borderRadius: corners.lg,
+    borderCurve: "continuous", borderWidth: 1, borderColor: c.line },
+  vouchersTile: { width: 40, height: 40, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.goldSoft, alignItems: "center", justifyContent: "center" },
   row: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },
   iconButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
