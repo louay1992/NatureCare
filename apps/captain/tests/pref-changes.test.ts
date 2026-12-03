@@ -22,6 +22,11 @@ test("captain preferences read in Arabic, one row per change, in section order",
   assert.deepEqual(changes.map((c) => sectionOf(c.key)), ["look", "look", "cards", "delivery", "money"]);
 });
 
+test("a swipe confirmation reads as «اسحب للتأكيد» in the review", () => {
+  const changes = draftChanges(defaults, { ...defaults, deliveryHold: "swipe" as const }, prefFields);
+  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["تأكيد التسليم: 3 ثوانٍ ← اسحب للتأكيد"]);
+});
+
 test("each order state's lens is its own change, and undoing one keeps the others", () => {
   const lenses = { ...defaultLenses, assigned: { group: !defaultLenses.assigned.group, sort: "amount" as const }, done: { ...defaultLenses.done, group: !defaultLenses.done.group } };
   const draft = { ...defaults, lenses: serializeLenses(lenses) };

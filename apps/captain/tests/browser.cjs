@@ -465,8 +465,18 @@ const http = require("node:http");
     } else if (p.endsWith("/captain_deliver_withdrawal") || p.endsWith("/captain_confirm_pickup")) {
       const w = withdrawals.open.find((x) => x.id === body.p_id);
       const receipt = { request_no: w.request_no, name: w.name, amount: w.amount, fee: w.fee, net: w.net, custody_before: withdrawals.custody, custody_after: withdrawals.custody - w.amount, delivered_at: now() };
-      withdrawals = { custody: receipt.custody_after, fees_total: w.fee, open: [], done: [{ ...receipt, id: w.id, area: w.area }] };
+      withdrawals = { ...withdrawals, custody: receipt.custody_after, fees_total: w.fee, open: withdrawals.open.filter((x) => x.id !== w.id), done: [{ ...receipt, id: w.id, area: w.area }] };
       result = receipt;
+    } else if (p.endsWith("/captain_cancel_withdrawal")) {
+      // Owner, 2 December 2026: the captain cancels a pickup with a reason instead of returning it to the administration.
+      const w = withdrawals.open.find((x) => x.id === body.p_id);
+      withdrawals = { ...withdrawals, open: withdrawals.open.filter((x) => x.id !== body.p_id), cancelled: [...(withdrawals.cancelled || []), { ...w, stage_note: body.p_reason, decided_at: now() }] };
+      result = {};
+    } else if (p.endsWith("/captain_withdrawal_peers")) {
+      result = [{ id: "c2", name: "نور" }, { id: "c3", name: "رامي" }];
+    } else if (p.endsWith("/captain_assign_withdrawal")) {
+      withdrawals = { ...withdrawals, open: withdrawals.open.filter((x) => x.id !== body.p_id) };
+      result = {};
     } else if (p.endsWith("/captain_sale_submit")) {
       const items = body.p_items.map((i, n) => {
         const product = catalog.find((c) => c.id === i.product_id);
@@ -529,7 +539,8 @@ const http = require("node:http");
       else if (name === "captain_seen_decision") { o.decisions = o.decisions.map((d) => ({ ...d, seen: true })); result = o.decisions[0]; }
       else if (name === "captain_save_settings") { o.settings = { ...o.settings, ...body.p_data }; for (const k of Object.keys(body.p_data)) if (k.endsWith("_default")) delete o.settings[k.replace("_default", "")], delete o.settings[k]; result = o.settings; }
       else if (name === "captain_pickups") {
-        const rows = [...withdrawals.open.map((w) => ({ ...w, state: w.stage || "new" })), ...(withdrawals.done || []).map((d) => ({ ...d, state: "delivered", requested_at: d.delivered_at, decided_at: d.delivered_at }))];
+        const rows = [...withdrawals.open.map((w) => ({ ...w, state: w.stage || "new" })), ...(withdrawals.done || []).map((d) => ({ ...d, state: "delivered", requested_at: d.delivered_at, decided_at: d.delivered_at })),
+          ...(withdrawals.cancelled || []).map((d) => ({ ...d, state: "cancelled" }))];
         const counts = {}; for (const r of rows) counts[r.state] = (counts[r.state] || 0) + 1;
         const shown = rows.filter((r) => body.p_state === "all" || r.state === body.p_state);
         result = { custody: withdrawals.custody, currency: "ل.س", counts, total: shown.length, rows: shown };
@@ -612,6 +623,18 @@ const http = require("node:http");
       await page.getByTestId("prefs-review-apply").click();
       await page.getByTestId("prefs-review").waitFor({ state: "detached" });
       await page.getByTestId("changes-bar").waitFor({ state: "detached" });
+    };
+    // «اسحب للتأكيد»: drag the thumb toward the left (forward in Arabic) by a share of the track.
+    const swipe = async (testID, share) => {
+      const track = await page.getByTestId(testID).boundingBox();
+      const thumb = await page.getByTestId(testID + "-thumb").boundingBox();
+      const y = thumb.y + thumb.height / 2;
+      let x = thumb.x + thumb.width / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      const to = x - (track.width - thumb.width) * share;
+      for (let i = 1; i <= 12; i++) await page.mouse.move(x + ((to - x) * i) / 12, y);
+      await page.mouse.up();
     };
     await home.waitFor();
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
@@ -1575,6 +1598,8 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
     await openPrefs("التسليم");
     await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
+    // The next pickup payment and private sale confirm with a swipe.
+    await page.getByRole("radio", { name: "اسحب للتأكيد", exact: true }).click();
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
@@ -1595,15 +1620,57 @@ const http = require("node:http");
     await page.getByRole("button", { name: "طلبات القبض معك (1)", exact: true }).click();
     await page.getByTestId("withdrawal-7").waitFor();
     await page.getByText("95,000 ل.س", { exact: true }).waitFor();
+    // Two more pickups reach him while he pays this one: one a colleague handed him with a note, one he will hand on.
+    withdrawals.open = [...withdrawals.open,
+      { id: "w8", revision: 1, request_no: 8, name: "سلمى", phone: "0900000202", area: "المزة", amount: 40000, fee: 2000, net: 38000, stage: null, stage_note: null,
+        requested_at: now(), assigned_at: now(), handoff_from: "نور", handoff_note: "المسوّقة تنتظر بعد الخامسة" },
+      { id: "w9", revision: 1, request_no: 9, name: "هبة", phone: "0900000203", area: "كفرسوسة", amount: 30000, fee: 1500, net: 28500, stage: null, stage_note: null,
+        requested_at: now(), assigned_at: now() }];
     await page.screenshot({ path: path.join(out, "withdrawal.png") });
     await page.getByTestId("withdrawal-deliver-7").click();
-    await page.getByTestId("withdrawal-hold-7").click({ delay: 3200 });
+    await page.getByTestId("withdrawal-hold-7").getByText("اسحب لتأكيد تسليم المبلغ", { exact: true }).waitFor();
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(out, "swipe-confirm.png") });
+    // A short swipe springs home without confirming; a tap teaches the gesture instead.
+    await swipe("withdrawal-hold-7", 0.4);
+    await page.waitForTimeout(600);
+    await page.getByTestId("withdrawal-hold-7").click();
+    await page.getByText("اسحب الدائرة إلى اليسار", { exact: true }).waitFor();
+    assert.equal(calls.filter((c) => /captain_(deliver_withdrawal|confirm_pickup)$/.test(c.path)).length, 0, "a short swipe or a tap does not confirm");
+    await swipe("withdrawal-hold-7", 1);
     await page.getByTestId("withdrawal-receipt").waitFor();
     // With a revision the delivery confirms the recipient the captain saw (#51); without one it keeps the original call.
     const legacyPickup = process.env.CAPTAIN_LEGACY_PICKUP === "1";
     const deliveredCash = calls.filter((c) => c.path.endsWith(legacyPickup ? "/captain_deliver_withdrawal" : "/captain_confirm_pickup"));
     assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net, deliveredCash[0].body.p_revision], [1, 95000, legacyPickup ? undefined : 3]);
     await page.screenshot({ path: path.join(out, "withdrawal-receipt.png") });
+    await page.getByRole("button", { name: "تم", exact: true }).click();
+    // A handed-over pickup says who handed it and why (owner, 2 December 2026).
+    await page.getByTestId("withdrawal-handoff-8").getByText("أسنده إليك نور", { exact: true }).waitFor();
+    await page.getByTestId("withdrawal-handoff-8").getByText("«المسوّقة تنتظر بعد الخامسة»", { exact: true }).waitFor();
+    // Cancelling replaces «إرجاع للإدارة», and never goes without a written reason.
+    assert.equal(await page.getByRole("button", { name: "إرجاع للإدارة" }).count(), 0, "return to the administration is gone");
+    await page.getByTestId("withdrawal-cancel-8").click();
+    await page.getByTestId("withdrawal-cancel-form-8").waitFor();
+    assert.equal(await page.getByTestId("withdrawal-cancel-confirm-8").getAttribute("aria-disabled"), "true", "no reason, no cancellation");
+    await page.getByTestId("withdrawal-cancel-reason-8").fill("المسوّقة طلبت الإلغاء هاتفياً");
+    await page.screenshot({ path: path.join(out, "withdrawal-cancel.png") });
+    await page.getByTestId("withdrawal-cancel-confirm-8").click();
+    await page.getByText("أُلغي طلب القبض وعاد المبلغ لرصيد المسوّقة", { exact: true }).waitFor();
+    assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_cancel_withdrawal")).map((c) => [c.body.p_id, c.body.p_reason]), [["w8", "المسوّقة طلبت الإلغاء هاتفياً"]]);
+    await page.getByTestId("withdrawal-8").waitFor({ state: "detached" });
+    // Handing a pickup on: a colleague of his province and a note for him, both required.
+    await page.getByTestId("withdrawal-assign-9").click();
+    await page.getByTestId("withdrawal-peer-c3").waitFor();
+    await page.getByTestId("withdrawal-assign-note-9").fill("أنا خارج المنطقة اليوم");
+    assert.equal(await page.getByTestId("withdrawal-assign-confirm-9").getAttribute("aria-disabled"), "true", "no colleague chosen, nothing is sent");
+    await page.getByTestId("withdrawal-peer-c3").click();
+    await page.getByRole("button", { name: "إسناد إلى رامي", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "withdrawal-assign.png") });
+    await page.getByTestId("withdrawal-assign-confirm-9").click();
+    await page.getByText("أُسند طلب القبض إلى رامي", { exact: true }).waitFor();
+    assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_assign_withdrawal")).map((c) => [c.body.p_id, c.body.p_captain, c.body.p_note]), [["w9", "c3", "أنا خارج المنطقة اليوم"]]);
+    await page.getByTestId("withdrawal-9").waitFor({ state: "detached" });
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
@@ -1709,10 +1776,16 @@ const http = require("node:http");
     assert.deepEqual(sale.body.p_items, [{ product_id: "p1", qty: 2, profit: 2500 }]);
     await page.screenshot({ path: path.join(out, "private-section.png") });
     await page.getByTestId("private-deliver-1300").click();
-    await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
+    await page.getByTestId("confirm-delivery-hold").getByText("اسحب لتأكيد التسليم", { exact: true }).waitFor();
+    await swipe("confirm-delivery-hold", 1);
     await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
     await page.getByTestId("delivery-receipt").waitFor();
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    // Back to a three-second hold for the rest of the journey.
+    await openPrefs("التسليم");
+    await page.getByRole("radio", { name: "3 ثوانٍ", exact: true }).click();
+    await applyPrefs();
+    await leavePrefs();
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
     await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
@@ -1907,7 +1980,10 @@ const http = require("node:http");
       const arrangedAfter = await rowOrder();
       assert.deepEqual(arrangedAfter.slice(0, 2), [arrangedBefore[1], arrangedBefore[0]], "the dragged order lands below the next one");
     }
-    await page.getByTestId("arrange-save").click();
+    // «N تغييرات»: the moved order is counted in the bar, which saves it.
+    await page.getByTestId("arrange-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("arrange-review").getByText("الطلبات", { exact: true }).waitFor();
+    await page.getByTestId("arrange-apply").click();
     await page.getByText("حُفظ ترتيبك", { exact: true }).waitFor();
     assert.equal(arrangedBefore.length, 2, "two orders were arranged");
     orders = orders.filter((o) => o.id !== second.id);
@@ -2065,6 +2141,10 @@ const http = require("node:http");
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
+    // Preferences opened from «متجرك» say where back goes, and go there.
+    await page.getByTestId("hub-preferences").click();
+    await page.getByRole("button", { name: "رجوع إلى متجرك", exact: true }).click();
+    await page.getByTestId("hub-screen").waitFor();
     // Rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز المسوّقات",exact:true}).click();
     await page.getByText("ليلى حسن",{exact:true}).waitFor();
@@ -2085,6 +2165,10 @@ const http = require("node:http");
     await page.getByTestId("pickup-filter-all").waitFor();
     await page.getByTestId("custody-fab").waitFor();
     await page.screenshot({ path: path.join(out, "ops-pickups.png") });
+    // The pickup he cancelled earlier stays in «ملغى» with its reason (a server with every state).
+    await page.getByTestId("pickup-filter-cancelled").click();
+    await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
+    await page.getByTestId("pickup-filter-all").click();
     // 3.5.5 (#91): a purchase paid from the buyer's balance arrives in delivery.
     const personal = { ...base, id: "00000000-0000-0000-0000-0000000000a1", order_no: 1401, status: "in_delivery", order_source: "personal_wallet",
       customer_name: "مستلمة الرصيد", note: null, total: 67000, items_total: 60000, delivery_fee: 7000, fulfillment_warehouse_id: "w1",
@@ -2328,6 +2412,21 @@ const http = require("node:http");
     stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    // Settings' two inner screens: the notification check lists each link with its state; the update screen
+    // leads with the version. Both name their way back.
+    await page.getByTestId("settings-screen").waitFor();
+    await page.getByRole("button", { name: "الإشعارات وفحص الاتصال", exact: true }).click();
+    await page.getByTestId("diag-check").click();
+    await page.getByText("إذن الإشعارات", { exact: true }).waitFor();
+    await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
+    await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "settings-updates.png") });
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByTestId("settings-screen").waitFor();
     await page
       .getByRole("button", { name: "تسجيل الخروج", exact: true })
       .click();
@@ -2339,7 +2438,7 @@ const http = require("node:http");
     await page.getByTestId("login-phone").fill("0981234567");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
-    await page.getByText("كابتن ثانٍ", { exact: true }).waitFor();
+    await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();
@@ -2362,7 +2461,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver, immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; club reward assigned task, short-hold prevention, confirmed delivery and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

@@ -86,3 +86,16 @@ export function placeTab(tabs: TabId[], index: number, id: TabId): TabId[] {
 export function hiddenDestinations(tabs: TabId[], privateProfit: boolean): TabId[] {
   return tabIds.filter((id) => id !== "account" && !tabs.includes(id) && (id !== "profits" || privateProfit));
 }
+
+/** Where the phone's back button leads from a screen with a fixed parent, matching its header's «رجوع إلى …».
+ *  Screens whose way back depends on how they were opened (sale, supply, preferences, updates) are not here.
+ *  `null` on «اليوم»: back leaves the app. */
+export function backTarget(screen: string): string | null {
+  if (screen === "home") return null;
+  if (screen === "stock-invoices" || screen === "stock-transfers") return "stock";
+  if (screen === "diagnostics") return "settings";
+  // «الإعدادات» and the team destinations open from «متجرك».
+  if (screen === "settings" || screen === "club-rewards") return "hub";
+  if (["hub", "finance-log", "statement", "round", "profits", "ledger"].includes(screen)) return "account";
+  return "home";
+}
