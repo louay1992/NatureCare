@@ -82,7 +82,7 @@ function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening
   const days = rank.days;
-  const status = rank.top ? "وصلتِ إلى أعلى رتبة في نادي NatureCare. حافظي على إنجازكِ لتبقى رتبتكِ معكِ."
+  const status = rank.top ? "وصلتِ إلى أعلى رتبة في NatureCare Plus. حافظي على إنجازكِ لتبقى رتبتكِ معكِ."
     : keepUnit(`تبقّى ${pointsCount(rank.remaining)} إنجاز للوصول إلى ${rank.next!.title}`);
   return <>
     <View style={styles.hero}>
@@ -128,7 +128,7 @@ export function RankSheet({ account, rank, loading, failed, dropped, retry, onGo
   else if (failed) content = <StatePanel tone="problem" icon={<CloudOff size={28} color={c.danger} strokeWidth={1.6} />} title="تعذّر تحميل رتبتك"
     body="تحقّقي من الاتصال ثم أعيدي المحاولة. رتبتكِ محفوظة ولا تتأثر بانقطاع الاتصال."
     action={retry ? <Button small variant="secondary" title="إعادة المحاولة" onPress={retry} /> : undefined} />;
-  else content = <StatePanel title="نادي NatureCare غير مفعّل بعد" body="تظهر رتبتكِ هنا حين تفعّل الإدارة النادي لحسابك." />;
+  else content = <StatePanel title="المستويات غير مفعّلة بعد" body="تظهر رتبتكِ هنا حين تفعّل الإدارة النقاط والمستويات لحسابك." />;
   return <Sheet title="رتبتي" onClose={onClose}>{content}</Sheet>;
 }
 

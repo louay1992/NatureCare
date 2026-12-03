@@ -46,7 +46,8 @@ import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
-import { clubNoticeFocus } from "./storefront/notificationDestination";
+import { noticePlace } from "./plus/place";
+import { PlusMark } from "./plus/PlusMark";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -289,7 +290,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   async function openNotice(notice: Notice) {
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (notice.order_id) push({ k: "order", id: notice.order_id });
-    else if (notice.kind === "points") push(clubNoticeFocus(notice) ? { k: "programme", focus: { tab: "goals", at: Date.now() } } : { k: "programme" });
+    else if (notice.kind === "points") {
+      // NatureCare Plus opens where the notice points (a new level, a reward request, a voucher…), else where she last was.
+      const target = noticePlace(notice);
+      push(target ? { k: "programme", focus: { ...target, at: Date.now() } } : { k: "programme" });
+    }
     if (!notice.read_at) await readNotice(notice.id);
     void refreshActivity().catch(() => {});
     return true;
@@ -474,7 +479,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "نادي النقاط" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   const hasDraft = cartCount > 0 || Object.values(sales.customer).some((value) => value.trim());
   async function applyRepeat(previous: Order) {
@@ -556,6 +561,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
                 <Txt kind="caption" tone="soft">المسوّقة</Txt>
               </View>
             </>
+          ) : top?.k === "programme" ? (
+            // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
+            <View style={styles.flex}><PlusMark compact={viewportWidth < 380} /></View>
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
@@ -588,7 +596,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               ...extraAttention.filter((item) => prefs.storefront.homeTaskKinds.includes(item.kind)).map((item) => <TaskAction key={item.id} title={item.title} body={item.body}
                 icon={item.kind === "pickup" ? ReceiptText : Gift} onPress={() => {
                   if (item.kind === "pickup") void openWallet("pickups", item.receipt).catch(() => {});
-                  else push({ k: "programme" });
+                  else push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } });
                 }} />)]} actionCount={pricingRequests.length + extraAttention.length + (activity?.followups.filter((task) => orders.some((order) => order.id === task.order_id)).length ?? 0)} openActions={() => push({ k: "activity" })} managedFollowups={!!activity}
             startOrder={() => (cartCount || sales.pending ? newOrder() : browse(""))} browse={browse} openProduct={openProduct}
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
@@ -614,11 +622,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "goals", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
-            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </View>
         {top && top.k !== "activity" && (
-          <Animated.View key={layers.length + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)}
+          // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
+          // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
+          <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)} entering={screenTransition(prefs.storefront.transition)}
             exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
@@ -635,7 +645,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
-              focus={top.focus} covered={notificationVisible} />}
+              focus={top.focus} covered={notificationVisible} cached={overview.programme} />}
 
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}

@@ -11,7 +11,8 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 50: the NatureCare Plus journeys (two runs with frame probes) brought the job past 30 minutes.
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: apps/marketer
@@ -80,6 +81,10 @@ jobs:
         run: |
           REVIEW_RANK=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-rank
           REVIEW_RANK=1 RANK_LONG_NAME=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-rank-night
+      - name: NatureCare Plus (entries, three tabs, rewards sections, sheets and back, intro pages, celebration once, remembered place, hidden amounts, failure)
+        run: |
+          REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
+          REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

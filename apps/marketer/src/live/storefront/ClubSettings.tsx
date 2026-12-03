@@ -6,7 +6,7 @@ import { DraftSheet } from "./DraftSheet";
 import { PrefChoice, PrefGroup, PrefSwitch } from "./PrefRows";
 import { clubFields, clubPayload, clubPrefs, gardenLabels, remindDays, remindLabel, type ClubPrefs } from "./draftFields";
 
-// «تفضيلات نادي NatureCare». Each choice used to be saved by its own request on tap; now her choices wait in the
+// «تفضيلات NatureCare Plus» (the club's preferences, opened from the level card in «أهدافي»). Each choice used to be saved by its own request on tap; now her choices wait in the
 // «N تغييرات» bar like every other setting, and applying sends them all in one request (marketer_club_preferences_save,
 // one transaction): either every change applies, or none does and the draft stays with the server's message.
 export function ClubSettings({ preferences, accept, close }: {
@@ -17,7 +17,7 @@ export function ClubSettings({ preferences, accept, close }: {
 }) {
   const applied = useMemo(() => clubPrefs(preferences), [preferences]);
   const club = useDraft(applied, clubFields, {
-    fallbackError: "تعذّر حفظ تفضيلات النادي. تحقّقي من الاتصال وحاولي مجدداً.",
+    fallbackError: "تعذّر حفظ تفضيلات NatureCare Plus. تحقّقي من الاتصال وحاولي مجدداً.",
     save: async (draft) => {
       try {
         accept(await saveClubPreferences(clubPayload(applied, draft)));
@@ -31,9 +31,9 @@ export function ClubSettings({ preferences, accept, close }: {
   const { draft, busy } = club;
   const set = (patch: Partial<ClubPrefs>) => club.set((now) => ({ ...now, ...patch }));
   return (
-    <DraftSheet title="تفضيلات نادي NatureCare" draft={club} onClose={close} applyTitle="اعتماد تفضيلات النادي"
+    <DraftSheet title="تفضيلات NatureCare Plus" draft={club} onClose={close} applyTitle="اعتماد التفضيلات"
       idle="لا يُحفظ شيء قبل مراجعة التغييرات.">
-      <PrefGroup title="حديقة إنجازك" caption="تنمو الحديقة مع طلباتك المسلّمة في صفحة النادي.">
+      <PrefGroup title="حديقة إنجازك" caption="تنمو الحديقة مع طلباتك المسلّمة في «أهدافي».">
         <PrefChoice icon={Flower2} title="طريقة العرض" value={draft.garden} disabled={busy} onChange={(garden) => set({ garden })}
           options={(Object.keys(gardenLabels) as ClubPrefs["garden"][]).map((key) => ({ key, label: gardenLabels[key] }))} />
       </PrefGroup>

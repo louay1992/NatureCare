@@ -203,8 +203,10 @@ const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, 
         <GardenPlant form={form} origin={origin} width={width} height={PLANT_H} colors={colors} script={script} token={token}
           reduced={reduced} silhouette={plant.status === "growing"} faded={plant.status === "ghost"} onBloom={onBloom} />
         <View style={styles.label}>
+          {/* One line in every slot, so the status lines stay aligned: «سفيرة NatureCare» reads «سفيرة» here; the full title
+              is in the level sheet and in the plant's accessibility label. */}
           <Txt kind="caption" numberOfLines={1} style={[styles.center, { fontFamily: font.bold }]} tone={plant.status === "ghost" ? "soft" : "ink"}>
-            {plant.tier.title}
+            {plant.tier.title.replace(/\s*NatureCare\s*/, " ").trim() || plant.tier.title}
           </Txt>
           <Txt kind="caption" numberOfLines={1} style={styles.center} tone={plant.current ? "gold" : plant.status === "growing" ? "brand" : "soft"}>
             {plant.status === "bloomed" ? plant.current ? "مستواكِ" : "مكتمل"

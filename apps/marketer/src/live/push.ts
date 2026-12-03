@@ -36,8 +36,18 @@ function listenWebLink(onOpen: (target: NotificationDestination) => void) {
   };
   read();
   web.addEventListener?.("popstate", read);
-  return () => web.removeEventListener?.("popstate", read);
+  // The browser has no notification taps: reviews stand one in with this event (like SIMULATED_KEYBOARD_EVENT), with the
+  // link a push carries. It goes through the same parser, so only the app's own destinations open.
+  const tap = (event: Event) => {
+    const target = notificationDestination((event as CustomEvent<{ url?: unknown }>).detail?.url);
+    if (target) onOpen(target);
+  };
+  web.addEventListener?.(SIMULATED_NOTIFICATION_TAP, tap);
+  return () => { web.removeEventListener?.("popstate", read); web.removeEventListener?.(SIMULATED_NOTIFICATION_TAP, tap); };
 }
+/** Web reviews only: `dispatchEvent(new CustomEvent(SIMULATED_NOTIFICATION_TAP, { detail: { url } }))` opens a push's link as
+ * a tap on it would on the phone. */
+export const SIMULATED_NOTIFICATION_TAP = "naturecare:notification-tap";
 export const pushConfigured = Platform.OS === "android" && !!Constants.expoConfig?.extra?.firebaseConfigured;
 
 async function device(): Promise<Device> {

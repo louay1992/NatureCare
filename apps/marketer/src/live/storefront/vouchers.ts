@@ -39,7 +39,7 @@ export function voucherHeadline(v: { kind?: string | null; value?: unknown; cap?
   return v.kind === "fixed" ? formatMoney(num(v.value)) : `${formatQty(num(v.value))}% من سعر المسوّقة`;
 }
 export function voucherDetail(v: { kind?: string | null; value?: unknown; cap?: unknown; min_order?: unknown }) {
-  if (v.kind === "fixed") return "تُضاف إلى رصيدك";
+  if (v.kind === "fixed") return "تُضاف إلى رصيدكِ";
   const limits = percentLimits(v);
   return `على طلب مسلَّم واحد${limits ? `، ${limits}` : ""}`;
 }
@@ -74,6 +74,13 @@ export function daysLeft(v: GoalVoucher, now = Date.now()) {
   return Math.max(0, Math.ceil((Date.parse(v.expires_at) - now) / DAY));
 }
 export const usableStatus = (status: VoucherStatus) => status === "active" || status === "soon";
+/** «قسيمة جاهزة للاستخدام»، «قسيمتان جاهزتان…»، «3 قسائم جاهزة…»، «11 قسيمة جاهزة…» (Arabic counting, Latin digits). */
+export function readyVouchersLine(n: number, tail = " للاستخدام") {
+  if (n <= 0) return "";
+  if (n === 1) return `قسيمة جاهزة${tail}`;
+  if (n === 2) return `قسيمتان جاهزتان${tail}`;
+  return n <= 10 ? `${n} قسائم جاهزة${tail}` : `${n} قسيمة جاهزة${tail}`;
+}
 /** «تنتهي خلال …» with Arabic counting (day, two days, 3–10 days, 11+ days). */
 export function expiryPhrase(v: GoalVoucher, now = Date.now()) {
   const left = Math.ceil((Date.parse(v.expires_at) - now) / DAY);

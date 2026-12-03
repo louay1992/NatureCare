@@ -83,16 +83,16 @@ test("the popup copy: title, what the tier brings, and the next step or the top-
     next: "القادم: محترفة · عند 1,500 نقطة",
     label: "أزهر مستوى جديد: متألقة. القادم: محترفة عند 1,500 نقطة",
   });
-  assert.equal(celebrationCopy(tiers, tiers[0]).body, "مستوى تقدير جديد في نادي NatureCare، يليق بإنجازكِ.");
+  assert.equal(celebrationCopy(tiers, tiers[0]).body, "مستوى تقدير جديد في NatureCare Plus، يليق بإنجازكِ.");
   assert.equal(celebrationCopy(tiers, tiers[3]).next, "وصلتِ إلى أعلى مستوى تقدير");
 });
 
 test("the share card says only the achievement and the Damascus date, never balances or private data", () => {
   const card = shareCardCopy(tiers[2], Date.parse("2026-12-01T22:30:00Z"));
   assert.deepEqual(card, {
-    headline: "أزهر مستوى متألقة في نادي NatureCare",
+    headline: "أزهر مستوى متألقة في NatureCare Plus",
     date: "2 كانون الأول 2026".replace(/ /g, "\u00A0"), // kept on one line
-    message: "أزهر مستوى متألقة في نادي NatureCare 🌸",
+    message: "أزهر مستوى متألقة في NatureCare Plus 🌸",
     filename: "NatureCare-level.png",
   });
   assert.ok(!/ل\.س|نقطة|نقاط|09\d{8}/.test(JSON.stringify(card)), "no money, points or phone numbers");
