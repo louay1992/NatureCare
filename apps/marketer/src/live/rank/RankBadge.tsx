@@ -7,14 +7,15 @@
 // - Every frame is computed on the UI thread from one clock (poses.ts); React renders only when a play starts or ends.
 // - A touch: the symbol answers the press (a leaf bows, petals open, the wreath draws together, the medal tilts) and the
 //   tap opens «رتبتي». A tap mid-scene closes the scene at once and opens «رتبتي»; a tap during an upgrade skips it.
-// - Reduced motion: the badge appears with a short fade and the upgrade is a cross-fade; nothing travels or turns.
+// - Reduced motion: the badge fades in once when it first appears, then shows settled on every visit; the upgrade is a
+//   cross-fade; nothing travels or turns.
 // - The space is reserved: loading and failure keep the badge's frame, and the upgrade line floats over the page, so no
 //   name or balance ever moves.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Dimensions, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, {
-  cancelAnimation, Easing, FadeIn, interpolateColor, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion,
+  cancelAnimation, Easing, interpolateColor, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion,
   useSharedValue, withSequence, withTiming, type DerivedValue, type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -121,7 +122,6 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const [shownScene, setShownScene] = useState<SceneId | null>(null);
   const [plays, setPlays] = useState(0);
   const [from, setFrom] = useState<RankFrom | null>(null);
-  const [fadeKey, setFadeKey] = useState(0);
   const fromColors = useMemo(() => (from ? rankColors(palette, theme, tone, from.symbol) : colors), [from, palette, theme, tone, colors]);
 
   const playing = useRef<Play | null>(null);
@@ -174,9 +174,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     motion.mode.set(0);
     motion.scene.set(scene);
     if (live.current.reduced) {
-      // Reduced motion: the complete badge, with a short fade.
+      // Reduced motion: the complete badge, settled (it faded in once, when it first appeared).
       motion.p.set(1);
-      setFadeKey((k) => k + 1);
       timer.current = setTimeout(() => end(id), RANK_TIMING.fade);
       return;
     }
@@ -319,7 +318,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   // The ring, the core and the frame stay (never a blank badge); only the motif and the name wait, which is exactly the
   // first frame of every scene, so the scene picks up from it and the rest pose never flashes first. An upgrade still to
   // play starts from the complete old rank, so nothing waits then.
-  const veiled = staged && !!rank && stage!.pending && !held && settledVisit !== visitKey && phase === "rest";
+  const veiled = staged && !!rank && !reduced && stage!.pending && !held && settledVisit !== visitKey && phase === "rest";
   const wasVeiled = useRef(false);
   useLayoutEffect(() => {
     if (veiled) { cancelAnimation(motion.hush); motion.hush.set(0); }
@@ -333,6 +332,18 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     const t = setTimeout(() => setSettledVisit(visitKey), 450);
     return () => clearTimeout(t);
   }, [veiled, visitKey]);
+
+  // ---- reduced motion: one short fade when the badge first appears, then always settled ----
+  // A shared value rather than a layout animation: on the web a layout animation replays each time a hidden tab is
+  // shown again, which blinked the badge on every visit.
+  const appear = useSharedValue(reduced ? 0 : 1);
+  const appeared = useRef(false);
+  useLayoutEffect(() => {
+    if (!rank || appeared.current) return;
+    appeared.current = true;
+    appear.set(reduced ? withTiming(1, { duration: RANK_TIMING.fade, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }) : 1);
+  }, [!!rank]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the badge first has a rank
+  const appearStyle = useAnimatedStyle(() => ({ opacity: appear.get() }));
 
   // ---- animated styles ----
   const titleD = useDerivedValue(() => (motion.mode.get() === 1 ? 1 : titlePose(symbol, motion.scene.get(), motion.p.get()).d));
@@ -423,18 +434,17 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     {symbol === "twig" && <Animated.View style={sprigStyle}><Sprig colors={colors} width={size === "hero" ? 60 : 48} progress={sprigD} /></Animated.View>}
   </View>;
   const label = onPress === null ? `رتبتك ${shownTitle}` : rankA11yLabel({ tier: { title: shownTitle } });
-  const fade = fadeKey > 0 ? FadeIn.duration(RANK_TIMING.fade).reduceMotion(ReduceMotion.Never) : undefined;
 
   let body: React.ReactNode;
   if (size === "compact") {
     body = <Animated.View style={[styles.pill, { backgroundColor: colors.frameFill, borderWidth: symbol === "medal" ? 1.5 : 1 }, frameStyle]}>
-      <Animated.View key={fadeKey} entering={fade} style={styles.pillInner}>
+      <Animated.View style={[styles.pillInner, appearStyle]}>
         {symbolView}
         <View style={styles.shrink}>{title}</View>
       </Animated.View>
     </Animated.View>;
   } else if (size === "large") {
-    body = <Animated.View key={fadeKey} entering={fade} style={styles.largeRow}>
+    body = <Animated.View style={[styles.largeRow, appearStyle]}>
       {symbolView}
       <View style={styles.flex}>
         <View>
@@ -450,7 +460,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
       </View>
     </Animated.View>;
   } else {
-    body = <Animated.View key={fadeKey} entering={fade} style={styles.heroColumn}>
+    body = <Animated.View style={[styles.heroColumn, appearStyle]}>
       {symbolView}
       <View style={styles.heroTitle}>{title}</View>
       {sprig}

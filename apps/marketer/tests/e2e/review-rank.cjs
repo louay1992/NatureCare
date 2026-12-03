@@ -158,7 +158,9 @@ async function runRankReview({ page, shot, fixture, out }) {
   await page.locator(sel(account)).scrollIntoViewIfNeeded();
   await waitPhase(page, account, "entrance");
   const waited = await page.evaluate(() => window.__rankWait);
-  assert.ok(waited.length > 0 && waited.every((o) => o > 0.5), `the badge is never blank before its scene (${JSON.stringify(waited)})`);
+  // With reduced motion the badge's first appearance is its one short fade in: it only ever grows clearer.
+  if (reduced) assert.ok(waited.length > 0 && waited.every((o, i) => i === 0 || o >= waited[i - 1] - 1e-3), `the badge only fades in once (${JSON.stringify(waited)})`);
+  else assert.ok(waited.length > 0 && waited.every((o) => o > 0.5), `the badge is never blank before its scene (${JSON.stringify(waited)})`);
   const first = await read(page, account);
   assert.equal(first.symbol, "flower");
   assert.ok(SCENES.flower.includes(first.scene), "a scene of متألقة: " + first.scene);
@@ -190,7 +192,24 @@ async function runRankReview({ page, shot, fixture, out }) {
   assert.equal((await read(page, account)).plays, base + 1, "closing «رتبتي» never replays");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "رتبتك متألقة، عرض التفاصيل", "focus returns to the badge");
 
-  // A new visit plays again (a different scene); a tap mid-scene closes it at once and opens «رتبتي».
+  // A new visit plays again (a different scene); a tap mid-scene closes it at once and opens «رتبتي». The badge never
+  // blinks on a later visit: its core stays in every frame, and with reduced motion it simply shows, settled.
+  await page.evaluate((s) => {
+    const frames = (window.__rankVisit = []);
+    let played = false;
+    const tick = () => {
+      const e = document.querySelector(s);
+      const phase = e?.getAttribute("data-rank-phase");
+      played ||= phase === "entrance";
+      if (e && e.getBoundingClientRect().width > 0) frames.push(Math.max(0, ...[...e.querySelectorAll("svg")].map((g) => {
+        let o = 1;
+        for (let n = g; n && n !== e.parentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+        return o;
+      })));
+      if (!(played && phase === "rest")) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, sel(account));
   await visitAccount();
   await waitPhase(page, account, "entrance");
   const second = await read(page, account);
@@ -204,6 +223,8 @@ async function runRankReview({ page, shot, fixture, out }) {
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
     await heading("رتبتي").waitFor({ state: "hidden" });
   } else await waitPhase(page, account, "rest", 800);
+  const revisit = await page.evaluate(() => window.__rankVisit);
+  assert.ok(revisit.length > 0 && revisit.every((o) => o > 0.99), `the badge never blinks on a later visit (${JSON.stringify(revisit.filter((o) => o <= 0.99).slice(0, 8))})`);
 
   // A confirmed upgrade (متألقة → محترفة) plays once in place; nothing moves; a refresh does not replay it.
   // Every frame from the refresh until the upgrade starts still shows متألقة: the new rank never appears at rest first.

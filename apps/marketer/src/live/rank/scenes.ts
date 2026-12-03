@@ -40,7 +40,7 @@ export const RANK_TIMING = {
   sweep: 520,
   /** Touching mid-scene: the remaining motion closes in this time. */
   settle: 180,
-  /** Reduced motion: the whole badge fades in instead. */
+  /** Reduced motion: the badge fades in when it first appears; also the quiet appearance of a motif that waited. */
   fade: 200,
 };
 
