@@ -137,6 +137,9 @@ JSON below) so a receipt sheet needs one call.
 `invest_transfer_out` / `invest_transfer_in` now carry `"invest_transfer_id"`, so the receipt opens from the financial
 statement too.
 
+`to_invest` needs an eligible account; `to_wallet` is open to anyone who holds a wallet. `transfers_enabled: false`
+stops both. A preview that is not allowed still returns the figures with `allowed: false` and the `reason`.
+
 Rules: only `available` on the source side; active principal, held amounts and pending deposits cannot move; same
 currency; no fee; one transaction writes both entries or none.
 
@@ -161,6 +164,7 @@ Deposit JSON (used by every deposit call):
   "status": "pending", "status_label": "بانتظار الكابتن", "amount": 200000, "confirmed_amount": null,
   "currency": "ل.س", "revision": 1, "created_at": "…", "updated_at": "…", "entry_id": null,
   "can": { "cancel": true, "submit": false },
+  "reversed": null,              // or { "at": "…", "reason": "…", "entry_id": "uuid" } after an admin correction
   "cash": { "area_id": "uuid", "area": "المزة", "province": "دمشق", "captain_name": "…", "captain_phone": "…",
             "contact_name": "…", "contact_phone": "…", "note": null,
             "difference_reason": null, "confirmed_at": null, "decline_reason": null },
@@ -191,6 +195,9 @@ Statuses and labels:
 | shamcash | `rejected` | رُفض الطلب | none (no external refund implied) |
 | shamcash | `cancelled` | أُلغي الطلب | none |
 
+A corrected cash deposit keeps `status: "confirmed"` and carries `reversed`; its wallet entry of kind
+`deposit_reversal` is in the statement.
+
 `events[].actor` is `you` | `captain` | `admin` | `system`. `events[].kind` is one of `created`, `assigned`,
 `submitted`, `needs_info`, `confirmed`, `declined`, `rejected`, `cancelled`, `reversed`.
 
@@ -208,9 +215,14 @@ Calls:
   `{ "counts": { "open": 1, "done": 4 }, "total": 1, "offset": 0, "rows": [ deposit… ] }` (`p_state`: `open` | `done`).
 - `invest_deposit(p_id uuid)` → deposit.
 
-Proof files: private bucket `invest-deposit-proofs`, object path `<auth user id>/<deposit id>/<file name>`, images or
-PDF up to 5 MB. The owner may upload and read her own folder; admins may read all. Captains have no access. The app
-never asks for a Sham Cash password or login code.
+Proof files: private bucket `invest-deposit-proofs`, object path `<auth user id>/<deposit id>/<file name>`, JPEG, PNG,
+WebP or PDF up to 5 MB. The owner uploads while her request is `awaiting_transfer` or `needs_info` and reads her own
+files; admins read all. Nothing is updated or deleted. Captains have no access. The app never asks for a Sham Cash
+password or login code.
+
+The channel's optional QR image lives in the same private bucket under `channel/<file name>` (one level, a new file
+name for every upload). Admins upload it and save the path in `settings.shamcash_qr_path`; any sales account can read
+it, so the apps show it with a signed URL made from `destination.qr_path`.
 
 ### 3.5 «استثماري المختار» (pick a product)
 
@@ -330,7 +342,7 @@ The captain sees deposits assigned to them only, and nothing about participation
               "amount": 200000, "currency": "ل.س", "revision": 1, "created_at": "…",
               "name": "…", "phone": "…", "area": "المزة", "note": null,
               "received": null, "difference_reason": null, "custody_before": null, "custody_after": null,
-              "confirmed_at": null, "decline_reason": null } ] }
+              "confirmed_at": null, "decline_reason": null, "reversed": false } ] }
 ```
 
 - `captain_confirm_invest_deposit(p_id uuid, p_revision int, p_received numeric, p_reason text default null)` →
@@ -444,6 +456,8 @@ Cash `assign`: the console takes the captains from `commerce_admin_data`. `capta
 ```
 
 Saving sends any subset of the writable keys plus `revision`. `shamcash_enabled: true` needs a valid code and a name.
+The read-only keys (`currency`, `updated_at`, `updated_by`, `job_scheduled`) are ignored when sent back; an unknown
+key or a different `allocation_policy` is refused. `shamcash_qr_path` is `channel/<file name>` or null.
 
 ### 5.2 Product terms
 
@@ -479,8 +493,9 @@ Later versions never change it.
 `p_filters`: `{ "channel": "captain_cash"|"shamcash"|null, "status": <status>|"open"|"done"|null, "q": "text" }`
 (`q` matches number, reference, name, phone).
 
-Row: the deposit JSON of section 3.4 plus `"user_id"`, `"user_name"`, `"user_phone"`, `"user_role"`,
-`"custody_before"`, `"custody_after"`, `"duplicates": n` (other requests carrying the same Sham Cash reference).
+Row: the deposit JSON of section 3.4 plus `"user_id"`, `"user_name"`, `"user_phone"`, `"user_role"`, `"captain_id"`,
+`"custody_before"`, `"custody_after"`, `"cancel_reason"`, `"verified_reference"`, `"duplicates": n` (other requests
+to the same destination carrying the same Sham Cash reference). The list also returns `"currency"`.
 
 `invest_admin_deposit` adds `"proof": { "bucket": "invest-deposit-proofs", "path": "…" }|null` and
 `"duplicate_rows": [ { "id","reference","user_name","status","amount" } ]`.
