@@ -115,6 +115,20 @@ async function noHorizontalOverflow(page, where) {
 }
 
 // ---- the app ----
+/** How long after the tap «رتبتي» appears, in ms: the click and the sheet's heading, both timed inside the page. */
+async function sheetDelay(page, click) {
+  await page.evaluate(() => {
+    const w = window; w.__tapAt = 0; w.__sheetAt = 0;
+    addEventListener("click", () => { if (!w.__tapAt) w.__tapAt = performance.now(); }, { capture: true, once: true });
+    const seen = () => [...document.querySelectorAll('[role="heading"],h1,h2,h3')].some((e) => e.textContent.trim() === "رتبتي");
+    const watch = new MutationObserver(() => { if (seen()) { w.__sheetAt = performance.now(); watch.disconnect(); } });
+    watch.observe(document.body, { childList: true, subtree: true });
+  });
+  await click();
+  await page.getByRole("heading", { name: "رتبتي", exact: true }).waitFor();
+  return page.evaluate(() => Math.round(window.__sheetAt - window.__tapAt));
+}
+
 async function runRankReview({ page, shot, fixture, out }) {
   const w = page.viewportSize()?.width ?? Number(process.env.VIEWPORT_WIDTH || 390);
   const tag = [w, process.env.DESIGN_THEME === "night" ? "night" : "", process.env.DESIGN_TEXT_SIZE === "larger" ? "large" : "",
@@ -229,8 +243,9 @@ async function runRankReview({ page, shot, fixture, out }) {
   await page.waitForTimeout(1200);
   assertSettled(await stopWatching(page), "a later visit to «حسابي»");
   assert.equal((await read(page, account)).plays, played, "a later visit in the session never plays the entrance");
-  await page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click();
-  await heading("رتبتي").waitFor();
+  // At rest the touch reaction is seen first: «رتبتي» opens a beat after the tap (at once with reduced motion).
+  const restDelay = await sheetDelay(page, () => page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click());
+  if (!reduced) assert.ok(restDelay >= 110, `a tap at rest opens «رتبتي» after the touch reaction: ${restDelay} ms`);
   await waitPhase(page, "rank-sheet-badge", "entrance", 2000);
   const replay = (await read(page, "rank-sheet-badge")).scene;
   assert.notEqual(replay, sheetScene, "the tap replays the next scene, never the one played last");
@@ -323,8 +338,9 @@ async function runRankReview({ page, shot, fixture, out }) {
   assert.equal((await read(page, "rank-badge-hero")).symbol, "wreath");
   if (!reduced) {
     await snap("08-club-hero-entrance");
-    await page.locator(sel("rank-badge-hero")).getByRole("button").click();
-    await heading("رتبتي").waitFor({ timeout: 600 });
+    const midDelay = await sheetDelay(page, () => page.locator(sel("rank-badge-hero")).getByRole("button").click());
+    assert.ok(midDelay < restDelay, `a tap mid-scene opens «رتبتي» at once (${midDelay} ms), sooner than a tap at rest (${restDelay} ms)`);
+    console.log(`Rank review (${tag}): «رتبتي» opens ${restDelay} ms after a tap at rest, ${midDelay} ms after a tap mid-scene.`);
     await waitPhase(page, "rank-badge-hero", "rest", 700);
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
     await heading("رتبتي").waitFor({ state: "hidden" });

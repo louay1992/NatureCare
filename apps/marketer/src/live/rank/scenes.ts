@@ -40,7 +40,10 @@ export const RANK_TIMING = {
   sweep: 520,
   /** Touching mid-scene: the remaining motion closes in this time. */
   settle: 180,
-  /** Reduced motion: the badge fades in when it first appears; also the quiet appearance of a motif that waited. */
+  /** A tap at rest: «رتبتي» opens this long after the press, so the touch reaction is seen before the sheet covers it. */
+  opens: 120,
+  /** Reduced motion: the motif and the name fade in over the core on a first appearance; also the quiet appearance of a
+   * motif that waited when the scene went elsewhere. */
   fade: 200,
 };
 

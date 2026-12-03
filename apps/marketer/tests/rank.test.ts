@@ -97,6 +97,8 @@ test("scene rotation never repeats the last scene and is remembered per account 
     assert.ok(RANK_SCENES[symbol].includes(nextScene(symbol, "orbit" as SceneId, () => 0)), "a scene of another rank is ignored");
   }
   assert.ok(RANK_TIMING.upgrade >= 1600 && RANK_TIMING.upgrade <= 2200);
+  // A tap at rest: «رتبتي» opens while the touch reaction is still under way, a beat after the press, never later.
+  assert.ok(RANK_TIMING.opens >= 80 && RANK_TIMING.opens <= 160 && RANK_TIMING.opens < RANK_TIMING.touch);
   let memory = emptyMemory();
   memory = rememberScene(memory, 2, "orbit");
   memory = rememberScene(memory, 3, "seal");

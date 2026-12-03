@@ -5,8 +5,9 @@
 //   on the screen, and a confirmed upgrade once. Outside a stage it plays only what it is given (`playToken`,
 //   `upgradeFrom`), for «رتبتي», the review gallery and a level-up popup.
 // - Every frame is computed on the UI thread from one clock (poses.ts); React renders only when a play starts or ends.
-// - A touch: the symbol answers the press (a leaf bows, petals open, the wreath draws together, the medal tilts) and the
-//   tap opens «رتبتي». A tap mid-scene closes the scene at once and opens «رتبتي»; a tap during an upgrade skips it.
+// - A touch: the symbol answers the press (a leaf bows, petals open, the wreath draws together, the medal tilts) and
+//   «رتبتي» opens a beat later, once the reaction has been seen. A tap mid-scene closes the scene in a fifth of a second
+//   and opens «رتبتي» at once; a tap during an upgrade skips it.
 // - How often: the full entrance on the first appearance of each place after the app opens (the stage decides, memory.ts
 //   scenePlays), then settled at once on every later visit; a tap replays it in «رتبتي».
 // - Reduced motion: on that first appearance the motif and the name fade in once over the core (the badge is never
@@ -132,6 +133,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const buzz = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** «رتبتي» is about to open after a tap at rest. */
+  const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The latest props for callbacks that outlive a render (the UI thread's end of a play, timers).
   const live = useRef({ reduced, symbol, rank, stage, impact, onUpgradeEnd });
   useLayoutEffect(() => { live.current = { reduced, symbol, rank, stage, impact, onUpgradeEnd }; });
@@ -294,6 +297,7 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
       mounted.current = false;
       clearTimeout(timer.current);
       clearTimeout(buzz.current);
+      clearTimeout(opening.current);
       cancelAnimation(motion.p); cancelAnimation(motion.up); cancelAnimation(motion.touch); cancelAnimation(motion.sweep);
       playing.current = null;
     };
@@ -478,7 +482,11 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
         if (current?.kind === "upgrade") { settle(); return; } // a tap skips the upgrade (it counts as seen)
         if (current) { settle(); open?.(); return; } // mid-scene: close it at once and open the details
         live.current.impact();
-        open?.();
+        if (!open) return;
+        // At rest the touch reaction is seen first: «رتبتي» opens a beat later (at once with reduced motion, which has none).
+        if (live.current.reduced) { open(); return; }
+        if (opening.current) return; // already on its way
+        opening.current = setTimeout(() => { opening.current = undefined; if (mounted.current) open(); }, RANK_TIMING.opens);
       }}
       style={({ pressed }) => [size === "compact" ? styles.compactPress : null, reduced && pressed ? { opacity: 0.82 } : null]}>
       {body}
