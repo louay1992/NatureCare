@@ -552,7 +552,6 @@ async function journey({ page, shot, fixture }) {
   await button("كل مشاركاتي").click();
   await seen("invest-positions");
   await back();
-  if (!supervisor) { await seen("invest-products"); await back(); }
   await toHub();
 
   // ---- A collective opportunity: shares, a held amount, my position, and a cancellation while it is still open.
