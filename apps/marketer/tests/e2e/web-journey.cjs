@@ -1063,7 +1063,10 @@ const server = http.createServer((q, r) => {
   // The fee and the minimum sit under the field, and the quick picks share one row that never wraps.
   await page.getByText(/^الحد الأدنى 5,000\sل\.س · الأجرة 2,000\sل\.س$/).waitFor();
   {
-    const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).boundingBox()));
+    // The row cannot wrap; judge it once the step has finished arriving (a slow runner measured the chips mid-entrance).
+    const row = async () => (await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).boundingBox())));
+    let chips = await row();
+    for (const end = Date.now() + 3000; !chips.every((chip) => chip && Math.abs(chip.y - chips[0].y) < 1) && Date.now() < end; chips = await row()) await page.waitForTimeout(100);
     assert.ok(chips.every((chip) => chip && Math.abs(chip.y - chips[0].y) < 1), "the quick picks share one row");
   }
   // Thousands separators while typing; the plain figure is what the form keeps.
