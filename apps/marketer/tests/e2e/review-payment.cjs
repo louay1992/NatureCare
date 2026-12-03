@@ -275,7 +275,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   const halo = () => page.getByTestId("ship-pay-cash-glow-halo").evaluate((el) => Number(getComputedStyle(el).opacity));
   const glows = [await halo()];
   for (let i = 0; i < 4; i++) { await page.waitForTimeout(450); glows.push(await halo()); }
-  if (fixture.reducedMotion) assert.ok(glows.every((g) => Math.abs(g - glows[0]) < 0.01 && g > 0.1), "reduced motion: lit and still " + glows);
+  if (report.reducedMotion) assert.ok(glows.every((g) => Math.abs(g - glows[0]) < 0.01 && g > 0.1), "reduced motion: lit and still " + glows);
   else assert.ok(Math.max(...glows) - Math.min(...glows) > 0.08, "the note glows again and again " + glows);
   await shot("payment-16-shipping-payment");
   await button("مراجعة السعر وأجرة الشحن").click();

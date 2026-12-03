@@ -54,18 +54,21 @@ function ChoiceCard<K extends string>({ option, active, onPress }: { option: Cho
       <Pressable testID={option.testID} accessibilityRole="radio" accessibilityLabel={[option.title, option.note, option.reason ?? option.detail, option.glow?.text].filter(Boolean).join("، ")}
         accessibilityState={{ checked: active, disabled: !!option.disabled }} disabled={option.disabled}
         onPressIn={() => sink(0.98)} onPressOut={() => sink(1)} onPress={onPress}>
-        <Animated.View style={{ ...rtlRow, gap: 12, minHeight: 64, paddingVertical: 12, paddingHorizontal: 14, borderRadius: theme.radius.md,
-          borderWidth: 1.5, borderColor: border, backgroundColor: fill }}>
-          <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: active ? theme.brand : theme.line, alignItems: "center", justifyContent: "center" }}>
-            <Animated.View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: theme.brandFill ?? theme.brand, transform: [{ scale: dot }], opacity: dot }} />
+        <Animated.View style={{ minHeight: 64, paddingVertical: 12, paddingHorizontal: 14, borderRadius: theme.radius.md,
+          borderWidth: 1.5, borderColor: border, backgroundColor: fill, justifyContent: "center" }}>
+          <View style={{ ...rtlRow, gap: 12 }}>
+            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: active ? theme.brand : theme.line, alignItems: "center", justifyContent: "center" }}>
+              <Animated.View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: theme.brandFill ?? theme.brand, transform: [{ scale: dot }], opacity: dot }} />
+            </View>
+            {option.icon ? <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: active ? theme.surface : theme.surfaceAlt, alignItems: "center", justifyContent: "center" }}>{option.icon}</View> : null}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T bold size={15}>{option.title}</T>
+              {!!(option.reason ?? option.detail) && <T size={12.5} color={option.reason ? theme.warning : theme.inkSoft}>{option.reason ?? option.detail}</T>}
+            </View>
+            {!!option.note && <T bold size={13} color={active ? theme.brand : theme.inkSoft} style={{ flexShrink: 0 }}>{option.note}</T>}
           </View>
-          {option.icon ? <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: active ? theme.surface : theme.surfaceAlt, alignItems: "center", justifyContent: "center" }}>{option.icon}</View> : null}
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T bold size={15}>{option.title}</T>
-            {!!(option.reason ?? option.detail) && <T size={12.5} color={option.reason ? theme.warning : theme.inkSoft}>{option.reason ?? option.detail}</T>}
-            {!!option.glow && <GlowNote text={option.glow.text} tone={option.glow.tone} testID={option.testID ? option.testID + "-glow" : undefined} />}
-          </View>
-          {!!option.note && <T bold size={13} color={active ? theme.brand : theme.inkSoft} style={{ flexShrink: 0 }}>{option.note}</T>}
+          {/* The lit note spans the card under the row, so a short sentence stays on one line on a narrow phone. */}
+          {!!option.glow && <GlowNote text={option.glow.text} tone={option.glow.tone} style={{ marginTop: 10 }} testID={option.testID ? option.testID + "-glow" : undefined} />}
         </Animated.View>
       </Pressable>
     </Animated.View>
