@@ -15,7 +15,8 @@ Production data is test data, but still never expose it or delete it without the
 
 **TDD (owner's decision, 2 December 2026):** Probity (`@nizos/probity`, MIT, successor of TDD Guard) enforces
 test-first on server code and tests only (`probity.config.ts`, hook in `.claude/settings.json`). UI, docs and
-migrations are outside its scope. If it blocks an edit, write or run the failing test first; never bypass the hook.
+migrations are outside its scope, and so are the Android acceptance journeys in `tests/acceptance/**`, which drive the
+apps' UI and are updated with it (owner's decision, 3 December 2026). If it blocks an edit, write or run the failing test first; never bypass the hook.
 
 **Batching (owner's standing rule):** merge every change into `main` as soon as it is ready (the console and site
 deploy from it; apply migrations to production with it). Build app releases only when the owner asks, as one build

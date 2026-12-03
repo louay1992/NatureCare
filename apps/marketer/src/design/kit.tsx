@@ -205,9 +205,12 @@ export function Field({
   inputRef,
   icon: Icon,
   hideLabel = false,
+  suffix,
   ...props
 }: TextInputProps & {
   label: string;
+  /** A unit shown at the box's far end («ل.س» after an amount); the label already says it to screen readers. */
+  suffix?: string;
   /** Keeps the label for screen readers only (a search field whose placeholder says enough). */
   hideLabel?: boolean;
   error?: string;
@@ -277,6 +280,11 @@ export function Field({
             props.style,
           ]}
         />
+        {!!suffix && (
+          <Txt kind="body" tone="soft" accessible={false} importantForAccessibility="no" style={{ fontFamily: font.bold }}>
+            {suffix}
+          </Txt>
+        )}
         {password && (
           <Pressable
             accessibilityRole="button"
@@ -346,12 +354,15 @@ export function Chip({
   active,
   disabled = false,
   radio = false,
+  grow = false,
   onPress,
 }: {
   title: string;
   active: boolean;
   disabled?: boolean;
   radio?: boolean;
+  /** Shares a row with its siblings in equal parts (a row of quick picks that never wraps). */
+  grow?: boolean;
   onPress: () => void;
 }) {
   const color = usePalette();
@@ -363,14 +374,14 @@ export function Chip({
       aria-checked={radio ? active : undefined}
       disabled={disabled}
       onPress={() => { if (!active) tick(); onPress(); }}
-      style={{ minHeight: touch, justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
+      style={[{ minHeight: touch, justifyContent: "center", opacity: disabled ? 0.5 : 1 }, grow && { flex: 1, minWidth: 0 }]}
     >
       {({ pressed }) => (
         // Selection crossfades its fill in 140 ms (a CSS transition retargets on rapid taps); press scales to 0.97.
         <Animated.View
           style={{
             paddingVertical: space.sm,
-            paddingHorizontal: space.lg,
+            paddingHorizontal: grow ? space.xs : space.lg,
             borderRadius: radius.pill,
             borderCurve: "continuous",
             justifyContent: "center",

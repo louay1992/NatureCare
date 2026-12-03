@@ -2,18 +2,28 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { composerStrip, deliveryGap, focusScrollTarget, keepVisibleTarget, keyboardOverlap, nextDeliveryField, stepCaption } from "../src/live/screens/wallet/composerKeyboard.ts";
 
-test("the strip leads with the balance after the request, and with the live net while typing the amount", () => {
-  assert.deepEqual(composerStrip("delivery", { remaining: 310, net: 295 }), {
-    lead: { label: "رصيدك بعد الطلب", short: "المتبقي", value: 310 }, side: { label: "الصافي", value: 295 } });
-  assert.deepEqual(composerStrip("amount", { remaining: 310, net: 295 }), {
-    lead: { label: "الصافي", value: 295 }, side: { label: "رصيدك بعد الطلب", short: "المتبقي", value: 310 } });
-  assert.equal(composerStrip("confirm", { remaining: 0, net: 295 }).lead.value, 0);
+test("before an amount, the strip leads with the balance (the amount step: what is available to take)", () => {
+  assert.deepEqual(composerStrip("delivery", { available: 310, requested: null, net: null }), {
+    lead: { label: "رصيدك المتاح", value: 310 }, side: { label: "الصافي", value: null } });
+  assert.deepEqual(composerStrip("amount", { available: 310, requested: 0, net: null }).lead, { label: "المتاح للقبض", value: 310 });
+});
+
+test("once there is an amount, one term everywhere: «المتاح بعد الطلب», with the net beside it", () => {
+  for (const step of ["delivery", "amount", "confirm"] as const) {
+    const strip = composerStrip(step, { available: 310, requested: 15, net: 10 });
+    assert.deepEqual([strip.lead, strip.side], [{ label: "المتاح بعد الطلب", value: 295 }, { label: "الصافي", value: 10 }], step);
+  }
+});
+
+test("on the amount step the strip is the meter: it carries the gauge in place of the step line", () => {
+  const gauge = { ratio: 0.4, ticks: [0.75, 0.5] };
+  assert.deepEqual(composerStrip("amount", { available: 310, requested: 15, net: 10, gauge }).gauge, gauge);
+  assert.equal(composerStrip("delivery", { available: 310, requested: 15, net: 10, gauge }).gauge, undefined, "elsewhere the step line stays");
 });
 
 test("the strip never shows a negative balance, and keeps an unknown net empty", () => {
-  const strip = composerStrip("amount", { remaining: -500, net: null });
-  assert.equal(strip.side.value, 0);
-  assert.equal(strip.lead.value, null);
+  assert.equal(composerStrip("amount", { available: 300, requested: 800, net: null }).lead.value, 0);
+  assert.equal(composerStrip("delivery", { available: -40, requested: null, net: null }).lead.value, 0);
 });
 
 test("the folded rail names the step and its place", () => {

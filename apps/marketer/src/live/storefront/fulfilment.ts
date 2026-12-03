@@ -32,12 +32,42 @@ export function suggestedArea(prefs: PickupPreference, places: Place[], lastArea
   return places.find((place) => place.id === area);
 }
 
-export function pickupAmount(text: string, balance: number, minimum: number, fee: number) {
+/** The amount as typed (Arabic or Latin digits, optional thousands commas, up to two decimals), before any check of
+ *  the balance: the pump meter reads it to show what stays available, or by how much it goes over. */
+export function typedAmount(text: string): number | null {
   const formatted = digits(text.trim()).replaceAll("٬", ",");
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(formatted)) return undefined;
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(formatted)) return null;
   const amount = Number(formatted.replaceAll(",", ""));
-  if (!Number.isSafeInteger(Math.round(amount * 100)) || amount <= fee || amount < minimum || amount > balance) return undefined;
+  return Number.isSafeInteger(Math.round(amount * 100)) ? amount : null;
+}
+
+export function pickupAmount(text: string, balance: number, minimum: number, fee: number) {
+  const amount = typedAmount(text);
+  if (amount == null || amount <= fee || amount < minimum || amount > balance) return undefined;
   return amount;
+}
+
+/** The quarter and half quick picks: rounded down to the thousand, offered only when they make a valid pickup. The
+ *  pump meter marks where each leaves the gauge, labelled with `mark`. */
+export function pickupPresets(balance: number, minimum: number, fee: number) {
+  return ([[0.25, "ربع المتاح", "¼"], [0.5, "نصف المتاح", "½"]] as const)
+    .map(([share, label, mark]) => ({ share, label, mark, amount: Math.floor((balance * share) / 1000) * 1000 }))
+    .filter(({ amount }) => amount >= Math.max(minimum, fee + 1));
+}
+
+export type PickupAmountProblem =
+  | { kind: "over"; by: number } | { kind: "minimum"; minimum: number } | { kind: "fee"; fee: number } | { kind: "unreadable" };
+
+/** Why a typed amount cannot be taken, one cause at a time (null when it can, or when nothing is typed yet). Over the
+ *  balance comes first: it is what the pump meter shows. */
+export function pickupAmountProblem(text: string, balance: number, minimum: number, fee: number): PickupAmountProblem | null {
+  if (!text.trim()) return null;
+  const amount = typedAmount(text);
+  if (amount == null) return { kind: "unreadable" };
+  if (amount > balance) return { kind: "over", by: (Math.round(amount * 100) - Math.round(balance * 100)) / 100 };
+  if (amount < minimum) return { kind: "minimum", minimum };
+  if (amount <= fee) return { kind: "fee", fee };
+  return null;
 }
 
 export function netPickup(amount: number, fee: number) {

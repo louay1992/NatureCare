@@ -1,0 +1,182 @@
+// A fuel-pump counter: every digit is a wheel that rolls to its new figure in the direction the number moves, the
+// units first and each higher place 30ms later, so a changing amount reads as a meter running up or down rather than
+// text being replaced. A wheel that wraps (9→0 going up, 0→9 going down) rolls through instead of rewinding, a roll
+// caught mid-flight carries on from where it is, and when the number of digits changes the leading digit collapses
+// or grows in place. `drum` sets each digit in a faint recessed slot with a soft shade at its top and foot, like a
+// fuel pump's drum (the comma stays a narrow bare cell between them). Reduced motion (or `still`): the figures change at once. The rules live in drum.ts.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { withAlpha } from "./color";
+import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection } from "./drum";
+import { duration, ease, native } from "./motion";
+import { useReduceMotion, useUITheme } from "./theme";
+
+const FIGURES = drumStrip();
+const outCurve = (t: number) => ease.out(t);
+
+type Widths = { digit: number; separator: number };
+type Look = { height: number; fontSize: number; color: string; drum: boolean; shade?: string; figure: TextStyle; padX: number; gap: number };
+
+export type PumpCounterProps = {
+  value: number;
+  /** The figures' ink. */
+  color: string;
+  /** Glyph size before the app's text scale (capped at 1.3×, so the counter never breaks its line). */
+  size?: number;
+  hidden?: boolean;
+  /** Drawn on the left of the figures, smaller; false for none (a points balance). */
+  currency?: string | false;
+  /** What a screen reader hears instead of the figure and currency. */
+  accessibilityLabel?: string;
+  /** false when the counter sits inside a larger element that speaks for it (the pump meter). */
+  accessible?: boolean;
+  /** Recessed drum slots with a soft top and foot shade. */
+  drum?: boolean;
+  /** The colour of the surface the drum sits on, for its shade (defaults to no shade). */
+  shade?: string;
+  /** Change at once, without rolling (a locked amount). */
+  still?: boolean;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+};
+
+export function PumpCounter({ value, color, size = 40, hidden = false, currency = "ل.س", accessibilityLabel, accessible = true, drum = false, shade, still = false, testID, style }: PumpCounterProps) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const moving = !reduced && !still && !hidden;
+  const fontSize = Math.round(size * Math.min(theme.textScale ?? 1, 1.3));
+  const height = Math.round(fontSize * 1.25);
+  const text = pumpFigure(value);
+  const [shown, setShown] = useState(() => ({ text, value, direction: 0 as RollDirection | 0, slots: drumSlots("", text) }));
+  if (shown.text !== text) {
+    // A change landing while a wheel is still collapsing keeps that wheel until it has gone, so it never pops out.
+    const slots = moving ? carryLeaving(shown.slots, drumSlots(shown.text, text)) : drumSlots("", text);
+    setShown({ text, value, direction: rollDirection(shown.value, value), slots });
+  }
+  const widths = useRef<Widths>({ digit: 0, separator: 0 });
+  const gone = useCallback((key: string) => {
+    setShown((current) => ({ ...current, slots: current.slots.filter((slot) => !(slot.key === key && slot.state === "leave")) }));
+  }, []);
+  const figure = useMemo<TextStyle>(() => ({
+    fontSize, color, textAlign: "center", fontVariant: ["tabular-nums"],
+    fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+  }), [fontSize, color, theme.font.bold]);
+  const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0 };
+  const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${text} ${currency}` : text);
+  return (
+    <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, style]}>
+      {/* The currency on the left of the figures, as every amount in the apps reads in Arabic. */}
+      {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.round(fontSize * 0.42), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
+      {hidden ? <Text allowFontScaling={false} style={[figure, { lineHeight: height }]}>••••</Text>
+        : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} moving={moving} look={look} widths={widths} onGone={gone} />)}
+    </View>
+  );
+}
+
+/** One place of the figure: a wheel or a separator, which grows in or collapses away when the digit count changes. */
+function Slot({ slot, direction, moving, look, widths, onGone }: {
+  slot: DrumSlot; direction: RollDirection | 0; moving: boolean; look: Look; widths: React.RefObject<Widths>; onGone: (key: string) => void;
+}) {
+  const entering = slot.state === "enter" && moving;
+  const presence = useRef(new Animated.Value(entering ? 0 : 1)).current;
+  // While growing or collapsing the slot's width follows its presence; at rest it takes its natural width.
+  const [sized, setSized] = useState(entering);
+  const aim = useRef(entering ? 0 : 1);
+  const run = useRef<Animated.CompositeAnimation | null>(null);
+  useEffect(() => {
+    const want = slot.state === "leave" ? 0 : 1;
+    if (!moving) {
+      run.current?.stop();
+      presence.setValue(want);
+      aim.current = want;
+      setSized(false);
+      if (!want) onGone(slot.key);
+      return;
+    }
+    if (aim.current === want) return;
+    aim.current = want;
+    setSized(true);
+    run.current?.stop();
+    run.current = Animated.timing(presence, { toValue: want, duration: want ? duration.enter : duration.exit, easing: want ? ease.out : ease.inOut, useNativeDriver: false });
+    run.current.start(({ finished }) => {
+      if (!finished) return;
+      if (want) setSized(false); else onGone(slot.key);
+    });
+  }, [slot.state, slot.key, moving, presence, onGone]);
+  useEffect(() => () => run.current?.stop(), []);
+  const isDigit = slot.digit != null;
+  const measure = !sized && slot.state === "stay"
+    ? (width: number) => { if (width > 0) widths.current[isDigit ? "digit" : "separator"] = width; }
+    : undefined;
+  const natural = isDigit ? widths.current.digit || Math.round(look.fontSize * 0.62) + look.padX * 2 : widths.current.separator || Math.round(look.fontSize * 0.32);
+  const frame = sized
+    ? { width: presence.interpolate({ inputRange: [0, 1], outputRange: [0, natural] }), opacity: presence, overflow: "hidden" as const }
+    : null;
+  return (
+    <Animated.View style={[isDigit && look.gap ? { marginHorizontal: look.gap / 2 } : null, frame]}>
+      {isDigit
+        ? <Wheel digit={slot.digit as number} place={slot.place} direction={slot.state === "enter" ? 1 : direction} entering={slot.state === "enter" && moving} moving={moving} look={look} onWidth={measure} />
+        : <Text allowFontScaling={false} onLayout={measure ? (event) => measure(event.nativeEvent.layout.width) : undefined}
+          style={[look.figure, { height: look.height, lineHeight: look.height }, look.drum && [styles.separator, { width: Math.round(look.fontSize * 0.3) }]]}>{slot.char}</Text>}
+    </Animated.View>
+  );
+}
+
+function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
+  digit: number; place: number; direction: RollDirection | 0; entering: boolean; moving: boolean; look: Look; onWidth?: (width: number) => void;
+}) {
+  const start = entering ? 0 : digit;
+  const position = useRef(new Animated.Value(start)).current;
+  const flight = useRef<DrumFlight | null>(null);
+  const resting = useRef(start);
+  const shift = useMemo(() => Animated.multiply(position, -look.height), [position, look.height]);
+  useEffect(() => {
+    if (!moving) {
+      position.stopAnimation();
+      position.setValue(digit);
+      flight.current = null;
+      resting.current = digit;
+      return;
+    }
+    const now = Date.now();
+    const current = flight.current;
+    const rolling = !!current && now - current.t0 < current.delay + current.duration;
+    const at = (rolling ? flightPosition(current, now, outCurve) : null) ?? resting.current;
+    const roll = drumRoll(at, digit, direction || 1);
+    if (!roll.steps) return;
+    // A fresh change staggers the places; a roll caught mid-flight carries straight on (no pause).
+    const timing = rollTiming(roll.steps, place);
+    const delay = rolling ? 0 : timing.delay;
+    position.stopAnimation();
+    position.setValue(roll.start);
+    flight.current = { start: roll.start, end: roll.end, t0: now, delay, duration: timing.duration };
+    resting.current = roll.end;
+    Animated.timing(position, { toValue: roll.end, delay, duration: timing.duration, easing: ease.out, useNativeDriver: native })
+      .start(({ finished }) => { if (finished) flight.current = null; });
+    // Only the digit starts a roll: the direction belongs to the change that brought it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [digit, moving]);
+  return (
+    <View onLayout={onWidth ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
+      style={{ height: look.height, overflow: "hidden", paddingHorizontal: look.padX, borderRadius: look.drum ? Math.round(look.fontSize * 0.2) : 0 }}>
+      {look.drum && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.color, opacity: 0.09 }]} />}
+      <Animated.View style={{ transform: [{ translateY: shift }] }}>
+        {FIGURES.map((figure, index) => <Text key={index} allowFontScaling={false} style={[look.figure, { height: look.height, lineHeight: look.height }]}>{figure}</Text>)}
+      </Animated.View>
+      {look.drum && !!look.shade && <>
+        <LinearGradient pointerEvents="none" colors={[withAlpha(look.shade, 0.85), withAlpha(look.shade, 0)]} style={[styles.shadeTop, { height: Math.round(look.height * 0.3) }]} />
+        <LinearGradient pointerEvents="none" colors={[withAlpha(look.shade, 0), withAlpha(look.shade, 0.85)]} style={[styles.shadeFoot, { height: Math.round(look.height * 0.3) }]} />
+      </>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Figures read left to right inside the right-to-left layouts.
+  row: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", direction: "ltr" },
+  currency: { marginRight: 6, opacity: 0.85 },
+  separator: { opacity: 0.7 },
+  shadeTop: { position: "absolute", left: 0, right: 0, top: 0 },
+  shadeFoot: { position: "absolute", left: 0, right: 0, bottom: 0 },
+});

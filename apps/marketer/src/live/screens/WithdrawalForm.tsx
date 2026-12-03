@@ -6,7 +6,7 @@ import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { RollingAmount } from "../../design/RollingAmount";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { askForWithdrawal, loadWallet } from "../account";
 import { ServerError } from "../api";
 import { localPhone, type Catalog } from "../model";
@@ -15,12 +15,12 @@ import { submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
-import { SuccessCheck } from "../../design/SuccessCheck";
-import { ComposerFrame, UndockedAccessory, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
+import { PumpCounter, PumpMeter, SlideToConfirm, pumpMeterModel, type HapticHandler, type MeterMark } from "@naturecare/ui";
+import { useKitHaptics } from "../../design/Feedback";
+import { ComposerFrame, ExpandedOnly, UndockedAccessory, useComposerCompact, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
 import { composerStrip, deliveryGap, nextDeliveryField } from "./wallet/composerKeyboard";
-import { PumpCounter } from "./wallet/PumpCounter";
-import { netPickup, pickupAmount, suggestedArea, type PickupPreference } from "../storefront/fulfilment";
-import { SlideConfirm } from "../storefront/SlideConfirm";
+import { amountTyping, formatAmountText, rawAmountText } from "./wallet/amountInput";
+import { netPickup, pickupAmount, pickupAmountProblem, pickupPresets, suggestedArea, typedAmount, type PickupAmountProblem, type PickupPreference } from "../storefront/fulfilment";
 import type { WalletStatement, Withdrawal } from "../storefront/walletRecords";
 
 export type PendingPickup = PickupSubmission;
@@ -34,6 +34,69 @@ function PickupAction({ title, disabled, onPress }: {
     style={({ pressed }) => [styles.action, (pressed || disabled) && styles.dimmed]}>
     <Txt kind="small" tone="brand" style={styles.actionLabel}>{title}</Txt>
   </Pressable>;
+}
+
+/** «عدّاد الكازية» above the amount field: what stays available to take while she types. While the keyboard is open
+ * the composer's strip is the meter, so this one folds away (and stops rolling: one live counter on screen). */
+function AmountMeter({ available, requested, marks, hidden, still, enterDelay, onHaptic }: {
+  available: number; requested: number | null; marks: MeterMark[]; hidden: boolean; still: boolean; enterDelay: number; onHaptic: HapticHandler;
+}) {
+  const compact = useComposerCompact();
+  const label = requested != null && requested > 0 ? "المتاح بعد الطلب" : "المتاح للقبض";
+  return <ExpandedOnly gap={space.md} bleed={12} testID="pump-meter-fold">
+    <PumpMeter testID="pump-meter" available={available} requested={requested} marks={marks} hidden={hidden} still={still || compact}
+      label={label} enterDelay={enterDelay} onHaptic={onHaptic} style={shadow.card} />
+  </ExpandedOnly>;
+}
+
+/** The hero's counter: it rolls only while the hero is on screen (the delivery step, keyboard closed). */
+function HeroCounter({ value, hidden, locked }: { value: number; hidden: boolean; locked: boolean }) {
+  const palette = usePalette();
+  const compact = useComposerCompact();
+  return <PumpCounter value={value} hidden={hidden} color={palette.onHero} size={44} still={locked || compact} />;
+}
+
+/** What is wrong with the typed amount, in her words, one cause at a time. Over the balance says by how much (unless
+ *  the balance is hidden); the meter above only changes colour. */
+function amountProblemText(problem: PickupAmountProblem | null, hidden: boolean): string | undefined {
+  if (!problem) return undefined;
+  if (problem.kind === "over") return hidden ? "أكثر من المتاح" : `أكثر من المتاح بـ ${formatMoney(problem.by)}`;
+  if (problem.kind === "minimum") return `أقل من الحد الأدنى للقبض (${formatMoney(problem.minimum)})`;
+  if (problem.kind === "fee") return `يجب أن يزيد المبلغ على أجرة التوصيل (${formatMoney(problem.fee)})`;
+  return "اكتبي المبلغ بالأرقام فقط.";
+}
+
+type InputNode = { setSelection?: (start: number, end: number) => void; setSelectionRange?: (start: number, end: number) => void };
+
+/** The amount as she types it, grouped by thousands with «ل.س» at the box's end; the form keeps the plain figure. The
+ *  caret stays after the digit she typed (or where she deleted) when the separators move. */
+function AmountField({ raw, onRaw, inputRef, error, editable, onSubmit }: {
+  raw: string; onRaw: (raw: string) => void; inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
+  error?: string; editable: boolean; onSubmit: () => void;
+}) {
+  const textScale = useTextScale();
+  const [shown, setShown] = useState(() => ({ text: formatAmountText(rawAmountText(raw)), caret: null as number | null }));
+  // A change from outside (a quick pick) shows the new figure, formatted; the caret goes to its end.
+  if (rawAmountText(shown.text) !== rawAmountText(raw)) setShown({ text: formatAmountText(rawAmountText(raw)), caret: null });
+  useEffect(() => {
+    if (shown.caret == null) return;
+    const node = inputRef.current as unknown as InputNode | null;
+    if (node?.setSelection) node.setSelection(shown.caret, shown.caret);
+    else node?.setSelectionRange?.(shown.caret, shown.caret);
+  }, [shown, inputRef]);
+  return <Field label="المبلغ بالليرة السورية" ltr suffix="ل.س" value={shown.text} keyboardType="decimal-pad" inputRef={inputRef}
+    onChangeText={(next) => { const typed = amountTyping(shown.text, next); setShown({ text: typed.text, caret: typed.caret }); onRaw(typed.raw); }}
+    returnKeyType="done" submitBehavior="submit" onSubmitEditing={onSubmit} maxLength={24} editable={editable}
+    style={{ fontSize: Math.round(28 * textScale), fontWeight: "700", textAlign: "right" }} error={error} />;
+}
+
+/** A summary row whose label keeps its whole line: the value moves under it instead of squeezing or cutting it. */
+function WrapRow({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
+  return <View style={styles.wrapRow}>
+    <Txt kind="body" style={styles.wrapLabel}>{label}</Txt>
+    <Txt kind="body" style={styles.wrapValue}>{value}</Txt>
+  </View>;
 }
 
 function PlaceField({ label, value, expanded, disabled, onPress }: {
@@ -57,8 +120,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined) => void; onReview: (statement: WalletStatement) => void;
 }) {
   const styles = useStyles();
-  const textScale = useTextScale();
-  const [value, setValue] = useState((existing?.amount ?? editing?.amount)?.toString() ?? "");
+  // The amount as a plain figure (the field shows it grouped).
+  const [value, setValue] = useState(rawAmountText((existing?.amount ?? editing?.amount)?.toString() ?? ""));
   const [fee, setFee] = useState(existing?.fee ?? editing?.fee ?? statement.settings?.fee ?? 0);
   const suggestion = suggestedArea(preference, catalog.areas, statement.last_area);
   const initialArea = existing?.area ?? editing?.area_id ?? suggestion?.id;
@@ -67,6 +130,11 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const [search, setSearch] = useState("");
   const [picker, setPicker] = useState<"province" | "region" | null>(null);
   const [step, setStep] = useState<"delivery" | "amount" | "confirm">(existing ? "confirm" : statement.settings?.fee == null ? "amount" : "delivery");
+  // The step shown before this one: the amount step's meter rises once the hero has folded away (from delivery), after
+  // the card has turned (on opening), or at once (back from the confirm step).
+  const [trail, setTrail] = useState<{ step: typeof step; previous: typeof step | null }>({ step, previous: null });
+  if (trail.step !== step) setTrail({ step, previous: trail.step });
+  const meterDelay = trail.previous === "delivery" ? 220 : trail.previous == null ? 400 : 60;
   const [visible, setVisible] = useState(true);
   const [success, setSuccess] = useState(false);
   const exit = useRef<"close" | "done">("close");
@@ -82,6 +150,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const phoneValid = /^09[0-9]{8}$/.test(localPhone(phone));
   const recipientValid = !modern || (name.trim().length >= 2 && name.trim().length <= 100 && phoneValid && note.length <= 300);
   const [busy, setBusy] = useState(false);
+  // The checks before sending (the device check, the current fee): the button waits, the slide shows its own launch.
+  const [checking, setChecking] = useState(false);
   const [retryAtOpen] = useState(!!existing);
   const [error, setError] = useState("");
   const running = useRef(false);
@@ -139,14 +209,24 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   }, [step, existing]);
   const retry = !!existing && (retryAtOpen || !busy);
   const useSlide = !retry && !editing && needsArea;
+  const haptic = useKitHaptics();
+  const presets = pickupPresets(editableBalance, minimum, fee);
+  const marks = presets.map((preset) => ({ amount: preset.amount, label: preset.mark }));
+  // What she asks for as typed (a request being verified keeps its own amount), read before any check of the balance.
+  const requested = existing?.amount ?? typedAmount(value);
+  const meter = pumpMeterModel({ available: editableBalance, requested, marks });
+  const amountError = existing ? undefined : amountProblemText(pickupAmountProblem(value, editableBalance, minimum, fee), hidden);
 
+  // The checks that can stop a request (the device check, the fee changed, pickups switched off) run before sending
+  // starts: they say why in the form, and the slide goes home quietly instead of reporting a failed send.
   async function send() {
     if (running.current || !canSend || amount == null) return;
     Keyboard.dismiss();
     running.current = true;
-    setBusy(true);
+    setChecking(true);
     setError("");
     let draft = existing;
+    let sending = false;
     try {
       if (requirePayout && !await confirmOnDevice("تأكيد إرسال طلب القبض")) {
         setError("أُلغي التحقق.");
@@ -154,7 +234,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       }
       if (!draft) {
         const current = await loadWallet();
-        if (!current || (!editing && !current.settings?.enabled)) throw Error("طلب القبض غير متاح حالياً.");
+        if (!current || (!editing && !current.settings?.enabled)) { setError("طلب القبض غير متاح حالياً."); return; }
         const currentFee = editing && area === editing.area_id ? editing.fee ?? 0 : current.settings.fee ?? 0;
         if (currentFee !== fee) {
           setFee(currentFee);
@@ -162,6 +242,10 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           setError("تغيّرت أجرة التوصيل. راجعي الصافي ثم أكّدي المبلغ.");
           return;
         }
+      }
+      sending = true;
+      setBusy(true);
+      if (!draft) {
         draft = { id: editing?.id ?? randomUUID(), amount, area: needsArea ? area : undefined, fee,
           recipient: modern ? { name: name.trim(), phone: localPhone(phone), note: note.trim() } : undefined,
           edit: editing ? { operation: randomUUID(), revision: editing.revision ?? 0, heldAmount: editing.amount } : undefined };
@@ -183,24 +267,26 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       setError((problem as Error).message || "تعذّر التحقق من طلب القبض. أعيدي المحاولة.");
     } finally {
       running.current = false;
-      setBusy(false);
+      setChecking(false);
+      if (sending) setBusy(false);
     }
   }
 
   const steps = needsArea && !retry ? ["بيانات التسليم", "المبلغ", "التأكيد"] : retry ? ["التأكيد"] : ["المبلغ", "التأكيد"];
   const stepIndex = Math.max(0, steps.indexOf(step === "delivery" ? "بيانات التسليم" : step === "amount" ? "المبلغ" : "التأكيد"));
   const remaining = statement.balance + (editing?.amount ?? 0) - (amount ?? 0);
-  const requestClose = useCallback(() => { if (!busy) { exit.current = "close"; setVisible(false); } }, [busy]);
+  const requestClose = useCallback(() => { if (!busy && !checking) { exit.current = "close"; setVisible(false); } }, [busy, checking]);
   // The app header's back arrow closes the composer the same way its own close does (and is refused while sending).
   useEffect(() => { registerClose?.(requestClose); return () => registerClose?.(null); }, [registerClose, requestClose]);
   const exited = useCallback(() => {
     if (exit.current === "done" && finished.current) done(finished.current.next, finished.current.item);
     else close();
   }, [close, done]);
+  // The hero belongs to the delivery step: the balance until there is an amount, then what stays available after it
+  // (the same words as the meter, the strip and the summary).
   const hero = <View style={styles.hero}>
-    {success ? <View style={styles.successRow}><SuccessCheck size={34} ink={palette.onHero} /><Txt kind="heading" tone="onHero">أُرسل طلب القبض</Txt></View>
-      : <Txt kind="caption" tone="onHero" style={styles.heroCaption}>{retry ? "طلب سابق بانتظار التحقق" : "رصيدك بعد الطلب"}</Txt>}
-    <PumpCounter value={Math.max(0, remaining)} hidden={hidden} color={palette.onHero} size={44} />
+    <Txt kind="caption" tone="onHero" style={styles.heroCaption}>{retry ? "طلب سابق بانتظار التحقق" : amount != null ? "المتاح بعد الطلب" : "رصيدك المتاح"}</Txt>
+    <HeroCounter value={Math.max(0, remaining)} hidden={hidden} locked={!!existing || step !== "delivery"} />
     <View style={styles.heroChips}>
       <HeroChip label="المبلغ" value={amount == null ? "—" : money(amount)} />
       <HeroChip label="الأجرة" value={money(fee)} />
@@ -211,28 +297,43 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     <Txt kind="small" tone="onHero">رصيدك المتاح</Txt>
     <PumpCounter value={statement.balance} hidden={hidden} color={palette.onHero} size={38} />
   </LinearGradient>;
-  const footer = success ? <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={styles.doneNote}>حُجز المبلغ من رصيدك. نعرض لك الإيصال الآن…</Txt>
+  const doneNote = <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={styles.doneNote}>حُجز المبلغ من رصيدك. نعرض لك الإيصال الآن…</Txt>;
+  // The slide floats over the confirm step (no footer bar of its own) and stays to draw its check when the request is sent.
+  // Why a request could not start shows right above it, where her eyes are. Its outer edge keeps 32dp from the screen's
+  // edge, clear of Android's back gesture.
+  const floatSlide = step === "confirm" && useSlide;
+  const errorBanner = !!error && <Banner tone="warning" message={error} animate={false} />;
+  const footer = floatSlide ? <>
+      {errorBanner}
+      <View style={styles.slideRoom}>
+        <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال طلب القبض" accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للإرسال"
+          disabled={!canSend} busy={busy} done={success} onConfirm={send} onHaptic={haptic}
+          testID="pickup-slide" thumbTestID="pickup-slide-thumb" style={shadow.raised} />
+      </View>
+      {success && doneNote}
+    </>
+    : success ? doneNote
     : step === "delivery" ? <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
       // The keyboard stays as it is: the amount field takes the focus on arrival.
       setError(""); setPicker(null); setStep("amount");
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
-    : useSlide ? <>
-      <SlideConfirm label="اسحبي لإرسال الطلب" disabled={busy || !canSend} busy={busy} confirm={() => void send()} />
-      <View style={styles.confirm}><PickupAction title="تأكيد بالضغط" disabled={busy || !canSend} onPress={() => void send()} /></View>
-    </> : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy}
+    : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
       disabled={!canSend} onPress={() => void send()} />;
+  // One row that never wraps: the quarter, the half and all of it, in equal parts.
+  const all = rawAmountText(String(editableBalance));
   const quick = <View style={styles.quick}>
-    {[0.25, 0.5].map((share) => {
-      const preset = Math.floor((editableBalance * share) / 1000) * 1000;
-      return preset >= Math.max(minimum, fee + 1) ? <Chip key={share} title={share === 0.25 ? "ربع الرصيد" : "نصف الرصيد"} active={value === String(preset)} disabled={busy || !!existing} onPress={() => setValue(String(preset))} /> : null;
-    })}
-    <Chip title="كامل المتاح" active={value === String(editableBalance)} disabled={busy || !!existing} onPress={() => setValue(String(editableBalance))} />
+    {presets.map((preset) => <Chip key={preset.share} grow title={preset.label} active={value === String(preset.amount)} disabled={busy || !!existing}
+      onPress={() => setValue(String(preset.amount))} />)}
+    <Chip grow title="كل المتاح" active={value === all} disabled={busy || !!existing} onPress={() => setValue(all)} />
   </View>;
+  const strip = composerStrip(step, { available: editableBalance, requested, net: amount == null ? null : netPickup(amount, fee),
+    gauge: { ratio: meter.ratio, ticks: meter.ticks } });
   return (
-    <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || success}
+    <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || checking || success}
       title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}
-      handle={composer} strip={{ ...composerStrip(step, { remaining, net: amount == null ? null : netPickup(amount, fee) }), hidden }}
+      handle={composer} strip={{ ...strip, hidden, over: meter.isOver }}
+      heroAway={step !== "delivery"} floatFooter={floatSlide}
       accessory={step === "amount" && !success ? quick : undefined}>
       {step === "delivery" && <>
         {modern && <Field label="اسم المستلم" error={name.length > 0 && name.trim().length < 2 ? "اكتبي اسم المستلم بحرفين على الأقل." : undefined}
@@ -296,19 +397,21 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
           </View>
           {needsArea && <PickupAction title="تعديل" disabled={busy} onPress={() => { Keyboard.dismiss(); setStep("delivery"); }} />}
         </View>}
-        <Field label="المبلغ بالليرة السورية" ltr value={value} onChangeText={setValue} keyboardType="decimal-pad" inputRef={amountInput}
-          returnKeyType="done" submitBehavior="submit" onSubmitEditing={() => { if (amount != null) { Keyboard.dismiss(); setError(""); setStep("confirm"); } }}
-          maxLength={24} editable={!existing && !busy} style={{ fontSize: Math.round(24 * textScale), fontWeight: "700", textAlign: "right" }}
-          error={value.trim() && !existing && amount == null ? "راجعي الرصيد والحد الأدنى. يجب أن يغطي المبلغ أجرة التوصيل." : undefined} />
+        <AmountMeter available={editableBalance} requested={requested} marks={marks} hidden={hidden} still={!!existing}
+          enterDelay={meterDelay} onHaptic={haptic} />
+        <AmountField raw={value} onRaw={setValue} inputRef={amountInput} error={amountError} editable={!existing && !busy}
+          onSubmit={() => { if (amount != null) { Keyboard.dismiss(); setError(""); setStep("confirm"); } }} />
+        {/* The rules of the amount stay in view even with the balance hidden (they reveal nothing of it). */}
+        {(minimum > 0 || fee > 0) && <Txt kind="small" tone="soft">
+          {[minimum > 0 ? `الحد الأدنى ${formatMoney(minimum)}` : "", fee > 0 ? `الأجرة ${formatMoney(fee)}` : ""].filter(Boolean).join(" · ")}
+        </Txt>}
         {/* While typing, the quick picks ride on the footer above the keyboard when there is room for them there. */}
         <UndockedAccessory>{quick}</UndockedAccessory>
-        {!hidden && minimum > 0 && <Txt kind="small" tone="soft">الحد الأدنى {formatMoney(minimum)} · تُخصم أجرة التوصيل من المبلغ.</Txt>}
-        {/* The net stays beside the field while typing (the counter above scrolls away on a short screen). */}
+        {/* The net stays beside the field (still: the meter is the one figure that rolls). */}
         <View style={styles.net}>
           <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
-          {amount == null ? <Txt kind="heading" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} kind="heading" />}
+          <Txt kind="heading" tone="brand">{amount == null ? "—" : money(netPickup(amount, fee))}</Txt>
         </View>
-        {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} tone="soft" />}
         {!!statement.settings?.note && <Txt kind="small" tone="soft">{statement.settings.note}</Txt>}
       </>}
       {step === "confirm" && <>
@@ -324,7 +427,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
             <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
             {amount == null ? <Txt kind="display" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} />}
           </View>
-          {!retry && amount != null && <Row label="المتاح بعد الحجز" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
+          {!retry && amount != null && <WrapRow label="المتاح بعد الطلب" value={money(netPickup(statement.balance + (editing?.amount ?? 0), amount))} />}
         </Card>
         {!retry && <View style={styles.edits}>
           {needsArea && <PickupAction title="تعديل بيانات التسليم" disabled={busy || success} onPress={() => setStep("delivery")} />}
@@ -332,7 +435,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         </View>}
         <Txt kind="small" tone="soft">يُحجز المبلغ من رصيدك حتى التسليم، ويمكنك إلغاء الطلب قبل أن يبدأ الكابتن.</Txt>
       </>}
-      {!!error && <Banner tone="warning" message={error} animate={false} />}
+      {!floatSlide && errorBanner}
     </ComposerFrame>
   );
 }
@@ -370,7 +473,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   summary: { backgroundColor: color.surfaceAlt, padding: space.md },
   net: { ...rtlRow, justifyContent: "space-between", flexWrap: "wrap", gap: space.sm, padding: space.sm,
     borderRadius: radius.sm, backgroundColor: color.brandSoft },
-  confirm: { alignItems: "center", marginTop: -space.sm },
+  wrapRow: { ...rtlRow, flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: space.md, rowGap: 2 },
+  wrapLabel: { flexShrink: 0, maxWidth: "100%" },
+  wrapValue: { flexGrow: 1, textAlign: "left" },
   hero: { alignItems: "center", gap: space.xs },
   heroCaption: { opacity: 0.85 },
   successRow: { ...rtlRow, gap: space.sm },
@@ -380,7 +485,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   heroChipLabel: { opacity: 0.8 },
   front: { flex: 1, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: "flex-end", justifyContent: "center" },
   doneNote: { textAlign: "center", fontFamily: font.bold, paddingVertical: space.sm },
-  quick: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
+  quick: { ...rtlRow, gap: space.xs },
+  // With the footer's own padding, the thumb's outer edge sits 32dp in from the screen's edge.
+  slideRoom: { paddingHorizontal: 12 },
   divider: { height: 1, backgroundColor: color.line, marginVertical: space.xs },
   edits: { ...rtlRow, justifyContent: "space-between", gap: space.sm, flexWrap: "wrap" },
 }));

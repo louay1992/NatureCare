@@ -4,15 +4,23 @@
 // holds the decisions so they can be tested without a device.
 
 export type ComposerStep = "delivery" | "amount" | "confirm";
-export type StripSlot = { label: string; value: number | null; /** For the narrower side slot. */ short?: string };
-export type ComposerStripModel = { lead: StripSlot; side: StripSlot };
+export type StripSlot = { label: string; value: number | null };
+/** The pump meter's gauge: the share of the balance left (1 full) and where the quick picks land. */
+export type StripGauge = { ratio: number; ticks: number[] };
+export type ComposerStripModel = { lead: StripSlot; side: StripSlot; gauge?: StripGauge };
 
-/** The strip that replaces the hero while the keyboard is open. The lead slot carries the live (pump) counter. */
-export function composerStrip(step: ComposerStep, { remaining, net }: { remaining: number; net: number | null }): ComposerStripModel {
-  const balance: StripSlot = { label: "رصيدك بعد الطلب", short: "المتبقي", value: Math.max(0, remaining) };
-  const received: StripSlot = { label: "الصافي", value: net };
-  // While typing the amount, what she receives is the figure that moves; elsewhere the balance leads.
-  return step === "amount" ? { lead: received, side: balance } : { lead: balance, side: received };
+/**
+ * The strip that replaces the hero while the keyboard is open. The lead slot carries the live (pump) counter: the
+ * balance until there is an amount, then what stays available after the request, under one name everywhere. On the
+ * amount step the strip is the pump meter itself, so its gauge takes the place of the step line.
+ */
+export function composerStrip(step: ComposerStep, { available, requested, net, gauge }: {
+  available: number; requested: number | null; net: number | null; gauge?: StripGauge;
+}): ComposerStripModel {
+  const asked = requested != null && Number.isFinite(requested) && requested > 0 ? requested : 0;
+  const label = asked > 0 ? "المتاح بعد الطلب" : step === "amount" ? "المتاح للقبض" : "رصيدك المتاح";
+  const value = Math.max(0, (Math.round(available * 100) - Math.round(asked * 100)) / 100);
+  return { lead: { label, value }, side: { label: "الصافي", value: net }, ...(step === "amount" && gauge ? { gauge } : {}) };
 }
 
 /** The folded step rail: «1/3 · بيانات التسليم». */
@@ -32,8 +40,7 @@ export function keyboardOverlap(frameTop: number, frameHeight: number, keyboardT
 export function focusScrollTarget({ fieldTop, labelSpace, margin, maxScroll }: {
   fieldTop: number; labelSpace: number; margin: number; maxScroll: number;
 }): number {
-  const wanted = Math.max(0, fieldTop - labelSpace - margin);
-  return Math.round(Math.min(wanted, Math.max(0, maxScroll)));
+  return Math.round(Math.min(Math.max(0, fieldTop - labelSpace - margin), Math.max(0, maxScroll)));
 }
 
 /** Expanded mode: scroll as little as possible to keep [top, bottom] (content coordinates) in view. */

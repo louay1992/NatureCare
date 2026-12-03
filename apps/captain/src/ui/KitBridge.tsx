@@ -21,6 +21,8 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     textScale: prefs.font === "large" ? 1.15 : 1,
     // «ليل عميق» keeps a light green for text and its deeper action green for filled surfaces under white text.
     brandFill: colors.action, onGold: colors.onAccent,
+    // The captain's hero card is a navy band with header ink.
+    heroFrom: colors.navy, heroTo: colors.navy, onHero: colors.headerText,
   }), [colors, prefs.cardDensity, prefs.font]);
   return <NatureCareUIProvider theme={theme} reduceMotion={!motion}><ToastProvider topInset={topInset}>{children}</ToastProvider></NatureCareUIProvider>;
 }

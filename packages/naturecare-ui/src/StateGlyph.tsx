@@ -16,7 +16,8 @@ const marks: Record<Meaning, { d: string; length: number }> = {
   info: { d: "M12 11 L12 16.6 M12 7.6 L12 8", length: 12 },
 };
 
-export function StateGlyph({ meaning, size = 24, play = true }: { meaning: Meaning; size?: number; play?: boolean }) {
+/** `color` draws the glyph in another ink (a check on a filled brand thumb); the meaning's own ink otherwise. */
+export function StateGlyph({ meaning, size = 24, play = true, color }: { meaning: Meaning; size?: number; play?: boolean; color?: string }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const ring = useRef(new Animated.Value(reduced || !play ? 1 : 0)).current;
@@ -31,7 +32,7 @@ export function StateGlyph({ meaning, size = 24, play = true }: { meaning: Meani
     run.start();
     return () => run.stop();
   }, [meaning, play, reduced, ring, mark]);
-  const { ink } = meaningColors(theme, meaning);
+  const ink = color ?? meaningColors(theme, meaning).ink;
   const m = marks[meaning];
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
