@@ -17,6 +17,8 @@ export type { TransitionKind } from "./ScreenTransition";
 export { OfferTag } from "./OfferTag";
 export type { OfferTagTone } from "./OfferTag";
 export { Arrival, arrivalTiming } from "./Arrival";
+export { Celebration, celebrationTiming } from "./Celebration";
+export type { CelebrationProps, CelebrationAction, CelebrationArtState } from "./Celebration";
 export { StatePanel } from "./StatePanel";
 export type { StatePanelTone } from "./StatePanel";
 export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefDraftFooter } from "./Preferences";

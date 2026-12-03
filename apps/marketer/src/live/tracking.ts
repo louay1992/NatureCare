@@ -21,6 +21,9 @@ let generation = 0;
 let notePreference = false;
 let configuration: [boolean,boolean,boolean,string,boolean] | undefined;
 let noteWrites = Promise.resolve();
+// The link that launched the app (a notification tapped from a cold start) is opened once per run: the listener is set
+// up again when the shell's handlers change (a wallet lock turned on), and must not reopen the same destination.
+let launchRead = false;
 async function configureNotes() {
   const epoch = generation; const d = await vault.get<DeviceBinding>("device");
   if (epoch !== generation || !d?.binding || !d.owner || (await client.auth.getSession()).data.session?.user.id !== d.owner) return;
@@ -77,7 +80,10 @@ export const tracking = {
     };
     const link = Linking.addEventListener("url", (event) => void handle(event.url).catch(() => {}));
     const received = native.addListener("onTrackingUpdate", () => { if (active) refresh(); });
-    void Linking.getInitialURL().then((url) => { if (url) return handle(url); }).catch(() => {});
+    if (!launchRead) {
+      launchRead = true;
+      void Linking.getInitialURL().then((url) => { if (url) return handle(url); }).catch(() => {});
+    }
     return () => { active = false; link.remove(); received.remove(); };
   },
 };

@@ -1,5 +1,15 @@
-export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" };
+export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" }
+  /** A new club tier: the club opens on «أهدافي» and celebrates `celebrate` (a tier id) unless this phone already did. */
+  | { kind: "club"; tab: "goals"; celebrate?: number };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The title of the notice the server writes with a new club tier's push (club_tier_push migration). */
+export const CLUB_TIER_NOTICE = "أزهر مستوى جديد";
+
+/** Where a club notice opens the club: the new-level notice on «أهدافي», like its push (the celebration still follows
+ * her own programme and this phone's memory); other points notices on the club's first tab. */
+export function clubNoticeFocus(notice: { kind: string; title: string }): "goals" | null {
+  return notice.kind === "points" && notice.title === CLUB_TIER_NOTICE ? "goals" : null;
+}
 
 // Parse only internal marketer destinations. Account and device binding are checked before this is called.
 export function notificationDestination(value: unknown): NotificationDestination | null {
@@ -11,6 +21,12 @@ export function notificationDestination(value: unknown): NotificationDestination
     if (order && !pickup && uuid.test(order)) return { kind: "order", id: order };
     if (pickup && !order && uuid.test(pickup)) return { kind: "pickup", id: pickup };
     if (order || pickup) return null;
+    const club = url.searchParams.get("club");
+    if (club != null) {
+      if (club !== "goals") return null;
+      const tier = url.searchParams.get("celebrate");
+      return tier && /^[1-9][0-9]{0,8}$/.test(tier) ? { kind: "club", tab: "goals", celebrate: Number(tier) } : { kind: "club", tab: "goals" };
+    }
     return url.searchParams.get("notification") === "1" ? { kind: "activity" } : null;
   } catch { return null; }
 }

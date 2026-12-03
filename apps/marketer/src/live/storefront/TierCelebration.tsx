@@ -1,0 +1,249 @@
+// «أزهر مستوى جديد»: the marketer's celebration of a new club tier, in the kit's Celebration window. The hero is the
+// tier's own plant from her garden (same species and colours), replaying its growth while the window is open: seed,
+// sprout, leaves, bud, the flower opening and a burst of gold pollen (the kit's gold ring breathes with each burst), the
+// open flower held for 1.6 s, then it dims (never out of sight, the ground stays) as the seed takes its place for the next
+// replay; after four replays the open flower rests. It pauses while she shares or the app is in the background, and when
+// she is back the replay that was cut short starts again from the seed (counted once, never more than four in all).
+// Reduced motion shows the open flower, still.
+//
+// «شاركي إنجازك» shares an image card drawn off screen and captured: the NatureCare identity (always the NatureCare
+// palette, whatever the app theme), the bloomed plant, «أزهر مستوى … في نادي NatureCare» and the day on the Damascus
+// clock. Never balances, money, phone numbers or other private data. Waiting has its own state on the button; a failure
+// says so in Arabic and the window stays; on the web the image goes to the browser's share, or is downloaded.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Image, Platform, Share, StyleSheet, Text, View } from "react-native";
+import * as Sharing from "expo-sharing";
+import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Ellipse } from "react-native-svg";
+import { captureRef, releaseCapture } from "react-native-view-shot";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Celebration, useToast, type CelebrationArtState } from "@naturecare/ui";
+import { usePalette, useThemeName } from "../../design/Theme";
+import { schemes } from "../../design/palettes";
+import { font } from "../../design/tokens";
+import { EASE_OUT } from "../../design/motion";
+import { GardenPlant, moundEllipse, type PlantColors } from "./GardenPlant";
+import { plantColors } from "./ClubGarden";
+import { plantForm, type Origin, type PlantForm } from "./gardenArt";
+import { sortTiers, type GardenTier, type PlantScript } from "./garden";
+import { celebrationCopy, celebrationLoop, shareCardCopy } from "./celebration";
+
+const mark = require("../../../assets/marketer-mark.png");
+const SEED: PlantScript = { from: 0, steps: [] };
+const OPEN: PlantScript = { from: 1, steps: [] };
+const SHARE = { width: 360, height: 450, scale: 3 } as const;
+const fadeTo = (to: number, duration: number) => withTiming(to, { duration, easing: EASE_OUT, reduceMotion: ReduceMotion.Never });
+
+function useTierArt(tier: GardenTier, tiers: readonly GardenTier[]) {
+  const sorted = useMemo(() => sortTiers(tiers), [tiers]);
+  const index = Math.max(0, sorted.findIndex((t) => t.id === tier.id));
+  return useMemo(() => plantForm(index, Math.max(sorted.length, index + 1)), [index, sorted.length]);
+}
+
+export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidden }: {
+  /** The tier to celebrate; kept on screen while the window leaves. */
+  tier: GardenTier;
+  tiers: readonly GardenTier[];
+  visible: boolean;
+  onClose: () => void;
+  /** The window arrived: the host plays the success haptic (its preference) and remembers the tier as celebrated. */
+  onShown: () => void;
+  onHidden?: () => void;
+}) {
+  const c = usePalette(), night = useThemeName() === "night";
+  const toast = useToast();
+  const form = useTierArt(tier, tiers);
+  const colors = useMemo(() => plantColors(c, night, form.species), [c, night, form.species]);
+  const copy = celebrationCopy(tiers, tier);
+  const [pulse, setPulse] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [card, setCard] = useState<ReturnType<typeof shareCardCopy> | null>(null);
+  const shot = useRef<React.ComponentRef<typeof View>>(null);
+  const ready = useRef<(() => void) | null>(null);
+  const handed = useRef<string[]>([]);
+  const running = useRef(false);
+  const burst = useCallback(() => setPulse((n) => n + 1), []);
+  const release = useCallback(() => {
+    // Files handed to the share sheet are kept until she is back and the window closes: the receiving app may read
+    // them while she composes.
+    for (const uri of handed.current.splice(0)) releaseCapture(uri);
+  }, []);
+  useEffect(() => release, [release]);
+
+  async function share() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setProblem("");
+    let uri: string | undefined, keep = false;
+    try {
+      const loaded = new Promise<void>((resolve) => { ready.current = resolve; setTimeout(resolve, 1500); });
+      setCard(shareCardCopy(tier, Date.now()));
+      await loaded;
+      // Two frames for the card's layout and SVG to paint before it is captured.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (!shot.current) throw Error("card not ready");
+      const text = shareCardCopy(tier, Date.now());
+      uri = await captureRef(shot.current, { format: "png", width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale,
+        result: Platform.OS === "web" ? "data-uri" : "tmpfile" });
+      if (Platform.OS === "web") {
+        const blob = await fetch(uri).then((response) => response.blob());
+        const file = new globalThis.File([blob], text.filename, { type: "image/png" });
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: text.headline, text: text.message });
+        else if (navigator.share) await navigator.share({ title: text.headline, text: text.message });
+        else {
+          const url = URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = text.filename;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          toast.show({ title: "حُفظت صورة إنجازك للتنزيل", meaning: "done" });
+        }
+      } else if (await Sharing.isAvailableAsync()) {
+        keep = true;
+        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "شاركي إنجازك", UTI: "public.png" });
+      } else {
+        await Share.share({ message: text.message });
+      }
+    } catch (error) {
+      const e = error as Error;
+      if (e?.name !== "AbortError" && !/cancel/i.test(e?.message ?? "")) setProblem("تعذّر تجهيز صورة إنجازك. أعيدي المحاولة بعد لحظة.");
+    } finally {
+      if (uri && Platform.OS !== "web") { if (keep) handed.current.push(uri); else releaseCapture(uri); }
+      ready.current = null;
+      setCard(null);
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  const art = useCallback((state: CelebrationArtState) => (
+    <CelebrationPlant form={form} colors={colors} height={state.heroHeight} entered={state.entered} reduced={state.reduced} paused={busy} onBurst={burst} />
+  ), [form, colors, busy, burst]);
+
+  return (
+    <>
+      <Celebration visible={visible} testID="tier-celebration" eyebrow={copy.eyebrow} title={copy.title} body={copy.body} note={copy.next} label={copy.label}
+        art={art} pulse={pulse} problem={problem} onClose={onClose} onShown={onShown}
+        onHidden={() => { release(); setProblem(""); onHidden?.(); }}
+        primary={{ label: "شاركي إنجازك", busy, busyLabel: "نجهّز صورة إنجازك", hint: "يجهّز صورة لإنجازك ويفتح المشاركة", onPress: () => void share(), testID: "celebration-share" }}
+        secondary={{ label: "متابعة", onPress: onClose, testID: "celebration-continue" }} />
+      {card && <ShareCard ref={shot} tier={tier} form={form} copy={card} onReady={() => ready.current?.()} />}
+    </>
+  );
+}
+
+/** The tier's plant, replaying its growth while the window is open (a bloom → hold → fade → seed loop). */
+function CelebrationPlant({ form, colors, height, entered, reduced, paused, onBurst }: {
+  form: PlantForm; colors: PlantColors; height: number; entered: boolean; reduced: boolean;
+  /** Sharing: no replay starts or is spent behind the share sheet. */
+  paused: boolean;
+  onBurst: () => void;
+}) {
+  const loop = useMemo(() => celebrationLoop(), []);
+  const [token, setToken] = useState(0);
+  const [stage, setStage] = useState(0);
+  const [awake, setAwake] = useState(AppState.currentState !== "background");
+  // Hidden until the card has nearly landed; the first replay fades in with the seed. Reduced motion: shown at once.
+  const fade = useSharedValue(reduced ? 1 : 0);
+  // A replay counts once its hold is over. One cut short by a pause (the share sheet, the home screen) starts again from
+  // the seed when she is back and still counts once; when none are left the open flower stays at rest.
+  const played = useRef(0);
+  const started = useRef(false);
+  const width = Math.round(height * 0.9);
+  const origin = useMemo<Origin>(() => ({ x: width / 2, y: height - 14, s: (height - 26) / 120 }), [width, height]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => setAwake(state !== "background"));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (reduced) { cancelAnimation(fade); fade.set(1); return; }
+    if (!entered || played.current >= loop.plays) return;
+    // Paused, the plant stays in full view (a fade under way completes) and nothing new starts.
+    if (paused || !awake) { if (started.current) fade.set(fadeTo(1, loop.fadeIn)); return; }
+    let alive = true;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const later = (ms: number, then: () => void) => { timers.push(setTimeout(() => { if (alive) then(); }, ms)); };
+    const play = (fadeIn: number) => {
+      setToken((n) => n + 1);
+      setStage(0);
+      fade.set(fadeTo(1, fadeIn));
+      // The last replay rests on the open flower.
+      later(loop.cycle - loop.fade, () => { if (++played.current < loop.plays) next(); });
+    };
+    // Between replays the plant dims to a visible floor (never to nothing) and the seed takes its place there.
+    const next = () => {
+      fade.set(fadeTo(loop.floor, loop.fade));
+      later(loop.fade, () => play(loop.fadeIn));
+    };
+    if (started.current) next();
+    else { started.current = true; play(loop.firstIn); }
+    return () => { alive = false; timers.forEach(clearTimeout); cancelAnimation(fade); };
+  }, [entered, reduced, paused, awake, loop, fade]);
+  const style = useAnimatedStyle(() => ({ opacity: fade.get() }));
+  const script = reduced ? OPEN : token > 0 ? loop.script : SEED;
+  return (
+    <View style={{ width, height }}>
+      {/* The ground stays in full view while the plant dims between replays. */}
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill} accessible={false} aria-hidden>
+        <Ellipse {...moundEllipse(origin)} fill={colors.mound} />
+      </Svg>
+      <Animated.View style={style} {...({ dataSet: { stage: String(stage), cycle: String(token) } } as object)}>
+        <GardenPlant form={form} origin={origin} width={width} height={height} colors={colors} script={script} token={reduced ? -1 : token}
+          reduced={reduced} silhouette={false} onBloom={reduced ? undefined : onBurst} onStage={setStage} />
+      </Animated.View>
+    </View>
+  );
+}
+
+/** The shared image: drawn at 360×450 and captured at 3×. NatureCare's own palette, never the app theme. */
+const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: GardenTier; form: PlantForm; copy: ReturnType<typeof shareCardCopy>; onReady: () => void }>(
+  function ShareCard({ form, copy, onReady }, ref) {
+    const p = schemes.nature.palette;
+    const colors = useMemo(() => plantColors(p, false, form.species), [p, form.species]);
+    const origin = useMemo<Origin>(() => ({ x: 90, y: 166, s: 1.18 }), []);
+    // «نادي NatureCare» stays on one line, the brand in its own wordmark face (as in the band above).
+    const brandAt = copy.headline.lastIndexOf(" NatureCare");
+    const lead = brandAt >= 0 ? copy.headline.slice(0, brandAt) + "\u00A0" : copy.headline;
+    return (
+      <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={styles.offscreen}>
+        <View ref={ref} collapsable={false} style={[styles.card, { backgroundColor: "#faf4e5" }]}>
+          <LinearGradient colors={[p.heroFrom, p.heroTo]} style={styles.band}>
+            <View style={styles.brandRow}>
+              <Image source={mark} style={styles.mark} onLoad={onReady} onError={onReady} accessibilityIgnoresInvertColors />
+              <Text style={[styles.wordmark, { color: p.goldSoft }]}>NatureCare</Text>
+            </View>
+            <View style={[styles.medallion, { backgroundColor: "#faf4e5", borderColor: p.gold }]}>
+              <GardenPlant form={form} origin={origin} width={180} height={180} colors={colors} script={OPEN} token={0} reduced silhouette={false} />
+            </View>
+          </LinearGradient>
+          <View style={styles.copy}>
+            <Text style={[styles.eyebrow, { color: p.goldInk, backgroundColor: p.goldSoft }]}>أزهر مستوى جديد</Text>
+            <Text style={[styles.headline, { color: p.brandDeep }]}>
+              {lead}{brandAt >= 0 && <Text style={styles.headlineBrand}>NatureCare</Text>}
+            </Text>
+            <View style={[styles.rule, { backgroundColor: p.gold }]} />
+            <Text style={[styles.date, { color: p.inkSoft }]}>{copy.date}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  });
+
+const styles = StyleSheet.create({
+  offscreen: { position: "absolute", top: 0, left: -10000, width: SHARE.width, height: SHARE.height },
+  card: { width: SHARE.width, height: SHARE.height, overflow: "hidden" },
+  band: { height: 268, alignItems: "center", paddingTop: 18, gap: 14 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  mark: { width: 34, height: 34, borderRadius: 8 },
+  wordmark: { fontFamily: font.wordmark, fontSize: 24, lineHeight: 32, letterSpacing: 0.3, writingDirection: "ltr" },
+  medallion: { width: 196, height: 196, borderRadius: 98, borderWidth: 3, alignItems: "center", justifyContent: "center", overflow: "hidden", paddingTop: 4 },
+  copy: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 8 },
+  eyebrow: { fontFamily: font.bold, fontSize: 13, lineHeight: 20, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 999, overflow: "hidden", textAlign: "center", writingDirection: "rtl" },
+  headline: { fontFamily: font.bold, fontSize: 21, lineHeight: 32, textAlign: "center", writingDirection: "rtl" },
+  headlineBrand: { fontFamily: font.wordmark, fontSize: 22, letterSpacing: 0.2 },
+  rule: { width: 36, height: 2, borderRadius: 1 },
+  date: { fontFamily: font.regular, fontSize: 14, lineHeight: 22, textAlign: "center", writingDirection: "rtl" },
+});
