@@ -100,7 +100,7 @@ Investment entry kinds (`invest_entries.kind`), with sign:
 
 When `enabled` is false only `enabled`, `eligible`, `reason`, `role`, `currency` are present. The exception is a person
 who still has money, an active participation or an open deposit request here: she also gets `"stopped": true`,
-`wallet`, `financial`, `as_of` and `features` (everything false except `transfers`, which follows its own switch), so
+`wallet`, `financial`, `positions`, `rules`, `as_of` and `features` (everything false except `transfers`, which follows its own switch), so
 the app shows a limited hub: her figures, statement, participations, deposit requests (cancel only) and the transfer
 back to her financial account. Anything that brings new money in answers `NC403`.
 

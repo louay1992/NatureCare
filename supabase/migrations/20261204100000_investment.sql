@@ -227,7 +227,11 @@ begin
     return base || jsonb_build_object('stopped', true,
       'features', jsonb_build_object('selected', false, 'collective', false, 'baskets', false, 'transfers', s.transfers_enabled,
         'cash_deposit', false, 'shamcash', false),
-      'wallet', w, 'financial', jsonb_build_object('available', naturecare_private.ledger_balance(me)), 'as_of', now());
+      'wallet', w, 'financial', jsonb_build_object('available', naturecare_private.ledger_balance(me)),
+      'positions', naturecare_private.invest_position_figures(me) - 'held' - 'active_principal' - 'recovered_principal' - 'realized_profit',
+      'rules', jsonb_build_object('team_policy', s.team_sales_policy, 'allocation', s.allocation_policy, 'settlement', 'daily',
+        'timezone', 'Asia/Damascus', 'pending_decisions', true),
+      'as_of', now());
   end if;
   return base || jsonb_build_object(
     'features', jsonb_build_object('selected', s.selected_enabled, 'collective', s.collective_enabled, 'baskets', s.baskets_enabled,
