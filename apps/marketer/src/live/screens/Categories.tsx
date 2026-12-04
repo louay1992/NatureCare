@@ -13,6 +13,7 @@ import { coverOf } from "../parts";
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
+import { BrandIcon, useIconStyle } from "../../design/icons";
 
 function CategoryPhoto({ image, fallback, label, style }: { image?: string; fallback?: string; label: string; style?: StyleProp<ViewStyle> }) {
   const color = usePalette();
@@ -22,7 +23,7 @@ function CategoryPhoto({ image, fallback, label, style }: { image?: string; fall
   return <View style={[styles.picture, style]}>
     {source ? <Image key={source} source={source} style={StyleSheet.absoluteFill} contentFit="cover"
       accessibilityLabel={label} cachePolicy="memory-disk" onError={() => setFailed((previous) => [...previous, source])} />
-      : <Layers3 size={28} color={color.brand} />}
+      : <BrandIcon name="layers" selected={false} classic={{ draw: () => <Layers3 size={28} color={color.brand} /> }} size={28} color={color.brand} testID="brand-icon-layers-category" />}
   </View>;
 }
 
@@ -37,6 +38,9 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
   const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const [query, setQuery] = useState("");
+  // «متحرّك وتفاعلي»: each focus of the search field sweeps its lens (at most once per 1.2 s).
+  const animated = useIconStyle() === "animated";
+  const [focusCount, setFocusCount] = useState(0);
   const rows = useMemo(() => {
     const inventory = new Map<string, { count: number; image?: string }>();
     for (const product of catalog.products) {
@@ -57,31 +61,40 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
       styles.tile, layout === "list" ? styles.listTile : layout === "rail" ? { width: railWidth } : single ? styles.wide : styles.grid,
       pressed && styles.pressed,
     ]}>
-    <CategoryPhoto key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
-      style={layout === "list" ? styles.thumb : undefined} />
-    <View style={styles.text}>
-      <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
-      <Txt kind="caption" tone="soft">{item.count === 1 ? "منتج واحد" : `${item.count} منتجات`}</Txt>
-    </View>
-    {layout === "list" && <ArrowLeft color={color.brand} size={18} />}
+    {({ pressed }) => <>
+      <CategoryPhoto key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
+        style={layout === "list" ? styles.thumb : undefined} />
+      <View style={styles.text}>
+        <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
+        <Txt kind="caption" tone="soft">{item.count === 1 ? "منتج واحد" : `${item.count} منتجات`}</Txt>
+      </View>
+      {layout === "list" && <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft color={color.brand} size={18} /> }} size={18} color={color.brand} pressed={pressed} />}
+    </>}
   </Pressable>);
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     {offersEntry}
-    <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery} />
+    <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery}
+      onFocus={animated ? () => setFocusCount((count) => count + 1) : undefined}
+      leading={({ ink }) => <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={18} strokeWidth={1.8} color={ink} aria-hidden /> }}
+        size={18} color={ink} testID="brand-icon-search-categories" />} />
     <View style={styles.toolbar}>
       <Pressable accessibilityRole="button" accessibilityLabel="كل المنتجات" onPress={() => browse("")}
         style={({ pressed }) => [styles.allProducts, pressed && styles.pressed]}>
-        <ShoppingBag size={18} color={color.brand} aria-hidden />
-        <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
-        <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
-        <ArrowLeft size={16} color={color.brand} aria-hidden />
+        {({ pressed }) => <>
+          <BrandIcon name="layers" selected={false} pressed={pressed} classic={{ draw: () => <ShoppingBag size={18} color={color.brand} aria-hidden /> }}
+            size={18} color={color.brand} testID="brand-icon-layers-all-products" />
+          <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
+          <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
+          <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} pressed={pressed} />
+        </>}
       </Pressable>
       <View style={styles.control} accessible accessibilityRole="radiogroup" accessibilityLabel="طريقة عرض التصنيفات">
         {(Object.keys(layouts) as CategoryLayout[]).map((option) => <Pressable key={option} accessible importantForAccessibility="yes" accessibilityRole="radio"
           accessibilityLabel={layouts[option]} accessibilityState={{ checked: option === layout }} aria-checked={option === layout} onPress={() => setLayout(option)}
           style={({ pressed }) => [styles.layoutOption, option === layout && styles.layoutSelected, pressed && styles.pressed]}>
-          {({ pressed }) => <MotionIcon icon={layoutIcons[option]} selected={option === layout} pressed={pressed}
-            size={18} color={option === layout ? color.onBrand : color.inkSoft} />}
+          {({ pressed }) => <BrandIcon name="layout" layout={option} selected={option === layout} size={18} color={option === layout ? color.onBrand : color.inkSoft} testID={`brand-icon-layout-${option}`}
+            classic={{ draw: () => <MotionIcon icon={layoutIcons[option]} selected={option === layout} pressed={pressed}
+              size={18} color={option === layout ? color.onBrand : color.inkSoft} /> }} />}
         </Pressable>)}
       </View>
     </View>

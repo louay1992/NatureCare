@@ -101,6 +101,14 @@ export function clearUnlock() {
 
 export type LocalLocks = { app: boolean; wallet: boolean; payout: boolean };
 export const noLocks = { app: false, wallet: false, payout: false };
+/** Web reviews only: the browser has no device locks, so a review stands in the payout lock (the one lock that leaves
+ *  the web build usable) with `window.__naturecareLocksReview = { payout: true }`, set before she signs in. Unset
+ *  (always, outside a review), no locks, as before. It can only add a lock, never remove one; never on the phone. */
+export function webReviewLocks(): LocalLocks {
+  if (Platform.OS !== "web") return noLocks;
+  const review = (globalThis as unknown as { __naturecareLocksReview?: { payout?: unknown } }).__naturecareLocksReview;
+  return { ...noLocks, payout: review?.payout === true };
+}
 export async function confirmOnDevice(reason: string) {
   if (Platform.OS === "web") return false;
   const result = await LocalAuthentication.authenticateAsync({

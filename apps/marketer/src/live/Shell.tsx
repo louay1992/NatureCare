@@ -1,7 +1,7 @@
 import { diagnosticContext } from "../diagnostics";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -27,7 +27,9 @@ import { confirmOnDevice } from "./authProtection";
 import type { Protection } from "./screens/Protection";
 import { useSales } from "./sales";
 import { CartButton, CartStateMark, needsFollowUp } from "./parts";
-import { IconRuntime, bagHints, staggerDelay, useVisit } from "../design/icons";
+import { IconRuntime, bagHints, bagTarget, favoriteHints, flightTarget, restoreFavorite, staggerDelay, useIconStyle, useVisit } from "../design/icons";
+import { initialLogout, logoutReducer } from "../design/icons/account-states";
+import { LogoutIcon } from "../design/icons/LogoutIcon";
 import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
@@ -123,11 +125,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   function animateCart(origin?: CartOrigin) {
     if (!origin || !cartTarget.current || !rootView.current) return;
     bagHints.emit({ type: "flight", at: Date.now() });
-    cartTarget.current.measureInWindow((x, y, width) => {
+    // «متحرّك وتفاعلي»: the bag's own drawing is the target, so the thumbnail lands inside the bag, not between it and
+    // «السلة». Classic keeps the button as its target, exactly as before (flightTarget).
+    const drawing = bagTarget.get();
+    (drawing ?? cartTarget.current).measureInWindow((x, y, width, height) => {
       rootView.current?.measureInWindow((left, top) => {
         if (!mounted.current) return;
         setFlight({ origin: { ...origin, x: origin.x - left, y: origin.y - top },
-          x: x - left + width / 2 - origin.size / 2, y: y - top });
+          ...flightTarget({ x, y, width, height }, { left, top }, origin.size, drawing ? "drawing" : "button") });
       });
     });
   }
@@ -149,6 +154,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [storefrontOpen, setStorefrontOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  // Her sign-out as the sheet runs it, for the animated door: it completes only after a confirmed sign-out succeeded.
+  const [leaving, dispatchLeaving] = useReducer(logoutReducer, initialLogout);
+  const animatedIcons = useIconStyle() === "animated";
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false, storefront: readStorefrontOptions() });
   const [busy, setBusy] = useState(false);
@@ -561,14 +569,31 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       else go(destination.value);
     }
   }
-  const toggleFav = (id: string) => savePrefs({ ...prefs, favorites: prefs.favorites.includes(id) ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] });
+  const toggleFav = (id: string) => {
+    const wasOn = prefs.favorites.includes(id);
+    const next = { ...prefs, favorites: wasOn ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] };
+    setPrefs(next);
+    // The heart follows the list at once (a reversible choice); the animated one shows success only when the save
+    // resolves. A save that fails puts that product back as it was (every other change kept), and says so; the
+    // animated heart rolls back with a refusal.
+    persistPreferences(next).then(() => {
+      if (mounted.current) favoriteHints.emit({ type: "saved", id, on: !wasOn, at: Date.now() });
+    }, () => {
+      if (!mounted.current) return;
+      favoriteHints.emit({ type: "failed", id, at: Date.now() });
+      setPrefs((current) => ({ ...current, favorites: restoreFavorite(current.favorites, id, wasOn) }));
+      toast.show({ title: "تعذّر حفظ المفضلة", message: "بقي المنتج كما كان. حاولي مجدداً.", meaning: "problem", durationMs: 3200 });
+    });
+  };
 
   function closeLogout() {
+    dispatchLeaving({ type: "close" });
     setLogoutOpen(false);
     setDraftSaveFailed(false);
     setError("");
   }
   function confirmLogout(skipDraft = false) {
+    dispatchLeaving({ type: "confirm" });
     void run(async () => {
       if (!skipDraft) {
         try { await sales.flushDraft(); }
@@ -578,7 +603,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         }
       }
       await logout();
-    });
+    }).then((ok) => { if (mounted.current) dispatchLeaving({ type: "result", ok }); });
   }
 
 
@@ -644,7 +669,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             browse={browse} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top && browsingProducts ? "flex" : "none" }}>
-          <CatalogScreen key={catalogueVisit} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && browsingProducts && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} openCategories={() => setBrowsingProducts(false)} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
@@ -657,7 +682,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
           {!top && tab === "account" && <UpdateNotice settings />}
           <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "goals", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
-            onRefresh={() => void run(refresh)} onLogout={() => { setError(""); setLogoutOpen(true); }} busy={busy} version={version}
+            onRefresh={() => (locked.current ? null : run(refresh))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
+            secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
@@ -777,7 +803,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           : <Txt tone="soft">سجّلي الدخول مجدداً للعودة إلى طلباتك وحسابك.</Txt>}
         {!!error && <Banner tone="danger" message={error} />}
         <Button title="البقاء" onPress={closeLogout} disabled={busy} />
-        <Button title="تسجيل الخروج" onPress={() => confirmLogout()} variant="danger" loading={busy} />
+        <Button title="تسجيل الخروج" onPress={() => confirmLogout()} variant="danger" loading={busy}
+          loadingIcon={animatedIcons ? <LogoutIcon phase={leaving.phase} seq={leaving.seq} size={22} color={color.danger} halo={color.dangerSoft} testID="brand-logout-leaving" /> : undefined} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
     </View></FeedbackProvider>

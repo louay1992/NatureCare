@@ -1,5 +1,5 @@
 // «حقيبة NatureCare الحيّة» (brief §6). The handle (the basket's handles, the box's lid) moves on its own pivot; the body
-// carries weight: it sits deeper and darker with items, light when empty. One small gold leaf is the plant touch. The
+// carries weight: it sits deeper and darker with items, light when empty. One small leaf, in the bag's own ink, is the plant touch. The
 // cart shape she chose («أيقونة السلة») picks the drawing; the motion is the same for the three. See bag.ts for the
 // event → state → motion → settle map. Inside the checkout the same bag waits, confirms or refuses an order send.
 import React, { useEffect, useReducer, useRef, useState } from "react";
@@ -233,7 +233,7 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
           <Drawn d={drawing.body} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color}
             fillOpacity={tintOpacity * (full ? 2 : 1)} animatedProps={bodyProps} />
           {drawing.details && <Path d={drawing.details} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />}
-          {order !== "failed" && <Drawn d={drawing.leaf} fill={palette.gold} stroke={color} strokeWidth={1} strokeLinejoin="round" opacity={order === "sent" ? 0 : 1} animatedProps={leafProps} />}
+          {order !== "failed" && <Drawn d={drawing.leaf} fill={color} fillOpacity={tintOpacity} stroke={color} strokeWidth={1} strokeLinejoin="round" opacity={order === "sent" ? 0 : 1} animatedProps={leafProps} />}
           {!accent && <Drawn d={drawing.body} stroke={palette.danger} strokeWidth={familyStroke} strokeLinejoin="round" fill={palette.danger}
             strokeOpacity={0} fillOpacity={0} animatedProps={alarmProps} />}
           {order === "failed" && <>

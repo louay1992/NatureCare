@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
+import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
@@ -23,29 +23,54 @@ import { useDraft } from "@naturecare/ui";
 import { priceDisplayLabels } from "../storefront/pricing";
 import type { StorefrontOptions } from "../storefront/preferences";
 import { notificationProblem } from "../notificationProblem";
+import { BrandIcon, useAppActive, useIconStyle, useVisit } from "../../design/icons";
+import type { AccountIconOptions } from "../../design/icons/account-brand";
+import { createRowStage, RowStageProvider, useRowMotion } from "../../design/icons/rows";
+import { alertMode, alertsReducer, initialAlerts, initialRefresh, refreshReducer, themeDot, type LogoutState } from "../../design/icons/account-states";
+import { themeNames } from "../../design/palettes";
+import { deliveredCustomers } from "../storefront/orderHistory";
+import { SIMULATED_PUSH_STATUS } from "../storefront/NotificationBell";
 
-// One settings row: icon, title, optional detail, and a chevron when it opens something.
-function SettingsRow({ icon: Icon, title, label, detail, value, onPress, danger, busy, trailing }: {
+type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P, "entrance" | "pre" | "seen"> : never : never;
+
+// One settings row: icon, title, optional detail, and a chevron when it opens something. With `brand`, «متحرّك وتفاعلي»
+// draws the family's icon in the same box (entering once per visit when the row is first seen, see rows.tsx);
+// «كلاسيكي» keeps exactly the icon and chevron below.
+function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label, detail, value, onPress, danger, busy, trailing }: {
   icon: LucideIcon; title: string; label?: string; detail?: string; value?: string; onPress?: () => void; danger?: boolean; busy?: boolean; trailing?: React.ReactNode;
+  /** The row's icon in both styles (BrandIcon). */
+  brand?: RowBrand;
+  /** Its key in the visit's entrance memory (defaults to the icon's name). */
+  item?: string;
+  /** «متحرّك وتفاعلي» only: the icon itself shows this row's waiting, so the spinner does not replace the trailing. */
+  quietBusy?: boolean;
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const animated = useIconStyle() === "animated" && !!brand;
+  const anchor = useRef<React.ComponentRef<typeof View>>(null);
+  const motion = useRowMotion(animated ? item ?? brand?.name : undefined, anchor);
   const tint = danger ? color.danger : color.brand;
-  const body = (
+  const body = (pressed: boolean) => (
     <>
-      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}><Icon size={19} color={tint} /></View>
+      <View ref={anchor} style={[styles.rowIcon, danger && styles.rowIconDanger]}>{brand
+        ? <BrandIcon {...brand} {...motion} classic={{ draw: () => <Icon size={19} color={tint} /> }} size={20} color={tint}
+            halo={danger ? color.dangerSoft : color.brandSoft} pressed={pressed} />
+        : <Icon size={19} color={tint} />}</View>
       <View style={styles.rowText}>
         <Txt style={danger ? [styles.bold, { color: color.danger }] : styles.bold} numberOfLines={2}>{title}</Txt>
         {!!detail && <Txt kind="caption" tone="soft" numberOfLines={2}>{detail}</Txt>}
       </View>
       {!!value && <Txt kind="small" tone="brand" style={styles.bold} numberOfLines={1}>{value}</Txt>}
-      {busy ? <ActivityIndicator color={color.brand} /> : trailing ?? (onPress && <ChevronLeft size={18} color={color.inkSoft} />)}
+      {busy && !(animated && quietBusy) ? <ActivityIndicator color={color.brand} /> : trailing ?? (onPress && (brand
+        ? <BrandIcon name="chevron" classic={{ draw: () => <ChevronLeft size={18} color={color.inkSoft} /> }} size={18} color={color.inkSoft} pressed={pressed} />
+        : <ChevronLeft size={18} color={color.inkSoft} />))}
     </>
   );
-  if (!onPress) return <View style={styles.row} accessible={!trailing} accessibilityLabel={trailing ? undefined : [title, value, detail].filter(Boolean).join("، ")}>{body}</View>;
+  if (!onPress) return <View style={styles.row} accessible={!trailing} accessibilityLabel={trailing ? undefined : [title, value, detail].filter(Boolean).join("، ")}>{body(false)}</View>;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ busy }} disabled={busy} onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>{body}</Pressable>
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>{({ pressed }) => body(pressed)}</Pressable>
   );
 }
 
@@ -62,7 +87,7 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ owner = "", active = true, openGoals, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard }: {
+export function AccountScreen({ owner = "", active = true, openGoals, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
@@ -72,13 +97,44 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
   openRewards?: () => void;
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
-  onRefresh: () => void; onLogout: () => void; busy: boolean; version: string;
+  /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
+   *  warning); null when the press was turned away because another operation is running (no result at all). */
+  onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
+  /** A protection of this phone is really on (the animated profile icon shows its lock only then). */
+  secured?: boolean;
+  /** The colours she applied (not a preview): the animated palette's gold dot stands on them. */
+  appliedTheme?: string;
+  /** Her sign-out as the confirmation sheet runs it (the animated door only completes after a confirmed success). */
+  leaving?: LogoutState;
 }) {
   const color = usePalette();
   const styles = useStyles();
+  // «متحرّك وتفاعلي»: the rows enter once per real visit when first seen, in one wave (rows.tsx). Classic: nothing.
+  const animatedIcons = useIconStyle() === "animated";
+  const visitCount = useVisit("account", active);
+  const appActive = useAppActive();
+  const [stage] = useState(createRowStage);
+  const scrollRef = useRef<React.ComponentRef<typeof RankScrollView>>(null);
+  const rowsLive = animatedIcons && active && appActive;
+  const visit = visitCount ? `account:${visitCount}` : undefined;
+  useEffect(() => { stage.setScroll(() => scrollRef.current); stage.set(visit, rowsLive); }, [stage, visit, rowsLive]);
+  useEffect(() => () => stage.stop(), [stage]);
+  const stageValue = useMemo(() => (animatedIcons ? { stage, visit, live: rowsLive } : null), [animatedIcons, stage, visit, rowsLive]);
+  const customerPhones = useMemo(() => deliveredCustomers(orders).map((customer) => customer.phone), [orders]);
+  // Her refresh from this row: the animated icon turns only while it runs, then checks or keeps a warning until the next
+  // try. A press turned away (another operation runs) shows no result. Text and announcements are classic's, unchanged.
+  const [refreshState, dispatchRefresh] = useReducer(refreshReducer, initialRefresh);
+  const refreshRun = useRef(0);
+  const refreshNow = () => {
+    const asked = onRefresh();
+    if (!animatedIcons || !asked) return;
+    const id = ++refreshRun.current;
+    dispatchRefresh({ type: "start", id });
+    void asked.then((ok) => dispatchRefresh({ type: "end", id, ok }), () => dispatchRefresh({ type: "end", id, ok: false }));
+  };
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
   const wallet = overview.wallet;
@@ -99,17 +155,19 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   const shortcutsFirst = storefront.accountLayout === "shortcuts";
   const earnings = (
     <SettingsGroup title="أرباحي">
-      <SettingsRow icon={Wallet} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
+      <SettingsRow icon={Wallet} brand={{ name: "wallet", balance: wallet?.balance, hidden: hideAmounts || amountsLocked }} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
-      <SettingsRow icon={ReceiptText} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
-      <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} onPress={openProgramme} />
-      {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
+      <SettingsRow icon={ReceiptText} brand={{ name: "receipt" }} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
+      <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} brand={{ name: "gift" }} onPress={openProgramme} />
+      {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} brand={{ name: "trend" }} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
     </SettingsGroup>
   );
-  const customers = <SettingsRow icon={Users} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
+  const customers = <SettingsRow icon={Users} brand={{ name: "customers", customers: customerPhones }} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
     <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
-    <RankScrollView contentContainerStyle={styles.page}>
+    <RowStageProvider value={stageValue}>
+    <RankScrollView ref={scrollRef} contentContainerStyle={styles.page} scrollEventThrottle={animatedIcons ? 100 : undefined}
+      onScroll={animatedIcons ? stage.tick : undefined} onLayout={animatedIcons ? stage.tick : undefined} onContentSizeChange={animatedIcons ? stage.tick : undefined}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
@@ -118,27 +176,29 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">
-        <SettingsRow icon={UserRound} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
+        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
         {!shortcutsFirst && customers}
       </SettingsGroup>
       <Notifications />
-      {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}
+      {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} brand={{ name: "wallet" }} item="wallet-personal" title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}
       <SettingsGroup title="التفضيلات">
-        <SettingsRow icon={Palette} title="مظهر التطبيق" onPress={appearance} />
-        <SettingsRow icon={SlidersHorizontal} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />
-        <SettingsRow icon={LayoutGrid} title="تخصيص بطاقات الرئيسية" onPress={customize} />
-        <SettingsRow icon={EyeOff} title="إخفاء المبالغ والأرباح" detail={amountsLocked ? "المبالغ مخفية أيضاً بسبب قفل المحفظة" : undefined} trailing={
+        <SettingsRow icon={Palette} brand={{ name: "palette", theme: appliedTheme ?? "nature", dot: themeDot(appliedTheme ?? "nature", themeNames) }} title="مظهر التطبيق" onPress={appearance} />
+        <SettingsRow icon={SlidersHorizontal} brand={{ name: "sliders", options: storefront }} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />
+        <SettingsRow icon={LayoutGrid} brand={{ name: "grid" }} title="تخصيص بطاقات الرئيسية" onPress={customize} />
+        <SettingsRow icon={EyeOff} brand={{ name: "amounts", closed: hideAmounts || amountsLocked }} title="إخفاء المبالغ والأرباح" detail={amountsLocked ? "المبالغ مخفية أيضاً بسبب قفل المحفظة" : undefined} trailing={
           <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
       <SettingsGroup>
-        <SettingsRow icon={RefreshCw} title="تحديث بيانات الحساب والكتالوج" busy={busy} onPress={onRefresh} />
-        <SettingsRow icon={LogOut} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
+        <SettingsRow icon={RefreshCw} brand={{ name: "refresh", state: refreshState }} quietBusy={refreshState.phase === "loading"} title="تحديث بيانات الحساب والكتالوج"
+          busy={busy} onPress={refreshNow} />
+        <SettingsRow icon={LogOut} brand={{ name: "logout", phase: leaving?.phase, seq: leaving?.seq }} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
       </SettingsGroup>
       <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
       {cardOpen && <CardSettings current={storefront.accountCard} save={saveCard} close={() => setCardOpen(false)}
         preview={(options) => <ProfileCard preview profile={profile} photo={photo} overview={overview} options={options} rank={rankView} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />} />}
     </RankScrollView>
+    </RowStageProvider>
     </RankStage>
   );
 }
@@ -196,12 +256,23 @@ function Notifications() {
   const [error, setError] = useState("");
   const [retryEnabled, setRetryEnabled] = useState(false);
   const running = useRef(false);
+  // The animated bell of this row: the real binding, the waiting while the phone answers, the answer.
+  const [alerts, dispatchAlerts] = useReducer(alertsReducer, undefined, () => initialAlerts());
   useEffect(() => {
     let active = true;
-    const inspect = () => { void push.status().then((s) => { if (active) { setState(s); pushStatus.set(s); } }).catch(() => {}); };
+    const inspect = () => { void push.status().then((s) => { if (active) { setState(s); pushStatus.set(s); dispatchAlerts({ type: "status", mode: alertMode(s) }); } }).catch(() => {}); };
     inspect();
     const listener = AppState.addEventListener("change", (status) => { if (status === "active") inspect(); });
-    return () => { active = false; listener.remove(); };
+    // Web reviews only (the browser has no notifications): the review stands in the phone's state. The event carries
+    // it, as for the header bell (which sets the shared status itself, so this row never overwrites it).
+    const web = globalThis as unknown as { addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
+    const simulate = (event: Event) => {
+      const detail = (event as CustomEvent<{ configured?: unknown; bound?: unknown; permission?: unknown }>).detail;
+      const s = { configured: detail?.configured === true, bound: detail?.bound === true, permission: String(detail?.permission ?? "unavailable") };
+      if (active) { setState(s); dispatchAlerts({ type: "status", mode: alertMode(s) }); }
+    };
+    if (Platform.OS === "web") web.addEventListener?.(SIMULATED_PUSH_STATUS, simulate);
+    return () => { active = false; listener.remove(); if (Platform.OS === "web") web.removeEventListener?.(SIMULATED_PUSH_STATUS, simulate); };
   }, []);
   const toggle = async (enabled = !state?.bound) => {
     if (running.current) return;
@@ -209,16 +280,21 @@ function Notifications() {
     setBusy(true);
     setError("");
     setRetryEnabled(enabled);
+    dispatchAlerts({ type: "start", enable: enabled });
+    let ok = true;
+    let mode = alertMode(state);
     try {
       if (enabled) await push.enable();
       else await push.disable();
     } catch (e) {
+      ok = false;
       setError(notificationProblem(e));
     } finally {
       // Native cleanup can complete before a later surface update fails. Show the
       // actual binding, and retry the requested operation rather than flipping it.
       // The animated bell shows the same state (muted, or refused by the phone).
-      await push.status().then((s) => { setState(s); pushStatus.set(s); }).catch(() => {});
+      await push.status().then((s) => { setState(s); pushStatus.set(s); mode = alertMode(s); }).catch(() => {});
+      dispatchAlerts({ type: "end", ok, mode });
       running.current = false;
       setBusy(false);
     }
@@ -229,7 +305,7 @@ function Notifications() {
   return (
     <View style={{ gap: space.xs }}>
       <SettingsGroup title="الإشعارات">
-        <SettingsRow icon={Bell} title="إشعارات الطلبات" detail={detail} busy={busy} trailing={
+        <SettingsRow icon={Bell} brand={{ name: "orderAlerts", state: alerts }} quietBusy title="إشعارات الطلبات" detail={detail} busy={busy} trailing={
           <Switch accessibilityLabel="إشعارات الطلبات" disabled={!state?.configured || busy} value={!!state?.bound}
             onValueChange={() => void toggle()} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>

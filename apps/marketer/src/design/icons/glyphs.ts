@@ -5,8 +5,10 @@
 // Family rules:
 //   - one stroke weight (familyStroke), round caps and joins, corners of about 2 units;
 //   - a flat front view, no perspective tricks;
-//   - colour logic 60/30/10: the line in the icon's ink, a soft tint of that same ink inside the main body (30%), and
-//     one small gold detail per icon (10%): the gear's hub, the bell's clapper, the bag's leaf, the eye's pupil;
+//   - colour logic 60/30/10: the line in the icon's ink and a soft tint of that same ink inside the body and its small
+//     details (the gear's hub, the bell's clapper, the bag's leaf, the eye's pupil). An icon at rest is one ink. Gold (the
+//     10%) only marks a state: approved colours, a chosen slot, a knob that changed, a new customer, the active tab, an
+//     item in the cart, a save that succeeded;
 //   - details stay at least 1.5 units apart so they survive 20 dp.
 // Path lengths are measured once (Chromium getTotalLength) and written here: react-native-svg 15 ignores pathLength on
 // native. A drawn line uses dasharray [L, L + 3] and offset (L + 1.5)·(1 − p), so the round cap leaves no dot at p = 0.

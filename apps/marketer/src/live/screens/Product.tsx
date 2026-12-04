@@ -4,7 +4,7 @@ import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
-import { themedStyles } from "../../design/Theme";
+import { themedStyles, usePalette } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
@@ -162,6 +162,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   open: (product: Product) => void;
 }) {
   const styles = useStyles();
+  const color = usePalette();
   const { source, ...purchase } = usePurchase(product, current, remembered, save);
   const [expanded, setExpanded] = useState(memory?.expanded ?? false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -197,7 +198,8 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
-          <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite} />
+          <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
+            brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />
         </View>
         <View style={styles.priceBar}>
           <View style={styles.flex}>

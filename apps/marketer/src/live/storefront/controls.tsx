@@ -4,12 +4,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
-import { BrandIcon, type BrandIconProps } from "../../design/icons";
+import { BrandIcon, useIconMotion, useIconStyle, type BrandIconProps } from "../../design/icons";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 
-import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -55,6 +55,44 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
     </Pressable>
   );
 }
+
+/** The search field's × («مسح البحث»). «كلاسيكي»: shown while there is text, exactly as before. «متحرّك وتفاعلي»: a tap
+ *  empties the field at once, then the × erases over the already empty field (its strokes turn a quarter while it
+ *  shrinks and fades, 150 ms) and is gone; typing again brings it back whole. Reduced motion: it goes with the text. */
+export function SearchClear({ query, clear }: { query: string; clear: () => void }) {
+  const color = usePalette();
+  const animated = useIconStyle() === "animated";
+  const { reduced, active } = useIconMotion();
+  const [erasing, setErasing] = useState(0);
+  const gone = useSharedValue(0);
+  // The × fades as it turns, holding its ink early (opacity falls with the square) so the turn reads over the field.
+  const fade = useAnimatedStyle(() => {
+    const g = gone.get();
+    return { opacity: 1 - g * g, transform: [{ scale: 1 - 0.4 * g }] };
+  });
+  useEffect(() => {
+    if (!erasing) return;
+    // Started in the same commit as the ×'s turn (ClearGlyph's `clears`), so the two run together.
+    gone.set(withTiming(1, { duration: eraseMs - 10, easing: Easing.linear, reduceMotion: ReduceMotion.System }));
+    const timer = setTimeout(() => setErasing(0), eraseMs);
+    return () => clearTimeout(timer);
+  }, [erasing, gone]);
+  useEffect(() => { if (query) { cancelAnimation(gone); gone.set(0); } }, [query, gone]);
+  if (!animated) return query ? <IconButton icon={X} label="مسح البحث" onPress={clear} /> : null;
+  const shown = Boolean(query);
+  if (!shown && !erasing) return null;
+  return (
+    <Animated.View style={fade} pointerEvents={shown ? "auto" : "none"} aria-hidden={!shown} accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>
+      <IconButton icon={X} label="مسح البحث" brand={{ name: "clear", size: 20, color: color.ink, clears: erasing }} onPress={() => {
+        clear();
+        if (reduced || !active) return;
+        setErasing((count) => count + 1);
+      }} />
+    </Animated.View>
+  );
+}
+const eraseMs = 160;
 
 // Closes the sheet it is used in (body or footer), with its animation, skipping `holdClose` (e.g. «الخروج دون حفظ» in its footer).
 const SheetClose = createContext<() => void>(() => undefined);

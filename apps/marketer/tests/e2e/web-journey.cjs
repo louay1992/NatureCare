@@ -54,6 +54,8 @@ const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-s
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-payment.cjs").createPaymentFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
+// The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
+const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
 const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 const brandAsks = [];
@@ -77,6 +79,8 @@ Object.assign(club, { voucher_schema: 1, vouchers: [
 ] });
 // «اللقب الحي» (review-rank.cjs): the club with the four default ranks and level points it changes during the review.
 const rankReview = process.env.REVIEW_RANK === "1" ? require("./review-rank.cjs").createRankFixture(club) : null;
+// «نمط الأيقونات» phase 2 (review-icons-products.cjs): products, tab bar and preview tools in both icon styles.
+const iconsProductsReview = process.env.REVIEW_ICONS_PRODUCTS === "1" ? require("./review-icons-products.cjs").createIconsProductsFixture(catalog) : null;
 const voucherCalls = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 const server = http.createServer((q, r) => {
@@ -118,7 +122,9 @@ const server = http.createServer((q, r) => {
     if (paymentReview?.route(r, u, j)) return;
     if (placeReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
+    if (iconsProductsReview?.route(r, u, j)) return;
     if (iconsReview?.route(r, u, j)) return;
+    if (accountIconsReview?.route(r, u, j, { catalog, orders: () => orders })) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
       assert.equal(event.app, 'marketer');
@@ -381,6 +387,18 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_ICONS === "1") {
     await require("./review-icons.cjs").runIconsReview({ page, shot, out, fixture: iconsReview });
     assert.deepEqual(errors, [], "icon style review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_ICONS_ACCOUNT === "1") {
+    // ACCOUNT_LAYOUT=1: the account rows with a long name (the layout review).
+    if (process.env.ACCOUNT_LAYOUT === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
+    await require("./review-icons-account.cjs").runAccountIconsReview({ page, shot, out, fixture: accountIconsReview });
+    assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_ICONS_PRODUCTS === "1") {
+    await require("./review-icons-products.cjs").runIconsProductsReview({ page, shot, out });
+    assert.deepEqual(errors, [], "products, tab bar and preview icons review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_UI === "1") {
@@ -1059,8 +1077,11 @@ const server = http.createServer((q, r) => {
   // The fee and the minimum sit under the field, and the quick picks share one row that never wraps.
   await page.getByText(/^الحد الأدنى 5,000\sل\.س · الأجرة 2,000\sل\.س$/).waitFor();
   {
-    const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).boundingBox()));
-    assert.ok(chips.every((chip) => chip && Math.abs(chip.y - chips[0].y) < 1), "the quick picks share one row");
+    // Measured together in one frame: the meter's fold above can still be gliding (200 ms after a re-measure), which
+    // moves the whole row; three separate measurements on a slow runner then caught it at three heights.
+    const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).elementHandle()));
+    const tops = await page.evaluate((elements) => elements.map((element) => element.getBoundingClientRect().top), chips);
+    assert.ok(tops.every((top) => Math.abs(top - tops[0]) < 1), "the quick picks share one row");
   }
   // Thousands separators while typing; the plain figure is what the form keeps.
   await amount.fill("50000");
