@@ -23,6 +23,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { restingGold } = require("./resting-gold.cjs");
 
 /** More products (half without a photo, so the placeholder shows) and a marketing collection, for a list that scrolls. */
 function createIconsProductsFixture(catalog) {
@@ -141,22 +142,10 @@ async function runIconsProductsReview({ page, shot, out }) {
     }
     return edges;
   };
-  // Gold in an icon of the family at rest: the strongest visible gold (opacity × fill opacity) of its parts. The gold is
-  // read from the lens glint's own stroke.
-  const restingGold = (id) => page.evaluate((testId) => {
-    const glint = document.querySelector('[data-testid="brand-icon-search"]')?.querySelectorAll("path")[1];
-    const gold = glint?.getAttribute("stroke");
-    const icon = [...document.querySelectorAll(`[data-testid="${testId}"]`)].find((el) => el.getBoundingClientRect().width > 0);
-    if (!gold || !icon) return null;
-    const num = (el, name) => { const v = el.getAttribute(name); return v == null ? 1 : Number(v); };
-    let most = 0;
-    icon.querySelectorAll("path, circle, rect").forEach((el) => {
-      const weight = num(el, "opacity") * Number(getComputedStyle(el).opacity || 1);
-      if (el.getAttribute("fill") === gold) most = Math.max(most, weight * num(el, "fill-opacity"));
-      if (el.getAttribute("stroke") === gold) most = Math.max(most, weight * num(el, "stroke-opacity"));
-    });
-    return most;
-  }, id);
+  // Gold in an icon of the family at rest: the strongest visible gold of its parts (resting-gold.cjs). «الكل» chosen
+  // must read as gold below, so the theme's gold the helper reads off the new-order button is the icons' own gold.
+  const restingGoldOf = (selector) => restingGold(page, selector);
+  const restingGoldId = (id) => restingGoldOf(`[data-testid="${id}"]`);
   // Every rendered frame, in the page: each placeholder's lid, and the share of it seen in the list (below the list's
   // top, above the tab bar's top) when its lid first lifts. Runs until `__sightRun` is cleared.
   const watchSight = () => page.evaluate(() => {
@@ -375,13 +364,15 @@ async function runIconsProductsReview({ page, shot, out }) {
   // with the share of it seen in the list when it first lifts.
   await watchSight();
   // Gold marks a state only: the lens at rest has no glint, the view toggle is one ink, the filter knob is not gold
-  // without filters (the «الكل» chip is checked below, when another chip is chosen).
+  // without filters, a quick add not in the cart wears the box's tint, the placeholder box's leaf is its own ink (the
+  // «الكل» chip is checked below, when another chip is chosen; the quick add in the cart after a real add).
   await tab("المنتجات").click();
   await testId("brand-icon-search").waitFor();
   await page.waitForTimeout(1200);
-  report.restingGold = { lens: await restingGold("brand-icon-search"), view: await restingGold("brand-icon-view"), filters: await restingGold("brand-icon-filters") };
+  report.restingGold = { lens: await restingGoldId("brand-icon-search"), view: await restingGoldId("brand-icon-view"), filters: await restingGoldId("brand-icon-filters"),
+    quickAdd: await restingGoldOf('[aria-label^="إضافة سريعة: "] [data-testid="brand-icon-boxAdd"]'), box: await restingGoldId("brand-icon-box") };
   for (const [part, weight] of Object.entries(report.restingGold)) assert.ok(weight !== null && weight <= 0.01, `no gold at rest on the ${part} (${weight})`);
-  mark("gold marks a state only: none at rest on the lens, the view toggle or the filters without a filter");
+  mark("gold marks a state only: none at rest on the lens, the view toggle, the filters without a filter, a quick add not in the cart or a placeholder box");
 
   // The list area and the tab bar's top were measured at the switch: a placeholder resting mostly behind the tab bar
   // keeps its lid closed, and enters only once at least 60% of it is seen; no lid enters behind the toolbar or the bar.
@@ -699,14 +690,14 @@ async function runIconsProductsReview({ page, shot, out }) {
   await page.getByRole("button", { name: "العناية بالبشرة", exact: true }).first().click();
   await page.waitForTimeout(500);
   const chipRow = await union([allChip, page.getByRole("button", { name: "العناية بالبشرة", exact: true }).first()], 6);
-  report.restingGold.allChipNotChosen = await restingGold("brand-icon-layers");
+  report.restingGold.allChipNotChosen = await restingGoldId("brand-icon-layers");
   assert.ok(report.restingGold.allChipNotChosen <= 0.01, `«الكل» is not gold while another chip is chosen (${report.restingGold.allChipNotChosen})`);
   await allChip.click();
   await strip(name("32-all-chip"), chipRow, reduced ? 2 : 8, 50);
   await page.waitForTimeout(400);
   const chipStill = await moved(chipRow, 100);
   assert.ok(chipStill < 0.002, "the chips rest after the choice");
-  report.restingGold.allChipChosen = await restingGold("brand-icon-layers");
+  report.restingGold.allChipChosen = await restingGoldId("brand-icon-layers");
   assert.ok(report.restingGold.allChipChosen >= 0.9, `«الكل» chosen: its top layer is gold (${report.restingGold.allChipChosen})`);
   const collection = page.getByRole("button", { name: "مجموعة مختارات الشتاء", exact: true });
   await collection.click();
@@ -818,6 +809,10 @@ async function runIconsProductsReview({ page, shot, out }) {
   await page.waitForTimeout(800);
   const quickLog = await page.evaluate(() => window.__quick);
   report.quickAdd = quickLog;
+  // In the cart now, after a real add: the badge turned gold with the check (the state it marks).
+  report.restingGold.quickAddInCart = await restingGoldOf(`[aria-label="تعديل السلة: ${product}"] [data-testid="brand-icon-boxAdd"]`);
+  assert.ok(report.restingGold.quickAddInCart >= 0.9, `the quick add in the cart wears gold with its check (${report.restingGold.quickAddInCart})`);
+  mark("quick add: the badge turns gold only with the check of a real add (in the cart)");
   {
     const checkBox = await quickGlyph();
     const checkFrame = await page.screenshot({ clip: checkBox });
@@ -890,7 +885,7 @@ async function runIconsProductsReview({ page, shot, out }) {
     const fetchBox = await union([fetchButton()], 4);
     const fetchIcon = async () => union([fetchButton().locator('[data-testid="brand-icon-fetch"]')], 3);
     // At rest the fetch icon has no gold (its dot rests in the family's tint; the check and the warning mark states).
-    report.restingGold.fetch = await restingGold("brand-icon-fetch");
+    report.restingGold.fetch = await restingGoldId("brand-icon-fetch");
     assert.ok(report.restingGold.fetch !== null && report.restingGold.fetch <= 0.01, `no gold at rest on the fetch tool (${report.restingGold.fetch})`);
     const iconBox = await fetchIcon();
     const idleFrame = await page.screenshot({ clip: fetchBox }), idleIcon = await page.screenshot({ clip: iconBox });
