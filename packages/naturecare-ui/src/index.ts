@@ -61,3 +61,11 @@ export { PORTAL_FRAME, PORTAL_MOTION, DEFAULT_SPOT, REST as PORTAL_REST, SCENES,
   pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
 export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
   PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
+export { GoalBar, HatchSwatch, goalBarTiming } from "./GoalBar";
+export type { GoalBarProps } from "./GoalBar";
+export { PeopleRow } from "./PeopleRow";
+export type { Person } from "./PeopleRow";
+export { Timeline } from "./Timeline";
+export type { TimelineStep } from "./Timeline";
+export { PartsBar } from "./PartsBar";
+export type { AmountPart } from "./PartsBar";

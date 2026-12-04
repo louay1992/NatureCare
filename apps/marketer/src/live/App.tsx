@@ -28,6 +28,9 @@ import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
 import { forgetPlusPlace } from "./screens/Programme";
+import { forgetGoals, useResource } from "./goals/useResource";
+import { loadChallengesPage } from "./goals/ChallengeParts";
+import { LeaderHome } from "./goals/LeaderHome";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
@@ -267,7 +270,7 @@ function Home() {
       await vault.remove("biometric-appearance").catch(()=>{});
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
       // NatureCare Plus remembers the last place per account; it leaves with the account.
-      if (current) { forgetPlusPlace(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
+      if (current) { forgetPlusPlace(current); forgetGoals(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
     } catch (e) {
       throw Error(loginError((e as Error).message));
     }
@@ -407,23 +410,31 @@ export default function App() {
   );
 }
 
-/** Leaders use this app only for personal purchases from the balance (#91): offered while the administration enables
- *  them, or while a held purchase still needs follow-up. */
+/** Leaders use this app for personal purchases from the balance (#91): offered while the administration enables
+ *  them, or while a held purchase still needs follow-up. A supervisor for whom the administration opened team
+ *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees exactly
+ *  what they saw before: the shop, or its notice. */
 function LeaderShop({ owner, walletLock, requireVerification }: { owner: string; walletLock: boolean; requireVerification: boolean }) {
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
+  const challenges = useResource("challenges", owner, loadChallengesPage);
   useEffect(() => {
     let current = true;
     void personalOrders.context().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
-  if (access.open === undefined) return <BrandLoading />;
-  if (access.open) return <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />;
-  return (
-    <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
-      <Banner tone="info" message={access.error || personalUnavailable} />
-      <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
-    </View>
-  );
+  const shop = access.open === undefined ? <BrandLoading />
+    : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
+      : (
+        <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
+          <Banner tone="info" message={access.error || personalUnavailable} />
+          <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
+        </View>
+      );
+  // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
+  if (challenges.data === undefined && challenges.loading) return <BrandLoading />;
+  if (challenges.data?.enabled && challenges.data.role === "sponsor")
+    return <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} />;
+  return shop;
 }

@@ -68,7 +68,9 @@ import { RewardsTab } from "../plus/RewardsTab";
 import { LevelSection } from "../plus/LevelSection";
 import { NearestStepCard, SinceVisitCard } from "../plus/Summary";
 import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, type VisitEvent } from "../plus/summary";
-import { GoalsIntro, InvestIntro } from "../plus/Intros";
+import { InvestIntro } from "../plus/Intros";
+import { MyGoals } from "../goals/MyGoals";
+import { TeamChallenges } from "../goals/TeamChallenges";
 import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
 
@@ -124,6 +126,7 @@ export function ProgrammeScreen({
   name = "",
   onChange,
   onNewOrder,
+  onOpenOrder,
   focus,
   covered = false,
   cached,
@@ -136,6 +139,8 @@ export function ProgrammeScreen({
   onChange?: () => void;
   /** Starts a new order (the garden's growing plant offers it). */
   onNewOrder?: () => void;
+  /** Opens one of her orders («خطوتكِ الأقرب» in «أهدافي»). */
+  onOpenOrder?: (orderId: string) => void;
   /** Where to open (a notification, the tier push, «رتبتي», a shortcut). A new `at` re-applies it while Plus is open. */
   focus?: ClubFocus;
   /** The notifications panel is over Plus: a celebration waits until it closes, and the rank plays nothing. */
@@ -304,11 +309,14 @@ export function ProgrammeScreen({
     }
   }
   /** A failed read: the message; the copy from earlier in this session (if any) stays shown, marked as not current. */
+  // «أهدافي» and «تحديات فريقي» read their own part of the server; a refresh of the screen refreshes them too.
+  const [goalsTick, setGoalsTick] = useState(0);
   function fallBack(message: string) {
     setError(message);
   }
   async function refresh() {
     if (running.current) return;
+    setGoalsTick((n) => n + 1);
     const request = ++generation.current;
     setLoading(true);
     setError("");
@@ -697,8 +705,12 @@ export function ProgrammeScreen({
                   onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
                   onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />} />
           </SectionFade>)}
-          {/* «أهدافي»: an introduction page only (no figures, no data needed), whatever happens to the programme. */}
-          {tab === "goals" && <GoalsIntro />}
+          {/* «أهدافي»: her personal goals and her team's challenges, which need no programme data and stay whatever happens
+              to it. While their sections are switched off, the goals show the introduction page and the challenges nothing. */}
+          {tab === "goals" && <>
+            <MyGoals owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={covered || !!owed || !!party || !!ahead} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
+            <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={covered || !!owed || !!party || !!ahead} />
+          </>}
         </Animated.View>
       )}
       {!placeReady && <ClubSkeleton />}

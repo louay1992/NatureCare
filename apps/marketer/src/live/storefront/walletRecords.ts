@@ -21,6 +21,11 @@ const entries: Record<string, [LedgerKind, string]> = {
   withdrawal_release: ["withdrawals", "إعادة مبلغ طلب قبض"],
   deposit: ["deposits", "إيداع"],
   admin_deposit: ["deposits", "إيداع من الإدارة"],
+  // «تحدّي الفريق»: the supervisor's prize is held when she announces, comes back if the challenge ends without a
+  // payout, and reaches each marketer as her share.
+  challenge_hold: ["rewards", "حجز جائزة تحدّي الفريق"],
+  challenge_release: ["rewards", "عودة جائزة تحدّي الفريق"],
+  challenge_share: ["rewards", "حصتكِ من جائزة تحدّي الفريق"],
 };
 const paymentStates: Record<string, string> = { pending: "قيد المراجعة", paid: "تم الصرف", rejected: "مرفوض" };
 

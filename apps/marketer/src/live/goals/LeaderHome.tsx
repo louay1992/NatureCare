@@ -1,0 +1,99 @@
+// The supervisor's home in this app, once the administration has opened team challenges for her: three destinations
+// on one track, «تحدّي الفريق — أهدافي — مشترياتي». «مشترياتي» is the personal shop exactly as it was (or its
+// "not available" notice); the home adds nothing to it. A destination is built the first time she opens it and then
+// stays alive, so a basket she was filling is still there when she comes back (plus/motion.ts row 3 moves the pill;
+// tabs are peers, so the panes themselves do not slide).
+import React, { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ShoppingBag, Target, Trophy } from "lucide-react-native";
+import { useChrome } from "../../design/Chrome";
+import { isDark, schemes } from "../../design/palettes";
+import { themedStyles, useAppearance, usePalette, useTextScale } from "../../design/Theme";
+import { space } from "../../design/tokens";
+import { PlusTabs, type TabItem } from "../plus/PlusTabs";
+import type { ChallengesPage } from "./challenge";
+import { ChallengeStudio } from "./ChallengeStudio";
+import { MyGoals } from "./MyGoals";
+import { SupportInbox } from "./SupportInbox";
+import type { Resource } from "./useResource";
+
+type Destination = "challenge" | "goals" | "shop";
+const DESTINATIONS: TabItem<Destination>[] = [
+  { key: "challenge", label: "تحدّي الفريق", icon: Trophy },
+  { key: "goals", label: "أهدافي", icon: Target },
+  { key: "shop", label: "مشترياتي", icon: ShoppingBag },
+];
+
+/** Leaders have no workspace shell around them, so the home tells the app's frame which theme it is drawn in: the
+ * safe-area background, the status bar and the shared kit follow her saved appearance. */
+function useLeaderChrome() {
+  const chrome = useChrome();
+  const appearance = useAppearance();
+  const page = usePalette().ivory;
+  useEffect(() => {
+    chrome(page, isDark(appearance.theme), appearance);
+    return () => chrome(schemes.nature.palette.ivory, false);
+  }, [chrome, page, appearance]);
+}
+
+export function LeaderHome({ owner, resource, walletLock, requireVerification, shop }: {
+  owner: string; resource: Resource<ChallengesPage>; walletLock: boolean; requireVerification: boolean;
+  /** «مشترياتي»: the personal shop, or its notice, as the app showed it before this home existed. */
+  shop: React.ReactNode;
+}) {
+  useLeaderChrome();
+  const s = useStyles();
+  const [at, setAt] = useState<Destination>("challenge");
+  const [opened, setOpened] = useState<Destination[]>(["challenge"]);
+  // «أهدافي» reads the server again each time she comes back to it.
+  const [goalsTick, setGoalsTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  function go(next: Destination) {
+    if (next === "goals" && opened.includes("goals")) setGoalsTick((n) => n + 1);
+    setOpened((list) => (list.includes(next) ? list : [...list, next]));
+    setAt(next);
+  }
+  const pane = (key: Destination) => [s.pane, at !== key && s.away];
+  // Three names on one track: on a narrow phone or at large text the icons give their room to the names.
+  const { width, fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
+  const names = width < 400 || textScale * fontScale > 1 ? DESTINATIONS.map(({ key, label }) => ({ key, label })) : DESTINATIONS;
+  return (
+    <View style={s.home}>
+      <View style={s.tabs}><PlusTabs label="أقسام حسابكِ" items={names} value={at} onChange={go} /></View>
+      <View style={pane("challenge")} accessibilityRole="tabpanel" accessibilityLabel="تحدّي الفريق" aria-hidden={at !== "challenge"}
+        importantForAccessibility={at === "challenge" ? "auto" : "no-hide-descendants"}>
+        <ChallengeStudio resource={resource} walletLock={walletLock} requireVerification={requireVerification} />
+      </View>
+      {opened.includes("goals") && (
+        <View style={pane("goals")} accessibilityRole="tabpanel" accessibilityLabel="أهدافي" aria-hidden={at !== "goals"}
+          importantForAccessibility={at === "goals" ? "auto" : "no-hide-descendants"}>
+          <ScrollView style={s.pane} contentContainerStyle={s.goals} keyboardShouldPersistTaps="handled">
+            {/* Mount point for the supervisor's goals (built in parallel): her team's support requests, then her own
+                goals counted from her share of the team's orders. */}
+            <SupportInbox owner={owner} refreshKey={goalsTick} />
+            <MyGoals leader owner={owner} hidden={false} now={now} refreshKey={goalsTick} quiet={false} />
+          </ScrollView>
+        </View>
+      )}
+      {opened.includes("shop") && (
+        <View style={pane("shop")} accessibilityRole="tabpanel" accessibilityLabel="مشترياتي" aria-hidden={at !== "shop"}
+          importantForAccessibility={at === "shop" ? "auto" : "no-hide-descendants"}>
+          {shop}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const useStyles = themedStyles((c) => StyleSheet.create({
+  home: { flex: 1, backgroundColor: c.ivory },
+  tabs: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
+  pane: { flex: 1 },
+  away: { display: "none" },
+  goals: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
+}));

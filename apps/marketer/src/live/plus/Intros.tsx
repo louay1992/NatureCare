@@ -51,7 +51,7 @@ function FeatureRow({ feature }: { feature: Feature }) {
 }
 
 /** A sprout rising toward a small gold flag on a hill: a goal, still ahead. */
-function GoalsArt({ size }: { size: number }) {
+export function GoalsArt({ size }: { size: number }) {
   const c = usePalette();
   return (
     <Svg width={size} height={size} viewBox="0 0 72 72" accessible={false} aria-hidden>
