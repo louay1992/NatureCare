@@ -31,7 +31,8 @@ window.supabase={createClient:()=>({
     {id:'withdrawals',tone:'amber',count:2,amount:30000,oldest:hours(5),route:'rewards'},{id:'not_ready',tone:'amber',count:1,names:'زيت',route:'catalogue',filter:{status:'published_issues'}},
     {id:'captain_due',tone:'blue',count:4,amount:900,route:'finance'}],at:new Date().toISOString()});
   if(name==='admin_home_trends'){const series=Array.from({length:14},(_,i)=>({day:new Date(Date.UTC(2026,10,18+i)).toISOString().slice(0,10),created:i+1,delivered:i,collected:i*1000,payments:i?1:0}));
-    return answer({days:14,from:series[0].day,to:series[13].day,currency:'ل.س',series,totals:{created:105,created_delivered:42,delivered:91,collected:91000,payments:13}});}
+    return answer({days:14,from:series[0].day,to:series[13].day,currency:'ل.س',series,totals:{created:105,created_delivered:42,delivered:91,collected:91000,payments:13},
+     split:{delivered:42,moving:30,postponed:18,ended:15},yesterday:{created:11,delivered:12,collected:9000}});}
   if(name==='admin_order_directory')return answer({total:0,amount:0,offset:0,limit:50,rows:[],facets:{}});
   if(name==='admin_catalogue')return answer({products:[],collections:[],tags:[]});
   if(name==='admin_search')return answer({orders:args.p_query==='9001'?[{id:order.id,order_no:9001,customer:'زبون قديم',phone:'0933999000',status:'delivered',total:250}]:[],products:[],
@@ -73,12 +74,24 @@ window.supabase={createClient:()=>({
   const rowsShown=await panel.locator('.attention-row').count();
   assert.equal(rowsShown,5,'four from the server plus the delivery-coverage setup the console checks itself');
   assert.equal(await page.locator('.nav-item[href$="#home"] b').textContent(),String(rowsShown),'the menu shows how many items need action');
-  // Trends: two bar charts and the delivery ring, from the server's daily counts, readable without hovering.
+  // No decorative heading: the action list leads, with today beside it on a wide screen (yesterday is counted up to the
+  // same hour), and one bar splits the period's orders by where each stands instead of the delivery ring.
+  assert.doesNotMatch(await page.locator('#page').textContent(),/كل شيء يبدأ من هنا/);
+  const today=page.locator('.today-panel');
+  await today.locator('[data-today="created"] strong').waitFor();
+  const kpi=async k=>[(await today.locator(`[data-today="${k}"] strong`).textContent()).trim(),(await today.locator(`[data-today="${k}"] .today-base`).textContent()).replace(/\s+/g,' ').trim()];
+  assert.deepEqual(await kpi('created'),['14','أمس 11 +27٪']);
+  assert.deepEqual(await kpi('delivered'),['13','أمس 12 +8٪']);
+  assert.deepEqual(await kpi('collected'),['13,000','أمس 9,000 +44٪']);
+  const [listBox,todayBox]=[await panel.boundingBox(),await today.boundingBox()];
+  assert.ok(listBox.x>todayBox.x&&Math.abs(listBox.y-todayBox.y)<4,'the action list and today sit side by side, the list first in reading order');
+  const split=page.locator('.split-panel');
+  assert.match(await split.locator('.split-bar').getAttribute('aria-label'),/مسلَّم 42، جارية 30، مؤجل 18، أُغلق دون تسليم 15/);
+  assert.equal(await page.locator('.ring-meter').count(),0,'the ring is gone');
+  // Trends: two bar charts from the server's daily counts, readable without hovering.
   const trends=page.locator('.trends-panel');
   await trends.locator('.bar-chart').nth(1).waitFor();
   assert.equal(await trends.locator('[data-chart-plot="orders"] .bar').count(),27,'14 created bars and 13 non-zero delivered bars');
-  assert.equal((await trends.locator('.ring-meter strong').textContent()).trim(),'40%');
-  assert.match(await trends.locator('.ring-meter').getAttribute('aria-label'),/سُلّم 42 من 105/);
   assert.equal(await trends.locator('.chart-table tbody tr').count(),14);
   await trends.locator('[data-chart-plot="orders"] .bar-chart').focus();
   const tip=trends.locator('[data-chart-plot="orders"] .chart-tip');
@@ -86,6 +99,11 @@ window.supabase={createClient:()=>({
   assert.equal(await tip.locator('strong').first().textContent(),'14','focus shows the newest day: created');
   await page.keyboard.press('ArrowRight');
   assert.equal(await tip.locator('strong').first().textContent(),'13','the right arrow moves to the older day in RTL');
+  // Each part of the bar opens the orders list on the same rule and period.
+  await split.locator('[data-action="home-split"][data-value="postponed"]').click();
+  await page.locator('.nav-item[aria-current="page"][href="/console#orders"]').waitFor();
+  await page.waitForFunction(()=>{const f=window.calls.filter(c=>c[0]==='admin_order_directory').pop()?.[1].p_filters;return f&&JSON.stringify(f.statuses)==='["postponed"]'&&f.from==='2026-11-18';});
+  await page.goto(origin+'/console#home');await page.locator('.action-home').waitFor();
   // Sidebar rail: folds, explains each icon on hover, is remembered by this browser and expands again.
   await page.getByRole('button',{name:'طي القائمة'}).click();
   await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().width<100);

@@ -47,6 +47,9 @@ const fixture=`
     const out={counts,rows:followups.filter(pick[args.p_filter])};return window.slow?wait(window.slow,{data:out,error:null}):answer(out);}
    if(name==='admin_decisions')return answer({counts:{},rows:[]});
    if(name==='admin_rounds')return answer({open:0,rows:[]});
+   if(name==='admin_home_trends'){const day=i=>new Date(Date.now()-(13-i)*864e5).toISOString().slice(0,10),series=Array.from({length:14},(_,i)=>({day:day(i),created:6+(i*7)%9,delivered:4+(i*5)%7,collected:(300+(i*137)%500)*1000,payments:2+i%3})),sum=k=>series.reduce((a,r)=>a+r[k],0);
+    return answer({days:14,from:series[0].day,to:series[13].day,currency:'ل.س',series,totals:{created:120,created_delivered:61,delivered:sum('delivered'),collected:sum('collected'),payments:sum('payments')},
+     split:{delivered:61,moving:22,postponed:28,ended:9},yesterday:{created:9,delivered:7,collected:850000}});}
    if(name==='admin_order_directory'){const f=args.p_filters||{},rows=orders.filter(o=>!f.stale||o.stale);
     return answer({total:rows.length,amount:rows.reduce((a,o)=>a+o.total,0),offset:args.p_offset,limit:args.p_limit,rows:rows.slice(args.p_offset,args.p_offset+args.p_limit),facets:{all:40,stale:10,waiting:8}});}
    if(name==='admin_order_details'){const o=orders.find(x=>x.id===args.p_order);return answer(o||null);}
@@ -104,6 +107,15 @@ const fixture=`
    const ring=await bar.locator('.tab-item').first().evaluate(e=>{e.focus();const c=getComputedStyle(e).outlineColor.match(/\d+/g).map(Number);const l=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;};const L=.2126*l(c[0])+.7152*l(c[1])+.0722*l(c[2]);return 1.05/(L+.05);});
    assert.ok(ring>=3,`the focus ring stands out from the page (${ring.toFixed(2)}:1)`);
    const barBox=await bar.boundingBox();assert.ok(Math.abs(barBox.y+barBox.height-viewport.height)<=1,'the bar sits on the bottom edge');
+   // The overview leads with what needs action and no decorative heading; its count stays on one line; today's numbers
+   // sit two to a row.
+   await page.locator('.action-home .attention-row').first().waitFor();
+   assert.equal(await page.locator('#page .panel').first().evaluate(e=>e.classList.contains('action-home')),true,'«يحتاج تدخلك» comes first');
+   assert.doesNotMatch(await page.locator('#page').textContent(),/كل شيء يبدأ من هنا/);
+   const count=await page.locator('[data-attention-count]').boundingBox();assert.ok(count&&count.height<=30,'the count badge stays on one line');
+   await page.locator('[data-today="delivered"] strong').waitFor();
+   const [k1,k2]=[await page.locator('[data-today="created"]').boundingBox(),await page.locator('[data-today="delivered"]').boundingBox()];
+   assert.ok(Math.abs(k1.y-k2.y)<2&&k1.x>k2.x,"today's numbers sit two to a row");
    await noSideScroll(page,'home');await shot('01-home');
 
    // «المزيد» opens every other section in a bottom sheet.
@@ -120,7 +132,9 @@ const fixture=`
    // The postponed-orders indicator opens the postponed list with the same filter.
    const indicator=page.locator('[data-action="ops-open"][data-value="followups:overdue"]');
    await indicator.waitFor();
-   await indicator.click();
+   // The whole row is the target, not only its button.
+   const title=await page.locator('.attention-row',{has:indicator}).locator('h3').boundingBox();
+   await page.mouse.click(title.x+title.width/2,title.y+title.height/2);
    await page.waitForFunction(()=>location.hash==='#followups');
    await page.locator('.record-card').first().waitFor();
    assert.equal((await calls(page,'admin_followups')).at(-1).p_filter,'overdue','the list reads the same filter as the indicator');
@@ -257,6 +271,10 @@ const fixture=`
    const viewport={width,height:900};
    const {context,page,errors,shot}=await open(viewport);
    await page.goto(origin+'/console#home');
+   await page.locator('[data-today="created"] strong').waitFor();
+   const [homeList,homeToday]=[await page.locator('.action-home').boundingBox(),await page.locator('.today-panel').boundingBox()];
+   assert.ok(homeList.x>homeToday.x&&Math.abs(homeList.y-homeToday.y)<4,width+': the action list and today sit side by side');
+   await noSideScroll(page,width+' home');await shot('14-home');
    await page.locator('[data-action="ops-open"][data-value="followups:overdue"]').click();
    await page.locator('.ops-table tbody tr').first().waitFor();
    assert.equal(await page.locator('.tabbar').isVisible(),false,'no bottom bar on desktop');
@@ -302,6 +320,8 @@ const fixture=`
   // Between the phone and the desktop the console keeps its sidebar and opens records as a dialog; both must fit.
   for(const viewport of [{width:844,height:390},{width:768,height:1024}]){
    const {context,page,errors,shot}=await open(viewport,{isMobile:true,hasTouch:true});
+   await page.goto(origin+'/console#home');await page.locator('[data-today="created"] strong').waitFor();
+   await noSideScroll(page,viewport.width+' home');await shot('15-home');
    await page.goto(origin+'/console#followups');
    const opener=page.locator('#page [data-ops-followup] [data-action="ops-followup"]').first();await opener.waitFor();
    await noSideScroll(page,viewport.width+' follow-ups');await shot('12-list');

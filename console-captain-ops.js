@@ -2,7 +2,7 @@
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
@@ -263,17 +263,17 @@ export function revisionsBlock(revisions){
 }
 
 // ---- Home: what needs the administration from the captains ----
-export function opsHomePanel(summary){
- if(!summary)return '';
- const items=[
-  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:N(summary.decisions)+' طلب قرار من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',label:'فتح طلبات القرار',value:'decisions:open'},
-  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:N(summary.rounds)+' جولة مقفلة بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',label:'مراجعة الجولات',value:'rounds:submitted'},
-  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:N(summary.overdue)+' طلب مؤجل بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',label:'عرض المتأخرة',value:'followups:overdue'}
+// The captains' part of «يحتاج تدخلك» on the home page: rows only, inside the page's one action list, the most urgent first.
+const waited=v=>{const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
+export function opsHomeItems(summary){
+ if(!summary)return [];
+ return [
+  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:N(summary.overdue)+' طلب مؤجل بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',meta:'المسؤول: التشغيل'+(summary.overdueSince?' · الأقدم '+waited(summary.overdueSince):''),label:'عرض المتأخرة',action:'ops-open',value:'followups:overdue'},
+  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:N(summary.decisions)+' طلب قرار من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'},
+  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:N(summary.rounds)+' جولة مقفلة بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',meta:'المسؤول: التشغيل',label:'مراجعة الجولات',action:'ops-open',value:'rounds:submitted'}
  ].filter(Boolean);
- if(!items.length)return '';
- return `<section class="panel attention-panel" aria-label="متابعة الكباتن">${panelHead('من الكباتن','طلبات القرار والجولات المقفلة والتأجيلات المتأخرة.')}
-  <div class="attention-list">${items.map(x=>`<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(x.icon)}</span><div><h3>${E(x.title)}</h3><p>${E(x.text)}</p></div>${button(x.label,'ops-open',x.value,'secondary','arrow-left')}</article>`).join('')}</div></section>`;
 }
+export function opsHomePanel(summary){return opsHomeItems(summary).map(attentionRow).join('');}
 
 // ---- Controller: reads, actions and forms. The console passes what it owns (state, sheet, session checks). ----
 // The published captain release, from the same feed the app updates from; none when the feed cannot be read.
@@ -318,9 +318,15 @@ export function captainOps(ctx){
   const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
   if(read!==summaryRead||session!==ctx.session())return;
   const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
-  state.captainOps.summary={decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue)};
+  // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
+  // feature is not a failure.
+  // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
+  const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
+  const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
+  state.captainOps.summary={decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!/could not find|PGRST202|schema cache/i.test(x.reason?.message||''))};
   const slot=document.querySelector('[data-captain-ops-slot]');
   if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=opsHomePanel(state.captainOps.summary);
+  ctx.homeChanged?.();
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){

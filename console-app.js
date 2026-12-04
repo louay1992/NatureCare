@@ -16,13 +16,12 @@ import {createAdFunding} from './console-ad-funding.js';
 import {manageAppLogos} from './console-branding.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
-import {trendsPanel,paintTrends} from './console-charts.js';
+import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,ADMIN_SCOPES,adminInviteForm} from './console-users.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
-import {attentionItems,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
-import {supplyHomeCount} from './console-supply.js';
+import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES} from './console-catalogue.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importRequestId,importSheet} from './console-orders.js';
 import {blankCaptainOps,captainOps,OPS_ROUTES} from './console-captain-ops.js';
@@ -43,9 +42,9 @@ let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=f
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
 const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route);}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
-const captainWork=captainOps({state,backend,sheet,render:()=>render(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
+const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
-const peerWork=peerTransfersController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
+const peerWork=peerTransfersController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const shippingWork=shippingController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -119,8 +118,10 @@ async function boot(){
    state.route=routeFromHash();if(state.adsOnly&&location.hash!=='#ad-funding')history.replaceState(null,'','#ad-funding');root.innerHTML=shell(state);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{page.innerHTML=renderPage(state);}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.route==='home')paintTrends(page,state.trends);const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);}document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
-function homeCount(){return state.loaded?attentionItems(state).length+Number(Boolean(state.pendingInvoices?.total))+supplyHomeCount(state):0;}
+function render(){if(!state.user)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{page.innerHTML=renderPage(state);}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.route==='home'){paintTrends(page,state.trends);paintToday(page);syncAttention(state);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);}document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function homeCount(){return attentionCount(state);}
+// A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
+function homeChanged(){if(state.route==='home'){syncAttention(state);paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
 // A section that fails to draw shows its own error; the session and the rest of the console stay usable.
 function pageFailure(e){return `<section class="panel page-failure" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><h2>تعذّر عرض هذا القسم</h2><p>بقية اللوحة تعمل كالمعتاد. أعد المحاولة، وإن تكرر الخطأ فأرسل التفاصيل التقنية إلى الدعم.</p><div class="button-row">${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}${button('مساحة العمل','route','home','secondary')}</div><details><summary>التفاصيل التقنية</summary><code dir="ltr">${E(e?.message||String(e))}</code></details></div></section>`;}
 function paintHomeBadge(){
@@ -149,10 +150,10 @@ async function loadPendingCaptainInvoices({force=false,offset=state.pendingInvoi
  }catch{pending={...state.pendingInvoices,error:true};}
  finally{if(request===pendingInvoiceRequest)pendingInvoiceReading=false;}
  if(session!==generation||request!==pendingInvoiceRequest)return;
- const countChanged=Boolean(pending.total)!==Boolean(state.pendingInvoices?.total);
+ const changed=Boolean(pending.total)!==Boolean(state.pendingInvoices?.total)||Boolean(pending.error)!==Boolean(state.pendingInvoices?.error);
  state.pendingInvoices=pending;
- if(countChanged)paintHomeBadge();
  if(state.route==='home')paintPendingInvoices(pending,force);
+ if(changed)homeChanged();
 }
 async function refresh(){
  if(state.loading||!state.user)return;
@@ -160,7 +161,7 @@ async function refresh(){
  const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
  const directory=state.route==='ad-funding'?adFundingPage().reload():state.route==='points'&&club?club.reload():state.route==='my-goals'&&goalsAdmin?goalsAdmin.reload():state.route==='shipping'?shippingWork.load():state.route==='investments'?investWork.load():PEER_ROUTES.includes(state.route)?peerWork.load(state.route):state.route==='diagnostics'?diagnosticWork.load():state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():state.route==='pickups'?loadPickups():state.route==='finance'?loadPaymentStats():OPS_ROUTES.includes(state.route)?captainWork.load(state.route):null;
  void loadPendingCaptainInvoices({force:true});void captainWork.loadSummary();if(state.route==='home'){void peerWork.loadSummary();void loadTrends();}
- try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attention=await backend.attention().catch(()=>null);data.stockAttention=await backend.stockAttention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();void checkProgramme();if(inventoryRoute())await loadInventory({overview:true});}
+ try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attentionFailed=false;state.attention=await backend.attention().catch(e=>{state.attentionFailed=!/could not find|PGRST202|schema cache/i.test(e?.message||'');return null;});data.stockAttention=await backend.stockAttention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();void checkProgramme();if(inventoryRoute())await loadInventory({overview:true});}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
  finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
 }
@@ -187,6 +188,7 @@ async function loadPaymentStats(){
  catch(e){if(read===paymentStatsRead&&snapshot===generation){p.result=null;p.error=/could not find|PGRST202|schema cache/i.test(e.message||'')?'':e.message||'تعذر تحميل طرق الدفع.';}}
  finally{if(read===paymentStatsRead&&snapshot===generation){p.loading=false;if(state.route==='finance')render();}}
 }
+function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters);navigate('orders');}
 function navigate(route,filters={},opts={}){if(!state.user)return;const prev=state.route;
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
  if(sheetDepth>0){if(!opts.fromHistory)nav.rewind(sheetDepth);sheetDepth=0;sheetStack=[];}
@@ -202,11 +204,20 @@ async function loadTrends(){
  finally{if(current()){state.trends.loading=false;paintTrendsSlot();}}
 }
 function paintTrendsSlot(){
+ if(state.route!=='home')return;
+ const today=document.querySelector('[data-today-slot]');
+ if(today){
+  const html=todaySlot(state);
+  if(today.dataset.drawn!==html){
+   // Keep the keyboard on the same number when a refresh redraws today's panel.
+   const key=today.contains(document.activeElement)?document.activeElement.dataset.today||document.activeElement.dataset.value:null;
+   today.dataset.drawn=html;today.innerHTML=html;paintToday(today);
+   if(key)today.querySelector(`[data-value="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
+  }
+ }
  const slot=document.querySelector('[data-trends-slot]');
- if(!slot||state.route!=='home')return;
- const html=trendsPanel(state.trends);
- if(slot.dataset.drawn===html)return;
- slot.dataset.drawn=html;slot.innerHTML=html;paintTrends(slot,state.trends);
+ if(slot){const html=trendsPanel(state.trends);if(slot.dataset.drawn!==html){slot.dataset.drawn=html;slot.innerHTML=html;paintTrends(slot,state.trends);}}
+ paintHomeFaults(state);
 }
 addEventListener('resize',()=>{clearTimeout(paintTrendsSlot.timer);paintTrendsSlot.timer=setTimeout(()=>{const slot=document.querySelector('[data-trends-slot]');if(slot)paintTrends(slot,state.trends);},120);});
 let pickupsRead=0;
@@ -1346,7 +1357,11 @@ document.addEventListener('click',async e=>{
    } finally {b.disabled=false;}
    return;
  }
- if(a==='sidebar-toggle'){toggleRail();return;}if(a==='trends-retry'){await loadTrends();return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
+ if(a==='sidebar-toggle'){toggleRail();return;}if(a==='trends-retry'){await loadTrends();return;}if(a==='home-retry'){await refresh();return;}
+ // Today's numbers and the period bar open the orders list on the rule they count.
+ if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'});
+  openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
+ if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
  if(a==='order')await showOrder(v);if(a==='finance-captain'){editor=null;dirty=false;openSheet(captainAccountSheet(state,v),{record:{kind:'captain',id:v}});}if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){

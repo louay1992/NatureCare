@@ -76,12 +76,16 @@ export function supplyPanel(s){
 }
 
 /** Home: one row per signal, only when there is something to do. */
-export function supplyHomeRows(s){
+// The warehouses' part of «يحتاج تدخلك» on the home page.
+export function supplyHomeItems(s){
  const a=stockAttention(s);
- if(!a)return '';
- const rows=[];
- if(a.counts.open_requests)rows.push(`<article class="attention-row tone-${a.counts.urgent_requests?'red':'amber'}"><span class="round-icon ${a.counts.urgent_requests?'red':'amber'}">${icon('truck')}</span><div><h3>${N(a.counts.open_requests)} طلب توريد من الكباتن${a.counts.urgent_requests?' · '+N(a.counts.urgent_requests)+' عاجل':''}</h3><p>${E(a.requests.filter(q=>q.status==='open'||q.status==='seen').slice(0,3).map(q=>q.captain_name+' ('+q.warehouse_name+')').join('، '))}</p><small>المسؤول: المستودعات</small></div>${button('مراجعة الطلبات','supply-open','requests','secondary','arrow-left')}</article>`);
- if(a.counts.held_orders)rows.push(`<article class="attention-row tone-amber"><span class="round-icon amber">${icon('package')}</span><div><h3>${N(a.counts.held_orders)} طلب بانتظار توفر المخزون</h3><p>${E(a.holds.slice(0,3).map(h=>'#'+h.order_no+' · '+h.lines.map(l=>l.name).join('، ')).join(' — '))}</p><small>المسؤول: المستودعات · الأقدم ${E(ago(a.holds[0]?.since))}</small></div>${button('عرض الطلبات','supply-open','holds','secondary','arrow-left')}</article>`);
- return rows.join('');
+ if(!a)return [];
+ const urgent=a.counts.urgent_requests>0;
+ return [
+  a.counts.open_requests>0&&{tone:urgent?'red':'amber',icon:'truck',title:`${N(a.counts.open_requests)} طلب توريد من الكباتن${urgent?' · '+N(a.counts.urgent_requests)+' عاجل':''}`,
+   text:a.requests.filter(q=>q.status==='open'||q.status==='seen').slice(0,3).map(q=>q.captain_name+' ('+q.warehouse_name+')').join('، '),meta:'المسؤول: المستودعات',label:'مراجعة الطلبات',action:'supply-open',value:'requests'},
+  a.counts.held_orders>0&&{tone:'amber',icon:'package',title:`${N(a.counts.held_orders)} طلب بانتظار توفر المخزون`,
+   text:a.holds.slice(0,3).map(h=>'#'+h.order_no+' · '+h.lines.map(l=>l.name).join('، ')).join(' — '),meta:'المسؤول: المستودعات · الأقدم '+ago(a.holds[0]?.since),label:'عرض الطلبات',action:'supply-open',value:'holds'}
+ ].filter(Boolean);
 }
-export const supplyHomeCount=s=>{const a=stockAttention(s);return a?Number(a.counts.open_requests>0)+Number(a.counts.held_orders>0):0;};
+export const supplyHomeCount=s=>supplyHomeItems(s).length;

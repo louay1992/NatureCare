@@ -391,7 +391,7 @@ tr[data-ops-followup]{cursor:pointer}
 
 /* Home trends: two bar charts and the delivery ring (console-charts.js). */
 .trends-panel{padding:0}
-.trends-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(200px,.6fr);transition:opacity .2s ease}
+.trends-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);transition:opacity .2s ease}
 .trends-grid.refreshing{opacity:.6}
 .chart-card{padding:20px 24px 16px;min-width:0;border-inline-start:1px solid var(--line);display:flex;flex-direction:column}
 .chart-card:first-child{border-inline-start:0}
@@ -420,25 +420,24 @@ tr[data-ops-followup]{cursor:pointer}
 .chart-tip i{width:12px;height:2px;border-radius:1px}
 .chart-tip strong{font:700 13px Arial,NCArabic,sans-serif;color:var(--ink);unicode-bidi:plaintext}
 .chart-tip small{font-size:11px;color:#62705e}
-.ring-card{align-items:center;text-align:center}
-.ring-card>header{width:100%}
-.ring-meter{position:relative;width:120px;height:120px;margin:4px auto 8px}
-.ring-meter svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring-meter circle{fill:none;stroke-width:12}
-.ring-track{stroke:#edf1e8}
-.ring-value{stroke-dasharray:100;stroke-linecap:round}
-.ring-meter.grow .ring-value{animation:ring-fill .6s var(--ease-enter) both}
-@keyframes ring-fill{from{stroke-dashoffset:100}}
-.ring-meter strong{position:absolute;inset:0;display:grid;place-items:center;font:700 24px Arial,NCArabic,sans-serif;color:var(--forest)}
-.ring-caption{font-size:12px;color:#52644a}
-.ring-card>.button{margin-top:auto}
+
+
+
+
+
+
+
+
+
+
+
+
 .chart-table{border-top:1px solid var(--line)}
 .chart-table>summary{padding:12px 24px;font-size:12px;color:var(--brand);cursor:pointer;width:max-content}
 .chart-table table{font-size:12px}
 .trends-status{padding:24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px}
 .chart-skeleton{height:220px;margin:20px 24px;border-radius:10px;background:#f0f3ec;animation:pulse 1.5s var(--curve) infinite alternate}
-@media(max-width:1200px){.trends-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ring-card{grid-column:1/-1;border-inline-start:0;border-top:1px solid var(--line);flex-direction:row;flex-wrap:wrap;justify-content:center;gap:8px 24px;text-align:start}.ring-card>header{width:auto}.ring-card>.button{margin-top:0}.trends-grid>.chart-skeleton.ring{display:none}}
-@media(max-width:760px){.trends-grid{grid-template-columns:minmax(0,1fr)}.chart-card{border-inline-start:0;border-top:1px solid var(--line);padding:16px}.chart-card:first-child{border-top:0}.chart-table>summary{padding:12px 16px}.ring-card{flex-direction:column;text-align:center}}
+@media(max-width:760px){.trends-grid{grid-template-columns:minmax(0,1fr)}.chart-card{border-inline-start:0;border-top:1px solid var(--line);padding:16px}.chart-card:first-child{border-top:0}.chart-table>summary{padding:12px 16px}}
 
 /* Pickup filters: status tabs with counts, then captain and province. */
 .pickup-filters{border-bottom:1px solid var(--line)}
@@ -2390,3 +2389,128 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
  #sheet .sheet-footer.order-manage .label-rest{display:none}
  :root[data-type=large] #sheet .sheet-footer.order-manage>.button{font-size:13px}
 }
+
+/* ---- Home workspace (owner's decision, 4 December 2026): «يحتاج تدخلك» first, today beside it on wide screens,
+   the period bar under today, charts full width, the journey and readiness last. Phone: one column, KPIs 2×2. ---- */
+.home-workspace{display:flex;flex-direction:column}
+.home-grid,.home-lower{display:grid;grid-template-columns:minmax(0,1fr);gap:0 24px;align-items:start}
+.home-today{min-width:0}
+.attention-panel .panel-head{padding:20px 24px 12px;align-items:center}
+[data-attention-count]{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.attention-list{display:flex;flex-direction:column}
+.attention-group:empty{display:none}
+.attention-row .attention-copy{flex:1;min-width:0}
+.attention-row .attention-copy small{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+.attention-row.is-link{position:relative;cursor:pointer;transition:background-color .16s ease}
+.attention-row.is-link .row-action::after{content:'';position:absolute;inset:0}
+/* A transform would make the button the overlay's containing block mid-press, so the row carries the feedback. */
+.attention-row.is-link:active{background:var(--mint)}
+.attention-row.is-link .row-action:active:not(:disabled){transform:none}
+.attention-row.is-link:has(.row-action:focus-visible){outline:2px solid var(--brand);outline-offset:-3px;border-radius:10px}
+.attention-row.is-link .row-action:focus-visible{outline:none}
+.row-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+.row-action>.icon{width:16px;height:16px;flex:none}
+@media(hover:hover) and (pointer:fine){.attention-row.is-link:hover{background:#f8faf6}.attention-row.is-link:hover .row-action{border-color:#cfdac9;background:var(--mint)}}
+.attention-actions{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.attention-subrows{margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.attention-subrows .list-row{padding:12px 16px}
+.attention-subrows .list-row:first-child{border-top:0}
+.attention-row .inventory-pager{margin-top:8px}
+.attention-pending{padding:12px 24px;font-size:12px;color:var(--muted);border-top:1px solid #f0f1ec}
+.attention-skeleton{padding:4px 0 12px}
+.attention-skeleton span{display:block;height:56px;margin:8px 24px;border-radius:10px;background:#f0f3ec;animation:pulse 1.5s var(--curve) infinite alternate}
+.attention-empty .empty{padding:32px 24px}
+.home-faults{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;margin-bottom:16px;border:1px solid #ecdcb9;border-radius:12px;background:#fdf8ee;font-size:13px;color:var(--ink)}
+.home-faults.enter{animation:faults-in .24s var(--curve) both}
+.home-faults .round-icon{width:32px;height:32px;border-radius:8px}
+.home-faults .round-icon>.icon{width:18px;height:18px}
+.home-faults p{flex:1;min-width:0}
+.home-faults .button{flex:none;white-space:nowrap}
+@keyframes faults-in{from{opacity:0;transform:translateY(-4px)}}
+/* Today: four numbers, each against yesterday up to the same hour; a tiny base reads as a quiet number. */
+.today-panel .panel-head,.split-panel .panel-head{padding:20px 24px 12px;align-items:center}
+.today-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.today-status::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--gold);animation:pulse 1s ease-in-out infinite alternate}
+.today-panel{container-type:inline-size}
+.today-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+@container (min-width:680px){.today-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:330px){.today-value strong,.count-ghost,.today-none{font-size:22px}.today-kpi{padding-inline:14px}}
+.today-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:104px;padding:14px 20px 16px;border:0;background:var(--surface);color:inherit;font:inherit;text-align:start;cursor:pointer;transition:background-color .16s ease}
+.today-kpi:active{background:var(--mint)}
+.today-kpi:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
+@media(hover:hover) and (pointer:fine){.today-kpi:hover{background:#f8faf6}}
+.today-label{font-size:12px;color:var(--muted)}
+.today-value{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;max-width:100%}
+.today-value strong,.count-ghost{font-family:Arial,NCArabic,sans-serif;font-size:28px;font-weight:400;line-height:1.3;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.today-value strong.counting{opacity:0}
+.count-ghost{position:absolute;inset-inline-start:0;top:0;white-space:nowrap}
+.today-unit{font-size:12px;color:var(--muted)}
+.today-none{font-family:Arial,sans-serif;font-size:28px;font-weight:400;line-height:1.3;color:var(--muted)}
+.today-skel{display:block;width:72px;height:28px;margin:4px 0 6px;border-radius:6px;background:#eef1ea;animation:pulse 1.5s var(--curve) infinite alternate}
+.today-base{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.today-delta{font-weight:500;color:#52615a}
+.today-base.tone-down .today-delta{color:#a5563f;font-weight:600}
+/* The period bar: four parts by where each order stands; each legend entry opens its orders. */
+.split-total{font:400 20px Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
+.split-bar{display:flex;gap:2px;height:12px;margin:0 24px;border-radius:6px;overflow:hidden;background:#eef1ea}
+.split-seg{display:block;flex-basis:0;min-width:4px}
+.split-bar.grow{animation:split-grow .7s var(--curve) both}
+@keyframes split-grow{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0 0 0 0)}}
+.split-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;margin:0;padding:10px 16px 14px;list-style:none}
+.split-legend button{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;transition:background-color .16s ease}
+.split-legend button:active{background:var(--mint)}
+.split-legend button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+@media(hover:hover) and (pointer:fine){.split-legend button:hover{background:var(--paper)}}
+.split-legend i{width:10px;height:10px;border-radius:3px}
+.split-legend span{font-size:12px;overflow-wrap:anywhere}
+.split-legend b{font:400 14px Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums}
+.split-legend small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:3ch;text-align:end}
+/* The journey keeps its explanation behind an info button; readiness is one quiet line. */
+.journey-panel{overflow:visible}
+.journey-panel>.panel-head{align-items:center}
+.info-tip{position:relative;flex:none}
+.info-tip>summary{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:8px;color:var(--muted);cursor:pointer;list-style:none}
+.info-tip>summary::-webkit-details-marker{display:none}
+.info-tip>summary:hover,.info-tip[open]>summary{background:var(--paper);color:var(--brand)}
+.info-tip>summary:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.info-tip>summary>.icon{width:18px;height:18px}
+.info-tip>p{position:absolute;z-index:6;inset-inline-end:0;top:calc(100% + 6px);width:min(300px,78vw);padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 10px 30px rgba(23,63,54,.12);font-size:12px;line-height:1.8;color:var(--ink);animation:tip-in .16s var(--curve) both}
+@keyframes tip-in{from{opacity:0;transform:translateY(-3px)}}
+.readiness{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:24px}
+.readiness h2{font-size:13px;font-weight:400;color:var(--muted);margin-inline-end:4px}
+.readiness-item{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px;cursor:pointer}
+.readiness-item>.icon{width:16px;height:16px;color:var(--brand)}
+.readiness-item b{font:400 13px Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums}
+.readiness-item:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(hover:hover) and (pointer:fine){.readiness-item:hover{border-color:#cfdac9;background:var(--mint)}}
+:root[data-type=large] :is(.today-label,.today-base,.split-legend span,.readiness-item,.home-faults,.attention-row .attention-copy small){font-size:14px}
+:root[data-type=large] .today-value strong,:root[data-type=large] .count-ghost{font-size:30px}
+@media(min-width:1100px){
+ .home-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+ .home-lower{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+ .readiness{flex-direction:column;align-items:stretch;padding:20px 24px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+ .readiness h2{margin:0 0 4px;font-size:16px;font-weight:600;color:var(--ink)}
+ .readiness-item{justify-content:flex-start;border-radius:10px}
+ .readiness-item b{margin-inline-start:auto}
+}
+@media(max-width:760px){
+ [data-route=home] .page-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;margin:0}
+ .attention-panel .panel-head,.today-panel .panel-head,.split-panel .panel-head{padding:16px 16px 10px}
+ .attention-row{padding:14px 16px;align-items:flex-start}
+ .attention-row .attention-copy p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .row-action{width:40px;padding:0;align-self:center}
+ .row-action .row-action-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .attention-actions{width:100%}
+ .attention-row:has(.attention-actions){flex-wrap:wrap}
+ .attention-skeleton span{margin-inline:16px}
+ .today-kpi{min-height:96px;padding:12px 16px 14px}
+ .today-value strong,.count-ghost,.today-none{font-size:24px}
+ .split-bar{margin-inline:16px}
+ .split-legend{padding:8px 8px 12px}
+ .home-faults{gap:8px;padding:8px 8px 8px 12px;font-size:12px}
+ .home-faults .round-icon{display:none}
+ .home-faults .button{min-height:36px;padding-inline:10px;font-size:12px}
+}
+@media(max-width:380px){.split-legend{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.split-bar.grow,.home-faults,.info-tip>p{animation:none}.today-status::before,.attention-skeleton span,.today-skel{animation:none}.attention-row.is-link,.today-kpi,.split-legend button{transition:none}}
+:root[data-motion=reduced] :is(.split-bar.grow,.home-faults,.info-tip>p,.attention-skeleton span,.today-skel),:root[data-motion=reduced] .today-status::before{animation:none}

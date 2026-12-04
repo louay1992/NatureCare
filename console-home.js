@@ -1,11 +1,14 @@
-import {peerHomePanel} from './console-peer-transfers.js';
-// The home page leads to action: what needs the administration now, each with the count or amount, how long it has
-// waited, who acts, and a button that opens exactly those records with the same filter.
+// The home page leads to action. «يحتاج تدخلك» is one list, the most urgent first: what needs the administration,
+// with the count or amount, how long it has waited and who acts; the whole row opens exactly those records with the
+// same filter. Beside it, today against yesterday at the same hour, and the period's orders by where each stands.
+// Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
+// orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,attention,areaReady} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
-import {opsHomePanel} from './console-captain-ops.js';
-import {trendsPanel} from './console-charts.js';
-import {supplyHomeRows,supplyHomeCount} from './console-supply.js';
+import {icon,button,empty,panelHead,attentionRow} from './console-views.js';
+import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
+import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
+import {trendsPanel,todayPanels} from './console-charts.js';
+import {supplyHomeItems} from './console-supply.js';
 
 const ago=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return h<24?'خلال '+N(Math.max(1,Math.ceil(h)))+' ساعة':'خلال '+N(Math.ceil(h/24))+' يوم';};
@@ -23,34 +26,45 @@ export const ATTENTION={
  campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${N(x.count)} حملة تنتهي ${until(x.oldest)}`,text:x=>x.names||''}
 };
 const LOCAL_ONLY=new Set(['gaps','limits','coverage']);
+// Urgency: red before amber before blue; the server's order is kept within a tone.
+const RANK={red:0,amber:1,blue:2};
+const rank=tone=>RANK[tone]??3;
+const byUrgency=list=>list.map((x,i)=>[x,i]).sort((a,b)=>rank(a[0].tone)-rank(b[0].tone)||a[1]-b[1]).map(([x])=>x);
 // Server items when available, plus configuration gaps the console sees itself; the console's own list otherwise.
 export function attentionItems(s){
  const server=s.attention&&Array.isArray(s.attention.items)?s.attention.items:null,local=attention(s.data);
  if(!server)return local.map(x=>({...x,local:true}));
  return [...server.filter(x=>ATTENTION[x.id]).map(x=>({...x,server:true})),...local.filter(x=>LOCAL_ONLY.has(x.id)).map(x=>({...x,local:true}))];
 }
+// Every row the list shows, from every source, so the menu badge always equals the rows on the page.
+export function attentionCount(s){
+ if(!s.loaded)return 0;
+ return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+peerHomeItems(s.peerTransfers?.summary).length;
+}
 function editRows(x){
  return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${E(['الكابتن '+r.captain,'المسوّقة '+r.marketer+(r.marketer_phone?' ('+r.marketer_phone+')':''),r.supervisor?'المشرفة '+r.supervisor:''].filter(Boolean).join(' · '))} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
 }
 function row(x){
- if(x.id==='order_edits'&&x.server){const m=ATTENTION[x.id];return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div class="grow"><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E('المسؤول: '+m.owner+(x.oldest?' · الأقدم '+ago(x.oldest):''))}</small>${editRows(x)}</div></article>`;}
- if(x.local)return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(x.icon)}</span><div><h3>${E(x.title)}</h3><p>${E(x.description)}</p></div><button class="row-arrow" type="button" data-action="attention" data-value="${x.id}" aria-label="${E(x.label)}">${icon('arrow-left')}</button></article>`;
- const m=ATTENTION[x.id];
- return `<article class="attention-row tone-${x.tone}"><span class="round-icon ${x.tone}">${icon(m.icon)}</span><div><h3>${E(m.title(x))}</h3><p>${E(m.text(x))}</p><small>${E(['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '))}</small></div>${x.id==='low_stock'?`<span class="attention-actions">${button('مناقلة للمنخفض','transfer-low','','secondary','truck')}${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</span>`:button(m.action,'attention-open',x.id,'secondary','arrow-left')}</article>`;
+ if(x.local)return attentionRow({tone:x.tone,icon:x.icon,title:x.title,text:x.description,action:'attention',value:x.id,label:x.label});
+ const m=ATTENTION[x.id],meta=['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · ');
+ const base={tone:x.tone,icon:m.icon,title:m.title(x),text:m.text(x),meta};
+ // Rows with their own decisions keep them; the row itself is then not a link.
+ if(x.id==='order_edits')return attentionRow({...base,extra:editRows(x)});
+ if(x.id==='low_stock')return attentionRow({...base,actions:`<span class="attention-actions">${button('مناقلة للمنخفض','transfer-low','','secondary','truck')}${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</span>`});
+ return attentionRow({...base,action:'attention-open',value:x.id,label:m.action});
 }
 export const PENDING_INVOICE_PAGE_SIZE=3;
 const drawnInvoicePanels=new WeakMap();
+// Captains' own invoices: one row with the invoices under it, each opened for review; paged three at a time.
 function pendingInvoicesPanel(pending){
- if(!pending?.total&&!pending?.error)return '';
- const rows=(pending.rows||[]).map(invoice=>`<article class="attention-row tone-amber"><span class="round-icon amber">${icon('list')}</span>
-  <div><h3>فاتورة ذاتية <bdi dir="ltr">#${E(invoice.invoice_no)}</bdi></h3><p>${E(invoice.submitter_name)} · ${E(invoice.warehouse_name)}</p><small>${E(ago(invoice.created_at))}</small></div>
-  ${button('مراجعة الفاتورة','invoice-view',invoice.id,'secondary','arrow-left')}</article>`).join('');
+ if(!pending?.total)return '';
+ const rows=(pending.rows||[]).map(invoice=>`<div class="list-row"><div class="grow"><h3>فاتورة ذاتية <bdi dir="ltr">#${E(invoice.invoice_no)}</bdi></h3><p>${E(invoice.submitter_name)} · ${E(invoice.warehouse_name)} · ${E(ago(invoice.created_at))}</p></div>${button('مراجعة الفاتورة','invoice-view',invoice.id,'secondary')}</div>`).join('');
  const offset=pending.offset||0;
  const pager=pending.total>PENDING_INVOICE_PAGE_SIZE?`<div class="inventory-pager"><span>${N(offset+1)}–${N(Math.min(offset+PENDING_INVOICE_PAGE_SIZE,pending.total))} من ${N(pending.total)}</span><div>
   <button type="button" class="button secondary" data-action="invoice-review-page" data-value="previous"${offset<=0?' disabled':''}>السابق</button>
   <button type="button" class="button secondary" data-action="invoice-review-page" data-value="next"${offset+PENDING_INVOICE_PAGE_SIZE>=pending.total?' disabled':''}>التالي</button></div></div>`:'';
- return `<section class="panel invoice-approval-panel" aria-label="بحاجة لاعتمادك">${panelHead('بحاجة لاعتمادك',pending.total?N(pending.total)+' فاتورة أرسلها الكباتن':'')}
-  ${pending.error?'<p class="padded" role="status">تعذّر تحديث الفواتير المعلّقة.</p>':''}<div class="attention-list">${rows}</div>${pager}</section>`;
+ return attentionRow({tone:'amber',icon:'list',title:N(pending.total)+' فاتورة ذاتية بانتظار اعتمادك',text:'أرسلها الكباتن لمستودعاتهم؛ لا يتغير المخزون قبل الاعتماد.',meta:'المسؤول: المستودعات',region:'بحاجة لاعتمادك',
+  extra:`<div class="attention-subrows">${rows}</div>${pager}`});
 }
 export function paintPendingInvoices(pending,force=false){
  const slot=document.querySelector('[data-pending-invoices-slot]');
@@ -65,15 +79,65 @@ export function paintPendingInvoices(pending,force=false){
   const buttons=[...slot.querySelectorAll('button[data-action="invoice-review-page"]:not(:disabled)')];
   (buttons.find(b=>b.dataset.value===pager)||buttons[0]||slot.querySelector('button'))?.focus({preventScroll:true});
  }
+ syncAttention();
 }
+// Count the rows on the page, show the empty state, and put the most urgent group first. Groups are not moved while
+// focus is inside the list, so a keyboard user never loses their place.
+export function syncAttention(s){
+ const list=document.querySelector('[data-attention-list]');if(!list)return;
+ const rows=list.querySelectorAll('.attention-group>.attention-row'),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
+ const count=document.querySelector('[data-attention-count]');
+ if(count){count.textContent=loaded?N(rows.length)+' بند':'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
+ list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||rows.length>0);
+ if(list.contains(document.activeElement))return;
+ const groups=[...list.querySelectorAll(':scope>.attention-group')];
+ const score=g=>Math.min(3,...[...g.querySelectorAll(':scope>.attention-row')].map(r=>rank((r.className.match(/tone-(\w+)/)||[])[1])));
+ const sorted=groups.map((g,i)=>[g,score(g),Number(g.dataset.order??i)]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(([g])=>g);
+ if(sorted.some((g,i)=>g!==groups[i])){const end=list.querySelector('.attention-empty');for(const g of sorted)list.insertBefore(g,end);}
+}
+// The sources the page could not read, named once with one retry for all of them. Old numbers stay on screen. The
+// note slides in only when it first appears, not on every redraw of the page.
+const faultList=s=>[s.pendingInvoices?.error&&'الفواتير المعلّقة',s.peerTransfers?.summary?.status==='error'&&'تنبيهات الكباتن',s.captainOps?.summary?.error&&'متابعة الكباتن',
+ s.trends?.error&&'أرقام اليوم والرسوم',s.attentionFailed&&'بنود المتابعة'].filter(Boolean);
+export function homeFaults(s,enter=false){
+ const failed=faultList(s);if(!failed.length)return '';
+ return `<div class="home-faults${enter?' enter':''}" role="status"><span class="round-icon amber">${icon('warning-circle')}</span><p>تعذّر تحميل: ${E(failed.join('، '))}.</p><button type="button" class="button secondary" data-action="home-retry">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`;
+}
+export function paintHomeFaults(s){
+ const slot=document.querySelector('[data-home-faults]');if(!slot)return;
+ const key=faultList(s).join('|');if(slot.dataset.key===key)return;
+ const focused=slot.contains(document.activeElement),was=slot.dataset.key;
+ slot.dataset.key=key;slot.innerHTML=homeFaults(s,!was);
+ if(focused)(slot.querySelector('button')||document.getElementById('main'))?.focus({preventScroll:true});
+}
+// Today's panel: the server's day counts plus the open orders the console holds (all working orders are loaded).
+const OPEN=['new','assigned','in_delivery','no_answer','other'];
+export function todaySlot(s){
+ const open=s.loaded?s.data.orders.filter(o=>OPEN.includes(o.status)):null;
+ return todayPanels(s.trends,{open:open?open.length:null,waiting:open?open.filter(o=>o.status==='new'&&!o.captain_id).length:null});
+}
+const skeletonRows=()=>`<div class="attention-skeleton" aria-hidden="true">${'<span></span>'.repeat(3)}</div>`;
 export function homePage(s){
- const d=s.data,items=attentionItems(s),open=d.orders.filter(o=>!['delivered','cancelled','returned'].includes(o.status)),ready=d.areas.filter(a=>areaReady(a,d)).length;
- const metric=(label,value,detail,i,route)=>`<button type="button" class="metric metric-link" data-action="route" data-value="${route}"><div class="metric-top"><span>${E(label)}</span><span class="metric-icon">${icon(i)}</span></div><strong>${E(value)}</strong><small>${E(detail)}</small></button>`;
- return `<div data-pending-invoices-slot>${pendingInvoicesPanel(s.pendingInvoices)}</div><div data-peer-alerts-slot>${peerHomePanel(s.peerTransfers?.summary)}</div><div data-captain-ops-slot>${opsHomePanel(s.captainOps?.summary)}</div><section class="panel attention-panel action-home">${panelHead('يحتاج تدخلك','كل بند بعدده أو مبلغه ومنذ متى ينتظر، وزر يفتح السجلات نفسها بالفلتر.',badge(N(items.length+supplyHomeCount(s))+' بند',items.length+supplyHomeCount(s)?'amber':'green'))}
-  <div class="attention-list">${supplyHomeRows(s)}${items.map(row).join('')||(supplyHomeRows(s)?'':empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle'))}</div></section>
- <section class="metrics" aria-label="ملخص العمل">${metric('طلبات مفتوحة',N(open.length),'ضمن جميع الطلبات الجارية','package','orders')}${metric('منتجات التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),`${N(d.products.length)} منتج في الكتالوج`,'leaf','catalogue')}${metric('فرق المبيعات',N(d.teams.filter(t=>t.active).length),`${N(d.memberships.filter(m=>m.status==='approved').length)} عضوية معتمدة`,'users-three','teams')}${metric('مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,`${N(d.provinces.length)} محافظة مسجلة`,'map-pin','coverage')}</section>
+ const d=s.data,items=byUrgency(attentionItems(s)),supply=byUrgency(supplyHomeItems(s)),ready=d.areas.filter(a=>areaReady(a,d)).length;
+ const open=d.orders.filter(o=>OPEN.includes(o.status));
+ let order=0;const group=(html,attrs='')=>`<div class="attention-group" data-order="${order++}"${attrs}>${html}</div>`;
+ const list=`<div class="attention-list" data-attention-list data-loaded="${s.loaded}" aria-busy="${!s.loaded}">
+  ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
+  ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
+  <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
+ const stages=[['جديد / بانتظار الإسناد',open.filter(o=>o.status==='new').length,'new'],['مسند للكابتن',open.filter(o=>o.status==='assigned').length,'assigned'],['قيد التوصيل',open.filter(o=>o.status==='in_delivery').length,'in_delivery'],['متابعة أخرى',open.filter(o=>!['new','assigned','in_delivery'].includes(o.status)).length,'followup']];
+ const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
+ return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
+ <div class="home-grid">
+  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}</section>
+  <div class="home-today" data-today-slot>${todaySlot(s)}</div>
+ </div>
  <div data-trends-slot>${trendsPanel(s.trends)}</div>
- <section class="panel journey-panel">${panelHead('الطلب في طريقه','توزيع الطلبات المفتوحة؛ كل مرحلة تفتح طلباتها.')}${[['جديد / بانتظار الإسناد',open.filter(o=>o.status==='new').length,'new'],['مسند للكابتن',open.filter(o=>o.status==='assigned').length,'assigned'],['قيد التوصيل',open.filter(o=>o.status==='in_delivery').length,'in_delivery'],['متابعة أخرى',open.filter(o=>!['new','assigned','in_delivery'].includes(o.status)).length,'followup']].map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.length?n/open.length:0})"></i></span></button>`).join('')}<div class="info-note">${icon('shield-check')} الإسناد والحجز والتسليم والتحصيل مراحل مستقلة؛ أثر كل إجراء في «تتبع الأثر» داخل الطلب.</div></section>`;
+ <div class="home-lower">
+  <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
+   ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.length?n/open.length:0})"></i></span></button>`).join('')}</section>
+  <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="route" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
+ </div></div>`;
 }
 
 // ---- Audit log: filtered and paged on the server ----
