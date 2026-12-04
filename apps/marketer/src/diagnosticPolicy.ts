@@ -37,8 +37,8 @@ const routes: Record<string, string> = {
   startup: "startup", home: "home", products: "products", orders: "orders", account: "account",
   product: "product_$id", order: "order_$id", cart: "cart", checkout: "checkout",
   settings: "settings", customers: "customers", wallet: "wallet", activity: "activity", programme: "programme", personalShop: "personalShop", offers: "offers",
-  // The investment section is one layer; its inner screens carry record ids and are never part of the route.
-  invest: "invest",
+  // Finance sections report a single route. Campaign and investment record IDs stay out of diagnostics.
+  invest: "invest", ads: "ads",
   appearance: "appearance", notifications: "notifications", withdrawal: "withdrawal", "settings-account": "settings-account",
   customer: "customer_$id", receipt: "receipt_$id", rpc: "rpc",
 };

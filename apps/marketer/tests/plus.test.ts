@@ -29,6 +29,7 @@ test("a remembered place is read defensively: an unknown tab is nothing, an unkn
   assert.equal(readPlace("goals"), null);
   assert.equal(readPlace({ tab: "club" }), null);
   assert.deepEqual(readPlace({ tab: "invest" }), { tab: "invest", section: "store" });
+  assert.deepEqual(readPlace({ tab: "ads", section: "claims" }), { tab: "rewards", section: "claims" });
   assert.deepEqual(readPlace({ tab: "rewards", section: "garden" }), { tab: "rewards", section: "store" });
   assert.deepEqual(readPlace({ tab: "rewards", section: "level" }), { tab: "rewards", section: "level" });
   assert.deepEqual(readPlace({ tab: "rewards", section: "history" }), { tab: "rewards", section: "history" });

@@ -110,5 +110,79 @@ const {company,id}=require('./goals-fixture.cjs');
   assert.equal(Number((await c.raw("select coalesce(sum(amount),0) n from naturecare_private.ledger_entries where kind like 'challenge_%'"))[0].n),0,
    'every prize that was held is now paid or back with her');
   console.log('Real PostgreSQL verified: a prize is held once; a hold and a withdrawal cannot spend the same balance; two prizes cannot overdraw it; cancel and join never both win; simultaneous readers settle once; a return during settlement is counted before any share is paid.');
+
+  // Ads must contend for the same wallet as withdrawals and investment transfers. All rows here
+  // are test fixtures and the campaign references stand in for operator-verified Meta evidence.
+  const adsSql='select ads_member_action($1,$2,$3::jsonb,$4)';
+  const adsAdminSql='select ads_admin_action($1,$2,$3::jsonb,$4)';
+  const adsArgs=(action,entity,data,request=null)=>[action,entity,JSON.stringify(data),request];
+  const adMember=(role,...args)=>c.call(role,adsSql,adsArgs(...args));
+  const adAdmin=(...args)=>c.call('admin',adsAdminSql,adsArgs(...args));
+  await c.raw('insert into public.subscription_owners(user_id) values($1)',[c.who('admin').uid]);
+  await c.raw("update public.settings set value='ل.س' where key='currency'");
+  await adAdmin('update_settings',null,{enabled:true});
+  const investSettings=await c.call('admin','select invest_admin_settings(null)');
+  await c.call('admin','select invest_admin_settings($1::jsonb)',[JSON.stringify({enabled:true,revision:investSettings.revision})]);
+  const memberReward=async(role,key,want)=>c.call('admin',"select earnings_admin_adjust($1,$2,'reward',$3,'رصيد تجربة إعلان')",
+   [key,c.who(role).uid,want-await c.balance(role)]);
+  await memberReward('Mira',id(4001),1000);
+  await memberReward('Rana',id(4002),1000);
+  const ownPage=async(role,page,identity)=>{
+   await adMember(role,'request_page',null,{platform:'facebook',url:'https://www.facebook.com/nc.'+role,label:'صفحة المسوّقة '+role},page);
+   await adAdmin('page_awaiting_meta',page,{note:'إرسال التفويض'});
+   await adMember(role,'page_confirm',page,{});
+   await adAdmin('page_verify',page,{meta_page_id:identity,note:'هوية الصفحة مطابقة'});
+  };
+  const makeQuote=async(role,page,ad)=>{
+   await adMember(role,'save_draft',null,{page_id:page,title:'حملة اختبار',creative_type:'post',
+    creative_url:'https://www.facebook.com/nc.'+role+'/posts/1850',region:'Damascus',destination:'رسائل الصفحة',budget:1000,duration_days:2},ad);
+   await adMember(role,'submit',ad,{});
+   const workspace=await adAdmin('quote',ad,{media_budget:1000,currency:'SYP',fx_rate:1,expires_at:at(60)});
+   const q=workspace.campaigns.find(item=>item.id===ad).quote;
+   assert.equal(q.requires_provider_spent,false,'the configured wallet is SYP');
+   return q.id;
+  };
+  const miro=id(4101), rano=id(4102), miraAd=id(4201), ranaAd=id(4202);
+  await ownPage('Mira',miro,'870188441');await ownPage('Rana',rano,'870188442');
+  const miraQuote=await makeQuote('Mira',miro,miraAd);
+  const ranaQuote=await makeQuote('Rana',rano,ranaAd);
+  r=await both(['Mira',adsSql,adsArgs('accept_quote',miraAd,{quote_id:miraQuote},id(4301))],
+   ['Mira','select earnings_request_withdrawal($1,$2)',[id(4302),1000]]);
+  assert.equal(won(r),1,'an ad hold and withdrawal cannot both spend the same 1,000');
+  assert.equal(await c.balance('Mira'),0);
+  assert.match(r.find(x=>x.status==='rejected').reason.message,/الرصيد/);
+
+  r=await both(['Rana',adsSql,adsArgs('accept_quote',ranaAd,{quote_id:ranaQuote},id(4303))],
+   ['Rana','select invest_transfer($1,$2,$3)',[id(4304),'to_invest',1000]]);
+  assert.equal(won(r),1,'an ad hold and investment cannot both spend the same 1,000');
+  assert.equal(await c.balance('Rana'),0);
+  if(r[0].status==='fulfilled')await adMember('Rana','cancel',ranaAd,{});
+  else await c.call('Rana','select invest_transfer($1,$2,$3)',[id(4305),'to_wallet',1000]);
+  assert.equal(await c.balance('Rana'),1000);
+
+  const actualAd=id(4203), actualQuote=await makeQuote('Rana',rano,actualAd);
+  r=await both(['Rana',adsSql,adsArgs('accept_quote',actualAd,{quote_id:actualQuote},id(4306))],
+   ['Rana',adsSql,adsArgs('accept_quote',actualAd,{quote_id:actualQuote},id(4307))]);
+  assert.equal(won(r),2,'both devices get the same accepted quote');
+  assert.deepEqual([await entries(actualAd,'ad_campaign_hold'),await c.balance('Rana')],[1,0]);
+  await adAdmin('meta_review',actualAd,{meta_campaign_id:'551200010',meta_identity_id:'870188442',note:'معاينة مؤكدة'});
+  await adAdmin('stop_confirm',actualAd,{note:'انتهى التشغيل وتوفر الإثبات'});
+  const closeArgs=adsArgs('settle',actualAd,{spent:820,note:'تقرير مصروف نهائي مطابق'},id(4308));
+  r=await both(['admin',adsAdminSql,closeArgs],['admin',adsAdminSql,closeArgs]);
+  assert.equal(won(r),2,'two settlement retries both get the same receipt: '+r.map(x=>x.reason?.message??'ok').join(' / '));
+  assert.deepEqual([await entries(actualAd,'ad_campaign_release'),await entries(actualAd,'ad_campaign_capture'),await c.balance('Rana')],[1,1,180]);
+  await memberReward('Rana',id(4003),1000);
+  const overrunAd=id(4204), overrunQuote=await makeQuote('Rana',rano,overrunAd);
+  await adMember('Rana','accept_quote',overrunAd,{quote_id:overrunQuote},id(4309));
+  await adAdmin('meta_review',overrunAd,{meta_campaign_id:'551200011',meta_identity_id:'870188442',note:'معاينة مؤكدة'});
+  await adAdmin('stop_confirm',overrunAd,{note:'انتهى التشغيل وتوفر الإثبات'});
+  const overrunArgs=adsArgs('settle_overrun',overrunAd,{spent:1125,note:'أكد المالك تغطية الفرق',
+   evidence_url:'https://business.facebook.com/adsmanager',cover_company_variance:true},id(4310));
+  r=await both(['admin',adsAdminSql,overrunArgs],['admin',adsAdminSql,overrunArgs]);
+  assert.equal(won(r),2,'both overrun retries return the same approved receipt');
+  assert.deepEqual([await entries(overrunAd,'ad_campaign_release'),await entries(overrunAd,'ad_campaign_capture'),await c.balance('Rana')],[1,1,0]);
+  const final=(await c.raw('select spent,actual_media_spent,company_covered_amount from naturecare_private.ads_receipts where campaign_id=$1',[overrunAd]))[0];
+  assert.deepEqual(Object.values(final).map(Number),[1000,1125,125]);
+  console.log('Real PostgreSQL verified: ads compete safely with withdrawal and investment; concurrent acceptance holds once; normal and overrun settlements charge once and respect the approved cap.');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});

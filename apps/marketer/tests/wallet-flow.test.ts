@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { walletFlow } from "../src/live/storefront/walletFlow.ts";
-import { pickupRecords, walletFilters, walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
+import { pickupRecords, walletFilterKeys, walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
 const withdrawal={id:"w1",amount:22000,status:"pending",requested_at:"2026-11-30T10:00:00Z"};
 test("pending pickup is held, paid pickup is out, cancelled/rejected pickup releases the hold",()=>{
   for(const [status,cancelled_by_owner,direction] of [["pending",false,"held"],["paid",false,"out"],["rejected",false,"released"],["pending",true,"released"]] as const) {
@@ -50,7 +50,7 @@ test("transfers with the investment wallet are named in the financial statement 
   assert.deepEqual(rows.map(r=>walletFlow(r).direction),["in","in","out"]);
   // No new filter chip: they sit under «الكل» only, so the statement's filters are as before the section existed.
   assert.equal(walletRecords(statement,"sales").length,1);
-  assert.deepEqual(Object.keys(walletFilters),["all","sales","rewards","deductions","returns","purchases","withdrawals","deposits"]);
+  assert.deepEqual(walletFilterKeys(statement),["all","sales","rewards","deductions","returns","purchases","withdrawals","deposits"]);
 });
 
 test("the team challenge's three ledger kinds are named in the statement, under rewards", () => {
@@ -60,4 +60,22 @@ test("the team challenge's three ledger kinds are named in the statement, under 
     { id: 3, kind: "challenge_share", amount: 200000, at: "2026-12-10T10:00:00Z" }] };
   const rows = walletRecords(statement, "rewards");
   assert.deepEqual(rows.map((r) => r.label), ["حصتكِ من جائزة تحدّي الفريق", "عودة جائزة تحدّي الفريق", "حجز جائزة تحدّي الفريق"]);
+});
+
+
+test("advertising wallet holds, capture and release preserve the campaign reference", () => {
+  const ad_campaign_id = "12345678-1000-4000-8000-012345678900";
+  const statement: WalletStatement = {
+    balance: 68000, held: 0, settings: { enabled: false, min: 0, note: "" }, withdrawals: [],
+    entries: [
+      { id: 1, ad_campaign_id, kind: "ad_campaign_hold", amount: -100000, at: "2026-12-04T10:00:00Z" },
+      { id: 2, ad_campaign_id, kind: "ad_campaign_release", amount: 100000, at: "2026-12-04T10:01:00Z" },
+      { id: 3, ad_campaign_id, kind: "ad_campaign_capture", amount: -82000, at: "2026-12-04T10:02:00Z" },
+    ]
+  };
+  assert.ok(walletFilterKeys(statement).includes("ads"));
+  const rows = walletRecords(statement, "ads");
+  assert.deepEqual(rows.map(row => walletFlow(row).direction), ["out", "released", "held"]);
+  assert.ok(rows.every(row => row.reference === "حملة 12345678"));
+  assert.equal(rows.reduce((sum, row) => sum + row.amount, 0), -82000);
 });

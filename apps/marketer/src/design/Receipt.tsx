@@ -7,7 +7,7 @@ import { space } from "./tokens";
 import { themedStyles } from "./Theme";
 
 export function Receipt({ title, number, rows, children, mark }: {
-  title: string; number: string | number; rows: { label: string; value: string; strong?: boolean }[];
+  title: string; number: string | number; rows: React.ComponentProps<typeof Row>[];
   children?: React.ReactNode;
   /** Replaces the drawn check at the top (the animated icon family's paid receipt). */
   mark?: React.ReactNode;

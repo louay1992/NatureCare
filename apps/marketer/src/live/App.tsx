@@ -5,6 +5,7 @@ import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
+  BackHandler,
   Platform,
   View,
 } from "react-native";
@@ -19,7 +20,11 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
-import { Banner, Button } from "../design/kit";
+import { Banner, Button, Txt } from "../design/kit";
+import { ChevronRight } from "lucide-react-native";
+import { IconButton } from "./storefront/controls";
+import { AdsEntry } from "./ads/Presentation";
+import { AdsRoot } from "./ads/AdsRoot";
 import { vault } from "./vault";
 import { color, space } from "../design/tokens";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
@@ -339,7 +344,8 @@ function Home() {
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} logout={leaveGate} /></View></ThemeProvider>;
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={snapshot.profile.role === "supervisor"} catalog={snapshot.catalog}
+      onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
@@ -419,7 +425,10 @@ export default function App() {
  *  them, or while a held purchase still needs follow-up. A supervisor for whom the administration opened team
  *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees the
  *  shop, or its notice. «استثماري» sits above either, once the server opens the section for her. */
-function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner: string; walletLock: boolean; requireVerification: boolean; logout: () => void }) {
+function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, logout }: {
+  owner: string; canRequestAds: boolean; catalog: Catalog; onAdsChanged: () => void;
+  walletLock: boolean; requireVerification: boolean; logout: () => void;
+}) {
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
   const challenges = useResource("challenges", owner, loadChallengesPage);
@@ -427,6 +436,15 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
   // the screen with its own header and Back, and the shop (and the sign-out button) return when she leaves it.
   const [investing, setInvesting] = useState(false);
   const leaveInvest = useCallback(() => setInvesting(false), []);
+  const [advertising, setAdvertising] = useState(false);
+  const adsBack = useRef<(() => boolean) | null>(null);
+  const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
+  const goBackFromAds = useCallback(() => { if (!adsBack.current?.()) setAdvertising(false); }, []);
+  useEffect(() => {
+    if (!advertising) return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => { goBackFromAds(); return true; });
+    return () => listener.remove();
+  }, [advertising, goBackFromAds]);
   // The same rules as a marketer's shell: her «hide amounts» setting applies here too, the wallet lock hides the
   // figure on the entry, and under that lock the section closes when the app goes to the background.
   const [hideAmounts, setHideAmounts] = useState(false);
@@ -437,9 +455,12 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
   }, [owner]);
   useEffect(() => {
     if (!walletLock) return;
-    const listener = AppState.addEventListener("change", (state) => { if (state === "background") setInvesting(false); });
+    const listener = AppState.addEventListener("change", (state) => { if (state === "background") { setInvesting(false); setAdvertising(false); } });
     return () => listener.remove();
   }, [walletLock]);
+  const openAds = () => {
+    void (walletLock ? confirmOnDevice("فتح التمويل الإعلاني") : Promise.resolve(true)).then((ok) => { if (ok) setAdvertising(true); }).catch(() => {});
+  };
   const openInvest = () => {
     void (walletLock ? confirmOnDevice("فتح محفظة استثماراتي") : Promise.resolve(true)).then((ok) => { if (ok) setInvesting(true); }).catch(() => {});
   };
@@ -449,6 +470,14 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
+  if (advertising && canRequestAds) return <View style={{ flex: 1 }}>
+    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+      <IconButton icon={ChevronRight} label="رجوع" onPress={goBackFromAds} />
+      <Txt kind="title" accessibilityRole="header" testID="ads-section-title">إعلاناتي</Txt>
+    </View>
+    <AdsRoot owner={owner} catalog={catalog} hidden={hideAmounts} requireVerification={requireVerification}
+      registerBack={registerAdsBack} onChanged={onAdsChanged} />
+  </View>;
   if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest} />;
   const shop = access.open === undefined ? <BrandLoading />
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
@@ -463,6 +492,7 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
   const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
   return (
     <>
+      {canRequestAds && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><AdsEntry owner={owner} open={openAds} turn={attempt} /></View>}
       {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
       <View style={{ flex: 1 }}>
         {sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}

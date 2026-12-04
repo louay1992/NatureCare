@@ -1,0 +1,793 @@
+import { date, escapeHTML as E, matches, money as M, number as N } from './console-model.js';
+import { icon } from './console-views.js';
+import { signAdsCreative } from './console-ad-creative.js';
+
+const TABS = [
+  ['campaigns', 'الحملات', 'target'],
+  ['pages', 'تفويض الصفحات', 'shield-check'],
+  ['settlement', 'التقارير والتسوية', 'wallet'],
+  ['support', 'دعم الحملات', 'note-pencil'],
+  ['settings', 'الإعدادات', 'sliders-horizontal'],
+];
+const CAMPAIGN_STATES = {
+  draft: ['مسودة', 'gray'], submitted: ['بانتظار المراجعة', 'amber'],
+  changes_needed: ['بانتظار تعديل المسوّقة', 'amber'], quoted: ['بانتظار قبول السعر', 'amber'],
+  funded: ['محجوزة الميزانية', 'blue'], meta_review: ['قيد مراجعة Meta', 'blue'],
+  active: ['نشطة', 'green'], pause_requested: ['إيقاف مطلوب', 'amber'], paused: ['متوقفة مؤقتاً', 'amber'],
+  stopped: ['بانتظار التسوية', 'blue'], settled: ['تمت التسوية', 'green'],
+  cancelled: ['ملغاة', 'gray'], rejected: ['مرفوضة', 'red'],
+};
+const PAGE_STATES = {
+  pending: ['طلب جديد', 'amber'], awaiting_meta: ['بانتظار موافقة Meta', 'amber'],
+  verification: ['قيد التحقق', 'blue'], verified: ['جاهزة للإعلان', 'green'],
+  rejected: ['مرفوضة', 'red'], revoked: ['سُحب التفويض', 'red'],
+};
+const EVENTS = {
+  draft: 'حُفظت المسودة', submitted: 'أُرسل الطلب', request_changes: 'طُلب تعديل', changes_needed: 'طُلب تعديل',
+  reject: 'رُفض الطلب', rejected: 'رُفض الطلب', quote: 'أُرسل عرض سعر', quoted: 'أُرسل عرض سعر',
+  accept_quote: 'قُبل عرض السعر', funded: 'حُجزت الميزانية', meta_review: 'رُبطت حملة Meta',
+  activate: 'تأكد التشغيل', active: 'تأكد التشغيل', pause_request: 'طُلب إيقاف مؤقت', pause_requested: 'طُلب إيقاف مؤقت',
+  pause_confirm: 'تأكد الإيقاف المؤقت', paused: 'تأكد الإيقاف المؤقت', stop_confirm: 'تأكد انتهاء العرض',
+  stopped: 'تأكد انتهاء العرض', report: 'أضيف تقرير', settle: 'اعتمدت التسوية', settled: 'اعتمدت التسوية',
+  cancelled: 'أُلغي الطلب', support: 'استفسار المسوّقة', support_request: 'استفسار المسوّقة', support_reply: 'رد الإدارة',
+};
+const PAGE_ICONS = { pending: 'clock-counter-clockwise', awaiting_meta: 'clock-counter-clockwise',
+  verification: 'eye', verified: 'check-circle', rejected: 'warning-circle', revoked: 'warning-circle' };
+const BADGE_ICONS = { gray: 'file-text', amber: 'clock-counter-clockwise', blue: 'eye', green: 'check-circle', red: 'warning-circle' };
+const ACTION_ICONS = {
+  page_awaiting_meta: 'arrow-up-right', page_verify: 'shield-check', page_reject: 'warning-circle', page_revoke: 'x',
+  request_changes: 'note-pencil', reject: 'x', quote: 'file-text', meta_review: 'target', activate: 'check-circle',
+  pause_confirm: 'clock-counter-clockwise', stop_confirm: 'check-circle', report: 'chart-line-up', settle: 'wallet', settle_overrun: 'wallet',
+  link_order: 'package', support_reply: 'note-pencil', update_settings: 'sliders-horizontal',
+};
+const CONFIRMATIONS = {
+  page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
+  page_reject: 'ثُبّت رفض التفويض.', page_revoke: 'عُطّلت الصفحة في NatureCare.',
+  request_changes: 'أُرسل طلب التعديل.', reject: 'ثُبّت رفض الحملة.', quote: 'أُرسل عرض السعر لصاحبة الحملة.',
+  meta_review: 'رُبطت الحملة بمعرّف Meta.', activate: 'ثُبّت بدء عرض الإعلان.', pause_confirm: 'ثُبّت الإيقاف المؤقت.',
+  stop_confirm: 'ثُبّت انتهاء العرض.', report: 'حُفظ تقرير الحملة.', settle: 'اعتمدت التسوية وصدر الإيصال.',
+  settle_overrun: 'اعتمدت المطابقة وسُجّل فرق المصروف على الشركة.',
+  link_order: 'رُبط الطلب المسلّم بالحملة.', support_reply: 'أُرسل الرد لصاحبة الحملة.', update_settings: 'حُفظت سياسة التمويل.',
+};
+const FLOWER = '<img class="ads-flower" src="/console-assets/ads-flower.svg" width="32" height="32" alt="" aria-hidden="true">';
+const badge = (label, tone) =>
+  `<span class="badge ads-badge ${E(tone)}">${icon(BADGE_ICONS[tone] || 'file-text')}<span>${E(label)}</span></span>`;
+const announcement = (message, tone) =>
+  `<span class="ads-feedback ${E(tone)}">${icon(tone === 'success' ? 'check-circle' : 'warning-circle')}<span>${E(message)}</span></span>`;
+const HELD = new Set(['funded', 'meta_review', 'active', 'pause_requested', 'paused', 'stopped']);
+const REPORTABLE = new Set(['active', 'pause_requested', 'paused', 'stopped']);
+const SUPPORT_EVENTS = new Set(['support', 'support_request', 'support_reply']);
+const list = (value) => Array.isArray(value) ? value : [];
+const platform = (key) => ({ facebook: 'فيسبوك', instagram: 'إنستغرام' }[key] || '—');
+const objective = (key) => ({ messages: 'استفسارات ورسائل', visits: 'زيارات صفحة العرض', sales: 'طلبات ومبيعات', reach: 'وصول',
+  engagement: 'تفاعل', traffic: 'زيارات صفحة العرض', awareness: 'وعي بالمنتج', conversions: 'تحويلات' }[key] || key || '—');
+const stage = (value, states) => badge(...(states[value] || ['غير متاح', 'gray']));
+const dateOrNone = (value) => value ? date(value) : '—';
+const displayed = (value) => value == null || value === '' ? '—' : value;
+const currency = (data, campaign) => campaign?.quote?.wallet_currency || data.settings.currency || 'ل.س';
+const moneyOrNone = (value, currency) => value == null ? '—' : M(value, currency);
+const countOrNone = (value) => value == null ? '—' : N(value);
+const relatedPage = (data, campaign) => data.pages.find((page) => page.id === campaign.page_id) || {};
+const pageIdentity = (page) => page.label || 'صفحة غير متحقَّق منها';
+const longField = (label, value) => `<div class="detail-line ads-detail-long"><dt>${E(label)}</dt><dd>${E(displayed(value))}</dd></div>`;
+const textField = (label, value) => `<div class="detail-line"><dt>${E(label)}</dt><dd>${E(displayed(value))}</dd></div>`;
+const act = (label, action, options = {}) => {
+  const { id = '', style = 'secondary', symbol = '', attrs = '' } = options;
+  return `<button type="button" class="button ${E(style)}" data-ads-action="${E(action)}" data-ads-id="${E(id)}" ${attrs}>${symbol ? icon(symbol) : ''}<span>${E(label)}</span></button>`;
+};
+
+function safeURL(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+function link(label, value) {
+  const url = safeURL(value);
+  return url ? `<a href="${E(url)}" target="_blank" rel="noopener noreferrer">${E(label)}</a>` : `<span>${E(displayed(value))}</span>`;
+}
+function linkField(label, title, value) {
+  return `<div class="detail-line"><dt>${E(label)}</dt><dd>${value ? link(title, value) : '—'}</dd></div>`;
+}
+
+function summary(data) {
+  const review = data.campaigns.filter((c) => c.status === 'submitted').length +
+    data.pages.filter((p) => ['pending', 'verification'].includes(p.status)).length;
+  const live = data.campaigns.filter((c) => ['active', 'pause_requested'].includes(c.status)).length;
+  const amounts = new Map();
+  for (const campaign of data.campaigns) {
+    if (!HELD.has(campaign.status) || !campaign.quote || campaign.receipt) continue;
+    const label = currency(data, campaign);
+    amounts.set(label, (amounts.get(label) || 0) + (Number(campaign.quote.total) || 0));
+  }
+  const held = [...amounts].map(([label, amount]) => M(amount, label)).join(' · ') || M(0, currency(data));
+  const closed = data.campaigns.filter((c) => c.status === 'settled').length;
+  return [
+    ['بانتظار المراجعة', N(review), 'طلب حملة أو تفويض', 'eye'],
+    ['نشطة لدى Meta', N(live), 'حملة جارية أو تنتظر تأكيد إيقاف', 'target'],
+    ['إجمالي المحجوز', held, 'للحملات قيد المعالجة', 'wallet'],
+    ['حملات مسوّاة', N(closed), 'أُغلق حجزها بعد المطابقة', 'check-circle'],
+  ].map(([label, amount, hint, symbol]) => `<article class="metric"><div class="metric-top"><span>${E(label)}</span>
+    <span class="metric-icon" aria-hidden="true">${icon(symbol)}</span></div>
+    <strong><bdi>${E(amount)}</bdi></strong><small>${E(hint)}</small></article>`).join('');
+}
+function empty(title, cue, symbol = 'target') {
+  return `<div class="empty ads-empty"><span class="empty-icon">${icon(symbol)}</span><h3>${E(title)}</h3><p>${E(cue)}</p></div>`;
+}
+function statusStrip(data) {
+  return data.enabled ? `<p class="ads-status-line">${badge('استقبال الطلبات مفعّل', 'green')}</p>`
+    : `<div class="ads-status-line">${badge('استقبال الطلبات متوقف', 'gray')}<span>تبقى مراجعة الحملات القائمة وإقفال حجوزاتها متاحة حسب الصلاحية.</span></div>`;
+}
+function campaignRow(c, data) {
+  const p = relatedPage(data, c), amount = (value) => M(value, currency(data, c));
+  const funding = c.receipt ? `المصروف النهائي ${amount(c.receipt.total)}`
+    : HELD.has(c.status) && c.quote ? `محجوز ${amount(c.quote.total)}`
+    : c.quote ? `عرض ${amount(c.quote.total)}` : c.budget != null ? `مطلوب ${amount(c.budget)}` : '';
+  return `<article class="ads-row"><span class="round-icon ads-row-symbol" aria-hidden="true">${icon('target')}</span>
+    <div class="ads-row-copy"><h3>${E(c.title || 'حملة إعلانية')}</h3>
+      <p>${E([c.owner_name, p.label || '', platform(p.platform || c.platform)].filter(Boolean).join(' · '))}</p>
+      <small>${E(dateOrNone(c.updated_at || c.created_at))}</small>
+    </div><div class="ads-row-status">${stage(c.status, CAMPAIGN_STATES)}${funding ? `<strong>${E(funding)}</strong>` : ''}</div>
+    ${act('التفاصيل', 'campaign', { id: c.id, attrs: `aria-label="تفاصيل ${E(c.title || 'الحملة')}"` })}</article>`;
+}
+function pageRow(page) {
+  return `<article class="ads-row"><span class="round-icon ads-row-symbol" aria-hidden="true">${icon(PAGE_ICONS[page.status] || 'shield-check')}</span>
+    <div class="ads-row-copy"><h3>${E(pageIdentity(page))}</h3>
+      <p>${E([page.owner_name, platform(page.platform)].filter(Boolean).join(' · '))}</p>
+      <small>${E(dateOrNone(page.updated_at || page.verified_at))}</small>
+    </div><div class="ads-row-status">${stage(page.status, PAGE_STATES)}</div>
+    ${act('التفاصيل', 'page', { id: page.id, attrs: `aria-label="تفاصيل ${E(pageIdentity(page))}"` })}</article>`;
+}
+function supportEvents(c) {
+  return list(c.events).filter((event) => SUPPORT_EVENTS.has(event.kind));
+}
+function selectedRows(data, tab, query, filterValue) {
+  if (tab === 'pages') {
+    return data.pages.filter((p) => (!filterValue || p.status === filterValue) &&
+      matches(query, p.label, p.owner_name, p.meta_page_id, p.url, platform(p.platform)));
+  }
+  return data.campaigns.filter((c) => {
+    const page = relatedPage(data, c);
+    if (tab === 'settlement' && !HELD.has(c.status) && !c.receipt && !c.report) return false;
+    if (tab === 'support' && !supportEvents(c).length) return false;
+    return (!filterValue || c.status === filterValue) &&
+      matches(query, c.title, c.owner_name, c.meta_campaign_id, c.id, page.label, platform(page.platform));
+  });
+}
+function queue(data, tab, query, currentFilter) {
+  const isPages = tab === 'pages';
+  const filtering = currentFilter || query.trim();
+  const states = isPages ? PAGE_STATES : CAMPAIGN_STATES;
+  const title = { campaigns: 'طلبات الحملات', pages: 'الصفحات الإعلانية', settlement: 'تقارير الحملات والمطابقة', support: 'متابعة الاستفسارات' }[tab];
+  const emptyLabel = { campaigns: 'لا توجد حملات إعلانية', pages: 'لا توجد طلبات تفويض', settlement: 'لا توجد مبالغ قيد المطابقة',
+    support: 'لا توجد استفسارات مرتبطة بالحملات' }[tab];
+  const cue = { campaigns: 'ستظهر هنا طلبات المسوّقات والمشرفات للمراجعة والتشغيل.',
+    pages: 'عند طلب تفويض صفحة من Plus، يمكن التحقق من هويتها من هنا.',
+    settlement: 'يظهر المصروف الموثق وحالة الحجز بعد قبول عرض الحملة.',
+    support: 'تظهر هنا المحادثات التي بدأت من صفحة الحملة.' }[tab];
+  const rows = selectedRows(data, tab, query, currentFilter);
+  return `<section class="panel ads-queue" aria-labelledby="ads-queue-title">
+    <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count>${N(rows.length)} نتيجة</p></div>
+      <form class="ads-filter" data-ads-filter><label class="field"><span>بحث</span><input type="search" name="query"
+        autocomplete="off" placeholder="الاسم أو رقم المرجع" value="${E(query)}"></label>
+      <label class="field"><span>الحالة</span><select name="filter"><option value="">كل الحالات</option>
+      ${Object.entries(states).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+      <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق التصفية</button></form></div>
+    <div class="ads-rows">${rows.length ? rows.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
+      : empty(filtering ? 'ما في نتائج لهالتصفية' : emptyLabel, filtering ? 'بدّل البحث أو اعرض كل الحالات.' : cue)}</div>
+    </section>`;
+}
+function settingsPanel(data) {
+  const s = data.settings;
+  const canEdit = data.can_settings === true || data.can_configure === true;
+  return `<section class="panel ads-settings"><div class="panel-head"><div><h2>سياسة التمويل الإعلاني</h2>
+      <p>الحدود المعتمدة للطلبات الجديدة بالدفع من الرصيد المالي.</p></div></div>
+    <div class="ads-settings-content"><dl class="detail-grid">
+      ${textField('استقبال الطلبات', data.enabled ? 'مفعّل' : 'متوقف')}
+      ${textField('الميزانية الدنيا', moneyOrNone(s.min_budget, currency(data)))}
+      ${textField('الميزانية العليا', moneyOrNone(s.max_budget, currency(data)))}
+      ${textField('المدة القصوى', s.max_duration_days == null ? null : `${N(s.max_duration_days)} يوم`)}
+    </dl>${canEdit ? act('تعديل سياسة التمويل', 'edit-settings', { style: 'primary', symbol: 'sliders-horizontal' })
+      : '<p class="muted">تعديل السياسة متاح لمالك النظام.</p>'}</div></section>`;
+}
+
+function detailBlock(title, content) {
+  return `<section class="ads-detail-block"><h3>${E(title)}</h3>${content}</section>`;
+}
+function details(fields) {
+  return `<dl class="detail-grid">${fields.join('')}</dl>`;
+}
+function actionsMarkup(actions, id) {
+  return actions.length ? `<div class="ads-detail-actions">${actions.map(([key, label, style]) =>
+    act(label, key, { id, style, symbol: ACTION_ICONS[key] })).join('')}</div>` : '';
+}
+function pageDetail(page, data) {
+  const actions = [];
+  if (data.can_operate && ['pending', 'verification', 'awaiting_meta'].includes(page.status)) actions.push(['page_awaiting_meta', 'سجّل إرسال طلب Meta', 'primary']);
+  if (data.can_operate && ['awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_verify', 'تحقّق من الهوية وفعّلها', 'primary']);
+  if (data.can_operate && ['pending', 'awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_reject', 'رفض التفويض', 'danger']);
+  if (data.can_operate && page.status === 'verified') actions.push(['page_revoke', 'سحب التفعيل', 'danger']);
+  return `${stage(page.status, PAGE_STATES)}${details([
+    textField('صاحبة الصفحة', page.owner_name), textField('المنصة', platform(page.platform)),
+    textField('معرّف صفحة Meta', page.meta_page_id), textField('آخر تحقّق', dateOrNone(page.verified_at)),
+    linkField('صفحة العرض', 'عرض الصفحة', page.url), linkField('رابط الموافقة', 'فتح Meta', page.approval_url),
+    longField('الملاحظة', page.note),
+  ])}${actionsMarkup(actions, page.id)}`;
+}
+function campaignActions(c, data) {
+  const s = c.status;
+  const actions = [];
+  if (data.can_operate && data.enabled && ['submitted', 'quoted'].includes(s)) {
+    actions.push(['quote', s === 'quoted' ? 'استبدال عرض السعر' : 'إصدار عرض السعر', 'primary']);
+  }
+  if (data.can_operate && ['submitted', 'quoted'].includes(s)) actions.push(['request_changes', 'طلب تعديل', 'secondary']);
+  if (data.can_operate && ['submitted', 'quoted', 'funded'].includes(s) && !c.meta_campaign_id) {
+    actions.push(['reject', s === 'funded' ? 'رفض الطلب وتحرير الحجز' : 'رفض الطلب', 'danger']);
+  }
+  if (data.can_operate && data.enabled && ['funded', 'paused'].includes(s) && relatedPage(data, c).status === 'verified') actions.push(['meta_review', 'ربط حملة Meta', 'primary']);
+  if (data.can_operate && data.enabled && ['meta_review', 'paused'].includes(s) && relatedPage(data, c).status === 'verified') actions.push(['activate', 'تأكيد التشغيل في Meta', 'primary']);
+  if (data.can_operate && s === 'pause_requested') actions.push(['pause_confirm', 'توثيق الإيقاف المؤقت', 'secondary']);
+  if (data.can_operate && ['meta_review', 'active', 'pause_requested', 'paused'].includes(s)) actions.push(['stop_confirm', 'توثيق انتهاء العرض', 'secondary']);
+  if (data.can_operate && c.tracking_code && ['active', 'stopped', 'settled'].includes(s)) {
+    actions.push(['link_order', 'ربط طلب مسلَّم', 'secondary']);
+  }
+  if (data.can_operate && REPORTABLE.has(s)) actions.push(['report', 'إضافة تقرير Meta', 'secondary']);
+  if (s === 'stopped') {
+    const overCap = c.report && c.quote && Number(c.report.spent) > Number(c.quote.media_budget);
+    if (data.can_finance && !overCap) actions.push(['settle', 'مطابقة المصروف وإقفال الحجز', 'primary']);
+    if (data.can_reconcile_overrun && c.quote) actions.push(['settle_overrun', 'مطابقة فرق تتحمّله الشركة', overCap ? 'primary' : 'secondary']);
+  }
+  if (data.can_operate && supportEvents(c).length) actions.push(['support_reply', 'ردّ على الاستفسار', 'secondary']);
+  return actions;
+}
+function creativeField(c) {
+  if (typeof c.creative_url !== 'string' || !c.creative_url.startsWith('ads-creatives/')) {
+    return linkField('المادة الإعلانية', 'فتح الرابط', c.creative_url);
+  }
+  return `<div class="detail-line ads-detail-long"><dt>المادة الإعلانية المرفقة</dt><dd>
+    ${act('عرض المرفق', 'creative', { id: c.id, symbol: 'eye' })}
+    <div data-ads-creative-preview role="status"></div></dd></div>`;
+}
+function campaignDetail(c, data, view) {
+  const page = relatedPage(data, c);
+  const q = c.quote, report = c.report, receipt = c.receipt;
+  const amount = (value) => M(value, currency(data, c));
+  const history = view === 'support' ? supportEvents(c) : list(c.events);
+  const eventList = history.length ? `<ol class="ads-events">${history.map((event) =>
+    `<li><strong>${E(EVENTS[event.kind] || 'تحديث الحملة')}</strong><time>${E(dateOrNone(event.created_at))}</time>
+    ${event.note ? `<p>${E(event.note)}</p>` : ''}</li>`).join('')}</ol>` : '';
+  const state = stage(c.status, CAMPAIGN_STATES);
+  if (view === 'support') {
+    return state + detailBlock('مراسلات الحملة', eventList) +
+      (data.can_operate ? actionsMarkup([['support_reply', 'ردّ على الاستفسار', 'primary']], c.id) : '');
+  }
+
+  const placements = { feed: 'الموجز', reels: 'ريلز', stories: 'القصص' };
+  const identity = details([
+    textField('صاحبة الحملة', c.owner_name),
+    textField('الصفحة المعروضة', pageIdentity(page)), textField('المنصة', platform(page.platform || c.platform)),
+    textField('حالة التفويض', PAGE_STATES[page.status]?.[0]), textField('الهدف', objective(c.objective)),
+    textField('المنطقة', c.region), textField('الميزانية المطلوبة', moneyOrNone(c.budget, currency(data, c))),
+    textField('المدة بالأيام', c.duration_days), textField('موعد البدء المطلوب', dateOrNone(c.start_at)),
+    textField('نوع الترويج', c.mode === 'advanced' ? 'متقدّم' : 'سريع'),
+    textField('مواضع العرض', list(c.placements).map((value) => placements[value] || value).join('، ')),
+    longField('الجمهور', c.audience), linkField('وجهة الإعلان', 'فتح الوجهة', c.destination),
+    creativeField(c), textField('مرجع حملة Meta', c.meta_campaign_id),
+    longField('العنوان الإعلاني', c.headline), longField('نص الإعلان', c.body),
+  ]);
+  const quote = q ? detailBlock(`عرض السعر · نسخة ${N(q.version)}`, details([
+    textField('الإنفاق الإعلاني الأقصى', amount(q.media_budget)), textField('رسوم الخدمة', amount(q.fee)), textField('الضريبة', amount(q.tax)),
+    textField('سقف الحجز', amount(q.total)), textField('عملة Meta', q.currency), textField('سعر التحويل المتفق عليه', q.fx_rate),
+    textField('صالح حتى', dateOrNone(q.expires_at)), longField('ملاحظة العرض', q.note),
+  ])) : '';
+  const performance = report ? detailBlock('آخر تقرير من Meta', details([
+    textField('الإنفاق الموثّق', amount(report.spent)),
+    ...(report.provider_spent == null ? [] : [textField('الإنفاق بعملة Meta', M(report.provider_spent, q?.currency || ''))]),
+    textField('مرات الظهور', countOrNone(report.impressions)), textField('النقرات', countOrNone(report.clicks)),
+    textField('المحادثات', countOrNone(report.messages)), textField('آخر تحديث', dateOrNone(report.created_at)),
+    ...(q && Number(report.spent) > Number(q.media_budget)
+      ? [longField('فرق يتطلب مراجعة', 'الإنفاق الموثّق تجاوز حد الإعلان المعتمد. راجعي الفاتورة قبل التسوية.')] : []),
+    longField('مرجع الإثبات', report.note), linkField('مرفق الإثبات', 'فتح الإثبات', report.evidence_url),
+  ])) : '';
+  const attribution = c.tracking_code ? detailBlock('الطلبات المرتبطة بالحملة', details([
+    textField('رمز التتبّع', c.tracking_code), textField('طلبات مسلَّمة مثبّتة', countOrNone(c.delivered_orders)),
+    textField('التكلفة لكل طلب مسلّم', moneyOrNone(c.cost_per_delivered_order, currency(data, c))),
+  ])) : '';
+  const statement = receipt ? detailBlock('إيصال التسوية', details([
+    textField('المحجوز قبل الإقفال', amount(receipt.reserved)), textField('المصروف الإعلاني', amount(receipt.spent)),
+    ...(receipt.provider_spent == null ? [] : [textField('الإنفاق بعملة Meta', M(receipt.provider_spent, q?.currency || ''))]),
+    ...(Number(receipt.company_covered_amount) > 0 ? [
+      textField('إجمالي المصروف الإعلاني الفعلي', amount(receipt.actual_media_spent)),
+      textField('فرق تحمّلته NatureCare', amount(receipt.company_covered_amount)),
+    ] : []),
+    textField('الرسوم', amount(receipt.fee)), textField('الضريبة', amount(receipt.tax)),
+    textField('إجمالي المدفوع', amount(receipt.total)), textField('عاد للرّصيد المتاح', amount(receipt.released)),
+    textField('تاريخ الإقفال', dateOrNone(receipt.settled_at)), longField('مرجع المطابقة', receipt.note),
+    linkField('مرفق التسوية', 'فتح الإثبات', receipt.evidence_url),
+  ])) : '';
+  const actions = actionsMarkup(campaignActions(c, data), c.id);
+  const events = eventList ? `<details class="ads-fold"><summary>سجل الحملة</summary>${eventList}</details>` : '';
+  if (view === 'settlement' || c.status === 'settled') {
+    return state + statement + performance + quote + attribution + actions +
+      `<details class="ads-fold"><summary>هوية الإعلان والخطة</summary>${identity}</details>` + events;
+  }
+  return state + detailBlock('هوية الإعلان والخطة', identity) + quote + actions + performance + attribution + statement + events;
+}
+
+const COMMANDS = {
+  page_awaiting_meta: ['تسجيل طلب التفويض', 'أرسل طلب الوصول للإعلانات في Meta قبل تسجيله هنا.', 'تسجيل الإرسال'],
+  page_verify: ['التحقق من هوية الصفحة', 'تحقّق من اختيار الصفحة في NatureCare Ads قبل تفعيلها.', 'تفعيل الصفحة'],
+  page_reject: ['رفض التفويض', 'يظهر السبب لصاحبة الطلب في صفحاتها الإعلانية.', 'رفض التفويض', 'danger'],
+  page_revoke: ['تعطيل الصفحة الإعلانية في NatureCare', 'يتعطّل استخدام الصفحة في Plus. راجعي صلاحيات الشريك في Meta لإلغائها هناك، وتحقّقي من توقف أي عرض قائم قبل التسوية.', 'تعطيل الصفحة في Plus', 'danger'],
+  request_changes: ['طلب تعديل الحملة', 'وضّح لصاحبة الحملة التعديل المطلوب لتتمكّن من إرسالها مجدداً.', 'إرسال طلب التعديل'],
+  reject: ['رفض الحملة', 'سيظهر السبب في التطبيق بجانب الحملة.', 'رفض الحملة', 'danger'],
+  quote: ['عرض السعر', 'تحقّق من هوية الصفحة والمواد والوجهة. النقل إلى مرحلة الحجز يبدأ بموافقة صاحبة الرصيد.', 'إرسال عرض السعر'],
+  meta_review: ['ربط الحملة في Meta', 'أنشئي الحملة في Meta وهي متوقفة وقابلة للربط من دون إنفاق. طابقي معرّف الهوية واربطِي رقم الحملة هنا قبل تشغيلها في Meta.', 'ربط الحملة المتوقفة'],
+  activate: ['تأكيد بدء العرض', 'بعد حفظ مرجع الحملة والحجز هنا، شغّليها في Meta. ثبّتي هذا الإجراء بعد التحقق من حالة العرض وهوية الصفحة هناك.', 'تأكيد التشغيل'],
+  pause_confirm: ['تأكيد الإيقاف المؤقت', 'سجّل تأكيد Meta. يبقى الحجز قائماً إلى حين التسوية.', 'تأكيد الإيقاف'],
+  stop_confirm: ['توثيق انتهاء العرض', 'تحقّق من توقف العرض في Meta. تنتقل الحملة إلى المطابقة المالية.', 'تسجيل الانتهاء'],
+  report: ['تحديث تقرير الحملة', 'أدخل البيانات من تقرير Meta وحدّد مرجع التحقق من الإنفاق.', 'حفظ التقرير'],
+  settle: ['مطابقة المصروف وإقفال الحجز', 'تُخصم التكلفة الموثّقة، ويعود الفرق من الحجز إلى الرصيد المتاح.', 'اعتماد التسوية'],
+  settle_overrun: ['مطابقة المصروف فوق السقف', 'تتحمّل NatureCare الزيادة المثبتة على سقف الإعلان. يُحفظ المصروف الفعلي والإثبات ويُحمّل رصيد المسوّقة القيمة ضمن العرض الذي وافقت عليه.', 'اعتماد المطابقة مع فارق الشركة'],
+  support_reply: ['الرد على الاستفسار', 'يصل الرد إلى صاحبة الحملة في تطبيق Plus.', 'إرسال الرد'],
+  link_order: ['ربط طلب مسلَّم', 'يتحقق الخادم من تسليم الطلب ومن مطابقته لصاحبة الحملة ورمز التتبع.', 'ربط الطلب'],
+  update_settings: ['ضبط سياسة التمويل', 'يحدّد التفعيل استقبال الطلبات الجديدة. تستمر تسوية الطلبات القائمة عند إيقافه.', 'اعتماد السياسة'],
+};
+
+function input(label, name, value = '', opts = {}) {
+  const { type = 'text', required = true, min = null, max = null, step = null, pattern = null, size = 300,
+    hint = '', direction = type === 'text' ? 'auto' : 'ltr' } = opts;
+  return `<label class="field"><span>${E(label)}${required ? '' : ' (اختياري)'}</span>
+    <input name="${E(name)}" type="${E(type)}" dir="${direction}" value="${E(value)}"
+      ${required ? 'required' : ''}${min == null ? '' : ` min="${E(min)}"`}${max == null ? '' : ` max="${E(max)}"`}
+      ${step == null ? '' : ` step="${E(step)}"`}${pattern ? ` pattern="${E(pattern)}"` : ''}
+      maxlength="${E(size)}" autocomplete="off">${hint ? `<small class="muted">${E(hint)}</small>` : ''}</label>`;
+}
+const quantity = (label, name, value, options = {}) => input(label, name, value, { type: 'number', min: 0, step: 1, ...options });
+const cash = (label, name, value, options = {}) => quantity(label, name, value, { step: '0.01', ...options });
+const note = (label = 'سبب الإجراء أو مرجع التحقق', name = 'note') =>
+  `<label class="field ads-wide-input"><span>${E(label)}</span><textarea rows="3" name="${E(name)}" required maxlength="1000"></textarea></label>`;
+function localDate(value) {
+  const stamp = new Date(value);
+  return new Date(stamp.getTime() - stamp.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+function commandBody(action, subject, data) {
+  const s = data.settings;
+  const q = subject?.quote || {};
+  const r = subject?.report || {};
+  const title = subject?.title || subject?.label || '';
+  const adCurrency = q.currency || s.meta_currency || '';
+  const evidence = input('رابط الإثبات لدى Meta', 'evidence_url', '', { type: 'url', required: false, size: 1024 });
+  const held = q.total == null ? '' : `<p class="ads-balance-note">المحجوز لهذه الحملة <strong>${E(M(q.total, currency(data, subject)))}</strong></p>`;
+  const proof = note('مرجع التقرير أو الفاتورة');
+  const fx = q.requires_provider_spent === true;
+  const conversion = fx ? '<div class="ads-wide-input ads-balance-note" aria-live="polite">المصروف بعملة الرصيد <strong data-ads-converted></strong></div>' : '';
+  const spendInput = (settlement, overrun = false) => fx
+    ? cash(`الإنفاق المثبت بعملة Meta (${q.currency})`, 'provider_spent', r.provider_spent ?? '',
+      { step: '0.000001', hint: `سعر التحويل المعتمد ${q.fx_rate}.` })
+    : cash(settlement ? 'تكلفة الإعلان المثبتة (بالرصيد المالي)' : 'الإنفاق حتى الآن (بالرصيد المالي)', 'spent', r.spent ?? '',
+      { max: settlement && !overrun ? q.media_budget : null });
+  const common = {
+    page_awaiting_meta: () => input('رابط طلب الموافقة في Meta', 'approval_url', '', { type: 'url', required: false, size: 1024 }) +
+      note('ملاحظة لصاحبة الصفحة'),
+    page_verify: () => input('معرّف الصفحة في Meta', 'meta_page_id', subject.meta_page_id || '', { pattern: '[0-9]+', size: 32, direction: 'ltr' }) +
+      input('اسم الصفحة الظاهر في المعاينة', 'label', subject.label || '', { size: 160 }) + note('مرجع التحقق من Meta'),
+    quote: () => cash('ميزانية الإعلان (بالرصيد المالي)', 'media_budget', q.media_budget ?? subject.budget ?? '',
+      { min: s.min_budget ?? 1, max: s.max_budget }) +
+      cash('الرسوم (بالرصيد المالي)', 'fee', q.fee ?? '0') + cash('الضريبة (بالرصيد المالي)', 'tax', q.tax ?? '0') +
+      input('عملة حساب Meta', 'currency', adCurrency, { pattern: '[A-Za-z]{3}', size: 3, direction: 'ltr', hint: 'أدخلي رمز العملة من الفوترة في Meta.' }) +
+      input('وحدات الرصيد لكل وحدة من عملة Meta', 'fx_rate', q.fx_rate ?? '1', { type: 'number', min: '0.000001', step: 'any' }) +
+      input('انتهاء العرض', 'expires_at', localDate(Date.now() + 24 * 60 * 60 * 1000), { type: 'datetime-local', hint: 'يُقرأ هذا الموعد بالتوقيت المحلي لجهازك.' }) +
+      '<div class="ads-wide-input ads-balance-note" aria-live="polite">سقف الحجز <strong data-ads-total></strong></div>' + note('ملاحظة لصاحبة الحملة'),
+    meta_review: () => input('معرّف حملة Meta', 'meta_campaign_id', subject.meta_campaign_id || '',
+      { pattern: '[0-9]+', size: 32, direction: 'ltr' }) +
+      input('معرّف الهوية كما يظهر في Meta', 'meta_identity_id', '', { pattern: '[0-9]+', size: 32, direction: 'ltr',
+        hint: relatedPage(data, subject).meta_page_id ? `المعرّف المعتمد ${relatedPage(data, subject).meta_page_id}.` : '' }) +
+      note('مرجع معاينة الهوية في مواضع العرض'),
+    report: () => spendInput(false) + conversion +
+      quantity('مرات الظهور', 'impressions', r.impressions ?? '', { required: false }) +
+      quantity('النقرات', 'clicks', r.clicks ?? '', { required: false }) +
+      quantity('المحادثات', 'messages', r.messages ?? '', { required: false }) + evidence + proof,
+    settle: () => `${held}${spendInput(true)}${conversion}
+      ${cash('الرسوم المثبتة', 'fee', 0, { max: q.fee })}${cash('الضريبة المثبتة', 'tax', 0, { max: q.tax })}
+      ${evidence}${proof}<div class="ads-wide-input ads-balance-note" aria-live="polite">إجمالي الخصم <strong data-ads-total></strong>
+      <span> · المتبقي الذي يتحرر <strong data-ads-release></strong></span></div>`,
+    settle_overrun: () => `${held}${spendInput(true, true)}${conversion}
+      ${cash('الرسوم المثبتة', 'fee', 0, { max: q.fee })}${cash('الضريبة المثبتة', 'tax', 0, { max: q.tax })}
+      ${input('رابط إثبات المطابقة', 'evidence_url', '', { type: 'url', size: 1024 })}${proof}
+      <div class="ads-wide-input ads-balance-note" aria-live="polite">
+        من رصيد المسوّقة <strong data-ads-total></strong>
+        <span> · فرق تتحمّله الشركة <strong data-ads-company></strong></span>
+        <span> · الرصيد المُحرّر <strong data-ads-release></strong></span>
+      </div>
+      <label class="ads-toggle ads-wide-input"><input type="checkbox" name="cover_company_variance" required>
+        <span>أؤكد تحميل فرق تكلفة الإعلان المثبتة على NatureCare.</span></label>`,
+    link_order: () => input('رقم الطلب', 'order_no', '', { pattern: '[0-9]{1,18}', size: 18, direction: 'ltr',
+      hint: `رمز التتبع المطلوب في ملاحظات الطلب ${subject.tracking_code}.` }),
+    support_reply: () => note('الرد لصاحبة الطلب', 'message'),
+    update_settings: () => `<label class="ads-toggle ads-wide-input"><input type="checkbox" name="enabled"${data.enabled ? ' checked' : ''}>
+      <span>السماح بطلبات ترويج جديدة</span></label>` +
+      cash('الميزانية الدنيا', 'min_budget', s.min_budget ?? '', { min: '0.01' }) +
+      cash('الميزانية العليا', 'max_budget', s.max_budget ?? '', { min: '0.01' }) +
+      quantity('المدة القصوى بالأيام', 'max_duration_days', s.max_duration_days ?? '', { min: 1, max: 90 }),
+  };
+  return `${title ? `<div class="ads-wide-input ads-subject">${E(title)}</div>` : ''}
+    ${action === 'meta_review' ? `<div class="ads-wide-input ads-balance-note">${link('افتحي مدير إعلانات Meta', 'https://adsmanager.facebook.com/')}</div>` : ''}
+    ${(common[action] || (() => note()))()}`;
+}
+
+const NUMBER_FIELDS = new Set(['provider_spent', 'media_budget', 'fee', 'tax', 'fx_rate', 'spent', 'impressions', 'clicks', 'messages',
+  'min_budget', 'max_budget', 'max_duration_days']);
+function formPayload(form, action) {
+  const values = new FormData(form), out = {};
+  for (const [key, raw] of values) {
+    const value = String(raw).trim();
+    if (!value) {
+      if (form.elements.namedItem(key)?.required) throw new Error('أكملي الحقول المطلوبة قبل الحفظ.');
+      continue;
+    }
+    out[key] = NUMBER_FIELDS.has(key) ? Number(value) : value;
+  }
+  if (out.expires_at) {
+    const expiration = new Date(out.expires_at);
+    if (!Number.isFinite(expiration.getTime()) || expiration.getTime() <= Date.now()) throw new Error('انتهاء العرض يجب أن يكون في المستقبل.');
+    out.expires_at = expiration.toISOString();
+  }
+  if (out.currency) out.currency = out.currency.toUpperCase();
+  if (action === 'settle_overrun') {
+    out.cover_company_variance = Boolean(form.elements.cover_company_variance.checked);
+    if (!out.cover_company_variance) throw new Error('أكّدي تحميل الفرق على NatureCare قبل التسوية.');
+  }
+  if (action === 'update_settings') {
+    out.enabled = Boolean(form.elements.enabled.checked);
+    if (out.min_budget > out.max_budget) throw new Error('الميزانية العليا يجب ألا تقل عن الميزانية الدنيا.');
+  }
+  for (const name of ['approval_url', 'evidence_url']) {
+    if (out[name] && !safeURL(out[name])) throw new Error('أدخلي رابطاً آمناً يبدأ بـ HTTPS.');
+  }
+  return out;
+}
+function checkedWorkspace(value) {
+  if (!value || typeof value.enabled !== 'boolean' || !value.settings ||
+    !Array.isArray(value.pages) || !Array.isArray(value.campaigns)) throw new Error('تعذّر قراءة بيانات التمويل الإعلاني.');
+  return value;
+}
+const showError = (element, error) => {
+  element.textContent = error?.message || 'تعذر إكمال العملية. حاولي مجدداً.';
+  element.hidden = false;
+};
+export function createAdFunding({ backend, setBusy = () => {} }) {
+  const root = document.createElement('div');
+  root.className = 'ads-workspace';
+  root.innerHTML = `<header class="club-hero ads-hero"><div class="ads-hero-main"><span class="round-icon ads-hero-icon">${FLOWER}</span>
+    <div><h1>التمويل الإعلاني</h1><p>تفويض الصفحات، مراجعة الحملات ومطابقة الرصيد.</p></div></div>
+    <div class="club-hero-actions">${act('تحديث', 'reload', { symbol: 'arrows-clockwise' })}</div></header><div data-ads-status role="status" aria-atomic="true"></div>
+    <div class="ads-content" data-ads-content></div>`;
+  const content = root.querySelector('[data-ads-content]');
+  const status = root.querySelector('[data-ads-status]');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ads-dialog';
+  dialog.setAttribute('data-ads-dialog', '');
+  dialog.setAttribute('aria-labelledby', 'ads-dialog-title');
+  const viewport = window.visualViewport;
+  function fitDialogViewport() {
+    if (!dialog.open || !viewport) return;
+    dialog.style.setProperty('--ads-visible-height', `${viewport.height}px`);
+    const compact = viewport.height < window.innerHeight - 80;
+    dialog.toggleAttribute('data-ads-viewport-compact', compact);
+    if (compact) dialog.style.setProperty('--ads-visible-top', `${viewport.offsetTop + 8}px`);
+    else dialog.style.removeProperty('--ads-visible-top');
+  }
+  viewport?.addEventListener('resize', fitDialogViewport);
+  viewport?.addEventListener('scroll', fitDialogViewport);
+  let alive = true, data = null, error = null, loading = null, working = false, focusBack = null;
+  let tab = 'campaigns', query = '', filterValue = '', selected = null, command = null;
+  function setStatus(message = '', tone) {
+    status.classList.toggle('sr-only', !tone);
+    if (tone) status.innerHTML = announcement(message, tone);
+    else status.textContent = message;
+  }
+  function captureFocus() {
+    const active = document.activeElement;
+    if (!active || !content.contains(active)) return () => {};
+    const chooser = active.closest('[data-ads-filter]');
+    if (chooser) {
+      // Keep draft filters if a slow refresh finishes while the operator is entering them.
+      const fields = { query: chooser.elements.query.value, filter: chooser.elements.filter.value };
+      const target = active.name || '', start = active.selectionStart, end = active.selectionEnd;
+      return () => {
+        const form = root.querySelector('[data-ads-filter]');
+        if (!form) return;
+        form.elements.query.value = fields.query;
+        form.elements.filter.value = fields.filter;
+        const focus = target ? form.elements.namedItem(target) : form.querySelector('button');
+        focus?.focus({ preventScroll: true });
+        if (target === 'query' && start != null && end != null) focus.setSelectionRange(start, end);
+      };
+    }
+    const { adsAction: action, adsId: id } = active.dataset || {};
+    return () => {
+      if (!action) return;
+      content.querySelector(`[data-ads-action="${CSS.escape(action)}"][data-ads-id="${CSS.escape(id || '')}"]`)?.focus({ preventScroll: true });
+    };
+  }
+  function paint({ keepFocus = false } = {}) {
+    if (!alive) return;
+    const restoreFocus = keepFocus ? captureFocus() : () => {};
+    if (!data) {
+      content.innerHTML = error
+        ? `<section class="panel ads-panel-message" role="alert">${empty('تعذّر فتح التمويل الإعلاني', error.message || 'أعيدي المحاولة.', 'warning-circle')}
+          ${act('إعادة المحاولة', 'reload', { style: 'primary' })}</section>`
+        : `<section class="ads-skeleton-wrap" aria-busy="true" aria-label="جارٍ تحميل التمويل الإعلاني">
+          <div class="metrics ads-skeleton" aria-hidden="true">${Array(4).fill('<div class="metric"><i></i><i></i></div>').join('')}</div>
+          <div class="panel ads-skeleton-list" aria-hidden="true">${Array(3).fill('<div><i></i><i></i><i></i></div>').join('')}</div>
+        </section>`;
+      return;
+    }
+    content.innerHTML = `${statusStrip(data)}<section class="metrics ads-stats" aria-label="ملخص الحملات">${summary(data)}</section>
+      <nav class="segmented ads-tabs" aria-label="أقسام التمويل الإعلاني">${TABS.map(([id, label, symbol]) =>
+        act(label, 'tab', { id, style: id === tab ? 'selected' : 'plain', symbol,
+          attrs: `data-ads-tab="${id}" aria-pressed="${id === tab}"` })).join('')}</nav>
+      ${tab === 'settings' ? settingsPanel(data) : queue(data, tab, query, filterValue)}`;
+    restoreFocus();
+  }
+  function reload() {
+    if (!alive || working) return Promise.resolve();
+    if (loading) return loading;
+    error = null;
+    root.setAttribute('aria-busy', 'true');
+    const refresh = root.querySelector('[data-ads-action="reload"]');
+    refresh.disabled = true;
+    refresh.setAttribute('aria-busy', 'true');
+    refresh.querySelector('span').textContent = 'جارٍ التحديث';
+    if (!data) paint();
+    loading = Promise.resolve().then(() => backend.rpc('ads_admin_workspace')).then((value) => {
+      if (!alive) return;
+      data = checkedWorkspace(value);
+      setStatus('عُرضت آخر بيانات الحملات.');
+      paint({ keepFocus: true });
+    }).catch((failure) => {
+      if (!alive) return;
+      error = failure;
+      if (data) setStatus(`تعذّر التحديث. تُعرض آخر بيانات محمّلة. ${failure?.message || ''}`, 'warning');
+      else paint();
+    }).finally(() => {
+      loading = null;
+      if (alive) {
+        root.removeAttribute('aria-busy');
+        refresh.disabled = false;
+        refresh.removeAttribute('aria-busy');
+        refresh.querySelector('span').textContent = 'تحديث';
+      }
+    });
+    return loading;
+  }
+  function activeSubject() {
+    if (selected?.type === 'page') return data.pages.find((value) => value.id === selected.id);
+    if (selected?.type === 'campaign') return data.campaigns.find((value) => value.id === selected.id);
+    return null;
+  }
+  function showDialog(title, body, { confirmed = '', focusAction = '' } = {}) {
+    dialog.innerHTML = `<header class="ads-dialog-head"><h2 id="ads-dialog-title" tabindex="-1">${E(title)}</h2>
+      ${act('إغلاق', 'close', { symbol: 'x' })}</header><div class="ads-dialog-body">
+      ${confirmed ? `<div role="status" tabindex="-1" data-ads-confirmed>${announcement(confirmed, 'success')}</div>` : ''}${body}</div>`;
+    if (!dialog.open) dialog.showModal();
+    fitDialogViewport();
+    const scroll = dialog.querySelector('.ads-dialog-body');
+    scroll.scrollTop = 0;
+    const focus = focusAction ? dialog.querySelector(`[data-ads-action="${CSS.escape(focusAction)}"]`) : null;
+    if (focus) focus.focus();
+    else (dialog.querySelector('[data-ads-confirmed]') || dialog.querySelector('#ads-dialog-title')).focus({ preventScroll: true });
+  }
+  function renderDetails(options) {
+    command = null;
+    const subject = activeSubject();
+    if (!subject) return dialog.close();
+    if (selected.type === 'page') showDialog(pageIdentity(subject), pageDetail(subject, data), options);
+    else showDialog(subject.title || 'تفاصيل الحملة', campaignDetail(subject, data, tab), options);
+  }
+  function returnToDetails() {
+    if (!selected) return dialog.close();
+    renderDetails({ focusAction: command?.action });
+  }
+  function openCommand(action, opener) {
+    const dialogWasOpen = dialog.open;
+    if (!dialogWasOpen) focusBack = opener;
+    const subject = activeSubject();
+    const [title, description, confirm, tone = 'primary'] = COMMANDS[action];
+    command = { action, requestId: null, fingerprint: null };
+    showDialog(title, `<p class="ads-command-note">${E(description)}</p>
+      <form data-ads-command="${E(action)}" class="ads-command-form"><div class="ads-command-grid">${commandBody(action, subject, data)}</div>
+      <p class="ads-inline-error" data-ads-form-error role="alert" tabindex="-1" hidden></p>
+      <footer class="ads-detail-actions ads-command-actions">${act('رجوع', 'command-back', { symbol: 'arrow-right' })}
+        <button type="submit" class="button ${E(tone)}">${icon(ACTION_ICONS[action] || 'check-circle')}
+          <span data-ads-submit-label>${E(confirm)}</span></button></footer></form>`);
+    paintCost(dialog.querySelector('form'));
+  }
+  function paintCost(form) {
+    if (!form) return;
+    const v = (key) => Number(form.elements.namedItem(key)?.value) || 0;
+    const subject = activeSubject(), label = currency(data, subject);
+    const converted = form.querySelector('[data-ads-converted]');
+    const spend = converted ? Math.round((v('provider_spent') * Number(subject?.quote?.fx_rate) + Number.EPSILON) * 100) / 100 : v('spent');
+    if (converted) converted.textContent = M(spend, label);
+    const variance = form.querySelector('[data-ads-company]');
+    const companyCovered = variance ? Math.max(0, spend - Number(subject?.quote?.media_budget ?? 0)) : 0;
+    if (variance) variance.textContent = M(companyCovered, label);
+    const total = v('media_budget') + spend - companyCovered + v('fee') + v('tax');
+    const totalLabel = form.querySelector('[data-ads-total]');
+    if (totalLabel) totalLabel.textContent = M(total, label);
+    const release = form.querySelector('[data-ads-release]');
+    if (release) release.textContent = M(Math.max(0, Number(subject?.quote?.total ?? 0) - total), label);
+  }
+  async function showCreative(button) {
+    const current = activeSubject();
+    const host = dialog.querySelector('[data-ads-creative-preview]');
+    if (!host || current?.id !== button.dataset.adsId) return;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    host.textContent = 'جارٍ فتح المرفق…';
+    try {
+      const url = await signAdsCreative(backend, current.creative_url);
+      if (!alive || !host.isConnected || activeSubject()?.id !== current.id) return;
+      const verified = safeURL(url);
+      if (!verified) throw new Error('تعذّر فتح رابط المرفق.');
+      if (current.creative_type === 'video' || /\.mp4$/i.test(current.creative_url)) {
+        const video = document.createElement('video');
+        video.controls = true; video.preload = 'metadata'; video.src = verified;
+        host.replaceChildren(video);
+      } else {
+        const image = document.createElement('img');
+        image.src = verified; image.alt = `مادة إعلان ${current.title || ''}`;
+        host.replaceChildren(image);
+      }
+    } catch (failure) {
+      if (host.isConnected) host.textContent = failure?.message || 'تعذّر فتح المرفق.';
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
+    }
+  }
+  function onClick(event) {
+    const target = event.target.closest('[data-ads-action]');
+    if (!target || working) return;
+    const action = target.dataset.adsAction, id = target.dataset.adsId;
+    if (action === 'reload') return void reload();
+    if (action === 'creative') return void showCreative(target);
+    if (action === 'close') return dialog.close();
+    if (action === 'command-back') return returnToDetails();
+    if (!data) return;
+    if (action === 'tab') {
+      tab = id;
+      query = ''; filterValue = '';
+      paint();
+      root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`)?.focus({ preventScroll: true });
+    } else if (['page', 'campaign'].includes(action)) {
+      selected = { type: action, id }; focusBack = target;
+      renderDetails();
+    } else if (action === 'edit-settings') {
+      selected = null;
+      openCommand('update_settings', target);
+    } else if (COMMANDS[action] && activeSubject()?.id === id) openCommand(action, target);
+  }
+  root.addEventListener('click', onClick);
+  root.addEventListener('submit', (event) => {
+    const form = event.target.closest('[data-ads-filter]');
+    if (!form) return;
+    event.preventDefault();
+    query = form.elements.query.value;
+    filterValue = form.elements.filter.value;
+    paint();
+    const rows = selectedRows(data, tab, query, filterValue);
+    setStatus(`نتائج التصفية ${N(rows.length)}.`);
+    root.querySelector('[data-ads-filter] input')?.focus({ preventScroll: true });
+  });
+  dialog.addEventListener('click', onClick);
+  dialog.addEventListener('input', (event) => {
+    const form = event.target.closest('[data-ads-command]');
+    if (form) paintCost(form);
+  });
+  dialog.addEventListener('submit', async (event) => {
+    const form = event.target.closest('[data-ads-command]');
+    if (!form || working || !command) return;
+    event.preventDefault();
+    const errorBox = form.querySelector('[data-ads-form-error]');
+    const submit = form.querySelector('button[type="submit"]');
+    let body;
+    try {
+      body = formPayload(form, command.action);
+      const fingerprint = JSON.stringify(body);
+      if (fingerprint !== command.fingerprint) {
+        command.fingerprint = fingerprint;
+        command.requestId = crypto.randomUUID();
+      }
+    } catch (failure) {
+      showError(errorBox, failure); return errorBox.focus();
+    }
+    // A refresh begun before this decision must complete before we submit the new state.
+    if (loading) await loading;
+    if (!alive || !form.isConnected || working) return;
+    working = true; setBusy(true); errorBox.hidden = true;
+    submit.disabled = true; submit.setAttribute('aria-busy', 'true');
+    form.setAttribute('aria-busy', 'true');
+    const submitLabel = submit.querySelector('[data-ads-submit-label]'), originalLabel = submitLabel.textContent;
+    submitLabel.textContent = 'جارٍ الحفظ…';
+    const action = command.action;
+    const buttons = [...dialog.querySelectorAll('button[data-ads-action]')];
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      let result;
+      if (command.action === 'link_order') {
+        result = await backend.rpc('ads_link_delivered_order', { p_campaign: selected.id, p_order_no: body.order_no });
+      } else {
+        result = await backend.rpc('ads_admin_action', {
+          p_action: command.action, p_id: selected?.id ?? null, p_payload: body, p_request_id: command.requestId,
+        });
+      }
+      if (!alive) return;
+      data = checkedWorkspace(result);
+      paint();
+      const confirmation = CONFIRMATIONS[action] || 'ثُبّت الإجراء في سجل التمويل الإعلاني.';
+      if (selected) {
+        setStatus();
+        renderDetails({ confirmed: confirmation });
+      } else {
+        setStatus(confirmation, 'success');
+        dialog.close();
+      }
+    } catch (failure) {
+      if (alive) {
+        showError(errorBox, failure);
+        errorBox.focus();
+      }
+    } finally {
+      working = false;
+      if (alive) setBusy(false);
+      if (submit.isConnected) {
+        submit.disabled = false; submit.removeAttribute('aria-busy'); form.removeAttribute('aria-busy');
+        submitLabel.textContent = originalLabel;
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+  });
+  dialog.addEventListener('cancel', (event) => {
+    if (working) event.preventDefault();
+    else if (command && selected) {
+      event.preventDefault();
+      returnToDetails();
+    }
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    dialog.replaceChildren();
+    const prior = focusBack;
+    focusBack = null; selected = null; command = null;
+    if (!alive) return;
+    const original = prior?.isConnected ? prior : prior?.dataset.adsAction && root.querySelector(
+      `[data-ads-action="${CSS.escape(prior.dataset.adsAction)}"][data-ads-id="${CSS.escape(prior.dataset.adsId || '')}"]`);
+    (original || root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`) || root.querySelector('button'))?.focus({ preventScroll: true });
+  });
+  return {
+    mount(slot) {
+      if (root.parentNode !== slot) slot.replaceChildren(root);
+      if (!dialog.isConnected) document.body.append(dialog);
+      if (!data && !error) {
+        paint();
+        void reload();
+      }
+    },
+    reload,
+    destroy() {
+      alive = false;
+      viewport?.removeEventListener('resize', fitDialogViewport);
+      viewport?.removeEventListener('scroll', fitDialogViewport);
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      root.remove();
+    },
+  };
+}

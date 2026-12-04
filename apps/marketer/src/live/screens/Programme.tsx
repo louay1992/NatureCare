@@ -1,6 +1,6 @@
 // NatureCare Plus (the route keeps its old name, `programme`, and this screen its old entry, ProgrammeScreen, so every
-// link to the club opens Plus). The marketer's own space for the club: a compact membership card, then three destinations
-// only, «مكافآتي — أهدافي — استثماري» (plus/PlusTabs.tsx). This file holds the data, the server actions and the
+// link to the club opens Plus). A compact membership card leads to «مكافآتي — أهدافي — استثماري» and, when available,
+// the independent «إعلاناتي» tab. This file holds the data, the server actions and the
 // celebration; the pieces live in ../plus: the header, the tabs, «مكافآتي» (points, «خطوتكِ الأقرب», «منذ زيارتكِ», the
 // store, «مستواي» with the level, the garden and the challenges, vouchers, claims, history), the introduction pages of
 // «أهدافي» and «استثماري» (owner's brief 1.2: everything that works lives in «مكافآتي»), and the sheets.
@@ -16,7 +16,7 @@
 //   atomically (ClubSettings); money is masked when amounts are hidden or the wallet is locked.
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
-import { CloudOff, Gift, Star, Target, TrendingUp } from "lucide-react-native";
+import { CloudOff, Gift, Megaphone, Star, Target, TrendingUp } from "lucide-react-native";
 import { PORTAL_MOTION, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import Animated, { FadeInUp } from "react-native-reanimated";
@@ -77,6 +77,7 @@ import { useInvestOpen } from "../invest/session";
 import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
 import { VEIL } from "../plus/portal/PortalFlight";
+import { useAdsAvailability } from "../ads/Presentation";
 
 type Claim = Programme["claims"][number];
 /** Tab and section content: from 40% to full opacity on mount (a Reanimated CSS animation, painted from the first frame
@@ -126,6 +127,7 @@ const TABS: readonly TabItem<PlusTab>[] = [
 ];
 /** Once the server has opened the section for this account, the tab is no longer announced as under preparation. */
 const OPEN_TABS: readonly TabItem<PlusTab>[] = TABS.map((item) => (item.key === "invest" ? { ...item, hint: "محفظة استثماراتي ومشاركاتكِ" } : item));
+const ADS_TAB: TabItem<PlusTab | "ads"> = { key: "ads", label: "إعلاناتي", icon: Megaphone, testID: "plus-nav-ads" };
 
 export function ProgrammeScreen({
   owner,
@@ -140,6 +142,7 @@ export function ProgrammeScreen({
   arrival,
   portal,
   onInvest,
+  onAds,
 }: {
   owner: string;
   hidden: boolean;
@@ -162,6 +165,7 @@ export function ProgrammeScreen({
   portal?: ComponentProps<typeof ClubSettings>["portal"];
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
+  onAds?: () => void;
 }) {
   const c = usePalette(),
     s = useStyles(),
@@ -197,6 +201,11 @@ export function ProgrammeScreen({
     const known = sessionPlaces.get(owner) ?? null;
     return { place: openingPlace(focus, known), decided: !!focus, ready: !!focus || !!known };
   });
+  const [sectionTurn, setSectionTurn] = useState(0);
+  const investOpen = useInvestOpen(owner);
+  const adsAvailable = useAdsAvailability(owner, !!onAds, sectionTurn);
+  const regularTabs = investOpen && onInvest ? OPEN_TABS : TABS;
+  const tabs: readonly TabItem<PlusTab | "ads">[] = adsAvailable ? [...regularTabs, ADS_TAB] : regularTabs;
   const place = nav.place, placeReady = nav.ready, tab = place.tab;
   // Shown: the server's answer, or after a failed read the copy from earlier in this session (marked as not current).
   // Shown: the server's answer; until it comes (or when the read fails) the copy already read in this session, marked as
@@ -642,9 +651,6 @@ export function ProgrammeScreen({
     const reward = data?.target?.id === next.action.reward ? data.target : data?.rewards.find((r) => r.id === (next.action as { reward: string }).reward);
     if (reward) review(reward);
   }
-  // Pulling the page down asks the investment tab for its figures again too.
-  const [investTurn, setInvestTurn] = useState(0);
-  const investOpen = useInvestOpen(owner);
   const firstLoad = data === undefined;
   const firstFailed = firstLoad && !loading && !!error;
   const waiting = (firstLoad && loading) || !placeReady;
@@ -671,7 +677,7 @@ export function ProgrammeScreen({
       scrollEventThrottle={64}
       onScroll={(e) => { layout.current.y = e.nativeEvent.contentOffset.y; }}
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
-      refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setInvestTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
+      refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
       <Animated.View entering={enter(0)}>
         <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
@@ -679,10 +685,12 @@ export function ProgrammeScreen({
       </Animated.View>
       {placeReady && (
         <Animated.View entering={enter(1)} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
-          <PlusTabs label="أقسام NatureCare Plus" items={investOpen && onInvest ? OPEN_TABS : TABS} value={tab} onChange={(next) => choose(next)} />
+          <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {
+            if (next === "ads") onAds?.();
+            else choose(next);
+          }} />
         </Animated.View>
       )}
-      {/* What concerns every tab: a copy that is not current, a failed refresh, the redeem waiting for its answer. */}
       {!firstLoad && !!error && (
         <Banner tone="warning" message={stale ? `${error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.` : error}
           action={!offer ? { title: "إعادة المحاولة", onPress: () => void refresh() } : undefined} />
@@ -700,7 +708,7 @@ export function ProgrammeScreen({
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
           {/* «استثماري»: the introduction exactly as before while the server has no section or keeps it off; the wallet
               and its entries once the server opens it for this account. */}
-          {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={investTurn} onOpen={onInvest} /> : <InvestIntro />)}
+          {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
           {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>

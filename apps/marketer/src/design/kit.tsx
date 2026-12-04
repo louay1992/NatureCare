@@ -98,6 +98,7 @@ export function Button({
   small = false,
   style,
   hint,
+  testID,
   send = false,
   accent = false,
   completed = false,
@@ -115,6 +116,7 @@ export function Button({
   small?: boolean;
   style?: StyleProp<ViewStyle>;
   hint?: string;
+  testID?: string;
   send?: boolean;
   accent?: boolean;
   completed?: boolean;
@@ -158,6 +160,7 @@ export function Button({
       onLayout={send ? (event) => availableWidth.set(event.nativeEvent.layout.width) : undefined}>
       <Animated.View style={morph}>
       <Pressable
+        testID={testID}
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityHint={hint}
@@ -378,6 +381,7 @@ export function Chip({
   radio = false,
   grow = false,
   onPress,
+  testID,
 }: {
   title: string;
   active: boolean;
@@ -386,11 +390,13 @@ export function Chip({
   /** Shares a row with its siblings in equal parts (a row of quick picks that never wraps). */
   grow?: boolean;
   onPress: () => void;
+  testID?: string;
 }) {
   const color = usePalette();
   const tick = useFeedback();
   return (
     <Pressable
+      testID={testID}
       accessibilityRole={radio ? "radio" : "button"}
       accessibilityState={radio ? { checked: active, disabled } : { selected: active, disabled }}
       aria-checked={radio ? active : undefined}

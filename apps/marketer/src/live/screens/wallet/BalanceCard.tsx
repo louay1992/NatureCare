@@ -138,6 +138,9 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
                   <Txt kind="small" tone="onHero" style={styles.bold}>{money(statement.settings?.min ?? 0)}</Txt>
                 </View>
               </View>}
+              {!!statement?.ads_held && <Txt kind="caption" tone="onHero" style={styles.dim}>
+                محجوز للإعلانات · {money(statement.ads_held)}
+              </Txt>}
     </LinearGradient>
   );
 }

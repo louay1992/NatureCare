@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 
 // `existing` is a connection to an empty real PostgreSQL database, for the tests that need two transactions at once.
-async function company(prefix,existing){
+async function company(prefix,existing,{beforeMigration}={}){
  const db=existing||new (await import('@electric-sql/pglite')).PGlite();
  const emails={admin:prefix+'-admin@test',sup:prefix+'-sup@test',supB:prefix+'-supb@test',manager:prefix+'-manager@test',deputy:prefix+'-deputy@test',cap1:prefix+'-cap1@test'};
  const managed={};
@@ -18,10 +18,10 @@ async function company(prefix,existing){
  const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
  const balance=async role=>Number((await raw('select naturecare_private.ledger_balance($1) n',[who(role).uid]))[0].n);
  const c={db,id,emails,who,as,one,call,raw,count,save,balance,assert,teams:{},members:{}};
- c.place=async(role,key,items)=>{
+ c.place=async(role,key,items,{note}={})=>{
   await as(role);const list=JSON.stringify(items);
   const q=await one('select commerce_quote_order($1,$2,$3::jsonb)',[c.province,c.area,list]);
-  return one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),list]);
+  return one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1',note}),list]);
  };
  c.deliver=async o=>{await as('cap1');await one('select set_order_status($1,$2,null)',[o,'in_delivery']);await one('select deliver_order($1,null)',[o]);};
  // One unit earns the marketer 2 and her supervisor 10 (a 10% margin on the price of 100).
@@ -37,7 +37,7 @@ async function company(prefix,existing){
   await as(supervisor);await one('select commerce_decide_member($1,true)',[member]);
   c.members[role]=member;return member;
  };
- await bootstrap(db);for(const e of Object.values(emails))await seedAccount(db,e);
+ await bootstrap(db,{beforeMigration});for(const e of Object.values(emails))await seedAccount(db,e);
  await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
   insert into products(id,name,price,cost,marketer_points) values('${id(1)}','Rose',100,40,5),('${id(4)}','Oil',50,20,10);
   insert into warehouses(id,name) values('${id(3)}','W1');

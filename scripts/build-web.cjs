@@ -20,8 +20,10 @@ const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
 files.push('console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
   'mobile-number.js','staff-fields.js', 'staff-access.html','staff-access.js','console-forms.js', 'console-order-create.js', 'console-views.js', 'console-users.js', 'console-teams.js', 'console-orders.js', 'console-personal-returns.js', 'console-catalogue.js', 'console-home.js', 'console-practice.js', 'console-training.html',
-  'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-club-api.js', 'console-club-views.js', 'console-club-centre.js', 'console-goal-wizard.js', 'console-goals-admin.js', 'console-goals-admin-views.js', 'console-branding.js', 'console-captain-ops.js', 'console-ui.js', 'console-charts.js');
+  'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-club-api.js', 'console-club-views.js', 'console-club-centre.js', 'console-goal-wizard.js', 'console-goals-admin.js', 'console-goals-admin-views.js', 'console-ad-funding.js', 'console-ad-creative.js', 'console-branding.js', 'console-captain-ops.js', 'console-ui.js', 'console-charts.js');
 for (const name of fs.readdirSync(path.join(root, 'console-assets'))) files.push('console-assets/' + name);
+const { FLOWER_VIEWBOX, FLOWER_GREEN, FLOWER_PETALS } = require('../packages/naturecare-ui/src/flower.ts');
+const adsFlower = 'console-assets/ads-flower.svg';
 for (const name of fs.readdirSync(path.join(root, 'icons'))) if (name.endsWith('.png')) files.push('icons/' + name);
 // Netlify can restore files added to a previous publish directory. Rebuild our generated output.
 if (path.relative(root, output) !== 'dist' || (fs.existsSync(output) && fs.lstatSync(output).isSymbolicLink())) throw new Error('Unsafe web output path');
@@ -35,6 +37,10 @@ for (const file of files) {
   else fs.copyFileSync(source, destination);
   if(file.endsWith('.html'))fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}"></head>`));
 }
+// Render the same traced logo used in the apps from its shared source.
+fs.writeFileSync(path.join(output, adsFlower), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${FLOWER_VIEWBOX}"><path fill="${FLOWER_GREEN}" fill-rule="evenodd" d="${FLOWER_PETALS}"/></svg>
+`);
+files.push(adsFlower);
 fs.copyFileSync(require.resolve('exceljs/dist/exceljs.min.js'),path.join(output,'vendor/exceljs.min.js'));
 fs.copyFileSync(require.resolve('exceljs/LICENSE'),path.join(output,'vendor/EXCELJS-LICENSE.txt'));
 files.push('vendor/exceljs.min.js','vendor/EXCELJS-LICENSE.txt');
