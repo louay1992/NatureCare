@@ -43,7 +43,9 @@ const baskets=[{id:'b-1',title:'سلة العناية',note:null,revision:1,stat
  {product:{id:'p-2',name:'زيت الأرغان'},pieces:2,terms_id:'tm-9',terms_version:1,unit_cost:50000,unit_profit:4000,team_policy:'exclude',fundable:10,allowed:true,reason:null}],principal:600000,profit_at_completion:58000,available:true,reason:null}];
 const sales=[{order_item_id:'oi-1',order_id:'o-1',order_no:120,product:{id:'p-1',name:'كريم الورد'},qty:3,source:'marketer_app',seller_name:'<b>ريم</b>',seller_role:'marketer',supervisor_name:'لمى',attribution:'seller',attribution_version:1,state:'open',
   order_created_at:T,eligible_at:null,linked:2,unlinked:1,links:[{id:'l-1',model:'selected',reference:'NC-INV-45',user_name:'هدى',qty:2,status:'reserved'}],skipped:[{reference:'NC-INV-47',user_name:'<b>ريم</b>',reason:'self'},{reference:'NC-INV-48',user_name:'لمى',reason:'team'}]},
- {order_item_id:'oi-2',order_id:'o-2',order_no:121,product:{id:'p-1',name:'كريم الورد'},qty:1,source:'console',seller_name:null,seller_role:null,supervisor_name:null,attribution:'review',attribution_version:1,state:'open',order_created_at:T,eligible_at:null,linked:0,unlinked:1,links:[],skipped:[]}];
+ {order_item_id:'oi-2',order_id:'o-2',order_no:121,product:{id:'p-1',name:'كريم الورد'},qty:1,source:'console',seller_name:null,seller_role:null,supervisor_name:null,attribution:'review',attribution_version:1,state:'open',order_created_at:T,eligible_at:null,linked:0,unlinked:1,links:[],skipped:[]},
+ {order_item_id:'oi-3',order_id:'o-3',order_no:122,product:{id:'p-2',name:'زيت الأرغان'},qty:2,source:'marketer_app',seller_name:'هدى',seller_role:'marketer',supervisor_name:'لمى',attribution:'seller',attribution_version:2,team_at_correction:true,state:'void',void_reason:'written_off',
+  order_created_at:T,eligible_at:null,linked:0,unlinked:2,links:[{id:'l-2',model:'selected',reference:'NC-INV-45',user_name:'هدى',qty:1,status:'released',reason:'written_off'},{id:'l-3',model:'selected',reference:'NC-INV-46',user_name:'سلمى',qty:1,status:'released',reason:'<i>سبب جديد</i>'}],skipped:[]}];
 const coverage=[{product_id:'p-1',name:'كريم <u>الورد</u>',image:null,enabled:true,paused:false,funded_open:12,stock_in_scope:60,order_reserved:4,fundable:48,uncovered:0},{product_id:'p-2',name:'زيت الأرغان',image:null,enabled:true,paused:true,funded_open:9,stock_in_scope:5,order_reserved:0,fundable:0,uncovered:4}];
 const run=(no,mode)=>({id:'run-'+no,run_no:no,reference:'NC-SET-'+no,mode,cutoff:'2026-12-02T21:00:00Z',at:T,by:'admin@example.test',links:3,pieces:5,principal:500000,profit:50000,positions:2});
 const runs=[run(3,'closed_days')];
@@ -105,7 +107,7 @@ window.supabase={createClient:()=>({
  storage:{from:bucket=>({upload:async(path,file,options)=>{window.invUploads.push({bucket,path,type:file.type,size:file.size,upsert:Boolean(options&&options.upsert)});return {data:{path},error:null};},createSignedUrl:async(file,seconds)=>{window.invSigned.push({bucket,file,seconds});return {data:{signedUrl:new URL(DELIVERY_CONFIG.supabaseUrl).origin+'/storage/v1/object/sign/'+bucket+'/'+file+'?token=signed'},error:null};}})},
  rpc:async(name,args)=>{
   let data=[];
-  if(name==='my_access')data={role:'full'};
+  if(name==='my_access')data=window.invAccess||{role:'full'};
   if(name==='subscription_access')data={schema:1,allowed:true,configured:false};
   if(name==='commerce_admin_data')data={categories:[{id:'cat-1',name:'العناية',active:true,position:0}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],staff:[{id:'s-1',user_id:'u-31',name:'ريم',role:'marketer'},{id:'s-2',user_id:'u-35',name:'لمى',role:'supervisor'}]};
   if(name==='commerce_operations_summary')data={waiting:[],waiting_count:0,reservations:[]};
@@ -317,6 +319,7 @@ test('campaigns: a draft with a live share-price preview is created, then opened
  assert.ok(await action.getByText('يُردّ كل اكتتاب إلى محفظة صاحبته مرة واحدة').isVisible(),'the consequence of cancelling is stated');
  await action.locator('[name=reason]').fill('تأجّل توريد الدفعة');
  await action.getByRole('button',{name:'تأكيد إلغاء الفرصة'}).click();
+ await action.getByRole('button',{name:'نعم، ألغِ الفرصة'}).click();
  assert.ok(await arrived(sheet.locator('.inv-sheet-state .badge',{hasText:'أُلغيت'})),'cancelled on the server');
  assert.deepEqual(await last(),{p_id:saved.p_id,p_request:'',p_revision:5,p_action:'cancel',p_payload:{reason:'تأجّل توريد الدفعة'}});
  await close();
@@ -375,6 +378,7 @@ test('wallet statement: a correction entry is signed, needs a reason, and the st
  await adjust.locator('[name=reason]').fill('تصحيح إدخال مكرر');
  await shot('12-statement-adjust');
  await adjust.getByRole('button',{name:'تسجيل القيد'}).click();
+ await adjust.getByRole('button',{name:'نعم، اخصم المبلغ'}).click();
  assert.ok(await arrived(sheet.getByText('سُجّل قيد التصحيح')),'the server wrote the entry');
  const sent=(await calls('invest_admin_adjust')).at(-1);
  assert.match(sent.p_id,/^[0-9a-f-]{36}$/);
@@ -563,5 +567,53 @@ test('log and older server: notes stay text, the entity filter reaches the serve
  await page.evaluate(()=>{window.invMissing=false;});
  await page.getByRole('button',{name:'إعادة الفحص'}).click();
  assert.ok(await arrived(page.locator('.inv-nav')),'the centre returns once the server has the section');
+ assert.deepEqual(errors,[]);
+});
+
+test('sales: why a sale was voided, a team taken as of today, and why a link was released are all shown',async()=>{
+ await tab('المبيعات والاستبعاد').click();
+ const row=body.locator('tr',{hasText:'#122'});
+ assert.ok(await arrived(row.getByText('شُطب تحصيل شركة الشحن')),'the list states why the sale is void');
+ assert.ok(await row.getByText('بفريق اليوم لا وقت الطلب').isVisible(),'the list marks a team taken as of today');
+ await row.getByRole('button',{name:'التفاصيل'}).click();
+ assert.ok(await arrived(sheet.getByText('سبب الإلغاء')),'the sheet names the void reason');
+ assert.ok(await sheet.getByText('النسبة المصحّحة اعتمدت الفريق كما هو الآن لا وقت الطلب.').isVisible());
+ assert.deepEqual(await sheet.locator('[data-inv-link-reason]').allInnerTexts(),['شُطب تحصيل شركة الشحن قبل التسوية.','<i>سبب جديد</i>'],'a known reason is mapped, an unknown one stays text');
+ assert.equal(await sheet.locator('[data-inv-link-reason] i').count(),0);
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
+ assert.deepEqual(errors,[]);
+});
+
+test('money safety: a failed access check is stated, a double press sends once, and a lost reply on a correction entry resends the same UUID',async()=>{
+ const adjust=sheet.locator('#inv-adjust-form'),sentAll=()=>calls('invest_admin_adjust');
+ await tab('المحافظ والكشوف').click();
+ await body.locator('tr',{hasText:'0933000031'}).getByRole('button',{name:'الكشف'}).click();
+ await sheet.getByRole('button',{name:'قيد تصحيح'}).click();
+ await adjust.locator('[name=amount]').fill('10000');
+ await adjust.locator('[name=reason]').fill('فرق تسوية يدوية');
+ await adjust.getByRole('button',{name:'تسجيل القيد'}).click();
+ const go=adjust.getByRole('button',{name:'نعم، أضف المبلغ'});
+ assert.ok(await arrived(go),'the entry is restated before it is sent');
+ const before=(await sentAll()).length;
+ // The access check fails: the administrator is told why, nothing is sent and the form can be used again.
+ await page.evaluate(()=>{window.invAccess={role:'none'};});
+ await go.click();
+ assert.ok(await arrived(adjust.locator('[data-inv-error]').getByText('غير مخوّل')),'a failed access check is stated in the form');
+ assert.equal((await sentAll()).length,before,'nothing was sent');
+ assert.equal(await go.isEnabled(),true,'the form is released');
+ await page.evaluate(()=>{window.invAccess=null;});
+ // The reply is lost, and the button is pressed twice in the same tick: one request, and the outcome is stated as unknown.
+ await page.evaluate(()=>{window.invFail.invest_admin_adjust={message:'TypeError: Failed to fetch'};});
+ await go.evaluate(b=>{b.click();b.click();});
+ assert.ok(await arrived(adjust.locator('[data-inv-error]').getByText('القيد لا يظهر في الكشف حتى الآن')),'the statement is read to say whether the entry exists');
+ assert.equal((await sentAll()).length,before+1,'a double press sends one request');
+ assert.equal(await adjust.locator('[name=amount]').inputValue(),'10000','the form is not redrawn');
+ await go.click();
+ assert.ok(await arrived(sheet.getByText('سُجّل قيد التصحيح')),'the retry is answered');
+ const sent=await sentAll();
+ assert.equal(sent.length,before+2);
+ assert.equal(sent.at(-1).p_id,sent.at(-2).p_id,'the retry carries the same request UUID');
+ assert.deepEqual({...sent.at(-1),p_id:''},{p_id:'',p_user:'u-31',p_amount:10000,p_reason:'فرق تسوية يدوية'});
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
  assert.deepEqual(errors,[]);
 });
