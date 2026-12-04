@@ -1,37 +1,34 @@
 // CI only (every Android build in .github/workflows passes it with --init-script; tests/ci-android-gate.test.cjs).
-// Maven Central throttles shared GitHub runners with HTTP 429 (PR #148 on 4 December 2026, Robolectric jars before
-// that), so Maven Central artifacts come from Google's official mirror of Maven Central first. The builds' own
-// repositories stay behind it, unchanged, for everything the mirror does not carry: Google's Maven repository for
-// AndroidX and the Android plugin, JitPack, and the Gradle Plugin Portal.
-def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+// Maven Central throttles shared GitHub runners with HTTP 429 (PRs #148 and #155 on 4 December 2026, Robolectric jars
+// before that), so every Maven Central declaration is pointed at Google's official mirror of Maven Central and the
+// runners never call repo.maven.apache.org. Prepending the mirror was not enough: a library that lists mavenCentral()
+// before google() still asked Maven Central for whatever the mirror skipped (#155: the Android Gradle plugin). The
+// other repositories (Google's Maven repository, JitPack, the Gradle Plugin Portal) are left as the builds declare them.
+def centralMirror = java.net.URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
 
-def addCentralMirror = { RepositoryHandler repositories ->
-  repositories.maven {
-    name = 'MavenCentralMirror'
-    url = java.net.URI.create(centralMirror)
-    content {
-      // Hosted on Google's Maven repository only: asking the mirror first would just add a miss per artifact.
-      excludeGroupByRegex('androidx([.].*)?')
-      excludeGroupByRegex('com[.]android([.].*)?')
-      excludeGroupByRegex('com[.]google[.]android([.].*)?')
-      excludeGroupByRegex('com[.]google[.]firebase([.].*)?')
-      excludeGroupByRegex('com[.]google[.]gms([.].*)?')
-    }
+def useCentralMirror = { RepositoryHandler repositories ->
+  repositories.withType(MavenArtifactRepository).configureEach { repository ->
+    def host = repository.url?.host
+    if (host == 'repo.maven.apache.org' || host == 'repo1.maven.org') repository.url = centralMirror
   }
 }
 
 // Included builds (the React Native and Expo Gradle plugins) resolve their own plugins before the app's
-// repositories are read, so the mirror goes into every build's plugin repositories, followed by the portal.
+// repositories are read, so their plugin repositories get the mirror, followed by the portal.
 beforeSettings { settings ->
-  addCentralMirror(settings.pluginManagement.repositories)
+  settings.pluginManagement.repositories.maven {
+    name = 'MavenCentralMirror'
+    url = centralMirror
+  }
   settings.pluginManagement.repositories.gradlePluginPortal()
+  useCentralMirror(settings.pluginManagement.repositories)
+  useCentralMirror(settings.dependencyResolutionManagement.repositories)
 }
 
-// Added when each project is created, before its build script declares google(), mavenCentral() and the rest.
 allprojects { project ->
-  addCentralMirror(project.buildscript.repositories)
-  addCentralMirror(project.repositories)
+  useCentralMirror(project.buildscript.repositories)
+  useCentralMirror(project.repositories)
   project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
-    systemProperty 'robolectric.dependency.repo.url', centralMirror
+    systemProperty 'robolectric.dependency.repo.url', centralMirror.toString()
   }
 }
