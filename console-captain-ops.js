@@ -72,17 +72,27 @@ function followupFlags(f){
  else if(f.due)flags.push(badge('مستحق الآن','blue'));
  return flags.join(' ')||'—';
 }
+// Phones: one card per follow-up; the whole card opens its record full screen.
+const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
+function followupCards(rows){
+ return `<div class="record-cards" role="list" aria-label="المتابعات">${rows.map(f=>`<button type="button" role="listitem" class="record-card" data-action="ops-followup" data-value="${E(f.id)}" data-ops-followup="${E(f.id)}" aria-label="${E('متابعة الطلب #'+f.order_no+' · '+(f.customer||''))}">
+  <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(f.order_no)}</bdi>${f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue')}</span>
+  <span class="record-card-title">${E(f.customer||'—')}</span>
+  <span class="record-card-meta">${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}</span>
+  <span class="record-card-foot"><span>${f.kind==='postpone'?E(deliveryWindow(f.deliver_from,f.deliver_to)):E(date(f.due_at))}</span>${f.kind==='postpone'&&f.postpone_count>1?`<small>${N(f.postpone_count)} مرات تأجيل</small>`:''}${followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`}</span>
+ </button>`).join('')}</div>`;
+}
 export function followupsPage(s){
  const st=ops(s).followups,res=st.result,rows=res?.rows||[];
  const many=new Set(rows.map(f=>f.province).filter(Boolean)).size>1;
- const table=rows.length?`<div class="table-scroll"><table class="ops-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>الكابتن</th><th>المنطقة</th><th>السبب</th><th>فترة التوصيل</th><th>موعد الاتصال</th><th>مرات التأجيل</th><th>تنبيه</th></tr></thead>
+ const table=rows.length?`${compact()?followupCards(rows):`<div class="table-scroll"><table class="ops-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>الكابتن</th><th>المنطقة</th><th>السبب</th><th>فترة التوصيل</th><th>موعد الاتصال</th><th>مرات التأجيل</th><th>تنبيه</th></tr></thead>
   <tbody>${rows.map(f=>`<tr data-ops-followup="${E(f.id)}">
    <td><button type="button" class="button text" data-action="ops-followup" data-value="${E(f.id)}" aria-label="سجل متابعة الطلب #${E(f.order_no)}"><span dir="ltr">#${E(f.order_no)}</span></button><small>${f.kind==='call'?'تذكير اتصال':'تأجيل توصيل'}</small></td>
    <td><b>${E(f.customer||'—')}</b></td><td>${E(f.captain||'—')}</td><td>${followupPlace(f,many)}</td>
    <td>${E(FOLLOWUP_REASONS[f.reason]||(f.kind==='call'?'اتصال لاحق':'—'))}</td>
    <td>${f.kind==='postpone'?`<span>${E(deliveryWindow(f.deliver_from,f.deliver_to))}</span><div class="ops-confirm">${confirmedBadge(f)}</div>`:'—'}</td>
    <td>${E(date(f.due_at))}</td>
-   <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>${pager(st,'ops-page')}`
+   <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا توجد متابعات في هذا القسم','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab')}</div>
@@ -325,7 +335,7 @@ export function captainOps(ctx){
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
   if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
-  if(a==='ops-followup'){const f=row('followups',v);if(f)ctx.openSheet(followupSheet(f));return;}
+  if(a==='ops-followup'){const f=row('followups',v);if(f)(ctx.openRecord||ctx.openSheet)(followupSheet(f),{kind:'followup',id:f.id});return;}
   if(a==='ops-decision'){const d=row('decisions',v);if(d)ctx.openSheet(decisionSheet(d));return;}
   if(a==='ops-round'){const r=row('rounds',v);if(r)ctx.openSheet(roundSheet(r));}
  }
@@ -361,6 +371,6 @@ export function captainOps(ctx){
  document.addEventListener('input',e=>{if(e.target.closest?.('#ops-decision-form,#ops-round-form'))ctx.setDirty(true);});
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
- document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;const f=row('followups',tr.dataset.opsFollowup);if(f)ctx.openSheet(followupSheet(f));});
+ document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;const f=row('followups',tr.dataset.opsFollowup);if(f)(ctx.openRecord||ctx.openSheet)(followupSheet(f),{kind:'followup',id:f.id});});
  return {load,loadSummary,click,submit};
 }

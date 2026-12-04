@@ -1,0 +1,118 @@
+// The console as an app on phones and a list-detail workspace on desktop (owner's mobile-first brief, 4 December 2026).
+// This module holds what does not depend on the console's data: the bottom bar, the history that makes back return to
+// the previous section with its list position, the on-screen keyboard and the safe areas, and keyboard movement
+// through record lists. console-app.js wires it to the sheet and the routes.
+import {escapeHTML as E,number as N} from './console-model.js';
+import {icon} from './console-views.js';
+
+// The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
+export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','الطلبات','package'],['followups','المؤجلة','calendar-blank'],['finance','التحصيل','wallet']];
+// Routes whose records open beside the list on desktop.
+export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance']);
+export const desktop=()=>matchMedia('(min-width:1100px)').matches;
+export const phone=()=>matchMedia('(max-width:760px)').matches;
+export const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+export function tabbar(route,routes){
+ const allowed=new Set(routes.map(r=>r[0])),items=TAB_ROUTES.filter(([id])=>allowed.has(id));
+ if(items.length<2)return '';
+ return `<nav class="tabbar" aria-label="التنقل السريع">${items.map(([id,label,i])=>`<a href="/console#${id}" class="tab-item" data-tab="${id}"${id===route?' aria-current="page"':''}><span class="tab-icon">${icon(i)}<b class="tab-badge" hidden></b></span><span class="tab-label">${E(label)}</span></a>`).join('')}<button type="button" class="tab-item tab-more" data-action="menu" aria-controls="sidebar" aria-expanded="false"><span class="tab-icon">${icon('dots-three')}</span><span class="tab-label">المزيد</span></button></nav>`;
+}
+export function paintTabbar(route,badges={}){
+ for(const a of document.querySelectorAll('.tab-item[data-tab]')){
+  const here=a.dataset.tab===route,n=Number(badges[a.dataset.tab]||0),b=a.querySelector('.tab-badge');
+  here?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+  if(b){const text=n>99?'99+':N(n);if(b.textContent!==text&&n)b.classList.remove('pulse'),void b.offsetWidth,b.classList.add('pulse');b.hidden=!n;b.textContent=n?text:'';}
+ }
+ document.querySelector('.tab-more')?.classList.toggle('current',!TAB_ROUTES.some(t=>t[0]===route));
+}
+export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));}
+
+// History: each section is a step, and so is each record level. Back returns to the previous step and its list position.
+// A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.
+export function createNavigator(){
+ const scrolls=new Map();let pending=null,ignore=0,waiters=null;
+ const run=fn=>waiters?waiters.push(fn):fn();
+ const flush=()=>{const w=waiters;waiters=null;w?.forEach(f=>f());};
+ return {
+  leave(route){if(route)scrolls.set(route,window.scrollY);},
+  commit(route,{fromHistory=false,replace=false}={}){
+   if(fromHistory)return;
+   const st={nc:'route',route},url='#'+route;
+   run(()=>replace||(history.state?.nc==='route'&&history.state.route===route)?history.replaceState(st,'',url):history.pushState(st,'',url));
+  },
+  stamp(route){history.replaceState({nc:'route',route},'','#'+route);},
+  arrive(route,restore){
+   if(restore&&scrolls.has(route)){pending={route,y:scrolls.get(route),until:Date.now()+5000};this.painted(route);}
+   else{pending=null;window.scrollTo({top:0,behavior:'instant'});}
+  },
+  // Called after every render: the list may arrive after the route, so keep trying until it is tall enough.
+  painted(route){
+   if(!pending||pending.route!==route)return;
+   if(Date.now()>pending.until){pending=null;return;}
+   const max=Math.max(0,document.documentElement.scrollHeight-innerHeight);
+   window.scrollTo({top:Math.min(pending.y,max),behavior:'instant'});
+   if(max>=pending.y)pending=null;
+  },
+  push(state){run(()=>history.pushState(state,'',location.hash));},
+  rewind(steps){
+   if(steps<=0)return;
+   ignore++;waiters=waiters||[];history.go(-steps);
+   setTimeout(()=>{if(waiters){ignore=Math.max(0,ignore-1);flush();}},500);
+  },
+  // A hash typed or linked while a rewind is landing waits for it, or the rewind would carry the page back.
+  rewinding(){return ignore>0;},
+  settled(fn){run(fn);},
+  // True when the popstate is our own rewind landing.
+  popped(){if(ignore>0){ignore--;flush();return true;}return false;}
+ };
+}
+
+// The on-screen keyboard and safe areas. Android resizes the page (interactive-widget=resizes-content); iOS keeps the
+// layout and shrinks the visual viewport, so expose the covered height as --kb and the visible height as --vvh.
+export function watchViewport(){
+ const root=document.documentElement,vv=window.visualViewport;
+ const typing=()=>{const a=document.activeElement;return !!a&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select,[contenteditable="true"]');};
+ const paint=()=>{
+  const covered=vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;
+  root.style.setProperty('--kb',covered+'px');
+  root.style.setProperty('--vvh',(vv?Math.round(vv.height):innerHeight)+'px');
+  root.classList.toggle('kb-open',phone()&&(typing()||covered>80));
+ };
+ // When the keyboard opens after the focus (the usual order), bring the field back into view once the space settles.
+ let settle;const resized=()=>{paint();clearTimeout(settle);settle=setTimeout(()=>{const a=document.activeElement;if(phone()&&typing()&&a?.isConnected)a.scrollIntoView({block:'center',behavior:'instant'});},120);};
+ vv?.addEventListener('resize',resized);vv?.addEventListener('scroll',paint);addEventListener('resize',resized);
+ document.addEventListener('focusin',e=>{paint();if(phone()&&typing())setTimeout(()=>e.target.isConnected&&e.target.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'}),260);});
+ document.addEventListener('focusout',()=>setTimeout(paint,60));
+ // The floating action shortens to its icon while the list scrolls down, and returns on the way up.
+ let last=scrollY;
+ addEventListener('scroll',()=>{const y=scrollY;if(Math.abs(y-last)>12){root.classList.toggle('scrolling-down',y>last&&y>80);last=y;}},{passive:true});
+ paint();
+}
+
+// Records in a list: the row or card that opens each one, in order.
+const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"]';
+export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPENERS)].filter(el=>el.getClientRects().length);}
+// Marks the open record in its list (aria-current for assistive technology, data-current for the style).
+export function markCurrent(record){
+ for(const el of document.querySelectorAll('#page [data-current]')){el.removeAttribute('data-current');el.removeAttribute('aria-current');}
+ if(!record)return;
+ const attr={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row'}[record.kind];if(!attr)return;
+ const sel=`[${attr}="${CSS.escape(record.id)}"]`;
+ for(const el of document.querySelectorAll('#page '+sel)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
+}
+// Arrow keys (and j/k) move between records; the caller opens the record when the detail is beside the list.
+export function stepRecord(from,delta){
+ const list=recordOpeners(),i=list.findIndex(el=>el===from||el.contains(from)||from.contains?.(el));
+ if(i<0)return null;
+ const next=list[Math.min(list.length-1,Math.max(0,i+delta))];
+ if(!next||next===list[i])return null;
+ next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'});
+ return next;
+}
+// A key that identifies the element a record was opened from, so focus can return to it after the list redraws.
+export const focusKey=el=>el?.dataset?.action&&el.dataset.value!=null?{action:el.dataset.action,value:el.dataset.value}:null;
+export function findByKey(key){
+ if(!key)return null;
+ return [...document.querySelectorAll(`#page [data-action="${CSS.escape(key.action)}"][data-value="${CSS.escape(key.value)}"]`)].find(el=>el.getClientRects().length)||null;
+}

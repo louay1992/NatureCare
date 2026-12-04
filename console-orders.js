@@ -146,8 +146,23 @@ export function orderRow(o,hold){
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
 }
 
+// Phones: compact cards with the number, status, customer, place, captain and amount; the card opens the order in full.
+// Phones get cards in place of the table; console-app redraws when the width crosses the breakpoint.
+const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
+export function orderCards(rows,held=new Map()){
+ return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[];const hold=held.get(o.id);
+  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(o.stale)flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(...paymentFlags(o.payment));
+  return `<button type="button" role="listitem" class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}" aria-label="${E('الطلب #'+o.order_no+' · '+(o.customer_name||''))}">
+   <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusPill(o)}</span>
+   <span class="record-card-title">${E(o.customer_name||'—')}</span>
+   <span class="record-card-meta">${E([o.area,o.province].filter(Boolean).join('، ')||'—')} · ${o.captain?E(o.captain):'بانتظار كابتن'}</span>
+   <span class="record-card-foot"><b class="amount">${M(o.total)}</b><small>${E(shortDate(o.created_at))}</small>${flags.length?`<span class="record-card-flags">${flags.join('')}</span>`:''}</span>
+  </button>`;}).join('')}</div>`;
+}
 const inline=(key,label,options,value)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-order-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
-const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
+// On phones each popover rises as a bottom sheet with its own title and a «تم» action (console.css).
+const SHEET_TITLES={status:'حالة الطلب',filters:'الفلاتر',views:'عروض سريعة',more:'تصدير واستيراد'};
+const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel"><div class="popover-sheet-head"><b>${E(SHEET_TITLES[name]||title)}</b><button type="button" class="button text" data-action="popover-close">تم</button></div>${panel}</div></details>`;
 export function ordersPage(s){
  const d=s.data,st=s.orders||blankOrders(),f=st.filters,res=st.result,facets=res?.facets||{},leaders=st.leaders;
  const chosen=new Set(f.statuses||[]),active=activeFilters(f),held=heldOrders(s);
@@ -190,7 +205,7 @@ export function ordersPage(s){
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>
+  body=`${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)} طلب · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b></span><span class="button-row">${res.offset>0?button('السابق','orders-page','prev','secondary'):''}${to<total?button('التالي','orders-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;

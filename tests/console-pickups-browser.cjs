@@ -117,7 +117,7 @@ window.supabase={createClient:()=>({
   await page.evaluate(()=>window.pickupMode='legacy');await page.getByRole('button',{name:'إعادة تحميل القبض'}).click();
   await page.getByText(/يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض/).waitFor();
   await page.setViewportSize({width:390,height:840});
-  await page.getByRole('button',{name:'القائمة',exact:true}).click();
+  await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
   await page.locator('.sidebar a[href="/console#pickups"]').waitFor();
   assert.deepEqual(errors,[]);await context.close();
   console.log('Console pickup route passed history, filters, recipient details, receipt, assignment, rejection, stale data and pre-migration fallback.');
