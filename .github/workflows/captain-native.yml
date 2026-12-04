@@ -9,7 +9,25 @@ concurrency:
   group: captain-native-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # A push that changes only documentation since these jobs last passed on the pull request does not run them again
+  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped jobs count as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/android-gate.cjs .github/workflows/captain-native.yml
   preview:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -63,6 +81,8 @@ jobs:
           path: apps/captain/dist/web/
           retention-days: 14
   production-candidate:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

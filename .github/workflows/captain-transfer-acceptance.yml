@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [main]
     paths: ['apps/captain/**', 'supabase/migrations/**', 'tests/captain-transfer-android.py', '.github/workflows/captain-transfer-acceptance.yml', 'packages/naturecare-ui/**']
+  # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
+  # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
+  schedule:
+    - cron: '41 1 * * *'
 permissions:
   contents: read
 concurrency:

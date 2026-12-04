@@ -14,7 +14,25 @@ concurrency:
   group: marketer-apk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # A push that changes only documentation since these jobs last passed on the pull request does not run them again
+  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped jobs count as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/android-gate.cjs .github/workflows/marketer-apk.yml
   marketer:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:

@@ -827,9 +827,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {top && top.k !== "activity" && (
           // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
           // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
+          // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
+          // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : screenTransition(prefs.storefront.transition)}
-            exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
+            exiting={top.k === "ads" ? undefined : FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}

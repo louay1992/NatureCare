@@ -354,6 +354,8 @@ async function runAdReview({ page, shot, fixture, out }) {
     }
     await admin("update_settings", { enabled: false });
     await button("رجوع").click();
+    await adsTab.waitFor();
+    assert.equal(await ui("home").count(), 0, "closing Ads removes its previous workspace before reopening");
     await openAds();
     await ui("home").waitFor();
     assert.equal(await ui("create").count(), 0, "existing campaigns stay available with new requests switched off");
