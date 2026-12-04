@@ -331,6 +331,9 @@ def save_native_state(name):
     parts = [
         ("focused window", adb("shell", "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget'", check=False)),
         ("input method", adb("shell", "dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindow|isInputViewShown'", check=False)),
+        # Which of the app's threads is busy (the JavaScript thread mqt_v_js, the UI thread, the render thread): a tap the
+        # app never answers, with no error in the log, is a thread that never gets to it. Sampled twice, a second apart.
+        ("app threads", adb("shell", "top -H -b -d 1 -n 2 -m 25 -p $(pidof " + PKG + ") | head -60", check=False)),
         ("app view hierarchy", adb("shell", "dumpsys activity top", check=False)),
     ]
     raw = "".join("== %s ==\n%s\n" % part for part in parts)
