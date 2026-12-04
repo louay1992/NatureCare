@@ -642,7 +642,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const besideBox = onLeft ? { left: at.x + LOGO / 2 + space.sm, right: space.sm } : { right: area.width - at.x + LOGO / 2 + space.sm, left: space.sm };
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}>
+    // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes
+    // its taps (tests/portal-touch.test.ts). Hiding from TalkBack is done on the mark itself.
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {/* A soft ground shadow: a wide faint ellipse and a narrow darker core (no blur on Android, so two layers). */}
       <Animated.View pointerEvents="none" style={[styles.shadow, shadowStyle]}>
         <View style={[styles.shadowOuter, { backgroundColor: SHADOW_INK }]} />
@@ -654,6 +656,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         <PlusWord cap={WORD_CAP} color={c.brand} edge={c.surface} />
       </Animated.View>
       <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden ? "none" : "auto"}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}
         accessible accessibilityRole="button" accessibilityLabel="NatureCare Plus — المكافآت والنمو"
         accessibilityHint="يفتح مساحة المكافآت. اضغطي مطوّلاً ثم اسحبي لتغيير مكانها."
         accessibilityActions={[{ name: "activate" }, { name: "moveLeft", label: "نقل إلى اليسار" }, { name: "moveRight", label: "نقل إلى اليمين" }, { name: "reset", label: "استعادة الموضع الافتراضي" }]}
