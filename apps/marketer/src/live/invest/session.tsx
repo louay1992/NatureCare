@@ -154,7 +154,8 @@ export const useFocused = () => useContext(Focus);
 /** Back, asked of the screen in view first: returning true means the screen used it (a step back inside a flow, or a
  * refusal while an operation is being sent). */
 export type BackGuard = () => boolean;
-const Guard = createContext<(guard: BackGuard | null) => void>(() => {});
+// Several guards can be alive on one screen (a page and the form inside it): the newest is asked first.
+const Guard = createContext<(guard: BackGuard) => () => void>(() => () => {});
 export const GuardProvider = Guard.Provider;
 export function useBackGuard(guard: BackGuard) {
   const register = useContext(Guard);
@@ -164,8 +165,7 @@ export function useBackGuard(guard: BackGuard) {
   useEffect(() => {
     if (!focused) return;
     const own: BackGuard = () => latest.current();
-    register(own);
-    return () => register(null);
+    return register(own);
   }, [focused, register]);
 }
 

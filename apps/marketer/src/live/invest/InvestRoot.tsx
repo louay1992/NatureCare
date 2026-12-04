@@ -53,14 +53,17 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
   const [stack, setStack] = useState<Stack>(() => startStack(initial));
   const stackRef = useRef(stack);
   const [stamp, setStamp] = useState(0);
-  const guard = useRef<BackGuard | null>(null);
-  const setGuard = useCallback((next: BackGuard | null) => { guard.current = next; }, []);
+  const guards = useRef<BackGuard[]>([]);
+  const setGuard = useCallback((next: BackGuard) => {
+    guards.current = [...guards.current, next];
+    return () => { guards.current = guards.current.filter((one) => one !== next); };
+  }, []);
   const exit = useRef(onExit);
   useEffect(() => { stackRef.current = stack; exit.current = onExit; });
   const refresh = reading.refresh;
 
   const back = useCallback(() => {
-    if (guard.current?.()) return true;
+    for (let i = guards.current.length - 1; i >= 0; i--) if (guards.current[i]()) return true;
     const next = popRoute(stackRef.current);
     if (!next) return false;
     setStack(next);

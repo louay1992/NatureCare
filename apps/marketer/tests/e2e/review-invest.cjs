@@ -305,6 +305,11 @@ async function journey({ page, shot, fixture }) {
   await look("deposit-channels");
   await id("invest-channel-cash").click();
   await seen("invest-cash-form");
+  // Back from the form is the channel choice, not the hub.
+  await back();
+  await seen("invest-deposit-channels");
+  await id("invest-channel-cash").click();
+  await seen("invest-cash-form");
   await button("مراجعة الطلب").click();
   assert.equal(await id("invest-cash-review").count(), 0, "an empty cash form is not reviewed");
   await type("invest-cash-amount", 60000);
