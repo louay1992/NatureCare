@@ -207,7 +207,7 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
 
   const frame = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
   const hubStyle = useAnimatedStyle(() => ({ opacity: hubShown.get(), transform: [{ scale: hub.get() }] }));
-  // The refusal shows as a danger hub drawn over the gold one, faded in by opacity (paint opacity renders the same on
+  // The refusal shows as a danger hub drawn over the resting one, faded in by opacity (paint opacity renders the same on
   // the web export and on the phones; a colour interpolation did not on the web). Still four layers.
   const alarmProps = useAnimatedProps(() => ({ fillOpacity: alarm.get(), strokeOpacity: alarm.get() }));
   const loadingStyle = useAnimatedStyle(() => ({ opacity: loading.get(), transform: [{ rotate: `${loadingTurn.get()}deg` }] }));
@@ -224,7 +224,7 @@ export function GearIcon({ size = 20, color, pressed = false, visit, delay = 0, 
           strokeDasharray={`${gear.loadingLength * 0.3} ${gear.loadingLength * 0.7}`} />
       </Part>
       <Part size={size} style={hubStyle}>
-        <Circle cx={12} cy={12} r={gear.hubRadius} stroke={color} strokeWidth={stroke} fill={palette.gold} />
+        <Circle cx={12} cy={12} r={gear.hubRadius} stroke={color} strokeWidth={stroke} fill={color} fillOpacity={tintOpacity} />
         <Hub cx={12} cy={12} r={gear.hubRadius} stroke={palette.danger} strokeWidth={stroke} fill={palette.dangerSoft}
           fillOpacity={0} strokeOpacity={0} animatedProps={alarmProps} testID="gear-alarm" />
       </Part>

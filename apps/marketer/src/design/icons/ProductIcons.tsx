@@ -417,7 +417,6 @@ export function HeartGlyph({ size = 20, color, on, item, pressed = false, testID
 // inside the list's visible area (createSight, sightCheck): never off screen or behind the tab bar, never again on
 // scrolling back, still under reduced motion. One layer: the lid moves by its own `y`.
 export function BoxGlyph({ size = 26, color, item, visit, testID }: { size?: number; color: string; item: string; visit?: string; testID?: string }) {
-  const palette = usePalette();
   const { reduced, active } = useIconMotion();
   const { height: windowHeight } = useWindowDimensions();
   const lift = useSharedValue(0);
@@ -462,7 +461,7 @@ export function BoxGlyph({ size = 26, color, item, visit, testID }: { size?: num
       <Part size={size}>
         <Path d={productBox.body} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
         <Path d={productBox.slot} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />
-        <Path d={productBox.leaf} fill={palette.gold} fillOpacity={0.85} stroke={color} strokeWidth={1} strokeLinejoin="round" />
+        <Path d={productBox.leaf} fill={color} fillOpacity={tintOpacity} stroke={color} strokeWidth={1} strokeLinejoin="round" />
         <ARect x={productBox.lid.x} y={lidY} width={productBox.lid.width} height={productBox.lid.height} rx={productBox.lid.rx}
           stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} animatedProps={lidProps} />
       </Part>
@@ -531,10 +530,13 @@ export function AddGlyph({ size = 19, color, halo, item, inCart, here, pressed =
   // One layer for the whole icon (a list of cards stays cheap): the badge gives and pops by its own radius.
   const radius = addBox.badge.r;
   const badgeProps = useAnimatedProps(() => ({ r: radius * badge.get() }));
+  const tintProps = useAnimatedProps(() => ({ r: radius * badge.get() }));
+  // Gold marks a state: the item is in the cart. It comes with the check of a real add and goes with it.
+  const goldProps = useAnimatedProps(() => ({ r: radius * badge.get(), fillOpacity: check.get() }));
   const plusProps = useAnimatedProps(() => ({ opacity: plus.get() }));
   const checkLength = addBox.checkLength;
   const checkProps = useAnimatedProps(() => ({ strokeDashoffset: (checkLength + 1.5) * (1 - check.get()), opacity: Math.min(1, check.get() * 8) }));
-  // The badge's mark on gold: the ink the new-order button uses on the same gold.
+  // The check on gold: the ink the new-order button uses on the same gold. The plus rests in the box's own ink.
   const ink = accentInk(useThemeName());
   const [firstIn] = React.useState(inCart);
   return (
@@ -544,8 +546,11 @@ export function AddGlyph({ size = 19, color, halo, item, inCart, here, pressed =
         <Path d={addBox.slot} stroke={color} strokeWidth={familyStroke - 0.3} strokeLinecap="round" />
         <ARect x={addBox.lid.x} y={lidY} width={addBox.lid.width} height={addBox.lid.height} rx={addBox.lid.rx}
           stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} animatedProps={lidProps} />
-        <ACircle cx={addBox.badge.cx} cy={addBox.badge.cy} r={radius} fill={palette.gold} stroke={halo} strokeWidth={1.6} animatedProps={badgeProps} />
-        <APath d={addBox.plus} stroke={ink} strokeWidth={addBox.mark} strokeLinecap="round" opacity={firstIn ? 0 : 1} animatedProps={plusProps} />
+        {/* The badge clears the box under it (halo), wears the box's tint at rest, and gold only while in the cart. */}
+        <ACircle cx={addBox.badge.cx} cy={addBox.badge.cy} r={radius} fill={halo} stroke={halo} strokeWidth={1.6} animatedProps={badgeProps} />
+        <ACircle cx={addBox.badge.cx} cy={addBox.badge.cy} r={radius} fill={color} fillOpacity={tintOpacity} animatedProps={tintProps} />
+        <ACircle cx={addBox.badge.cx} cy={addBox.badge.cy} r={radius} fill={palette.gold} fillOpacity={firstIn ? 1 : 0} animatedProps={goldProps} />
+        <APath d={addBox.plus} stroke={color} strokeWidth={addBox.mark} strokeLinecap="round" opacity={firstIn ? 0 : 1} animatedProps={plusProps} />
         <APath d={addBox.check} stroke={ink} strokeWidth={addBox.mark} strokeLinecap="round" strokeLinejoin="round"
           strokeDasharray={`${checkLength} ${checkLength + 3}`} strokeDashoffset={firstIn ? 0 : checkLength + 1.5} opacity={firstIn ? 1 : 0} animatedProps={checkProps} />
       </Part>

@@ -153,7 +153,7 @@ export function BellGlyph({ state, size = 20, color, pressed = false, delay = 0,
   return (
     <IconFrame size={size} testID={testID}>
       <Part size={size} origin={bell.origin} style={clapperStyle}>
-        <Path d={bell.clapper} stroke={color} strokeWidth={1.6} strokeLinejoin="round" fill={palette.gold} />
+        <Path d={bell.clapper} stroke={color} strokeWidth={1.6} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
       </Part>
       <Part size={size} origin={bell.origin} style={domeStyle}>
         <Path d={bell.dome} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />

@@ -132,7 +132,7 @@ export function AlertsIcon(props: RowIconProps & { state: AlertState }) {
   return (
     <IconFrame size={size} testID={testID}>
       <Part size={size} origin={bell.origin} style={clapperStyle}>
-        <Path d={bell.clapper} stroke={color} strokeWidth={1.6} strokeLinejoin="round" fill={palette.gold} />
+        <Path d={bell.clapper} stroke={color} strokeWidth={1.6} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
       </Part>
       <Part size={size} origin={bell.origin} style={domeStyle}>
         <Dome d={bell.dome} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} animatedProps={domeProps} />
