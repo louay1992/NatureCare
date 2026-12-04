@@ -166,8 +166,9 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
         {!limited && features.collective && <EntryRow testID="invest-go-campaigns" icon={UsersRound} title="الفرص الجماعية" body="اكتتبي بحصص في دفعة منتج واحدة" onPress={() => onOpen({ k: "campaigns" })} />}
         {!limited && features.baskets && <EntryRow testID="invest-go-baskets" icon={Boxes} title="السلال" body="عدة منتجات بتأكيد واحد: الكل أو لا شيء" onPress={() => onOpen({ k: "baskets" })} />}
         <EntryRow testID="invest-go-positions" icon={Layers} title="مشاركاتي" onPress={() => onOpen({ k: "positions" })}
-          body={home.positions && (home.positions.active || home.positions.completed)
-            ? `${positionsCount(home.positions.active)} نشطة · ${home.positions.completed} مكتملة` : "لا توجد مشاركات بعد"} />
+          // A stopped section's answer carries no counts: nothing is claimed about them then.
+          body={!home.positions ? "متابعة مشاركاتكِ القائمة وما عاد منها"
+            : home.positions.active || home.positions.completed ? `${positionsCount(home.positions.active)} نشطة · ${home.positions.completed} مكتملة` : "لا توجد مشاركات بعد"} />
         {pieces.total > 0 && (
           <Panel testID="invest-pieces" style={{ padding: space.md, gap: space.sm }}>
             <Txt kind="small" tone="soft">أين وصلت قطعكِ المموّلة</Txt>

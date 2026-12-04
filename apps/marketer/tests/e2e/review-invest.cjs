@@ -332,13 +332,14 @@ async function journey({ page, shot, fixture }) {
   await look("deposit-cash-review");
   // The request never reached the server. The check reads by its id and finds nothing; only then is she asked, and
   // only her «نفّذيها الآن» sends it, under the same UUID.
+  const cashBefore = fixture.deposits.filter((d) => d.channel === "captain_cash").length;
   fixture.fail.invest_cash_deposit_submit = ["offline"];
   await button("إرسال طلب الإيداع").click();
   await seen("invest-cash-pending");
   await look("deposit-cash-lost-reply");
   await button("التحقق من العملية").click();
   await page.getByText("سألنا الخادم: هذه العملية لم تُنفَّذ.", { exact: false }).waitFor();
-  assert.equal(fixture.deposits.filter((d) => d.channel === "captain_cash").length, 0, "the check created nothing");
+  assert.equal(fixture.deposits.filter((d) => d.channel === "captain_cash").length, cashBefore, "the check created nothing");
   await look("deposit-cash-absent-ask");
   await button("نفّذيها الآن").click();
   await seen("invest-deposit");

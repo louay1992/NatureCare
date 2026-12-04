@@ -193,9 +193,10 @@ function createInvestFixture(earnings) {
       exclusions: { self: true, team: t.team_policy === "exclude", applies_team: state.role === "supervisor" }, allocation: "oldest_eligible",
       allowed: !reason, reason, shortfall: Math.max(0, principal - state.wallet.available) };
   };
-  const fund = (model, product, pieces, basket = null) => {
+  // `id`: a «المختار» participation carries its request's own id, as on the server (a read by it answers a lost reply).
+  const fund = (model, product, pieces, basket = null, id = uid("pos")) => {
     const t = terms[product], principal = pieces * t.unit_cost, no = ++state.positionNo;
-    const position = seedPosition({ id: uid("pos"), position_no: no, reference: `NC-INV-${no}`, model, product: productOf(product), unit_cost: t.unit_cost, unit_profit: t.unit_profit, pieces, principal,
+    const position = seedPosition({ id, position_no: no, reference: `NC-INV-${no}`, model, product: productOf(product), unit_cost: t.unit_cost, unit_profit: t.unit_profit, pieces, principal,
       terms_version: state.termsVersion[product], team_policy: t.team_policy, confirmed_at: new Date().toISOString(), progress: { waiting: pieces, reserved: 0, awaiting_settlement: 0, settled: 0 },
       remaining_principal: principal, basket, events: [{ at: new Date().toISOString(), kind: "confirmed", label: "تأكدت المشاركة", note: null }] });
     state.positions.unshift(position);
@@ -331,7 +332,7 @@ function createInvestFixture(earnings) {
       if (p_terms !== termsId(p_product)) return refuse(j, "تغيّرت شروط هذا المنتج. راجعي الشروط الجديدة ثم قرّري.", "NC409"), null;
       const preview = selectedPreview(p_product, p_pieces);
       if (!preview.allowed) return refuse(j, preview.reason), null;
-      const position = fund("selected", p_product, p_pieces);
+      const position = fund("selected", p_product, p_pieces, null, p_id);
       return () => position;
     })?.data,
     invest_positions: ({ p_state = "active", p_offset = 0 }) => {
